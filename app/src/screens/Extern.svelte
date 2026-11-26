@@ -31,7 +31,7 @@
   $effect(() => {
     const z = zeile
     if (!z) return
-    lesen<Formular>('formulardefinition.lesen', { meldungsart: 'umsatzsteuer_voranmeldung', datum: z.von }).then((f) => (formular = f), (e) => (error = e))
+    lesen<Formular>('form_definition.get', { meldungsart: 'umsatzsteuer_voranmeldung', datum: z.von }).then((f) => (formular = f), (e) => (error = e))
     // the Kennzahlen the Buchungen fill come first, the others fold away
     meldungLesen(z.meldung).then(
       (m) => (genutzt = m.kennzahlen.filter((k) => k.kennzahl && Number(k.gemeldet) !== 0).map((k) => k.kennzahl!)),
@@ -66,7 +66,7 @@
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
-      const r = await ausfuehren('meldung.extern_erfassen', { meldung, uebermittelt_am: am, transferticket: ticket.trim(), werte: w, protokoll })
+      const r = await ausfuehren('filing.record_external', { meldung, uebermittelt_am: am, transferticket: ticket.trim(), werte: w, protokoll })
       toast([t('extern.gespeichert'), ...(r.warnungen ?? []).map((x) => x.text)].join(' '))
       go(`/steuern/${r.meldung ?? meldung}`)
     } catch (x) {

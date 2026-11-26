@@ -16,168 +16,168 @@ Commands:
   mcp
           MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
   datei-laden
-          Download a file of the Mandant to a path: the hash of a stored file (datei.ablegen, beleg.lesen) or the download_url of an export. Uploads take @PATH in datei.ablegen --inhalt
+          Download a file of the Mandant to a path: the hash of a stored file (file.store, beleg.get) or the download_url of an export. Uploads take @PATH in file.store --inhalt
   einrichtungslink
           Print a one-time link that creates an Account while registration is closed (the first Inhaber). Only to a terminal: a log must not hold it
   zugang-zuruecksetzen
           Print a one-time password reset link for an Account, for an installation without SMTP. Only to a terminal. The second factor and the recovery codes stay
   regelwerk-pruefen
           Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
-  abschluss.angabe
+  closing.set_input
           Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
-  abschluss.arbeitsmappe
+  closing.workbook
           The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
-  abschluss.feststellungsbeschluss
-          The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen.
-  abschluss.vorschlaege
+  closing.feststellungsbeschluss
+          The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.
+  closing.proposals
           The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
-  abschlussbuchung.anpassen
+  abschlussbuchung.adjust
           A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction.
-  abschlussbuchung.uebernehmen
+  abschlussbuchung.adopt
           Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined.
-  account.daten_setzen
+  account.set_data
           Set your name or your language; fields left out stay.
-  account.email_bestaetigen
+  account.confirm_email
           Confirm the e-mail address with the token of the confirmation link.
-  account.email_bestaetigt_markieren
+  account.mark_email_confirmed
           Mark the e-mail address of the Account as confirmed.
-  account.email_bestaetigung_anfordern
+  account.request_email_confirmation
           Send a new confirmation link to the address.
-  account.lesen
+  account.get
           Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.
-  account.loeschen
+  account.delete
           Delete your Account and every Mandant you own, with their Belege.
-  account.nutzung_setzen
+  account.set_usage
           Say what you use Decuma for (unternehmen, haushalt, mehrere).
-  account.passwort_aendern
+  account.update_password
           Change your password; needs the current one.
-  account.passwort_mit_wiederherstellungscode
+  account.reset_password_with_recovery_code
           Set a new password with your e-mail address and an unused recovery code; ends every session.
-  account.passwort_vergessen
+  account.forgot_password
           Send a link to set a new password.
-  account.passwort_zuruecksetzen
+  account.reset_password
           Set a new password with the token of the reset link; ends every session of the Account.
-  account.rechtstexte_annehmen
+  account.accept_legal_texts
           Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.
-  account.registrieren
+  account.register
           Register an Account with e-mail and password.
-  account.verlauf.pruefen
+  account.history.check
           Verify the hash chain of the Account's Command-Log and report the first broken link.
-  account.wiederherstellungscodes_erzeugen
+  account.generate_recovery_codes
           Create 8 recovery codes for the second factor; the earlier codes stop working.
-  account.zugang_zuruecksetzen
+  account.reset_access
           Make a one-time password reset link for an Account, returned instead of mailed.
-  account.zweiter_faktor.ausschalten
+  account.second_factor.disable
           Switch the second factor off and remove the recovery codes.
-  account.zweiter_faktor.bestaetigen
+  account.second_factor.confirm
           Switch the second factor on with a code from the authenticator app.
-  account.zweiter_faktor.einrichten
+  account.second_factor.set_up
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
-  androhung.erfassen
+  androhung.record
           Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned.
-  androhung.liste
+  androhung.list
           The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded.
-  angabe.entfernen
+  input.remove
           Removes an Angabe; the Command-Log keeps its old value.
-  angabe.setzen
+  input.set
           Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books).
-  angebot.aendern
+  quote.update
           Change an Angebot (angebot_id and the fields sent).
-  angebot.anlegen
+  quote.create
           Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document.
-  angebot.in_rechnung_umwandeln
+  quote.convert_to_invoice
           Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position).
-  angebot.lesen
+  quote.get
           One Angebot with its state and the Rechnung made from it.
-  angebot.liste
+  quote.list
           Angebote with search, filter by state, sorting and CSV.
-  angebot.status_setzen
+  quote.set_status
           Set an Angebot offen, angenommen or abgelehnt.
-  anlage.abgang_erfassen
+  asset.record_disposal
           Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed.
-  anlage.anlegen
+  asset.create
           Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.
-  anlage.liste
+  asset.list
           The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs.
-  anlage.nutzungsdauer_aendern
+  asset.update_useful_life
           Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
-  antrag.katalog
+  antrag.catalog
           The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.
-  antrag.vorbereiten
+  antrag.prepare
           Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know.
-  api_schluessel.anlegen
+  api_key.create
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
-  api_schluessel.liste
+  api_key.list
           List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
-  api_schluessel.widerrufen
+  api_key.revoke
           Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).
-  arbeitnehmer.aendern
+  employee.update
           A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
-  arbeitnehmer.anlegen
+  employee.create
           Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.
-  arbeitnehmer.austritt_erfassen
+  employee.record_departure
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him.
-  arbeitnehmer.liste
+  employee.list
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
-  ausschuettung.bescheinigungsdaten
+  distribution.certificate_data
           The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs.
-  ausschuettung.beschliessen
+  distribution.resolve
           Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution).
-  ausschuettung.beschluss_lesen
+  distribution.get_resolution
           A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
-  ausschuettung.buchen
+  distribution.post
           Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt.
-  ausschuettung.rahmen
+  distribution.available
           What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due.
-  ausschuettung.unterschrieben
+  distribution.record_signed
           "Beschluss gefasst und unterschrieben": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution.
-  automatik.fortsetzen
-          Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused.
-  automatik.liste
+  automation.resume
+          Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused.
+  automation.list
           What is paused by a reason, with what would have run since (listed, not caught up).
-  automatik.pausieren
+  automation.pause
           Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen.
-  bankdatei.importieren
+  bank_file.import
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
-  bankimport.anfangsdatum_festlegen
+  bank_import.set_start_date
           Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance.
-  bankimport.saldo_pruefen
+  bank_import.check_balance
           Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
-  bankkonto.aendern
+  bank_account.update
           Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
-  bankkonto.anlegen
+  bank_account.create
           Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it).
-  bankkonto.liste
+  bank_account.list
           The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).
-  bankkonto.schliessen
+  bank_account.close
           Close a Bankkonto from a day on: lines booked after it are refused from then on.
-  bankprofil.aendern
+  bank_profile.update
           Change a mapping profile of the Mandant; the example profile is copied, never changed.
-  bankprofil.anlegen
+  bank_profile.create
           Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.
-  bankprofil.liste
+  bank_profile.list
           The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
-  bankumsaetze.buchungstag_festlegen
+  bank_transaction.set_posting_date
           Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
-  bankumsaetze.einliefern
+  bank_transaction.deliver
           Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg.
-  bankumsaetze.passende_zuordnen
+  bank_transaction.assign_matching
           Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
-  bankumsaetze.vorgelegt_entscheiden
+  bank_transaction.decide_held_back
           Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped).
-  bankumsatz.kategorie_vorschlagen
+  bank_transaction.propose_category
           Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is.
-  bankumsatz.klaeren
+  bank_transaction.clarify
           Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
-  bankumsatz.lesen
+  bank_transaction.get
           The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.
-  bankumsatz.liste
+  bank_transaction.list
           The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.
-  bankumsatz.loesen
+  bank_transaction.unassign
           Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.
-  bankumsatz.zuordnen
+  bank_transaction.assign
           Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
-  befehl.pruefen
+  command.check
           Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
   beispiel.buchen
           Sample ledger write.
@@ -185,781 +185,781 @@ Commands:
           Sample query.
   beispiel.markiert
           Sample Command behind the flag beispiel.
-  beleg.einliefern
+  beleg.deliver
           Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.
-  beleg.lesen
+  beleg.get
           Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.
-  beleg.zuordnen
+  beleg.assign
           Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.
-  beleg.zusammenfuehren
+  beleg.merge
           Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed.
-  belegdaten.korrigieren
+  beleg_data.correct
           Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
-  belege.liste
+  beleg.list
           Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps.
-  belege.zip_exportieren
+  beleg.export_zip
           Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
-  benachrichtigung.einstellungen
+  notification.settings
           Your notification preferences per occasion and channel, and the lead time of Fristen.
-  benachrichtigung.einstellungen_setzen
+  notification.set_settings
           Change your notification preferences.
-  benachrichtigung.fristen_faellig
+  notification.fristen_due
           How many reminder Events of the Fristen are due (the job of the installation).
-  benachrichtigung.fristen_pruefen
+  notification.check_fristen
           Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).
-  benachrichtigung.gelesen
+  notification.mark_read
           Mark your notifications read (the given ones, or all).
-  benachrichtigung.liste
+  notification.list
           Your notifications in this Mandant (the notification centre behind the bell).
-  benachrichtigung.zaehler
+  notification.count
           The number of your unread notifications in this Mandant (the count on the bell).
-  bericht.bilanz
+  report.balance_sheet
           Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva.
-  bericht.bwa
+  report.bwa
           The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten.
-  bericht.guv
+  report.profit_and_loss
           Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs.
-  bericht.kostenstellen
+  report.cost_centers
           Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.
-  bericht.liquiditaet
+  report.liquidity
           Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.
-  bericht.susa
+  report.trial_balance
           Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.
-  bericht.uebersicht
+  report.overview
           Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.
-  bescheid.bestaetigen
+  bescheid.confirm
           Confirms a Bescheid ("Passt"): closes the check and puts its payments and new Vorauszahlungen into the payment plan.
-  bescheid.erfassen
+  bescheid.record
           Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen.
-  bescheid.lesen
+  bescheid.get
           One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
-  bescheid.liste
+  bescheid.list
           Every recorded Bescheid, newest first.
-  bescheid.vergleich
+  bescheid.comparison
           The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which.
-  bestaetigung.ablehnen
+  confirmation.reject
           Decline a Command of a Regel; nothing runs.
-  bestaetigung.annehmen
+  confirmation.accept
           Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
-  bestaetigung.liste
+  confirmation.list
           Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen).
-  bestaetigung.vormerken
+  confirmation.stage
           Record a Command of a Regel that needs a person's confirmation (the Regel engine only).
-  betrieb.anlegen
+  betrieb.create
           Add a Betrieb of one Person to a natürliche Person.
-  betrieb.buchfuehrungspflicht_mitteilung_setzen
+  betrieb.set_buchfuehrungspflicht_notice
           Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs.
-  betrieb.datev_setzen
+  betrieb.set_datev
           Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.
-  betrieb.taetigkeit_setzen
+  betrieb.set_activity
           Set the Beginn and the optional Ende der Tätigkeit of a Betrieb.
-  buchung.buchen
+  buchung.post
           Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived.
-  buchung.erfassen
+  buchung.record
           Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines.
-  buchung.korrigieren
+  buchung.correct
           Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.
-  buchung.lesen
+  buchung.get
           Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.
-  buchung.stornieren
+  buchung.storno
           Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also "Rückgängig").
-  darlehen.anlegen
+  loan.create
           Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.
-  datei.ablegen
-          Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern.
-  datei.lesen
+  file.store
+          Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver.
+  file.get
           Read a stored file of this Mandant by its SHA-256, with its content (base64).
-  datev.exportieren
+  datev.export
           Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr.
-  dauerfristverlaengerung.als_uebermittelt_vermerken
+  dauerfristverlaengerung.mark_as_transmitted
           Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December.
-  dauerfristverlaengerung.beenden
+  dauerfristverlaengerung.end
           Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt.
-  dauerfristverlaengerung.extern_erfassen
+  dauerfristverlaengerung.record_external
           Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed.
-  dauerfristverlaengerung.freigeben
+  dauerfristverlaengerung.release
           Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
-  dauerfristverlaengerung.lesen
+  dauerfristverlaengerung.get
           The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.
-  dauerfristverlaengerung.uebermitteln
+  dauerfristverlaengerung.transmit
           Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.
-  ebilanz.datei
+  ebilanz.file
           The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis.
-  ebilanz.extern_erfassen
+  ebilanz.record_external
           Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
-  ebilanz.freigeben
+  ebilanz.release
           Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
-  ebilanz.lesen
+  ebilanz.get
           The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release.
-  eingang.einstellungen
+  inbox.settings
           The settings of the Eingang: what happens to the same file sent twice.
-  eingang.einstellungen_setzen
+  inbox.set_settings
           Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
-  eingang.liste
+  inbox.list
           The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.
-  eingang.webhook_einliefern
+  inbox.deliver_webhook
           A request of the inbound webhook becomes an Einlieferung (the route of the installation only).
-  eingang.zaehler
+  inbox.count
           The count of the Eingang: open Vorgänge and those with an open Rückfrage.
-  eingang_webhook.anlegen
+  inbox_webhook.create
           Create or rotate the inbound webhook of the Mandant; the secret is shown once.
-  eingang_webhook.lesen
+  inbox_webhook.get
           The inbound webhook of the Mandant (without its secret) and the last refused requests.
-  eingangsrechnung.berichtigung_erhalten
+  incoming_invoice.receive_amendment
           The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer.
-  eingangsrechnung.liste
+  incoming_invoice.list
           The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.
-  einladung.annehmen
+  invitation.accept
           Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
-  einladung.erneut_senden
+  invitation.send_again
           Send an open invitation again with a new link and expiry; the earlier link stops working.
-  einladung.lesen
+  invitation.get
           Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.
-  einladung.link
+  invitation.link
           A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working.
-  einladung.registrieren
+  invitation.register
           Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
-  einladung.zurueckziehen
+  invitation.withdraw
           Withdraw an open invitation; its link stops working.
-  einnahmen.faellig
+  schedule.due
           What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
-  einreichung.aendern
+  submission.update
           Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.
-  einreichung.als_eingereicht_vermerken
+  submission.mark_as_submitted
           Records the day an Einreichung was filed with its Transferticket or reference.
-  einreichung.antwort_erfassen
+  submission.record_answer
           Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.
-  einreichung.freigeben
+  submission.release
           Releases exactly the content of an Einreichung (its hash) for filing in the portal.
-  einreichung.lesen
+  submission.get
           One Einreichung with its content, hash, state and next step.
-  einreichung.liste
+  submission.list
           Every Einreichung of the Mandant, newest first, with its state.
-  einreichung.vorbereiten
+  submission.prepare
           Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments.
-  einspruch.vorbereiten
+  einspruch.prepare
           Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount.
-  email.empfangen
+  email.receive
           A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
-  email_empfang.absender_setzen
+  email_inbound.set_sender
           Set the senders whose mail the address accepts (addresses or @domain); empty means everyone.
-  email_empfang.adresse_anlegen
+  email_inbound.create_address
           Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.
-  email_empfang.lesen
+  email_inbound.get
           The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
-  ereignis.holen
+  event.poll
           The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.
-  ereignis.liste
+  event.list
           The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
-  ereignis.typen
+  event.types
           The event types of the outbox with their fields: what a Regel or a webhook can react to.
-  erklaerung.abschnitt
+  tax_return.set_section
           Marks a section of the interview as done, or reopens it.
-  erklaerung.anlegen
+  tax_return.create
           Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025).
-  erklaerung.einstellen
+  tax_return.configure
           Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope.
-  erklaerung.lesen
+  tax_return.get
           The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
-  erklaerung.wirkung
+  tax_return.effect
           The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
-  eroeffnungsbilanz.buchen
+  eroeffnungsbilanz.post
           Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs.
-  ertragsteuern.lesen
+  ertragsteuer.get
           The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms.
-  est.als_uebermittelt_vermerken
+  est.mark_as_transmitted
           Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
-  est.eingabeblatt
+  est.input_sheet
           The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.
-  est.freigeben
+  est.release
           Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only.
-  est.meldung_lesen
+  est.get_filing
           The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
-  est.uebermitteln
+  est.transmit
           Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
-  euer.als_uebermittelt_vermerken
+  euer.mark_as_transmitted
           Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
-  euer.extern_erfassen
+  euer.record_external
           Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
-  euer.freigeben
+  euer.release
           Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
-  euer.lesen
+  euer.get
           The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release.
-  euer.uebermitteln
+  euer.transmit
           Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
-  events.unzustellbar
+  event.list_undeliverable
           List the Events of the Mandant that a consumer gave up on after repeated failures.
-  fixkosten.abweichung_klaeren
+  recurring_expense.clarify_deviation
           Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.
-  fixkosten.aendern
+  recurring_expense.update
           Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay.
-  fixkosten.angaben_ergaenzen
+  recurring_expense.supplement_inputs
           Supplement the statements of a contract with a further document (§ 31 Abs.
-  fixkosten.anlegen
+  recurring_expense.create
           Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate.
-  fixkosten.ausfuehren
+  recurring_expense.execute
           One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.
-  fixkosten.beenden
+  recurring_expense.end
           End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented.
-  fixkosten.beleg_zuordnen
+  recurring_expense.assign_beleg
           The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.
-  fixkosten.bezug_bestaetigen
+  recurring_expense.confirm_received
           Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg.
-  fixkosten.lesen
+  recurring_expense.get
           One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far.
-  fixkosten.liste
+  recurring_expense.list
           The recurring expenses (Fixkosten) with their next date and amount.
-  forderung.ausbuchen
+  receivable.write_off
           Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs.
-  formulardefinition.est
+  form_definition.est
           The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover.
-  formulardefinition.lesen
+  form_definition.get
           The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
-  freigabe.anfragen
+  release.request
           Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else.
-  freigaberichtlinie.lesen
+  approval_policy.get
           Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
-  freigaberichtlinie.setzen
+  approval_policy.set
           Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
-  freigaberichtlinie.tabelle
+  approval_policy.table
           The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
-  freigaberichtlinie.zelle_setzen
+  approval_policy.set_cell
           Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach.
-  fristen.liste
+  frist.list
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
-  geschaeftspartner.aendern
+  business_partner.update
           Change a Geschäftspartner (geschaeftspartner_id and only the fields sent).
-  geschaeftspartner.anlegen
+  business_partner.create
           Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer.
-  geschaeftspartner.archivieren
+  business_partner.archive
           Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
-  geschaeftspartner.importieren
+  business_partner.import
           PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
-  geschaeftspartner.kuenstler_markieren
+  business_partner.mark_as_kuenstler
           Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
-  geschaeftspartner.lesen
+  business_partner.get
           One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
-  geschaeftspartner.liste
+  business_partner.list
           Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
-  gesellschafter.anlegen
+  gesellschafter.create
           Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
-  gesellschafter.erfassen
+  gesellschafter.record
           Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister.
-  gesellschafter.liste
+  gesellschafter.list
           The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
-  gesellschafter.stand
+  gesellschafter.status
           The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.
-  gewerbesteuererklaerung.als_uebermittelt_vermerken
+  gewerbesteuererklaerung.mark_as_transmitted
           Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
-  gewerbesteuererklaerung.extern_erfassen
+  gewerbesteuererklaerung.record_external
           Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
-  gewerbesteuererklaerung.freigeben
+  gewerbesteuererklaerung.release
           Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
-  gewerbesteuererklaerung.lesen
+  gewerbesteuererklaerung.get
           The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release.
-  gewerbesteuererklaerung.uebermitteln
+  gewerbesteuererklaerung.transmit
           Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
-  gruendung.abschliessen
+  formation.complete
           Ends the Gründung of the Mandant: the checklist is done.
-  gruendung.beginnen
+  formation.start
           Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
-  gruendung.checkliste
+  formation.checklist
           The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.
-  gruendung.fragebogen
+  formation.prepare_fragebogen
           Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal.
-  hinweis.aus_beleg
+  notice.create_from_beleg
           Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine.
-  hinweis.beiseite
+  notice.dismiss
           Sets a Hinweis aside ("Nicht relevant"), or takes that back.
-  hinweis.erfassen
+  notice.record
           Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without).
-  hinweis.uebernehmen
+  notice.adopt
           Takes over a Hinweis: writes its proposed Angabe with the origin hinweis.
-  inhaberschaft.uebertragen
+  ownership.transfer
           Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once.
-  installation.einrichtungscode_erzeugen
+  installation.generate_setup_code
           Make a one-time Einrichtungscode (10 minutes) and its link.
-  installation.einrichtungscode_lesen
+  installation.get_setup_code
           The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt.
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
           What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
-  jahr.berichtigung_abschliessen
+  year.complete_amendment
           Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
-  jahr.berichtigung_beginnen
+  year.start_amendment
           Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference.
-  jahr.festschreiben
+  year.festschreiben
           Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.
-  jahr.saldenvortrag
+  year.balance_carryforward
           The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.
-  jahresabschluss.aufstellen
+  jahresabschluss.prepare
           Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions.
-  jahresabschluss.feststellung_vermerken
+  jahresabschluss.record_feststellung
           Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.
-  jahresabschluss.lesen
+  jahresabschluss.get
           Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
-  jahresabschluss.offenlegung_vermerken
+  jahresabschluss.record_disclosure
           Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.
-  journal.liste
+  journal.list
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
-  kanzlei.liste
+  advisor_firm.list
           The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist).
-  kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken
+  kapitalertragsteuer_anmeldung.mark_as_transmitted
           Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.
-  kapitalertragsteuer_anmeldung.extern_erfassen
+  kapitalertragsteuer_anmeldung.record_external
           Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day.
-  kapitalertragsteuer_anmeldung.freigeben
+  kapitalertragsteuer_anmeldung.release
           Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted.
-  kapitalertragsteuer_anmeldung.lesen
+  kapitalertragsteuer_anmeldung.get
           The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.
-  kapitalertragsteuer_anmeldung.uebermitteln
+  kapitalertragsteuer_anmeldung.transmit
           Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket.
-  kasse.anlegen
+  cash_box.create
           Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
-  kasse.liste
+  cash_box.list
           The Kassen of the Mandant with opening balance and current balance.
-  kassenbuch.eintragen
+  cash_book.enter
           Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register.
-  kassenbuch.lesen
+  cash_book.get
           The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.
-  kassenbuch.stornieren
+  cash_book.storno
           Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew.
-  kassensturz.erfassen
+  cash_count.record
           Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg.
-  kategorie.liste
+  category.list
           The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
   kleinunternehmer.status
           The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
-  koerperschaftsteuererklaerung.als_uebermittelt_vermerken
+  koerperschaftsteuererklaerung.mark_as_transmitted
           Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
-  koerperschaftsteuererklaerung.extern_erfassen
+  koerperschaftsteuererklaerung.record_external
           Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
-  koerperschaftsteuererklaerung.freigeben
+  koerperschaftsteuererklaerung.release
           Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
-  koerperschaftsteuererklaerung.lesen
+  koerperschaftsteuererklaerung.get
           The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release.
-  koerperschaftsteuererklaerung.uebermitteln
+  koerperschaftsteuererklaerung.transmit
           Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
-  kontenplan.lesen
+  chart_of_accounts.get
           The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
-  kontenrahmen.waehlen
+  kontenrahmen.select
           Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.
-  konto.anlegen
+  konto.create
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
-  konto.blatt
+  konto.ledger_sheet
           The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.
-  kostenstelle.anlegen
+  cost_center.create
           Create a Kostenstelle (number and label) that Buchungszeilen may name.
-  kostenstelle.archivieren
+  cost_center.archive
           Archive a Kostenstelle: new lines can no longer name it; it stays in the reports.
-  kostenstelle.liste
+  cost_center.list
           The Kostenstellen of the Mandant.
-  kostenstelle.loeschen
+  cost_center.delete
           Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
-  krankenkasse.anlegen
+  krankenkasse.create
           Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day.
-  krankenkasse.liste
+  krankenkasse.list
           The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.
-  kurs.erfassen
+  exchange_rate.record
           Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.
-  kurs.liste
+  exchange_rate.list
           The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
-  lohn.einstellungen
+  payroll.settings
           The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
-  lohn.einstellungen_setzen
+  payroll.set_settings
           Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
-  lohn.kirchensteuersatz_bestaetigen
+  payroll.confirm_kirchensteuer_rate
           Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
-  lohn.zahlung_vermerken
+  payroll.record_payment
           Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz.
-  lohn.zahlung_zuruecknehmen
-          Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.
-  lohn.zahlungen
+  payroll.roll_back_payment
+          Take back a payment recorded with payroll.record_payment: Storno of its Buchung; the item is open again.
+  payroll.payments
           What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.
-  lohn.zahlungsdatei
+  payroll.payment_file
           The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item).
-  lohnkonto.lesen
+  lohnkonto.get
           The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
-  lohnlauf.abrechnen
+  payroll_run.finalize
           Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg.
-  lohnlauf.korrigieren
+  payroll_run.correct
           Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one.
-  lohnlauf.lesen
+  payroll_run.get
           The runs of a month as stored, the replaced ones included.
-  lohnlauf.vorschau
+  payroll_run.preview
           The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way.
-  lohnsteuer.berechnen
+  lohnsteuer.calculate
           Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values.
-  lohnsteuer_anmeldung.als_uebermittelt_vermerken
+  lohnsteuer_anmeldung.mark_as_transmitted
           Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up.
-  lohnsteuer_anmeldung.eingabeblatt
+  lohnsteuer_anmeldung.input_sheet
           The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER.
-  lohnsteuer_anmeldung.extern_erfassen
+  lohnsteuer_anmeldung.record_external
           Records a Lohnsteuer-Anmeldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted Kennzahlen.
-  lohnsteuer_anmeldung.freigeben
+  lohnsteuer_anmeldung.release
           Gives the Freigabe for exactly the values of the Lohnsteuer-Anmeldung the person saw (its hash): a human of the Mandant only, for one Übermittlung.
-  lohnsteuer_anmeldung.lesen
+  lohnsteuer_anmeldung.get
           The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay.
-  lohnsteuer_anmeldung.liste
+  lohnsteuer_anmeldung.list
           Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step.
-  lohnsteuer_anmeldung.uebermitteln
+  lohnsteuer_anmeldung.transmit
           Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
-  lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen
+  lohnsteuer_anmeldung.confirm_employee_count
           Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it.
-  lohnsteuer_anmeldung.zeitraum_vorschlag
+  lohnsteuer_anmeldung.period_proposal
           The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs.
-  lohnsteuerbescheinigung.lesen
+  lohnsteuerbescheinigung.get
           The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing.
-  mahnfall.aussetzen
+  dunning_case.suspend
           Suspend the Mahnung case of a Rechnung, with a required reason.
-  mahnfall.fortsetzen
+  dunning_case.resume
           Resume a suspended Mahnung case.
-  mahnfall.lesen
+  dunning_case.get
           The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.
-  mahnung.als_gesendet_markieren
+  dunning_notice.mark_as_sent
           Mark a Mahnung as sent outside the product, with day and way.
-  mahnung.erstellen
+  dunning_notice.create
           Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF.
-  mahnung.liste
+  dunning_notice.list
           Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows.
-  mahnung.senden
+  dunning_notice.send
           Send a Mahnung by e-mail with its PDF.
-  mahnung.verwerfen
+  dunning_notice.discard
           Drop the draft of a Mahnung.
-  mahnwesen.ausschalten
+  dunning.disable
           Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay.
-  mahnwesen.einstellen
+  dunning.configure
           Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
-  mahnwesen.einstellungen
+  dunning.settings
           The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.
-  mandant.anlegen
+  mandant.create
           Create a Mandant of one Mandantenart; you become its Inhaber.
-  mandant.bereitschaft
+  mandant.readiness
           Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
-  mandant.exportieren
+  mandant.export
           Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.
-  mandant.lesen
+  mandant.get
           Read the Mandant: master data, Personen and Betriebe.
-  mandant.liste
+  mandant.list
           List the Mandanten of your Account: filter, sort, page, or export as CSV.
-  mandant.loeschen
+  mandant.delete
           Delete this Mandant with all its data and Belege.
-  meldung.als_uebermittelt_vermerken
+  filing.mark_as_transmitted
           Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben.
-  meldung.angabe_setzen
+  filing.set_input
           Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from.
-  meldung.datei
+  filing.file
           The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER.
-  meldung.eingabeblatt
+  filing.input_sheet
           The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since.
-  meldung.extern_erfassen
+  filing.record_external
           Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol.
-  meldung.freigeben
+  filing.release
           Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung.
-  meldung.lesen
+  filing.get
           One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step.
-  meldung.liste
+  filing.list
           Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.
-  meldung.uebermitteln
+  filing.transmit
           Starts the Übermittlung of the released Meldungsstand on the chosen way.
-  oauth.anfrage
+  oauth.request
           Check an app's request to connect over OAuth and say who asks for what (the consent screen).
-  oauth.zustimmen
+  oauth.consent
           Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.
-  offene_posten.liste
+  open_item.list
           The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
-  offener_posten.lesen
+  open_item.get
           One Offener Posten with its Buchung, Belege and payments.
   opening_balance_sheet.export_ebilanz
           The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface.
   opening_balance_sheet.get
           The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.
-  organkreis.beantworten
+  organkreis.answer
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein).
-  person.anlegen
+  person.create
           Add the second Person to a natürliche Person (Zusammenveranlagung).
-  pflicht.aufnehmen
+  obligation.restore
           Takes a duty set aside up again.
-  pflicht.zuruecklegen
+  obligation.set_aside
           Sets a duty of the calendar aside ("betrifft mich nicht") with a required reason; it stays visible and can be taken up again.
-  pflichten.angaben_setzen
+  obligation.set_inputs
           Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.
-  pflichten.kalender
+  obligation.calendar
           The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
-  posten.rest_erlassen
+  open_item.write_off_remainder
           Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs.
-  privat.stamm_entfernen
+  private.remove_master_record
           Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
-  privat.stamm_setzen
+  private.set_master_record
           Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.
-  produkt.aendern
+  product.update
           Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung.
-  produkt.anlegen
+  product.create
           Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate.
-  produkt.archivieren
+  product.archive
           Archive a Produkt: no longer offered in the editor.
-  produkt.liste
+  product.list
           Produkte and Leistungen with search, filters, sorting and CSV.
-  pruefung.exportieren
+  check.export
           The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.
-  pruefvermerk.festhalten
+  pruefvermerk.record
           Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand.
-  pruefvermerk.liste
+  pruefvermerk.list
           The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.
-  rechnung.als_e_rechnung_berichtigen
+  invoice.amend_as_e_invoice
           A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs.
-  rechnung.als_gesendet_markieren
+  invoice.mark_as_sent
           Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
-  rechnung.ausgeben
-          The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}).
-  rechnung.ausstellen
+  invoice.files
+          The files of an issued Rechnung as stored at issuing (download at GET /v1/files/{hash}).
+  invoice.issue
           Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction.
-  rechnung.einliefern
+  invoice.deliver
           An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten.
-  rechnung.entwurf_aendern
+  invoice.update_draft
           Replace an Entwurf (rechnung_id and the whole draft).
-  rechnung.entwurf_anlegen
+  invoice.create_draft
           Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown.
-  rechnung.entwurf_loeschen
+  invoice.delete_draft
           Delete an Entwurf; it had no number, so no gap arises.
-  rechnung.korrigieren
+  invoice.correct
           Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs.
-  rechnung.lesen
+  invoice.get
           One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.
-  rechnung.liste
+  invoice.list
           Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
-  rechnung.senden
+  invoice.send
           Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender).
-  rechnung.stornieren
+  invoice.storno
           Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step.
-  rechnung.vorschau
+  invoice.preview
           The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.
-  rechnung.xml_kopie
+  invoice.xml_copy
           The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung.
-  rechnung.zustimmung_14c_erfassen
+  invoice.record_consent_14c
           Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs.
-  rechnungsangaben.lesen
+  invoice_details.get
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
-  rechnungsangaben.setzen
+  invoice_details.set
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
-  rechnungsbesitz.bestaetigen
-          Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma).
-  rechnungsbesitz.offen
+  invoice_receipt.confirm
+          Confirm the day of receipt of one or many Belege (the proposal of invoice_receipt.pending or another day between Belegdatum and Eingang in Decuma).
+  invoice_receipt.pending
           The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs.
-  rechnungspruefung.lesen
+  invoice_check.get
           The check of the invoice requirements for the Vorsteuer (§ 14 Abs.
-  rechtsform.setzen
+  legal_form.set
           State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart).
-  regel.aendern
+  rule.update
           Change a Regel; one paused by the loop limit may be switched on again afterwards.
-  regel.aktivieren
+  rule.activate
           Switch a Regel on; warns regel_ungetestet without a test run of its current definition.
-  regel.anlegen
-          Create a Regel (trigger, condition, action); it is off until regel.aktivieren.
-  regel.entwurf_aus_vorgang
+  rule.create
+          Create a Regel (trigger, condition, action); it is off until rule.activate.
+  rule.draft_from_case
           The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie.
-  regel.erneut_anwenden
-          Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is regel.ruecknahmen.
-  regel.lesen
+  rule.apply_again
+          Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks.
+  rule.get
           One Regel with its sentence, state and JSON definition.
-  regel.liste
+  rule.list
           The Regeln of the Mandant.
-  regel.pausieren
+  rule.pause
           Pause a Regel: it issues nothing until switched on again.
-  regel.ruecknahme_vormerken
+  rule.stage_rollback
           Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only).
-  regel.ruecknahme_vorschau
-          The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash regel.zuruecknehmen carries.
-  regel.ruecknahmen
-          The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of regel.erneut_anwenden).
-  regel.testen
+  rule.rollback_preview
+          The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash rule.roll_back carries.
+  rule.rollbacks
+          The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again).
+  rule.test
           Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done.
-  regel.verlauf
+  rule.history
           Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first.
-  regel.vorlagen
-          The shipped Regeln, to create with regel.anlegen; each off until switched on.
-  regel.zuruecknehmen
-          Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded.
-  regelwerk.gueltig
+  rule.templates
+          The shipped Regeln, to create with rule.create; each off until switched on.
+  rule.roll_back
+          Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded.
+  rule_data.valid
           The version of a rule set valid on a date, with its content and source.
-  regelwerk.versionen
+  rule_data.versions
           List the loaded Regelwerk versions with their source.
-  rueckfrage.beantworten
+  question.answer
           Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.
-  rueckfrage.zurueckziehen
+  question.withdraw
           Withdraw an open Rückfrage; the Vorgang returns to the state before it.
-  serie.aendern
+  recurring_invoice.update
           Change a series (serie_id and the fields sent); applies from the next run.
-  serie.anlegen
+  recurring_invoice.create
           Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it.
-  serie.ausfuehren
+  recurring_invoice.execute
           One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.
-  serie.fortsetzen
+  recurring_invoice.resume
           Resume a paused series; the runs missed while paused are not caught up.
-  serie.lesen
+  recurring_invoice.get
           One series with its state, the next run with its amount, the next three dates and the runs so far.
-  serie.liste
+  recurring_invoice.list
           The series of recurring Rechnungen.
-  serie.pausieren
+  recurring_invoice.pause
           Pause a series: it creates nothing until it is resumed.
-  sitzung.abmelden
+  session.sign_out
           Sign out: end the session this call comes with.
-  sitzung.alle_beenden
+  session.end_all
           Sign out everywhere: end every session of your Account, this one included.
-  sitzung.anmelden
+  session.sign_in
           Sign in with e-mail, password and, if on, the second factor; returns a session token.
-  sitzung.beenden
+  session.end
           End one of your sessions, for example on a lost device.
-  sitzung.liste
+  session.list
           List the open sessions of your Account: filter, sort, page; no CSV export.
-  sondervorauszahlung.erfassen
+  sondervorauszahlung.record
           Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year.
-  stammdaten.ab_setzen
+  master_data.set_from
           Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.
-  stammdaten.gueltig
+  master_data.valid
           The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
-  stammdaten.setzen
+  master_data.set
           Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data.
-  stammdaten.verlauf
+  master_data.history
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
-  steuern.einstellungen
+  tax.settings
           The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
-  steuerschluessel.gueltig
+  steuerschluessel.valid
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
-  steuerzahlung.abgleichen
+  tax_payment.reconcile
           Links an imported Bankumsatz to a row of the payment plan.
-  steuerzahlung.empfaenger_setzen
+  tax_payment.set_recipient
           Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists.
-  steuerzahlung.vermerken
+  tax_payment.record
           Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice.
-  steuerzahlungen.ausblick
+  tax_payment.outlook
           What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.
-  steuerzahlungen.plan
+  tax_payment.plan
           The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state.
   suche
           One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
-  sv_meldung.liste
+  sv_meldung.list
           The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent.
-  sv_meldung.vermerken
+  sv_meldung.record
           Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day.
-  sv_meldung.zuruecknehmen
+  sv_meldung.roll_back
           Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
-  team.liste
+  team.list
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
-  umsatzsteuer.nicht_faellig_umbuchen
+  umsatzsteuer.reclassify_not_due
           Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment.
-  umsatzsteuererklaerung.als_uebermittelt_vermerken
+  umsatzsteuererklaerung.mark_as_transmitted
           Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent.
-  umsatzsteuererklaerung.extern_erfassen
+  umsatzsteuererklaerung.record_external
           Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
-  umsatzsteuererklaerung.freigeben
+  umsatzsteuererklaerung.release
           Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
-  umsatzsteuererklaerung.lesen
+  umsatzsteuererklaerung.get
           The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release.
-  umsatzsteuererklaerung.uebermitteln
+  umsatzsteuererklaerung.transmit
           Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket.
-  umstieg.analyse
-          The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for umstieg.anwenden.
-  umstieg.anlegen
+  migration.analysis
+          The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.
+  migration.create
           Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum).
-  umstieg.anwenden
+  migration.apply
           Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before.
-  umstieg.checkliste_setzen
+  migration.set_checklist
           Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter.
-  umstieg.datei_entfernen
+  migration.remove_file
           Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
-  umstieg.datei_hinzufuegen
+  migration.add_file
           Add a DATEV-Format Buchungsstapel to an Umstieg.
-  umstieg.differenz_akzeptieren
+  migration.accept_difference
           Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
-  umstieg.konto_festlegen
+  migration.set_konto
           Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied.
-  umstieg.liste
+  migration.list
           The Umstiege of the Mandant, newest first.
-  umstieg.meldung_beantworten
+  migration.answer_filing
           Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).
-  umstieg.salden_setzen
+  migration.set_balances
           Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben).
-  umstieg.zeile_beantworten
+  migration.answer_row
           Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.
-  umstieg.zuordnen
+  migration.assign
           Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax).
-  umstieg.zuruecknehmen
+  migration.roll_back
           Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them.
-  ustidnr.pruefen
+  ust_idnr.check
           Ask the official confirmation of a foreign USt-IdNr.
-  verbindlichkeit.ausbuchen
+  payable.write_off
           The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
-  verfahrensdokumentation.exportieren
+  verfahrensdokumentation.export
           The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template.
-  verlauf.lesen
+  history.get
           One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
-  verlauf.liste
+  history.list
           The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.
-  verlauf.pruefen
+  history.check
           Verify the hash chain of the Mandant's Command-Log and report the first broken link.
-  voranmeldungszeitraum.pruefen
+  voranmeldungszeitraum.check
           Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs.
-  voranmeldungszeitraum.vorschlag
+  voranmeldungszeitraum.proposal
           The Voranmeldungszeitraum the law gives for a year (§ 18 Abs.
-  vorgang.kategorie_vorschlagen
+  case.propose_category
           Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).
-  vorgang.lesen
+  case.get
           Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
-  vorgang.ohne_buchung_erledigen
+  case.resolve_without_buchung
           Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
-  webhook.aendern
+  webhook.update
           Change the URL, the event types or the description of a webhook.
-  webhook.aktivieren
+  webhook.activate
           Switch a paused webhook on again.
-  webhook.anlegen
+  webhook.create
           Subscribe a URL to event types; every delivery is signed with the secret shown once.
-  webhook.geheimnis_rotieren
+  webhook.rotate_secret
           Replace the signing secret of a webhook; the new one is shown once.
-  webhook.liste
+  webhook.list
           The webhooks of the Mandant (without secrets).
-  webhook.loeschen
+  webhook.delete
           Remove a webhook; its deliveries stay recorded.
-  webhook.pausieren
+  webhook.pause
           Pause a webhook: nothing is delivered to it until it is switched on.
-  webhook.senden
-          Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht.
-  webhook.zustellungen
+  webhook.send
+          Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.message.
+  webhook.deliveries
           The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
-  zahlung.erfassen
+  payment.record
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders.
-  zugang.befehle
+  access.commands
           List the Commands and queries you can use on this Mandant (MCP tools follow it).
-  zugang.werkzeuge
+  access.tools
           List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks.
-  zugriff.beruf_aendern
+  access.update_profession
           As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing).
-  zugriff.einladen
+  access.invite
           Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
-  zugriff.entziehen
+  access.revoke
           Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.
-  zugriff.lesen
+  access.get
           One Zugriff with its rights and what the person did in the Mandant.
-  zugriff.meiner
+  access.mine
           Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
-  zugriff.nur_lesen
+  access.set_read_only
           Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).
-  zugriff.rechte_setzen
+  access.set_permissions
           Change the capabilities of a Zugriff; they apply from the next request.
-  zusammenfassende_meldung.als_uebermittelt_vermerken
+  zusammenfassende_meldung.mark_as_transmitted
           Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked.
-  zusammenfassende_meldung.datei
+  zusammenfassende_meldung.file
           The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines.
-  zusammenfassende_meldung.eingabeblatt
+  zusammenfassende_meldung.input_sheet
           The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr.
-  zusammenfassende_meldung.extern_erfassen
+  zusammenfassende_meldung.record_external
           Records a Zusammenfassende Meldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted lines.
-  zusammenfassende_meldung.freigeben
+  zusammenfassende_meldung.release
           Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung.
-  zusammenfassende_meldung.lesen
+  zusammenfassende_meldung.get
           The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr.
-  zusammenfassende_meldung.uebermitteln
+  zusammenfassende_meldung.transmit
           Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
   help
           Print this message or the help of the given subcommand(s)
@@ -973,7 +973,7 @@ Every other subcommand is a Command or query of the instance at DECUMA_URL; cred
 First steps:
   decuma dev --seed muster-gmbh                          a throwaway instance; prints address and api-key
   export DECUMA_URL=<address> DECUMA_API_KEY=<api-key>
-  decuma journal.liste --pro-seite 5                     a query
-  decuma buchung.buchen --help                           the payload fields of a Command
+  decuma journal.list --pro-seite 5                     a query
+  decuma buchung.post --help                           the payload fields of a Command
 
 The same Commands over REST: POST <address>/v1/commands/<name> or /v1/queries/<name> with the body {"payload": {...}} and Authorization: Bearer <api-key>; the OpenAPI document is at /v1/openapi.json.

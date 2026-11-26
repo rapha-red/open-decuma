@@ -27,6 +27,7 @@ pub struct Tage {
     #[serde(default)]
     pub eintragung: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "start")]
     pub beginn: Option<NaiveDate>,
     /// Employees from the start: the Betriebsnummer comes before the first notice.
     #[serde(default)]
@@ -41,12 +42,15 @@ pub struct Tage {
 }
 
 /// The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
-/// set silently (the confirmation is `stammdaten.ab_setzen` from the day of the start).
+/// set silently (the confirmation is `master_data.set_from` from the day of the start).
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct VazVorschlag {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// None while the planning figure it depends on is missing.
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<Voranmeldungszeitraum>,
+    #[serde(rename = "reason")]
     pub grund: String,
     /// The period in the master data from a day of the year of the start, once confirmed.
     pub bestaetigt: Option<Voranmeldungszeitraum>,
@@ -58,6 +62,7 @@ pub struct Checkliste {
     /// Whether the Mandant is in Gründung.
     pub in_gruendung: bool,
     pub tage: Tage,
+    #[serde(rename = "steps")]
     pub schritte: Vec<Schritt>,
     /// How the month of the notification is counted.
     pub methode: String,
@@ -202,7 +207,7 @@ pub use decuma_commands::chain::Leer;
 pub struct ChecklisteLesen;
 
 impl Command for ChecklisteLesen {
-    const NAME: &'static str = "gruendung.checkliste";
+    const NAME: &'static str = "formation.checklist";
     const DESCRIPTION: &'static str = "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -215,7 +220,7 @@ impl Command for ChecklisteLesen {
 pub struct Beginnen;
 
 impl Command for Beginnen {
-    const NAME: &'static str = "gruendung.beginnen";
+    const NAME: &'static str = "formation.start";
     const DESCRIPTION: &'static str = "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Tage;
@@ -229,7 +234,7 @@ impl Command for Beginnen {
 pub struct Abschliessen;
 
 impl Command for Abschliessen {
-    const NAME: &'static str = "gruendung.abschliessen";
+    const NAME: &'static str = "formation.complete";
     const DESCRIPTION: &'static str = "Ends the Gründung of the Mandant: the checklist is done.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Leer;
@@ -314,11 +319,13 @@ pub struct FragebogenPayload {
     #[serde(default)]
     pub zahllast: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "employee")]
     pub arbeitnehmer: Option<u32>,
     #[serde(default)]
     pub lohnsteuer: Option<Betrag>,
     /// The Bankkonto for the Bankverbindung; default the only one.
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     /// Whether to tick the request for the Umsatzsteuer-Identifikationsnummer; never preset.
     #[serde(default)]
@@ -328,6 +335,7 @@ pub struct FragebogenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "FragebogenAbschnitt")]
 pub struct Abschnitt {
+    #[serde(rename = "title")]
     pub titel: String,
     /// Label to value; an empty value is entered by the person in the portal.
     pub felder: Vec<(String, String)>,
@@ -336,10 +344,12 @@ pub struct Abschnitt {
 /// A choice of the Fragebogen with both ways and their consequences; never preselected.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Wahl {
+    #[serde(rename = "question")]
     pub frage: String,
     /// (way, consequence).
     pub wege: Vec<(String, String)>,
     /// The answer in the master data, if the person gave one.
+    #[serde(rename = "selected")]
     pub gewaehlt: Option<String>,
     /// Where the answer is recorded (a Command).
     pub antwort_ueber: String,
@@ -355,6 +365,7 @@ pub struct Fragebogen {
     /// Sections this preparation does not hold; the person finds them in the portal.
     pub nicht_enthalten: Vec<String>,
     pub wahlen: Vec<Wahl>,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -376,7 +387,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             "the Fragebogen is prepared for a company in Gründung",
             "Den Fragebogen bereitet Decuma für eine Gesellschaft in Gründung vor.",
         )
-        .next("Record the days of the founding first (gruendung.beginnen).")
+        .next("Record the days of the founding first (formation.start).")
         .next_de("Erfasse zuerst die Tage der Gründung"));
     }
     let tag = c.tage.beginn.or(c.tage.beurkundung).unwrap_or(heute);
@@ -540,7 +551,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             gewaehlt: stamm.kleinunternehmer.map(|k| {
                 if k { "Kleinunternehmerregelung" } else { "Regelbesteuerung" }.into()
             }),
-            antwort_ueber: "stammdaten.ab_setzen (kleinunternehmer)".into(),
+            antwort_ueber: "master_data.set_from (kleinunternehmer)".into(),
         },
         Wahl {
             frage: "Soll- oder Istversteuerung".into(),
@@ -561,7 +572,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
                 }
                 .into()
             }),
-            antwort_ueber: "stammdaten.ab_setzen (besteuerungsart)".into(),
+            antwort_ueber: "master_data.set_from (besteuerungsart)".into(),
         },
         Wahl {
             frage: "Umsatzsteuer-Identifikationsnummer beantragen".into(),
@@ -578,7 +589,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             gewaehlt: p.ust_idnr_beantragen.map(|b| {
                 if b { "Im Fragebogen ankreuzen" } else { "Später beantragen" }.into()
             }),
-            antwort_ueber: "gruendung.fragebogen (ust_idnr_beantragen)".into(),
+            antwort_ueber: "formation.prepare_fragebogen (ust_idnr_beantragen)".into(),
         },
     ];
     Ok(Fragebogen {
@@ -607,7 +618,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
 pub struct FragebogenVorbereiten;
 
 impl Command for FragebogenVorbereiten {
-    const NAME: &'static str = "gruendung.fragebogen";
+    const NAME: &'static str = "formation.prepare_fragebogen";
     const DESCRIPTION: &'static str = "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.";
     type Payload = FragebogenPayload;
     type Output = Fragebogen;
@@ -623,6 +634,7 @@ impl Command for FragebogenVorbereiten {
 pub struct EroeffnungZeile {
     pub konto: String,
     pub seite: Seite,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
@@ -635,6 +647,7 @@ pub struct EroeffnungPayload {
     pub beleg_id: Uuid,
     /// The lines the person confirmed: contributions paid and outstanding, founding costs; typed,
     /// never derived.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<EroeffnungZeile>,
     /// The Betrieb; default the only one.
     #[serde(default)]
@@ -644,13 +657,14 @@ pub struct EroeffnungPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EroeffnungGebucht {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
 }
 
 pub struct EroeffnungsbilanzBuchen;
 
 impl Command for EroeffnungsbilanzBuchen {
-    const NAME: &'static str = "eroeffnungsbilanz.buchen";
+    const NAME: &'static str = "eroeffnungsbilanz.post";
     const DESCRIPTION: &'static str = "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = EroeffnungPayload;

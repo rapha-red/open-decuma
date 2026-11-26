@@ -33,7 +33,7 @@
   let lieferanten = $state<Partner[]>([])
   let kats = $state<Kategorie[]>([])
   $effect(() => {
-    liste<Partner>('geschaeftspartner.liste', { filter: { rolle: ['lieferant'], archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (lieferanten = r.rows), () => {})
+    liste<Partner>('business_partner.list', { filter: { role: ['lieferant'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (lieferanten = r.rows), () => {})
     kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'ausgabe')), () => {})
   })
   const f = $state({ lieferant_id: '', kategorie: '', intervall: 'monat' as (typeof INTERVALLE)[number], brutto: '', netto: '', steuer: '', steuersatz: '', erster_termin: heute(), ende: '', vertragsdatum: heute(), zeitraum: '' as '' | 'ja' | 'nein' })
@@ -59,8 +59,8 @@
       const datei = vertrag?.[0]
       if (!datei) throw new Error(t('fx.vertrag'))
       const { hash } = await hochladen(datei)
-      const b = await command('beleg.einliefern', { seiten: [hash], kanal: 'app' } as never)
-      const r = await command('fixkosten.anlegen', {
+      const b = await command('beleg.deliver', { seiten: [hash], kanal: 'app' } as never)
+      const r = await command('recurring_expense.create', {
         lieferant_id: f.lieferant_id,
         kategorie: f.kategorie,
         brutto: zahl(f.brutto),
@@ -90,7 +90,7 @@
 
 <Refusal {error} />
 <Warnungen {warnungen} />
-<Table label={t('fx.tab')} columns={cols} liste="fixkosten.liste" {reload} />
+<Table label={t('fx.tab')} columns={cols} liste="recurring_expense.list" {reload} />
 
 <form class="add" onsubmit={anlegen} aria-label={t('fx.add')}>
   <label class="field grow"><span>{t('fx.lieferant')}</span>

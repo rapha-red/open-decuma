@@ -22,12 +22,12 @@
   /** A secret just created: shown once, here and nowhere else. */
   let geheim = $state<{ was: string; wert: string } | null>(null)
   const laden = () => {
-    query('webhook.liste', {}).then((x) => (hooks = x), (e) => (error = e))
-    query('eingang_webhook.lesen', {}).then((x) => (eingang = x ?? null), () => {})
+    query('webhook.list', {}).then((x) => (hooks = x), (e) => (error = e))
+    query('inbox_webhook.get', {}).then((x) => (eingang = x ?? null), () => {})
     reload++
   }
   laden()
-  query('ereignis.typen', {}).then((x) => (typen = x), () => {})
+  query('event.types', {}).then((x) => (typen = x), () => {})
   /** An event type in words ("Wenn eine Buchung gebucht wurde"), its code only where none is known. */
   const typText = (typ: string) => {
     const b = typen.find((x) => x.typ === typ)?.beschreibung
@@ -43,7 +43,7 @@
     }
     laden()
   }
-  const zustand = (w: W) => (w.aktiv ? t('webhook.aktiv') : w.pausiert_grund === 'fehler' ? t('webhook.pausiert.fehler', { n: w.fehlschlaege_in_folge }) : t('webhook.pausiert'))
+  const zustand = (w: W) => (w.aktiv ? t('webhook.aktiv') : w.pausiert_grund === 'fehler' ? t('webhook.pausiert.fehler', { n: w.fehlschlaege_in_folge }) : t('webhook.paused'))
   const kopieren = async (x: string) => {
     await navigator.clipboard.writeText(x).catch(() => {})
     toast(t('toast.kopiert'))
@@ -71,7 +71,7 @@
     e.preventDefault()
     fehler = null
     try {
-      const r = await command('webhook.anlegen', { url: url.trim(), ereignisse, beschreibung: beschreibung.trim() || null })
+      const r = await command('webhook.create', { url: url.trim(), ereignisse, beschreibung: beschreibung.trim() || null })
       neu = r.geheimnis
       laden()
     } catch (err) {
@@ -105,18 +105,18 @@
       <span class="row-label"><span class="mono">{w.url}</span>{#if w.beschreibung}<br /><span class="quiet small">{w.beschreibung}</span>{/if}</span>
       <span class="row-value"><span class="status" class:an={w.aktiv} class:attn={w.pausiert_grund === 'fehler'}>{zustand(w)}</span><br /><span class="quiet small">{w.ereignisse.map(typText).join('; ')}</span></span>
       <span class="actions left">
-        {#if w.aktiv}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.pausieren', { webhook_id: w.webhook_id }))}>{t('webhook.pausieren')}<span class="sr"> {w.url}</span></button>
-        {:else}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.aktivieren', { webhook_id: w.webhook_id }))}>{t('webhook.aktivieren')}<span class="sr"> {w.url}</span></button>{/if}
-        <button type="button" class="link-btn" onclick={() => tun(async () => (geheim = { was: w.url, wert: (await command('webhook.geheimnis_rotieren', { webhook_id: w.webhook_id })).geheimnis }))}>{t('webhook.rotieren')}<span class="sr"> {w.url}</span></button>
-        <button type="button" class="link-btn" onclick={() => ((loeschen = w), (frage = true))}>{t('webhook.loeschen')}<span class="sr"> {w.url}</span></button>
+        {#if w.aktiv}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.pause', { webhook_id: w.webhook_id }))}>{t('webhook.pause')}<span class="sr"> {w.url}</span></button>
+        {:else}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.activate', { webhook_id: w.webhook_id }))}>{t('webhook.activate')}<span class="sr"> {w.url}</span></button>{/if}
+        <button type="button" class="link-btn" onclick={() => tun(async () => (geheim = { was: w.url, wert: (await command('webhook.rotate_secret', { webhook_id: w.webhook_id })).geheimnis }))}>{t('webhook.rotieren')}<span class="sr"> {w.url}</span></button>
+        <button type="button" class="link-btn" onclick={() => ((loeschen = w), (frage = true))}>{t('webhook.delete')}<span class="sr"> {w.url}</span></button>
       </span>
     </li>
   {/each}
 </ul>
 <p><a class="btn primary" href={`${basis}/neu`}>{t('webhook.neu')}</a></p>
 
-<h3 class="list-head">{t('webhook.zustellungen')}</h3>
-<Table label={t('webhook.zustellungen')} columns={cols} liste="webhook.zustellungen" {reload} />
+<h3 class="list-head">{t('webhook.deliveries')}</h3>
+<Table label={t('webhook.deliveries')} columns={cols} liste="webhook.deliveries" {reload} />
 
 <h3 class="list-head">{t('eingang_webhook.titel')}</h3>
 <p class="quiet">{t('eingang_webhook.lead')}</p>
@@ -131,9 +131,9 @@
   {/if}
 {/if}
 <p><button type="button" class="btn" onclick={() => tun(async () => {
-  const r = await command('eingang_webhook.anlegen', {})
+  const r = await command('inbox_webhook.create', {})
   geheim = { was: r.url, wert: r.geheimnis }
-})}>{t(eingang ? 'eingang_webhook.rotieren' : 'eingang_webhook.anlegen')}</button></p>
+})}>{t(eingang ? 'eingang_webhook.rotieren' : 'inbox_webhook.create')}</button></p>
 
 {#if s[4] === 'neu'}
   <Sheet title={t('webhook.neu')} close={basis} trail={[[t('konto.titel'), '#/konto/automatisierung'], [t('schnittstellen.titel'), basis]]}>
@@ -154,7 +154,7 @@
     {/if}
     {#snippet foot()}
       {#if neu}<a class="btn primary" href={basis}>{t('aktion.fertig')}</a>
-      {:else}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="webhook-form" disabled={!ereignisse.length}>{t('webhook.anlegen')}</button>{/if}
+      {:else}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="webhook-form" disabled={!ereignisse.length}>{t('webhook.create')}</button>{/if}
     {/snippet}
   </Sheet>
 {/if}
@@ -162,9 +162,9 @@
 <Confirm
   bind:open={frage}
   title={t('webhook.loeschen.frage', { url: loeschen?.url ?? '' })}
-  action={t('webhook.loeschen')}
+  action={t('webhook.delete')}
   onconfirm={async () => {
-    await command('webhook.loeschen', { webhook_id: loeschen!.webhook_id })
+    await command('webhook.delete', { webhook_id: loeschen!.webhook_id })
     laden()
   }}
 >

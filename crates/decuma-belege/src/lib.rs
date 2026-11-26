@@ -31,7 +31,9 @@ pub struct Beleg {
     /// SHA-256 of the content, hex.
     pub hash: String,
     /// Size in bytes.
+    #[serde(rename = "size")]
     pub groesse: i64,
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     pub eingang_am: DateTime<Utc>,
 }
@@ -45,14 +47,14 @@ fn key(mandant: MandantId, hash: &Hash) -> Path {
 }
 
 impl Ablage {
-    /// From the configuration `DECUMA_ABLAGE`: `file:/absolute/path` or `s3://bucket`; the S3
+    /// From the configuration `DECUMA_STORAGE`: `file:/absolute/path` or `s3://bucket`; the S3
     /// settings come from the standard `AWS_*` variables (`AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST`; path-style by default).
     pub fn new(config: &str) -> anyhow::Result<Self> {
         let store: Arc<dyn ObjectStore> = if let Some(dir) = config.strip_prefix("file:") {
             if !std::path::Path::new(dir).is_absolute() {
-                bail!("DECUMA_ABLAGE: {dir:?} is not an absolute path");
+                bail!("DECUMA_STORAGE: {dir:?} is not an absolute path");
             }
-            std::fs::create_dir_all(dir).with_context(|| format!("DECUMA_ABLAGE: cannot create {dir}"))?;
+            std::fs::create_dir_all(dir).with_context(|| format!("DECUMA_STORAGE: cannot create {dir}"))?;
             Arc::new(object_store::local::LocalFileSystem::new_with_prefix(dir)?)
         } else if let Some(bucket) = config.strip_prefix("s3://") {
             Arc::new(
@@ -61,7 +63,7 @@ impl Ablage {
                     .build()?,
             )
         } else {
-            bail!("DECUMA_ABLAGE must be file:/absolute/path or s3://bucket, not {config:?}");
+            bail!("DECUMA_STORAGE must be file:/absolute/path or s3://bucket, not {config:?}");
         };
         Ok(Self { store })
     }
@@ -156,6 +158,7 @@ pub struct BelegMitInhalt {
     #[serde(flatten)]
     pub beleg: Beleg,
     /// The content, base64.
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
@@ -163,7 +166,7 @@ pub struct BelegMitInhalt {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "datei.lesen";
+    const NAME: &'static str = "file.get";
     const DESCRIPTION: &'static str = "Read a stored file of this Mandant by its SHA-256, with its content (base64).";
     const KIND: Kind = Kind::Query;
     type Payload = HashPayload;
@@ -177,7 +180,7 @@ impl Command for Lesen {
                     .de("Der Hash besteht aus 64 Hexadezimalziffern.")
             })?;
         let Target::Mandant(mandant) = ctx.target else {
-            return Err(internal("beleg.lesen acts on a Mandant"));
+            return Err(internal("beleg.get acts on a Mandant"));
         };
         let ablage = ctx.services.get::<Ablage>()?;
         let (beleg, bytes) = ablage.lesen(ctx.db(), mandant, &hash).await?;

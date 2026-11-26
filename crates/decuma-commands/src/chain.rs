@@ -186,7 +186,7 @@ pub struct Leer {}
 pub struct VerlaufPruefen;
 
 impl Command for VerlaufPruefen {
-    const NAME: &'static str = "verlauf.pruefen";
+    const NAME: &'static str = "history.check";
     const DESCRIPTION: &'static str =
         "Verify the hash chain of the Mandant's Command-Log and report the first broken link.";
     const KIND: Kind = Kind::Query;
@@ -202,7 +202,7 @@ impl Command for VerlaufPruefen {
 pub struct KontoVerlaufPruefen;
 
 impl Command for KontoVerlaufPruefen {
-    const NAME: &'static str = "account.verlauf.pruefen";
+    const NAME: &'static str = "account.history.check";
     const DESCRIPTION: &'static str =
         "Verify the hash chain of the Account's Command-Log and report the first broken link.";
     const KIND: Kind = Kind::Query;

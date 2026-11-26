@@ -67,7 +67,7 @@
       const zeilen = z.length > 1
         ? z.map((l: (typeof z)[number]) => ({ kategorie: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
         : [{ kategorie: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
-      const r = await command('buchung.erfassen', {
+      const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,
         vorgang_id: e!.vorgang_id ?? undefined,
         belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
@@ -84,7 +84,7 @@
       const id = r.buchung_id
       toast(t('toast.gebucht'), async () => {
         try {
-          await command('buchung.stornieren', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
+          await command('buchung.storno', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
           karte.gebucht = null
           nach = null
           zaehlen()
@@ -144,7 +144,7 @@
               <button type="button" class="btn" onclick={() => (bestaetigt[n] = true)}>{t('karte.stimmt')}<span class="sr"> {t(`beleg.feld.${n}` as Key)}</span></button>
             {/if}
             {#if n === 'brutto' && weicht}
-              <p class="note" data-code="betrag_weicht_vom_beleg_ab">{t('warnung.betrag_weicht', { gelesen: geld(String(f!.wert)), eingegeben: geld(cent(werte.brutto)) })}</p>
+              <p class="note" data-code="amount_differs_from_beleg">{t('warnung.betrag_weicht', { gelesen: geld(String(f!.wert)), eingegeben: geld(cent(werte.brutto)) })}</p>
             {/if}
             {#if n === 'kategorie' && werte.kategorie && f?.wert && f.wert !== werte.kategorie}<p class="quiet">{t('mark.gelesen_war', { wert: katText(String(f.wert)) })}</p>{/if}
           </div>

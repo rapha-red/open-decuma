@@ -24,7 +24,7 @@ const MANDANT = new Set(__MANDANT_BEFEHLE__)
 const bare = [...__BEFEHLE__].sort((x, y) => y.length - x.length).map((n) => n.replace(/\./g, '\\.')).join('|')
 const BEFEHL = new RegExp(`\\s*\\([a-z_]{3,}\\.[a-z_]{3,}[^()]*\\)|\\s*\\b(?:${bare})\\b`, 'g')
 
-/** The instance names a Command for agents, in brackets ("(bankkonto.aendern)") or bare; a person
+/** The instance names a Command for agents, in brackets ("(bank_account.update)") or bare; a person
  * never reads Command names (D-262), so the app drops them wherever a text of the instance is shown. */
 export const ohneBefehle = (s: string) => {
   const t = s.replace(BEFEHL, '')
@@ -76,7 +76,7 @@ function headers(): Record<string, string> {
 async function problem(res: Response, name: string) {
   const text = await res.text()
   const p = new Problem({ status: res.status, ...(text ? JSON.parse(text) : { code: 'internal' }) })
-  if (p.code === 'not_authenticated' && name !== 'sitzung.anmelden') onSessionEnded.fn()
+  if (p.code === 'not_authenticated' && name !== 'session.sign_in') onSessionEnded.fn()
   return p
 }
 
@@ -90,15 +90,15 @@ export async function datei(url: string): Promise<Blob> {
 /** Stores one file in the Belegablage (the file route next to the registry); returns its hash. */
 export async function hochladen(f: File): Promise<{ hash: string; groesse: number; medientyp: string }> {
   // A HEIC picture often arrives without a media type; the instance checks the content anyway.
-  ohneMandant('datei.ablegen')
+  ohneMandant('file.store')
   const typ = f.type || (/\.hei[cf]$/i.test(f.name) ? 'image/heic' : 'application/octet-stream')
   let res: Response
   try {
-    res = await fetch('/v1/dateien', { method: 'POST', headers: { ...headers(), 'Content-Type': typ }, body: f, credentials: 'same-origin' })
+    res = await fetch('/v1/files', { method: 'POST', headers: { ...headers(), 'Content-Type': typ }, body: f, credentials: 'same-origin' })
   } catch {
     throw new Problem({ code: 'offline' })
   }
-  if (!res.ok) throw await problem(res, 'datei.ablegen')
+  if (!res.ok) throw await problem(res, 'file.store')
   return res.json()
 }
 

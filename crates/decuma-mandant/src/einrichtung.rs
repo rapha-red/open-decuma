@@ -13,7 +13,7 @@ use crate::account::normalise_email;
 use crate::email::{Art, Einstellungen, Links};
 use crate::sha256;
 
-/// Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an
+/// Who may register with `account.register`. Invitations (`invitation.register`) and an
 /// Einrichtungscode work under both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -23,13 +23,13 @@ pub enum Registrierung {
 }
 
 impl Registrierung {
-    /// `DECUMA_REGISTRIERUNG` (`offen` or `geschlossen`), else the default of the build.
+    /// `DECUMA_REGISTRATION` (`offen` or `geschlossen`), else the default of the build.
     pub fn from_env(default: Self) -> Result<Self, String> {
-        match std::env::var("DECUMA_REGISTRIERUNG").unwrap_or_default().trim() {
+        match std::env::var("DECUMA_REGISTRATION").unwrap_or_default().trim() {
             "" => Ok(default),
             "offen" => Ok(Self::Offen),
             "geschlossen" => Ok(Self::Geschlossen),
-            other => Err(format!("DECUMA_REGISTRIERUNG={other:?}: use offen or geschlossen")),
+            other => Err(format!("DECUMA_REGISTRATION={other:?}: use offen or geschlossen")),
         }
     }
 }
@@ -116,10 +116,10 @@ async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
     Err(code_ungueltig())
 }
 
-/// The registration policy, checked by `account.registrieren` and nothing else. Returns whether
+/// The registration policy, checked by `account.register` and nothing else. Returns whether
 /// the address counts as confirmed (an Einrichtungscode reached the operator, not the address,
 /// but the operator vouches for the first Account). Registration through an invitation
-/// (`einladung.registrieren`) does not come here, so it works while registration is closed.
+/// (`invitation.register`) does not come here, so it works while registration is closed.
 pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>) -> Result<bool, Error> {
     if let Some(code) = einrichtungscode {
         code_einloesen(ctx, code).await?;
@@ -169,6 +169,7 @@ pub struct Einmallink {
     pub link: String,
     /// The code inside the link, in groups of four (Einrichtungscode only).
     pub code: Option<String>,
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: DateTime<Utc>,
 }
 
@@ -176,7 +177,7 @@ pub struct Einmallink {
 pub struct CodeErzeugen;
 
 impl Command for CodeErzeugen {
-    const NAME: &'static str = "installation.einrichtungscode_erzeugen";
+    const NAME: &'static str = "installation.generate_setup_code";
     const DESCRIPTION: &'static str = "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["link", "code"];
@@ -211,6 +212,7 @@ pub struct CodePayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct CodeStand {
     /// offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one).
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
@@ -218,7 +220,7 @@ pub struct CodeStand {
 pub struct CodeLesen;
 
 impl Command for CodeLesen {
-    const NAME: &'static str = "installation.einrichtungscode_lesen";
+    const NAME: &'static str = "installation.get_setup_code";
     const DESCRIPTION: &'static str = "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
@@ -260,7 +262,7 @@ pub struct EmailPayload {
 pub struct ZugangZuruecksetzen;
 
 impl Command for ZugangZuruecksetzen {
-    const NAME: &'static str = "account.zugang_zuruecksetzen";
+    const NAME: &'static str = "account.reset_access";
     const DESCRIPTION: &'static str = "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["link"];
@@ -312,6 +314,7 @@ pub enum Zustellung {
 pub struct Installation {
     #[serde(flatten)]
     pub links: Links,
+    #[serde(rename = "dispatch")]
     pub zustellung: Zustellung,
     pub registrierung: Registrierung,
     /// Whether any Account exists; false means the first one needs an Einrichtungslink.

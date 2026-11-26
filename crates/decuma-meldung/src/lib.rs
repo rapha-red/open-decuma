@@ -238,7 +238,7 @@ pub(crate) fn zeitraum(v: &Verlauf, meldung: &str) -> Result<Zeitraum, Error> {
             format!("{meldung} is not a Meldung of this Mandant: names are ustva-<year>-<mm> or ustva-<year>-Q<n>, by the Voranmeldungszeitraum of the master data"),
             "Für diesen Zeitraum gibt es keine Voranmeldung: er passt nicht zum Voranmeldungszeitraum in den Stammdaten.",
         )
-        .next("List the Meldungen (meldung.liste); the Voranmeldungszeitraum is set in Steuern > Einstellungen.")
+        .next("List the Meldungen (filing.list); the Voranmeldungszeitraum is set in Steuern > Einstellungen.")
         .next_de("Öffne die Voranmeldung unter Steuern > Meldungen; den Voranmeldungszeitraum stellst du unter Steuern > Einstellungen ein.")
     };
     let jahr: i32 = meldung
@@ -584,10 +584,14 @@ pub struct Uebermittlung {
     pub uebermittlung_id: Uuid,
     pub weg: String,
     /// begonnen, angenommen or abgelehnt.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "started_at")]
     pub begonnen_am: chrono::DateTime<chrono::Utc>,
     pub transferticket: Option<String>,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
@@ -636,6 +640,7 @@ async fn abzug(ctx: &mut Ctx, meldung: &str) -> Result<Option<Betrag>, Error> {
 #[derive(Clone, Default, Serialize, schemars::JsonSchema)]
 pub struct OrgankreisStand {
     /// offen (not answered), ja or nein.
+    #[serde(rename = "answer")]
     pub antwort: String,
     /// "ja" from this day; null: from the beginning.
     pub ab: Option<NaiveDate>,
@@ -763,8 +768,10 @@ pub(crate) async fn zeitraum_der_meldung(ctx: &mut Ctx, v: &Verlauf, meldung: &s
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kurz {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// entwurf, freigegeben, uebermittelt, berichtigung_noetig or entfaellt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub zahllast: Betrag,
 }
@@ -896,7 +903,9 @@ pub fn meldet(kleinunternehmer: bool, z: &Zeitraum, zeilen: &[Zeile], keys: &[re
 /// they arrived) in the period; the effect on Kennzahl 83 where Belegdaten with Kategorien exist.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerVorgang {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     pub zeile: String,
     pub belegdatum: Option<NaiveDate>,
@@ -961,6 +970,7 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
 pub struct OffenerBankumsatz {
     pub umsatz_id: Uuid,
     pub buchungstag: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub zeile: String,
 }

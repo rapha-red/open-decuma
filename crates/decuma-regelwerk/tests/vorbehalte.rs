@@ -42,7 +42,7 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "grenze-kleindifferenz-2026-01-01",
-        "product value: only decides when the Abgleich offers posten.rest_erlassen; nothing is booked without a person's answer, so it never decides whether or where an amount is declared",
+        "product value: only decides when the Abgleich offers open_item.write_off_remainder; nothing is booked without a person's answer, so it never decides whether or where an amount is declared",
     ),
     (
         "bwa-standard-2026-01-01",

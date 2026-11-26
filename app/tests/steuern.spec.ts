@@ -34,11 +34,11 @@ const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.strin
 /** One Buchung through the capture of a Beleg: a sale or an expense at 19 percent. */
 async function buchen(page: Page, mandant: string, richtung: 'einnahme' | 'ausgabe', netto: string, tag: string) {
   const h = { 'Decuma-Mandant': mandant }
-  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'kategorie.liste', { datum: tag, richtung }, h)).body.eintraege
+  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { datum: tag, richtung }, h)).body.eintraege
   const kat = k.find((x) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))!
   const satz = Object.keys(kat.steuerschluessel).find((s) => Number(s) === 19)!
   const e = await einliefern(page.request, mandant, [pdf()], 'application/pdf')
-  const r = await api(page.request, 'commands', 'buchung.erfassen', {
+  const r = await api(page.request, 'commands', 'buchung.record', {
     beleg_id: e.beleg_id,
     vorgang_id: e.vorgang_id,
     belegdaten: { belegart: 'rechnung', aussteller: richtung === 'einnahme' ? 'Steuer Muster GmbH' : 'Lieferant Muster KG', belegdatum: tag, leistungsdatum: tag, rechnung_erhalten_am: richtung === 'ausgabe' ? tag : undefined, zeilen: [{ kategorie: kat.schluessel, steuersatz: satz, netto }] },
@@ -52,21 +52,21 @@ async function buchen(page: Page, mandant: string, richtung: 'einnahme' | 'ausga
 async function steuerMandant(page: Page, organkreis?: 'nein') {
   const { mandant } = await konto(page, { mandant: 'Steuer Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-12-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: '12/345/67890', finanzamt: 'Finanzamt Musterstadt' }, h)) // synthetic, leakguard: allow
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-12-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '12/345/67890', finanzamt: 'Finanzamt Musterstadt' }, h)) // synthetic, leakguard: allow
   await buchen(page, mandant!, 'einnahme', '1000.00', '2026-12-10')
   await buchen(page, mandant!, 'ausgabe', '200.00', '2026-12-12')
-  if (organkreis) ok(await api(page.request, 'commands', 'organkreis.beantworten', { antwort: organkreis }, h))
+  if (organkreis) ok(await api(page.request, 'commands', 'organkreis.answer', { antwort: organkreis }, h))
   return { mandant: mandant!, h }
 }
 
 /** Freigabe and Transferticket through the API, as an earlier session would have done. */
 async function uebermitteln(page: Page, h: H, ticket: string) {
-  const m = (await api(page.request, 'queries', 'meldung.lesen', { meldung: M }, h)).body
+  const m = (await api(page.request, 'queries', 'filing.get', { meldung: M }, h)).body
   await faktorAn(page.request)
-  ok(await api(page.request, 'commands', 'meldung.freigeben', { meldung: M, hash: m.stand_hash, werte: m.stand.werte, geprueft: true }, h))
-  ok(await api(page.request, 'commands', 'meldung.uebermitteln', { meldung: M, weg: 'von_hand' }, h))
-  ok(await api(page.request, 'commands', 'meldung.als_uebermittelt_vermerken', { meldung: M, transferticket: ticket }, h))
+  ok(await api(page.request, 'commands', 'filing.release', { meldung: M, hash: m.stand_hash, werte: m.stand.werte, geprueft: true }, h))
+  ok(await api(page.request, 'commands', 'filing.transmit', { meldung: M, weg: 'von_hand' }, h))
+  ok(await api(page.request, 'commands', 'filing.mark_as_transmitted', { meldung: M, transferticket: ticket }, h))
 }
 
 const FREIGEGEBEN = 'freigegeben, noch nicht übermittelt'
@@ -179,7 +179,7 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
 })
 
 test('Startseite: Überfälliges zuerst (mehrere als eine Zeile, nie "in Arbeit"), dann die nächste fällige Frist', async ({ page }) => {
-  ok(await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
+  ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
   await page.goto('/#/startseite')
   const zeilen = page.getByTestId('start-frist')
   await expect(zeilen.first()).toContainText(/überfällige Fristen/)
@@ -237,7 +237,7 @@ test('Extern abgegeben: andere Werte, der Zeitraum ist festgeschrieben, die Abwe
   await a11y(page)
   await keinZertifikat(page)
 
-  const zweite = await api(page.request, 'commands', 'meldung.extern_erfassen', { meldung: M, uebermittelt_am: '2027-01-04', transferticket: 'et-extern-0004', werte: { '83': '152.00' } }, h)
+  const zweite = await api(page.request, 'commands', 'filing.record_external', { meldung: M, uebermittelt_am: '2027-01-04', transferticket: 'et-extern-0004', werte: { '83': '152.00' } }, h)
   expect(zweite.status).toBe(409)
   expect(zweite.body.code).toBe('conflict')
 })

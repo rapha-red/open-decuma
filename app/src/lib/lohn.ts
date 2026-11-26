@@ -12,7 +12,7 @@ export const siehtLohn = () =>
 
 export type Arbeitnehmer = Schemas['ArbeitnehmerZeile']
 export type Stand = Schemas['Stand']
-export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.lesen'>
+export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.get'>
 
 /** The newest state of an Arbeitnehmer. */
 export const aktuell = (a: Arbeitnehmer) => a.staende[a.staende.length - 1].stand

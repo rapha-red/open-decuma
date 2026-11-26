@@ -283,7 +283,7 @@ pub fn kirchensteuersatz(w: &Werte, land: &str) -> Result<Decimal, Error> {
             "Die Kirchensteuerbeschlüsse für {j} sind noch nicht bekannt gemacht. Gerechnet wird mit dem Satz von {} ({v} Prozent in {name}). Bestätige den Satz oder trag den Satz deiner Lohnabrechnung ein.",
             j - 1
         ))
-        .next(format!("Confirm the rate for {j} (lohn.kirchensteuersatz_bestaetigen with jahr {j} and satz {v}), then settle the month again."))
+        .next(format!("Confirm the rate for {j} (payroll.confirm_kirchensteuer_rate with jahr {j} and satz {v}), then settle the month again."))
         .next_de(format!("Kirchensteuersatz für {j} bestätigen")));
     }
     w.d(&key)

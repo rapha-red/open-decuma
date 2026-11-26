@@ -109,9 +109,11 @@ pub fn ein_monat_nach(tag: NaiveDate, o: &Orte) -> NaiveDate {
 pub struct Zeile {
     /// The key of the declared value (a line of the Meldung or of the typed values).
     pub schluessel: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub erklaert: Betrag,
     pub bescheid: Betrag,
+    #[serde(rename = "deviation")]
     pub abweichung: Betrag,
     /// The lines a difference follows from by the formulas of the Formulardefinition ("folgt aus
     /// Zeile ..."); empty for an own difference or where no formula holds.

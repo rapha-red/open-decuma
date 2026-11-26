@@ -693,7 +693,7 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
             return Err(conflict(
                 format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),
                 f.text(),
-                "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (stammdaten.ab_setzen finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
+                "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (master_data.set_from finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
                 "Stammdaten vervollständigen: Steuernummer wie auf dem Bescheid mit dem Bundesland des Finanzamts, bei einem Bescheid ohne Finanzamt die Bundesfinanzamtsnummer, oder die 13-stellige Steuernummer",
             ));
         }
@@ -712,6 +712,7 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
 #[schemars(rename = "EbilanzDateiPayload")]
 #[serde(deny_unknown_fields)]
 pub struct DateiPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -719,10 +720,13 @@ pub struct DateiPayload {
 #[schemars(rename = "EbilanzDatei")]
 pub struct Datei {
     /// `ebilanz-<jahr>.xml`.
+    #[serde(rename = "file_name")]
     pub dateiname: String,
     /// `application/xml`.
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     /// The XBRL instance, UTF-8.
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
@@ -732,8 +736,8 @@ pub struct Datei {
 pub struct DateiLesen;
 
 impl decuma_commands::Command for DateiLesen {
-    const NAME: &'static str = "ebilanz.datei";
-    const DESCRIPTION: &'static str = "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.";
+    const NAME: &'static str = "ebilanz.file";
+    const DESCRIPTION: &'static str = "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.record_external.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = DateiPayload;
     type Output = Datei;
@@ -751,8 +755,8 @@ impl decuma_commands::Command for DateiLesen {
             return Err(conflict(
                 format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(" ")),
                 format!("Für die E-Bilanz {} sind noch Fragen offen: {}", p.jahr, k.join(" ")),
-                "Answer the questions with meldung.angabe_setzen, then ask for the file again.",
-                "Die Fragen mit meldung.angabe_setzen beantworten, danach die Datei erneut anfordern",
+                "Answer the questions with filing.set_input, then ask for the file again.",
+                "Die Fragen mit filing.set_input beantworten, danach die Datei erneut anfordern",
             ));
         }
         let e = rechnen(ctx, p.jahr).await?.ok_or_else(|| wartet(p.jahr))?;

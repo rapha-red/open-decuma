@@ -16,23 +16,23 @@ class Instanz(unittest.TestCase):
     def test_anmelden_lesen_und_problem(self):
         d = Decuma(os.environ["DECUMA_URL"])
         with self.assertRaises(Problem) as p:
-            d.mandant_liste()
+            d.mandant_list()
         self.assertEqual((p.exception.code, p.exception.status), ("not_authenticated", 401))
-        d.token = d.sitzung_anmelden({"email": "erika.muster@example.com", "passwort": "muster-passwort-2026"})["token"]
-        muster = next(m for m in d.mandant_liste()["zeilen"] if m["anzeigename"] == "Muster GmbH")
+        d.token = d.session_sign_in({"email": "erika.muster@example.com", "password": "muster-passwort-2026"})["token"]
+        muster = next(m for m in d.mandant_list()["rows"] if m["display_name"] == "Muster GmbH")
         d.mandant = muster["mandant_id"]
-        journal = d.journal_liste()
-        self.assertGreater(journal["gesamt"], 0)
+        journal = d.journal_list()
+        self.assertGreater(journal["total"], 0)
         self.assertEqual(journal["soll"], journal["haben"])
 
     def test_hilfen_der_kerne(self):
         d = Decuma(os.environ["DECUMA_URL"]).anmelden("erika.muster@example.com", "muster-passwort-2026")
-        d.mandant = d.mandant_liste()["zeilen"][0]["mandant_id"]
+        d.mandant = d.mandant_list()["rows"][0]["mandant_id"]
         # Paging: small pages give every row once, in the order of one big page.
-        alle = d.journal_liste({"pro_seite": 500})
-        nummern = [b["nummer"] for b in d.zeilen("journal.liste", {"pro_seite": 7})]
-        self.assertEqual(nummern, [b["nummer"] for b in alle["zeilen"]])
-        self.assertEqual(len(nummern), alle["gesamt"])
+        alle = d.journal_list({"per_page": 500})
+        nummern = [b["number"] for b in d.zeilen("journal.list", {"per_page": 7})]
+        self.assertEqual(nummern, [b["number"] for b in alle["rows"]])
+        self.assertEqual(len(nummern), alle["total"])
         # A file by its path: stored unchanged, the media type from the extension.
         with tempfile.TemporaryDirectory() as ordner:
             datei = Path(ordner) / "beleg.pdf"
@@ -45,12 +45,12 @@ class Instanz(unittest.TestCase):
     def test_webhook_pruefen(self):
         # t=1700000000 and the HMAC-SHA256 of "<t>.<body>" under the secret, computed with openssl.
         body = (
-            b'{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","typ":"lesung.verbrauch",'
-            b'"at":"2026-01-20T10:00:00Z","daten":{"seiten":3}}'
+            b'{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","type":"reading.usage",'
+            b'"at":"2026-01-20T10:00:00Z","daten":{"pages":3}}'
         )
         kopf = "t=1700000000,v1=d3dce255bccbe67fb18c15621146ae58d854d91b4a822c6f9c7fd843819e2037"
         ereignis = webhook_pruefen("whsec_test", kopf, body, jetzt=1700000100)
-        self.assertEqual((ereignis["typ"], ereignis["daten"]), ("lesung.verbrauch", {"seiten": 3}))
+        self.assertEqual((ereignis["type"], ereignis["daten"]), ("reading.usage", {"pages": 3}))
         for geheimnis, kopf_, body_, jetzt in [
             ("whsec_anders", kopf, body, 1700000100),  # wrong secret
             ("whsec_test", kopf, body + b" ", 1700000100),  # body changed

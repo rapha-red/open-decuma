@@ -9,9 +9,9 @@ import type { Page } from '@playwright/test'
 const JAHR = 'von=2026-01-01&bis=2026-12-31'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
-  const m = await api(page.request, 'queries', 'mandant.liste')
+  const m = await api(page.request, 'queries', 'mandant.list')
   return m.body.zeilen.find((x: { anzeigename: string }) => x.anzeigename === 'Muster GmbH').mandant_id as string
 }
 
@@ -85,7 +85,7 @@ test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BW
 
 test('Ohne Bilanz: eine Personengesellschaft ohne Gewinnermittlung hat keine Tabs GuV und Bilanz', async ({ page }) => {
   await konto(page)
-  const m = await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Muster und Partner GbR', mandantenart: 'personengesellschaft', rechtsform: 'gbr' })
+  const m = await api(page.request, 'commands', 'mandant.create', { anzeigename: 'Muster und Partner GbR', mandantenart: 'personengesellschaft', rechtsform: 'gbr' })
   expect(m.status, JSON.stringify(m.body)).toBe(200)
   await page.goto('/#/auswertungen/uebersicht')
   const tabs = page.getByRole('navigation', { name: 'Auswertungen' })
@@ -109,9 +109,9 @@ test('Verlauf: Korrektur der Belegdaten mit alt, neu und Begründung; Filter API
   await page.context().clearCookies()
   const { mandant } = await konto(page, { mandant: 'Verlauf Muster GmbH' })
   await faktorAn(page.request)
-  const k = await api(page.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: 'Shop', freigabeklassen: ['ledger_write'] }, { 'Decuma-Mandant': mandant! })
+  const k = await api(page.request, 'commands', 'api_key.create', { bezeichnung: 'Shop', freigabeklassen: ['ledger_write'] }, { 'Decuma-Mandant': mandant! })
   expect(k.status, JSON.stringify(k.body)).toBe(200)
-  const r = await page.request.post('/v1/commands/kostenstelle.anlegen', { headers: { Authorization: `Bearer ${k.body.token}`, 'Content-Type': 'application/json' }, data: { payload: { nummer: '100', bezeichnung: 'Shop' } } })
+  const r = await page.request.post('/v1/commands/cost_center.create', { headers: { Authorization: `Bearer ${k.body.token}`, 'Content-Type': 'application/json' }, data: { payload: { nummer: '100', bezeichnung: 'Shop' } } })
   expect(r.status(), await r.text()).toBe(200)
   await page.goto('/#/verlauf?f.actor_art=api_schluessel')
   await page.reload()

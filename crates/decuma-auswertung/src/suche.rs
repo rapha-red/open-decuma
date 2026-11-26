@@ -14,6 +14,7 @@ pub struct SuchePayload {
     pub text: String,
     /// Only this kind (vorgang, beleg, buchung): "Alle n anzeigen".
     #[serde(default)]
+    #[serde(rename = "kind")]
     pub art: Option<String>,
     /// Hits per kind, default 5, at most 100.
     #[serde(default)]
@@ -22,24 +23,31 @@ pub struct SuchePayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Treffer {
+    #[serde(rename = "kind")]
     pub art: String,
     pub id: Uuid,
     pub zeile: String,
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     pub href: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Gruppe {
+    #[serde(rename = "kind")]
     pub art: String,
     /// Every hit of the kind; `treffer` holds at most `je_art`.
+    #[serde(rename = "count")]
     pub anzahl: i64,
+    #[serde(rename = "hits")]
     pub treffer: Vec<Treffer>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Durchsucht {
+    #[serde(rename = "kind")]
     pub art: String,
     pub felder: Vec<String>,
 }
@@ -47,7 +55,9 @@ pub struct Durchsucht {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SucheAusgabe {
     pub text: String,
+    #[serde(rename = "groups")]
     pub gruppen: Vec<Gruppe>,
+    #[serde(rename = "searched")]
     pub durchsucht: Vec<Durchsucht>,
 }
 
@@ -89,7 +99,7 @@ type Row = (Uuid, String, Option<NaiveDate>, Option<Betrag>, i64, i64);
 pub struct Suche;
 
 impl Command for Suche {
-    const NAME: &'static str = "suche";
+    const NAME: &'static str = "search";
     const DESCRIPTION: &'static str = "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.";
     const KIND: Kind = Kind::Query;
     type Payload = SuchePayload;

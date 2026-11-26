@@ -24,8 +24,8 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   const { mandant } = await konto(page, { mandant: 'Verwaltung Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
-  const b = await api(page.request, 'commands', 'bescheid.erfassen', {
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  const b = await api(page.request, 'commands', 'bescheid.record', {
     steuerart: 'koerperschaftsteuer', jahr: 2026, art: 'jahresbescheid', datum: '2027-03-01', bekanntgabeweg: 'post',
     angaben: { zeilen: { koerperschaftsteuer: '9318.00' }, erklaert: { koerperschaftsteuer: '9018.00' } },
   }, h)
@@ -59,7 +59,7 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await keinQuerscrollen(page)
 
   for (let m = 1; m <= 12; m++) {
-    ok(await api(page.request, 'commands', 'meldung.extern_erfassen', { meldung: `ustva-2026-${String(m).padStart(2, '0')}`, uebermittelt_am: '2027-01-11', transferticket: `et-${m}`, werte: { '83': m === 3 ? '35416.00' : '0.00' } }, h))
+    ok(await api(page.request, 'commands', 'filing.record_external', { meldung: `ustva-2026-${String(m).padStart(2, '0')}`, uebermittelt_am: '2027-01-11', transferticket: `et-${m}`, werte: { '83': m === 3 ? '35416.00' : '0.00' } }, h))
   }
   await page.goto('/#/steuern/verwaltung/antraege/dfv')
   await expect(page.getByRole('heading', { name: 'Antrag auf Dauerfristverlängerung 2027' })).toBeVisible()
@@ -73,13 +73,13 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   const { mandant } = await konto(page, { mandant: 'Verwaltung Zwei GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: 'Muster-Steuernummer' }, h))
-  const bk = await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Geschäftskonto', iban: 'DE00' + '42'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h)
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer' }, h))
+  const bk = await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: 'DE00' + '42'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h)
   ok(bk)
-  ok(await api(page.request, 'commands', 'meldung.extern_erfassen', { meldung: 'ustva-2026-12', uebermittelt_am: '2027-01-08', transferticket: 'et-1', werte: { '83': '1234.00' } }, h))
+  ok(await api(page.request, 'commands', 'filing.record_external', { meldung: 'ustva-2026-12', uebermittelt_am: '2027-01-08', transferticket: 'et-1', werte: { '83': '1234.00' } }, h))
   const id = (bk.body as { bankkonto_id: string }).bankkonto_id
-  ok(await api(page.request, 'commands', 'bankumsaetze.einliefern', { bankkonto_id: id, anfangssaldo: { betrag: '0.00', datum: '2027-01-11' }, endsaldo: { betrag: '-1234.00', datum: '2027-01-11' }, umsaetze: [{ buchungstag: '2027-01-11', betrag: '-1234.00', name: 'Finanzamt', verwendungszweck: 'Muster-Steuernummer USt 12/2026' }] }, h))
+  ok(await api(page.request, 'commands', 'bank_transaction.deliver', { bankkonto_id: id, anfangssaldo: { betrag: '0.00', datum: '2027-01-11' }, endsaldo: { betrag: '-1234.00', datum: '2027-01-11' }, umsaetze: [{ buchungstag: '2027-01-11', betrag: '-1234.00', name: 'Finanzamt', verwendungszweck: 'Muster-Steuernummer USt 12/2026' }] }, h))
 
   await page.goto('/#/steuern/verwaltung/zahlungen?f.zustand=alle')
   const zeile = page.getByTestId('zahlung-ustva-2026-12')
@@ -89,7 +89,7 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   await a11y(page)
   await keinQuerscrollen(page)
 
-  ok(await api(page.request, 'commands', 'pflichten.angaben_setzen', { versicherte_beschaeftigte_vorjahr: true }, h))
+  ok(await api(page.request, 'commands', 'obligation.set_inputs', { versicherte_beschaeftigte_vorjahr: true }, h))
   await page.goto('/#/steuern/verwaltung')
   const ln = page.getByTestId('pflicht-lohnnachweis')
   await expect(ln).toContainText('16.02.2027')
@@ -109,10 +109,10 @@ test('Verwaltung: Ausschüttung prüfen, beschließen, unterschreiben, buchen', 
   const { mandant } = await konto(page, { mandant: 'Ausschüttung Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
-  ok(await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Geschäftskonto', iban: 'DE00' + '43'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  ok(await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: 'DE00' + '43'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h))
   for (const [k, b, text] of [['2900', '25000.00', 'Stammkapital'], ['2970', '10000.00', 'Gewinnvortrag'], ['7100', '42194.01', 'Zinserträge']]) {
-    ok(await api(page.request, 'commands', 'buchung.buchen', { datum: '2026-06-30', text, zeilen: [{ konto: '1800', seite: 'soll', betrag: b }, { konto: k, seite: 'haben', betrag: b }], eigenbeleg: { begruendung: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
+    ok(await api(page.request, 'commands', 'buchung.post', { datum: '2026-06-30', text, zeilen: [{ konto: '1800', seite: 'soll', betrag: b }, { konto: k, seite: 'haben', betrag: b }], eigenbeleg: { begruendung: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
   }
   await page.goto('/#/steuern/verwaltung/ausschuettung')
   await expect(page.getByTestId('aus-rahmen')).toContainText('52.194,01')
@@ -134,7 +134,7 @@ test('Verwaltung: Ausschüttung prüfen, beschließen, unterschreiben, buchen', 
 test('Verwaltung: Antrag vorbereiten, freigeben, eingereicht', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Antrag Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  expect((await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: 'Muster-Steuernummer' }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer' }, h)).status).toBe(200)
   await page.goto('/#/steuern/verwaltung/antraege')
   await page.getByRole('link', { name: 'Sonstige Nachricht an das Finanzamt' }).first().click()
   await page.getByLabel('Betreff').fill('Rückfrage')
@@ -178,12 +178,12 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   // the Eröffnungsbilanz: shown once booked, as PDF and as E-Bilanz file
   await expect(page.getByTestId('eroeffnungsbilanz-keine')).toBeVisible()
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  ok(await api(page.request, 'commands', 'eroeffnungsbilanz.buchen', { stichtag: '2027-01-04', beleg_id: e.beleg_id, zeilen: [{ konto: '1800', seite: 'soll', betrag: '25000.00' }, { konto: '2900', seite: 'haben', betrag: '25000.00' }] }, h))
+  ok(await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, zeilen: [{ konto: '1800', seite: 'soll', betrag: '25000.00' }, { konto: '2900', seite: 'haben', betrag: '25000.00' }] }, h))
   // without a Steuernummer no file yet: the refusal stands beside the button (ja-ebilanz-040)
   await page.reload()
   await page.getByTestId('eb-xbrl').click()
   await expect(page.locator('#eb-fehler')).toContainText('Nach Erhalt der Steuernummer übermitteln')
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: '5400081508159', strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '5400081508159', strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
   await page.reload()
   await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('25.000,00')
   await expect(page.getByTestId('eb-weg')).toContainText('das Senden folgt, wenn der Weg über ERiC verfügbar ist')
@@ -208,9 +208,9 @@ test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermitte
   })
   const { mandant } = await konto(page, { mandant: 'Flag Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  expect((await api(page.request, 'commands', 'gruendung.beginnen', { beurkundung: '2027-01-04' }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'formation.start', { beurkundung: '2027-01-04' }, h)).status).toBe(200)
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.buchen', { stichtag: '2027-01-04', beleg_id: e.beleg_id, zeilen: [{ konto: '1800', seite: 'soll', betrag: '25000.00' }, { konto: '2900', seite: 'haben', betrag: '25000.00' }] }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, zeilen: [{ konto: '1800', seite: 'soll', betrag: '25000.00' }, { konto: '2900', seite: 'haben', betrag: '25000.00' }] }, h)).status).toBe(200)
   await page.goto('/#/steuern/verwaltung/gruendung')
   await expect(page.getByTestId('fb-weg')).toContainText('übermittelt den Fragebogen für dich')
   await expect(page.getByTestId('eb-weg')).toContainText('übermittelt die E-Bilanz daraus für dich')

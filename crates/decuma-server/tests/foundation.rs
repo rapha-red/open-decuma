@@ -45,7 +45,7 @@ async fn seeded() -> DevDatabase {
             address: None,
             sprache: Default::default(),
             target: decuma_commands::Target::Mandant(decuma_core::MandantId(vars["mandant"].parse().unwrap())),
-            name: "mandant.exportieren".into(),
+            name: "mandant.export".into(),
             payload: serde_json::json!({}),
             idempotency_key: None,
             begruendung: None,

@@ -99,7 +99,7 @@ abgelehnt = "validation"
 [[fall]]
 id = "einnahmen.storno.unberechtigt"
 titel = "Unberechtigter Steuerausweis"
-klasse = "c as a Storno: the turnover leaves the original period, the whole tax shown stays in Kz 69 from the issue until the Finanzamt agrees (rechnung.zustimmung_14c_erfassen)."
+klasse = "c as a Storno: the turnover leaves the original period, the whole tax shown stays in Kz 69 from the issue until the Finanzamt agrees (invoice.record_consent_14c)."
 quelle_kb = "umsatzsteuer/storno-und-14c.md#Folgen für die Software (Auswahl „Die Rechnung hätte es so nicht geben dürfen“)"
 norm = "§ 14c Abs. 2 Satz 3 bis 5 UStG; Abschnitt 14c.2 Abs. 5 UStAE"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"

@@ -1,6 +1,6 @@
 //! The Eröffnungsbilanz of a founded company (§ 242 Abs. 1 HGB) as a statement and as an E-Bilanz
 //! (§ 5b Abs. 1 Satz 4 EStG; kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz"). Both
-//! read only the Buchung posted by `eroeffnungsbilanz.buchen`: the statement is the Bilanz of that
+//! read only the Buchung posted by `eroeffnungsbilanz.post`: the statement is the Bilanz of that
 //! Buchung on its day, the file is written by the one E-Bilanz writer with the Bilanzart
 //! Eröffnungsbilanz. Transmission stays with the person (a program with the official interface).
 
@@ -44,7 +44,7 @@ async fn buchung(ctx: &mut Ctx, betrieb_id: Option<Uuid>) -> Result<(Uuid, Uuid,
     let (id, tag) = b.ok_or_else(|| {
         Error::new(Code::NotFound, "no Eröffnungsbilanz is booked for this Betrieb")
             .de("Für diesen Betrieb ist keine Eröffnungsbilanz gebucht.")
-            .next("Book it first with eroeffnungsbilanz.buchen.")
+            .next("Book it first with eroeffnungsbilanz.post.")
             .next_de("Zuerst die Eröffnungsbilanz buchen")
     })?;
     Ok((betrieb, id, tag))

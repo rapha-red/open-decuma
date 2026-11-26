@@ -34,8 +34,10 @@ pub struct Eintrag {
     pub id: String,
     pub pflicht: String,
     pub von: Option<NaiveDate>,
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
     /// "laut Bescheid" and the like where no day can be computed.
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     pub eintrag: bool,
 }
@@ -230,12 +232,15 @@ pub struct Schritt {
     /// voranmeldung, betriebsnummer, eroeffnungsbilanz.
     pub id: String,
     pub aufgabe: String,
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
     pub spaetestens: Option<NaiveDate>,
+    #[serde(rename = "kind")]
     pub art: Option<String>,
     /// The day it was done, where recorded.
     pub erledigt_am: Option<NaiveDate>,
     /// One plain line: how it was done or what to do.
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
 }
 

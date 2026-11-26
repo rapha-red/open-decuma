@@ -17,8 +17,8 @@ use crate::{actor_json, betrieb, hat_betrieb, internal, json, not_found, sha256,
 
 // ---------- files ----------
 
-/// What the Belegablage accepts (configuration `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`,
-/// `DECUMA_BELEG_MAX_SEITEN`), and the margin of the Kleinunternehmer warning in percent of the
+/// What the Belegablage accepts (configuration `DECUMA_BELEG_TYPES`, `DECUMA_BELEG_MAX_MB`,
+/// `DECUMA_BELEG_MAX_PAGES`), and the margin of the Kleinunternehmer warning in percent of the
 /// limit (`DECUMA_KLEINUNTERNEHMER_WARNUNG`, default 90).
 #[derive(Clone, Debug)]
 pub struct Grenzen {
@@ -55,7 +55,7 @@ impl Grenzen {
 
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let mut g = Self::default();
-        if let Some(t) = var("DECUMA_BELEG_TYPEN") {
+        if let Some(t) = var("DECUMA_BELEG_TYPES") {
             g.typen = t
                 .split(',')
                 .map(|s| s.trim().to_string())
@@ -69,10 +69,10 @@ impl Grenzen {
                 * 1024
                 * 1024;
         }
-        if let Some(n) = var("DECUMA_BELEG_MAX_SEITEN") {
+        if let Some(n) = var("DECUMA_BELEG_MAX_PAGES") {
             g.max_seiten = n
                 .parse()
-                .map_err(|_| format!("DECUMA_BELEG_MAX_SEITEN: {n:?} is no number"))?;
+                .map_err(|_| format!("DECUMA_BELEG_MAX_PAGES: {n:?} is no number"))?;
         }
         if let Some(p) = var("DECUMA_KLEINUNTERNEHMER_WARNUNG") {
             g.ku_warnung_prozent = p
@@ -141,28 +141,32 @@ fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
 #[schemars(rename = "EingangDateiPayload")]
 #[serde(deny_unknown_fields)]
 pub struct DateiPayload {
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     /// The content, base64. Not written to the Command-Log.
     #[schemars(extend("contentEncoding" = "base64"))]
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Abgelegt {
-    /// SHA-256 of the content, hex: the page reference of `beleg.einliefern`.
+    /// SHA-256 of the content, hex: the page reference of `beleg.deliver`.
     pub hash: String,
+    #[serde(rename = "size")]
     pub groesse: usize,
+    #[serde(rename = "media_type")]
     pub medientyp: String,
 }
 
-/// Stores one file unchanged in the Belegablage (the upload route `POST /v1/dateien` runs it).
+/// Stores one file unchanged in the Belegablage (the upload route `POST /v1/files` runs it).
 pub struct DateiAblegen;
 
 impl Command for DateiAblegen {
-    const NAME: &'static str = "datei.ablegen";
-    const DESCRIPTION: &'static str = "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64.";
+    const NAME: &'static str = "file.store";
+    const DESCRIPTION: &'static str = "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const SECRET: &'static [&'static str] = &["inhalt"];
+    const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiPayload;
     type Output = Abgelegt;
     async fn handle(p: DateiPayload, ctx: &mut Ctx) -> Result<Abgelegt, Error> {
@@ -316,10 +320,14 @@ pub struct Belegdaten {
     pub beleg_id: Uuid,
     /// person, port or struktur.
     pub quelle: String,
+    #[serde(rename = "recorded_by")]
     pub erfasst_von: Value,
+    #[serde(rename = "recorded_at")]
     pub erfasst_am: DateTime<Utc>,
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
     /// The record this one corrects.
+    #[serde(rename = "replaced")]
     pub ersetzt: Option<Uuid>,
     pub felder: Felder,
 }
@@ -451,7 +459,7 @@ pub(crate) async fn rueckfrage_anlegen(
     .await?;
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
     ctx.emit(
-        "rueckfrage.geoeffnet",
+        "question.opened",
         json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": art }),
     );
     Ok(id)
@@ -474,7 +482,7 @@ pub(crate) async fn rueckfrage_dublette(ctx: &mut Ctx, vorgang: Uuid, andere: Uu
     .await?;
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
     ctx.emit(
-        "rueckfrage.geoeffnet",
+        "question.opened",
         json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": "dublette_inhalt" }),
     );
     Ok(id)
@@ -506,7 +514,7 @@ pub(crate) async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
     if n == 0 {
         return Err(Error::new(Code::Conflict, "this Vorgang is booked or closed already")
             .de("Dieser Vorgang ist schon gebucht oder erledigt.")
-            .next("Correct the Buchung with buchung.korrigieren instead.")
+            .next("Correct the Buchung with buchung.correct instead.")
             .next_de("Korrigiere stattdessen die Buchung."));
     }
     Ok(())
@@ -525,9 +533,11 @@ pub enum Kanal {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EinliefernPayload {
-    /// The SHA-256 of the stored files (`datei.ablegen`), in page order.
+    /// The SHA-256 of the stored files (`file.store`), in page order.
+    #[serde(rename = "pages")]
     pub seiten: Vec<String>,
     #[serde(default)]
+    #[serde(rename = "channel")]
     pub kanal: Kanal,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
@@ -536,10 +546,13 @@ pub struct EinliefernPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EingangEingeliefert")]
 pub struct Eingeliefert {
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     pub beleg_id: Uuid,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     pub dublette_von: Option<Uuid>,
+    #[serde(rename = "state")]
     pub zustand: Option<String>,
     pub belegdaten: Option<Belegdaten>,
 }
@@ -563,7 +576,7 @@ pub(crate) async fn dubletten_einstellung(ctx: &mut Ctx) -> Result<String, Error
 pub struct Einliefern;
 
 impl Command for Einliefern {
-    const NAME: &'static str = "beleg.einliefern";
+    const NAME: &'static str = "beleg.deliver";
     const DESCRIPTION: &'static str = "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -603,7 +616,7 @@ impl Command for Einliefern {
                 format!("no stored file {}", fehlt.0),
                 format!("Keine abgelegte Datei {}.", fehlt.0),
             )
-            .next("Upload the file first (POST /v1/dateien or datei.ablegen).")
+            .next("Upload the file first (POST /v1/files or file.store).")
             .next_de("Lade die Datei zuerst hoch."));
         }
         let betrieb = if hat_betrieb(ctx).await? {
@@ -700,7 +713,7 @@ impl Command for Einliefern {
                     if let Some(v) = &r.verbrauch {
                         // For metering by the embedding product, in this transaction.
                         ctx.emit(
-                            "lesung.verbrauch",
+                            "reading.usage",
                             json!({ "beleg_id": beleg, "einheiten": v.einheiten, "kosten": v.kosten, "modell": v.modell }),
                         );
                     }
@@ -714,7 +727,7 @@ impl Command for Einliefern {
             let felder = gelesen.unwrap_or_else(|e| {
                 tracing::warn!(beleg = %beleg, "reading port: {e}");
                 ctx.warn(
-                    "nicht_gelesen",
+                    "not_read",
                     "The Beleg could not be read automatically; enter its data.",
                     "Der Beleg konnte nicht automatisch gelesen werden; erfasse seine Daten.",
                 );
@@ -738,7 +751,7 @@ impl Command for Einliefern {
                     if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
                         rueckfrage_dublette(ctx, v, andere).await?;
                     } else {
-                        ctx.emit("vorgang.bereit", json!({ "vorgang_id": v, "beleg_id": beleg }));
+                        ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
                     }
                 }
                 belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
@@ -856,11 +869,13 @@ pub struct Vorschlag {
     pub satz: String,
     /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub erfassung: Erfassung,
     /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
     /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "origin")]
     pub herkunft: Vec<Herkunft>,
 }
 
@@ -872,7 +887,7 @@ pub enum Herkunft {
     Gelesen,
     /// Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,
     /// `betrag`).
-    Entscheidung { gruende: Vec<String> },
+    Entscheidung { #[serde(rename = "reasons")] gruende: Vec<String> },
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     Gewaehlt,
 }
@@ -898,7 +913,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Einstellungen;
 
 impl Command for Einstellungen {
-    const NAME: &'static str = "eingang.einstellungen";
+    const NAME: &'static str = "inbox.settings";
     const DESCRIPTION: &'static str = "The settings of the Eingang: what happens to the same file sent twice.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -914,7 +929,7 @@ impl Command for Einstellungen {
 pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
-    const NAME: &'static str = "eingang.einstellungen_setzen";
+    const NAME: &'static str = "inbox.set_settings";
     const DESCRIPTION: &'static str = "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).";
     type Payload = EingangEinstellungen;
     type Output = EingangEinstellungen;
@@ -967,19 +982,27 @@ pub(crate) fn naechster_schritt(zustand: &str, s: Sprache) -> Schritt {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorgangszeile {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
     pub zeile: String,
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
     pub waehrung: Option<String>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "question_open")]
     pub rueckfrage_offen: bool,
     pub beleg_ids: Vec<Uuid>,
+    #[serde(rename = "created_by")]
     pub erstellt_von: Value,
-    /// The Kategorie of the first line of the Belegdaten (kategorie.liste names it).
+    /// The Kategorie of the first line of the Belegdaten (category.list names it).
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
     pub quelle: Option<String>,
@@ -987,18 +1010,18 @@ pub struct Vorgangszeile {
 
 const EINGANG: Spalten = Spalten {
     text: &["zeile"],
-    datum: Some("erstellt_am"),
-    kategorien: &["zustand", "quelle", "kategorie"],
-    sortierbar: &["erstellt_am", "betrag", "zustand"],
+    datum: Some("created_at"),
+    kategorien: &["state", "quelle", "category"],
+    sortierbar: &["created_at", "amount", "state"],
     csv: Some(&[
-        "vorgang_id",
-        "zustand",
+        "case_id",
+        "state",
         "zeile",
-        "betrag",
+        "amount",
         "waehrung",
-        "erstellt_am",
-        "rueckfrage_offen",
-        "kategorie",
+        "created_at",
+        "question_open",
+        "category",
         "quelle",
     ]),
 };
@@ -1132,7 +1155,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
 pub struct EingangListe;
 
 impl Command for EingangListe {
-    const NAME: &'static str = "eingang.liste";
+    const NAME: &'static str = "inbox.list";
     const DESCRIPTION: &'static str = "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -1152,13 +1175,14 @@ pub struct Zahlen {
     /// Vorgänge neither gebucht nor erledigt.
     pub offen: i64,
     /// Of those, the ones with an open Rückfrage.
+    #[serde(rename = "questions")]
     pub rueckfragen: i64,
 }
 
 pub struct Zaehler;
 
 impl Command for Zaehler {
-    const NAME: &'static str = "eingang.zaehler";
+    const NAME: &'static str = "inbox.count";
     const DESCRIPTION: &'static str = "The count of the Eingang: open Vorgänge and those with an open Rückfrage.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -1177,25 +1201,32 @@ impl Command for Zaehler {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SeiteInfo {
     pub hash: String,
+    #[serde(rename = "media_type")]
     pub medientyp: String,
+    #[serde(rename = "size")]
     pub groesse: i64,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Beleg {
     pub beleg_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     /// SHA-256 over the ordered page hashes, hex.
     pub identitaet: String,
     pub eingang_am: DateTime<Utc>,
+    #[serde(rename = "pages")]
     pub seiten: Vec<SeiteInfo>,
     pub eigenbeleg: Option<Value>,
     pub dublette_von: Option<Uuid>,
+    #[serde(rename = "replaced")]
     pub ersetzt: Vec<Uuid>,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     /// The current record.
     pub belegdaten: Option<Belegdaten>,
     /// Every record, newest first.
+    #[serde(rename = "history")]
     pub verlauf: Vec<Belegdaten>,
     pub buchungen: Vec<Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: the missing details.
@@ -1273,7 +1304,7 @@ pub struct BelegId {
 pub struct BelegLesen;
 
 impl Command for BelegLesen {
-    const NAME: &'static str = "beleg.lesen";
+    const NAME: &'static str = "beleg.get";
     const DESCRIPTION: &'static str =
         "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.";
     const KIND: Kind = Kind::Query;
@@ -1287,25 +1318,33 @@ impl Command for BelegLesen {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EingangRueckfrage")]
 pub struct Rueckfrage {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "question")]
     pub frage: String,
     pub antworten: Vec<Schritt>,
     /// offen, beantwortet or zurueckgezogen.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "answer")]
     pub antwort: Option<String>,
     pub andere_beleg_id: Option<Uuid>,
     /// The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "rows")]
     pub zeilen: Vec<crate::bank::VorgelegteZeile>,
     /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
-    /// kurs.erfassen and this rueckfrage_id.
+    /// exchange_rate.record and this rueckfrage_id.
     pub waehrung: Option<String>,
+    #[serde(rename = "month")]
     pub monat: Option<String>,
     /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
     /// 0045) with its reason in the reader's language; it takes effect only when the person
-    /// answers with it (bankumsatz.klaeren with the Eigenbeleg, rueckfrage.beantworten).
+    /// answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<AntwortVorschlag>,
 }
 
@@ -1313,10 +1352,13 @@ pub struct Rueckfrage {
 pub struct AntwortVorschlag {
     /// The answer code to preselect: kein_beleg or beleg_folgt (bankumsatz_ohne_beleg), a
     /// Kategorie key (kategorie_waehlen).
+    #[serde(rename = "answer")]
     pub antwort: String,
+    #[serde(rename = "category")]
     pub kategorie: String,
     /// The Kategorie's sentence.
     pub kategorie_text: Option<String>,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
@@ -1390,30 +1432,43 @@ fn antwort_text(code: &str, s: Sprache) -> String {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BuchungVerweis {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub storno_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Erledigt {
+    #[serde(rename = "reason")]
     pub grund: String,
+    #[serde(rename = "note")]
     pub notiz: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorgang {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "created_by")]
     pub erstellt_von: Value,
     /// Its Belege, and further Belege of its Buchungen.
     pub belege: Vec<Beleg>,
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<Vorschlag>,
+    #[serde(rename = "questions")]
     pub rueckfragen: Vec<Rueckfrage>,
     pub buchungen: Vec<BuchungVerweis>,
+    #[serde(rename = "posted_by")]
     pub gebucht_von: Option<Value>,
+    #[serde(rename = "posted_at")]
     pub gebucht_am: Option<DateTime<Utc>>,
+    #[serde(rename = "done")]
     pub erledigt: Option<Erledigt>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     pub umsatz_id: Option<Uuid>,
@@ -1421,8 +1476,10 @@ pub struct Vorgang {
     pub umrechnung: Option<Value>,
     /// What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the
     /// Bankumsatz it asks about; null while nothing is known (an unread Beleg).
+    #[serde(rename = "title")]
     pub titel: Option<String>,
     /// Its amount: the gross amount of the Beleg, or the Bankumsatz.
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
 }
 
@@ -1430,6 +1487,7 @@ pub struct Vorgang {
 #[schemars(rename = "EingangVorgangId")]
 #[serde(deny_unknown_fields)]
 pub struct VorgangId {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
 }
 
@@ -1453,7 +1511,7 @@ type RueckfrageRow = (Uuid, String, Value, String, Option<String>, Option<Uuid>,
 pub struct VorgangLesen;
 
 impl Command for VorgangLesen {
-    const NAME: &'static str = "vorgang.lesen";
+    const NAME: &'static str = "case.get";
     const DESCRIPTION: &'static str = "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
@@ -1634,6 +1692,7 @@ impl Command for VorgangLesen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Belegzeile {
     pub beleg_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub eingang_am: DateTime<Utc>,
     pub belegart: Option<Belegart>,
@@ -1645,35 +1704,39 @@ pub struct Belegzeile {
     /// A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,
     /// Forderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the
     /// Belegdaten carry no gross amount (read as net lines).
+    #[serde(rename = "amount_posted")]
     pub betrag_gebucht: Option<Betrag>,
     /// A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was
     /// paid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.
+    #[serde(rename = "payment")]
     pub zahlung: Option<String>,
     /// gebucht, ohne_buchung, erledigt or abgelegt (a Mandant without Betrieb).
     pub status: String,
     /// For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet.
     pub warum_offen: Option<String>,
     /// For ohne_buchung: buchen, zuordnen, nicht_relevant.
+    #[serde(rename = "next_steps")]
     pub naechste_schritte: Vec<String>,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     pub buchung_ids: Vec<Uuid>,
 }
 
 const BELEGE: Spalten = Spalten {
-    text: &["aussteller", "rechnungsnummer", "nummer"],
+    text: &["aussteller", "rechnungsnummer", "number"],
     datum: Some("eingang_am"),
-    kategorien: &["status", "belegart", "zahlung"],
-    sortierbar: &["eingang_am", "belegdatum", "brutto", "nummer"],
+    kategorien: &["status", "belegart", "payment"],
+    sortierbar: &["eingang_am", "belegdatum", "brutto", "number"],
     csv: Some(&[
-        "nummer",
+        "number",
         "eingang_am",
         "belegart",
         "aussteller",
         "belegdatum",
         "rechnungsnummer",
         "brutto",
-        "betrag_gebucht",
-        "zahlung",
+        "amount_posted",
+        "payment",
         "status",
         "warum_offen",
     ]),
@@ -1693,7 +1756,7 @@ type BelegListeRow = (
 pub struct BelegeListe;
 
 impl Command for BelegeListe {
-    const NAME: &'static str = "belege.liste";
+    const NAME: &'static str = "beleg.list";
     const DESCRIPTION: &'static str = "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -1801,18 +1864,23 @@ pub enum Grund {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ErledigenPayload {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
     /// Why it is closed without a Buchung; required.
     #[serde(default)]
+    #[serde(rename = "reason")]
     pub grund: Option<Grund>,
     /// Required with grund sonstiges.
     #[serde(default)]
+    #[serde(rename = "note")]
     pub notiz: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct VorgangZustand {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
@@ -1829,7 +1897,7 @@ pub(crate) async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: 
                 "this Vorgang is booked; it is not closed without a Buchung",
             )
             .de("Dieser Vorgang ist gebucht; er wird nicht ohne Buchung erledigt.")
-            .next("Reverse the Buchung first (buchung.stornieren), then close the Vorgang.")
+            .next("Reverse the Buchung first (buchung.storno), then close the Vorgang.")
             .next_de("Storniere zuerst die Buchung, dann erledige den Vorgang."));
         }
         Some("erledigt_ohne_buchung") => {
@@ -1859,7 +1927,7 @@ pub(crate) async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: 
 pub struct OhneBuchungErledigen;
 
 impl Command for OhneBuchungErledigen {
-    const NAME: &'static str = "vorgang.ohne_buchung_erledigen";
+    const NAME: &'static str = "case.resolve_without_buchung";
     const DESCRIPTION: &'static str = "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ErledigenPayload;
@@ -1914,7 +1982,7 @@ pub struct Zugeordnet {
 pub struct Zuordnen;
 
 impl Command for Zuordnen {
-    const NAME: &'static str = "beleg.zuordnen";
+    const NAME: &'static str = "beleg.assign";
     const DESCRIPTION: &'static str =
         "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -1969,6 +2037,7 @@ pub struct ZusammenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zusammengefuehrt {
     pub beleg_id: Uuid,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
 }
 
@@ -1978,7 +2047,7 @@ type FuehrenRow = (Vec<Vec<u8>>, Option<Uuid>, bool, bool);
 pub struct Zusammenfuehren;
 
 impl Command for Zusammenfuehren {
-    const NAME: &'static str = "beleg.zusammenfuehren";
+    const NAME: &'static str = "beleg.merge";
     const DESCRIPTION: &'static str = "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZusammenPayload;
@@ -2007,7 +2076,7 @@ impl Command for Zusammenfuehren {
                 return Err(
                     Error::new(Code::Conflict, "a booked Beleg or an Eigenbeleg is not joined")
                         .de("Ein gebuchter Beleg oder ein Eigenbeleg wird nicht zusammengeführt.")
-                        .next("Reverse its Buchung first, or add the Beleg to the Buchung (beleg.zuordnen).")
+                        .next("Reverse its Buchung first, or add the Beleg to the Buchung (beleg.assign).")
                         .next_de("Storniere zuerst die Buchung oder ordne den Beleg der Buchung zu."),
                 );
             }
@@ -2065,15 +2134,20 @@ impl Command for Zusammenfuehren {
 #[schemars(rename = "EingangAntwortPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AntwortPayload {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// One of the Rückfrage's answer codes.
+    #[serde(rename = "answer")]
     pub antwort: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Beantwortet {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     /// When the answer completed the Vorschlag and it was booked at once.
     pub buchung_id: Option<Uuid>,
@@ -2117,7 +2191,7 @@ async fn ruhezustand(ctx: &mut Ctx, vorgang: Uuid) -> Result<&'static str, Error
 pub struct RueckfrageBeantworten;
 
 impl Command for RueckfrageBeantworten {
-    const NAME: &'static str = "rueckfrage.beantworten";
+    const NAME: &'static str = "question.answer";
     const DESCRIPTION: &'static str =
         "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -2130,7 +2204,7 @@ impl Command for RueckfrageBeantworten {
                 Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
                     .de("Diese Rückfrage beantwortest du, indem du den Kurs erfasst.")
                     .next(format!(
-                        "Enter the rate of the official publication (kurs.erfassen with rueckfrage_id {})",
+                        "Enter the rate of the official publication (exchange_rate.record with rueckfrage_id {})",
                         p.rueckfrage_id
                     ))
                     .next_de("Trag den Kurs der amtlichen Veröffentlichung in dieser Rückfrage ein."),
@@ -2138,16 +2212,16 @@ impl Command for RueckfrageBeantworten {
         }
         if let Some(c) = match art.as_str() {
             "buchungstag_fehlt" => Some((
-                "a booking day per line (bankumsaetze.buchungstag_festlegen)",
+                "a booking day per line (bank_transaction.set_posting_date)",
                 "einem Buchungstag je Umsatz",
             )),
             "anfangsdatum_fehlt" => Some((
-                "the day of the opening balance (bankimport.anfangsdatum_festlegen)",
-                "dem Tag des Anfangssaldos (bankimport.anfangsdatum_festlegen)",
+                "the day of the opening balance (bank_import.set_start_date)",
+                "dem Tag des Anfangssaldos (bank_import.set_start_date)",
             )),
             "bankumsaetze_vorgelegt" => Some((
-                "an answer per line (bankumsaetze.vorgelegt_entscheiden)",
-                "einer Antwort je Umsatz (bankumsaetze.vorgelegt_entscheiden)",
+                "an answer per line (bank_transaction.decide_held_back)",
+                "einer Antwort je Umsatz (bank_transaction.decide_held_back)",
             )),
             _ => None,
         } {
@@ -2159,23 +2233,23 @@ impl Command for RueckfrageBeantworten {
         if art == "fixkosten_betrag_weicht_ab" || art == "fixkosten_angabe_fehlt" {
             let (en, de) = if art == "fixkosten_angabe_fehlt" {
                 (
-                    "this Rückfrage is answered by recording the document that supplies the statement (fixkosten.angaben_ergaenzen, or fixkosten.aendern with the Nachtrag)",
+                    "this Rückfrage is answered by recording the document that supplies the statement (recurring_expense.supplement_inputs, or recurring_expense.update with the Nachtrag)",
                     "Diese Rückfrage beantwortest du, indem du das Dokument erfasst, das die Angabe nachreicht.",
                 )
             } else {
                 (
-                    "this Rückfrage is answered with fixkosten.abweichung_klaeren, which takes the Nachtrag",
-                    "Diese Rückfrage beantwortest du mit fixkosten.abweichung_klaeren; es nimmt den Nachtrag auf.",
+                    "this Rückfrage is answered with recurring_expense.clarify_deviation, which takes the Nachtrag",
+                    "Diese Rückfrage beantwortest du mit recurring_expense.clarify_deviation; es nimmt den Nachtrag auf.",
                 )
             };
             return Err(validation(en, de));
         }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
-                "this Rückfrage is answered with bankumsatz.klaeren, which takes the details of the answer",
+                "this Rückfrage is answered with bank_transaction.clarify, which takes the details of the answer",
                 "Diese Rückfrage beantwortest du unter Bank beim Bankumsatz, mit den Angaben zur Antwort.",
             )
-            .next("Send bankumsatz.klaeren with umsatz_id and antwort.")
+            .next("Send bank_transaction.clarify with umsatz_id and antwort.")
             .next_de("Öffne den Bankumsatz und wähle dort die Antwort."));
         }
         let codes: Vec<&str> = antworten
@@ -2212,7 +2286,7 @@ impl Command for RueckfrageBeantworten {
                     "the excess lies on a turnover without own tax (for example Kennzahl 41 or 43); in which period it is declared Decuma does not determine, so this answer is not taken",
                     "Der Mehrbetrag liegt auf einem Umsatz ohne eigene Steuer (zum Beispiel Kennzahl 41 oder 43); in welchem Zeitraum er anzumelden ist, bestimmt Decuma nicht, deshalb wird diese Antwort nicht übernommen.",
                 )
-                .next("Undo the link (bankumsatz.loesen) and link the open amount only, or file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+                .next("Undo the link (bank_transaction.unassign) and link the open amount only, or file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
                 .next_de("Löse die Zuordnung und ordne nur den offenen Betrag zu, oder gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
             }
         }
@@ -2228,7 +2302,7 @@ impl Command for RueckfrageBeantworten {
                     "a new account starts at 0.00; the difference to the statement stays open",
                     "Ein neues Konto beginnt mit 0,00 €; die Differenz zum Auszug bleibt offen.",
                 )
-                .next("Correct the opening balance (bankkonto.aendern) or choose another answer.")
+                .next("Correct the opening balance (bank_account.update) or choose another answer.")
                 .next_de("Korrigiere den Anfangssaldo oder wähle eine andere Antwort."));
             }
         }
@@ -2324,21 +2398,25 @@ impl Command for RueckfrageBeantworten {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RueckfrageId {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EingangZurueckgezogen")]
 pub struct Zurueckgezogen {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
 pub struct RueckfrageZurueckziehen;
 
 impl Command for RueckfrageZurueckziehen {
-    const NAME: &'static str = "rueckfrage.zurueckziehen";
+    const NAME: &'static str = "question.withdraw";
     const DESCRIPTION: &'static str = "Withdraw an open Rückfrage; the Vorgang returns to the state before it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RueckfrageId;
@@ -2348,7 +2426,7 @@ impl Command for RueckfrageZurueckziehen {
         // Its lines count in the balance already: they are dated, not withdrawn.
         if art == "buchungstag_fehlt" || art == "anfangsdatum_fehlt" {
             return Err(validation(
-                "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bankumsaetze.buchungstag_festlegen)",
+                "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bank_transaction.set_posting_date)",
                 "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an.",
             ));
         }
@@ -2422,7 +2500,7 @@ pub async fn einliefern_kanal(
             belegdaten_schreiben(ctx, beleg, "struktur", f, None).await?;
             if let Some(v) = vorgang {
                 zustand_setzen(ctx, v, "gelesen").await?;
-                ctx.emit("vorgang.bereit", json!({ "vorgang_id": v, "beleg_id": beleg }));
+                ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
             }
         }
         ids.push(beleg);
@@ -2478,7 +2556,7 @@ pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Resu
 
 /// The Belegdaten of the first page that is a structured E-Rechnung (an XML file, or a PDF with
 /// an embedded `factur-x.xml`); a structured file of a profile that does not meet the standard
-/// warns `kein_e_rechnung_profil` and is kept as an ordinary document.
+/// warns `no_e_invoice_profile` and is kept as an ordinary document.
 async fn strukturiert_lesen(ctx: &mut Ctx, seiten: &[Vec<u8>]) -> Result<Option<Felder>, Error> {
     let decuma_commands::Target::Mandant(m) = ctx.target else {
         return Ok(None);
@@ -2495,7 +2573,7 @@ async fn strukturiert_lesen(ctx: &mut Ctx, seiten: &[Vec<u8>]) -> Result<Option<
         match g {
             crate::erechnung_lesen::Gelesen::ERechnung { felder, .. } => return Ok(Some(*felder)),
             crate::erechnung_lesen::Gelesen::KeinStandard { kennung } => ctx.warn(
-                "kein_e_rechnung_profil",
+                "no_e_invoice_profile",
                 &format!("The file carries invoice data of the profile {kennung:?}, which is no E-Rechnung under § 14 Abs. 1 UStG; it is kept as an ordinary document and its data are not read."),
                 &format!("Die Datei enthält Rechnungsdaten des Profils {kennung:?}, das keine E-Rechnung nach § 14 Abs. 1 UStG ist; sie wird als gewöhnlicher Beleg abgelegt, ihre Daten werden nicht gelesen."),
             ),

@@ -6,9 +6,9 @@ import { test, expect, a11y, keinQuerscrollen, api, konto, einliefern, lesung, p
 import type { Page } from '@playwright/test'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
-  const m = await api(page.request, 'queries', 'mandant.liste')
+  const m = await api(page.request, 'queries', 'mandant.list')
   return m.body.zeilen.find((x: { anzeigename: string }) => x.anzeigename === 'Muster GmbH').mandant_id as string
 }
 
@@ -18,7 +18,7 @@ test('Ausgaben und Einnahmen: die Übersicht zeigt das Jahr bis heute und das Of
   await expect(page).toHaveURL(/#\/ausgaben\/uebersicht$/)
   await expect(page.getByTestId('bu-summe')).toContainText('€')
   // "Noch zu bezahlen" is the open rest of the Eingangsrechnungen, those booked without Belegdaten included.
-  const er = (await api(page.request, 'queries', 'eingangsrechnung.liste', { pro_seite: 100 }, { 'Decuma-Mandant': mandant })).body.zeilen as { rest: string | null }[]
+  const er = (await api(page.request, 'queries', 'incoming_invoice.list', { pro_seite: 100 }, { 'Decuma-Mandant': mandant })).body.zeilen as { rest: string | null }[]
   const summe = er.reduce((s, z) => s + Math.round(Number(z.rest ?? 0) * 100), 0) / 100
   await expect(page.getByTestId('bu-offen')).toContainText(summe.toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €')
   await a11y(page)
@@ -59,7 +59,7 @@ test('Lohn > Zahlungen: bezahlt wird vom Geschäftskonto (dem Konto auf dem Bank
 test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüssel nur in der Profi-Ansicht, englische Prüftexte mit englischen Beträgen', async ({ page }) => {
   const mandant = await muster(page)
   // the seeded Muster GmbH: its year 2026 carries the Verprobung per Steuerschlüssel
-  await page.route('**/v1/queries/abschluss.arbeitsmappe', async (r) => {
+  await page.route('**/v1/queries/closing.workbook', async (r) => {
     await new Promise((ok) => setTimeout(ok, 1500))
     await r.continue()
   })
@@ -71,11 +71,11 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
   await expect(page.locator('main')).not.toContainText(/\b[A-Z]+_[A-Z0-9_]+\b/)
   await expect(page.getByTestId('pruefung-schluessel')).toHaveCount(0)
   // Profi-Ansicht on (remembered per Account in the browser; on the phone its switch sits in the closed menu)
-  const konto = (await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })).body.account_id // synthetic seed password, leakguard: allow
+  const konto = (await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })).body.account_id // synthetic seed password, leakguard: allow
   await page.evaluate((id) => localStorage.setItem(`decuma.profi.${id}`, '1'), konto)
   await page.reload()
   await expect(page.getByTestId('pruefung-schluessel').first()).toHaveText(/^[A-Z]+_[A-Z0-9_]+$/)
-  const am = (await api(page.request, 'queries', 'abschluss.arbeitsmappe', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
+  const am = (await api(page.request, 'queries', 'closing.workbook', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
   const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
   // every amount in English format with its currency: "EUR 1,379.10", never "1.379,10" or "5000.00"
   expect(texte).not.toMatch(/\d\.\d{3},\d{2}/)
@@ -87,7 +87,7 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
 test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; die Kategorie steht in der Zeile', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Sammel Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  const k = (await api(page.request, 'queries', 'kategorie.liste', { datum: new Date().toLocaleDateString('sv-SE') }, h)).body.eintraege.find((x: { schluessel: string }) => x.schluessel === 'buerobedarf')
+  const k = (await api(page.request, 'queries', 'category.list', { datum: new Date().toLocaleDateString('sv-SE') }, h)).body.eintraege.find((x: { schluessel: string }) => x.schluessel === 'buerobedarf')
   for (const brutto of ['119.00', '59.50']) {
     const bild = png()
     const tag = new Date().toLocaleDateString('sv-SE')
@@ -101,7 +101,7 @@ test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; di
     })
     await einliefern(page.request, mandant!, [bild])
   }
-  const zustaende = async () => (await api(page.request, 'queries', 'eingang.liste', {}, h)).body.zeilen.map((z: { zustand: string }) => z.zustand)
+  const zustaende = async () => (await api(page.request, 'queries', 'inbox.list', {}, h)).body.zeilen.map((z: { zustand: string }) => z.zustand)
   await expect.poll(zustaende, { timeout: 20_000 }).toEqual(['vorgeschlagen', 'vorgeschlagen'])
   await page.goto('/#/eingang')
   await expect(page.getByRole('table').getByText(k.satz).first()).toBeVisible()
@@ -125,12 +125,12 @@ test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter n
   await page.goto('/#/auswertungen/bilanz')
   const schalter = page.getByTestId('mit-abschluss')
   await expect(schalter).toBeChecked()
-  const antwort = page.waitForRequest((r) => r.url().includes('bericht.bilanz') && r.postData()?.includes('"ohne_abschlussbuchungen":true') === true)
+  const antwort = page.waitForRequest((r) => r.url().includes('report.balance_sheet') && r.postData()?.includes('"ohne_abschlussbuchungen":true') === true)
   await schalter.uncheck()
   await antwort
   await expect(page).toHaveURL(/oa=1/)
 
-  const re = (await api(page.request, 'queries', 'rechnung.liste', { filter: { zustand: ['ueberfaellig', 'bezahlt', 'ausgestellt'] } }, { 'Decuma-Mandant': mandant })).body.zeilen[0]
+  const re = (await api(page.request, 'queries', 'invoice.list', { filter: { state: ['ueberfaellig', 'bezahlt', 'ausgestellt'] } }, { 'Decuma-Mandant': mandant })).body.zeilen[0]
   await page.goto(`/#/einnahmen/rechnungen/${re.rechnung_id}`)
   const kopf = page.getByRole('dialog').locator('.sheet-head')
   await expect(kopf.getByTestId('brutto')).toBeVisible()

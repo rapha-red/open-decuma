@@ -10,8 +10,8 @@ const FIXTURES = resolve(import.meta.dirname, '../../tests/fixtures/umstieg')
 test('Umstieg im laufenden Jahr: hochladen, Rückfragen, Salden mit Grund, frühere Meldungen, anwenden', async ({ page }, info) => {
   const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: 'Muster-Steuernummer' }, h)
-  await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h)
+  await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer' }, h)
+  await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h)
   const bild = async (name: string) => {
     if (process.env.UI_CHECK) await page.screenshot({ path: `${process.env.UI_CHECK}/${info.project.name}-${name}.png`, fullPage: true })
   }

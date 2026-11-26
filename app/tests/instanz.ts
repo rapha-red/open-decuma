@@ -8,7 +8,7 @@ export const BIN = process.env.DECUMA_BIN ?? resolve(import.meta.dirname, '../..
 export function starte(args: string[] = [], env: Record<string, string> = {}, seed = 'muster-gmbh'): Promise<{ url: string; stop: () => Promise<void> }> {
   // The OCR fake answers only for files the test registered (PUT /dev/lesung); any other Beleg is
   // stored unread, as without a provider.
-  const child = spawn(BIN, ['dev', '--seed', seed, ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DECUMA_LESUNG: 'fake', ...env } })
+  const child = spawn(BIN, ['dev', '--seed', seed, ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, DECUMA_READING: 'fake', ...env } })
   const stop = () =>
     new Promise<void>((done) => {
       if (child.exitCode !== null) return done()

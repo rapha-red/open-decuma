@@ -50,11 +50,11 @@ cargo run -- dev --seed muster-gmbh
 export DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key>
 
 # REST: every Command is POST /v1/commands/<name>, every query POST /v1/queries/<name>, body {"payload": {...}}
-curl -s -X POST "$DECUMA_URL/v1/queries/journal.liste" -H "Authorization: Bearer $DECUMA_API_KEY" \
+curl -s -X POST "$DECUMA_URL/v1/queries/journal.list" -H "Authorization: Bearer $DECUMA_API_KEY" \
   -H 'Content-Type: application/json' -d '{"payload": {"pro_seite": 5}}'
 
 # CLI: one subcommand per Command and query; --help shows its payload fields
-target/debug/decuma journal.liste --pro-seite 5
+target/debug/decuma journal.list --per-page 5
 
 # SDKs (Python, TypeScript, Rust): an agent loop that dry-runs, executes and stops for a human
 python3 sdk/python/examples/agent.py

@@ -65,7 +65,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
             format!("{meldung} does not exist for the chosen Veranlagungsart"),
             format!("{meldung} gibt es bei der gewählten Veranlagungsart nicht."),
         )
-        .next("Read the Meldungen of the Erklärung (erklaerung.lesen).")
+        .next("Read the Meldungen of the Erklärung (tax_return.get).")
         .next_de("Meldungen der Erklärung ansehen"));
     }
     let werte = formularwerte(&g, &e, fuer);
@@ -102,11 +102,14 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstFreigabe")]
 pub struct Freigabe {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub hash: String,
     /// gueltig, verbraucht, verfallen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub am: chrono::DateTime<chrono::Utc>,
+    #[serde(rename = "persons")]
     pub personen: Vec<String>,
 }
 
@@ -116,6 +119,7 @@ pub struct Schaetzung {
     pub solidaritaetszuschlag: Decimal,
     pub kirchensteuer: Option<Decimal>,
     pub erstattung: Decimal,
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
@@ -131,6 +135,7 @@ pub struct Schritt {
 #[schemars(rename = "EstAbweichung")]
 pub struct Abweichung {
     pub schluessel: String,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Option<String>,
     pub berechnet: Option<String>,
 }
@@ -138,10 +143,14 @@ pub struct Abweichung {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EstMeldung {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "persons")]
     pub personen: Vec<String>,
     /// entwurf, freigegeben, uebermittelt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub werte: Vec<Formularwert>,
     pub stand: Value,
@@ -150,12 +159,15 @@ pub struct EstMeldung {
     pub schaetzung: Option<Schaetzung>,
     pub offene_punkte: Vec<crate::befehle::Punkt>,
     pub freigabe_fehlt: Option<Schritt>,
+    #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
     pub haftung: Option<String>,
     pub anlage_euer: Vec<String>,
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
     pub weg: String,
     /// After filing: the Transferticket, its day and what happens next, as recorded.
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Option<Vermerkt>,
 }
 
@@ -293,7 +305,7 @@ pub struct MeldungPayload {
 pub struct MeldungLesen;
 
 impl Command for MeldungLesen {
-    const NAME: &'static str = "est.meldung_lesen";
+    const NAME: &'static str = "est.get_filing";
     const DESCRIPTION: &'static str = "The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = MeldungPayload;
@@ -439,6 +451,7 @@ pub struct FreigebenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstFreigegeben")]
 pub struct Freigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub hash: String,
@@ -447,7 +460,7 @@ pub struct Freigegeben {
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "est.freigeben";
+    const NAME: &'static str = "est.release";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -505,7 +518,7 @@ impl Command for Freigeben {
                 .and_then(|m| m.pflicht.frist);
         if frist.is_some_and(|f| ctx.heute() >= f) {
             ctx.warn(
-                "frist_abgelaufen",
+                "frist_expired",
                 "The deadline has passed; the Finanzamt may set a late filing surcharge (§ 152 AO).",
                 "Die Frist ist abgelaufen; das Finanzamt kann einen Verspätungszuschlag festsetzen (§ 152 AO).",
             );
@@ -525,6 +538,7 @@ pub struct Blattzeile {
     pub person: Option<String>,
     pub objekt: Option<usize>,
     pub zeile: Option<u32>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: String,
 }
@@ -533,9 +547,13 @@ pub struct Blattzeile {
 pub struct EstEingabeblatt {
     pub meldung: String,
     pub hash: String,
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
+    #[serde(rename = "outdated")]
     pub veraltet: bool,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Blattzeile>,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -597,7 +615,7 @@ fn blatt(s: &Stand, freigabe_id: Uuid, freigegeben: &[u8], sp: Sprache) -> EstEi
 pub struct Eingabeblatt;
 
 impl Command for Eingabeblatt {
-    const NAME: &'static str = "est.eingabeblatt";
+    const NAME: &'static str = "est.input_sheet";
     const DESCRIPTION: &'static str =
         "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
@@ -623,7 +641,7 @@ pub struct Begonnen {
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
-    const NAME: &'static str = "est.uebermitteln";
+    const NAME: &'static str = "est.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = MeldungPayload;
@@ -680,6 +698,7 @@ pub struct VermerkenPayload {
 pub struct Vermerkt {
     pub uebermittlung_id: Uuid,
     pub transferticket: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     /// What happens next, as the kb states it.
     pub wie_es_weitergeht: String,
@@ -688,7 +707,7 @@ pub struct Vermerkt {
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "est.als_uebermittelt_vermerken";
+    const NAME: &'static str = "est.mark_as_transmitted";
     const DESCRIPTION: &'static str =
         "Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -744,13 +763,16 @@ fn wie_es_weitergeht(sp: Sprache) -> String {
 #[schemars(rename = "EstNichtUnterstuetzt")]
 pub struct NichtUnterstuetzt {
     pub anlage: String,
+    #[serde(rename = "rows")]
     pub zeilen: String,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct FormularOut {
     pub kennung: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub nicht_unterstuetzt: Vec<NichtUnterstuetzt>,
 }
@@ -758,7 +780,7 @@ pub struct FormularOut {
 pub struct FormularEst;
 
 impl Command for FormularEst {
-    const NAME: &'static str = "formulardefinition.est";
+    const NAME: &'static str = "form_definition.est";
     const DESCRIPTION: &'static str = "The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     const SCOPE: decuma_commands::Scope = decuma_commands::Scope::Installation;

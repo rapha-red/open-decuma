@@ -18,7 +18,7 @@
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
   let error = $state<unknown>(null)
-  const neu = () => app.mandant && query('mandant.lesen', {}).then((i) => (info = i), (e) => (error = e))
+  const neu = () => app.mandant && query('mandant.get', {}).then((i) => (info = i), (e) => (error = e))
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
   const extra = $derived(app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')))

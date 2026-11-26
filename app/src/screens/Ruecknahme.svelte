@@ -18,16 +18,16 @@
     vorschau,
     close,
     fertig,
-  }: { regel: QueryResult<'regel.lesen'>; vorschau: QueryResult<'regel.ruecknahme_vorschau'>; close: string; fertig: () => void } = $props()
+  }: { regel: QueryResult<'rule.get'>; vorschau: QueryResult<'rule.rollback_preview'>; close: string; fertig: () => void } = $props()
   // Transmitted periods are included one by one; the preview is fetched again for the selection.
   let fest = $state<string[]>([])
-  let neu = $state<QueryResult<'regel.ruecknahme_vorschau'> | null>(null)
+  let neu = $state<QueryResult<'rule.rollback_preview'> | null>(null)
   const v = $derived(neu ?? vorschau)
   async function einbeziehen(meldung: string, an: boolean) {
     fest = an ? [...fest, meldung] : fest.filter((m) => m !== meldung)
     error = null
     try {
-      neu = await query('regel.ruecknahme_vorschau', { regel_id: regel.regel_id, auswahl: { festgeschrieben: fest } })
+      neu = await query('rule.rollback_preview', { regel_id: regel.regel_id, auswahl: { festgeschrieben: fest } })
     } catch (err) {
       error = err
     }
@@ -49,7 +49,7 @@
     busy = true
     error = null
     try {
-      const r = await command('regel.zuruecknehmen', { regel_id: regel.regel_id, vorschau_hash: v.vorschau_hash, begruendung: grund.trim(), auswahl: { ...(v.teile > 1 ? { teil: v.teil } : {}), ...(fest.length ? { festgeschrieben: fest } : {}) } })
+      const r = await command('rule.roll_back', { regel_id: regel.regel_id, vorschau_hash: v.vorschau_hash, begruendung: grund.trim(), auswahl: { ...(v.teile > 1 ? { teil: v.teil } : {}), ...(fest.length ? { festgeschrieben: fest } : {}) } })
       toast(t('rn.done', { n: r.anzahl }))
       fertig()
       go(close)

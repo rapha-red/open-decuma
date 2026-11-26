@@ -7,7 +7,7 @@ import { starte } from './instanz'
 const test = basis.extend<object, { instanz: string }>({
   instanz: [
     async ({}, use) => {
-      const i = await starte([], { DECUMA_REGISTRIERUNG: 'geschlossen' })
+      const i = await starte([], { DECUMA_REGISTRATION: 'geschlossen' })
       await use(i.url)
       await i.stop()
     },

@@ -38,23 +38,23 @@
     void neu
     if (teil === 'antraege') return
     error = null
-    query('bescheid.liste', {}).then((r) => (bescheide = r), (e) => (error = e))
-    if (teil === '' || teil === 'zahlungen') query('steuerzahlungen.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
-    if (teil === 'ausschuettung' && !id) query('ausschuettung.rahmen', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
-    if (teil === 'ausschuettung' && id) query('ausschuettung.beschluss_lesen', { id }).then((r) => (beschluss = r), (e) => (error = e))
-    if (teil === 'ausschuettung') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
-    if (teil === '' || teil === 'gruendung') query('gruendung.checkliste', {}).then((r) => (gruendung = r), (e) => (error = e))
+    query('bescheid.list', {}).then((r) => (bescheide = r), (e) => (error = e))
+    if (teil === '' || teil === 'zahlungen') query('tax_payment.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
+    if (teil === 'ausschuettung' && !id) query('distribution.available', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
+    if (teil === 'ausschuettung' && id) query('distribution.get_resolution', { id }).then((r) => (beschluss = r), (e) => (error = e))
+    if (teil === 'ausschuettung') query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    if (teil === '' || teil === 'gruendung') query('formation.checklist', {}).then((r) => (gruendung = r), (e) => (error = e))
     if (teil === 'gruendung') query('opening_balance_sheet.get', { form: ebForm }).then((r) => (eb = r), () => (eb = null))
-    if (teil === 'gruendung' && fb) query('einreichung.lesen', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
+    if (teil === 'gruendung' && fb) query('submission.get', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
     if (teil === 'abschluss') {
-      query('gesellschafter.stand', {}).then((r) => (stand = r), (e) => (error = e))
-      query('androhung.liste', {}).then((r) => (androhungen = r), () => {})
-      query('abschluss.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
-      query('einreichung.liste', {}).then((r) => (trEinr = r.find((x) => x.formular === 'transparenzregister' && x.zustand !== 'eingereicht') ?? null), () => {})
+      query('gesellschafter.status', {}).then((r) => (stand = r), (e) => (error = e))
+      query('androhung.list', {}).then((r) => (androhungen = r), () => {})
+      query('closing.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
+      query('submission.list', {}).then((r) => (trEinr = r.find((x) => x.formular === 'transparenzregister' && x.zustand !== 'eingereicht') ?? null), () => {})
     }
-    if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
-    if (teil === 'zahlungen') query('steuerzahlungen.ausblick', { jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
-    if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
+    if (teil === '') query('obligation.calendar', { jahr }).then((r) => (kalender = r), (e) => (error = e))
+    if (teil === 'zahlungen') query('tax_payment.outlook', { jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
+    if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
 
   async function tun(f: () => Promise<unknown>, ok?: string) {
@@ -82,7 +82,7 @@
   const erfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('bescheid.erfassen', { ...form, jahr: Number(form.jahr) })
+      const b = await command('bescheid.record', { ...form, jahr: Number(form.jahr) })
       formAuf = false
       location.hash = `#/steuern/verwaltung/post/${b.id}`
     }, t('toast.gespeichert'))
@@ -94,22 +94,22 @@
   let bezahlt = $state<Record<string, string>>({})
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
-  const vermerken = (schluessel: string) => tun(() => command('steuerzahlung.vermerken', { jahr, schluessel, gezahlt_am: bezahlt[schluessel] || heute(), bankkonto_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
-  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('steuerzahlung.abgleichen', { jahr, schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
+  const vermerken = (schluessel: string) => tun(() => command('tax_payment.record', { jahr, schluessel, gezahlt_am: bezahlt[schluessel] || heute(), bankkonto_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
+  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { jahr, schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
   let ausblick = $state<Schemas['Ausblick'] | null>(null)
   let schwelle = $state('')
   let schwelleGesetzt = $state('')
   const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
   const mandat = (st_: string) => !!plan?.empfaenger.find((e) => e.steuerart === st_)?.sepa_mandat
-  const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('steuerzahlung.empfaenger_setzen', { steuerart, stelle, sepa_mandat, gueltig_ab: heute() }), t('toast.gespeichert'))
+  const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('tax_payment.set_recipient', { steuerart, stelle, sepa_mandat, gueltig_ab: heute() }), t('toast.gespeichert'))
 
   // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
   let kalender = $state<Schemas['Kalender'] | null>(null)
   let grundFuer = $state('')
   let grund = $state('')
-  const zuruecklegen = (pflicht: string) => tun(() => command('pflicht.zuruecklegen', { pflicht, grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
-  const aufnehmen = (pflicht: string) => tun(() => command('pflicht.aufnehmen', { pflicht }), t('toast.gespeichert'))
+  const zuruecklegen = (pflicht: string) => tun(() => command('obligation.set_aside', { pflicht, grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
+  const aufnehmen = (pflicht: string) => tun(() => command('obligation.restore', { pflicht }), t('toast.gespeichert'))
 
   // ---------- Gewinnausschüttung ----------
   let rahmen = $state<Schemas['Rahmen'] | null>(null)
@@ -121,7 +121,7 @@
   const beschliessen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('ausschuettung.beschliessen', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, betrag: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
+      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, betrag: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
       location.hash = `#/steuern/verwaltung/ausschuettung/${b.id}`
     }, t('toast.gespeichert'))
   }
@@ -129,11 +129,11 @@
     ev.preventDefault()
     tun(async () => {
       const d = await hochladen(signiert!)
-      const b = await command('beleg.einliefern', { seiten: [d.hash] })
-      await command('ausschuettung.unterschrieben', { id, am: signiertAm, beleg_id: b.beleg_id })
+      const b = await command('beleg.deliver', { seiten: [d.hash] })
+      await command('distribution.record_signed', { id, am: signiertAm, beleg_id: b.beleg_id })
     }, t('toast.gespeichert'))
   }
-  const ausBuchen = () => tun(() => command('ausschuettung.buchen', { beschluss_id: id, bankkonto_id: konto }), t('toast.gespeichert'))
+  const ausBuchen = () => tun(() => command('distribution.post', { beschluss_id: id, bankkonto_id: konto }), t('toast.gespeichert'))
 
   // ---------- Anträge (Einreichungen) ----------
   const FORM: Record<string, string> = { frist: 'fristverlaengerung', vz: 'vorauszahlung_anpassen', bank: 'bankverbindung', adresse: 'adresse', nachricht: 'sonstige_nachricht' }
@@ -161,11 +161,11 @@
     void neu
     if (teil !== 'antraege' || id === 'dfv') return
     error = null
-    query('antrag.katalog', {}).then((r) => (katalog = r), (e) => (error = e))
-    if (!id) query('einreichung.liste', {}).then((r) => (eingaben_ = r.filter((x) => x.art === 'antrag')), () => {})
-    if (id === 'bank') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    query('antrag.catalog', {}).then((r) => (katalog = r), (e) => (error = e))
+    if (!id) query('submission.list', {}).then((r) => (eingaben_ = r.filter((x) => x.art === 'antrag')), () => {})
+    if (id === 'bank') query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
     const e = route.query.e
-    if (e) query('einreichung.lesen', { id: e }).then((r) => (einr = r), (x) => (error = x))
+    if (e) query('submission.get', { id: e }).then((r) => (einr = r), (x) => (error = x))
     else einr = null
   })
   const antragDaten = (f: string) =>
@@ -182,7 +182,7 @@
     ev.preventDefault()
     const f = FORM[id]
     tun(async () => {
-      const r = await command('antrag.vorbereiten', { formular: f, ...antragDaten(f) } as never)
+      const r = await command('antrag.prepare', { formular: f, ...antragDaten(f) } as never)
       hinweise = r.hinweise
       setQuery({ e: r.einreichung.id })
     }, t('toast.gespeichert'))
@@ -195,13 +195,13 @@
   $effect(() => {
     void neu
     const e = teil === 'post' && s[4] === 'einspruch' ? bescheid?.einspruch_id : null
-    if (e) query('einreichung.lesen', { id: e }).then((r) => ((einspruch = r), (ergaenzt = Object.fromEntries((r.inhalt.felder ?? []).filter(([k]) => OFFEN.includes(k))))), (x) => (error = x))
+    if (e) query('submission.get', { id: e }).then((r) => ((einspruch = r), (ergaenzt = Object.fromEntries((r.inhalt.felder ?? []).filter(([k]) => OFFEN.includes(k))))), (x) => (error = x))
   })
   const einspruchSpeichern = (ev: SubmitEvent) => {
     ev.preventDefault()
     const e = einspruch!
     const felder = (e.inhalt.felder ?? []).map(([k, v]) => [k, OFFEN.includes(k) ? (ergaenzt[k] ?? '') : v] as [string, string])
-    tun(() => command('einreichung.aendern', { id: e.id, inhalt: { ...e.inhalt, felder } }), t('toast.gespeichert'))
+    tun(() => command('submission.update', { id: e.id, inhalt: { ...e.inhalt, felder } }), t('toast.gespeichert'))
   }
 
   // ---------- around the Jahresabschluss ----------
@@ -212,14 +212,14 @@
   const gesErfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
     const p = { ...gf, art: gf.art as 'natuerliche_person', geschaeftsanteil: gf.geschaeftsanteil.replace(/\./g, '').replace(',', '.'), wohnort: gf.wohnort || undefined, staatsangehoerigkeiten: gf.staatsangehoerigkeiten.split(',').map((x) => x.trim()).filter(Boolean) }
-    tun(() => command('gesellschafter.erfassen', p), t('toast.gespeichert')).then(() => (gf = { name: '', art: 'natuerliche_person', geschaeftsanteil: '', gueltig_ab: heute(), wohnort: '', staatsangehoerigkeiten: '' }))
+    tun(() => command('gesellschafter.record', p), t('toast.gespeichert')).then(() => (gf = { name: '', art: 'natuerliche_person', geschaeftsanteil: '', gueltig_ab: heute(), wohnort: '', staatsangehoerigkeiten: '' }))
   }
   let andro = $state({ geschaeftsjahr: String(jahr - 2), zugang_am: heute(), betrag: '' })
   const androErfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
-    tun(() => command('androhung.erfassen', { geschaeftsjahr: Number(andro.geschaeftsjahr), zugang_am: andro.zugang_am, betrag: andro.betrag.replace(/\./g, '').replace(',', '.') }), t('toast.gespeichert'))
+    tun(() => command('androhung.record', { geschaeftsjahr: Number(andro.geschaeftsjahr), zugang_am: andro.zugang_am, betrag: andro.betrag.replace(/\./g, '').replace(',', '.') }), t('toast.gespeichert'))
   }
-  const trMitteilen = () => tun(async () => { const e = await command('einreichung.vorbereiten', { art: 'registermitteilung', formular: 'transparenzregister', inhalt: { felder: (stand?.gesellschafter ?? []).filter((g) => g.art === 'natuerliche_person').map((g) => [g.name, [`${g.prozent} %`, g.geburtsdatum ? datum(g.geburtsdatum) : '', g.wohnort ?? '', (g.staatsangehoerigkeiten ?? []).join(', ')].filter(Boolean).join(' · ')] as [string, string]), text: '', anlagen: [] } }); trEinr = e }, t('toast.gespeichert'))
+  const trMitteilen = () => tun(async () => { const e = await command('submission.prepare', { art: 'registermitteilung', formular: 'transparenzregister', inhalt: { felder: (stand?.gesellschafter ?? []).filter((g) => g.art === 'natuerliche_person').map((g) => [g.name, [`${g.prozent} %`, g.geburtsdatum ? datum(g.geburtsdatum) : '', g.wohnort ?? '', (g.staatsangehoerigkeiten ?? []).join(', ')].filter(Boolean).join(' · ')] as [string, string]), text: '', anlagen: [] } }); trEinr = e }, t('toast.gespeichert'))
   let trEinr = $state<Schemas['Einreichung'] | null>(null)
 
   // ---------- Gründung ----------
@@ -230,10 +230,10 @@
     ev.preventDefault()
     const alt = (gruendung?.tage ?? {}) as Record<string, string | null | undefined>
     const tage = Object.fromEntries(['beurkundung', 'eintragung', 'beginn', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
-    tun(() => command('gruendung.beginnen', tage), t('toast.gespeichert')).then(() => (gt = {}))
+    tun(() => command('formation.start', tage), t('toast.gespeichert')).then(() => (gt = {}))
   }
   const vazText = (v: string) => t(`vw.g2.vaz.${v}` as Key)
-  const vazBestaetigen = (v: string) => tun(() => command('stammdaten.ab_setzen', { gueltig_ab: gruendung!.tage.beginn!, voranmeldungszeitraum: v as 'monat' }), t('toast.gespeichert'))
+  const vazBestaetigen = (v: string) => tun(() => command('master_data.set_from', { gueltig_ab: gruendung!.tage.beginn!, voranmeldungszeitraum: v as 'monat' }), t('toast.gespeichert'))
   let fbf = $state<Record<string, string>>({ taetigkeit: '', umsatz_gruendungsjahr: '', umsatz_folgejahr: '', zahllast: '', arbeitnehmer: '', lohnsteuer: '', ust_idnr_beantragen: '' })
   let fb = $state<Schemas['Fragebogen'] | null>(null)
   const fragebogen = (ev: SubmitEvent) => {
@@ -242,7 +242,7 @@
     for (const k of ['umsatz_gruendungsjahr', 'umsatz_folgejahr', 'zahllast', 'lohnsteuer']) if (fbf[k]) p[k] = fbf[k].replace(/\./g, '').replace(',', '.')
     if (fbf.arbeitnehmer) p.arbeitnehmer = Number(fbf.arbeitnehmer)
     if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
-    tun(async () => (fb = await command('gruendung.fragebogen', p as never)), t('toast.gespeichert'))
+    tun(async () => (fb = await command('formation.prepare_fragebogen', p as never)), t('toast.gespeichert'))
   }
 
   // ---------- Eröffnungsbilanz: the opening Buchung as a statement, as PDF and as E-Bilanz ----------
@@ -291,7 +291,7 @@
     void neu
     if (teil !== 'antraege' || id !== 'dfv') return
     error = null
-    query('dauerfristverlaengerung.lesen', { jahr: dfvJahr, eingaben: eingaben() }).then((r) => (dfv = r), (e) => ((dfv = null), (error = e)))
+    query('dauerfristverlaengerung.get', { jahr: dfvJahr, eingaben: eingaben() }).then((r) => (dfv = r), (e) => ((dfv = null), (error = e)))
   })
 </script>
 
@@ -302,19 +302,19 @@
       <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
     {#each hinweise as h}<p class="note">{h}</p>{/each}
     {#if e.zustand === 'vorbereitet'}
-      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.freigeben', { id: e.id, hash: e.hash, geprueft: anGeprueft }), t('toast.gespeichert')))}>
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.release', { id: e.id, hash: e.hash, geprueft: anGeprueft }), t('toast.gespeichert')))}>
         <label class="check"><input type="checkbox" bind:checked={anGeprueft} required /> <span>{t('vw.dfv.geprueft')}</span></label>
         <button class="btn primary" disabled={busy}>{t('vw.dfv.freigeben')}</button>
       </form>
     {:else if e.zustand === 'freigegeben'}
       <details><summary>{t('vw.dfv.eintragen')}</summary><p class="quiet">{t('vw.an.weg', { name })}</p></details>
-      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.als_eingereicht_vermerken', { id: e.id, ...ein }), t('toast.gespeichert')))}>
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.mark_as_submitted', { id: e.id, ...ein }), t('toast.gespeichert')))}>
         <label class="field"><span>{t('vw.an.eingereicht')}</span><input type="date" bind:value={ein.am} required /></label>
         <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ein.referenz} required /></label>
         <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
       </form>
     {:else if e.zustand === 'eingereicht'}
-      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.antwort_erfassen', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.record_answer', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
         <label class="field"><span>{t('vw.an.antwort')}</span><select bind:value={antw.ergebnis}><option value="bewilligt">{t('vw.an.bewilligt')}</option><option value="abgelehnt">{t('vw.an.abgelehnt')}</option></select></label>
         <label class="field"><span>{t('vw.an.am')}</span><input type="date" bind:value={antw.am} required /></label>
         {#if id === 'frist' && antw.ergebnis === 'bewilligt'}<label class="field"><span>{t('vw.an.gewaehrt')}</span><input type="date" bind:value={antw.gewaehrter_tag} required /></label>{/if}
@@ -596,7 +596,7 @@
           {#each f.hinweise as h}<p class="quiet">{h}</p>{/each}
           {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
         {/if}
-        <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('gruendung.abschliessen', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
+        <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('formation.complete', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
       {/if}
       <h3 class="titel">{t('vw.eb')}</h3>
       {#if eb}
@@ -698,8 +698,8 @@
     {/if}
     <details><summary>{t('vw.wege')}</summary><ul>{#each b.wege as w}<li>{w}</li>{/each}</ul><p class="quiet">{t('vw.wege.fall')}</p></details>
     <p class="actions left">
-      {#if !b.bestaetigt && !b.einspruch_id}<button class="btn primary" disabled={busy} onclick={() => tun(() => command('bescheid.bestaetigen', { id: b.id }), t('toast.gespeichert'))}>{t('vw.passt')}</button>{/if}
-      {#if b.einspruch_id}<a class="btn primary" href={`#/steuern/verwaltung/post/${b.id}/einspruch`}>{t('vw.einspruch.oeffnen')}</a>{:else}<button class="btn" disabled={busy} onclick={() => tun(async () => { await command('einspruch.vorbereiten', { bescheid_id: b.id }); location.hash = `#/steuern/verwaltung/post/${b.id}/einspruch` }, t('vw.einspruch.da'))}>{t('vw.einspruch')}</button>{/if}
+      {#if !b.bestaetigt && !b.einspruch_id}<button class="btn primary" disabled={busy} onclick={() => tun(() => command('bescheid.confirm', { id: b.id }), t('toast.gespeichert'))}>{t('vw.passt')}</button>{/if}
+      {#if b.einspruch_id}<a class="btn primary" href={`#/steuern/verwaltung/post/${b.id}/einspruch`}>{t('vw.einspruch.oeffnen')}</a>{:else}<button class="btn" disabled={busy} onclick={() => tun(async () => { await command('einspruch.prepare', { bescheid_id: b.id }); location.hash = `#/steuern/verwaltung/post/${b.id}/einspruch` }, t('vw.einspruch.da'))}>{t('vw.einspruch')}</button>{/if}
     </p>
   {:else if teil === 'zahlungen'}
     <h2 class="titel">{t('vw.zahlungen.titel')} {jahr}</h2>
@@ -834,13 +834,13 @@
       {#if dfv.zustand === 'entwurf'}
         <label class="check"><input type="checkbox" bind:checked={geprueft} /> {t('vw.dfv.geprueft')}</label>
         <p class="actions left">
-          <button class="btn primary" disabled={busy || !geprueft} onclick={() => tun(() => command('dauerfristverlaengerung.freigeben', { jahr: dfvJahr, eingaben: eingaben(), hash: dfv!.stand_hash, geprueft: true }), t('toast.gespeichert'))}>{t('vw.dfv.freigeben')}</button>
+          <button class="btn primary" disabled={busy || !geprueft} onclick={() => tun(() => command('dauerfristverlaengerung.release', { jahr: dfvJahr, eingaben: eingaben(), hash: dfv!.stand_hash, geprueft: true }), t('toast.gespeichert'))}>{t('vw.dfv.freigeben')}</button>
         </p>
       {:else if dfv.zustand === 'freigegeben'}
-        <p class="actions left"><button class="btn primary" disabled={busy} onclick={() => tun(async () => (blatt = (await command('dauerfristverlaengerung.uebermitteln', { jahr: dfvJahr })).eingabeblatt as [string, string][]))}>{t('vw.dfv.eintragen')}</button></p>
+        <p class="actions left"><button class="btn primary" disabled={busy} onclick={() => tun(async () => (blatt = (await command('dauerfristverlaengerung.transmit', { jahr: dfvJahr })).eingabeblatt as [string, string][]))}>{t('vw.dfv.eintragen')}</button></p>
         {#if blatt}
           <ul class="rows">{#each blatt as [k, v]}<li><span>{k}</span><span class="strong">{v}</span></li>{/each}</ul>
-          <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.als_uebermittelt_vermerken', { jahr: dfvJahr, transferticket: ticket }), t('toast.gespeichert')))}>
+          <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.mark_as_transmitted', { jahr: dfvJahr, transferticket: ticket }), t('toast.gespeichert')))}>
             <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ticket} required /></label>
             <button class="btn primary" disabled={busy}>{t('vw.dfv.vermerken')}</button>
           </form>
@@ -859,7 +859,7 @@
     {#if !dfv || dfv.zustand === 'entwurf'}
       <p class="actions left"><button type="button" class="btn" aria-expanded={externAuf} onclick={() => (externAuf = !externAuf)}>{t('vw.dfv.extern')}</button></p>
       {#if externAuf}
-        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.extern_erfassen', { jahr: dfvJahr, uebermittelt_am: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: externKz38.trim().replace(/\./g, '') } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
+        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { jahr: dfvJahr, uebermittelt_am: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: externKz38.trim().replace(/\./g, '') } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
           <label class="field"><span>{t('vw.dfv.extern_am')}</span><input type="date" bind:value={externAm} required /></label>
           <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ticket} required /></label>
           <label class="field"><span>{t('vw.dfv.kz38')}</span><input inputmode="numeric" bind:value={externKz38} /></label>

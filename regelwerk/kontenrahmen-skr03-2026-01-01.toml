@@ -324,7 +324,7 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24
 
 # kb accounting/konten-je-funktion-skr03-skr04.md, group Abrechnung: the Sondervorauszahlung (1/11)
-# paid by steuerzahlung.vermerken; SKR04 3830, SKR03 1781 (lists 2026, page 14 / 11).
+# paid by tax_payment.record; SKR04 3830, SKR03 1781 (lists 2026, page 14 / 11).
 [[eintrag]]
 schluessel = "1781"
 bezeichnung = "Umsatzsteuer, Sondervorauszahlung 1/11"
@@ -421,7 +421,7 @@ abgerufen_am = 2026-11-24
 
 # kb jahresabschluss/abschlussbuchungen.md, section 9 (Konten der Steuern für Vorjahre; lists 2026, SKR04 page 28,
 # SKR03 page 14, read again on 25.11.2026): a final payment above its Rückstellung, the release of a Gewerbesteuer-
-# rückstellung (steuerzahlung.vermerken). On GuV 14 like the taxes of the year.
+# rückstellung (tax_payment.record). On GuV 14 like the taxes of the year.
 [[eintrag]]
 schluessel = "2203"
 bezeichnung = "Steuern vom Einkommen und vom Ertrag, Körperschaftsteuer für Vorjahre"
