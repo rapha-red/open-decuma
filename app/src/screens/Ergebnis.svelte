@@ -144,7 +144,7 @@
               <button type="button" class="btn" onclick={() => (bestaetigt[n] = true)}>{t('karte.stimmt')}<span class="sr"> {t(`beleg.feld.${n}` as Key)}</span></button>
             {/if}
             {#if n === 'brutto' && weicht}
-              <p class="note" data-code="amount_differs_from_beleg_from">{t('warnung.betrag_weicht', { gelesen: geld(String(f!.wert)), eingegeben: geld(cent(werte.brutto)) })}</p>
+              <p class="note" data-code="amount_differs_from_beleg">{t('warnung.betrag_weicht', { gelesen: geld(String(f!.wert)), eingegeben: geld(cent(werte.brutto)) })}</p>
             {/if}
             {#if n === 'kategorie' && werte.kategorie && f?.wert && f.wert !== werte.kategorie}<p class="quiet">{t('mark.gelesen_war', { wert: katText(String(f.wert)) })}</p>{/if}
           </div>

@@ -333,12 +333,12 @@
     <div>
       {#if beleg}<Dokument seiten={beleg.pages} name={`beleg-${beleg.number}`} />{/if}
       {#if beleg?.eigenbeleg}
-        {@const eb = beleg.eigenbeleg as { number: string; empfaenger: string; zweck: string; rationale: string }}
+        {@const eb = beleg.eigenbeleg as { nummer: string; empfaenger: string; zweck: string; begruendung: string }}
         <dl class="facts eigen">
-          <div class="fact"><dt><Glosse text={t('eigenbeleg.titel')} /></dt><dd>{eb.number}</dd></div>
+          <div class="fact"><dt><Glosse text={t('eigenbeleg.titel')} /></dt><dd>{eb.nummer}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.empfaenger')}</dt><dd>{eb.empfaenger}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.zweck')}</dt><dd>{eb.zweck}</dd></div>
-          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{eb.rationale}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{eb.begruendung}</dd></div>
         </dl>
       {/if}
       {#if andere}

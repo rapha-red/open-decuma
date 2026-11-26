@@ -527,14 +527,14 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
     }
     let w = &ergebnisse[0]["warnings"];
     assert!(
-        codes(&ergebnisse[0]).contains(&"amount_differs_from_beleg_from".to_string()),
+        codes(&ergebnisse[0]).contains(&"amount_differs_from_beleg".to_string()),
         "{w}"
     );
     let text = w
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["code"] == "amount_differs_from_beleg_from")
+        .find(|x| x["code"] == "amount_differs_from_beleg")
         .unwrap()["text"]
         .as_str()
         .unwrap()

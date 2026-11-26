@@ -1322,7 +1322,7 @@ async fn abweichung_vom_gelesenen(ctx: &mut Ctx, beleg: Uuid, f: &Felder, brutto
     for (de, en, gelesen, gebucht) in paare {
         if gelesen != gebucht {
             ctx.warn(
-                "amount_differs_from_beleg_from",
+                "amount_differs_from_beleg",
                 &format!("The {en} differs from the Beleg: read {gelesen}, booked {gebucht}."),
                 &format!("{de} weicht vom Beleg ab: gelesen {gelesen}, gebucht {gebucht}."),
             );

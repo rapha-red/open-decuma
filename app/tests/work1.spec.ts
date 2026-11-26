@@ -10,7 +10,7 @@ import { starte } from './instanz'
 const UHR = '2026-07-25T09:00:00Z'
 const TAG = '2026-07-20'
 const ERIKA = 'erika.muster@example.com'
-const JONAS = 'jonas.example@example.com'
+const JONAS = 'jonas.beispiel@example.com'
 const SEED_PW = 'muster-passwort-2026' // synthetic seed password, leakguard: allow
 
 const test = basis.extend<object, { instanz: string }>({
@@ -292,7 +292,7 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   await sheet.getByLabel('Buchung, Regel', { exact: true }).selectOption('darf_allein')
   await sheet.getByLabel('Buchung, Regel: bis Betrag').fill('100,00')
   await sheet.getByLabel('Buchung, Regel: bis Betrag').blur()
-  const zelle = async () => (await api(page.request, 'queries', 'approval_policy.table', {}, h)).body.rows[0].cells.rule
+  const zelle = async () => (await api(page.request, 'queries', 'approval_policy.table', {}, h)).body.rows[0].cells.regel
   await expect.poll(async () => Number((await zelle()).until_amount)).toBe(100)
   expect((await zelle()).entscheidung).toBe('darf_allein')
   const fest = sheet.getByRole('row', { name: /Übermittlung/ })
@@ -308,7 +308,7 @@ test('Schnittstellen: Webhook anlegen zeigt das Geheimnis einmal, eine interne A
   await page.goto('/#/konto/automatisierung/schnittstellen/webhooks/neu')
   const sheet = page.getByRole('dialog', { name: 'Webhook anlegen' })
   await sheet.getByLabel('Adresse (https)').fill('https://10.0.0.1/hook')
-  await sheet.getByRole('checkbox', { name: /buchung\.gebucht/ }).check()
+  await sheet.getByRole('checkbox', { name: /buchung\.posted/ }).check()
   await sheet.getByRole('button', { name: 'Anlegen' }).click()
   await expect(sheet.locator('.refusal')).toHaveAttribute('data-code', 'validation')
   await sheet.getByLabel('Adresse (https)').fill('https://1.1.1.1/hook')
@@ -376,7 +376,7 @@ test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter d
 
 test.describe('in English', () => {
   test('Team, Regeln and the Freigaberichtlinie in English', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('decuma.language', 'en'))
+    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     await konto(page, { mandant: 'English Muster GmbH', sprache: 'en' })
     await page.goto('/#/konto/team')
     await expect(page.getByRole('link', { name: 'Grant Zugriff' })).toBeVisible()

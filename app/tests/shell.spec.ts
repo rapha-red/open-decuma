@@ -118,7 +118,7 @@ test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang 
 
 test.describe('in English', () => {
   test('Abschnitte heißen Home, Inbox, Income, Expenses, Reports; Benachrichtigungen kommen auf Englisch', async ({ page, isMobile }) => {
-    await page.addInitScript(() => localStorage.setItem('decuma.language', 'en'))
+    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     await muster(page)
     await page.goto('/#/benachrichtigungen')
     await expect(page.getByTestId('benachrichtigung').filter({ hasText: 'is ready for the Freigabe' }).first()).toBeVisible()

@@ -145,9 +145,9 @@ test('Lesung mit "bitte prüfen": Karte und Vorgang zeigen das Feld, "Passt, buc
 
   // A typed gross amount that differs from the reading shows the warning beside its field.
   await karte.getByLabel(/Betrag brutto/).fill('53,55')
-  await expect(karte.locator('[data-code="amount_differs_from_beleg_from"]')).toContainText('59,50 €')
+  await expect(karte.locator('[data-code="amount_differs_from_beleg"]')).toContainText('59,50 €')
   await karte.getByLabel(/Betrag brutto/).fill('59,50')
-  await expect(karte.locator('[data-code="amount_differs_from_beleg_from"]')).toHaveCount(0)
+  await expect(karte.locator('[data-code="amount_differs_from_beleg"]')).toHaveCount(0)
 
   await karte.getByRole('button', { name: /^Stimmt/ }).click()
   await expect(karte).toContainText('von dir')
@@ -301,7 +301,7 @@ test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg u
 
   await page.goto('/#/auswertungen/kontenplan')
   const plan = page.getByRole('table', { name: 'Kontenplan' })
-  await expect(plan.locator('tbody tr.group').first()).toBeVisible()
+  await expect(plan.locator('tbody tr.gruppe').first()).toBeVisible()
   await a11y(page)
   // The Konto of the first Kategorie: its sheet, a line, the Buchung, its Beleg, and back.
   await plan.locator('tbody tr', { hasText: a.konto }).getByRole('link').click()

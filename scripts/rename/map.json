@@ -910,7 +910,7 @@
   "beschlussfrist_ueberschritten": "resolution_frist_exceeded",
   "betraege_unstimmig": "amounts_inconsistent",
   "betrag_weicht_ab": "amount_differs",
-  "betrag_weicht_vom_beleg_ab": "amount_differs_from_beleg_from",
+  "betrag_weicht_vom_beleg_ab": "amount_differs_from_beleg",
   "buchungstext_gekuerzt": "posting_text_truncated",
   "einspruchsfrist_abgelaufen": "einspruchsfrist_expired",
   "empfaenger_ungenau": "recipient_inexact",

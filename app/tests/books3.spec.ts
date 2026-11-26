@@ -116,8 +116,8 @@ test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und se
   await expect(re.getByTestId('zustand')).toHaveText('gesendet')
   await expect(re.getByTestId('seite')).toContainText('RE-2026-0001')
   await pruefen(page, isMobile)
-  const post: { an: string; anhaenge?: { media_type: string }[] }[] = await (await page.request.get('/dev/post')).json()
-  expect(post.filter((m) => m.an === 'buchhaltung@example.com').at(-1)?.anhaenge?.map((a) => a.media_type)).toEqual(['application/pdf'])
+  const post: { an: string; anhaenge?: { medientyp: string }[] }[] = await (await page.request.get('/dev/post')).json()
+  expect(post.filter((m) => m.an === 'buchhaltung@example.com').at(-1)?.anhaenge?.map((a) => a.medientyp)).toEqual(['application/pdf'])
   const id = page.url().split('/').at(-1)!
   const r = (await api(page.request, 'queries', 'invoice.get', { invoice_id: id }, h)).body
   const journal = (await api(page.request, 'queries', 'journal.list', {}, h)).body

@@ -191,7 +191,7 @@ test('Berichtigung: Buchung im übermittelten Zeitraum warnt, Meldung zeigt beid
   const { mandant, h } = await steuerMandant(page, 'nein')
   await uebermitteln(page, h, 'et-muster-0002')
   const spaet = await buchen(page, mandant, 'einnahme', '500.00', '2026-12-20')
-  const w = (spaet.warnings ?? []).find((x: { code: string }) => x.code === 'zeitraum_bereits_gemeldet')
+  const w = (spaet.warnings ?? []).find((x: { code: string }) => x.code === 'period_already_filed')
   expect(w, JSON.stringify(spaet.warnings)).toBeTruthy()
   expect(w.text).toContain('et-muster-0002')
 

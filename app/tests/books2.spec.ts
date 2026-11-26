@@ -364,7 +364,7 @@ test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrag
   await kasse(page.request, h)
   const nah = await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
   ok(nah)
-  expect(nah.body.warnings.map((w: { code: string }) => w.code)).toContain('kleinunternehmer_grenze_nah')
+  expect(nah.body.warnings.map((w: { code: string }) => w.code)).toContain('kleinunternehmer_limit_near')
   const id = await rechnung(page, h, 'RE-2026-0102', '10000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer')
 
   // the payment by hand that crosses the limit
@@ -415,5 +415,5 @@ test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab un
   const nach = (await api(page.request, 'queries', 'bank_transaction.get', { umsatz_id: u }, h)).body
   expect(nach.state).toBe('zugeordnet')
   const v = (await api(page.request, 'queries', 'case.get', { case_id: a.case_id }, h)).body
-  expect(v.belege.some((b: { eigenbeleg?: { number?: string } }) => b.eigenbeleg?.number?.startsWith('EB-'))).toBe(true)
+  expect(v.belege.some((b: { eigenbeleg?: { nummer?: string } }) => b.eigenbeleg?.nummer?.startsWith('EB-'))).toBe(true)
 })

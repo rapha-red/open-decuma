@@ -64,7 +64,7 @@ test('Pfad auf Deutsch: registrieren, bestätigen, anmelden, Onboarding, Firmenk
 test.describe('in English', () => {
   test('the same path in English shows no German sentence', async ({ page }) => {
     // English only by choice: the persisted DE/EN switch, never the browser language
-    await page.addInitScript(() => localStorage.setItem('decuma.language', 'en'))
+    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     const deutsch = Object.values(S)
       .filter((s) => s.de !== s.en && s.de.split(' ').length >= 3)
       .map((s) => s.de.replace(/\{\w+\}.*$/, '').trim())
