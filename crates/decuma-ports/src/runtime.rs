@@ -82,8 +82,8 @@ pub trait AgentRuntime: Send + Sync {
     fn on_event<'a>(&'a self, event: &'a RuntimeEvent, tools: &'a dyn Toolbox) -> BoxFuture<'a, Result<(), String>>;
 }
 
-/// The fake of the tests: on an Event of a type set with `on`, dry-runs and then executes each
-/// call set for it, and keeps `(command, verdict, outcome)` of every call.
+/// The fake of the tests: on the first Event of a type set with `on`, dry-runs and then executes
+/// each call set for it, and keeps `(command, verdict, outcome)` of every call.
 #[derive(Default)]
 pub struct AgentRuntimeFake {
     calls: Mutex<HashMap<String, Vec<ToolCall>>>,
@@ -105,8 +105,7 @@ impl AgentRuntime for AgentRuntimeFake {
             .calls
             .lock()
             .expect("fake lock")
-            .get(&event.event_type)
-            .cloned()
+            .remove(&event.event_type)
             .unwrap_or_default();
         Box::pin(async move {
             for c in calls {
