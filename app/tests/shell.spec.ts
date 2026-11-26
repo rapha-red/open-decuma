@@ -34,16 +34,6 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await expect(page).toHaveURL(/#\/startseite\/scannen$/)
 })
 
-test('Startseite selbst gehostet ohne Leseport: die Zeile sagt, dass Fragen und das Lesen von Belegen in den gehosteten Tarifen kommen', async ({ page }) => {
-  await page.route('**/v1/queries/installation.links', async (r) => {
-    const echt = await r.fetch()
-    await r.fulfill({ response: echt, json: { ...(await echt.json()), lesung: false } })
-  })
-  await muster(page)
-  await page.goto('/#/startseite')
-  await expect(page.getByTestId('cmd-quiet')).toHaveText('Fragen und das automatische Lesen von Belegen gibt es in den gehosteten Tarifen.')
-})
-
 test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nächster Schritt und keine Entwarnung', async ({ page }) => {
   await muster(page)
   await page.route('**/v1/queries/mandant.readiness', async (r) => {

@@ -98,7 +98,7 @@
     zahlungstermin_vereinbart: termin || undefined,
     zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
     text: text.trim() ? text : undefined,
-    art: eigeneArt ? art : undefined,
+    kind: eigeneArt ? art : undefined,
     anzahlungen: art === 'schluss' && anzahlungen.length ? anzahlungen : undefined,
     service_time_not_agreed: art === 'anzahlung' && nichtVereinbart ? true : undefined,
     received_on: art === 'anzahlung' && erhalten ? erhalten : undefined,
