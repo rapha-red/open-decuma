@@ -1970,3 +1970,216 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
     assert_eq!(basis, b("1000.00"), "the base of the correction is the whole net: {bu}");
     i.ende().await;
 }
+
+/// Catching up an invoice of a past month (#141; catalog ustva-vst-016, -017; kb
+/// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen"):
+/// without the day of receipt the capture asks with the Belegdatum as the proposal; one
+/// confirmation covers several Belege, each listed with its period, the transmitted March naming the
+/// berichtigte Voranmeldung; the capture then takes the confirmed day.
+#[tokio::test(flavor = "multi_thread")]
+async fn nacherfassen_tag_des_rechnungsbesitzes() {
+    let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("nacherfassen@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.extern_erfassen",
+        json!({ "meldung": "ustva-2026-03", "uebermittelt_am": "2026-04-09", "transferticket": "et-maerz", "werte": { "83": "0.00" } }),
+    )
+    .await;
+    let erfasse = |bel: &Value, nr: &str, datum: &str, leistung: &str| {
+        json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Beratung", "belegdatum": datum, "leistungsdatum": leistung,
+            "rechnungsnummer": nr, "zeilen": [{ "kategorie": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } })
+    };
+    let maerz = i.beleg(&t, &m, "NE-1").await;
+    let juni = i.beleg(&t, &m, "NE-2").await;
+    let (s, f) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse(&maerz, "NE-1", "2026-03-10", "2026-03-05"),
+        )
+        .await;
+    assert_eq!(s, 422, "{f}");
+    assert!(
+        f["next_step"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("Vorschlag: 10.03.2026, das Belegdatum")),
+        "{f}"
+    );
+    let best = i
+        .ok(
+            &t,
+            &m,
+            "rechnungsbesitz.bestaetigen",
+            json!({ "belege": [
+                { "beleg_id": maerz["beleg_id"], "rechnung_erhalten_am": "2026-03-10", "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-05" },
+                { "beleg_id": juni["beleg_id"], "rechnung_erhalten_am": "2026-07-02", "belegdatum": "2026-06-28", "leistungsdatum": "2026-06-28" }
+            ] }),
+        )
+        .await;
+    let l = best["belege"].as_array().unwrap();
+    assert_eq!(
+        (
+            l[0]["zeitraum"].as_str(),
+            l[0]["vorschlag_bestaetigt"].as_bool(),
+            l[1]["zeitraum"].as_str(),
+            l[1]["vorschlag_bestaetigt"].as_bool()
+        ),
+        (Some("2026-03"), Some(true), Some("2026-07"), Some(false)),
+        "{best}"
+    );
+    assert!(
+        l[0]["naechster_schritt"]
+            .as_str()
+            .is_some_and(|n| n.contains("berichtigte Voranmeldung 2026-03"))
+            && l[1]["naechster_schritt"].is_null(),
+        "{best}"
+    );
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse(&maerz, "NE-1", "2026-03-10", "2026-03-05"),
+        )
+        .await;
+    assert!(codes(&r).contains(&"zeitraum_bereits_gemeldet".to_string()), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "buchung.erfassen",
+        erfasse(&juni, "NE-2", "2026-06-28", "2026-06-28"),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]), b("190.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "66").await["exakt"]), b("190.00"));
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-06", "66").await);
+    i.ende().await;
+}
+
+/// Waiting for the corrected invoice (catalog re-eingang-020, -021; kb
+/// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Warten auf eine berichtigte Eingangsrechnung"):
+/// booked without Vorsteuer and marked; the correction of a missing Steuernummer works back to
+/// February (transmitted: the berichtigte Voranmeldung is named), the one of a missing separate tax
+/// counts from May.
+#[tokio::test(flavor = "multi_thread")]
+async fn warten_auf_berichtigte_rechnung() {
+    let i = start("2026-05-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("berichtigung@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.extern_erfassen",
+        json!({ "meldung": "ustva-2026-02", "uebermittelt_am": "2026-03-10", "transferticket": "et-feb", "werte": { "83": "0.00" } }),
+    )
+    .await;
+    let erfasse = |bel: &Value, nr: &str, zeile: Value| {
+        json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "auf_berichtigung_warten": true, "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Lieferant GmbH", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt",
+            "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "leistung": "Beratung Februar 2026",
+            "belegdatum": "2026-02-12", "leistungsdatum": "2026-02-12", "rechnung_erhalten_am": "2026-02-12",
+            "rechnungsnummer": nr, "zeilen": [zeile] } })
+    };
+    let ohne_stnr = i.beleg(&t, &m, "WB-1").await;
+    let ohne_steuer = i.beleg(&t, &m, "WB-2").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse(
+                &ohne_stnr,
+                "WB-1",
+                json!({ "kategorie": "buerobedarf", "netto": "1000.00", "steuersatz": "19", "steuer": "190.00" }),
+            ),
+        )
+        .await;
+    assert!(
+        codes(&r).contains(&"wartet_auf_berichtigte_rechnung".to_string()),
+        "{r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "buchung.erfassen",
+        erfasse(
+            &ohne_steuer,
+            "WB-2",
+            json!({ "kategorie": "buerobedarf", "brutto": "1190.00", "steuersatz": "19" }),
+        ),
+    )
+    .await;
+    assert!(
+        kz_leer(&i, &t, &m, "ustva-2026-02", "66").await,
+        "no Vorsteuer while waiting"
+    );
+    let liste = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    let wartet = liste.to_string();
+    assert!(
+        wartet.contains("Steuernummer oder USt-IdNr. des leistenden Unternehmers"),
+        "{wartet}"
+    );
+
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "eingangsrechnung.berichtigung_erhalten",
+            json!({ "beleg_id": ohne_stnr["beleg_id"], "zugang": "2026-05-05", "belegdaten": { "aussteller_steuernummer": "Muster-Steuernummer" } }),
+        )
+        .await;
+    assert!(
+        !codes(&a).contains(&"rechnungsangabe_fehlt".to_string()),
+        "the corrected detail is taken: {a}"
+    );
+    assert_eq!(
+        (a["rueckwirkend"].as_bool(), a["zeitraum"].as_str()),
+        (Some(true), Some("2026-02")),
+        "{a}"
+    );
+    assert!(
+        a["naechster_schritt"]
+            .as_str()
+            .is_some_and(|n| n.contains("berichtigte Voranmeldung 2026-02")),
+        "{a}"
+    );
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "eingangsrechnung.berichtigung_erhalten",
+            json!({ "beleg_id": ohne_steuer["beleg_id"], "zugang": "2026-05-05" }),
+        )
+        .await;
+    assert_eq!(
+        (c["rueckwirkend"].as_bool(), c["zeitraum"].as_str()),
+        (Some(false), Some("2026-05")),
+        "{c}"
+    );
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "66").await["exakt"]), b("190.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-05", "66").await["exakt"]), b("190.00"));
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "eingangsrechnung.berichtigung_erhalten",
+            json!({ "beleg_id": ohne_stnr["beleg_id"], "zugang": "2026-05-06" }),
+        )
+        .await;
+    assert_eq!(s, 409, "received once");
+    i.ende().await;
+}

@@ -1204,3 +1204,18 @@ async fn a_buchung_citing_a_beleg_books_its_vorgang() {
         .await;
     assert_ne!(zustand().await["zustand"], "gebucht");
 }
+
+/// The two master data fields of the year-end are stored (the field list of stammdaten_verlauf
+/// knows them, migration 0055); a train 20 UI check found both refused by the database.
+#[tokio::test]
+async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "gwg_als_abgang": true, "bundesfinanzamtsnummer": "9198" }),
+    )
+    .await;
+}

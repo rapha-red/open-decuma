@@ -236,3 +236,97 @@ pub fn zulaessig(kapitalgesellschaft: bool, freiberuflich: bool, mitteilung: Opt
     }
     freiberuflich || mitteilung.is_none_or(|m| jahr <= m.year())
 }
+
+/// A limit of § 141 Abs. 1 Satz 1 Nr. 1 or 4 AO a Betrieb exceeds.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Ueberschritten {
+    /// `gesamtumsatz` or `gewinn`.
+    pub groesse: &'static str,
+    pub betrag: Betrag,
+    pub grenze: Betrag,
+}
+
+/// The limits of § 141 Abs. 1 Satz 1 AO from the rule data (`grenze buchfuehrungspflicht`).
+#[derive(Clone, Copy, Debug)]
+pub struct Grenzen141 {
+    pub gesamtumsatz: Betrag,
+    pub gewinn: Betrag,
+}
+
+impl Grenzen141 {
+    pub fn aus(e: &[serde_json::Value]) -> Option<Self> {
+        let b = |k: &str| {
+            e.iter().find(|x| x["schluessel"] == k)?["betrag"]
+                .as_str()?
+                .parse()
+                .ok()
+        };
+        Some(Grenzen141 {
+            gesamtumsatz: b("gesamtumsatz")?,
+            gewinn: b("gewinn")?,
+        })
+    }
+}
+
+/// The warning `buchfuehrungsgrenze_ueberschritten` of one Betrieb and year (kb
+/// jahresabschluss/euer-und-anlage-aveuer.md, "Hinweis, wenn eine Grenze des § 141 AO überschritten
+/// ist", Regeln 1 und 2): the Gesamtumsatz of the calendar year (vereinnahmte Entgelte without
+/// Umsatzsteuer, § 19 Abs. 2 Satz 1 UStG; never the Betriebseinnahmen of the Anlage EÜR) and the
+/// profit of the EÜR plus erhöhte Absetzungen and Sonderabschreibungen (§ 7a Abs. 6 EStG), each
+/// against its limit, "mehr als". Never for selbständige Arbeit (AEAO zu § 141); a Gewerbebetrieb or
+/// a Betrieb without a recorded Einkunftsart is compared. It decides no amount and blocks nothing.
+pub fn buchfuehrungsgrenze(
+    freiberuflich: bool,
+    gesamtumsatz: Betrag,
+    gewinn: Betrag,
+    sonderabschreibungen: Betrag,
+    g: Grenzen141,
+) -> Vec<Ueberschritten> {
+    if freiberuflich {
+        return vec![];
+    }
+    let gewinn = gewinn + sonderabschreibungen;
+    [
+        ("gesamtumsatz", gesamtumsatz, g.gesamtumsatz),
+        ("gewinn", gewinn, g.gewinn),
+    ]
+    .into_iter()
+    .filter(|(_, b, grenze)| b > grenze)
+    .map(|(groesse, betrag, grenze)| Ueberschritten {
+        groesse,
+        betrag,
+        grenze,
+    })
+    .collect()
+}
+
+/// The neutral wording of the warning (Regel 3), English and German.
+pub fn buchfuehrungsgrenze_text(jahr: i32, u: &[Ueberschritten]) -> Option<(String, String)> {
+    use decuma_commands::Sprache::{De, En};
+    if u.is_empty() {
+        return None;
+    }
+    let euro = |b: Betrag| De.eur(b).trim_end_matches(" €").to_string() + " Euro";
+    let mut en = String::new();
+    let mut de = String::new();
+    for x in u {
+        let (was_en, was_de) = if x.groesse == "gewinn" {
+            ("profit", "Gewinn")
+        } else {
+            ("Gesamtumsatz", "Gesamtumsatz")
+        };
+        en += &format!(
+            "The {was_en} of this Betrieb in {jahr} is {} and so above {}. ",
+            En.eur(x.betrag),
+            En.eur(x.grenze)
+        );
+        de += &format!(
+            "Der {was_de} dieses Betriebs liegt {jahr} bei {} und damit über {}. ",
+            euro(x.betrag),
+            euro(x.grenze).replace(",00 Euro", " Euro")
+        );
+    }
+    en += "For a Gewerbebetrieb the Finanzamt may therefore require you to keep books and prepare annual accounts, from the Wirtschaftsjahr after its notice. Merchants (Kaufleute) have limits of their own under the Handelsgesetzbuch. If you received a notice of the Finanzamt, enter the date it was announced.";
+    de += "Bei einem Gewerbebetrieb kann das Finanzamt deshalb verlangen, dass du Bücher führst und Abschlüsse machst, ab dem Wirtschaftsjahr nach seiner Mitteilung. Für Kaufleute gelten eigene Grenzen nach dem Handelsgesetzbuch. Hast du eine Mitteilung des Finanzamts erhalten, trag das Datum ihrer Bekanntgabe ein.";
+    Some((en, de))
+}

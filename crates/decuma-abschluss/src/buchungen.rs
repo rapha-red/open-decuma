@@ -159,6 +159,29 @@ pub fn ug_ruecklage(
     (basis, crate::afa::runden(basis / Betrag::from(4), rundung))
 }
 
+/// The Einstellung in the two readings when a Buchung other than the Saldenvortrag moved the
+/// Verlustvortrag vor Verwendung in the year (kb abschlussbuchungen.md, section 10, "Rückfrage statt
+/// Rechnung"): (by the Verlustvortrag on the Stichtag, by the Verlustvortrag at the beginning of the
+/// year with the Ausgleich as an Entnahme of the year). None when nothing else moved it; both
+/// Vortrag amounts already netted with a Gewinnvortrag.
+pub fn ug_lesarten(
+    jahresueberschuss: Betrag,
+    verlustvortrag_beginn: Betrag,
+    verlustvortrag_stichtag: Betrag,
+    rundung: decuma_buchhaltung::anlage::Rundung,
+) -> Option<(Betrag, Betrag)> {
+    (verlustvortrag_beginn != verlustvortrag_stichtag).then(|| {
+        (
+            ug_ruecklage(jahresueberschuss, verlustvortrag_stichtag, rundung).1,
+            ug_ruecklage(jahresueberschuss, verlustvortrag_beginn, rundung).1,
+        )
+    })
+}
+
+/// The closing entries of the UG reserve that cannot be declined: the reserve "ist zu bilden" (§ 5a
+/// Abs. 3 Satz 1 GmbHG; kb abschlussbuchungen.md, section 10, "Keine Wahl").
+pub const UG_OHNE_VERZICHT: [&str; 2] = ["ug_gewinnvortrag", "ug_ruecklage"];
+
 /// The Konten of the transfer of the UG reserve (SKR04 numbers of the rule data).
 pub struct UgKonten<'a> {
     pub einstellung: &'a str,

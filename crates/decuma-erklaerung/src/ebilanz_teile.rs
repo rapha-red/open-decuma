@@ -269,7 +269,8 @@ pub fn anlagenspiegel(zeilen: &[(String, Spiegelzeile)], positionen: &[Position]
 /// The assets as rows per position of the taxonomy: the position of a Konto is the one the Konto
 /// has in the Bilanz (same mapping), so the row ties to it. A pool does not show a disposal (§ 6
 /// Abs. 2a Satz 3 EStG), and a GWG as a disposal in the year of its write-off only with
-/// `gwg_abgang` (rule data parameter `gwg_abgang_im_zugangsjahr`, default none). Err: the Konten
+/// `gwg_abgang` (the setting of the Mandant for both Anlagenspiegel, default none;
+/// decuma_abschluss::befehle::gwg_als_abgang). Err: the Konten
 /// without a position.
 pub fn anlagen_zeilen(
     anlagen: &[Anlage],
@@ -300,7 +301,7 @@ pub fn anlagen_zeilen(
     Ok(je
         .into_iter()
         .map(|(p, a)| {
-            let s = spiegel(&p, &a, jahr, r, wj_monat, rundung, Some(gwg_abgang));
+            let s = spiegel(&p, &a, jahr, r, wj_monat, rundung, gwg_abgang);
             (p, s)
         })
         .collect())

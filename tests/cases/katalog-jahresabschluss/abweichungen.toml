@@ -217,3 +217,8 @@ herleitung = "Not built (nicht gebaut): the product writes only the form of the 
 id = "ja-ebilanz-015"
 urteil = "nicht_gebaut"
 herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are refused by the pre-check (hindernisse); nr 4: the report status vorläufig is not offered, the writer makes final data sets only."
+
+[[abweichung]]
+id = "ja-abschluss-044"
+urteil = "nicht_gebaut"
+herleitung = "Not built on this branch: the Umsatzsteuer not yet due under Istversteuerung (3816 / 1766 and the transfer at the credit) is the ticket ust-ist; the file abschlussbuchungen.toml was ported for the UG cases ja-abschluss-048 to -051."

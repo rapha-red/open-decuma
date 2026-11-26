@@ -1824,3 +1824,108 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
     assert_eq!(x["laeufe"].as_array().unwrap().len(), 1, "{x}");
     i.ende().await;
 }
+
+/// The XRechnung of a Rechnung issued as PDF (catalog re-ausgang-015 to -017; kb
+/// accounting/e-rechnung.md, "Nachträglich erzeugte E-Rechnung zu einer ausgestellten sonstigen
+/// Rechnung"): without the duty a copy of the same Rechnung from the stored data (number, date, 380,
+/// the address as issued); with the duty (2027, not transmitted by 31.12.2026) the copy is refused
+/// and "als E-Rechnung berichtigen" makes a 384 XRechnung naming the original, without a Buchung.
+#[tokio::test(flavor = "multi_thread")]
+async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
+    let email = "xmlkopie@example.com";
+    let i = start("2026-12-20T09:00:00Z").await;
+    let (t, m) = i.mandant(email, false).await;
+    let k = i.kunde(&t, &m, json!({ "e_rechnung": "pdf", "nummer": "KD-7" })).await;
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k, "leistungsdatum": "2026-12-15",
+                "positionen": [{ "bezeichnung": "Beratung", "menge": "20", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(r["format"], "pdf", "{r}");
+    let id = json!({ "rechnung_id": r["rechnung_id"] });
+    let nr = r["nummer"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "rechnungsangaben.setzen",
+        json!({ "absender": { "strasse": "Beispielallee 9", "plz": "12345", "ort": "Musterstadt", "email": "rechnung@example.com",
+            "telefon": "+49 30 0000000", "iban": format!("DE{}{:018}", "00", 7) } }),
+    )
+    .await;
+    let x = i.q(&t, &m, "rechnung.xml_kopie", id.clone()).await;
+    let xml = x["inhalt"].as_str().unwrap();
+    for s in [
+        format!("<cbc:ID>{nr}</cbc:ID>"),
+        "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>".into(),
+        "Musterstraße 1".into(),
+    ] {
+        assert!(xml.contains(&s), "{s}: {xml}");
+    }
+    assert!(
+        !xml.contains("Beispielallee 9"),
+        "today's address is not the issued one"
+    );
+    let (s, f) = i.cmd(&t, &m, "rechnung.als_e_rechnung_berichtigen", id.clone()).await;
+    assert_eq!(
+        (s, f["next_step"].as_str()),
+        (409, Some("XML-Kopie herunterladen")),
+        "{f}"
+    );
+
+    // In 2027 the PDF goes out after the transition of § 27 Abs. 38 Nr. 1 UStG: a Berichtigung.
+    let t = i.uhr("2027-01-05T09:00:00Z", email).await;
+    let (s, f) = i
+        .post("/v1/queries/rechnung.xml_kopie", Some(&t), Some(&m), id.clone())
+        .await;
+    assert_eq!(
+        (s, f["next_step"].as_str()),
+        (409, Some("Als E-Rechnung berichtigen und den Entwurf ausstellen")),
+        "{f}"
+    );
+    let b = i.ok(&t, &m, "rechnung.als_e_rechnung_berichtigen", id).await;
+    assert_eq!(
+        (b["art"].as_str(), b["format"].as_str(), b["korrektur_von"].as_str()),
+        (Some("berichtigung"), Some("xrechnung"), r["rechnung_id"].as_str()),
+        "{b}"
+    );
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": b["rechnung_id"] }),
+        )
+        .await;
+    assert!(a["buchung_id"].is_null(), "no Buchung: {a}");
+    let datei = a["dateien"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["art"] == "xrechnung")
+        .unwrap_or_else(|| panic!("{a}"));
+    let xml = String::from_utf8(i.datei(&t, &m, datei["hash"].as_str().unwrap()).await).unwrap();
+    assert!(xml.contains("<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>"), "{xml}");
+    let bezug = xml
+        .split("<cac:InvoiceDocumentReference>")
+        .nth(1)
+        .and_then(|x| x.split("</cac:InvoiceDocumentReference>").next())
+        .unwrap_or_default();
+    assert!(
+        bezug.contains(&format!("<cbc:ID>{nr}</cbc:ID>"))
+            && bezug.contains("<cbc:IssueDate>2026-12-20</cbc:IssueDate>"),
+        "{xml}"
+    );
+    i.ende().await;
+}

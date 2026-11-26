@@ -134,3 +134,17 @@ quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „
 norm = "§ 31 Abs. 5 UStDV; Abschnitt 15.2a Abs. 7 Satz 4, 8 bis 10, 15 und 17, Abschnitt 14.11 Abs. 1 und 2 UStAE"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", name = "Muster GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, basis = "Eingaben wie re-eingang-018, Antwort 2; die Voranmeldung März 2026 ist ohne die Vorsteuer übermittelt", berichtigung = { aussteller = "derselbe Rechnungsaussteller", bezug = "Nummer der ursprünglichen Rechnung", berichtigte_angabe = "Leistungsempfänger: Muster GmbH, Musterstraße 1, 12345 Musterstadt", zugang = "2026-06-12" } }
+
+[[fall]]
+id = "re-eingang-020"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Warten auf eine berichtigte Eingangsrechnung“ (Regel Nummern 2 und 3, Beispiel)"
+norm = "§ 31 Abs. 5 UStDV; Abschnitt 15.2a Abs. 7 Satz 1, 8 bis 10 und 15 UStAE; § 14 Abs. 4 Satz 1 Nr. 2 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { leistungsdatum = "2026-02-12", rechnungsdatum = "2026-02-12", rechnung_erhalten = "2026-02-12", netto = "1000.00", steuer = "190.00", steuersatz = "19", fehlt = "Steuernummer und USt-IdNr. des Ausstellers", enthaelt = ["Aussteller", "Leistungsempfänger", "Leistungsbeschreibung", "Entgelt", "gesondert ausgewiesene Steuer"] }, antwort_der_person = "auf berichtigte Rechnung warten", voranmeldung_2026_02_uebermittelt = true, berichtigung = { aussteller = "derselbe Rechnungsaussteller", bezug = "Nummer der ursprünglichen Rechnung", berichtigte_angabe = "Steuernummer", zugang = "2026-05-05" } }
+erwartet = { bis_zur_berichtigung = { buchung = "Aufwand brutto 1190.00, keine Vorsteuer", zustand = "wartet auf berichtigte Rechnung", kennzahl_66 = "keine" }, rueckwirkung = true, vorsteuer = "190.00", zeitraum = "2026-02", weg = "berichtigte Voranmeldung Februar 2026 oder Jahreserklärung 2026; welche, entscheidet die Person", umbuchung = "190.00 vom Aufwand auf Vorsteuer", kennzahl_66_im_mai = "keine" }
+
+[[fall]]
+id = "re-eingang-021"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Warten auf eine berichtigte Eingangsrechnung“ (Regel Nummer 3, Beispiel)"
+norm = "§ 31 Abs. 5 UStDV; Abschnitt 15.2a Abs. 7 Satz 8 und 17 UStAE; § 14 Abs. 4 Satz 1 Nr. 8 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { leistungsdatum = "2026-02-12", rechnungsdatum = "2026-02-12", rechnung_erhalten = "2026-02-12", brutto = "1190.00", steuer = "nicht gesondert ausgewiesen", fehlt = "Steuersatz und Steuerbetrag" }, antwort_der_person = "auf berichtigte Rechnung warten", berichtigung = { aussteller = "derselbe Rechnungsaussteller", bezug = "Nummer der ursprünglichen Rechnung", berichtigte_angabe = "Steuersatz 19 Prozent, Steuerbetrag 190.00", zugang = "2026-05-05" } }
+erwartet = { rueckwirkung = false, vorsteuer = "190.00", zeitraum = "2026-05", kennzahl_66_im_februar = "keine", berichtigte_voranmeldung_februar = false }

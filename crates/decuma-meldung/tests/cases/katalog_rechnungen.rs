@@ -166,6 +166,17 @@ fn hinweis(kat: &str) -> Option<String> {
 
 // ---------- the e-invoice writers ----------
 
+/// The Rechnung of re-ausgang-015 to -017 as stored at issuing: 20 hours at 100.00 euro, 19 percent.
+fn ausgestellt(nummer: &str, datum: NaiveDate, leistung: NaiveDate, strasse: &str) -> erechnung::Beleg {
+    let mut b = beleg(&[("20", "100.00", "UST_19", "19")], &MIT_UST, "DE", false);
+    b.nummer = nummer.into();
+    b.rechnungsdatum = datum;
+    b.faellig_am = datum;
+    b.leistungsdatum = Some(leistung);
+    b.absender.strasse = Some(strasse.into());
+    b
+}
+
 struct Verkaeufer {
     ust_idnr: bool,
     steuernummer: bool,
@@ -817,6 +828,124 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        // XRechnung of a Rechnung issued as PDF (kb accounting/e-rechnung.md, "Nachträglich erzeugte
+        // E-Rechnung zu einer ausgestellten sonstigen Rechnung"): without the duty the same Rechnung
+        // from the stored data; with it a Berichtigung of type 384, never a copy.
+        "re-ausgang-015" | "re-ausgang-016" => {
+            let re = g.get("rechnung").ok_or("rechnung")?;
+            let leistung = tag(re, "leistung_ausgefuehrt")?;
+            let vorjahr = s(g, "gesamtumsatz_vorjahr").map(betrag);
+            let pflicht = rechnung::e_pflicht_bestand(
+                &crate::einnahmen::uebergang(r),
+                true,
+                leistung,
+                tag(re, "rechnung_uebermittelt")?,
+                vorjahr,
+            )
+            .map_err(|x| x.message)?;
+            soll(
+                "e_rechnung_pflicht",
+                pflicht,
+                e.get("e_rechnung_pflicht_fuer_den_umsatz").and_then(Value::as_bool) == Some(true),
+            )?;
+            let nummer = s(re, "nummer").ok_or("nummer")?;
+            let datum = tag(re, "ausstellungsdatum")?;
+            let b = ausgestellt(nummer, datum, leistung, "Musterweg 1");
+            let formate = crate::einnahmen::formate(r);
+            let kopie = rechnung::xml_kopie(&b, &formate, pflicht);
+            if id == "re-ausgang-015" {
+                let x = kopie.map_err(|x| x.message)?;
+                let soll_x = e.get("xml").ok_or("xml")?;
+                soll(
+                    "xml",
+                    (
+                        feld(&x, "cbc:ID"),
+                        feld(&x, "cbc:IssueDate"),
+                        feld(&x, "cbc:InvoiceTypeCode"),
+                        zwischen(&x, "<cbc:TaxExclusiveAmount currencyID=\"EUR\">", "<")
+                            .first()
+                            .copied(),
+                        zwischen(&x, "<cbc:TaxAmount currencyID=\"EUR\">", "<").first().copied(),
+                    ),
+                    (
+                        s(soll_x, "rechnungsnummer"),
+                        s(soll_x, "ausstellungsdatum"),
+                        s(soll_x, "rechnungstyp"),
+                        s(soll_x, "netto"),
+                        s(soll_x, "steuer"),
+                    ),
+                )?;
+                return soll(
+                    "neue_buchung",
+                    false,
+                    e.get("neue_buchung").and_then(Value::as_bool) == Some(true),
+                );
+            }
+            // A copy is refused with the step of its own; the Berichtigung is 384 with BT-25/26, no
+            // Buchung (Fall d of the Korrektur: details only).
+            match kopie {
+                Err(x)
+                    if x.next_step_de.as_deref() == Some("Als E-Rechnung berichtigen und den Entwurf ausstellen") => {}
+                x => {
+                    return Err(format!(
+                        "expected the step als E-Rechnung berichtigen: {:?}",
+                        x.map_err(|e| e.message)
+                    ));
+                }
+            }
+            let mut ber = ausgestellt(
+                "RE-2027-0011",
+                NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+                leistung,
+                "Musterweg 1",
+            );
+            ber.typ = "384".into();
+            ber.bezug = Some((nummer.into(), datum));
+            let x = erechnung::schreiben(&ber, &formate, erechnung::Syntax::XrechnungUbl).map_err(|x| x.message)?;
+            let soll_x = e.get("xml").ok_or("xml")?;
+            let referenz = zwischen(&x, "<cac:InvoiceDocumentReference>", "</cac:InvoiceDocumentReference>");
+            let referenz = referenz.first().copied().unwrap_or_default();
+            soll(
+                "xml",
+                (
+                    feld(&x, "cbc:InvoiceTypeCode"),
+                    feld(referenz, "cbc:ID"),
+                    feld(referenz, "cbc:IssueDate"),
+                ),
+                (
+                    s(soll_x, "rechnungstyp"),
+                    s(soll_x, "bezug_bt25"),
+                    s(soll_x, "bezug_bt26"),
+                ),
+            )?;
+            soll(
+                "no Buchung",
+                rechnung::storno_wirkung(&rechnung::Grund::AngabenFalsch, true, None).map_err(|x| x.message)?,
+                rechnung::StornoWirkung::KeineBuchung,
+            )
+        }
+        // The XML is written from the stored Rechnung: the address as issued, never today's.
+        "re-ausgang-017" => {
+            let re = g.get("rechnung").ok_or("rechnung")?;
+            let alt = s(re, "anschrift_aussteller_auf_der_rechnung").ok_or("anschrift")?;
+            let neu = g
+                .get("stammdaten_heute")
+                .and_then(|x| s(x, "anschrift_aussteller"))
+                .ok_or("stammdaten")?;
+            let strasse = |a: &str| a.split(", ").next().unwrap_or_default().to_string();
+            let b = ausgestellt(
+                s(re, "nummer").ok_or("nummer")?,
+                tag(re, "ausstellungsdatum")?,
+                tag(re, "leistung_ausgefuehrt")?,
+                &strasse(alt),
+            );
+            let x = rechnung::xml_kopie(&b, &crate::einnahmen::formate(r), false).map_err(|x| x.message)?;
+            soll(
+                "address as issued",
+                (x.contains(&strasse(alt)), x.contains(&strasse(neu))),
+                (true, false),
+            )
+        }
         "re-ausgang-014" => {
             let leistung = tag(g, "leistung_ausgefuehrt")?;
             soll(
@@ -1163,6 +1292,58 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 }
             }
             Ok(())
+        }
+        // Waiting for the corrected invoice (kb belegfunktion-und-aufbewahrung.md, "Warten auf eine
+        // berichtigte Eingangsrechnung", Regel 3): back to the original's period when it showed the
+        // five details, else the period of the correction's arrival.
+        "re-eingang-020" | "re-eingang-021" => {
+            use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand};
+            let re = g.get("rechnung").ok_or("rechnung")?;
+            let text = |x: &str| {
+                Some(Feld {
+                    wert: x.to_string(),
+                    zustand: Zustand::Gelesen,
+                })
+            };
+            let geld = |k: &str| {
+                s(re, k).and_then(|x| x.parse::<Betrag>().ok()).map(|wert| Feld {
+                    wert,
+                    zustand: Zustand::Gelesen,
+                })
+            };
+            // re-eingang-020 lists the five details it has; -021 lacks the separate tax only.
+            let hat = |x: &str| id == "re-eingang-021" || liste(re, "enthaelt").iter().any(|v| v.as_str() == Some(x));
+            let f = Felder {
+                aussteller: text("Muster Lieferant GmbH").filter(|_| hat("Aussteller")),
+                empfaenger: text("Muster GmbH").filter(|_| hat("Leistungsempfänger")),
+                leistung: text("Beratung Februar 2026").filter(|_| hat("Leistungsbeschreibung")),
+                zeilen: vec![ZeileFelder {
+                    netto: geld("netto").filter(|_| hat("Entgelt")),
+                    brutto: geld("brutto"),
+                    steuersatz: geld("steuersatz"),
+                    steuer: geld("steuer").filter(|_| hat("gesondert ausgewiesene Steuer")),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let zurueck = rp::berichtigung_wirkt_zurueck(&f);
+            let besitz = tag(re, "rechnung_erhalten")?.max(tag(re, "leistungsdatum")?);
+            let zugang = tag(g.get("berichtigung").ok_or("berichtigung")?, "zugang")?;
+            let vst = match (geld("steuer"), geld("brutto")) {
+                (Some(x), _) => x.wert,
+                (None, Some(b)) => steuer_aus_brutto(b.wert, Betrag::from(19)),
+                _ => Betrag::ZERO,
+            };
+            let tag_vst = if zurueck { besitz } else { zugang.max(besitz) };
+            soll(
+                "period",
+                (zurueck, tag_vst.format("%Y-%m").to_string(), vst),
+                (
+                    e.get("rueckwirkung").and_then(Value::as_bool) == Some(true),
+                    s(e, "zeitraum").unwrap_or_default().to_string(),
+                    betrag(s(e, "vorsteuer").unwrap_or_default()),
+                ),
+            )
         }
         "re-eingang-019" => {
             // The facts are those of re-eingang-018 (basis); the period is open at the source, so

@@ -1,0 +1,28 @@
+# Limits of the duty to keep books under § 141 Abs. 1 Satz 1 Nr. 1 and 4 AO, read by
+# decuma-erklaerung::euer_befehle for the warning buchfuehrungsgrenze_ueberschritten of the
+# Einnahmenüberschussrechnung (kb jahresabschluss/euer-und-anlage-aveuer.md, "Hinweis, wenn eine
+# Grenze des § 141 AO überschritten ist"): the Gesamtumsatz (§ 19 Abs. 2 Satz 1 UStG) of the
+# calendar year and the profit of the Wirtschaftsjahr, each "mehr als" (the limit itself warns not).
+# The warning decides no amount and blocks nothing. Wording of § 141 AO read on 25.11.2026.
+art = "grenze"
+kennung = "buchfuehrungspflicht"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__141.html"
+abgerufen_am = 2026-11-25
+
+[verifikation]
+quelle = true # amounts read from § 141 Abs. 1 Satz 1 Nr. 1 and 4 AO through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "gesamtumsatz"
+betrag = "800000.00"
+norm = "§ 141 Abs. 1 Satz 1 Nr. 1 AO"
+
+[[eintrag]]
+schluessel = "gewinn"
+betrag = "80000.00"
+norm = "§ 141 Abs. 1 Satz 1 Nr. 4 AO"

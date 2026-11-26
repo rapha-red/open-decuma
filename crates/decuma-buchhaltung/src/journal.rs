@@ -513,7 +513,7 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
         let tag_de = |d: Option<NaiveDate>| d.map_or("-".to_string(), |d| DE.tag(d));
         let (r, g) = (tag(t.rechnung), tag(t.eingang));
         let (r_de, g_de) = (tag_de(t.rechnung), tag_de(t.eingang));
-        return validation(
+        let fehler = validation(
             format!(
                 "{key}: the Vorsteuer belongs to the period in which the performance is done and the invoice is in your possession (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); the invoice date ({r}) and the Eingang in Decuma ({g}) do not settle the month, or rechnung_erhalten_am lies outside them"
             ),
@@ -523,6 +523,26 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
         )
         .next("Enter rechnung_erhalten_am: the day the invoice reached you, between the invoice date and the Eingang.")
         .next_de("Trag „Rechnung erhalten am“ ein: den Tag, an dem die Rechnung bei dir einging, zwischen Rechnungsdatum und Eingang.");
+        // Not stated: the Belegdatum is offered as the proposal the person confirms, never set
+        // silently (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes
+        // beim Nacherfassen", Regel 2; Abschnitt 15.2 Abs. 2 UStAE).
+        return match (t.erhalten, t.rechnung) {
+            (None, Some(r)) => {
+                let tag = t.leistung.map_or(r, |l| l.max(r));
+                fehler
+                    .next(format!(
+                        "Proposal: {r}, the invoice date; the Vorsteuer then counts on {tag}. Confirm it as rechnung_erhalten_am (several Belege at once: rechnungsbesitz.bestaetigen), or enter the day the invoice reached you, between {r} and {g}."
+                    ))
+                    .next_de(format!(
+                        "Vorschlag: {}, das Belegdatum; die Vorsteuer zählt dann zum {}. Bestätige ihn als „Rechnung erhalten am“ (mehrere Belege auf einmal: Rechnungseingang bestätigen), oder trag den Tag ein, an dem die Rechnung bei dir einging, zwischen {} und {}.",
+                        DE.tag(r),
+                        DE.tag(tag),
+                        DE.tag(r),
+                        g_de
+                    ))
+            }
+            _ => fehler,
+        };
     }
     let name = feld_name(feld);
     validation(
@@ -1259,7 +1279,7 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
     Ok(Tage {
         leistung: tag("leistungsdatum"),
         rechnung: if eigen { None } else { tag("belegdatum") },
-        erhalten: None,
+        erhalten: crate::rechnungsbesitz::bestaetigt(ctx, beleg).await?,
         eingang: Some(ctx.zeitzone().tag(eingang)),
     })
 }

@@ -10,6 +10,7 @@
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
   import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -279,6 +280,21 @@
 
   let erledigenFrage = $state(false)
 
+  // Waiting for the corrected invoice: its receipt books the Vorsteuer (eingangsrechnung.berichtigung_erhalten).
+  let zugang = $state(heute())
+  // What the corrected invoice adds or changes; empty fields keep the captured value.
+  const ANGABEN = ['aussteller_anschrift', 'aussteller_steuernummer', 'empfaenger', 'empfaenger_anschrift', 'leistung'] as const
+  const angaben = $state<Record<(typeof ANGABEN)[number], string>>({ aussteller_anschrift: '', aussteller_steuernummer: '', empfaenger: '', empfaenger_anschrift: '', leistung: '' })
+  const berichtigungErhalten = () =>
+    tun(async () => {
+      const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
+      const r = await command('eingangsrechnung.berichtigung_erhalten', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
+      warnungen = r.warnungen ?? []
+      toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.zeitraum ?? '') }), r.naechster_schritt ?? ''].join(' ').trim())
+      zaehlen()
+      await laden()
+    })
+
   // Named by what it is about (Aussteller, payer or payee), else by its Beleg number.
   const titel = $derived(v?.titel || f.aussteller || (beleg ? t('beleg.nummer', { n: beleg.nummer }) : t('vorgang.titel')))
   const betrag = $derived(v?.betrag ?? bd?.felder.brutto?.wert ?? null)
@@ -334,6 +350,17 @@
     <div>
       {#if v}
         <p class="kopf"><span class="status {dot}">{zustand}</span>{#if betrag !== null}<span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span>{/if}</p>
+      {/if}
+      {#if beleg?.wartet_auf_berichtigung}
+        <div class="naechster attn beantwortet" role="group" aria-label={t('naechster.label')} data-testid="wartet">
+          <p><span class="label">{t('er.wartet')}</span> {beleg.wartet_auf_berichtigung}</p>
+          <p class="quiet small">{t('er.berichtigung.angaben')}</p>
+          {#each ANGABEN as k (k)}<label class="field"><span>{t(`er.angabe.${k}` as Key)}</span><input bind:value={angaben[k]} placeholder={text(fe[k])} autocomplete="off" /></label>{/each}
+          <span class="actions left">
+            <label class="field"><span>{t('er.berichtigung.zugang')}</span><input type="date" bind:value={zugang} max={heute()} required /></label>
+            <button type="button" class="btn unten" disabled={busy || !zugang} onclick={berichtigungErhalten}>{t('er.berichtigung')}</button>
+          </span>
+        </div>
       {/if}
       {#if v}
         {#if offen}
@@ -539,5 +566,8 @@
   .weitere summary {
     cursor: pointer;
     font-weight: var(--fw-bold);
+  }
+  .unten {
+    align-self: end;
   }
 </style>

@@ -47,6 +47,8 @@ export type Sicht = {
   /** E-Bilanz only: the checks of the run. */
   kontrollen: { pruefung: string; ok: boolean }[]
   abgegeben: { version: number; weg: string; transferticket: string | null; uebermittelt_am: string | null }[]
+  /** The warnings of the reading (for example buchfuehrungsgrenze_ueberschritten of the EÜR). */
+  warnungen: Warnung[]
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,6 +79,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
       zm: r.zusammenfassende_meldungen.filter((d: Differenz) => Number(d.differenz) !== 0),
       kontrollen: [],
       abgegeben: r.uebermittelt,
+      warnungen: r.warnungen ?? [],
     }
   }
   return {
@@ -100,6 +103,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     zm: [],
     abgegeben: r.uebermittelt,
     kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
+    warnungen: r.warnungen ?? [],
   }
 }
 
@@ -126,7 +130,7 @@ export const extern = (art: Art, jahr: number, transferticket: string, uebermitt
 export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknown, grund: string) =>
   run('meldung.angabe_setzen', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], jahr, zeile, wert, grund })
 /** What `meldung.angabe_setzen` takes as true or false instead of an amount. */
-export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'verdeckte_gewinnausschuettung_einlage', 'mehrere_gemeinden', 'rechte_einordnung', 'investitionsabzug', 'steuerfrei']
+export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'investitionsabzug', 'steuerfrei']
 
 /** Line 8 of the Anlage EÜR is the code of the Einkunftsart (2 Gewerbebetrieb, 3 selbständige Arbeit), no amount. */
 export const einkunftsart = (art: Art, z: { nr: number | null; wert: string | null }) => (art === 'euer' && z.nr === 8 && z.wert !== null ? Number(z.wert) : null)

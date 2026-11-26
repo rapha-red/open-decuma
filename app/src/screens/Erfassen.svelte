@@ -28,7 +28,7 @@
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '' })
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false })
   let zeilen = $state<Zeile[]>([leereZeile()])
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -72,6 +72,7 @@
         },
         erstattung: f.erstattung,
         bezahlt: f.bezahlt,
+        auf_berichtigung_warten: f.warten || undefined,
       }
       if (umsatzId) {
         const z = await command('bankumsatz.zuordnen', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
@@ -129,12 +130,19 @@
         <label class="field"><span>{t('beleg.feld.belegdatum')}</span><input type="date" bind:value={f.belegdatum} required /></label>
         <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
-      {#if f.erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
+      {#if f.erhalten || fragtErhalten(error)}
+        <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>
+        {#if !f.erhalten && f.belegdatum}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="erhalten-vorschlag" use:tip={t('erfassen.erhalten.vorschlag.tip')} onclick={() => (f.erhalten = f.belegdatum)}>{t('erfassen.erhalten.vorschlag')}</button></div>{/if}
+      {/if}
       <label class="field"><span>{t('beleg.feld.rechnungsnummer')}</span><input bind:value={f.rechnungsnummer} autocomplete="off" /></label>
       <Zeilen bind:zeilen {liste} id="erf" />
       <label class="check"><input type="checkbox" bind:checked={f.erstattung} /><span>{t('erfassen.erstattung')}</span></label>
       <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
       <WieBezahlt bind:value={f.bezahlt} disabled={!!umsatzId} />
+      {#if belegId}
+        <label class="check"><input type="checkbox" bind:checked={f.warten} data-testid="warten" /><span>{t('erfassen.warten')}</span></label>
+        {#if f.warten}<p class="quiet">{t('erfassen.warten.l')}</p>{/if}
+      {/if}
       {#if !belegId}
         <fieldset>
           <legend>{t('eigenbeleg.titel')}</legend>

@@ -247,6 +247,11 @@ impl SchluesselRegel {
             && self.steuer_schuldet.as_deref() == Some("leistender")
             && !self.zeitraum_auch_bei_ist
     }
+    /// Vorsteuer that needs the invoice (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): the period rule of
+    /// performance and possession of the invoice.
+    pub fn vorsteuer_aus_rechnung(&self) -> bool {
+        self.vorsteuer() && self.meldezeitraum == "leistung_und_rechnung"
+    }
     /// The line is the tax itself, without a Bemessungsgrundlage (§ 14c UStG): a tax Konto and no rate.
     pub fn nur_steuer(&self) -> bool {
         self.satz.is_none() && self.konto_steuer.is_some()
@@ -359,6 +364,17 @@ fn monat(t: NaiveDate) -> (i32, u32) {
     (t.year(), t.month())
 }
 
+/// Whether the stated day of receipt decides the period of the Vorsteuer: without it the invoice
+/// date and the Eingang in Decuma (the bounds of possession) give different calendar months, or a
+/// bound is missing (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des
+/// Rechnungsbesitzes beim Nacherfassen", Regel 1).
+pub fn besitz_entscheidet(t: &Tage) -> bool {
+    match (t.leistung, t.rechnung, t.eingang) {
+        (Some(l), Some(r), Some(g)) => monat(l.max(r)) != monat(l.max(g)),
+        _ => true,
+    }
+}
+
 /// The day that decides the Meldezeitraum of a line, by the rule of its key. The Buchung date
 /// never decides. Err names the missing (or contradictory) date.
 ///
@@ -386,9 +402,10 @@ pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>
                 }
                 return Ok(Some(l.max(e)));
             }
-            match t.eingang {
-                Some(g) if monat(l.max(r)) == monat(l.max(g)) => Ok(Some(l.max(r))),
-                _ => Err("rechnung_erhalten_am"),
+            if besitz_entscheidet(t) {
+                Err("rechnung_erhalten_am")
+            } else {
+                Ok(Some(l.max(r)))
             }
         }
         "rechnung" => t.rechnung.map(Some).ok_or("belegdatum"),

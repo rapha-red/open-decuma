@@ -17,6 +17,7 @@ pub mod mandant;
 pub mod rechtstexte;
 pub mod richtlinie;
 pub mod schluessel;
+pub mod steuernummer;
 pub mod team;
 pub mod voranmeldungszeitraum;
 
@@ -66,6 +67,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::PersonAnlegen>(),
         entry::<mandant::BetriebAnlegen>(),
         entry::<mandant::TaetigkeitSetzen>(),
+        entry::<mandant::BuchfuehrungspflichtMitteilung>(),
         entry::<mandant::RechtsformSetzen>(),
         entry::<mandant::MandantLoeschen>(),
         entry::<schluessel::Anlegen>(),

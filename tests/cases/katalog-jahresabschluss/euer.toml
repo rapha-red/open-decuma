@@ -120,3 +120,24 @@ quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Wer die
 norm = "§ 241a Satz 1, § 242 Abs. 4 HGB"
 gegeben = { kaufleute = [{ nr = 1, stichtage = [{ umsatzerloese = "800000.00", jahresueberschuss = "80000.00" }, { umsatzerloese = "800000.00", jahresueberschuss = "80000.00" }] }, { nr = 2, stichtage = [{ umsatzerloese = "800000.00", jahresueberschuss = "80000.00" }, { umsatzerloese = "800001.00", jahresueberschuss = "80000.00" }] }] }
 erwartet = { ergebnis = [{ nr = 1, befreit_nach_241a = true }, { nr = 2, befreit_nach_241a = false }] }
+
+[[fall]]
+id = "ja-euer-018"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Hinweis, wenn eine Grenze des § 141 AO überschritten ist“ (Regeln 1 bis 3)"
+norm = "§ 141 Abs. 1 Satz 1 Nr. 4, Abs. 2 Satz 1 AO; AEAO zu § 141"
+gegeben = { jahr = 2026, betrieb = { einkunftsart = "Gewerbebetrieb", kaufmann = "nicht erfasst", gewinnermittlung = "EÜR", mitteilung_der_finanzbehoerde = "nicht erfasst" }, gewinn_laut_euer = "80000.01", erhoehte_absetzungen_und_sonderabschreibungen = "0.00", gesamtumsatz = "300000.00" }
+erwartet = { warnung = "buchfuehrungsgrenze_ueberschritten", verglichen = { groesse = "Gewinn", betrag = "80000.01", grenze = "80000.00" }, nennt = ["Pflicht nach Mitteilung des Finanzamts ab dem folgenden Wirtschaftsjahr", "eigene Grenzen für Kaufleute nach dem Handelsgesetzbuch", "Datum der Bekanntgabe einer Mitteilung eintragen"], euer_2026 = "berechnet", euer_2027 = "zulässig, solange keine Mitteilung erfasst ist" }
+
+[[fall]]
+id = "ja-euer-019"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Hinweis, wenn eine Grenze des § 141 AO überschritten ist“ (Regel 2)"
+norm = "§ 141 Abs. 1 Satz 1 Nr. 1 und 4 AO"
+gegeben = { jahr = 2026, betrieb = { einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, gewinn_laut_euer = "80000.00", gesamtumsatz = "800000.00" }
+erwartet = { warnung = false }
+
+[[fall]]
+id = "ja-euer-020"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Hinweis, wenn eine Grenze des § 141 AO überschritten ist“ (Regeln 1 und 2)"
+norm = "§ 141 Abs. 1 Satz 1 Nr. 1 AO; § 19 Abs. 2 Satz 1 UStG; Abschnitt 19.2 Abs. 1 Satz 1 UStAE; AEAO zu § 141 (nicht Freiberufler)"
+gegeben = { jahr = 2026, betriebe = [{ nr = 1, einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR", vereinnahmte_entgelte_netto_19 = "760000.00", vereinnahmte_umsatzsteuer = "144400.00", gewinn_laut_euer = "60000.00" }, { nr = 2, einkunftsart = "selbständige Arbeit (§ 18 EStG)", gewinnermittlung = "EÜR", vereinnahmte_entgelte_netto_19 = "900000.00", gewinn_laut_euer = "250000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, betriebseinnahmen = "904400.00", gesamtumsatz = "760000.00", warnung = false }, { nr = 2, warnung = false }] }

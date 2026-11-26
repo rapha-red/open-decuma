@@ -53,6 +53,23 @@
       error = e
     }
   }
+  // A PDF Rechnung as XRechnung: the same Rechnung, or, where an e-invoice was due, its Berichtigung.
+  let alsERechnung = $state(false)
+  async function xml() {
+    error = null
+    try {
+      const x = await query('rechnung.xml_kopie', { rechnung_id: id })
+      speichern(new Blob([x.inhalt], { type: x.medientyp }), x.name)
+    } catch (e) {
+      error = e
+      alsERechnung = e instanceof Error && 'next_step' in e && String((e as { next_step?: string }).next_step ?? '').startsWith('Als E-Rechnung berichtigen')
+    }
+  }
+  async function berichtigen() {
+    const n = await command('rechnung.als_e_rechnung_berichtigen', { rechnung_id: id })
+    toast(t('re.als_e_rechnung.angelegt'))
+    go(`/einnahmen/rechnungen/${n.rechnung_id}`)
+  }
   let senden = $state(false)
   async function sendenJetzt() {
     const s = await command('rechnung.senden', { rechnung_id: id })
@@ -138,6 +155,8 @@
           <Refusal {error} />
           <div class="actions left">
             <button type="button" class="btn" onclick={herunterladen}><Icon name="runterladen" size={18} />{t(r.format === 'xrechnung' ? 're.dateien' : 're.pdf')}</button>
+            {#if r.format === 'pdf' && r.art === 'rechnung'}<button type="button" class="btn" data-testid="xml-kopie" onclick={xml}>{t('re.xml')}</button>{/if}
+            {#if alsERechnung}<button type="button" class="btn primary" data-testid="als-e-rechnung" onclick={berichtigen}>{t('re.als_e_rechnung')}</button>{/if}
             {#if r.posten_id && Number(r.offen) > 0}<a class="btn" href={'#/auswertungen/offene-posten/' + r.posten_id}>{t('op.erfassen')}</a>{/if}
           </div>
           {#if versendbar}

@@ -1,0 +1,276 @@
+//! The day an incoming invoice came into the Unternehmer's possession when Belege of past months
+//! are caught up (#141; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des
+//! Rechnungsbesitzes beim Nacherfassen"; § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG, Abschnitt 15.2
+//! Abs. 2 UStAE). The day is a fact only the person knows: the Belegdatum is offered as the
+//! proposal and counts only once the person confirms it, one confirmation may cover many Belege
+//! when the list shows each with the period that results. A resulting period already transmitted
+//! names the berichtigte Voranmeldung or the Jahreserklärung as the next step.
+
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::Uuid;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::eingang::Leer;
+use crate::{DE, actor_json, validation};
+
+/// The confirmed day of a Beleg, the newest confirmation counting.
+pub(crate) async fn bestaetigt(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<NaiveDate>, Error> {
+    Ok(sqlx::query_scalar(
+        "select erhalten_am from rechnungsbesitz where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// The Voranmeldungszeitraum of a day (`monat`, `quartal`, `befreit`) from the master data.
+async fn vaz(ctx: &mut Ctx, tag: NaiveDate) -> Result<String, Error> {
+    let v: Option<Option<String>> = sqlx::query_scalar(
+        "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+         order by gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(v.flatten().unwrap_or_else(|| "monat".into()))
+}
+
+/// The period of a day as the Meldungen name it: `2026-03`, `2026-Q1`, or the year.
+pub fn kennung(vaz: &str, tag: NaiveDate) -> String {
+    match vaz {
+        "quartal" => format!("{}-Q{}", tag.year(), tag.month0() / 3 + 1),
+        "befreit" => tag.year().to_string(),
+        _ => format!("{}-{:02}", tag.year(), tag.month()),
+    }
+}
+
+/// The period of a Vorsteuer day and, when it is transmitted already, the step that follows (kb
+/// umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md): a berichtigte Voranmeldung of that period
+/// or the Jahreserklärung, the person decides; never the current period.
+pub(crate) async fn zeitraum_und_schritt(ctx: &mut Ctx, tag: NaiveDate) -> Result<(String, Option<String>), Error> {
+    let z = kennung(&vaz(ctx, tag).await?, tag);
+    let jahr: bool = sqlx::query_scalar(
+        "select exists(select 1 from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+          where u.meldungsart = 'umsatzsteuererklaerung' and extract(year from u.von) = $1)",
+    )
+    .bind(tag.year() as f64)
+    .fetch_one(ctx.db())
+    .await?;
+    let schritt = if jahr {
+        Some(format!(
+            "Die Umsatzsteuererklärung {} ist schon übermittelt; die Vorsteuer gehört in diesen Zeitraum, nicht in den laufenden. Wie die Erklärung berichtigt wird, entscheidest du.",
+            tag.year()
+        ))
+    } else if !crate::journal::festgeschrieben(ctx, &[tag]).await?.is_empty() {
+        Some(format!(
+            "Der Zeitraum {z} ist schon übermittelt: die Vorsteuer gehört in eine berichtigte Voranmeldung {z} oder in die Umsatzsteuererklärung {}, nicht in den laufenden Zeitraum. Welchen Weg du nimmst, entscheidest du.",
+            tag.year()
+        ))
+    } else {
+        None
+    };
+    Ok((z, schritt))
+}
+
+/// One Beleg whose day of receipt decides its period.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Offener {
+    pub beleg_id: Uuid,
+    pub aussteller: Option<String>,
+    pub rechnungsnummer: Option<String>,
+    pub belegdatum: NaiveDate,
+    pub leistungsdatum: Option<NaiveDate>,
+    /// The day the Beleg came into Decuma.
+    pub eingang: NaiveDate,
+    /// The proposal: the Belegdatum, valid only once confirmed.
+    pub vorschlag: NaiveDate,
+    /// The day the Vorsteuer counts on with the proposal (the later of Leistung and receipt).
+    pub vorsteuer_tag: NaiveDate,
+    /// The period that results from the proposal.
+    pub zeitraum: String,
+    /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
+    pub naechster_schritt: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct OffeneListe {
+    pub belege: Vec<Offener>,
+}
+
+type Zeile = (Uuid, Value, DateTime<Utc>);
+
+/// `rechnungsbesitz.offen`.
+pub struct Offen;
+
+impl Command for Offen {
+    const NAME: &'static str = "rechnungsbesitz.offen";
+    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = OffeneListe;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<OffeneListe, Error> {
+        let rows: Vec<Zeile> = sqlx::query_as(
+            "select b.id, d.felder, b.eingang_am from beleg b
+               join vorgang v on v.id = b.vorgang_id
+               join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+              where b.eigenbeleg is null and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
+                and not exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)
+                and not exists (select 1 from rechnungsbesitz r where r.beleg_id = b.id)
+              order by b.eingang_am, b.id",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        let mut belege = vec![];
+        for (beleg_id, felder, eingang) in rows {
+            let f: crate::eingang::Felder = serde_json::from_value(felder).map_err(crate::internal)?;
+            if crate::rechnungspruefung::keine_rechnung(f.belegart.as_ref().map(|x| x.wert)) {
+                continue;
+            }
+            let Some(belegdatum) = f.belegdatum.map(|x| x.wert) else {
+                continue;
+            };
+            let leistung = f.leistungsdatum.map(|x| x.wert);
+            let eingang = ctx.zeitzone().tag(eingang);
+            let tage = crate::regeln::Tage {
+                leistung: leistung.or(Some(belegdatum)),
+                rechnung: Some(belegdatum),
+                erhalten: None,
+                eingang: Some(eingang),
+            };
+            // The rule of the Vorsteuer keys: a question only where the bounds disagree.
+            if !crate::regeln::besitz_entscheidet(&tage) {
+                continue;
+            }
+            let tag = leistung.map_or(belegdatum, |l| l.max(belegdatum));
+            let (zeitraum, naechster_schritt) = zeitraum_und_schritt(ctx, tag).await?;
+            belege.push(Offener {
+                beleg_id,
+                aussteller: f.aussteller.map(|x| x.wert),
+                rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
+                belegdatum,
+                leistungsdatum: leistung,
+                eingang,
+                vorschlag: belegdatum,
+                vorsteuer_tag: tag,
+                zeitraum,
+                naechster_schritt,
+            });
+        }
+        Ok(OffeneListe { belege })
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Besitz {
+    pub beleg_id: Uuid,
+    /// The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to
+    /// the Eingang in Decuma.
+    pub rechnung_erhalten_am: NaiveDate,
+    /// The Belegdatum, where no Belegdaten are recorded yet (a capture refused for the missing day).
+    #[serde(default)]
+    pub belegdatum: Option<NaiveDate>,
+    /// The Leistungsdatum, likewise.
+    #[serde(default)]
+    pub leistungsdatum: Option<NaiveDate>,
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BestaetigenPayload {
+    /// Every Beleg the person confirms, with its day.
+    pub belege: Vec<Besitz>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Bestaetigter {
+    pub beleg_id: Uuid,
+    pub rechnung_erhalten_am: NaiveDate,
+    /// The Belegdatum was confirmed as proposed.
+    pub vorschlag_bestaetigt: bool,
+    pub vorsteuer_tag: NaiveDate,
+    pub zeitraum: String,
+    pub naechster_schritt: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Bestaetigt {
+    pub belege: Vec<Bestaetigter>,
+}
+
+/// `rechnungsbesitz.bestaetigen`.
+pub struct Bestaetigen;
+
+impl Command for Bestaetigen {
+    const NAME: &'static str = "rechnungsbesitz.bestaetigen";
+    const DESCRIPTION: &'static str = "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = BestaetigenPayload;
+    type Output = Bestaetigt;
+    async fn handle(p: BestaetigenPayload, ctx: &mut Ctx) -> Result<Bestaetigt, Error> {
+        if p.belege.is_empty() {
+            return Err(validation("name at least one Beleg", "Nenne mindestens einen Beleg."));
+        }
+        let mut belege = vec![];
+        for b in p.belege {
+            let mut tage = crate::journal::belegtage(ctx, b.beleg_id).await?;
+            if crate::erfassung::beleg_ist_eigen(ctx, b.beleg_id).await? {
+                tage.rechnung = None;
+            } else {
+                tage.rechnung = tage.rechnung.or(b.belegdatum);
+            }
+            tage.leistung = tage.leistung.or(b.leistungsdatum);
+            let Some(belegdatum) = tage.rechnung else {
+                return Err(validation(
+                    format!("Beleg {}: give the belegdatum; an Eigenbeleg is no invoice", b.beleg_id),
+                    format!(
+                        "Beleg {}: Gib das Belegdatum an; ein Eigenbeleg ist keine Rechnung.",
+                        b.beleg_id
+                    ),
+                ));
+            };
+            let d = b.rechnung_erhalten_am;
+            if d < belegdatum || tage.eingang.is_some_and(|g| d > g) {
+                let g = tage.eingang.map_or("-".into(), |g| DE.tag(g));
+                return Err(validation(
+                    format!(
+                        "Beleg {}: the day of receipt {d} lies outside the Belegdatum {belegdatum} and the Eingang",
+                        b.beleg_id
+                    ),
+                    format!(
+                        "Beleg {}: Der Tag {} liegt nicht zwischen Belegdatum {} und Eingang in Decuma {g}.",
+                        b.beleg_id,
+                        DE.tag(d),
+                        DE.tag(belegdatum)
+                    ),
+                ));
+            }
+            sqlx::query(
+                "insert into rechnungsbesitz (mandant_id, id, beleg_id, erhalten_am, vorschlag, actor, erfasst_am)
+                 values ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(b.beleg_id)
+            .bind(d)
+            .bind(d == belegdatum)
+            .bind(actor_json(ctx)?)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+            let tag = tage.leistung.map_or(d, |l| l.max(d));
+            let (zeitraum, naechster_schritt) = zeitraum_und_schritt(ctx, tag).await?;
+            belege.push(Bestaetigter {
+                beleg_id: b.beleg_id,
+                rechnung_erhalten_am: d,
+                vorschlag_bestaetigt: d == belegdatum,
+                vorsteuer_tag: tag,
+                zeitraum,
+                naechster_schritt,
+            });
+        }
+        Ok(Bestaetigt { belege })
+    }
+}
