@@ -71,8 +71,9 @@ PROTECT = ('"meldungsart"', 'FORMAT_VERSION')
 
 
 def protected_ranges(text):
-    """json!(...) blocks of hashed formats (Meldungsstand, Command-Log entry) keep their keys."""
-    out = []
+    """json!(...) blocks of hashed formats (Meldungsstand, Command-Log entry) keep their keys; so do
+    the variable names of a seed's `merke` map (its values, result paths, follow the field names)."""
+    out = [(m.start(), m.end()) for m in re.finditer(r'"merke":\s*\{[^{}]*\}', text)]
     for m in re.finditer(r'json!\(', text):
         depth, j = 0, m.end() - 1
         while j < len(text):
@@ -83,7 +84,14 @@ def protected_ranges(text):
         block = text[m.start():j]
         if any(p in block for p in PROTECT):
             out.append((m.start(), j))
-    return out
+    return sorted(out)
+
+
+def merke_values(text):
+    def fix(m):
+        body = re.sub(r'(:\s*)"([^"]*)"', lambda q: q.group(1) + '"' + '.'.join(F.get(p, p) for p in q.group(2).split('.')) + '"', m.group(1))
+        return '"merke": {' + body + '}'
+    return re.sub(r'"merke":\s*\{([^{}]*)\}', fix, text)
 
 
 def key_sub(text):
@@ -259,6 +267,8 @@ def edit(path, text):
         t = RE_WARN_Q.sub(lambda m: m.group(1) + WARN[m.group(2)] + m.group(1), t)
     domain_src = '/src/' in rel and rel.startswith('crates/') and not re.match(r'crates/decuma-(cli|mcp|api)/|crates/decuma-server/src/(lib|mcp|run|dateien)\.rs', rel) and not rel.endswith('.json')
     data_reader = domain_src or rel.endswith('.rs') and re.search(r'toml::|\.toml"', text) and not rel.startswith('crates/decuma-server/tests/')
+    if rel.endswith('.json') and rel.startswith('tests/fixtures/'):
+        t = merke_values(t)
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
     if rel.endswith('.rs') and rel not in NO_KEYS:

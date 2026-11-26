@@ -1559,7 +1559,7 @@
         }
       },
       "merke": {
-        "profile": "profile_id"
+        "profil": "profile_id"
       }
     },
     {
@@ -2077,7 +2077,7 @@
     {"command": "invitation.register", "payload": {"token": "$einladungslink", "password": "muster-passwort-2026", "display_name": "Jonas Beispiel"}, "merke": {"jonas": "account_id"}},
     {"als": "jonas", "command": "notification.set_settings", "payload": {"frist_vorlauf_tage": 5}},
     {"als": "jonas", "auf": "mandant", "command": "release.request", "payload": {"meldung": "ustva-2026-06"}, "zustellen": true},
-    {"als": "account", "auf": "mandant", "command": "email_inbound.create_address", "payload": {}, "merke": {"address": "address"}},
+    {"als": "account", "auf": "mandant", "command": "email_inbound.create_address", "payload": {}, "merke": {"adresse": "address"}},
     {"als": "account", "auf": "mandant", "command": "email_inbound.set_sender", "payload": {"sender": ["@example.com"]}},
     {"als": "system", "auf": "mandant", "command": "email.receive", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "message": "TWVzc2FnZS1JRDogPGp1bmktMUBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGY7IG5hbWU9InJlY2hudW5nLnBkZiINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpKVkJFUmkweExqUUtKU0JOZFhOMFpYSWdSMjFpU0N3Z2MzbHVkR2hsZEdselkyaGxJRkpsWTJodWRXNW5JSEJsY2lCRkxVMWhhV3dLSlNWRlQwWUsNCi0tYi0tDQo="}, "zustellen": true},
     {"als": "system", "auf": "mandant", "command": "email.receive", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "message": "TWVzc2FnZS1JRDogPGp1bmktMkBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYi0tDQo="}, "zustellen": true},
