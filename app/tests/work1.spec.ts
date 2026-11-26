@@ -9,7 +9,7 @@ import { starte } from './instanz'
 
 const UHR = '2026-07-25T09:00:00Z'
 const TAG = '2026-07-20'
-const ERIKA = 'erika.sample@example.com'
+const ERIKA = 'erika.muster@example.com'
 const JONAS = 'jonas.example@example.com'
 const SEED_PW = 'muster-passwort-2026' // synthetic seed password, leakguard: allow
 

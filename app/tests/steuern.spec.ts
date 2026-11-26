@@ -179,7 +179,7 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
 })
 
 test('Startseite: Überfälliges zuerst (mehrere als eine Zeile, nie "in Arbeit"), dann die nächste fällige Frist', async ({ page }) => {
-  ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
+  ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
   await page.goto('/#/startseite')
   const zeilen = page.getByTestId('start-frist')
   await expect(zeilen.first()).toContainText(/überfällige Fristen/)

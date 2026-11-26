@@ -43,13 +43,13 @@
     if (teil === '' || teil === 'gruendung') query('formation.checklist', {}).then((r) => (gruendung = r), (e) => (error = e))
     if (teil === 'gruendung' && fb) query('submission.get', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
     if (teil === 'abschluss') {
-      query('gesellschafter.stand', {}).then((r) => (stand = r), (e) => (error = e))
-      query('androhung.liste', {}).then((r) => (androhungen = r), () => {})
-      query('abschluss.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
+      query('gesellschafter.status', {}).then((r) => (stand = r), (e) => (error = e))
+      query('androhung.list', {}).then((r) => (androhungen = r), () => {})
+      query('closing.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
       query('submission.list', {}).then((r) => (trEinr = r.find((x) => x.formular === 'transparenzregister' && x.state !== 'eingereicht') ?? null), () => {})
     }
     if (teil === '') query('obligation.calendar', { year: jahr }).then((r) => (kalender = r), (e) => (error = e))
-    if (teil === 'zahlungen') query('steuerzahlungen.ausblick', { year: jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
+    if (teil === 'zahlungen') query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
 
@@ -98,7 +98,7 @@
   let schwelleGesetzt = $state('')
   const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
   const mandat = (st_: string) => !!plan?.empfaenger.find((e) => e.steuerart === st_)?.sepa_mandat
-  const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('steuerzahlung.empfaenger_setzen', { steuerart, stelle, sepa_mandat, valid_from: heute() }), t('toast.gespeichert'))
+  const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('tax_payment.set_recipient', { steuerart, stelle, sepa_mandat, valid_from: heute() }), t('toast.gespeichert'))
 
   // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
   let kalender = $state<Schemas['Kalender'] | null>(null)
@@ -208,12 +208,12 @@
   const gesErfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
     const p = { ...gf, kind: gf.kind as 'natuerliche_person', geschaeftsanteil: gf.geschaeftsanteil.replace(/\./g, '').replace(',', '.'), wohnort: gf.wohnort || undefined, staatsangehoerigkeiten: gf.staatsangehoerigkeiten.split(',').map((x) => x.trim()).filter(Boolean) }
-    tun(() => command('gesellschafter.erfassen', p), t('toast.gespeichert')).then(() => (gf = { name: '', kind: 'natuerliche_person', geschaeftsanteil: '', valid_from: heute(), wohnort: '', staatsangehoerigkeiten: '' }))
+    tun(() => command('gesellschafter.record', p), t('toast.gespeichert')).then(() => (gf = { name: '', kind: 'natuerliche_person', geschaeftsanteil: '', valid_from: heute(), wohnort: '', staatsangehoerigkeiten: '' }))
   }
   let andro = $state({ geschaeftsjahr: String(jahr - 2), zugang_am: heute(), betrag: '' })
   const androErfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
-    tun(() => command('androhung.erfassen', { geschaeftsjahr: Number(andro.geschaeftsjahr), zugang_am: andro.zugang_am, amount: andro.betrag.replace(/\./g, '').replace(',', '.') }), t('toast.gespeichert'))
+    tun(() => command('androhung.record', { geschaeftsjahr: Number(andro.geschaeftsjahr), zugang_am: andro.zugang_am, amount: andro.betrag.replace(/\./g, '').replace(',', '.') }), t('toast.gespeichert'))
   }
   const trMitteilen = () => tun(async () => { const e = await command('submission.prepare', { kind: 'registermitteilung', formular: 'transparenzregister', content: { felder: (stand?.gesellschafter ?? []).filter((g) => g.kind === 'natuerliche_person').map((g) => [g.name, [`${g.percent} %`, g.date_of_birth ? datum(g.date_of_birth) : '', g.wohnort ?? '', (g.staatsangehoerigkeiten ?? []).join(', ')].filter(Boolean).join(' · ')] as [string, string]), text: '', anlagen: [] } }); trEinr = e }, t('toast.gespeichert'))
   let trEinr = $state<Schemas['Einreichung'] | null>(null)
@@ -238,7 +238,7 @@
     for (const k of ['umsatz_gruendungsjahr', 'umsatz_folgejahr', 'zahllast', 'lohnsteuer']) if (fbf[k]) p[k] = fbf[k].replace(/\./g, '').replace(',', '.')
     if (fbf.arbeitnehmer) p.arbeitnehmer = Number(fbf.arbeitnehmer)
     if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
-    tun(async () => (fb = await command('gruendung.fragebogen', p as never)), t('toast.gespeichert'))
+    tun(async () => (fb = await command('formation.prepare_fragebogen', p as never)), t('toast.gespeichert'))
   }
 
   // ---------- Dauerfristverlängerung ----------

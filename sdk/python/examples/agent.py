@@ -51,7 +51,7 @@ vorschlaege = [
 
 agent = Decuma.from_env()  # the API-Schluessel is bound to one Mandant; no Decuma-Mandant needed
 werkzeuge = {w["name"]: w for w in agent.access_tools()}
-print(f"{len(werkzeuge)} tools; buchung.post: {werkzeuge['buchung.post']['freigabeklasse']}, Begruendung required: {werkzeuge['buchung.post']['begruendung_pflicht']}")
+print(f"{len(werkzeuge)} tools; buchung.post: {werkzeuge['buchung.post']['approval_class']}, Begruendung required: {werkzeuge['buchung.post']['rationale_required']}")
 
 ausgang = []
 for befehl, payload, rationale in vorschlaege:
@@ -76,7 +76,7 @@ for befehl, payload, rationale in vorschlaege:
             break
         ausgang.append(p.code)
         continue
-    print(f"done: {befehl} -> Buchung {ergebnis['nummer']}")
+    print(f"done: {befehl} -> Buchung {ergebnis['number']}")
     ausgang.append("ausgefuehrt")
 
 assert ausgang == ["abgelehnt", "ausgefuehrt", "braucht_menschen"], ausgang

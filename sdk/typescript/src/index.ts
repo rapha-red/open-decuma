@@ -137,17 +137,17 @@ export class Decuma {
     return this.call('queries', name, payload)
   }
 
-  /** Every row of a list query, page after page (`params` is the `Listenabfrage`; its `seite` is ignored). */
+  /** Every row of a list query, page after page (`params` is the `Listenabfrage`; its `page` is ignored). */
   async *rows<N extends QueryName>(
     name: N,
     params: Record<string, unknown> = {},
   ): AsyncGenerator<Result<QryOp<N>> extends { rows: (infer R)[] } ? R : never> {
     let gelesen = 0
     for (let seite = 1; ; seite++) {
-      const a = (await this.call('queries', name, { pro_seite: 500, ...params, seite })) as { rows: never[]; gesamt: number }
+      const a = (await this.call('queries', name, { per_page: 500, ...params, page: seite })) as { rows: never[]; total: number }
       yield* a.rows
       gelesen += a.rows.length
-      if (a.rows.length === 0 || gelesen >= a.gesamt) return
+      if (a.rows.length === 0 || gelesen >= a.total) return
     }
   }
 

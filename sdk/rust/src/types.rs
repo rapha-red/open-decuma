@@ -2361,7 +2361,7 @@ pub struct BeschliessenPayload {
     pub beschluss_am: chrono::NaiveDate,
     pub geschaeftsjahr: i32,
     /// The payees with their shares; empty: the Gesellschafter of the master data on the day of the
-    /// resolution (gesellschafter.erfassen) with their Geschäftsanteile.
+    /// resolution (gesellschafter.record) with their Geschäftsanteile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter: Option<Vec<AusschuettungGesellschafter>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12530,7 +12530,7 @@ pub struct ZahlungsplanZeile {
     /// After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<chrono::NaiveDate>,
-    /// Finanzamt or Gemeinde (master data per Steuerart, `steuerzahlung.empfaenger_setzen`).
+    /// Finanzamt or Gemeinde (master data per Steuerart, `tax_payment.set_recipient`).
     pub empfaenger: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesetzlicher_tag: Option<chrono::NaiveDate>,
@@ -13241,8 +13241,8 @@ pub type AccountSetUsagePayload = NutzungPayload;
 pub type AccountSetUsageOutput = AccountInfo;
 pub type AccountUpdatePasswordPayload = PasswortAendernPayload;
 pub type AccountUpdatePasswordOutput = AccountOk;
-pub type AndrohungErfassenPayload = AndrohungPayload;
-pub type AndrohungErfassenOutput = Androhung;
+pub type AndrohungRecordPayload = AndrohungPayload;
+pub type AndrohungRecordOutput = Androhung;
 pub type AntragPreparePayload = Antrag;
 pub type AntragPrepareOutput = Vorbereitet;
 pub type ApiKeyCreatePayload = SchluesselAnlegenPayload;
@@ -13289,12 +13289,12 @@ pub type BankTransactionDecideHeldBackPayload = VorgelegtEntscheidung;
 pub type BankTransactionDecideHeldBackOutput = VorgelegtEntschieden;
 pub type BankTransactionDeliverPayload = Lieferung;
 pub type BankTransactionDeliverOutput = Import;
+pub type BankTransactionProposeCategoryPayload = UmsatzPayload;
+pub type BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden;
 pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
 pub type BankTransactionSetPostingDateOutput = VorgelegtEntschieden;
 pub type BankTransactionUnassignPayload = UmsatzId;
 pub type BankTransactionUnassignOutput = Geloest;
-pub type BankumsatzKategorieVorschlagenPayload = UmsatzPayload;
-pub type BankumsatzKategorieVorschlagenOutput = KategorieVorschlagEntschieden;
 pub type BelegAssignPayload = EingangZuordnenPayload;
 pub type BelegAssignOutput = EingangZugeordnet;
 pub type BelegDeliverPayload = EinliefernPayload;
@@ -13331,6 +13331,8 @@ pub type BusinessPartnerCreatePayload = GeschaeftspartnerEingabe;
 pub type BusinessPartnerCreateOutput = Geschaeftspartner;
 pub type BusinessPartnerImportPayload = ImportPayload;
 pub type BusinessPartnerImportOutput = PartnerImport;
+pub type BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload;
+pub type BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload;
 pub type BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe;
 pub type BusinessPartnerUpdateOutput = Geschaeftspartner;
 pub type CaseProposeCategoryPayload = VorgangPayload;
@@ -13412,8 +13414,8 @@ pub type EmployeeRecordDeparturePayload = Austritt;
 pub type EmployeeRecordDepartureOutput = ArbeitnehmerId;
 pub type EmployeeUpdatePayload = ArbeitnehmerAenderung;
 pub type EmployeeUpdateOutput = ArbeitnehmerId;
-pub type EroeffnungsbilanzBuchenPayload = EroeffnungPayload;
-pub type EroeffnungsbilanzBuchenOutput = EroeffnungGebucht;
+pub type EroeffnungsbilanzPostPayload = EroeffnungPayload;
+pub type EroeffnungsbilanzPostOutput = EroeffnungGebucht;
 pub type EstMarkAsTransmittedPayload = EstVermerkenPayload;
 pub type EstMarkAsTransmittedOutput = EstVermerkt;
 pub type EstReleasePayload = EstFreigebenPayload;
@@ -13444,14 +13446,14 @@ pub type FilingTransmitPayload = UebermittelnPayload;
 pub type FilingTransmitOutput = Uebermittelt;
 pub type FormationCompletePayload = Leer;
 pub type FormationCompleteOutput = Gruendungscheckliste;
+pub type FormationPrepareFragebogenPayload = FragebogenPayload;
+pub type FormationPrepareFragebogenOutput = Fragebogen;
 pub type FormationStartPayload = GruendungTage;
 pub type FormationStartOutput = Gruendungscheckliste;
-pub type GeschaeftspartnerKuenstlerMarkierenPayload = KuenstlerPayload;
-pub type GeschaeftspartnerKuenstlerMarkierenOutput = KuenstlerPayload;
 pub type GesellschafterCreatePayload = GesellschafterNeu;
 pub type GesellschafterCreateOutput = Gesellschafter;
-pub type GesellschafterErfassenPayload = Angaben;
-pub type GesellschafterErfassenOutput = Anteilsstand;
+pub type GesellschafterRecordPayload = Angaben;
+pub type GesellschafterRecordOutput = Anteilsstand;
 pub type GewerbesteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload;
 pub type GewerbesteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt;
 pub type GewerbesteuererklaerungRecordExternalPayload = JahrMeldungExternPayload;
@@ -13460,8 +13462,6 @@ pub type GewerbesteuererklaerungReleasePayload = JahrMeldungFreigebenPayload;
 pub type GewerbesteuererklaerungReleaseOutput = JahrMeldungFreigegeben;
 pub type GewerbesteuererklaerungTransmitPayload = JahrMeldungJahrPayload;
 pub type GewerbesteuererklaerungTransmitOutput = JahrMeldungBegonnen;
-pub type GruendungFragebogenPayload = FragebogenPayload;
-pub type GruendungFragebogenOutput = Fragebogen;
 pub type InboxDeliverWebhookPayload = WebhookPayload;
 pub type InboxDeliverWebhookOutput = WebhookEingeliefert;
 pub type InboxSetSettingsPayload = EingangEinstellungen;
@@ -13716,8 +13716,6 @@ pub type SessionSignOutPayload = Leer;
 pub type SessionSignOutOutput = AccountBeendet;
 pub type SondervorauszahlungRecordPayload = SvzPayload;
 pub type SondervorauszahlungRecordOutput = SvzErfasst;
-pub type SteuerzahlungEmpfaengerSetzenPayload = Empfaenger;
-pub type SteuerzahlungEmpfaengerSetzenOutput = Vec<Empfaenger>;
 pub type SubmissionMarkAsSubmittedPayload = EingereichtPayload;
 pub type SubmissionMarkAsSubmittedOutput = Einreichung;
 pub type SubmissionPreparePayload = VorbereitenPayload;
@@ -13736,6 +13734,8 @@ pub type TaxPaymentReconcilePayload = AbgleichenPayload;
 pub type TaxPaymentReconcileOutput = ZahlungsplanVermerkt;
 pub type TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload;
 pub type TaxPaymentRecordOutput = ZahlungsplanVermerkt;
+pub type TaxPaymentSetRecipientPayload = Empfaenger;
+pub type TaxPaymentSetRecipientOutput = Vec<Empfaenger>;
 pub type TaxReturnConfigurePayload = EinstellenPayload;
 pub type TaxReturnConfigureOutput = Eingestellt;
 pub type TaxReturnCreatePayload = EstJahr;
@@ -13786,8 +13786,6 @@ pub type ZusammenfassendeMeldungReleasePayload = ZmFreigebenPayload;
 pub type ZusammenfassendeMeldungReleaseOutput = ZmFreigegeben;
 pub type ZusammenfassendeMeldungTransmitPayload = ZmPayload;
 pub type ZusammenfassendeMeldungTransmitOutput = ZmBegonnen;
-pub type AbschlussFeststellungsbeschlussPayload = FeststellungsbeschlussPayload;
-pub type AbschlussFeststellungsbeschlussOutput = Feststellungsbeschluss;
 pub type AccessCommandsPayload = Leer;
 pub type AccessCommandsOutput = Vec<String>;
 pub type AccessGetPayload = ZugriffId;
@@ -13802,8 +13800,8 @@ pub type AccountHistoryCheckPayload = Leer;
 pub type AccountHistoryCheckOutput = Verification;
 pub type AdvisorFirmListPayload = Leer;
 pub type AdvisorFirmListOutput = Vec<KanzleiZeile>;
-pub type AndrohungListePayload = Leer;
-pub type AndrohungListeOutput = Vec<Androhung>;
+pub type AndrohungListPayload = Leer;
+pub type AndrohungListOutput = Vec<Androhung>;
 pub type AntragCatalogPayload = Leer;
 pub type AntragCatalogOutput = Vec<Katalogeintrag>;
 pub type ApiKeyListPayload = Listenabfrage;
@@ -13828,12 +13826,12 @@ pub type BelegGetPayload = BelegId;
 pub type BelegGetOutput = Beleg;
 pub type BelegListPayload = Listenabfrage;
 pub type BelegListOutput = ListeBelegzeile;
+pub type BescheidComparisonPayload = BescheideIdPayload;
+pub type BescheidComparisonOutput = Vergleich;
 pub type BescheidGetPayload = BescheideIdPayload;
 pub type BescheidGetOutput = Bescheid;
 pub type BescheidListPayload = Leer;
 pub type BescheidListOutput = Vec<Bescheid>;
-pub type BescheidVergleichPayload = BescheideIdPayload;
-pub type BescheidVergleichOutput = Vergleich;
 pub type BuchungGetPayload = BuchungId;
 pub type BuchungGetOutput = Buchung;
 pub type BusinessPartnerGetPayload = PartnerId;
@@ -13850,6 +13848,8 @@ pub type CategoryListPayload = KategorienPayload;
 pub type CategoryListOutput = GueltigKategorie;
 pub type ChartOfAccountsGetPayload = KontenplanPayload;
 pub type ChartOfAccountsGetOutput = Kontenplan;
+pub type ClosingFeststellungsbeschlussPayload = FeststellungsbeschlussPayload;
+pub type ClosingFeststellungsbeschlussOutput = Feststellungsbeschluss;
 pub type ClosingProposalsPayload = AbschlussJahrPayload;
 pub type ClosingProposalsOutput = Vorschlaege;
 pub type ClosingWorkbookPayload = AbschlussJahrPayload;
@@ -13920,8 +13920,8 @@ pub type FristListPayload = FristenListePayload;
 pub type FristListOutput = FristenListe;
 pub type GesellschafterListPayload = Leer;
 pub type GesellschafterListOutput = Vec<Gesellschafter>;
-pub type GesellschafterStandPayload = StandPayload;
-pub type GesellschafterStandOutput = Anteilsstand;
+pub type GesellschafterStatusPayload = StandPayload;
+pub type GesellschafterStatusOutput = Anteilsstand;
 pub type GewerbesteuererklaerungGetPayload = JahrMeldungJahrPayload;
 pub type GewerbesteuererklaerungGetOutput = Jahresmeldung;
 pub type HistoryCheckPayload = Leer;
@@ -14092,8 +14092,6 @@ pub type SessionListPayload = Listenabfrage;
 pub type SessionListOutput = ListeSitzungInfo;
 pub type SteuerschluesselValidPayload = DatumPayload;
 pub type SteuerschluesselValidOutput = GueltigSteuerschluessel;
-pub type SteuerzahlungenAusblickPayload = AusblickPayload;
-pub type SteuerzahlungenAusblickOutput = Ausblick;
 pub type SubmissionGetPayload = EinreichungIdPayload;
 pub type SubmissionGetOutput = Einreichung;
 pub type SubmissionListPayload = Leer;
@@ -14102,6 +14100,8 @@ pub type SvMeldungListPayload = SvMeldungListePayload;
 pub type SvMeldungListOutput = SvMeldungen;
 pub type TaxSettingsPayload = Leer;
 pub type TaxSettingsOutput = EinstellungenAusgabe;
+pub type TaxPaymentOutlookPayload = AusblickPayload;
+pub type TaxPaymentOutlookOutput = Ausblick;
 pub type TaxPaymentPlanPayload = ZahlungsplanJahrPayload;
 pub type TaxPaymentPlanOutput = Plan;
 pub type TaxReturnEffectPayload = WirkungPayload;
@@ -14322,12 +14322,12 @@ impl crate::Client {
         self.command("account.update_password", payload, opts).await
     }
     /// Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned.
-    pub async fn androhung_erfassen(
+    pub async fn androhung_record(
         &self,
         payload: &AndrohungPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Androhung>, crate::Error> {
-        self.command("androhung.erfassen", payload, opts).await
+        self.command("androhung.record", payload, opts).await
     }
     /// Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung.
     pub async fn antrag_prepare(
@@ -14513,6 +14513,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.deliver", payload, opts).await
     }
+    /// Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).
+    pub async fn bank_transaction_propose_category(
+        &self,
+        payload: &UmsatzPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<KategorieVorschlagEntschieden>, crate::Error> {
+        self.command("bank_transaction.propose_category", payload, opts).await
+    }
     /// Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
     pub async fn bank_transaction_set_posting_date(
         &self,
@@ -14528,14 +14536,6 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Geloest>, crate::Error> {
         self.command("bank_transaction.unassign", payload, opts).await
-    }
-    /// Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).
-    pub async fn bankumsatz_kategorie_vorschlagen(
-        &self,
-        payload: &UmsatzPayload,
-        opts: &crate::Opts,
-    ) -> Result<crate::Outcome<KategorieVorschlagEntschieden>, crate::Error> {
-        self.command("bankumsatz.kategorie_vorschlagen", payload, opts).await
     }
     /// Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.
     pub async fn beleg_assign(
@@ -14681,6 +14681,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<PartnerImport>, crate::Error> {
         self.command("business_partner.import", payload, opts).await
+    }
+    /// Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
+    pub async fn business_partner_mark_as_kuenstler(
+        &self,
+        payload: &KuenstlerPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<KuenstlerPayload>, crate::Error> {
+        self.command("business_partner.mark_as_kuenstler", payload, opts).await
     }
     /// Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.
     pub async fn business_partner_update(
@@ -15013,12 +15021,12 @@ impl crate::Client {
         self.command("employee.update", payload, opts).await
     }
     /// Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb.
-    pub async fn eroeffnungsbilanz_buchen(
+    pub async fn eroeffnungsbilanz_post(
         &self,
         payload: &EroeffnungPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<EroeffnungGebucht>, crate::Error> {
-        self.command("eroeffnungsbilanz.buchen", payload, opts).await
+        self.command("eroeffnungsbilanz.post", payload, opts).await
     }
     /// Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
     pub async fn est_mark_as_transmitted(
@@ -15140,6 +15148,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Gruendungscheckliste>, crate::Error> {
         self.command("formation.complete", payload, opts).await
     }
+    /// Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.
+    pub async fn formation_prepare_fragebogen(
+        &self,
+        payload: &FragebogenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Fragebogen>, crate::Error> {
+        self.command("formation.prepare_fragebogen", payload, opts).await
+    }
     /// Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
     pub async fn formation_start(
         &self,
@@ -15147,15 +15163,6 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Gruendungscheckliste>, crate::Error> {
         self.command("formation.start", payload, opts).await
-    }
-    /// Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
-    pub async fn geschaeftspartner_kuenstler_markieren(
-        &self,
-        payload: &KuenstlerPayload,
-        opts: &crate::Opts,
-    ) -> Result<crate::Outcome<KuenstlerPayload>, crate::Error> {
-        self.command("geschaeftspartner.kuenstler_markieren", payload, opts)
-            .await
     }
     /// Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
     pub async fn gesellschafter_create(
@@ -15166,12 +15173,12 @@ impl crate::Client {
         self.command("gesellschafter.create", payload, opts).await
     }
     /// Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check.
-    pub async fn gesellschafter_erfassen(
+    pub async fn gesellschafter_record(
         &self,
         payload: &Angaben,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Anteilsstand>, crate::Error> {
-        self.command("gesellschafter.erfassen", payload, opts).await
+        self.command("gesellschafter.record", payload, opts).await
     }
     /// Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
     pub async fn gewerbesteuererklaerung_mark_as_transmitted(
@@ -15206,14 +15213,6 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("gewerbesteuererklaerung.transmit", payload, opts).await
-    }
-    /// Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.
-    pub async fn gruendung_fragebogen(
-        &self,
-        payload: &FragebogenPayload,
-        opts: &crate::Opts,
-    ) -> Result<crate::Outcome<Fragebogen>, crate::Error> {
-        self.command("gruendung.fragebogen", payload, opts).await
     }
     /// A request of the inbound webhook becomes an Einlieferung (the route of the installation only).
     pub async fn inbox_deliver_webhook(
@@ -16242,14 +16241,6 @@ impl crate::Client {
     ) -> Result<crate::Outcome<SvzErfasst>, crate::Error> {
         self.command("sondervorauszahlung.record", payload, opts).await
     }
-    /// Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde.
-    pub async fn steuerzahlung_empfaenger_setzen(
-        &self,
-        payload: &Empfaenger,
-        opts: &crate::Opts,
-    ) -> Result<crate::Outcome<Vec<Empfaenger>>, crate::Error> {
-        self.command("steuerzahlung.empfaenger_setzen", payload, opts).await
-    }
     /// Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.
     pub async fn submission_mark_as_submitted(
         &self,
@@ -16321,6 +16312,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<ZahlungsplanVermerkt>, crate::Error> {
         self.command("tax_payment.record", payload, opts).await
+    }
+    /// Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde.
+    pub async fn tax_payment_set_recipient(
+        &self,
+        payload: &Empfaenger,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Vec<Empfaenger>>, crate::Error> {
+        self.command("tax_payment.set_recipient", payload, opts).await
     }
     /// Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope.
     pub async fn tax_return_configure(
@@ -16526,13 +16525,6 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ZmBegonnen>, crate::Error> {
         self.command("zusammenfassende_meldung.transmit", payload, opts).await
     }
-    /// The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.
-    pub async fn abschluss_feststellungsbeschluss(
-        &self,
-        payload: &FeststellungsbeschlussPayload,
-    ) -> Result<Feststellungsbeschluss, crate::Error> {
-        self.query("abschluss.feststellungsbeschluss", payload).await
-    }
     /// List the Commands and queries you can use on this Mandant (MCP tools follow it).
     pub async fn access_commands(&self, payload: &Leer) -> Result<Vec<String>, crate::Error> {
         self.query("access.commands", payload).await
@@ -16562,8 +16554,8 @@ impl crate::Client {
         self.query("advisor_firm.list", payload).await
     }
     /// The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded.
-    pub async fn androhung_liste(&self, payload: &Leer) -> Result<Vec<Androhung>, crate::Error> {
-        self.query("androhung.liste", payload).await
+    pub async fn androhung_list(&self, payload: &Leer) -> Result<Vec<Androhung>, crate::Error> {
+        self.query("androhung.list", payload).await
     }
     /// The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.
     pub async fn antrag_catalog(&self, payload: &Leer) -> Result<Vec<Katalogeintrag>, crate::Error> {
@@ -16613,6 +16605,10 @@ impl crate::Client {
     pub async fn beleg_list(&self, payload: &Listenabfrage) -> Result<ListeBelegzeile, crate::Error> {
         self.query("beleg.list", payload).await
     }
+    /// The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.
+    pub async fn bescheid_comparison(&self, payload: &BescheideIdPayload) -> Result<Vergleich, crate::Error> {
+        self.query("bescheid.comparison", payload).await
+    }
     /// One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
     pub async fn bescheid_get(&self, payload: &BescheideIdPayload) -> Result<Bescheid, crate::Error> {
         self.query("bescheid.get", payload).await
@@ -16620,10 +16616,6 @@ impl crate::Client {
     /// Every recorded Bescheid, newest first.
     pub async fn bescheid_list(&self, payload: &Leer) -> Result<Vec<Bescheid>, crate::Error> {
         self.query("bescheid.list", payload).await
-    }
-    /// The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.
-    pub async fn bescheid_vergleich(&self, payload: &BescheideIdPayload) -> Result<Vergleich, crate::Error> {
-        self.query("bescheid.vergleich", payload).await
     }
     /// Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.
     pub async fn buchung_get(&self, payload: &BuchungId) -> Result<Buchung, crate::Error> {
@@ -16656,6 +16648,13 @@ impl crate::Client {
     /// The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
     pub async fn chart_of_accounts_get(&self, payload: &KontenplanPayload) -> Result<Kontenplan, crate::Error> {
         self.query("chart_of_accounts.get", payload).await
+    }
+    /// The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.
+    pub async fn closing_feststellungsbeschluss(
+        &self,
+        payload: &FeststellungsbeschlussPayload,
+    ) -> Result<Feststellungsbeschluss, crate::Error> {
+        self.query("closing.feststellungsbeschluss", payload).await
     }
     /// The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
     pub async fn closing_proposals(&self, payload: &AbschlussJahrPayload) -> Result<Vorschlaege, crate::Error> {
@@ -16801,8 +16800,8 @@ impl crate::Client {
         self.query("gesellschafter.list", payload).await
     }
     /// The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.
-    pub async fn gesellschafter_stand(&self, payload: &StandPayload) -> Result<Anteilsstand, crate::Error> {
-        self.query("gesellschafter.stand", payload).await
+    pub async fn gesellschafter_status(&self, payload: &StandPayload) -> Result<Anteilsstand, crate::Error> {
+        self.query("gesellschafter.status", payload).await
     }
     /// The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
     pub async fn gewerbesteuererklaerung_get(
@@ -17180,10 +17179,6 @@ impl crate::Client {
     ) -> Result<GueltigSteuerschluessel, crate::Error> {
         self.query("steuerschluessel.valid", payload).await
     }
-    /// What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.
-    pub async fn steuerzahlungen_ausblick(&self, payload: &AusblickPayload) -> Result<Ausblick, crate::Error> {
-        self.query("steuerzahlungen.ausblick", payload).await
-    }
     /// One Einreichung with its content, hash, state and next step.
     pub async fn submission_get(&self, payload: &EinreichungIdPayload) -> Result<Einreichung, crate::Error> {
         self.query("submission.get", payload).await
@@ -17199,6 +17194,10 @@ impl crate::Client {
     /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
     pub async fn tax_settings(&self, payload: &Leer) -> Result<EinstellungenAusgabe, crate::Error> {
         self.query("tax.settings", payload).await
+    }
+    /// What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.
+    pub async fn tax_payment_outlook(&self, payload: &AusblickPayload) -> Result<Ausblick, crate::Error> {
+        self.query("tax_payment.outlook", payload).await
     }
     /// The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.
     pub async fn tax_payment_plan(&self, payload: &ZahlungsplanJahrPayload) -> Result<Plan, crate::Error> {

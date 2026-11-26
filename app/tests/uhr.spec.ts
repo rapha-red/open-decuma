@@ -21,7 +21,7 @@ const test = basis.extend<object, { instanz: string }>({
 test('Heute kommt von der Instanz, nicht vom Browser', async ({ page }) => {
   // The browser's day is deliberately another year.
   await page.clock.setFixedTime(new Date('2025-06-01T10:00:00Z'))
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
   await page.goto('/#/steuern/jahresabschluss')
   await expect(page).toHaveURL(/#\/steuern\/jahresabschluss\/2026$/)

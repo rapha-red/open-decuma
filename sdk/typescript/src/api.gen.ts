@@ -413,7 +413,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/commands/androhung.erfassen": {
+    "/v1/commands/androhung.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -423,7 +423,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned. */
-        post: operations["androhung.erfassen"];
+        post: operations["androhung.record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -821,6 +821,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.propose_category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln). */
+        post: operations["bank_transaction.propose_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.set_posting_date": {
         parameters: {
             query?: never;
@@ -849,23 +866,6 @@ export interface paths {
         put?: never;
         /** Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen. */
         post: operations["bank_transaction.unassign"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/commands/bankumsatz.kategorie_vorschlagen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln). */
-        post: operations["bankumsatz.kategorie_vorschlagen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1172,6 +1172,23 @@ export interface paths {
         put?: never;
         /** PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged. */
         post: operations["business_partner.import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/business_partner.mark_as_kuenstler": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties. */
+        post: operations["business_partner.mark_as_kuenstler"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1875,7 +1892,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/commands/eroeffnungsbilanz.buchen": {
+    "/v1/commands/eroeffnungsbilanz.post": {
         parameters: {
             query?: never;
             header?: never;
@@ -1885,7 +1902,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb. */
-        post: operations["eroeffnungsbilanz.buchen"];
+        post: operations["eroeffnungsbilanz.post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2147,6 +2164,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/formation.prepare_fragebogen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed. */
+        post: operations["formation.prepare_fragebogen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/formation.start": {
         parameters: {
             query?: never;
@@ -2158,23 +2192,6 @@ export interface paths {
         put?: never;
         /** Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them. */
         post: operations["formation.start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/commands/geschaeftspartner.kuenstler_markieren": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties. */
-        post: operations["geschaeftspartner.kuenstler_markieren"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2198,7 +2215,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/commands/gesellschafter.erfassen": {
+    "/v1/commands/gesellschafter.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -2208,7 +2225,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check. */
-        post: operations["gesellschafter.erfassen"];
+        post: operations["gesellschafter.record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2277,23 +2294,6 @@ export interface paths {
         put?: never;
         /** Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket. */
         post: operations["gewerbesteuererklaerung.transmit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/commands/gruendung.fragebogen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed. */
-        post: operations["gruendung.fragebogen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4459,23 +4459,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/commands/steuerzahlung.empfaenger_setzen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde. */
-        post: operations["steuerzahlung.empfaenger_setzen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/commands/submission.mark_as_submitted": {
         parameters: {
             query?: never;
@@ -4623,6 +4606,23 @@ export interface paths {
         put?: never;
         /** Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect. */
         post: operations["tax_payment.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/tax_payment.set_recipient": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde. */
+        post: operations["tax_payment.set_recipient"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5088,23 +5088,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/abschluss.feststellungsbeschluss": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve. */
-        post: operations["abschluss.feststellungsbeschluss"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/queries/access.commands": {
         parameters: {
             query?: never;
@@ -5224,7 +5207,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/androhung.liste": {
+    "/v1/queries/androhung.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -5234,7 +5217,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded. */
-        post: operations["androhung.liste"];
+        post: operations["androhung.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5445,6 +5428,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bescheid.comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line. */
+        post: operations["bescheid.comparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bescheid.get": {
         parameters: {
             query?: never;
@@ -5473,23 +5473,6 @@ export interface paths {
         put?: never;
         /** Every recorded Bescheid, newest first. */
         post: operations["bescheid.list"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/queries/bescheid.vergleich": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line. */
-        post: operations["bescheid.vergleich"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5626,6 +5609,23 @@ export interface paths {
         put?: never;
         /** The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day. */
         post: operations["chart_of_accounts.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/closing.feststellungsbeschluss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve. */
+        post: operations["closing.feststellungsbeschluss"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6227,7 +6227,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/gesellschafter.stand": {
+    "/v1/queries/gesellschafter.status": {
         parameters: {
             query?: never;
             header?: never;
@@ -6237,7 +6237,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change. */
-        post: operations["gesellschafter.stand"];
+        post: operations["gesellschafter.status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7689,23 +7689,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/steuerzahlungen.ausblick": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. */
-        post: operations["steuerzahlungen.ausblick"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/queries/submission.get": {
         parameters: {
             query?: never;
@@ -7768,6 +7751,23 @@ export interface paths {
         put?: never;
         /** The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since. */
         post: operations["tax.settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/tax_payment.outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. */
+        post: operations["tax_payment.outlook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10332,7 +10332,7 @@ export interface components {
             geschaeftsjahr: number;
             /**
              * @description The payees with their shares; empty: the Gesellschafter of the master data on the day of the
-             *     resolution (gesellschafter.erfassen) with their Geschäftsanteile.
+             *     resolution (gesellschafter.record) with their Geschäftsanteile.
              * @default []
              */
             gesellschafter?: components["schemas"]["AusschuettungGesellschafter"][];
@@ -20222,7 +20222,7 @@ export interface components {
              * @description After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
              */
             due?: string | null;
-            /** @description Finanzamt or Gemeinde (master data per Steuerart, `steuerzahlung.empfaenger_setzen`). */
+            /** @description Finanzamt or Gemeinde (master data per Steuerart, `tax_payment.set_recipient`). */
             empfaenger: string;
             /** Format: date */
             gesetzlicher_tag?: string | null;
@@ -21764,7 +21764,7 @@ export interface operations {
             };
         };
     };
-    "androhung.erfassen": {
+    "androhung.record": {
         parameters: {
             query?: never;
             header?: {
@@ -22734,6 +22734,46 @@ export interface operations {
             };
         };
     };
+    "bank_transaction.propose_category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["UmsatzPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KategorieVorschlagEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bank_transaction.set_posting_date": {
         parameters: {
             query?: never;
@@ -22803,46 +22843,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Geloest"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bankumsatz.kategorie_vorschlagen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["UmsatzPayload"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KategorieVorschlagEntschieden"];
                 };
             };
             /** @description Problem */
@@ -23577,6 +23577,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartnerImport"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "business_partner.mark_as_kuenstler": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["KuenstlerPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KuenstlerPayload"];
                 };
             };
             /** @description Problem */
@@ -25236,7 +25276,7 @@ export interface operations {
             };
         };
     };
-    "eroeffnungsbilanz.buchen": {
+    "eroeffnungsbilanz.post": {
         parameters: {
             query?: never;
             header?: {
@@ -25876,6 +25916,46 @@ export interface operations {
             };
         };
     };
+    "formation.prepare_fragebogen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["FragebogenPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fragebogen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "formation.start": {
         parameters: {
             query?: never;
@@ -25903,46 +25983,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gruendungscheckliste"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "geschaeftspartner.kuenstler_markieren": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["KuenstlerPayload"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KuenstlerPayload"];
                 };
             };
             /** @description Problem */
@@ -25996,7 +26036,7 @@ export interface operations {
             };
         };
     };
-    "gesellschafter.erfassen": {
+    "gesellschafter.record": {
         parameters: {
             query?: never;
             header?: {
@@ -26183,46 +26223,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JahrMeldungBegonnen"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "gruendung.fragebogen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["FragebogenPayload"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Fragebogen"];
                 };
             };
             /** @description Problem */
@@ -31306,46 +31306,6 @@ export interface operations {
             };
         };
     };
-    "steuerzahlung.empfaenger_setzen": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["Empfaenger"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Empfaenger"][];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     "submission.mark_as_submitted": {
         parameters: {
             query?: never;
@@ -31693,6 +31653,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZahlungsplanVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_payment.set_recipient": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Empfaenger"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Empfaenger"][];
                 };
             };
             /** @description Problem */
@@ -32785,46 +32785,6 @@ export interface operations {
             };
         };
     };
-    "abschluss.feststellungsbeschluss": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["FeststellungsbeschlussPayload"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Feststellungsbeschluss"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     "access.commands": {
         parameters: {
             query?: never;
@@ -33096,7 +33056,7 @@ export interface operations {
             };
         };
     };
-    "androhung.liste": {
+    "androhung.list": {
         parameters: {
             query?: never;
             header?: {
@@ -33616,6 +33576,46 @@ export interface operations {
             };
         };
     };
+    "bescheid.comparison": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["BescheideIdPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vergleich"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bescheid.get": {
         parameters: {
             query?: never;
@@ -33683,46 +33683,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bescheid"][];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    "bescheid.vergleich": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["BescheideIdPayload"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Vergleich"];
                 };
             };
             /** @description Problem */
@@ -34040,6 +34000,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Kontenplan"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "closing.feststellungsbeschluss": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["FeststellungsbeschlussPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feststellungsbeschluss"];
                 };
             };
             /** @description Problem */
@@ -35444,7 +35444,7 @@ export interface operations {
             };
         };
     };
-    "gesellschafter.stand": {
+    "gesellschafter.status": {
         parameters: {
             query?: never;
             header?: {
@@ -38848,46 +38848,6 @@ export interface operations {
             };
         };
     };
-    "steuerzahlungen.ausblick": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
-                "Decuma-Mandant"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    payload?: components["schemas"]["AusblickPayload"];
-                    /** @description Why the Actor issues this; stored in the Command-Log. */
-                    rationale?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ausblick"];
-                };
-            };
-            /** @description Problem */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     "submission.get": {
         parameters: {
             query?: never;
@@ -39035,6 +38995,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EinstellungenAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_payment.outlook": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["AusblickPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ausblick"];
                 };
             };
             /** @description Problem */

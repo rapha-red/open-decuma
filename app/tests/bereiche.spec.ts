@@ -6,7 +6,7 @@ import { test, expect, a11y, keinQuerscrollen, api, konto, einliefern, lesung, p
 import type { Page } from '@playwright/test'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
   const m = await api(page.request, 'queries', 'mandant.list')
   return m.body.rows.find((x: { display_name: string }) => x.display_name === 'Muster GmbH').mandant_id as string

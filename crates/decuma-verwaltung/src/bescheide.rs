@@ -441,7 +441,7 @@ pub struct Vergleich {
 pub struct VergleichLesen;
 
 impl Command for VergleichLesen {
-    const NAME: &'static str = "bescheid.vergleich";
+    const NAME: &'static str = "bescheid.comparison";
     const DESCRIPTION: &'static str = "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;

@@ -1,7 +1,7 @@
 //! The decision port (ADR 0045): a consumer of the outbox that runs after the Regeln. On
 //! `case.ready` it asks `case.propose_category` unless a Kontierungsregel acted on the
 //! Event (it booked, asked for a confirmation, or was refused); on `bank_transaction.received` it
-//! asks `bankumsatz.kategorie_vorschlagen` for each Bankumsatz whose Rückfrage
+//! asks `bank_transaction.propose_category` for each Bankumsatz whose Rückfrage
 //! `bankumsatz_ohne_beleg` is still open and was not asked about (a Regel that matched the line
 //! closed it first). It is registered only when the installation has a decision port, so without
 //! one nothing changes.
@@ -64,7 +64,7 @@ impl Entscheider {
         .await?;
         tx.rollback().await?;
         for u in umsaetze {
-            self.fragen(event, "bankumsatz.kategorie_vorschlagen", json!({ "umsatz_id": u }))
+            self.fragen(event, "bank_transaction.propose_category", json!({ "umsatz_id": u }))
                 .await?;
         }
         Ok(())

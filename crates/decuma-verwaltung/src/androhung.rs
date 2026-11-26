@@ -114,7 +114,7 @@ async fn alle(ctx: &mut Ctx) -> Result<Vec<(Uuid, AndrohungPayload)>, Error> {
 pub struct Erfassen;
 
 impl Command for Erfassen {
-    const NAME: &'static str = "androhung.erfassen";
+    const NAME: &'static str = "androhung.record";
     const DESCRIPTION: &'static str = "Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AndrohungPayload;
@@ -160,7 +160,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "androhung.liste";
+    const NAME: &'static str = "androhung.list";
     const DESCRIPTION: &'static str = "The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;

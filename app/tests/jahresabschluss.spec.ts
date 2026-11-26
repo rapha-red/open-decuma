@@ -24,7 +24,7 @@ const test = basis.extend<object, { instanz: string }>({
 
 async function muster(page: Page) {
   await page.clock.setFixedTime(new Date(UHR))
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
   const m = await api(page.request, 'queries', 'mandant.list')
   return m.body.rows[0].mandant_id as string

@@ -232,7 +232,7 @@ pub struct BeschliessenPayload {
     #[serde(default)]
     pub auszahlungstag: Option<NaiveDate>,
     /// The payees with their shares; empty: the Gesellschafter of the master data on the day of the
-    /// resolution (gesellschafter.erfassen) with their Geschäftsanteile.
+    /// resolution (gesellschafter.record) with their Geschäftsanteile.
     #[serde(default)]
     pub gesellschafter: Vec<Gesellschafter>,
     #[serde(default)]
@@ -650,7 +650,7 @@ pub fn feststellung_text(
 pub struct FeststellungsbeschlussLesen;
 
 impl Command for FeststellungsbeschlussLesen {
-    const NAME: &'static str = "abschluss.feststellungsbeschluss";
+    const NAME: &'static str = "closing.feststellungsbeschluss";
     const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.";
     const KIND: Kind = Kind::Query;
     type Payload = FeststellungPayload;
@@ -683,7 +683,7 @@ impl Command for FeststellungsbeschlussLesen {
             .collect();
         if gesellschafter.is_empty() {
             return Err(validation(
-                "record the Gesellschafter first (gesellschafter.erfassen)",
+                "record the Gesellschafter first (gesellschafter.record)",
                 "Erfasse zuerst die Gesellschafter.",
             ));
         }

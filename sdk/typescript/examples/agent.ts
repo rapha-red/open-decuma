@@ -14,7 +14,7 @@ const url = process.env.DECUMA_URL ?? 'http://127.0.0.1:8080'
 if (!process.env.DECUMA_API_KEY) throw new Error('DECUMA_API_KEY: the api-key line of `decuma dev --seed muster-gmbh`')
 
 // The Inhaber (a person, signed in) decides what the key may do alone: bookings up to 1000.00.
-const inhaber = await new Decuma(url).signIn('erika.sample@example.com', 'muster-passwort-2026') // leakguard: allow (password of the synthetic seed)
+const inhaber = await new Decuma(url).signIn('erika.muster@example.com', 'muster-passwort-2026') // leakguard: allow (password of the synthetic seed)
 inhaber.mandant = (await inhaber.query('mandant.list', {})).rows[0].mandant_id
 await inhaber.command('approval_policy.set_cell', {
   approval_class: 'ledger_write',

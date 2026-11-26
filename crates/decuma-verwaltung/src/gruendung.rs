@@ -554,7 +554,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             gewaehlt: p.ust_idnr_beantragen.map(|b| {
                 if b { "Im Fragebogen ankreuzen" } else { "Später beantragen" }.into()
             }),
-            antwort_ueber: "gruendung.fragebogen (ust_idnr_beantragen)".into(),
+            antwort_ueber: "formation.prepare_fragebogen (ust_idnr_beantragen)".into(),
         },
     ];
     Ok(Fragebogen {
@@ -583,7 +583,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
 pub struct FragebogenVorbereiten;
 
 impl Command for FragebogenVorbereiten {
-    const NAME: &'static str = "gruendung.fragebogen";
+    const NAME: &'static str = "formation.prepare_fragebogen";
     const DESCRIPTION: &'static str = "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.";
     type Payload = FragebogenPayload;
     type Output = Fragebogen;
@@ -629,7 +629,7 @@ pub struct EroeffnungGebucht {
 pub struct EroeffnungsbilanzBuchen;
 
 impl Command for EroeffnungsbilanzBuchen {
-    const NAME: &'static str = "eroeffnungsbilanz.buchen";
+    const NAME: &'static str = "eroeffnungsbilanz.post";
     const DESCRIPTION: &'static str = "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = EroeffnungPayload;

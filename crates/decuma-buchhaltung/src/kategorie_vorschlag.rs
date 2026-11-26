@@ -494,7 +494,7 @@ pub struct UmsatzPayload {
 pub struct BankumsatzKategorieVorschlagen;
 
 impl Command for BankumsatzKategorieVorschlagen {
-    const NAME: &'static str = "bankumsatz.kategorie_vorschlagen";
+    const NAME: &'static str = "bank_transaction.propose_category";
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).";
     type Payload = UmsatzPayload;
     type Output = Entschieden;

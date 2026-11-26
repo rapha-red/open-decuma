@@ -32,7 +32,7 @@ pub struct Zeile {
     /// After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
     #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
-    /// Finanzamt or Gemeinde (master data per Steuerart, `steuerzahlung.empfaenger_setzen`).
+    /// Finanzamt or Gemeinde (master data per Steuerart, `tax_payment.set_recipient`).
     pub empfaenger: String,
     /// A SEPA-Lastschriftmandat of the recipient holds on the due day: the row is collected and
     /// counts as paid on the due day.
@@ -1004,7 +1004,7 @@ impl Command for Abgleichen {
 pub struct EmpfaengerSetzen;
 
 impl Command for EmpfaengerSetzen {
-    const NAME: &'static str = "steuerzahlung.empfaenger_setzen";
+    const NAME: &'static str = "tax_payment.set_recipient";
     const DESCRIPTION: &'static str = "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Empfaenger;
@@ -1246,7 +1246,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
 pub struct AusblickLesen;
 
 impl Command for AusblickLesen {
-    const NAME: &'static str = "steuerzahlungen.ausblick";
+    const NAME: &'static str = "tax_payment.outlook";
     const DESCRIPTION: &'static str = "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.";
     const KIND: Kind = Kind::Query;
     type Payload = AusblickPayload;

@@ -7170,7 +7170,7 @@
           },
           "gesellschafter": {
             "default": [],
-            "description": "The payees with their shares; empty: the Gesellschafter of the master data on the day of the\nresolution (gesellschafter.erfassen) with their Geschäftsanteile.",
+            "description": "The payees with their shares; empty: the Gesellschafter of the master data on the day of the\nresolution (gesellschafter.record) with their Geschäftsanteile.",
             "items": {
               "$ref": "#/components/schemas/AusschuettungGesellschafter"
             },
@@ -37584,7 +37584,7 @@
             ]
           },
           "empfaenger": {
-            "description": "Finanzamt or Gemeinde (master data per Steuerart, `steuerzahlung.empfaenger_setzen`).",
+            "description": "Finanzamt or Gemeinde (master data per Steuerart, `tax_payment.set_recipient`).",
             "type": "string"
           },
           "gesetzlicher_tag": {
@@ -41268,9 +41268,9 @@
         }
       }
     },
-    "/v1/commands/androhung.erfassen": {
+    "/v1/commands/androhung.record": {
       "post": {
-        "operationId": "androhung.erfassen",
+        "operationId": "androhung.record",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -43233,6 +43233,86 @@
         }
       }
     },
+    "/v1/commands/bank_transaction.propose_category": {
+      "post": {
+        "operationId": "bank_transaction.propose_category",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/UmsatzPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KategorieVorschlagEntschieden"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).",
+        "tags": [
+          "bank_transaction"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/bank_transaction.set_posting_date": {
       "post": {
         "operationId": "bank_transaction.set_posting_date",
@@ -43396,86 +43476,6 @@
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
-          "kind": "command",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
-    "/v1/commands/bankumsatz.kategorie_vorschlagen": {
-      "post": {
-        "operationId": "bankumsatz.kategorie_vorschlagen",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/UmsatzPayload"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KategorieVorschlagEntschieden"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).",
-        "tags": [
-          "bankumsatz"
-        ],
-        "x-decuma": {
-          "approvalClass": null,
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -44979,6 +44979,86 @@
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/business_partner.mark_as_kuenstler": {
+      "post": {
+        "operationId": "business_partner.mark_as_kuenstler",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/KuenstlerPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KuenstlerPayload"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.",
+        "tags": [
+          "business_partner"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -48292,9 +48372,9 @@
         }
       }
     },
-    "/v1/commands/eroeffnungsbilanz.buchen": {
+    "/v1/commands/eroeffnungsbilanz.post": {
       "post": {
-        "operationId": "eroeffnungsbilanz.buchen",
+        "operationId": "eroeffnungsbilanz.post",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -49572,6 +49652,86 @@
         }
       }
     },
+    "/v1/commands/formation.prepare_fragebogen": {
+      "post": {
+        "operationId": "formation.prepare_fragebogen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/FragebogenPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fragebogen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.",
+        "tags": [
+          "formation"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/formation.start": {
       "post": {
         "operationId": "formation.start",
@@ -49640,86 +49800,6 @@
         "summary": "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.",
         "tags": [
           "formation"
-        ],
-        "x-decuma": {
-          "approvalClass": "ledger_write",
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
-          "kind": "command",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
-    "/v1/commands/geschaeftspartner.kuenstler_markieren": {
-      "post": {
-        "operationId": "geschaeftspartner.kuenstler_markieren",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/KuenstlerPayload"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KuenstlerPayload"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.",
-        "tags": [
-          "geschaeftspartner"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
@@ -49812,9 +49892,9 @@
         }
       }
     },
-    "/v1/commands/gesellschafter.erfassen": {
+    "/v1/commands/gesellschafter.record": {
       "post": {
-        "operationId": "gesellschafter.erfassen",
+        "operationId": "gesellschafter.record",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -50203,86 +50283,6 @@
         ],
         "x-decuma": {
           "approvalClass": "filing",
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
-          "kind": "command",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
-    "/v1/commands/gruendung.fragebogen": {
-      "post": {
-        "operationId": "gruendung.fragebogen",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/FragebogenPayload"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Fragebogen"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.",
-        "tags": [
-          "gruendung"
-        ],
-        "x-decuma": {
-          "approvalClass": null,
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60433,89 +60433,6 @@
         }
       }
     },
-    "/v1/commands/steuerzahlung.empfaenger_setzen": {
-      "post": {
-        "operationId": "steuerzahlung.empfaenger_setzen",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/Empfaenger"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Empfaenger"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde.",
-        "tags": [
-          "steuerzahlung"
-        ],
-        "x-decuma": {
-          "approvalClass": "ledger_write",
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
-          "kind": "command",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
     "/v1/commands/submission.mark_as_submitted": {
       "post": {
         "operationId": "submission.mark_as_submitted",
@@ -61222,6 +61139,89 @@
           }
         ],
         "summary": "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.",
+        "tags": [
+          "tax_payment"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/tax_payment.set_recipient": {
+      "post": {
+        "operationId": "tax_payment.set_recipient",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/Empfaenger"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Empfaenger"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde.",
         "tags": [
           "tax_payment"
         ],
@@ -63393,86 +63393,6 @@
         ]
       }
     },
-    "/v1/queries/abschluss.feststellungsbeschluss": {
-      "post": {
-        "operationId": "abschluss.feststellungsbeschluss",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/FeststellungsbeschlussPayload"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Feststellungsbeschluss"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.",
-        "tags": [
-          "abschluss"
-        ],
-        "x-decuma": {
-          "approvalClass": null,
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
-          "kind": "query",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
     "/v1/queries/access.commands": {
       "post": {
         "operationId": "access.commands",
@@ -64009,9 +63929,9 @@
         }
       }
     },
-    "/v1/queries/androhung.liste": {
+    "/v1/queries/androhung.list": {
       "post": {
-        "operationId": "androhung.liste",
+        "operationId": "androhung.list",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -65064,6 +64984,86 @@
         }
       }
     },
+    "/v1/queries/bescheid.comparison": {
+      "post": {
+        "operationId": "bescheid.comparison",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/BescheideIdPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vergleich"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.",
+        "tags": [
+          "bescheid"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/bescheid.get": {
       "post": {
         "operationId": "bescheid.get",
@@ -65213,86 +65213,6 @@
           }
         ],
         "summary": "Every recorded Bescheid, newest first.",
-        "tags": [
-          "bescheid"
-        ],
-        "x-decuma": {
-          "approvalClass": null,
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
-          "kind": "query",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
-    "/v1/queries/bescheid.vergleich": {
-      "post": {
-        "operationId": "bescheid.vergleich",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/BescheideIdPayload"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Vergleich"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.",
         "tags": [
           "bescheid"
         ],
@@ -65928,6 +65848,86 @@
         "summary": "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.",
         "tags": [
           "chart_of_accounts"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/closing.feststellungsbeschluss": {
+      "post": {
+        "operationId": "closing.feststellungsbeschluss",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/FeststellungsbeschlussPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feststellungsbeschluss"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.",
+        "tags": [
+          "closing"
         ],
         "x-decuma": {
           "approvalClass": null,
@@ -68725,9 +68725,9 @@
         }
       }
     },
-    "/v1/queries/gesellschafter.stand": {
+    "/v1/queries/gesellschafter.status": {
       "post": {
-        "operationId": "gesellschafter.stand",
+        "operationId": "gesellschafter.status",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -75518,86 +75518,6 @@
         }
       }
     },
-    "/v1/queries/steuerzahlungen.ausblick": {
-      "post": {
-        "operationId": "steuerzahlungen.ausblick",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "payload": {
-                    "$ref": "#/components/schemas/AusblickPayload"
-                  },
-                  "rationale": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ausblick"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.",
-        "tags": [
-          "steuerzahlungen"
-        ],
-        "x-decuma": {
-          "approvalClass": null,
-          "flag": null,
-          "humanOwnerOnly": false,
-          "idempotent": false,
-          "kind": "query",
-          "scope": "mandant",
-          "secondFactor": false
-        }
-      }
-    },
     "/v1/queries/submission.get": {
       "post": {
         "operationId": "submission.get",
@@ -75909,6 +75829,86 @@
         "summary": "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.",
         "tags": [
           "tax"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/tax_payment.outlook": {
+      "post": {
+        "operationId": "tax_payment.outlook",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/AusblickPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ausblick"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.",
+        "tags": [
+          "tax_payment"
         ],
         "x-decuma": {
           "approvalClass": null,

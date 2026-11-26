@@ -30,7 +30,7 @@ const shot = async (page: Page, name: string, projekt: string) => {
 
 async function muster(page: Page) {
   await page.clock.setFixedTime(new Date(UHR))
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: PW })
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: PW })
   expect(r.status).toBe(200)
   const m = await api(page.request, 'queries', 'mandant.list')
   return { 'Decuma-Mandant': m.body.rows[0].mandant_id as string }
@@ -164,7 +164,7 @@ test.describe('Einnahmenüberschussrechnung', () => {
   eur('EÜR der Freiberuflerin: Zeilen der Anlage, Freigabe mit zweitem Faktor, Transferticket', async ({ page }, info) => {
     eur.setTimeout(120_000)
     await page.clock.setFixedTime(new Date(UHR))
-    expect((await api(page.request, 'commands', 'session.sign_in', { email: 'mia.sample@example.com', password: PW })).status).toBe(200)
+    expect((await api(page.request, 'commands', 'session.sign_in', { email: 'mia.muster@example.com', password: PW })).status).toBe(200)
     await page.goto('/#/steuern/euer-2026')
     await expect(page.getByRole('heading', { name: 'Einnahmenüberschussrechnung 2026' })).toBeVisible()
     await expect(page.getByRole('table')).toContainText('Gewinn')

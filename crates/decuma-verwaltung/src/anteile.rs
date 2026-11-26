@@ -253,7 +253,7 @@ async fn kapitalgesellschaft(ctx: &mut Ctx) -> Result<(), Error> {
 pub struct Erfassen;
 
 impl Command for Erfassen {
-    const NAME: &'static str = "gesellschafter.erfassen";
+    const NAME: &'static str = "gesellschafter.record";
     const DESCRIPTION: &'static str = "Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Angaben;
@@ -320,7 +320,7 @@ pub struct StandPayload {
 pub struct StandLesen;
 
 impl Command for StandLesen {
-    const NAME: &'static str = "gesellschafter.stand";
+    const NAME: &'static str = "gesellschafter.status";
     const DESCRIPTION: &'static str = "The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.";
     const KIND: Kind = Kind::Query;
     type Payload = StandPayload;

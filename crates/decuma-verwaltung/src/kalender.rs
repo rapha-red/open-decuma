@@ -371,7 +371,7 @@ pub struct KuenstlerPayload {
 pub struct KuenstlerMarkieren;
 
 impl Command for KuenstlerMarkieren {
-    const NAME: &'static str = "geschaeftspartner.kuenstler_markieren";
+    const NAME: &'static str = "business_partner.mark_as_kuenstler";
     const DESCRIPTION: &'static str = "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KuenstlerPayload;

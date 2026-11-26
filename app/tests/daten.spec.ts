@@ -44,7 +44,7 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
 })
 
 test('Export der Muster GmbH: der ZIP wird aus sich selbst geprüft', async ({ page }) => {
-  await anmelden(page, 'erika.sample@example.com', 'muster-passwort-2026')
+  await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
   await expect(page).toHaveURL(/#\/startseite/)
   await page.goto('/#/konto/unternehmen/daten')
   await page.getByRole('button', { name: 'Export erstellen' }).click()

@@ -254,13 +254,13 @@ impl Client {
         Ok(Self::send(r).await?.json().await?)
     }
 
-    /// Every row of a list query, page after page. `params` is the `Listenabfrage` (its `seite` is
+    /// Every row of a list query, page after page. `params` is the `Listenabfrage` (its `page` is
     /// ignored); `R` is the row type, for example `types::Buchung`.
     pub async fn rows<P: Serialize, R: DeserializeOwned>(&self, name: &str, params: &P) -> Result<Vec<R>, Error> {
         #[derive(Deserialize)]
         struct Seite<R> {
             rows: Vec<R>,
-            gesamt: usize,
+            total: usize,
         }
         let mut q = serde_json::to_value(params).expect("a Listenabfrage is JSON");
         q["per_page"] = q
@@ -274,7 +274,7 @@ impl Client {
             let s: Seite<R> = self.query(name, &q).await?;
             let leer = s.rows.is_empty();
             alle.extend(s.rows);
-            if leer || alle.len() >= s.gesamt {
+            if leer || alle.len() >= s.total {
                 break;
             }
         }

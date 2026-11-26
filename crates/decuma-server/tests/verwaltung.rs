@@ -692,7 +692,7 @@ async fn bescheid_vergleich_und_einspruch() {
         ["2027-04-06"]
     );
     // the declared side is the Meldung filed elsewhere once one exists, not the typed values (#134 "Comparison")
-    let v = i.q(&t, &m, "bescheid.vergleich", json!({ "id": b["id"] })).await;
+    let v = i.q(&t, &m, "bescheid.comparison", json!({ "id": b["id"] })).await;
     assert_eq!(
         (
             v["erklaert_herkunft"].as_str(),
@@ -711,7 +711,7 @@ async fn bescheid_vergleich_und_einspruch() {
         "festzusetzende_koerperschaftsteuer": "9318.00", "festzusetzender_solidaritaetszuschlag": "512.49" } }),
     )
     .await;
-    let v = i.q(&t, &m, "bescheid.vergleich", json!({ "id": b["id"] })).await;
+    let v = i.q(&t, &m, "bescheid.comparison", json!({ "id": b["id"] })).await;
     assert_eq!(
         (v["erklaert_herkunft"].as_str(), v["eigene"].as_u64()),
         (Some("extern_abgegeben"), Some(0)),
@@ -1498,7 +1498,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     let i = start("2027-01-05T09:00:00Z").await;
     let (t, m) = i.gmbh("fragebogen@example.com", "monat").await;
     let tage = json!({ "beurkundung": "2027-01-04", "eintragung": "2027-01-25", "start": "2027-02-01" });
-    let (s, e) = i.cmd(&t, &m, "gruendung.fragebogen", json!({})).await;
+    let (s, e) = i.cmd(&t, &m, "formation.prepare_fragebogen", json!({})).await;
     assert_eq!(s, 422, "{e}");
     let c = i.ok(&t, &m, "formation.start", tage.clone()).await;
     // No Vorauszahlung before the founding: the plan of 2026 lists none, 2027 starts after the Beurkundung.
@@ -1550,7 +1550,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         .ok(
             &t,
             &m,
-            "gruendung.fragebogen",
+            "formation.prepare_fragebogen",
             json!({ "taetigkeit": "Beratung", "umsatz_gruendungsjahr": "60000.00" }),
         )
         .await;
@@ -1614,7 +1614,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         .ok(
             &t,
             &m,
-            "gruendung.fragebogen",
+            "formation.prepare_fragebogen",
             json!({ "taetigkeit": "Beratung", "ust_idnr_beantragen": true }),
         )
         .await;
@@ -1665,7 +1665,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         .cmd(
             &t,
             &m,
-            "eroeffnungsbilanz.buchen",
+            "eroeffnungsbilanz.post",
             json!({ "stichtag": "2027-01-04", "beleg_id": beleg, "rows": zeilen("24000.00") }),
         )
         .await;
@@ -1674,7 +1674,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         .ok(
             &t,
             &m,
-            "eroeffnungsbilanz.buchen",
+            "eroeffnungsbilanz.post",
             json!({ "stichtag": "2027-01-04", "beleg_id": beleg, "rows": zeilen("25000.00") }),
         )
         .await;
@@ -1683,7 +1683,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         .cmd(
             &t,
             &m,
-            "eroeffnungsbilanz.buchen",
+            "eroeffnungsbilanz.post",
             json!({ "stichtag": "2027-01-04", "beleg_id": beleg, "rows": zeilen("25000.00") }),
         )
         .await;
@@ -1711,11 +1711,11 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
         }
         v
     };
-    let s1 = i.ok(&t, &m, "gesellschafter.erfassen", martin("20000.00", None)).await;
+    let s1 = i.ok(&t, &m, "gesellschafter.record", martin("20000.00", None)).await;
     assert!(warn_codes(&s1).contains(&"stammkapital_weicht_ab".into()), "{s1}");
     let id = s1["gesellschafter"][0]["id"].clone();
     let s2 = i
-        .ok(&t, &m, "gesellschafter.erfassen", martin("25000.00", Some(&id)))
+        .ok(&t, &m, "gesellschafter.record", martin("25000.00", Some(&id)))
         .await;
     assert!(!warn_codes(&s2).contains(&"stammkapital_weicht_ab".into()), "{s2}");
     assert_eq!(
@@ -1748,16 +1748,16 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
         json!({ "id": e["id"], "am": "2027-06-01", "referenz": "tr-1" }),
     )
     .await;
-    let st = i.q(&t, &m, "gesellschafter.stand", json!({})).await;
+    let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     assert!(st["transparenzregister"]["erinnerung"].is_null(), "{st}");
     // half of the share goes to a company from 10.06.2027: flagged, the reminder is back
     let mut halb = martin("12500.00", Some(&id));
     halb["valid_from"] = json!("2027-06-10");
-    i.ok(&t, &m, "gesellschafter.erfassen", halb).await;
-    i.ok(&t, &m, "gesellschafter.erfassen",
+    i.ok(&t, &m, "gesellschafter.record", halb).await;
+    i.ok(&t, &m, "gesellschafter.record",
         json!({ "valid_from": "2027-06-10", "name": "Muster Holding GmbH", "kind": "kapitalgesellschaft", "geschaeftsanteil": "12500.00" }))
         .await;
-    let st = i.q(&t, &m, "gesellschafter.stand", json!({})).await;
+    let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     let tr = &st["transparenzregister"];
     assert_eq!(
         (tr["mittelbar"].as_bool(), tr["erinnerung"].is_string()),
@@ -1770,7 +1770,7 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
         "a direct 50 percent; the company proposes nobody"
     );
     assert_eq!(
-        i.q(&t, &m, "gesellschafter.stand", json!({ "am": "2027-06-09" })).await["gesellschafter"]
+        i.q(&t, &m, "gesellschafter.status", json!({ "am": "2027-06-09" })).await["gesellschafter"]
             .as_array()
             .unwrap()
             .len(),
@@ -1813,7 +1813,7 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
 
     // the recipient of the Gewerbesteuer with a SEPA mandate: its rows are collected
     let r = i
-        .ok(&t, &m, "steuerzahlung.empfaenger_setzen",
+        .ok(&t, &m, "tax_payment.set_recipient",
             json!({ "steuerart": "gewerbesteuer", "stelle": "gemeinde", "sepa_mandat": true, "valid_from": "2027-01-01" }))
         .await;
     assert!(warn_codes(&r).contains(&"mandat_gesondert".into()), "{r}");
@@ -1878,7 +1878,7 @@ async fn rund_um_den_abschluss() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gmbh("abschluss-rund@example.com", "monat").await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
-    i.ok(&t, &m, "gesellschafter.erfassen",
+    i.ok(&t, &m, "gesellschafter.record",
         json!({ "valid_from": "2026-01-01", "name": "Martin Muster", "kind": "natuerliche_person", "geschaeftsanteil": "25000.00" }))
         .await;
     for (k, w) in [
@@ -1898,7 +1898,7 @@ async fn rund_um_den_abschluss() {
         .q(
             &t,
             &m,
-            "abschluss.feststellungsbeschluss",
+            "closing.feststellungsbeschluss",
             json!({ "geschaeftsjahr": 2026 }),
         )
         .await;
@@ -1915,7 +1915,7 @@ async fn rund_um_den_abschluss() {
         .ok(
             &t,
             &m,
-            "androhung.erfassen",
+            "androhung.record",
             json!({ "geschaeftsjahr": 2025, "zugang_am": "2027-06-01", "amount": "2500.00" }),
         )
         .await;
@@ -1964,7 +1964,7 @@ async fn rund_um_den_abschluss() {
         { "konto": "1800", "seite": "soll", "amount": "12000.00" }, { "konto": "7100", "seite": "haben", "amount": "12000.00" } ],
         "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Zinsen" } }))
         .await;
-    let o = i.q(&t, &m, "steuerzahlungen.ausblick", json!({ "year": 2027 })).await;
+    let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2027 })).await;
     assert_eq!(o["abschlusszahlungen"][0]["steuerart"], "koerperschaftsteuer", "{o}");
     assert_eq!(o["abschlusszahlungen"][0]["rueckstellung"], "6000.00", "{o}");
     let h = &o["hochrechnung"];
@@ -1982,7 +1982,7 @@ async fn rund_um_den_abschluss() {
         .q(
             &t,
             &m,
-            "steuerzahlungen.ausblick",
+            "tax_payment.outlook",
             json!({ "year": 2027, "schwelle": "100.00" }),
         )
         .await;
@@ -2031,7 +2031,7 @@ async fn seed_der_verwaltung() {
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     let m = vars["mandant"].to_string();
-    let st = i.q(&t, &m, "gesellschafter.stand", json!({})).await;
+    let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     assert_eq!(
         (st["stammkapital"].as_str(), st["kontosaldo"].as_str()),
         (Some("25000.00"), Some("25000.00")),
@@ -2045,7 +2045,7 @@ async fn seed_der_verwaltung() {
         .filter(|z| z["steuerart"] == "koerperschaftsteuer" && z["kind"] == "vorauszahlung")
         .collect();
     assert!(kst.len() == 4 && kst.iter().all(|z| z["amount"] == "1055.00"), "{plan}");
-    let v = i.q(&t, &m, "bescheid.vergleich", json!({ "id": vars["jb"] })).await;
+    let v = i.q(&t, &m, "bescheid.comparison", json!({ "id": vars["jb"] })).await;
     assert_eq!(v["eigene"], 3, "{v}");
     let neu = vars["neu"].to_string();
     let c = i.q(&t, &neu, "formation.checklist", json!({})).await;

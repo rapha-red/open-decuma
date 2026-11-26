@@ -466,7 +466,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
 })
 
 test('Journal der Muster GmbH: die Fußsummen gleich der Summe, die der Test aus den Buchungen des Seeds rechnet', async ({ page }) => {
-  await anmelden(page, 'erika.sample@example.com', 'muster-passwort-2026')
+  await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
   await expect(page).toHaveURL(/#\/startseite/)
   const mandant = (await api(page.request, 'queries', 'mandant.list')).body.rows.find((m: { display_name: string }) => m.display_name === 'Muster GmbH').mandant_id
   const alle = await journal(page, mandant)
