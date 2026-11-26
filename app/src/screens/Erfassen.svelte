@@ -54,7 +54,7 @@
   // The Belegdaten already stored for the Beleg (read or typed before) fill the form; the
   // Kategorie the Vorschlag of the Vorgang proposes stands preselected where none was read.
   if (belegId)
-    Promise.all([query('beleg.get', { beleg_id: belegId }), vorgangId ? query('case.get', { vorgang_id: vorgangId }).catch(() => null) : null]).then(([b, v]) => {
+    Promise.all([query('beleg.get', { beleg_id: belegId }), vorgangId ? query('case.get', { case_id: vorgangId }).catch(() => null) : null]).then(([b, v]) => {
       beleg = b
       const fd = b.belegdaten?.felder
       if (!fd) return
@@ -63,7 +63,7 @@
       f.belegdatum = text(fd.belegdatum) || f.belegdatum
       f.leistungsdatum = text(fd.leistungsdatum)
       f.rechnungsnummer = text(fd.rechnungsnummer)
-      const z = mitVorschlag(zeilenAus(fd), v?.vorschlag?.erfassung.belegdaten.zeilen)
+      const z = mitVorschlag(zeilenAus(fd), v?.proposal?.erfassung.belegdaten.rows)
       if (z.length) zeilen = z
     }, (e) => (error = e))
   $effect(() => {

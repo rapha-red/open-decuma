@@ -57,8 +57,8 @@
   // The type switch: Rechnung, Anzahlungsrechnung (expected time of the service, or not agreed)
   // or Schlussrechnung (the Anzahlungsrechnungen of the order, deducted by the instance).
   type Art = 'rechnung' | 'anzahlung' | 'schluss'
-  const eigeneArt = !start || ['rechnung', 'anzahlung', 'schluss'].includes(start.art)
-  let art = $state<Art>(eigeneArt && start ? (start.art as Art) : 'rechnung')
+  const eigeneArt = !start || ['rechnung', 'anzahlung', 'schluss'].includes(start.kind)
+  let art = $state<Art>(eigeneArt && start ? (start.kind as Art) : 'rechnung')
   let nichtVereinbart = $state(!!start?.service_time_not_agreed)
   // An Anzahlungsrechnung over a payment already received: its day (BT-7 before the invoice date).
   let erhalten = $state(start?.received_on ?? '')
@@ -67,7 +67,7 @@
   $effect(() => {
     if (art !== 'schluss' || !kunde) return
     liste<Rechnungszeile>('invoice.list', { filter: { kind: ['anzahlung'], customer_id: [kunde] }, sort: 'number', seite: 1, pro: 100 }).then(
-      (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'settled'].includes(x.zustand) || anzahlungen.includes(x.rechnung_id))),
+      (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'settled'].includes(x.state) || anzahlungen.includes(x.invoice_id))),
       () => {},
     )
   })
@@ -211,8 +211,8 @@
       {#if art === 'schluss'}
         <fieldset class="positionen" data-testid="anzahlungen">
           <legend>{t('re.anzahlungen')}</legend>
-          {#each offeneAnz as a (a.rechnung_id)}
-            <label class="check"><input type="checkbox" value={a.rechnung_id} bind:group={anzahlungen} /><span>{t('re.anzahlungen.erhalten', { nr: a.nummer ?? '', betrag: geld(cent(String(a.brutto)) !== null && cent(String(a.offen)) !== null ? cent(String(a.brutto))! - cent(String(a.offen))! : 0) })}</span></label>
+          {#each offeneAnz as a (a.invoice_id)}
+            <label class="check"><input type="checkbox" value={a.invoice_id} bind:group={anzahlungen} /><span>{t('re.anzahlungen.erhalten', { nr: a.number ?? '', betrag: geld(cent(String(a.brutto)) !== null && cent(String(a.offen)) !== null ? cent(String(a.brutto))! - cent(String(a.offen))! : 0) })}</span></label>
           {:else}
             <p class="quiet small">{t('re.anzahlungen.keine')}</p>
           {/each}

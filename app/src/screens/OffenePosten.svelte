@@ -18,7 +18,7 @@
   const cols: Col<Posten>[] = [
     { key: 'text', label: t('op.wer'), main: true, value: (p) => p.text },
     { key: 'rechnungsnummer', label: t('op.beleg'), value: (p) => p.rechnungsnummer ?? '' },
-    { key: 'date', label: t('op.date'), sort: true, value: (p) => datum(p.date) },
+    { key: 'date', label: t('op.datum'), sort: true, value: (p) => datum(p.date) },
     { key: 'kind', label: t('op.richtung'), options: [['forderung', t('op.forderung')], ['anzahlung', t('op.anzahlung')], ['verbindlichkeit', t('op.verbindlichkeit')]], value: (p) => t(p.kind === 'forderung' ? 'op.forderung' : p.kind === 'anzahlung' ? 'op.anzahlung' : 'op.verbindlichkeit') },
     { key: 'altersklasse', label: t('op.alter'), options: ALTERSKLASSEN.map((k) => [k, t(`op.alter.${k}` as Key)]), value: (p) => t(`op.alter.${p.altersklasse}` as Key) },
     { key: 'remainder', label: t('op.rest'), sort: true, num: true, value: (p) => geld(p.kind === 'verbindlichkeit' ? `-${p.remainder}` : p.remainder) },

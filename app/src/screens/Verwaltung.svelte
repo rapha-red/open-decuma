@@ -127,7 +127,7 @@
       const keys = id === 'oss' ? ['erloese_nichtunternehmer_eu'] : ['versendungen_eu', 'eingaenge_eu']
       for (const j of [jahr - 1, jahr]) {
         const p = Object.fromEntries(keys.filter((k) => ant[`${k}:${j}`]).map((k) => [k, zahl(ant[`${k}:${j}`])]))
-        if (Object.keys(p).length) await command('obligation.set_inputs', { jahr: j, ...p })
+        if (Object.keys(p).length) await command('obligation.set_inputs', { year: j, ...p })
       }
     }, t('toast.gespeichert'))
 

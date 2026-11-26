@@ -145,7 +145,7 @@
   // a Kategorie added or an amount left to be derived is no correction of what was read.
   const zeileGeaendert = $derived(
     bd?.origin
-      ? Object.entries(bd.origin).some(([k, o]) => /^zeilen\.\d+\.(netto|steuersatz|steuer|brutto)$/.test(k) && o.source === 'person' && o.entered_at === bd.erfasst_am)
+      ? Object.entries(bd.origin).some(([k, o]) => /^zeilen\.\d+\.(netto|steuersatz|steuer|brutto)$/.test(k) && o.source === 'person' && o.entered_at === bd.recorded_at)
       : JSON.stringify(vorher?.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []),
   )
   const zeilenAlt = $derived(vorher && zeileGeaendert ? vorher.felder.zeilen ?? [] : null)
@@ -195,7 +195,7 @@
   const erneutLesen = () =>
     tun(async () => {
       const r = await command('beleg.read_again', { beleg_id: beleg!.beleg_id })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t(r.belegdaten ? 'lesen.erneut.ok' : 'lesen.erneut.nichts'))
       zaehlen()
       await laden()

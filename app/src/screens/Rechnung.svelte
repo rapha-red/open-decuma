@@ -175,7 +175,7 @@
           {#if folgbar}
             <div class="actions left">
               <button type="button" class="btn" onclick={() => folge('storno')}>{t('re.storno')}</button>
-              {#if r.art !== 'anzahlung' && r.art !== 'schluss'}<button type="button" class="btn" onclick={() => folge('korrektur')}>{t('re.korrektur')}</button>{/if}
+              {#if r.kind !== 'anzahlung' && r.kind !== 'schluss'}<button type="button" class="btn" onclick={() => folge('korrektur')}>{t('re.korrektur')}</button>{/if}
             </div>
           {/if}
         </div>

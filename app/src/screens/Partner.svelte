@@ -60,7 +60,7 @@
     query('business_partner.get', { business_partner_id: id! }).then(
       (r) => {
         if (gesucht !== id) return
-        if (rolle === 'lieferant') query('business_partner.get_kuenstler', { geschaeftspartner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.art ?? 'natuerliche_person' }), () => {})
+        if (rolle === 'lieferant') query('business_partner.get_kuenstler', { business_partner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.kind ?? 'natuerliche_person' }), () => {})
         p = r as typeof p
         f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.kundenart ?? 'unternehmer' }
       },
@@ -71,7 +71,7 @@
   const ARTEN = ['natuerliche_person', 'gbr', 'juristische_person', 'ohg', 'kg', 'verwertungsgesellschaft'] as const
   let kue = $state<{ kuenstler: boolean; art: (typeof ARTEN)[number] }>({ kuenstler: false, art: 'natuerliche_person' })
   const kuenstlerSetzen = () =>
-    command('business_partner.mark_as_kuenstler', { geschaeftspartner_id: p!.geschaeftspartner_id, kuenstler: kue.kuenstler, art: kue.art }).then(
+    command('business_partner.mark_as_kuenstler', { business_partner_id: p!.business_partner_id, kuenstler: kue.kuenstler, kind: kue.art }).then(
       () => toast(t('toast.gespeichert')),
       (e) => (error = e),
     )

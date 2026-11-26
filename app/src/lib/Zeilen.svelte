@@ -21,8 +21,8 @@
     return Object.fromEntries(keys.filter((k) => f[k]?.wert != null).map((k) => [k, f[k]!.wert])) as Record<(typeof keys)[number], never>
   }
   /** The lines with the Kategorie the Vorschlag proposes where the reading named none. */
-  export function mitVorschlag(z: Zeile[], vorschlag: { kategorie?: string | null }[] | null | undefined): Zeile[] {
-    return z.map((x, i) => (x.kategorie || !vorschlag?.[i]?.kategorie ? x : { ...x, kategorie: vorschlag[i].kategorie! }))
+  export function mitVorschlag(z: Zeile[], vorschlag: { category?: string | null }[] | null | undefined): Zeile[] {
+    return z.map((x, i) => (x.kategorie || !vorschlag?.[i]?.category ? x : { ...x, kategorie: vorschlag[i].category! }))
   }
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */

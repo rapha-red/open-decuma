@@ -103,7 +103,7 @@
     }
   }
   /** An Anlage im Bau or an Anzahlung not completed yet. */
-  const imBau = (x: A) => !x.im_bau && arten.some((k) => k.schluessel === x.art && k.afa === 'im_bau')
+  const imBau = (x: A) => !x.im_bau && arten.some((k) => k.schluessel === x.kind && k.afa === 'im_bau')
   let feDatum = $state(heute())
   let feArt = $state('')
   let feJahre = $state(10)
@@ -119,11 +119,11 @@
     if (!a || !feArt) return
     sheetError = null
     try {
-      const ohne = !feGeb() && arten.find((k) => k.schluessel === feArt)?.jahre == null
+      const ohne = !feGeb() && arten.find((k) => k.schluessel === feArt)?.years == null
       await command('asset.complete', {
         anlage_id: a.anlage_id,
-        datum: feDatum,
-        art: feArt,
+        date: feDatum,
+        kind: feArt,
         ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}),
         ...(feGeb()
           ? { gebaeude: { wohnzwecke: feWohnen(), ...(feBauantrag ? { bauantrag: feBauantrag } : {}) }, ...(feErstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}) }
@@ -215,8 +215,8 @@
   const wohnen = $derived(artWahl?.schluessel === 'wohnbau')
   const ohneAfa = $derived(artWahl?.afa === 'keine' || artWahl?.afa === 'im_bau')
   const vs = $derived<Vorschlag | undefined>(
-    artWahl?.jahre != null
-      ? { schluessel: artWahl.schluessel, jahre: artWahl.jahre, herkunft: artWahl.herkunft ?? '', fundstelle: artWahl.fundstelle ?? '', voll_im_ersten_jahr_zulaessig: artWahl.voll_im_ersten_jahr_zulaessig }
+    artWahl?.years != null
+      ? { schluessel: artWahl.schluessel, jahre: artWahl.years, herkunft: artWahl.origin ?? '', fundstelle: artWahl.fundstelle ?? '', voll_im_ersten_jahr_zulaessig: artWahl.voll_im_ersten_jahr_zulaessig }
       : artWahl
         ? undefined
         : vorschlaege.find((x) => x.schluessel === kategorie),
@@ -394,20 +394,20 @@
         <div class="field"><label for="fe-art">{t('av6.fertig.art')}</label>
           <select id="fe-art" bind:value={feArt} required>
             <option value="">{t('av6.art.keine')}</option>
-            {#each arten.filter((k) => k.afa === 'linear' || k.afa === 'gebaeude') as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}
+            {#each arten.filter((k) => k.afa === 'linear' || k.afa === 'gebaeude') as k (k.schluessel)}<option value={k.schluessel}>{k.name}</option>{/each}
           </select>
         </div>
         {#if feGeb()}
           {#if !feWohnen()}<div class="field"><label for="fe-bauantrag">{t('av6.geb.bauantrag')}</label><input id="fe-bauantrag" type="date" bind:value={feBauantrag} /></div>{/if}
           <label class="check"><input type="checkbox" bind:checked={feErstes} /> <span>{t('b7.fertig.erstes')}</span></label>
-        {:else if feArt && arten.find((k) => k.schluessel === feArt)?.jahre == null}
+        {:else if feArt && arten.find((k) => k.schluessel === feArt)?.years == null}
           <div class="field"><label for="fe-jahre">{t('av.nd.jahre')}</label><input id="fe-jahre" type="number" min="1" max="50" bind:value={feJahre} required /></div>
           <div class="field"><label for="fe-grund"><span use:tip={t('av.neu.grund.tip')}>{t('av.neu.grund')}</span></label><input id="fe-grund" bind:value={feGrund} required autocomplete="off" placeholder={t('av.nd.grund.ph')} /></div>
         {/if}
         <div class="actions left"><button class="btn primary" disabled={!feArt}>{t('av6.fertig.do')}</button></div>
       </form>
     {/if}
-    {#if x.behandlung === 'anlage' && !x.abgang && !imBau(x) && x.jahre != null}
+    {#if x.behandlung === 'anlage' && !x.abgang && !imBau(x) && x.years != null}
       {#if afaGebucht(x)}
         <p class="quiet">{t('av.nd.fest')}</p>
       {:else if !ndAuf}
@@ -508,11 +508,11 @@
           <div class="field"><label for="neu-art"><span use:tip={t('av6.art.tip')}>{t('av.neu.kategorie')}</span></label>
             <select id="neu-art" bind:value={artKey} required>
               <option value="">{t('av6.art.keine')}</option>
-              {#each artenDesKaufs as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}
+              {#each artenDesKaufs as k (k.schluessel)}<option value={k.schluessel}>{k.name}</option>{/each}
             </select>
           </div>
         {:else if artWahl}
-          <p class="small"><span use:tip={t('av6.art.tip')}>{t('av.neu.kategorie')}</span>: {artWahl.bezeichnung}</p>
+          <p class="small"><span use:tip={t('av6.art.tip')}>{t('av.neu.kategorie')}</span>: {artWahl.name}</p>
         {/if}
         {#if ohneAfa}<p class="note">{t('av6.keine_afa')}</p>{/if}
         {#if gebaeude}
