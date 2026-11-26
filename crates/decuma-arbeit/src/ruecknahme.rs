@@ -1455,12 +1455,12 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
                 .bind(id)
                 .fetch_one(ctx.db())
                 .await?;
-            if !erledigt && f["grund"] != "bereits_storniert" {
+            if !erledigt && f["reason"] != "bereits_storniert" {
                 uebersprungen.push(f.clone());
             }
         }
         let mut vorgaenge = vec![];
-        for v in res["vorgaenge"].as_array().into_iter().flatten() {
+        for v in res["cases"].as_array().into_iter().flatten() {
             let Some(vid) = v.as_str().and_then(|s| s.parse::<Uuid>().ok()) else {
                 continue;
             };
@@ -1473,14 +1473,14 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
             });
         }
         out.push(Ruecknahme {
-            ruecknahme_id: res["ruecknahme_id"]
+            ruecknahme_id: res["rollback_id"]
                 .as_str()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or_default(),
             am,
             actor,
-            begruendung: res["begruendung"].as_str().unwrap_or_default().into(),
-            anzahl: res["anzahl"].as_u64().unwrap_or(0) as usize,
+            begruendung: res["rationale"].as_str().unwrap_or_default().into(),
+            anzahl: res["count"].as_u64().unwrap_or(0) as usize,
             brutto: res["brutto"].as_str().and_then(|s| s.parse().ok()).unwrap_or_default(),
             uebersprungen,
             vorgaenge,

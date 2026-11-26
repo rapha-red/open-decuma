@@ -1343,7 +1343,7 @@ impl Engine {
                             system(),
                             event.target,
                             "confirmation.stage",
-                            json!({ "regel_id": r.regel_id, "command": r.regel.aktion.command, "payload": payload, "begruendung": b }),
+                            json!({ "rule_id": r.regel_id, "command": r.regel.aktion.command, "payload": payload, "rationale": b }),
                             b.clone(),
                         ))
                         .await?;

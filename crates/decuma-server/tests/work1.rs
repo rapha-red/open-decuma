@@ -304,12 +304,12 @@ impl I {
         self.fake.setzen(
             &hash,
             json!({
-                "belegart": { "wert": "rechnung", "state": "gelesen" },
-                "aussteller": { "wert": "Energie Muster AG", "state": "gelesen" },
-                "belegdatum": { "wert": datum, "state": "gelesen" },
-                "leistungsdatum": { "wert": datum, "state": "gelesen" },
-                "rechnungsnummer": { "wert": n, "state": "gelesen" },
-                "brutto": { "wert": brutto, "state": "gelesen" },
+                "belegart": { "wert": "rechnung", "zustand": "gelesen" },
+                "aussteller": { "wert": "Energie Muster AG", "zustand": "gelesen" },
+                "belegdatum": { "wert": datum, "zustand": "gelesen" },
+                "leistungsdatum": { "wert": datum, "zustand": "gelesen" },
+                "rechnungsnummer": { "wert": n, "zustand": "gelesen" },
+                "brutto": { "wert": brutto, "zustand": "gelesen" },
             }),
         );
         let d = self
@@ -877,7 +877,7 @@ impl I {
     async fn beleg_ohne_kategorie(&self, t: &str, m: &str, n: &str) -> Value {
         let bytes = pdf(n);
         let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
-        let f = |w: &str| json!({ "wert": w, "state": "gelesen" });
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
         self.fake.setzen(
             &hash,
             json!({

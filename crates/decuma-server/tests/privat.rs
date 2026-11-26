@@ -1209,8 +1209,8 @@ async fn readings_through_the_ports() {
             i.lesung.setzen(
                 h,
                 json!({ "lohnsteuerbescheinigung": {
-                    "3": { "wert": "60500.00", "state": "gelesen" },
-                    "4": { "wert": "10000.00", "state": "bitte_pruefen" } } }),
+                    "3": { "wert": "60500.00", "zustand": "gelesen" },
+                    "4": { "wert": "10000.00", "zustand": "bitte_pruefen" } } }),
             )
         })
         .await;
@@ -1236,7 +1236,7 @@ async fn readings_through_the_ports() {
                 g["feld"].as_str().unwrap().into(),
                 g["number"].as_str().unwrap().into(),
                 n(&g["wert"]),
-                g["state"].as_str().unwrap().into(),
+                g["zustand"].as_str().unwrap().into(),
                 g["uebernommen"].as_bool().unwrap(),
             )
         })

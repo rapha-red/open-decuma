@@ -494,15 +494,15 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
     let (t, m) = i.gmbh("warn@example.com").await;
     let gelesen = |n: &str| {
         json!({ "felder": {
-            "belegart": { "wert": "rechnung", "state": "gelesen" },
-            "aussteller": { "wert": "Telefon Muster AG", "state": "gelesen" },
-            "belegdatum": { "wert": "2026-03-05", "state": "gelesen" },
-            "leistungsdatum": { "wert": "2026-02-28", "state": "gelesen" },
-            "rechnungsnummer": { "wert": n, "state": "gelesen" },
-            "brutto": { "wert": "119.00", "state": "gelesen" },
-            "rows": [{ "category": { "wert": "telefon_internet", "state": "gelesen" },
-                         "netto": { "wert": "100.00", "state": "gelesen" },
-                         "steuersatz": { "wert": "19", "state": "gelesen" } }] } })
+            "belegart": { "wert": "rechnung", "zustand": "gelesen" },
+            "aussteller": { "wert": "Telefon Muster AG", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-03-05", "zustand": "gelesen" },
+            "leistungsdatum": { "wert": "2026-02-28", "zustand": "gelesen" },
+            "rechnungsnummer": { "wert": n, "zustand": "gelesen" },
+            "brutto": { "wert": "119.00", "zustand": "gelesen" },
+            "rows": [{ "category": { "wert": "telefon_internet", "zustand": "gelesen" },
+                         "netto": { "wert": "100.00", "zustand": "gelesen" },
+                         "steuersatz": { "wert": "19", "zustand": "gelesen" } }] } })
     };
     let erfassung = |b: &Value, n: &str, brutto: &str, bezahlt: Option<&str>| {
         json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
@@ -653,14 +653,14 @@ async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
     let i = start(true).await;
     let (t, m) = i.gmbh("inhalt@example.com").await;
     let felder = json!({
-        "aussteller": { "wert": "Muster Beratung", "state": "gelesen" },
-        "belegdatum": { "wert": "2026-02-10", "state": "gelesen" },
-        "leistungsdatum": { "wert": "2026-02-01", "state": "gelesen" },
-        "rechnungsnummer": { "wert": "B-7", "state": "gelesen" },
-        "brutto": { "wert": "238.00", "state": "gelesen" },
-        "rows": [{ "category": { "wert": "beratung", "state": "gelesen" },
-                     "netto": { "wert": "200.00", "state": "gelesen" },
-                     "steuersatz": { "wert": "19", "state": "gelesen" } }] });
+        "aussteller": { "wert": "Muster Beratung", "zustand": "gelesen" },
+        "belegdatum": { "wert": "2026-02-10", "zustand": "gelesen" },
+        "leistungsdatum": { "wert": "2026-02-01", "zustand": "gelesen" },
+        "rechnungsnummer": { "wert": "B-7", "zustand": "gelesen" },
+        "brutto": { "wert": "238.00", "zustand": "gelesen" },
+        "rows": [{ "category": { "wert": "beratung", "zustand": "gelesen" },
+                     "netto": { "wert": "200.00", "zustand": "gelesen" },
+                     "steuersatz": { "wert": "19", "zustand": "gelesen" } }] });
     for (n, setting) in [(0, "ablehnen"), (1, "zulassen")] {
         i.ok(&t, &m, "inbox.set_settings", json!({ "dubletten": setting }))
             .await;
@@ -778,9 +778,9 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
         .http
         .put(format!("{dev_url}/dev/lesung/{hash}"))
         .json(&json!({ "felder": {
-            "aussteller": { "wert": "Druckerei Muster", "state": "gelesen" },
-            "belegdatum": { "wert": "2026-03-20", "state": "gelesen" },
-            "brutto": { "wert": "59.50", "state": "bitte_pruefen" } } }))
+            "aussteller": { "wert": "Druckerei Muster", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-03-20", "zustand": "gelesen" },
+            "brutto": { "wert": "59.50", "zustand": "bitte_pruefen" } } }))
         .send()
         .await
         .unwrap();
@@ -819,7 +819,7 @@ async fn reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread(
     let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
     i.fake.setzen(
         &hash,
-        json!({ "aussteller": { "wert": "Muster AG", "state": "gelesen" } }),
+        json!({ "aussteller": { "wert": "Muster AG", "zustand": "gelesen" } }),
     );
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
     let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
@@ -856,15 +856,15 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
     i.fake.setzen(
         &hash,
         json!({
-            "belegart": { "wert": "rechnung", "state": "gelesen" },
-            "aussteller": { "wert": "Software Muster GmbH", "state": "gelesen" },
-            "belegdatum": { "wert": "2026-04-01", "state": "gelesen" },
-            "leistungsdatum": { "wert": "2026-04-01", "state": "gelesen" },
-            "rechnungsnummer": { "wert": "S-1", "state": "gelesen" },
-            "brutto": { "wert": "119.00", "state": "gelesen" },
-            "rows": [{ "category": { "wert": "software_inland", "state": "gelesen" },
-                         "brutto": { "wert": "119.00", "state": "gelesen" },
-                         "steuersatz": { "wert": "19", "state": "gelesen" } }] }),
+            "belegart": { "wert": "rechnung", "zustand": "gelesen" },
+            "aussteller": { "wert": "Software Muster GmbH", "zustand": "gelesen" },
+            "belegdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
+            "leistungsdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
+            "rechnungsnummer": { "wert": "S-1", "zustand": "gelesen" },
+            "brutto": { "wert": "119.00", "zustand": "gelesen" },
+            "rows": [{ "category": { "wert": "software_inland", "zustand": "gelesen" },
+                         "brutto": { "wert": "119.00", "zustand": "gelesen" },
+                         "steuersatz": { "wert": "19", "zustand": "gelesen" } }] }),
     );
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
     let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;

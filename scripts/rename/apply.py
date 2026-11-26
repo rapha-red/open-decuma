@@ -74,6 +74,8 @@ def protected_ranges(text):
     """json!(...) blocks of hashed formats (Meldungsstand, Command-Log entry) keep their keys; so do
     the variable names of a seed's `merke` map (its values, result paths, follow the field names)."""
     out = [(m.start(), m.end()) for m in re.finditer(r'"merke":\s*\{[^{}]*\}', text)]
+    # a Belegfeld `{wert, zustand}` of read Belegdaten keeps its keys
+    out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*\}', text)]
     # stored Angabe values (`werte`) keep their German keys
     for m in re.finditer(r'"werte":\s*\{', text):
         depth, j = 0, m.end() - 1
