@@ -34,7 +34,7 @@
 
 <Table label={t('er.tab')} columns={cols} liste="eingangsrechnung.liste" csv="eingangsrechnungen.csv" {reload}>
   {#snippet cell(z, c)}
-    {#if c.key === 'lieferant'}<a href={offen(z.vorgang_id)}>{c.value(z)}</a>{#if z.rueckfrage_offen || z.wartet_auf_berichtigung}<br /><span class="status attn small">{z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')}</span>{/if}
+    {#if c.key === 'lieferant'}<a href={offen(z.vorgang_id)}>{c.value(z)}</a>{#if z.rueckfrage_offen || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(z)}</span>
     {:else if c.key === 'zahlung'}<span class="status" class:an={z.zahlung === 'bezahlt'} class:attn={z.zahlung === 'offen'} data-testid="er-zahlung"><Glosse text={c.value(z)} /></span>
     {:else if c.key === 'pruefung'}<span class="status" class:attn={z.pruefung === 'fehlgeschlagen'}><Glosse text={c.value(z)} /></span>
