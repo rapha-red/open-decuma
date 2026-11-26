@@ -49,6 +49,12 @@ test('Meldungen: der Filter Stand bietet jeden Stand, den die Liste zeigt, und f
   }
 })
 
+test('Lohn > Zahlungen: bezahlt wird vom Geschäftskonto (dem Konto auf dem Bankkonto des Kontenplans), nicht vom Tagesgeld', async ({ page }) => {
+  await muster(page)
+  await page.goto('/#/lohn/zahlungen')
+  await expect(page.getByLabel('Bezahlt vom Bankkonto').locator('option:checked')).toHaveText('Geschäftskonto')
+})
+
 test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; die Kategorie steht in der Zeile', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Sammel Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }

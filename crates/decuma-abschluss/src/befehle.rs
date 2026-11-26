@@ -1213,8 +1213,10 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             !d.is_zero(),
             false,
             format!(
-                "Bankkonto {name}: book balance {buch}, statements {}; difference {d}. A difference is clarified, never booked away.",
-                anfang + summe
+                "Bankkonto {name}: book balance {}, statements {}; difference {}. A difference is clarified, never booked away.",
+                eur_en(buch),
+                eur_en(anfang + summe),
+                eur_en(d)
             ),
             format!(
                 "Bankkonto {name}: Buchsaldo {} Euro, Auszüge {} Euro, Differenz {} Euro. Eine Differenz wird geklärt, nie ausgebucht.",
@@ -1253,7 +1255,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                     &format!("offene_posten_{rolle}"),
                     !d.is_zero(),
                     false,
-                    format!("Offene Posten of the {en} against Konto {k}: difference {d}."),
+                    format!("Offene Posten of the {en} against Konto {k}: difference {}.", eur_en(d)),
                     format!("Offene Posten der {de} gegen Konto {k}: Differenz {} Euro.", euro(d)),
                     Some(d),
                     "#/offene-posten",
@@ -1292,7 +1294,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             "verrechnungskonten",
             true,
             false,
-            format!("The clearing Konto {k} has a balance of {s}."),
+            format!("The clearing Konto {k} has a balance of {}.", eur_en(s)),
             format!("Das Verrechnungskonto {k} hat einen Saldo von {} Euro.", euro(s)),
             Some(s),
             "#/buchungen",
@@ -1412,7 +1414,8 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             false,
             true,
             format!(
-                "Konto {k} of the Gesellschafter has a debit balance of {s}. Whether this is a loan or a hidden distribution depends on your case; Decuma does not decide it and books nothing."
+                "Konto {k} of the Gesellschafter has a debit balance of {}. Whether this is a loan or a hidden distribution depends on your case; Decuma does not decide it and books nothing.",
+                eur_en(*s)
             ),
             format!(
                 "Das Konto {k} des Gesellschafters hat einen Soll-Saldo von {} Euro. Ob das ein Darlehen oder eine verdeckte Gewinnausschüttung ist, hängt von deinem Fall ab. Decuma entscheidet das nicht und bucht nichts.",

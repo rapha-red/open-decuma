@@ -187,8 +187,13 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
   await expect(page.getByTestId('ja-laedt')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText(/\b[A-Z]+_[A-Z0-9_]+\b/)
   await expect(page.getByTestId('pruefung-schluessel')).toHaveCount(0)
+  await page.getByLabel('Profi-Ansicht').click()
+  await expect(page.getByTestId('pruefung-schluessel').first()).toHaveText(/^[A-Z]+_[A-Z0-9_]+$/)
   const am = (await api(page.request, 'queries', 'abschluss.arbeitsmappe', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
   const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
-  expect(texte).toContain('EUR ')
-  expect(texte).not.toMatch(/\d\.\d{3},\d{2}|\d,\d{2}(?!\d)(?! EUR)/)
+  // every amount in English format with its currency: "EUR 1,379.10", never "1.379,10" or "5000.00"
+  expect(texte).not.toMatch(/\d\.\d{3},\d{2}/)
+  const betraege = [...texte.matchAll(/(EUR )?-?\d[\d,]*\.\d{2}\b/g)]
+  expect(betraege.length).toBeGreaterThan(0)
+  expect(betraege.filter((m) => !m[1]).map((m) => m[0])).toEqual([])
 })
