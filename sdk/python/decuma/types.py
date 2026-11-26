@@ -2980,8 +2980,8 @@ class FeststellungsbeschlussPayload(TypedDict):
 
 class Fetch(TypedDict):
     bank_account_id: str
-    from: str
-    to: str
+    first_day: str
+    last_day: str
 
 
 class FixLauf(TypedDict):

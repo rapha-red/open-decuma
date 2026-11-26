@@ -12826,12 +12826,12 @@ export interface components {
              * Format: date
              * @description First booking day, inclusive.
              */
-            from: string;
+            first_day: string;
             /**
              * Format: date
              * @description Last booking day, inclusive.
              */
-            to: string;
+            last_day: string;
         };
         FixLauf: {
             brutto: string | number;

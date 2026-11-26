@@ -14695,12 +14695,12 @@
             "format": "uuid",
             "type": "string"
           },
-          "from": {
+          "first_day": {
             "description": "First booking day, inclusive.",
             "format": "date",
             "type": "string"
           },
-          "to": {
+          "last_day": {
             "description": "Last booking day, inclusive.",
             "format": "date",
             "type": "string"
@@ -14708,8 +14708,8 @@
         },
         "required": [
           "bank_account_id",
-          "from",
-          "to"
+          "first_day",
+          "last_day"
         ],
         "type": "object"
       },

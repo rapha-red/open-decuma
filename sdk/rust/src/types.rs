@@ -4890,9 +4890,9 @@ pub struct FeststellungsbeschlussPayload {
 pub struct Fetch {
     pub bank_account_id: uuid::Uuid,
     /// First booking day, inclusive.
-    pub from: chrono::NaiveDate,
+    pub first_day: chrono::NaiveDate,
     /// Last booking day, inclusive.
-    pub to: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
