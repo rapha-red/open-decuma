@@ -178,6 +178,8 @@ async fn meldungen(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                 "bankumsatz.liste",
                 Some(json!({ "filter": { "zustand": ["offen"] } })),
             ),
+            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.beantworten", None),
+            "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "stammdaten.setzen", None),
             _ => item(AttentionKind::Filing, String::new(), lesen, p.clone()),
         };
         i.text = format!("{}: {}", z.bezeichnung, z.aktion.text);

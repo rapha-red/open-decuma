@@ -7,7 +7,9 @@ API-Schlüssel, the Freigaberichtlinie), then works January 2026 as an agent thr
 endpoint with that key: master data, Bankkonto and statement import, Beleg upload with reading,
 Vorschlag and booking, a Rückfrage answered, an invoice issued, its payment matched, the
 Voranmeldung prepared up to the human Freigabe (refused to the agent by design), Fristen and a
-report read. Prints one line per step with the Command it used, then "agent month: ok".
+report read. The agent finds its next step in attention.list (what needs attention, most urgent
+first) and calls the Command the item names; the month ends with the Freigabe as the only open
+step. Prints one line per step with the Command it used, then "agent month: ok".
 
     scripts/agent-month.py [path to the decuma binary, default target/debug/decuma]
 
@@ -124,6 +126,14 @@ def run(url):
 
     # --- The agent, over MCP only. ---
     agent = Agent(url, key)
+
+    def todo(kind):
+        """The agent's next step: the first item of attention.list of this kind, its Command called."""
+        items = agent.tool("attention.list", {}, step="attention")["items"]
+        item = next((i for i in items if i["kind"] == kind), None)
+        assert item, f"no {kind} in {[(i['kind'], i['reference']) for i in items]}"
+        return agent.tool(item["next_command"], item["next_payload"] or {}, f"Nächster Schritt laut attention.list: {item['text']}", f"attention: {kind}")
+
     tools = {t["title"] for t in agent.rpc("tools/list")["tools"]}
     assert "meldung.freigeben" not in tools and "kategorie.liste" in tools, sorted(tools)
     STEPS.append(("tool list", "tools/list", f"{len(tools)} tools; meldung.freigeben not among them"))
@@ -152,6 +162,8 @@ def run(url):
         "zeilen": [{"kategorie": g("buerobedarf"), "netto": g("100.00"), "steuersatz": g("19")}],
     }
     b = beleg("Bürobedarf Januar", gelesen, "Eingangsrechnung Bürobedarf eingeliefert")
+    offen = todo("beleg")  # eingang.liste with the open states
+    assert [z["vorgang_id"] for z in offen["zeilen"]] == [b["vorgang_id"]], offen
     v = agent.tool("vorgang.lesen", {"vorgang_id": b["vorgang_id"]}, step="Vorschlag read")
     assert v["vorschlag"], v
     kat = agent.tool("kategorie.liste", {"datum": "2026-01-07", "richtung": "ausgabe"}, step="Kategorie check")
@@ -165,6 +177,8 @@ def run(url):
 
     # The same Beleg once more as another file: the instance asks "Ist das derselbe Beleg?".
     b2 = beleg("Bürobedarf Januar, Scan", gelesen, "Zweiter Scan derselben Rechnung eingeliefert")
+    fragen = todo("question")  # eingang.liste of the Vorgänge with a Rückfrage
+    assert [z["vorgang_id"] for z in fragen["zeilen"]] == [b2["vorgang_id"]], fragen
     r = agent.tool("vorgang.lesen", {"vorgang_id": b2["vorgang_id"]}, step="Rückfrage read")["rueckfragen"][0]
     a = agent.tool("rueckfrage.beantworten", {"rueckfrage_id": r["rueckfrage_id"], "antwort": "derselbe"}, "Zweiter Scan derselben Rechnung", "Rückfrage answered")
     assert a["zustand"] == "erledigt_ohne_buchung", a
@@ -190,12 +204,24 @@ def run(url):
            "22.01.2026;Beispiel Bürobedarf GmbH;BB-2026-07;-119,00;1.071,00;REF-2\n")
     imp = agent.tool("bankdatei.importieren", {"bankkonto_id": bank, "profil_id": profil, "inhalt": base64.b64encode(csv.encode()).decode()}, "Kontoauszug Januar", "bank import")
     assert imp["zeilen_neu"] == 2, imp
-    z = agent.tool("bankumsaetze.passende_zuordnen", {"bankkonto_id": bank}, "Eindeutige Treffer zugeordnet", "payment matched")
+    z = todo("bank_transaction")  # both fit exactly one candidate: bankumsaetze.passende_zuordnen
     assert z["anzahl"] == 2, z
 
     # The Journal is the witness: the Bürobedarf, the invoice and the two payments, nothing twice.
     j = agent.tool("journal.liste", {"von": "2026-01-01", "bis": "2026-01-31"}, step="journal read")
     assert j["gesamt"] == 4, j
+
+    # The Voranmeldung of January asks one fact first: the agent answers what attention.list names.
+    items = agent.tool("attention.list", {}, step="attention")["items"]
+    assert (items[0]["reference"], items[0]["next_command"]) == ("ustva-2026-01", "organkreis.beantworten"), items[0]
+    agent.tool(items[0]["next_command"], {"antwort": "nein"}, "Die Gesellschaft gehört keinem Organkreis an", "attention: filing")
+
+    # Nothing is open but the Freigabe of January, which is a person's (attention.list says why).
+    items = agent.tool("attention.list", {}, step="attention")["items"]
+    offen = [(i["kind"], i["reference"], i["next_command"]) for i in items if i["kind"] != "notice"]
+    assert offen == [("release", "ustva-2026-01", "meldung.freigeben")], items
+    assert items[0]["needs_person"] and items[0]["due_on"] == "2026-02-10", items[0]
+    STEPS.append(("only open step", "attention.list", "release of ustva-2026-01, needs a person"))
 
     # The Voranmeldung of January: prepared, the Freigabe is the person's.
     m = agent.tool("meldung.lesen", {"meldung": "ustva-2026-01"}, step="Voranmeldung prepared")
