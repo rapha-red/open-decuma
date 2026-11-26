@@ -119,13 +119,14 @@ const ANGABEN: [&str; 6] = [
     "eingaenge_eu",
 ];
 
-const NORM: [(&str, &str); 6] = [
+const NORM: [(&str, &str); 7] = [
     ("rundfunkbeitrag", "rundfunkbeitrag_meldefenster"),
     ("lohnnachweis", "lohnnachweis"),
     ("kuenstlersozialabgabe", "kuenstlersozialabgabe_meldung"),
     ("oss", "oss_termine"),
     ("intrastat", "intrastat_versendung"),
     ("offenlegung", "offenlegung_monate"),
+    ("transparenzregister", "transparenzregister_gebuehr"),
 ];
 
 fn nicht_grund(sp: Sprache, id: &str) -> &'static str {
@@ -164,12 +165,15 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
             .unwrap_or_default()
     };
     let kg = kapitalgesellschaft(ctx).await?;
+    // Triggers from the books beside the answers: the larger value counts, and the entry says what
+    // the books show (kb verwaltung/weitere-pflichten-kalender.md, "Folgen für die Software").
+    let b = aus_buechern(ctx, jahr).await?;
     let f = Fakten {
         versicherte_beschaeftigte_vorjahr: ja("versicherte_beschaeftigte_vorjahr"),
-        kuenstler_entgelte_vorjahr: betrag("kuenstler_entgelte_vorjahr"),
-        erloese_nichtunternehmer_eu: betrag("erloese_nichtunternehmer_eu"),
-        versendungen_eu: betrag("versendungen_eu"),
-        eingaenge_eu: betrag("eingaenge_eu"),
+        kuenstler_entgelte_vorjahr: betrag("kuenstler_entgelte_vorjahr").max(b.kuenstler),
+        erloese_nichtunternehmer_eu: betrag("erloese_nichtunternehmer_eu").max(b.verbraucher_eu),
+        versendungen_eu: betrag("versendungen_eu").max(b.versendungen),
+        eingaenge_eu: betrag("eingaenge_eu").max(b.eingaenge),
         kapitalgesellschaft: kg,
         klein: false,
         betriebsstaette: ja("betriebsstaette"),
@@ -185,7 +189,24 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 .get(&format!("zurueckgelegt:{}", e.id))
                 .and_then(Value::as_str)
                 .map(String::from);
+            let gefunden = match e.id.as_str() {
+                "kuenstlersozialabgabe" => Some((
+                    b.kuenstler,
+                    "Entgelte an als Künstler oder Publizist markierte Geschäftspartner",
+                )),
+                "oss" => Some((b.verbraucher_eu, "Erlöse an Verbraucher in anderen EU-Staaten")),
+                "intrastat" => Some((b.versendungen.max(b.eingaenge), "Warenverkehr mit anderen EU-Staaten")),
+                _ => None,
+            }
+            .filter(|(x, _)| *x > Betrag::ZERO && e.eintrag)
+            .map(|(x, was)| {
+                format!(
+                    "In den Büchern: {was} {}. Ob die Pflicht für dich gilt, hängt von deinem Fall ab.",
+                    Sprache::De.eur(x)
+                )
+            });
             KalenderEintrag {
+                hinweis: gefunden.or(e.hinweis),
                 zurueckgelegt: zurueck.or_else(|| (!e.eintrag).then(|| nicht_grund(sp, &e.id).to_string())),
                 trifft_zu: e.eintrag,
                 norm: w.norm(regel).0,
@@ -193,13 +214,15 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 pflicht: e.pflicht,
                 von: e.von,
                 datum: e.datum,
-                hinweis: e.hinweis,
                 verweis: None,
             }
         })
         .collect();
     // Feststellung and Offenlegung of the year before: dates and records of the year-end.
     if let (true, Some(st)) = (kg, decuma_abschluss::befehle::stand(ctx, jahr - 1).await?) {
+        if let Some(t) = eintraege.iter_mut().find(|e| e.id == "transparenzregister") {
+            t.datum = Some(st.termine.feststellung);
+        }
         for (id, pflicht, datum, am) in [
             (
                 "feststellung",
@@ -242,6 +265,128 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         ))
         .map_err(internal)?,
     })
+}
+
+/// What the books show for the triggers of `jahr`: the larger of the year before and the running
+/// year so far.
+#[derive(Default)]
+struct Buecher {
+    kuenstler: Betrag,
+    verbraucher_eu: Betrag,
+    versendungen: Betrag,
+    eingaenge: Betrag,
+}
+
+async fn aus_buechern(ctx: &mut Ctx, jahr: i32) -> Result<Buecher, Error> {
+    let mut out = Buecher::default();
+    let betriebe: Vec<Uuid> = sqlx::query_scalar("select id from betrieb").fetch_all(ctx.db()).await?;
+    let kuenstler: Vec<Uuid> = sqlx::query_scalar(
+        "select (substr(schluessel, 11))::uuid from (select distinct on (schluessel) schluessel, wert from pflicht_angabe
+          where schluessel like 'kuenstler:%' order by schluessel, nr desc) x where wert = 'true'::jsonb",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    for b in betriebe {
+        for j in [jahr - 1, jahr] {
+            let (Some(von), Some(bis)) = (NaiveDate::from_ymd_opt(j, 1, 1), NaiveDate::from_ymd_opt(j, 12, 31)) else {
+                continue;
+            };
+            // A year before the rule data of the Kontenplan has no books to read.
+            let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, b, bis, true).await else {
+                continue;
+            };
+            let art = |a: &str| -> Vec<String> {
+                plan.konten
+                    .values()
+                    .filter(|k| k.art == a)
+                    .map(|k| k.nummer.clone())
+                    .collect()
+            };
+            let (aufwand, ertrag) = (art("aufwand"), art("ertrag"));
+            // Soll minus Haben of the lines of the year's Buchungen of this Betrieb.
+            let k: Betrag = sqlx::query_scalar(
+                "select coalesce(sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), 0)
+                   from buchungszeile l join buchung b on b.id = l.buchung_id
+                  where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
+                    and exists (select 1 from buchung_partner p where p.buchung_id = b.id and p.geschaeftspartner_id = any($5))",
+            )
+            .bind(b)
+            .bind(von)
+            .bind(bis)
+            .bind(&aufwand)
+            .bind(&kuenstler)
+            .fetch_one(ctx.db())
+            .await?;
+            let v: Betrag = sqlx::query_scalar(
+                "select coalesce(sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), 0)
+                   from buchungszeile l join buchung b on b.id = l.buchung_id
+                  where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
+                    and exists (select 1 from buchung_partner p join geschaeftspartner g on g.id = p.geschaeftspartner_id
+                                 where p.buchung_id = b.id and g.sitz = 'eu' and g.kundenart = 'verbraucher')",
+            )
+            .bind(b)
+            .bind(von)
+            .bind(bis)
+            .bind(&ertrag)
+            .fetch_one(ctx.db())
+            .await?;
+            let basis = |keys: &'static [&'static str]| {
+                sqlx::query_scalar::<_, Betrag>(
+                    "select coalesce(sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), 0)
+                       from buchungszeile l join buchung b on b.id = l.buchung_id
+                      where b.betrieb_id = $1 and b.datum between $2 and $3 and l.rolle = 'basis' and l.steuerschluessel = any($4)",
+                )
+                .bind(b)
+                .bind(von)
+                .bind(bis)
+                .bind(keys)
+            };
+            let versendung: Betrag = -basis(&["FREI_IGL"]).fetch_one(ctx.db()).await?;
+            let eingang: Betrag = basis(&["IGE_19", "IGE_7", "IGE_FREI"]).fetch_one(ctx.db()).await?;
+            let v = -v;
+            out.kuenstler = out.kuenstler.max(if j < jahr { k } else { Betrag::ZERO });
+            out.verbraucher_eu = out.verbraucher_eu.max(v);
+            out.versendungen = out.versendungen.max(versendung);
+            out.eingaenge = out.eingaenge.max(eingang);
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KuenstlerPayload {
+    pub geschaeftspartner_id: Uuid,
+    /// Marked as Künstler or Publizist: its fees count for the Künstlersozialabgabe. Whether a
+    /// service is artistic depends on your case.
+    pub kuenstler: bool,
+}
+
+pub struct KuenstlerMarkieren;
+
+impl Command for KuenstlerMarkieren {
+    const NAME: &'static str = "geschaeftspartner.kuenstler_markieren";
+    const DESCRIPTION: &'static str = "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = KuenstlerPayload;
+    type Output = KuenstlerPayload;
+    async fn handle(p: KuenstlerPayload, ctx: &mut Ctx) -> Result<KuenstlerPayload, Error> {
+        let da: bool = sqlx::query_scalar("select exists(select 1 from geschaeftspartner where id = $1)")
+            .bind(p.geschaeftspartner_id)
+            .fetch_one(ctx.db())
+            .await?;
+        if !da {
+            return Err(Error::new(decuma_commands::Code::NotFound, "no such Geschäftspartner")
+                .de("Diesen Geschäftspartner gibt es nicht."));
+        }
+        angabe_schreiben(
+            ctx,
+            &format!("kuenstler:{}", p.geschaeftspartner_id),
+            Some(Value::Bool(p.kuenstler)),
+        )
+        .await?;
+        Ok(p)
+    }
 }
 
 pub struct KalenderLesen;

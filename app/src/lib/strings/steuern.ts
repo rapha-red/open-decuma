@@ -17,7 +17,7 @@ export const STEUERN = {
   'einst.zahlung.zu': { de: 'Zahlungen ansehen', en: 'View payments' },
   'vw.do.post': { de: 'Bescheid prüfen', en: 'Review the Bescheid' },
   'vw.do.zahlungen': { de: 'Zahlungen ansehen', en: 'View payments' },
-  'vw.do.abschluss': { de: 'Jahresabschluss öffnen', en: 'Open the Jahresabschluss' },
+  'vw.do.abschluss': { de: 'Ansehen', en: 'View' },
   'vw.do.aus': { de: 'Beschluss vorbereiten', en: 'Prepare the resolution' },
   'vw.do.an': { de: 'Anträge ansehen', en: 'View the Anträge' },
   'vw.do.gruendung': { de: 'Checkliste ansehen', en: 'View the checklist' },

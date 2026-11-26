@@ -40,6 +40,8 @@ regelwerk/ -
 # Crate sources: their cargo tests and their dependents'; browser specs only when a screen changes (owner 2026-11-25).
 crates/ -
 openapi/ -
+# The Verwaltung seed is loaded by crates/decuma-server/tests/verwaltung.rs only (no spec starts it).
+tests/fixtures/seeds/muster-gmbh-verwaltung.json -
 tests/fixtures/seeds/ *
 tests/ -
 deploy/ -

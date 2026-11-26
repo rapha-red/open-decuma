@@ -24,8 +24,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::mandant::Voranmeldungszeitraum;
 
-/// The last year of the suspension of Satz 4 by Satz 6.
-const AUSSETZUNG_BIS: i32 = 2026;
+/// The last year of the suspension of Satz 4 by Satz 6: rule data `verwaltung pflichten`
+/// (`neugruender_aussetzung_bis`), because the suspension is limited in time: the version valid on
+/// the day, for a day before every version the earliest one (the suspension covers those years).
+/// Missing rule data is a refusal, never an assumed year.
+pub async fn aussetzung_bis(ctx: &mut Ctx, tag: NaiveDate) -> Result<i32, Error> {
+    let v: Option<String> = sqlx::query_scalar(
+        "select e->>'wert' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+          where r.art = 'verwaltung' and r.kennung = 'pflichten' and e->>'schluessel' = 'neugruender_aussetzung_bis'
+          order by (r.gueltig_ab <= $1) desc, r.gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    v.and_then(|w| w.parse().ok()).ok_or_else(|| {
+        Error::new(
+            decuma_commands::Code::Validation,
+            "no rule data for the Voranmeldungszeitraum of a founder are loaded for this year",
+        )
+        .de("Für dieses Jahr sind keine Regeldaten zum Voranmeldungszeitraum von Gründern geladen.")
+    })
+}
 
 fn grenze() -> Betrag {
     Betrag::from(9000)
@@ -35,10 +54,15 @@ fn grenze() -> Betrag {
 /// 2.000 Euro, the hint that an exemption is possible. `steuer` is the expected tax of `jahr` when
 /// the activity began in `jahr`, else the tax of the previous year (converted to a full year when
 /// the activity began in it).
-pub fn vorschlag(jahr: i32, beginn: Option<NaiveDate>, steuer: Betrag) -> (Voranmeldungszeitraum, String, String) {
+pub fn vorschlag(
+    jahr: i32,
+    beginn: Option<NaiveDate>,
+    steuer: Betrag,
+    aussetzung_bis: i32,
+) -> (Voranmeldungszeitraum, String, String) {
     let start = beginn.map(|b| b.year());
     let gruender = start.is_some_and(|s| s == jahr || s + 1 == jahr);
-    if gruender && jahr > AUSSETZUNG_BIS {
+    if gruender && jahr > aussetzung_bis {
         return (
             Voranmeldungszeitraum::Monat,
             format!(
@@ -95,12 +119,13 @@ pub fn abweichung(
     angegeben: Voranmeldungszeitraum,
     beginn: Option<NaiveDate>,
     steuer_vorjahr: Option<Betrag>,
+    aussetzung_bis: i32,
 ) -> Option<(String, String)> {
     if angegeben != Voranmeldungszeitraum::Quartal {
         return None;
     }
     let gruender = beginn.is_some_and(|b| b.year() == jahr || b.year() + 1 == jahr);
-    if gruender && jahr > AUSSETZUNG_BIS {
+    if gruender && jahr > aussetzung_bis {
         let s = beginn.map(|b| b.year()).unwrap_or(jahr);
         return Some((
             format!(
@@ -161,7 +186,8 @@ impl Command for VorschlagLesen {
     type Output = Vorschlag;
     async fn handle(p: VorschlagPayload, ctx: &mut Ctx) -> Result<Vorschlag, Error> {
         let jahr = p.jahr.unwrap_or(ctx.heute().year());
-        let (vaz, en, de) = vorschlag(jahr, p.taetigkeit_beginn, p.steuer);
+        let bis = aussetzung_bis(ctx, NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap_or(ctx.heute())).await?;
+        let (vaz, en, de) = vorschlag(jahr, p.taetigkeit_beginn, p.steuer, bis);
         Ok(Vorschlag {
             jahr,
             voranmeldungszeitraum: vaz,

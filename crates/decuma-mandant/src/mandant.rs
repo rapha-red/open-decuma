@@ -412,6 +412,15 @@ pub struct MandantInfo {
     pub strasse: Option<String>,
     pub plz: Option<String>,
     pub ort: Option<String>,
+    /// Wirtschafts-Identifikationsnummer (§ 139c AO), given by the Finanzverwaltung.
+    pub wirtschafts_idnr: Option<String>,
+    /// Unternehmernummer of the Unfallversicherung.
+    pub unternehmernummer: Option<String>,
+    /// Betriebsnummer of the Bundesagentur für Arbeit (§ 18i SGB IV).
+    pub betriebsnummer: Option<String>,
+    /// The day each number arrived, by field (steuernummer, ust_idnr, wirtschafts_idnr,
+    /// unternehmernummer, betriebsnummer).
+    pub zugang: std::collections::BTreeMap<String, NaiveDate>,
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
     /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
@@ -452,6 +461,17 @@ impl Command for Lesen {
             .bind(id)
             .fetch_one(ctx.db())
             .await?;
+        let (wirtschafts_idnr, unternehmernummer, betriebsnummer, zugang): (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Value,
+        ) = sqlx::query_as(
+            "select wirtschafts_idnr, unternehmernummer, betriebsnummer, nummern_zugang from mandant where mandant_id = $1",
+        )
+        .bind(id)
+        .fetch_one(ctx.db())
+        .await?;
         let personen: Vec<(Uuid, String, String)> =
             sqlx::query_as("select id, vorname, nachname from person order by angelegt_am, id")
                 .fetch_all(ctx.db())
@@ -490,6 +510,10 @@ impl Command for Lesen {
             strasse,
             plz,
             ort,
+            wirtschafts_idnr,
+            unternehmernummer,
+            betriebsnummer,
+            zugang: serde_json::from_value(zugang).unwrap_or_default(),
             personen: personen
                 .into_iter()
                 .map(|(id, vorname, nachname)| PersonInfo { id, vorname, nachname })
@@ -538,6 +562,23 @@ pub struct StammdatenPayload {
     pub plz: Option<String>,
     #[serde(default)]
     pub ort: Option<String>,
+    /// Wirtschafts-Identifikationsnummer; it begins with "DE" (§ 139c Abs. 1 AO).
+    #[serde(default)]
+    pub wirtschafts_idnr: Option<String>,
+    /// Unternehmernummer of the Unfallversicherung.
+    #[serde(default)]
+    pub unternehmernummer: Option<String>,
+    /// Betriebsnummer of the Bundesagentur für Arbeit.
+    #[serde(default)]
+    pub betriebsnummer: Option<String>,
+    /// The day the numbers given in this call arrived (the letter of the Finanzamt, the BZSt, the
+    /// Berufsgenossenschaft or the Bundesagentur); kept per number.
+    #[serde(default)]
+    pub zugegangen_am: Option<NaiveDate>,
+    /// The day the seat or the management moved, when the new Anschrift is such a move: it raises
+    /// the one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.
+    #[serde(default)]
+    pub sitzverlegung_am: Option<NaiveDate>,
 }
 
 /// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
@@ -604,6 +645,34 @@ impl Command for StammdatenSetzen {
                 .next_de("Gib die Steuernummer wie auf dem Bescheid an oder prüfe die 13 Ziffern."));
             }
         }
+        if p.wirtschafts_idnr
+            .as_deref()
+            .is_some_and(|w| !w.trim().is_empty() && !w.trim().starts_with("DE"))
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "a Wirtschafts-Identifikationsnummer begins with DE (§ 139c Abs. 1 AO)",
+            )
+            .de("Eine Wirtschafts-Identifikationsnummer beginnt mit DE (§ 139c Abs. 1 AO).")
+            .next("Copy it from the letter of the Finanzamt.")
+            .next_de("Übernimm sie aus dem Schreiben des Finanzamts."));
+        }
+        let zugang: serde_json::Map<String, Value> = p
+            .zugegangen_am
+            .map(|d| {
+                [
+                    ("steuernummer", &p.steuernummer),
+                    ("ust_idnr", &p.ust_idnr),
+                    ("wirtschafts_idnr", &p.wirtschafts_idnr),
+                    ("unternehmernummer", &p.unternehmernummer),
+                    ("betriebsnummer", &p.betriebsnummer),
+                ]
+                .into_iter()
+                .filter(|(_, v)| v.is_some())
+                .map(|(k, _)| (k.to_string(), json!(d)))
+                .collect()
+            })
+            .unwrap_or_default();
         // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
         let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
             || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
@@ -623,7 +692,9 @@ impl Command for StammdatenSetzen {
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
                registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer),
-               strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort)
+               strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort),
+               wirtschafts_idnr = coalesce($11, wirtschafts_idnr), unternehmernummer = coalesce($12, unternehmernummer),
+               betriebsnummer = coalesce($13, betriebsnummer), nummern_zugang = nummern_zugang || $14
              where mandant_id = $1",
         )
         .bind(ctx.target.id())
@@ -636,8 +707,30 @@ impl Command for StammdatenSetzen {
         .bind(&p.strasse)
         .bind(&p.plz)
         .bind(&p.ort)
+        .bind(&p.wirtschafts_idnr)
+        .bind(&p.unternehmernummer)
+        .bind(&p.betriebsnummer)
+        .bind(Value::Object(zugang))
         .execute(ctx.db())
         .await?;
+        if let Some(am) = p.sitzverlegung_am {
+            let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+            let anschrift = [p.strasse.as_deref(), p.plz.as_deref(), p.ort.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ");
+            sqlx::query(
+                "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, 'sitzverlegung', $3, $4, $5)",
+            )
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(json!({ "am": am, "anschrift": anschrift }))
+            .bind(actor)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
         ctx.emit("stammdaten.geaendert", json!({}));
         Ok(StammdatenGesetzt { gesetzt: p, vorher })
     }

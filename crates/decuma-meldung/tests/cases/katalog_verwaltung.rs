@@ -1303,6 +1303,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 eintragung: d(g, "eintragung_im_handelsregister"),
                 beginn: d(g, "beginn_der_taetigkeit"),
                 personal: g.get("personal").and_then(Value::as_bool).unwrap_or(false),
+                gewerbeanzeige: None,
             };
             let k = p::checkliste(&w, &gr, |x| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0);
             for soll_ in e.get("termine").and_then(Value::as_array).into_iter().flatten() {
@@ -1330,7 +1331,8 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
-fn gruendung(f: &Value) -> Result<(), String> {
+fn gruendung(r: &Regeln, f: &Value) -> Result<(), String> {
+    let bis = werte(r, "pflichten").ganz("neugruender_aussetzung_bis") as i32;
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
         .as_array()
@@ -1346,7 +1348,7 @@ fn gruendung(f: &Value) -> Result<(), String> {
         .iter()
         .find_map(|k| s(x, &[k]))
         .map_or(Ok(Betrag::ZERO), |v| v.parse().map_err(|_| "steuer"))?;
-        let (vaz, _, _) = vorschlag(jahr, chrono::NaiveDate::from_ymd_opt(start, 1, 1), steuer);
+        let (vaz, _, _) = vorschlag(jahr, chrono::NaiveDate::from_ymd_opt(start, 1, 1), steuer, bis);
         let ist = match vaz {
             Voranmeldungszeitraum::Monat => "Kalendermonat",
             Voranmeldungszeitraum::Quartal => "Kalendervierteljahr",
@@ -1466,7 +1468,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             g.insert("vorjahr".into(), toml::toml! { summe_kz83 = "33000.00" }.into());
             svz_im_jahr(r, &f)
         }
-        "vw-gruend-002" => gruendung(f),
+        "vw-gruend-002" => gruendung(r, f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }

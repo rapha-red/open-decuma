@@ -14,6 +14,7 @@ import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { USTREST } from './strings/ustrest.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
+import { VERWALTUNG2 } from './strings/verwaltung2.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
 import { VERBINDEN } from './strings/verbinden.ts'
@@ -1985,6 +1986,7 @@ export const S = {
   ...USTREST,
   ...VERBINDEN,
   ...VERWALTUNG,
+  ...VERWALTUNG2,
   ...RECHTSTEXTE,
   ...SHELL,
   ...BUECHER,

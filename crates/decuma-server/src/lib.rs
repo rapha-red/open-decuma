@@ -963,17 +963,19 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
         "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
+        "muster-gmbh-verwaltung" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-verwaltung.json"),
         other => bail!("unknown seed {other}; known: {}", SEEDS.join(", ")),
     })
 }
 
 /// The names of every seed `seed` loads; each is loaded by at least one integration test
 /// (`decuma_server::seed` in crates/decuma-server/tests).
-pub const SEEDS: [&str; 4] = [
+pub const SEEDS: [&str; 5] = [
     "muster-gmbh",
     "muster-haushalt",
     "muster-gmbh-jahresabschluss",
     "muster-freiberuflerin",
+    "muster-gmbh-verwaltung",
 ];
 
 /// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
@@ -1299,6 +1301,7 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::bescheide::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
         Ok(v)
     })
 }

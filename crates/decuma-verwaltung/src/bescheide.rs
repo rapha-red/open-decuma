@@ -112,11 +112,16 @@ pub struct Bescheid {
     pub einspruchsfrist: Option<Einspruchsfrist>,
     /// The last day of the remedy: computed, or typed for a Gemeinde.
     pub frist_bis: Option<NaiveDate>,
-    /// Lines that differ from the declared values (declared side: typed, "eingegeben").
+    /// Lines that differ from the declared values.
     pub abweichungen: Vec<Zeile>,
     /// Every line compared, also where it agrees: the figures behind "no difference".
     pub verglichen: Vec<Zeile>,
+    /// Where the declared side comes from: uebermittelt (the snapshot of the released and
+    /// transmitted Meldung), extern_abgegeben (the values recorded as filed elsewhere) or
+    /// eingegeben (typed with the Bescheid).
     pub erklaert_herkunft: String,
+    /// The Meldung of the declared side, where one exists.
+    pub erklaert_meldung: Option<String>,
     /// The payments it asks for, into the payment plan once confirmed.
     pub zahlungen: Vec<Zahlung>,
     /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
@@ -186,9 +191,33 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     } else {
         einspruchsfrist.as_ref().map(|e| e.fristende)
     };
-    let verglichen = bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &|k| {
-        angaben.zeilen.get(k).copied()
-    });
+    let quelle = erklaerung(ctx, &steuerart, jahr).await?;
+    let bescheid_wert = |k: &str| angaben.zeilen.get(k).copied();
+    let (verglichen, erklaert_herkunft, erklaert_meldung) = match &quelle {
+        Some(q) => {
+            let mut v = bs::vergleich_zeilen(&q.zeilen, &|k| q.werte.get(k).copied(), &bescheid_wert);
+            bs::markieren(&mut v, &q.formeln, &bescheid_wert);
+            (v, q.herkunft.clone(), Some(q.meldung.clone()))
+        }
+        None if steuerart == "koerperschaftsteuer" => (
+            bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
+            "eingegeben".to_string(),
+            None,
+        ),
+        // Without documented lines of the Steuerart: the typed lines compared by their keys.
+        None => {
+            let z: Vec<(String, String, String)> = angaben
+                .erklaert
+                .keys()
+                .map(|k| (k.clone(), k.clone(), k.clone()))
+                .collect();
+            (
+                bs::vergleich_zeilen(&z, &|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
+                "eingegeben".to_string(),
+                None,
+            )
+        }
+    };
     let abweichungen: Vec<Zeile> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
     let faellig = match (&einspruchsfrist, k, l) {
@@ -257,13 +286,165 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         frist_bis,
         abweichungen,
         verglichen,
-        erklaert_herkunft: "eingegeben".into(),
+        erklaert_herkunft,
+        erklaert_meldung,
         zahlungen,
         wege: bs::WEGE.iter().map(|w| w.to_string()).collect(),
         bestaetigt,
         einspruch_id,
         naechster_schritt,
     })
+}
+
+/// The declared side of a comparison from a Meldung of the product: its lines (label, key of the
+/// Bescheid, key of the declared value), the values and the formulas of its Formulardefinition.
+struct Erklaerung {
+    herkunft: String,
+    meldung: String,
+    zeilen: Vec<(String, String, String)>,
+    werte: BTreeMap<String, Betrag>,
+    formeln: Vec<bs::Formel>,
+}
+
+/// The newest transmitted or externally filed Meldung of the year for the Steuerart: the
+/// Körperschaftsteuererklärung by the lines of the kb checklist, the Umsatzsteuererklärung by the
+/// fields of its Formulardefinition (the Bescheid lines typed by their keys) with its formulas.
+async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32) -> Result<Option<Erklaerung>, Error> {
+    let meldungsart = match steuerart {
+        "koerperschaftsteuer" => "koerperschaftsteuererklaerung",
+        "umsatzsteuer" => "umsatzsteuererklaerung",
+        _ => return Ok(None),
+    };
+    let r: Option<(String, String, Value)> = sqlx::query_as(
+        "select t.meldung, u.weg, u.stand from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+          where u.meldungsart = $1 and extract(year from u.von) = $2 order by t.version desc limit 1",
+    )
+    .bind(meldungsart)
+    .bind(f64::from(jahr))
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some((meldung, weg, stand)) = r else {
+        return Ok(None);
+    };
+    let betrag = |v: &Value| match v {
+        Value::String(s) => s.parse::<Betrag>().ok(),
+        Value::Number(n) => n.to_string().parse().ok(),
+        _ => None,
+    };
+    let mut werte: BTreeMap<String, Betrag> = stand["werte"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.clone(), betrag(v)?)))
+        .collect();
+    let herkunft = if weg == "extern" {
+        "extern_abgegeben"
+    } else {
+        "uebermittelt"
+    }
+    .to_string();
+    if steuerart == "koerperschaftsteuer" {
+        // The lines of the return that the checklist compares (the Vorauszahlungen are Angaben).
+        for (zu, von) in [
+            ("koerperschaftsteuer", "festzusetzende_koerperschaftsteuer"),
+            ("solidaritaetszuschlag", "festzusetzender_solidaritaetszuschlag"),
+        ] {
+            if let Some(b) = werte.get(von).copied() {
+                werte.insert(zu.into(), b);
+            }
+        }
+        for (zu, von) in [
+            ("vorauszahlungen_koerperschaftsteuer", "vorauszahlungen_kst"),
+            ("vorauszahlungen_solidaritaetszuschlag", "vorauszahlungen_soli"),
+        ] {
+            if let Some(b) = stand["angaben"].get(von).and_then(betrag) {
+                werte.insert(zu.into(), b);
+            }
+        }
+        let zeilen = bs::KST_ZEILEN
+            .iter()
+            .map(|(l, b, e)| ((*l).into(), (*b).into(), (*e).into()))
+            .collect();
+        return Ok(Some(Erklaerung {
+            herkunft,
+            meldung,
+            zeilen,
+            werte,
+            formeln: vec![],
+        }));
+    }
+    let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
+    let v: Option<(String, NaiveDate, Value)> = sqlx::query_as(
+        "select kennung, gueltig_ab, inhalt from regelwerk_version where art = 'formulardefinition' and kennung = 'ust2a'
+           and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+    )
+    .bind(ende)
+    .fetch_optional(ctx.db())
+    .await?;
+    let def = v.and_then(|(k, g, i)| decuma_meldung::formular::Definition::aus_eintraegen(&k, g, i.as_array()?).ok());
+    let label = |k: &str| {
+        def.as_ref()
+            .and_then(|d| d.felder.iter().find(|f| f.schluessel == k))
+            .map_or_else(|| k.to_string(), |f| f.label.clone())
+    };
+    let zeilen = werte.keys().map(|k| (label(k), k.clone(), k.clone())).collect();
+    let formeln = def
+        .iter()
+        .flat_map(|d| &d.felder)
+        .filter(|f| !f.plus.is_empty() || !f.minus.is_empty())
+        .map(|f| bs::Formel {
+            schluessel: f.schluessel.clone(),
+            plus: f.plus.clone(),
+            minus: f.minus.clone(),
+        })
+        .collect();
+    Ok(Some(Erklaerung {
+        herkunft,
+        meldung,
+        zeilen,
+        werte,
+        formeln,
+    }))
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vergleich {
+    pub bescheid_id: Uuid,
+    /// uebermittelt, extern_abgegeben or eingegeben.
+    pub erklaert_herkunft: String,
+    pub erklaert_meldung: Option<String>,
+    /// One row per line: erklärt, Bescheid, Abweichung, and "folgt aus" where a formula explains it.
+    pub zeilen: Vec<Zeile>,
+    /// Differences of their own.
+    pub eigene: usize,
+    /// Differences that follow from another line.
+    pub folgende: usize,
+    /// The Erläuterungen of the Finanzamt as quoted.
+    pub erlaeuterungen: Option<String>,
+}
+
+pub struct VergleichLesen;
+
+impl Command for VergleichLesen {
+    const NAME: &'static str = "bescheid.vergleich";
+    const DESCRIPTION: &'static str = "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.";
+    const KIND: Kind = Kind::Query;
+    type Payload = IdPayload;
+    type Output = Vergleich;
+    async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<Vergleich, Error> {
+        let b = laden(ctx, p.id).await?;
+        let abw = b.verglichen.iter().filter(|z| !z.abweichung.is_zero());
+        let folgende = abw.clone().filter(|z| !z.folgt_aus.is_empty()).count();
+        Ok(Vergleich {
+            bescheid_id: b.id,
+            eigene: abw.count() - folgende,
+            folgende,
+            erklaert_herkunft: b.erklaert_herkunft,
+            erklaert_meldung: b.erklaert_meldung,
+            zeilen: b.verglichen,
+            erlaeuterungen: b.angaben.erlaeuterungen,
+        })
+    }
 }
 
 fn warnungen(ctx: &mut Ctx, b: &Bescheid) {
