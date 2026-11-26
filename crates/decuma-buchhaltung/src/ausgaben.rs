@@ -184,27 +184,57 @@ pub enum Zuordnung {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mitbenutzung {
     /// The business share in percent of the net amount and of the Vorsteuer; the rest is a
-    /// withdrawal (Entnahme) of the Einzelunternehmer.
+    /// withdrawal (Entnahme) of the Einzelunternehmer or of the Gesellschafter.
     Anteilig(Betrag),
     /// No Vorsteuer, the gross amount is the cost or expense (business use under 10 percent).
     OhneVorsteuer,
     /// No Vorsteuer and nothing for the business: the whole amount is a withdrawal.
     Privat,
+    /// Wholly assigned: full Vorsteuer, the private share in percent is an unentgeltliche
+    /// Wertabgabe in every period of the distribution (`Wertabgabe`).
+    Ganz(Betrag),
 }
 
-/// The treatment of a line used partly privately by an Einzelunternehmer (`natuerliche_person`),
-/// from the kb's table "Fragt nach (Rückfrage), mit Wirkung jeder Antwort". Refused: a company or
-/// a Personengesellschaft (verdict 5c: no booking without a person's decision on Entgelt,
-/// Arbeitslohn or verdeckte Gewinnausschüttung), an object wholly assigned (the Wertabgabe per
-/// period is not booked by the capture), an object without its assignment, a share outside 0 to 100.
+/// Who uses privately (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Personengesellschaft").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wer {
+    Einzelunternehmer,
+    /// A Gesellschafter of a Personengesellschaft: named, whether a natürliche Person (the
+    /// person's answer), whether he pays for the use.
+    Gesellschafter {
+        natuerliche_person: Option<bool>,
+        entgelt: bool,
+    },
+    /// A Personengesellschaft without the Gesellschafter named.
+    OhneGesellschafter,
+    /// A Kapitalgesellschaft (or a Personengesellschaft whose private accounts are not booked here).
+    Gesellschaft,
+}
+
+/// The treatment of a line used partly privately, from the kb's table "Fragt nach (Rückfrage), mit
+/// Wirkung jeder Antwort". Refused: a company (verdict 5c: no booking without a person's decision on
+/// Entgelt, Arbeitslohn or verdeckte Gewinnausschüttung); a Personengesellschaft without the
+/// Gesellschafter, with one who is no natürliche Person or pays for the use (§ 10 Abs. 5 Satz 1 Nr. 1
+/// UStG); an object without its assignment; a share outside 0 to 100.
 pub fn mitbenutzung(
-    natuerliche_person: bool,
+    wer: Wer,
     art: Nutzungsart,
     anteil: Betrag,
     zuordnung: Option<Zuordnung>,
 ) -> Result<Mitbenutzung, &'static str> {
-    if !natuerliche_person {
-        return Err("gesellschaft");
+    match wer {
+        Wer::Gesellschaft => return Err("gesellschaft"),
+        Wer::OhneGesellschafter => return Err("gesellschafter"),
+        Wer::Gesellschafter { entgelt: true, .. } => return Err("entgelt"),
+        Wer::Gesellschafter {
+            natuerliche_person: None,
+            ..
+        } => return Err("natuerliche_person"),
+        Wer::Gesellschafter {
+            natuerliche_person: Some(false),
+            ..
+        } => return Err("keine_natuerliche_person"),
+        _ => {}
     }
     if anteil < Betrag::ZERO || anteil > Betrag::ONE_HUNDRED {
         return Err("anteil");
@@ -215,8 +245,51 @@ pub fn mitbenutzung(
         Nutzungsart::Gegenstand => match zuordnung.ok_or("zuordnung")? {
             Zuordnung::Anteilig => Ok(Mitbenutzung::Anteilig(anteil)),
             Zuordnung::Keine => Ok(Mitbenutzung::Privat),
-            Zuordnung::Ganz => Err("ganz"),
+            Zuordnung::Ganz => Ok(Mitbenutzung::Ganz(Betrag::ONE_HUNDRED - anteil)),
         },
+    }
+}
+
+/// The distribution of the cost of an object wholly assigned and used privately (§ 10 Abs. 4 Satz 1
+/// Nr. 2 Satz 3 UStG; Abschnitte 10.6 Abs. 3, 15a.3 Abs. 1 and 6 UStAE with § 45 UStDV; kb
+/// "Laufende Wertabgabe je Voranmeldungszeitraum", Verteilung Nr. 1 to 3): the first month is the
+/// month of the first use when it lies before the 16th, else the next one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wertabgabe {
+    /// The cost without Vorsteuer.
+    pub netto: Betrag,
+    /// The private share in percent.
+    pub privat: Betrag,
+    pub monate: u32,
+    /// The first day of the first month.
+    pub erster_monat: NaiveDate,
+}
+
+impl Wertabgabe {
+    pub fn neu(netto: Betrag, privat: Betrag, monate: u32, erstmals: NaiveDate) -> Self {
+        let erster = erstmals.with_day(1).expect("day 1");
+        let erster_monat = if erstmals.day() <= 15 {
+            erster
+        } else {
+            erster.checked_add_months(chrono::Months::new(1)).expect("month")
+        };
+        Wertabgabe {
+            netto,
+            privat,
+            monate,
+            erster_monat,
+        }
+    }
+    /// The months of the distribution, first days.
+    pub fn monate(&self) -> Vec<NaiveDate> {
+        (0..self.monate)
+            .filter_map(|i| self.erster_monat.checked_add_months(chrono::Months::new(i)))
+            .collect()
+    }
+    /// The base of one month to the cent (cost / months x private share; the cent of a month is a
+    /// rounding question only).
+    pub fn je_monat(&self) -> Betrag {
+        cent(self.netto / Betrag::from(self.monate.max(1)) * self.privat / Betrag::ONE_HUNDRED)
     }
 }
 
@@ -254,6 +327,18 @@ mod tests {
             kursmonat(true, true, false, d("2026-06-15"), None),
             Err(OhneKursmonat::IstOhneVereinnahmung)
         );
+    }
+
+    /// ustva-vst-018, -019: the first month by the 15th (§ 45 UStDV analog), 1.200,00 / 60 x 30 %.
+    #[test]
+    fn wertabgabe_ab_dem_monat_der_verwendung() {
+        let w = Wertabgabe::neu(b("1200.00"), b("30"), 60, d("2026-03-20"));
+        assert_eq!((w.erster_monat, w.je_monat()), (d("2026-04-01"), b("6.00")));
+        assert_eq!(
+            Wertabgabe::neu(b("1200.00"), b("30"), 60, d("2026-03-10")).erster_monat,
+            d("2026-03-01")
+        );
+        assert_eq!(w.monate().last(), Some(&d("2031-03-01")));
     }
 
     #[test]

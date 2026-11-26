@@ -655,6 +655,20 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         )
         .await;
     }
+    // ja-anlage-058: a tax balance sheet that differs from the commercial one is refused with its
+    // next step (no reconciliation values); the newest answer counts.
+    i.ok(
+        &t,
+        &m,
+        "filing.set_input",
+        json!({ "meldungsart": "ebilanz", "year": 2026, "zeile": "steuerbilanz_abweichend", "wert": true, "reason": "andere Nutzungsdauer in der Handelsbilanz" }),
+    )
+    .await;
+    let (_, eb) = i.query(&t, &m, "ebilanz.get", jahr.clone()).await;
+    assert!(eb.to_string().contains("Überleitungsrechnung"), "{eb}");
+    // The correction a second later is the newest answer.
+    let jetzt = decuma_core::Clock::now(&*i._clock);
+    i._clock.set(jetzt + chrono::Duration::seconds(1));
     i.ok(
         &t,
         &m,

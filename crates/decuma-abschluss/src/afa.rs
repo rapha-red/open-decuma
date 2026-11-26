@@ -108,6 +108,78 @@ pub fn plan(a: &Linear, wj_monat: u32, r: Rundung) -> Vec<PlanJahr> {
     out
 }
 
+/// Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, "Nicht selbständig nutzbares
+/// Teil"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3
+/// EStR), the AfA is the book value at the beginning plus the amount over the remaining useful life
+/// the person confirmed (H 7.4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Nachtrag {
+    #[serde(rename = "date")]
+    pub datum: NaiveDate,
+    #[serde(rename = "amount")]
+    pub betrag: Betrag,
+    pub restnutzungsdauer: u32,
+}
+
+/// The AfA-Plan with a yearly rate of the cost instead of a useful life (`satz` in percent, a
+/// building, § 7 Abs. 4 EStG: until the book value is zero) and with nachträgliche
+/// Anschaffungskosten. The year of delivery counts its full months as § 7 Abs. 1 Satz 4 EStG.
+pub fn plan_voll(
+    a: &Linear,
+    satz: Option<Betrag>,
+    nachtraege: &[Nachtrag],
+    wj_monat: u32,
+    r: Rundung,
+) -> Vec<PlanJahr> {
+    if satz.is_none() && nachtraege.is_empty() {
+        return plan(a, wj_monat, r);
+    }
+    let mut out = vec![];
+    let mut jahresbetrag = match satz {
+        Some(s) => a.anschaffungskosten * s / Betrag::ONE_HUNDRED,
+        None if a.jahre > 0 => a.anschaffungskosten / Betrag::from(a.jahre),
+        None => return out,
+    };
+    let mut rest = a.anschaffungskosten;
+    let jahr = wj_jahr(a.lieferung, wj_monat);
+    let vorher = monat_im_wj(a.lieferung, wj_monat);
+    // Years left including the current one; none for a rate (until the book value is zero).
+    let mut verbleibend = satz.is_none().then_some(a.jahre + u32::from(vorher > 0));
+    let mut betrag = runden(jahresbetrag * Betrag::from(12 - vorher) / Betrag::from(12), r);
+    let letzter_nachtrag = nachtraege
+        .iter()
+        .map(|n| wj_jahr(n.datum, wj_monat))
+        .max()
+        .unwrap_or(jahr);
+    let erstes = jahr;
+    // ponytail: at most 200 years, a bound for a rate of 0,5 percent.
+    for jahr in erstes..erstes + 200 {
+        let neu: Vec<&Nachtrag> = nachtraege
+            .iter()
+            .filter(|n| wj_jahr(n.datum, wj_monat) == jahr)
+            .collect();
+        if let Some(n) = neu.last() {
+            rest += neu.iter().map(|n| n.betrag).sum::<Betrag>();
+            jahresbetrag = rest / Betrag::from(n.restnutzungsdauer.max(1));
+            verbleibend = Some(n.restnutzungsdauer.max(1));
+            betrag = runden(jahresbetrag, r);
+        }
+        let afa = if verbleibend == Some(1) { rest } else { betrag.min(rest) };
+        rest -= afa;
+        out.push(PlanJahr {
+            jahr,
+            afa,
+            buchwert: rest,
+        });
+        if rest.is_zero() && jahr >= letzter_nachtrag {
+            break;
+        }
+        verbleibend = verbleibend.map(|v| v.saturating_sub(1).max(1));
+        betrag = runden(jahresbetrag, r);
+    }
+    out
+}
+
 /// The Abschreibung of a year by the plan, zero outside it.
 pub fn im_jahr(plan: &[PlanJahr], jahr: i32) -> Betrag {
     plan.iter().find(|p| p.jahr == jahr).map_or(Betrag::ZERO, |p| p.afa)
@@ -237,6 +309,35 @@ mod tests {
                 assert!(p.len() as u32 == jahre || p.len() as u32 == jahre + 1, "{a:?} {p:?}");
             }
         }
+    }
+
+    /// ja-anlage-052 and -054: nachträgliche Anschaffungskosten over the remaining life, a building
+    /// at 3 percent from the month of acquisition.
+    #[test]
+    fn subsequent_cost_and_building_rate() {
+        let m = Linear {
+            anschaffungskosten: Betrag::from(12000),
+            lieferung: d("2025-01-10"),
+            jahre: 6,
+            voll_im_ersten_jahr: false,
+        };
+        let n = [Nachtrag {
+            datum: d("2026-06-12"),
+            betrag: Betrag::from(1000),
+            restnutzungsdauer: 5,
+        }];
+        let p = plan_voll(&m, None, &n, 1, Rundung::Kaufmaennisch);
+        assert_eq!((p[1].afa, p[1].buchwert), (Betrag::from(2200), Betrag::from(8800)));
+        assert_eq!(p.iter().map(|j| j.afa).sum::<Betrag>(), Betrag::from(13000));
+        let g = Linear {
+            anschaffungskosten: Betrag::from(300000),
+            lieferung: d("2026-09-15"),
+            jahre: 0,
+            voll_im_ersten_jahr: false,
+        };
+        let p = plan_voll(&g, Some(Betrag::from(3)), &[], 1, Rundung::Kaufmaennisch);
+        assert_eq!((p[0].afa, p[1].afa), (Betrag::from(3000), Betrag::from(9000)));
+        assert_eq!(p.iter().map(|j| j.afa).sum::<Betrag>(), Betrag::from(300000));
     }
 
     #[test]

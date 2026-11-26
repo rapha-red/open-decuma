@@ -75,6 +75,9 @@ pub struct Auszug {
     /// MT940 whose opening balance has no date (`000000`): every line waits for it.
     pub anfangsdatum_fehlt: bool,
     pub zeilen: Vec<Zeile>,
+    /// The currency of the account as the file states it (camt `Acct/Ccy`, MT940 the balances);
+    /// none for CSV, which states none.
+    pub waehrung: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -713,12 +716,13 @@ fn baum(b: &[u8]) -> Result<Knoten, Error> {
         .ok_or_else(|| xml_fehler("no root element"))
 }
 
-fn eur(k: &Knoten, wo: &str) -> Result<Betrag, Error> {
+/// An amount in the currency of the account `ccy`; an amount in another one is refused.
+fn eur(k: &Knoten, wo: &str, ccy: &str) -> Result<Betrag, Error> {
     let amt = k
         .kind("Amt")
         .ok_or_else(|| kaputt(format!("{wo}: no Amt"), format!("{wo}: kein Amt.")))?;
-    if amt.attr("Ccy").is_some_and(|c| c != "EUR") {
-        return Err(fremdwaehrung(amt.attr("Ccy").unwrap_or_default()));
+    if amt.attr("Ccy").is_some_and(|c| c != ccy) {
+        return Err(fremdwaehrung(amt.attr("Ccy").unwrap_or_default(), ccy));
     }
     let b = betrag(&amt.text, '.').ok_or_else(|| {
         kaputt(
@@ -736,13 +740,13 @@ fn eur(k: &Knoten, wo: &str) -> Result<Betrag, Error> {
     }
 }
 
-fn fremdwaehrung(c: &str) -> Error {
+fn fremdwaehrung(c: &str, konto: &str) -> Error {
     validation(
-        format!("the file has amounts in {c}; only EUR accounts are read in this version"),
-        format!("Die Datei enthält Beträge in {c}; eingelesen werden in dieser Version nur Konten in EUR."),
+        format!("the file has amounts in {c} for an account in {konto}; a statement is read in the currency of its account"),
+        format!("Die Datei enthält Beträge in {c} für ein Konto in {konto}; ein Auszug wird in der Währung seines Kontos gelesen."),
     )
-    .next("Record the payments of this account by hand (payment.record) at the euro amount of the bank's statement; a Beleg in a foreign currency is converted with the BMF monthly rate when it is captured.")
-    .next_de("Erfasse die Zahlungen dieses Kontos von Hand mit dem Euro-Betrag laut Abrechnung der Bank; ein Beleg in fremder Währung wird bei der Erfassung mit dem Monatskurs des BMF umgerechnet.")
+    .next("Check the file: every balance and line in the currency of the account.")
+    .next_de("Prüfe die Datei: alle Salden und Umsätze in der Währung des Kontos.")
 }
 
 fn datum_xml(k: &Knoten, p: &str, wo: &str) -> Result<Option<NaiveDate>, Error> {
@@ -793,9 +797,13 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
             ),
         ));
     };
-    if let Some(c) = stmt.text(&["Acct", "Ccy"]).filter(|c| *c != "EUR") {
-        return Err(fremdwaehrung(c));
-    }
+    // The currency of the account (kb waehrungsumrechnung.md, "Folgen für die Software"): Acct/Ccy,
+    // else the currency of the first balance, else EUR.
+    let ccy = stmt
+        .text(&["Acct", "Ccy"])
+        .or_else(|| stmt.alle("Bal").next()?.kind("Amt")?.attr("Ccy"))
+        .unwrap_or("EUR")
+        .to_string();
     let saldo = |code: &str| -> Result<Saldo, Error> {
         let bal = stmt
             .alle("Bal")
@@ -807,7 +815,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                 )
             })?;
         Ok(Saldo {
-            betrag: eur(bal, code)?,
+            betrag: eur(bal, code, &ccy)?,
             datum: datum_xml(bal, "Dt", code)?
                 .ok_or_else(|| kaputt(format!("{code} has no date"), format!("{code} hat kein Datum.")))?,
         })
@@ -830,7 +838,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
             ));
         }
         // A reversal (RvslInd) keeps the direction of CdtDbtInd (DK Kapitel 7, per the kb).
-        let summe = eur(ntry, &wo)?;
+        let summe = eur(ntry, &wo, &ccy)?;
         let buchungstag = datum_xml(ntry, "BookgDt", &wo)?
             .ok_or_else(|| kaputt(format!("{wo} has no BookgDt"), format!("{wo} hat kein BookgDt.")))?;
         let valuta = datum_xml(ntry, "ValDt", &wo)?;
@@ -917,6 +925,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
         anfangsdatum_fehlt: false,
         salden: Some(Salden { anfang, ende }),
         zeilen,
+        waehrung: Some(ccy),
     })
 }
 
@@ -931,7 +940,7 @@ fn jjmmtt(s: &str) -> Option<NaiveDate> {
 
 /// A balance field; the date of an opening balance may be missing (`000000` in a first statement):
 /// then `None` with the amount.
-fn mt_saldo(v: &str, tag: &str) -> Result<(Betrag, Option<NaiveDate>), Error> {
+fn mt_saldo(v: &str, tag: &str) -> Result<(Betrag, Option<NaiveDate>, String), Error> {
     let f = || {
         kaputt(
             format!("field {tag} {v:?} is not C/D, YYMMDD, currency, amount"),
@@ -949,11 +958,8 @@ fn mt_saldo(v: &str, tag: &str) -> Result<(Betrag, Option<NaiveDate>), Error> {
         return Err(f());
     }
     let ccy = v.get(7..10).ok_or_else(f)?;
-    if ccy != "EUR" {
-        return Err(fremdwaehrung(ccy));
-    }
     let b = mt940_betrag(v.get(10..).ok_or_else(f)?).ok_or_else(f)?;
-    Ok((if soll { -b } else { b }, datum))
+    Ok((if soll { -b } else { b }, datum, ccy.to_string()))
 }
 
 /// Field `:61:`: value date YYMMDD, booking date MMDD (optional), C or D, the optional third
@@ -1153,8 +1159,8 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
         iban: Option<String>,
         konto: Option<String>,
         nummer: Option<u32>,
-        anfang: Option<(Betrag, Option<NaiveDate>)>,
-        ende: Option<(Betrag, Option<NaiveDate>)>,
+        anfang: Option<(Betrag, Option<NaiveDate>, String)>,
+        ende: Option<(Betrag, Option<NaiveDate>, String)>,
         zeilen: Vec<(Zeile, Option<(u32, u32)>)>,
     }
     let mut teile: Vec<Teil> = vec![];
@@ -1185,12 +1191,15 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
     }
     let mut out = vec![];
     for (i, t) in teile.into_iter().enumerate() {
-        let (Some(anfang), Some((ende_b, Some(ende_d)))) = (t.anfang, t.ende) else {
+        let (Some(anfang), Some((ende_b, Some(ende_d), ccy))) = (t.anfang, t.ende) else {
             return Err(kaputt(
                 format!("message {} has no :60F: or no :62F:", i + 1),
                 format!("Nachricht {} hat kein :60F: oder kein :62F:.", i + 1),
             ));
         };
+        if anfang.2 != ccy {
+            return Err(fremdwaehrung(&anfang.2, &ccy));
+        }
         let ende = Saldo {
             betrag: ende_b,
             datum: ende_d,
@@ -1234,6 +1243,7 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
             salden: Some(Salden { anfang, ende }),
             anfangsdatum_fehlt,
             zeilen,
+            waehrung: Some(ccy),
         });
     }
     if out.is_empty() {
@@ -1422,6 +1432,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             anfangsdatum_fehlt: false,
             salden: None,
             zeilen,
+            waehrung: None,
         });
     }
     // The running balance tells the order: oldest first, or newest first (then turned).
@@ -1448,6 +1459,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
     let (erste, letzte) = (&zeilen[0], &zeilen[zeilen.len() - 1]);
     Ok(Auszug {
         format: "csv",
+        waehrung: None,
         iban: None,
         konto: None,
         nummer: None,
@@ -1470,14 +1482,12 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
 mod tests {
     use super::*;
 
-    /// An account kept in another currency is refused neutrally (kb umsatzsteuer/waehrungsumrechnung.md,
-    /// "Bankkonto in fremder Währung": no rule for the euro amount of each line, the import is refused).
+    /// An account kept in another currency is read in its currency (kb umsatzsteuer/waehrungsumrechnung.md,
+    /// "Bankkonto in fremder Währung"; op-waehrung-014): the balance states it.
     #[test]
-    fn foreign_currency_account_refused() {
-        let e = mt_saldo("C260131USD100,00", "60F").unwrap_err();
-        assert_eq!(e.code, decuma_commands::Code::Validation);
-        assert!(e.message.contains("USD") && e.next_step.is_some(), "{e:?}");
-        assert!(mt_saldo("C260131EUR100,00", "60F").is_ok());
+    fn foreign_currency_account_read_in_its_currency() {
+        assert_eq!(mt_saldo("C260131USD100,00", "60F").unwrap().2, "USD");
+        assert_eq!(mt_saldo("C260131EUR100,00", "60F").unwrap().2, "EUR");
     }
 
     #[test]

@@ -275,3 +275,37 @@ zahlung = [{ datum = "2026-02-10", betrag = "1010.00" }]
 [fall.erwartet]
 werte = { "83" = "0.00" }
 pruefungen = ["ueberzahlung:"]
+
+[[fall]]
+id = "ustva.ausgang.wertabgabe_19"
+titel = "Unentgeltliche Wertabgabe eines ganz zugeordneten Gegenstands, 19 Prozent"
+klasse = "UST_19_WERTABGABE: in Kennzahl 81 with the paid turnover; the Jahreserklärung keeps it apart (Zeile 26)"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__10.html"
+herleitung = "1.200,00 / 60 x 30 % = 6,00 a month; 6,00 x 19 % = 1,14."
+[fall.gegeben]
+zeitraum = "2026-04"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19_WERTABGABE"
+netto = "6.00"
+tag = "2026-04-30"
+[fall.erwartet]
+werte = { "81" = "6", "z13.steuer" = "1.14", "z37" = "1.14", "z45" = "1.14", "z48" = "1.14", "83" = "1.14" }
+
+[[fall]]
+id = "ustva.ausgang.wertabgabe_7"
+titel = "Unentgeltliche Wertabgabe zu 7 Prozent"
+klasse = "UST_7_WERTABGABE: in Kennzahl 86"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils"
+norm = "§ 3 Abs. 9a Nr. 1, § 12 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+herleitung = "10,00 x 7 % = 0,70."
+[fall.gegeben]
+zeitraum = "2026-04"
+[[fall.gegeben.buchung]]
+schluessel = "UST_7_WERTABGABE"
+netto = "10.00"
+tag = "2026-04-30"
+[fall.erwartet]
+werte = { "86" = "10", "z14.steuer" = "0.70", "z37" = "0.70", "z45" = "0.70", "z48" = "0.70", "83" = "0.70" }

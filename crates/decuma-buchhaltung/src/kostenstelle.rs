@@ -217,7 +217,7 @@ pub struct KontenrahmenGewaehlt {
 /// The Kontenrahmen kennungen loaded in this installation.
 pub async fn kontenrahmen_geladen(db: &mut sqlx::PgConnection) -> Result<Vec<String>, Error> {
     Ok(
-        sqlx::query_scalar("select distinct kennung from regelwerk_version where art = 'kontenrahmen' order by 1")
+        sqlx::query_scalar("select distinct kennung from regelwerk_version where art = 'kontenrahmen' and kennung not like '%\\_nachtrag\\_%' order by 1")
             .fetch_all(db)
             .await?,
     )

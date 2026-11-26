@@ -23,6 +23,7 @@ import { BUECHER } from './strings/buecher.ts'
 import { STEUERN } from './strings/steuern.ts'
 import { BERICHTE } from './strings/berichte.ts'
 import { BOOKS5 } from './strings/books5.ts'
+import { BOOKS6 } from './strings/books6.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -889,7 +890,7 @@ export const S = {
   'steuern.fristen.tip': { de: 'Was als Nächstes fällig wird und wie weit es ist.', en: 'A Frist is the date a Meldung or a payment is due. What is due next and how far along it is.' },
   'steuern.meldungen': { de: 'Alle Meldungen', en: 'All Meldungen' },
   'steuern.meldungen.tip': { de: 'Jede Meldung, auch die schon übermittelten.', en: 'A Meldung is one filing to the tax office. Every Meldung, also those already transmitted.' },
-  'steuern.einstellungen': { de: 'Einstellungen', en: 'Settings' },
+  'tax.settings': { de: 'Einstellungen', en: 'Settings' },
   'steuern.einstellungen.tip': { de: 'Was Decuma über deine Steuern wissen muss.', en: 'What Decuma needs to know about your taxes.' },
   'steuern.leer': { de: 'Für {m_dem_akk} gibt es noch keine Meldung.', en: 'There is no Meldung for {m_dem_akk} yet.' },
 
@@ -1995,6 +1996,7 @@ export const S = {
   ...STEUERN,
   ...BERICHTE,
   ...BOOKS5,
+  ...BOOKS6,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

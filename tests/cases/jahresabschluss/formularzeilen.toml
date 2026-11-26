@@ -44,3 +44,33 @@ art = "kst"
 zeile = "zuwendungen"
 [fall.erwartet]
 formularzeile = ""
+
+[[fall]]
+id = "jahresabschluss.formularzeile.einlagen_kapitalruecklage"
+titel = "Körperschaftsteuer 2025: Einlagen in die Kapitalrücklage stehen in Anlage KSt 1 F, Zeile 95"
+klasse = "value of the books outside the scheme with a line of the form (Nachtrag)"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026"
+norm = "§ 27 Abs. 1 KStG; Anleitung zur Anlage KSt 1 F 2025, Zeile 95"
+norm_url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_kst_2025"
+deckt = ["abschluss.formularzeilen.kst.einlagen_kapitalruecklage"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "einlagen_kapitalruecklage"
+[fall.erwartet]
+formularzeile = "Anlage KSt 1 F, Zeile 95"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.gewst_gewinn"
+titel = "Gewerbesteuer 2025: der Gewinn einer GmbH (Summe der Einkünfte) steht in GewSt 1 A, Zeile 39"
+klasse = "line of the Gewerbesteuer scheme with a line of the form"
+quelle_kb = "jahresabschluss/gewerbesteuer-erklaerung.md#Vordrucke 2025"
+norm = "§ 7 Satz 1 GewStG; Anleitung zur Gewerbesteuererklärung 2025, Zeile 39"
+norm_url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_gewst_ufa_20_2025"
+deckt = ["abschluss.formularzeilen.gewst.gewinn"]
+[fall.gegeben]
+jahr = 2025
+art = "gewst"
+zeile = "gewinn"
+[fall.erwartet]
+formularzeile = "GewSt 1 A, Zeile 39"

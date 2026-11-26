@@ -421,6 +421,9 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     let g = f.get("gegeben")?;
     let e = f.get("erwartet");
     let status = s(f, "erwartet_status");
+    if let Some(x) = fremdkonto(f) {
+        return Some(x);
+    }
     // A bank statement of a Bankkonto (verdict 6): read by the bank file reader. An account in a
     // foreign currency is refused; a EUR account with a movement of foreign origin is read at its
     // euro amount.
@@ -1085,4 +1088,147 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         e.fehler.push(format!("abweichungen.toml names {id}, which is no case"));
     }
     e
+}
+
+/// A Bankkonto kept in another currency (Books 6, op-waehrung-014 to -018; kb
+/// umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung"): the file read in its
+/// currency with the balance check there, the euro amount of a line (exchange, ECB rate of the day
+/// or of the last day before), the difference at the payment of a Posten, the conversion at the
+/// Stichtag with the question on the tax balance sheet.
+fn fremdkonto(f: &Value) -> Option<Result<(), String>> {
+    use decuma_buchhaltung::{bank, waehrung};
+    let id = s(f, "id")?;
+    let n: u32 = id.strip_prefix("op-waehrung-")?.parse().ok()?;
+    if !(14..=18).contains(&n) {
+        return None;
+    }
+    let g = f.get("gegeben")?;
+    let e = f.get("erwartet")?;
+    let b = |v: &Value, k: &str| s(v, k).and_then(|x| x.parse::<decuma_core::Betrag>().ok());
+    let kurse: Vec<waehrung::EzbTag> = g
+        .get("kurse")
+        .and_then(Value::as_array)
+        .cloned()
+        .or_else(|| g.get("kurs").map(|k| vec![k.clone()]))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|k| {
+            let (w, kurs) = k.as_table()?.iter().find(|(n, _)| n.starts_with("ein_euro_in_"))?;
+            Some(waehrung::EzbTag {
+                tag: tag(k, "tag")?,
+                kurse: [(
+                    w.trim_start_matches("ein_euro_in_").to_uppercase(),
+                    kurs.as_str()?.parse().ok()?,
+                )]
+                .into(),
+            })
+        })
+        .collect();
+    let r = (|| -> Result<(), String> {
+        match n {
+            14 => {
+                // The exchange: the line in USD at the euro amount charged on the euro account.
+                let a = g.get("auszug").ok_or("auszug")?;
+                let u = &a.get("umsaetze").and_then(Value::as_array).ok_or("umsaetze")?[0];
+                let euro = b(
+                    g.get("euro_konto").and_then(|x| x.get("umsatz")).ok_or("euro_konto")?,
+                    "betrag",
+                )
+                .ok_or("betrag")?;
+                let angabe = bank::KursAngabe {
+                    position: 1,
+                    betrag_eur: Some(euro),
+                    kurs: None,
+                    nachweis: "Euro-Konto".into(),
+                };
+                let betrag = b(u, "betrag").ok_or("betrag")?;
+                let (eur, _, quelle, _) = {
+                    let d = tag(u, "buchungsdatum").ok_or("tag")?;
+                    bank::euro_betrag(betrag, "USD", d, Some(&angabe), &[], d)
+                }
+                .ok_or("no euro amount")?;
+                let soll = &e.get("umsaetze").and_then(Value::as_array).ok_or("umsaetze")?[0];
+                if Some(eur) != b(soll, "betrag_eur")
+                    || quelle != "umtausch"
+                    || Some(eur) != b(e, "euro_saldo_des_kontos")
+                {
+                    return Err(format!("{eur} {quelle}"));
+                }
+                // The balance check in the account's currency.
+                let (anf, end) = (b(a, "anfangssaldo").ok_or("anfang")?, b(a, "endsaldo").ok_or("ende")?);
+                if anf + betrag != end {
+                    return Err("balance check".into());
+                }
+                Ok(())
+            }
+            15 | 16 => {
+                let u = g.get("umsatz").ok_or("umsatz")?;
+                let betrag = -b(u, "betrag").ok_or("betrag")?;
+                let (eur, _, quelle, kurstag) = {
+                    let d = tag(u, "buchungsdatum").ok_or("tag")?;
+                    bank::euro_betrag(betrag, "USD", d, None, &kurse, d)
+                }
+                .ok_or("no rate")?;
+                if quelle != "ezb" || Some(eur.abs()) != b(e, "betrag_des_umsatzes_eur") {
+                    return Err(format!("{eur} {quelle}"));
+                }
+                if let Some(t) = tag(e, "kurstag")
+                    && t != kurstag
+                {
+                    return Err(format!("rate of {kurstag}"));
+                }
+                if n == 15 {
+                    let p = &g.get("posten").and_then(Value::as_array).ok_or("posten")?[0];
+                    let gebucht = b(p, "gebuchter_betrag_eur").ok_or("gebucht")?;
+                    let (konto, d) = decuma_buchhaltung::ausgaben::kursdifferenz(gebucht, eur.abs(), false);
+                    let haben = e
+                        .get("buchung")
+                        .and_then(|x| x.get("haben"))
+                        .and_then(Value::as_array)
+                        .ok_or("haben")?;
+                    if !haben
+                        .iter()
+                        .any(|l| s(l, "konto").is_some_and(|k| k.starts_with(konto)) && b(l, "betrag") == Some(d))
+                    {
+                        return Err(format!("{konto} {d}"));
+                    }
+                }
+                Ok(())
+            }
+            17 | 18 => {
+                let k = g.get("konto").ok_or("konto")?;
+                let stichtag = tag(g.get("mandant").ok_or("mandant")?, "abschlussstichtag").ok_or("stichtag")?;
+                let (_, kurs) = waehrung::ezb_kurs(&kurse, "USD", stichtag, stichtag).ok_or("no rate")?;
+                let (wert, zeilen, gewinn) = decuma_abschluss::buchungen::waehrung_bewertung(
+                    b(k, "bestand_usd").ok_or("bestand")?,
+                    kurs,
+                    b(k, "euro_saldo").ok_or("euro_saldo")?,
+                    "Bank",
+                    "4840",
+                    "6880",
+                );
+                let v = e.get("vorschlag").ok_or("vorschlag")?;
+                let gegen = if gewinn { v.get("haben") } else { v.get("soll") }
+                    .and_then(Value::as_array)
+                    .ok_or("lines")?;
+                let ziel = if gewinn { "4840" } else { "6880" };
+                let betrag = zeilen.first().map(|z| z.betrag);
+                let ok = Some(wert) == b(e, "stichtagswert_eur")
+                    && gegen
+                        .iter()
+                        .any(|l| s(l, "konto").is_some_and(|x| x.starts_with(ziel)) && b(l, "betrag") == betrag)
+                    && e.get("steuerbilanz")
+                        .and_then(|x| s(x, "status"))
+                        .is_some_and(|x| x == "gefragt")
+                        == gewinn;
+                if ok {
+                    Ok(())
+                } else {
+                    Err(format!("{wert} {zeilen:?} {gewinn}"))
+                }
+            }
+            _ => Err("not run".into()),
+        }
+    })();
+    Some(r)
 }

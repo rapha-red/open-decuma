@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/steuern.toml` of the knowledge base (commit in
-# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/steuern.toml` of the knowledge base at commit 9ad3684 (single file; the
+# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -260,3 +260,17 @@ quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrü
 norm = "§ 10d Abs. 2 und 4 EStG; § 10a Satz 1 GewStG"
 gegeben = { jahr = 2027, gruendungsjahr = 2027, ergebnis_vor_ertragsteuern = "27580.00", korrekturen = "keine", vorauszahlungen = "0.00", hebesatz_prozent = "400" }
 erwartet = { art = "berechnet", rueckfrage = false, verlustabzug = "0.00", einkommen = "27580", koerperschaftsteuer = "4137", solidaritaetszuschlag = "227.53", gewerbeertrag = "27500", steuermessbetrag = "962", gewerbesteuer = "3848.00" }
+
+[[fall]]
+id = "ja-steuer-038"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“; kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Vordrucke 2025“ (Zeile 39)"
+norm = "Anleitung zur Körperschaftsteuererklärung 2025 (Anlage GK Zeilen 11 und 82, Anlage KSt 1 F Zeile 95); Anleitung zur Gewerbesteuererklärung 2025 (Zeile 39)"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", sonderfaelle = "keine (kein § 5a EStG, keine besonderen Verrechnungskreise, keine Hinzurechnung nach § 2a EStG, kein § 11 Abs. 2 AStG)" }, werte = { jahresueberschuss = "40000.00", solidaritaetszuschlag = "450.00", einlage_in_die_kapitalruecklage = "10000.00", summe_der_einkuenfte = "48500.00", gewerbesteuer_aufwand = "7000.00", zu_versteuerndes_einkommen = "48500.00" } }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "40000.00" }, { vordruck = "Anlage GK", zeile = 82, wert = "450.00" }, { vordruck = "Anlage KSt 1 F", zeile = 95, wert = "10000.00" }, { vordruck = "GewSt 1 A", zeile = 39, wert = "48500.00" }], ohne_zeile = ["gewerbesteuer_aufwand", "zu_versteuerndes_einkommen"] }
+
+[[fall]]
+id = "ja-steuer-039"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (2026)"
+norm = "Anleitungen 2026 zur Körperschaft- und Gewerbesteuererklärung (am 26.11.2026 ohne Inhalt)"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2026" }, werte = { jahresueberschuss = "40000.00", solidaritaetszuschlag = "450.00" } }
+erwartet = { zeilen = [] }

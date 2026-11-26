@@ -217,3 +217,13 @@ herleitung = "Not built (nicht gebaut): the product writes only the form of the 
 id = "ja-ebilanz-015"
 urteil = "nicht_gebaut"
 herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are refused by the pre-check (hindernisse); nr 4: the report status vorläufig is not offered, the writer makes final data sets only."
+
+[[abweichung]]
+id = "ja-anlage-058"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: ebilanz.get with the answer steuerbilanz_abweichend true is refused with the next step (no reconciliation values); checked by crates/decuma-server/tests/jahreserklaerung.rs (the E-Bilanz test of 2026)."
+
+[[abweichung]]
+id = "ja-anlage-050"
+urteil = "rueckfrage"
+herleitung = "The catalog places purchased Software (0135, SKR03 0027) in A.I.1. § 266 Abs. 2 A. I. HGB: 1. selbst geschaffene gewerbliche Schutzrechte, 2. entgeltlich erworbene Konzessionen ... sowie Lizenzen; the Gliederung of the rule data puts 0100-0142 (SKR03 0010-0030) in A.I.2 and the E-Bilanz row is concessionBrands.software. The engine reports A.I.2; settled at the source (kb table of the kinds)."

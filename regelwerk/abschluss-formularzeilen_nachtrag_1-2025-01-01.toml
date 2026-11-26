@@ -1,0 +1,34 @@
+# Nachtrag to abschluss-formularzeilen 2025 (regelwerk/README.md, "Nachtrag"): the further lines the
+# kb reads from the ELSTER instructions of the year 2025 (kb jahresabschluss/koerperschaftsteuer-
+# erklaerung.md, "Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026"; jahresabschluss/
+# gewerbesteuer-erklaerung.md, "Vordrucke 2025", Zeile 39). Anlage GK Zeile 82 is in the base
+# version already. Lines 81, 88, 91 and Anlage Verluste 20 have no single value of the scheme and
+# stay unused; no other year has lines (the instructions 2026 were empty on 26.11.2026).
+art = "abschluss"
+kennung = "formularzeilen_nachtrag_1"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_kst_2025"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true # read in the ELSTER instructions through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kst.einlagen_kapitalruecklage"
+vordruck = "Anlage KSt 1 F"
+zeile = 95
+norm = "Anleitung zur Anlage KSt 1 F 2025, Zeile 95 (Einlagen, erfolgsneutral erfasst); § 27 Abs. 1 KStG"
+
+[[eintrag]]
+schluessel = "gewst.gewinn"
+vordruck = "GewSt 1 A"
+zeile = 39
+norm = "Anleitung zur Gewerbesteuererklärung 2025, Zeile 39 (bei einer Körperschaft die Summe der Einkünfte laut Anlage ZVE); § 7 Satz 1 GewStG"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_gewst_ufa_20_2025"
+abgerufen_am = 2026-11-26

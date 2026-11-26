@@ -72,8 +72,8 @@ behandlung = "privat"
 [[fall]]
 id = "ausgaben.mitbenutzung.ganz_zugeordnet"
 titel = "Notebook, 70 Prozent unternehmerisch, ganz zugeordnet"
-klasse = "object wholly assigned: the Wertabgabe of every period is not booked by the capture, so refused"
-quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Folgen für die Software"
+klasse = "object wholly assigned: full Vorsteuer, the private share of 30 percent is the Wertabgabe of every month (Books 6)"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils"
 norm = "§ 3 Abs. 9a Nr. 1 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3.html"
 [fall.gegeben]
@@ -83,7 +83,7 @@ unternehmensanteil = "70"
 netto = "1000.00"
 vorsteuer = "190.00"
 [fall.erwartet]
-abgelehnt = "ganz"
+wertabgabe = "30"
 
 [[fall]]
 id = "ausgaben.mitbenutzung.gesellschaft"

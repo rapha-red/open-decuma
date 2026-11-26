@@ -43,7 +43,7 @@ async fn aus_regeln(ctx: &mut Ctx, monat: NaiveDate) -> Result<Vec<Kurs>, Error>
     // One version per run of scripts/bmf-kurse.py (kennung `bmf_<jahr>_<monat>`); the newest
     // publication first, so its value wins where two list the same month.
     let rows: Vec<(String, String, serde_json::Value)> = sqlx::query_as(
-        "select kennung, quelle_url, inhalt from regelwerk_version where art = 'kurs' and gueltig_ab <= $1
+        "select kennung, quelle_url, inhalt from regelwerk_version where art = 'kurs' and kennung like 'bmf\\_%' and gueltig_ab <= $1
          and (gueltig_bis is null or gueltig_bis >= $1) order by kennung desc",
     )
     .bind(monat)
@@ -101,6 +101,46 @@ pub(crate) async fn finden(ctx: &mut Ctx, waehrung: &str, monat: NaiveDate) -> R
         .await?
         .into_iter()
         .find(|k| k.waehrung == waehrung && k.monat == m))
+}
+
+/// One day of the euro reference rates of the ECB (rule data `kurs` `ezb_<last day>`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct EzbTag {
+    pub tag: NaiveDate,
+    pub kurse: std::collections::BTreeMap<String, Betrag>,
+}
+
+/// The ECB rate of a currency for a booking day: the day's, else the last one published before it
+/// (weekend, TARGET closing day; kb waehrungsumrechnung.md, "Bankkonto in fremder Währung", Nr. 3).
+/// `bis`: the last day the table covers (a later day may have a rate not in it yet: none).
+pub fn ezb_kurs(tage: &[EzbTag], waehrung: &str, tag: NaiveDate, bis: NaiveDate) -> Option<(NaiveDate, Betrag)> {
+    if tag > bis {
+        return None;
+    }
+    tage.iter()
+        .filter(|t| t.tag <= tag)
+        .filter_map(|t| Some((t.tag, *t.kurse.get(waehrung)?)))
+        .max_by_key(|x| x.0)
+}
+
+/// The ECB rates of the newest run of scripts/ezb-kurse.py valid for `tag` (kennung `ezb_<day>`)
+/// and the last day it covers: the day before its retrieval (the rate of a day is published that
+/// afternoon).
+pub async fn ezb_tage(ctx: &mut Ctx, tag: NaiveDate) -> Result<(Vec<EzbTag>, NaiveDate), Error> {
+    let row: Option<(NaiveDate, Value)> = sqlx::query_as(
+        "select abgerufen_am, inhalt from regelwerk_version where art = 'kurs' and kennung like 'ezb\\_%' and gueltig_ab <= $1
+         and (gueltig_bis is null or gueltig_bis >= $1) order by kennung desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(match row {
+        Some((am, inhalt)) => (
+            serde_json::from_value(inhalt).map_err(internal)?,
+            am.pred_opt().unwrap_or(am),
+        ),
+        None => (vec![], NaiveDate::MIN),
+    })
 }
 
 /// A currency code of the form ISO 4217 uses (three capitals); EUR needs no rate.
