@@ -43,8 +43,8 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
         target: caller.target,
         name: "file.store".into(),
         payload: serde_json::json!({
-            "medientyp": medientyp,
-            "inhalt": base64::engine::general_purpose::STANDARD.encode(&body),
+            "media_type": medientyp,
+            "content": base64::engine::general_purpose::STANDARD.encode(&body),
         }),
         idempotency_key: None,
         begruendung: None,
@@ -135,7 +135,7 @@ pub async fn hinweisquelle_setzen(
     Path(hash): Path<String>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
-    let h = serde_json::from_value(body["hinweise"].clone())
+    let h = serde_json::from_value(body["notices"].clone())
         .map_err(|e| (axum::http::StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
     fake.setzen(&hash, h);
     Ok(Json(serde_json::json!({ "hash": hash })))

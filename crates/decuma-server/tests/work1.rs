@@ -794,7 +794,7 @@ async fn a_loop_pauses_the_regel_and_a_refused_command_waits_for_a_person() {
         .await;
     let regel = |name: &str| {
         json!({ "rule": { "name": name, "kind": "webhook_aktion", "trigger": "webhook.message",
-        "action": { "command": "webhook.send", "payload": { "webhook_id": w["webhook_id"], "daten": { "von": "{{webhook_id}}" } } } } })
+        "action": { "command": "webhook.send", "payload": { "webhook_id": w["webhook_id"], "data": { "von": "{{webhook_id}}" } } } } })
     };
     let (s, r) = i.cmd(&t, &m, "rule.create", json!({ "rule": { "name": "x", "kind": "automatisierung", "trigger": "gibt.es_nicht", "action": { "command": "webhook.send", "payload": {} } } })).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")));
@@ -807,7 +807,7 @@ async fn a_loop_pauses_the_regel_and_a_refused_command_waits_for_a_person() {
         &t,
         &m,
         "webhook.send",
-        json!({ "webhook_id": w["webhook_id"], "daten": {} }),
+        json!({ "webhook_id": w["webhook_id"], "data": {} }),
     )
     .await;
     i.zustellen().await;
@@ -841,7 +841,7 @@ async fn a_loop_pauses_the_regel_and_a_refused_command_waits_for_a_person() {
         &t,
         &m,
         "webhook.send",
-        json!({ "webhook_id": w["webhook_id"], "daten": {} }),
+        json!({ "webhook_id": w["webhook_id"], "data": {} }),
     )
     .await;
     i.zustellen().await;
@@ -1096,7 +1096,7 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
         &t,
         &m,
         "webhook.send",
-        json!({ "webhook_id": wid, "daten": { "x": 1 } }),
+        json!({ "webhook_id": wid, "data": { "x": 1 } }),
     )
     .await;
     i.zustellen().await;
@@ -1130,7 +1130,7 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
             &t,
             &m,
             "webhook.send",
-            json!({ "webhook_id": wid, "daten": { "n": n } }),
+            json!({ "webhook_id": wid, "data": { "n": n } }),
         )
         .await;
         for _ in 0..5 {
@@ -1174,7 +1174,7 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
         .unwrap()
         .insert("sink.test".into(), "10.0.0.5".parse().unwrap());
     let vorher = got.lock().unwrap().len();
-    i.ok(&t, &m, "webhook.send", json!({ "webhook_id": wid, "daten": {} }))
+    i.ok(&t, &m, "webhook.send", json!({ "webhook_id": wid, "data": {} }))
         .await;
     d.run_once().await.unwrap();
     assert_eq!(got.lock().unwrap().len(), vorher, "nothing sent to an internal address");
@@ -1839,7 +1839,7 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
     );
     let hook = json!({ "url": "http://sink.test:1/h", "events": ["buchung.posted"] });
     let regel = json!({ "rule": { "name": "Raus", "kind": "automatisierung", "trigger": "buchung.posted",
-        "action": { "command": "webhook.send", "payload": { "webhook_id": Uuid::nil(), "daten": {} } } } });
+        "action": { "command": "webhook.send", "payload": { "webhook_id": Uuid::nil(), "data": {} } } } });
     for (name, p) in [("webhook.create", &hook), ("rule.create", &regel)] {
         let (s, r) = i.cmd(&schmal, &m, name, p.clone()).await;
         assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
@@ -3985,10 +3985,10 @@ async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() 
     .await
     .unwrap()
     .into_iter()
-    .map(|(id, typ, daten)| json!({ "id": id, "type": typ, "daten": daten }))
+    .map(|(id, typ, daten)| json!({ "id": id, "type": typ, "data": daten }))
     .collect();
     assert!(erwartet.len() >= 2, "{erwartet:?}");
-    let ohne_at = |e: &Value| json!({ "id": e["id"], "type": e["type"], "daten": e["daten"] });
+    let ohne_at = |e: &Value| json!({ "id": e["id"], "type": e["type"], "data": e["data"] });
 
     let (mut cursor, mut gelesen) = (0, vec![]);
     loop {
