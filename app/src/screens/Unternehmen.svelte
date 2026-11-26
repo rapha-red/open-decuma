@@ -109,7 +109,7 @@
           <dl class="facts">
             {#each facts as [label, value, feld, thema] (label)}
               <div class="fact">
-                <dt><Glosse text={t(label)} /></dt>
+                <dt><Glosse text={t(label)} gross /></dt>
                 <!-- the value, or a dash; what to enter is the link's tooltip, never the value -->
                 <dd class:missing={!value}>{#if value}<a href={`#/konto/unternehmen/${thema}`}>{value}</a>{:else}<a href={`#/konto/unternehmen/${thema}`} use:tip={fehlt(feld) || t(`leer.${feld}` as Key)}>–<span class="sr"> {fehlt(feld) || t(`leer.${feld}` as Key)}</span></a>{/if}</dd>
               </div>
@@ -119,7 +119,7 @@
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
                 <li class:attn={!b.bereit}>
-                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : b.fehlend.length ? t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ') }) : b.grund || b.naechster_schritt}
+                  <Glosse text={b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : b.fehlend.length ? t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ') }) : b.grund || b.naechster_schritt} />
                 </li>
               {/each}
             </ul>
@@ -139,8 +139,8 @@
           {#each THEMEN[g] as th (th)}
             <li>
               <a class="row" href={`#/konto/unternehmen/${th}`}>
-                <span class="row-label" use:tip={t(`thema.${th}.tip` as Key)}>{t(`thema.${th}` as Key)}</span>
-                <span class="row-value">{themaWert(th)}</span>
+                <span class="row-label" use:tip={t(`thema.${th}.tip` as Key)}><Glosse text={t(`thema.${th}` as Key)} imLink gross /></span>
+                <span class="row-value"><Glosse text={themaWert(th)} imLink gross /></span>
                 <Icon name="right" size={16} />
               </a>
             </li>

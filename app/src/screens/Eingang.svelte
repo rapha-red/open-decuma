@@ -3,6 +3,7 @@
   // "Beleg hochladen" leads to the scanning view. A Vorgang opens as a sheet below the queue and
   // closes back to it with its filters; `neu` is the capture form, `import` the bank file import,
   // `einstellungen` the duplicates and the mapping profiles. The tab "Zahlungen" is Zahlungen.svelte.
+  import Glosse from '../lib/Glosse.svelte'
   import { command, query, type Schemas } from '../lib/api'
   import { untrack } from 'svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -72,7 +73,7 @@
     {#snippet cell(z, c)}
       {#if c.key === 'zeile'}<a href={offen(z.vorgang_id)}>{z.zeile}</a>
       {:else if c.key === 'betrag'}<span class="betrag">{c.value(z)}</span>
-      {:else if c.key === 'zustand'}<span class="status" class:attn={z.zustand === 'rueckfrage'} class:an={z.zustand === 'vorgeschlagen' || z.zustand === 'gelesen'}>{c.value(z)}</span>
+      {:else if c.key === 'zustand'}<span class="status" class:attn={z.zustand === 'rueckfrage'} class:an={z.zustand === 'vorgeschlagen' || z.zustand === 'gelesen'}><Glosse text={c.value(z)} /></span>
       {:else}{c.value(z)}{/if}
     {/snippet}
     {#snippet actions(z)}

@@ -157,6 +157,8 @@ export function abgemeldet() {
   app.account = null
   app.mandanten = []
   waehlen(null)
+  // The counts were the last person's; the next one starts from nothing.
+  Object.assign(zaehler, { eingang: 0, erledigen: 0, rueckfrage: false, glocke: 0 })
 }
 
 export const istProblem = (e: unknown): e is Problem => e instanceof Problem

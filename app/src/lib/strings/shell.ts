@@ -7,6 +7,7 @@ export const SHELL = {
   'start.tab.erledigen.tip': { de: 'Das Dringendste steht oben: erst Rückfragen, dann Vorschläge, dann Neues.', en: 'Most urgent first: Rückfragen, then Vorschläge, then new items.' },
   'start.verlauf.tip': { de: 'Wer was getan hat und warum: du, eine Regel, ein API-Schlüssel oder ein Berater.', en: 'Who did what and why: you, a Regel, an API-Schlüssel or a Berater.' },
   'start.laedt': { de: 'Wird geladen', en: 'Loading' },
+  'start.fristen.ueberfaellig': { de: '{n} überfällige Fristen', en: '{n} overdue Fristen' },
   'start.fristen.seit': { de: 'seit', en: 'since' },
   'start.fristen.laedt': { de: 'Fristen werden geladen', en: 'Loading the Fristen' },
 

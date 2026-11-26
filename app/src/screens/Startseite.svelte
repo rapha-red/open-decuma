@@ -53,7 +53,7 @@
         const offen = fs
           .flat()
           .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
-          .filter(({ f, z }) => z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
+          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
           .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
         ueberfaellig = offen.filter(({ f }) => f.lage === 'abgelaufen')
         const kommend = offen.filter(({ f }) => f.lage !== 'abgelaufen')
@@ -118,7 +118,7 @@
           <ul class="rows">
             {#if ueberfaellig.length > 1}
               <li class="row frist" data-testid="start-frist">
-                <span class="row-label"><a href="#/steuern/fristen">{t('frist.ueberfaellig', { n: ueberfaellig.length })}</a></span>
+                <span class="row-label"><a href="#/steuern/fristen">{t('start.fristen.ueberfaellig', { n: ueberfaellig.length })}</a></span>
                 <span class="status attn" data-testid="start-frist-stand">{t('frist.ueberfaellig.kurz')}</span>
                 <span class="row-value"><span class="quiet">{t('start.fristen.seit')}</span>&nbsp;<strong>{tag(ueberfaellig[0].f.abgabe_bis)}</strong></span>
               </li>

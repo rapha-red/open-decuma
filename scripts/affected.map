@@ -4,6 +4,8 @@
 # its name (`/name` in a route); a changed spec selects itself. Anything unmatched selects every spec.
 # The full gate of the merge train still runs every spec: this map only orders the agent loop.
 
+app/src/lib/reiter.ts erweiterung daten
+app/src/lib/Glosse.svelte zugang
 app/src/lib/strings/berater.ts berater
 app/src/lib/strings/est.ts jahreserklaerung privat
 app/src/lib/strings/fixkosten.ts fixkosten

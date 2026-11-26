@@ -41,6 +41,7 @@
   import { tip } from './tip'
   import Refusal from './Refusal.svelte'
   import Icon from './Icon.svelte'
+  import Glosse from './Glosse.svelte'
   import { liste as laden, csv as exportieren, datei, type ListName } from './liste'
   import { heute } from './mandant'
 
@@ -220,7 +221,7 @@
           {/if}
           <tr class:teil={!!g}>
             {#each shown as c, j (c.key)}
-              <td data-label={c.label} class:num={c.num} class:amount={c.key === amount} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
+              <td data-label={c.label} class:num={c.num} class:amount={c.key === amount} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}<Glosse text={c.value(row)} />{/if}</td>
             {/each}
             {#if actions}<td class="act">{@render actions(row)}</td>{/if}
           </tr>

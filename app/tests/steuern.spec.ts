@@ -182,7 +182,7 @@ test('Startseite: Überfälliges zuerst (mehrere als eine Zeile, nie "in Arbeit"
   ok(await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
   await page.goto('/#/startseite')
   const zeilen = page.getByTestId('start-frist')
-  await expect(zeilen.first()).toContainText(/Fristen sind überfällig/)
+  await expect(zeilen.first()).toContainText(/überfällige Fristen/)
   await expect(zeilen.first().getByTestId('start-frist-stand')).toHaveText('überfällig')
   await expect(zeilen.nth(1).getByTestId('start-frist-stand')).not.toHaveText('überfällig')
 })
