@@ -2038,6 +2038,9 @@ pub struct Belegzeile {
     /// Belegdaten carry no gross amount (read as net lines).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrag_gebucht: Option<rust_decimal::Decimal>,
+    /// The Betrieb of its Vorgang or Buchung (filter `betrieb_id`); none while it has neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
     /// The gross amount of the Belegdaten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<rust_decimal::Decimal>,
@@ -6070,6 +6073,9 @@ pub struct JahrMeldungExternErfasst {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungExternPayload {
+    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
     pub jahr: i32,
     pub transferticket: String,
     pub uebermittelt_am: chrono::NaiveDate,
@@ -6081,6 +6087,9 @@ pub struct JahrMeldungExternPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungFreigebenPayload {
+    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
     /// "Ich habe die Werte geprüft".
     pub geprueft: bool,
     /// `stand_hash` of the Meldung the person saw.
@@ -6100,6 +6109,9 @@ pub struct JahrMeldungFreigegeben {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungJahrPayload {
+    /// The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
     pub jahr: i32,
 }
 
@@ -6114,6 +6126,9 @@ pub struct JahrMeldungMarkierung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungVermerkenPayload {
+    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
     pub jahr: i32,
     pub transferticket: String,
 }
@@ -8166,6 +8181,7 @@ pub struct MandantGeloescht {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MandantInfo {
     pub anzeigename: String,
+    /// The main Betrieb first (the one a call without betrieb_id acts on), then by creation.
     pub betriebe: Vec<BetriebInfo>,
     /// Betriebsnummer of the Bundesagentur für Arbeit (§ 18i SGB IV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16608,7 +16624,7 @@ impl crate::Client {
     pub async fn beleg_lesen(&self, payload: &BelegId) -> Result<Beleg, crate::Error> {
         self.query("beleg.lesen", payload).await
     }
-    /// Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps.
+    /// Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb.
     pub async fn belege_liste(&self, payload: &Listenabfrage) -> Result<ListeBelegzeile, crate::Error> {
         self.query("belege.liste", payload).await
     }
@@ -16856,7 +16872,7 @@ impl crate::Client {
     pub async fn jahresabschluss_lesen(&self, payload: &LesenPayload) -> Result<JahresabschlussAusgabe, crate::Error> {
         self.query("jahresabschluss.lesen", payload).await
     }
-    /// The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
+    /// The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.
     pub async fn journal_liste(&self, payload: &Listenabfrage) -> Result<Journal, crate::Error> {
         self.query("journal.liste", payload).await
     }

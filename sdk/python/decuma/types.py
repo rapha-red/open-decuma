@@ -1250,6 +1250,7 @@ class Belegzeile(TypedDict):
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
     betrag_gebucht: NotRequired[Decimal | str | None]
+    betrieb_id: NotRequired[str | None]
     brutto: NotRequired[Decimal | str | None]
     buchung_ids: list[str]
     eingang_am: str
@@ -3685,6 +3686,7 @@ class JahrMeldungExternErfasst(TypedDict):
 
 
 class JahrMeldungExternPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     jahr: int
     transferticket: str
     uebermittelt_am: str
@@ -3692,6 +3694,7 @@ class JahrMeldungExternPayload(TypedDict):
 
 
 class JahrMeldungFreigebenPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     geprueft: bool
     hash: str
     jahr: int
@@ -3705,6 +3708,7 @@ class JahrMeldungFreigegeben(TypedDict):
 
 
 class JahrMeldungJahrPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     jahr: int
 
 
@@ -3717,6 +3721,7 @@ class JahrMeldungMarkierung(TypedDict):
 
 
 class JahrMeldungVermerkenPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     jahr: int
     transferticket: str
 
@@ -10328,7 +10333,7 @@ class Methods:
         return self.query("beleg.lesen", payload)
 
     def belege_liste(self, payload: Listenabfrage | None = None) -> ListeBelegzeile:
-        "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps."
+        "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb."
         return self.query("belege.liste", payload)
 
     def benachrichtigung_einstellungen(self, payload: Leer | None = None) -> BenachrichtigungEinstellungen:
@@ -10564,7 +10569,7 @@ class Methods:
         return self.query("jahresabschluss.lesen", payload)
 
     def journal_liste(self, payload: Listenabfrage | None = None) -> Journal:
-        "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line."
+        "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line."
         return self.query("journal.liste", payload)
 
     def kanzlei_liste(self, payload: Leer | None = None) -> list[KanzleiZeile]:
