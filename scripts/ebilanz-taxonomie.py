@@ -12,8 +12,11 @@ Usage: ebilanz-taxonomie.py <dir> fetch             downloads 6.9 into <dir>, ch
        ebilanz-taxonomie.py <dir> regeldaten <leaf>...  TOML entries (typ "position") of the leaves,
                                                     their ancestors and the Mussfelder beside them
                                                     (identifiers and structure, never a label)
+       ebilanz-taxonomie.py <dir> bezeichnungen <name>...  TOML entries (typ "bezeichnung") with the
+                                                    German label of each position, for the screens
+                                                    (regelwerk/abschluss-ebilanz_bezeichnung-*.toml)
 """
-import hashlib, io, os, sys, urllib.request, zipfile
+import hashlib, io, json, os, sys, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 
 URL = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
@@ -82,7 +85,6 @@ def main():
     elif cmd == "position":
         zeig(arg[0])
     elif cmd == "positionen":
-        import json
         out = []
         for n, (p, w) in sorted(eltern.items()):
             a = anf.get(n) or ""
@@ -130,6 +132,13 @@ def main():
             print(f'mussfeld = {"true" if a.startswith(("Mussfeld", "Summenmussfeld")) and "(nicht KSt)" not in a else "false"}')
             if "nicht zuordenbar" in l or "ohne Zuordnung" in l:
                 print("auffang = true")
+            print()
+    elif cmd == "bezeichnungen":
+        for n in arg:
+            print("[[eintrag]]")
+            print(f'schluessel = "{n}"')
+            print('typ = "bezeichnung"')
+            print(f"bezeichnung = {json.dumps(labels[n], ensure_ascii=False)}")
             print()
     elif cmd == "kinder":
         for n, (p, w) in eltern.items():

@@ -612,6 +612,20 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     };
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
+    // A person reads the German label of the taxonomy, never its identifier (that stays in the file).
+    for z in eb["zeilen"].as_array().unwrap() {
+        let b = z["bezeichnung"].as_str().unwrap();
+        assert!(!b.contains('.') || b.contains(' '), "{z}");
+    }
+    let zeile = |k: &str| {
+        eb["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .cloned()
+    };
+    assert_eq!(zeile("bs.ass").unwrap()["bezeichnung"], "Bilanzsumme, Summe Aktiva");
     // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
     // figure of the previous year (first year in Decuma), the Kapitalanpassung.
     let fragen: Vec<&str> = eb["rueckfragen"]
