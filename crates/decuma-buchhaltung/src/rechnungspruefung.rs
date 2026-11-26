@@ -309,6 +309,7 @@ pub(crate) async fn warten(ctx: &mut Ctx, beleg: Uuid, buchung: Uuid, f: &Felder
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "BerichtigungErhaltenPayload")]
 pub struct BerichtigungPayload {
     /// The Beleg of the original invoice, waiting for its correction.
     pub beleg_id: Uuid,
