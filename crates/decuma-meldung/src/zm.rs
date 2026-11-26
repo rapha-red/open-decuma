@@ -53,7 +53,9 @@ impl Definition {
         let (mut arten, mut rundung, mut datei) = (vec![], None, None);
         for v in inhalt {
             match v["typ"].as_str() {
-                Some("art") => arten.push(serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["key"]))?),
+                Some("art") => {
+                    arten.push(serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["schluessel"]))?)
+                }
                 Some("parameter") if v["schluessel"] == "betrag_rundung" => {
                     rundung = v["wert"].as_str().map(String::from)
                 }

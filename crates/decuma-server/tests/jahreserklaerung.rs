@@ -226,7 +226,7 @@ async fn adviser_engaged_moves_the_abgabefrist() {
     let i = start("2027-03-01T09:00:00Z").await;
     let (t, m) = i.gmbh().await;
     async fn frist(i: &I, t: &str, m: &str, art: &str) -> Option<String> {
-        let (s, r) = i.query(t, m, &format!("{art}.lesen"), json!({ "year": 2026 })).await;
+        let (s, r) = i.query(t, m, &format!("{art}.get"), json!({ "year": 2026 })).await;
         assert_eq!(s, 200, "{r}");
         r["frist"].as_str().map(str::to_owned)
     }

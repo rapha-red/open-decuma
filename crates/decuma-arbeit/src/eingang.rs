@@ -346,8 +346,8 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
         target,
         name: WebhookEinliefern::NAME.into(),
         payload: json!({
-            "medientyp": medientyp,
-            "inhalt": base64::engine::general_purpose::STANDARD.encode(&body),
+            "media_type": medientyp,
+            "content": base64::engine::general_purpose::STANDARD.encode(&body),
             "sha256": hex::encode(sha256(&body)),
         }),
         idempotency_key: Some(key.to_string()),
@@ -883,7 +883,7 @@ pub async fn zustellen(
         payload: json!({
             "an": lokal,
             "von": von,
-            "nachricht": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
+            "message": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
             "zu_gross": zu_gross,
         }),
         idempotency_key: None,

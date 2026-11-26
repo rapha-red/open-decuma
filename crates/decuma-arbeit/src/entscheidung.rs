@@ -50,7 +50,7 @@ impl Entscheider {
                 sprache: Sprache::De,
                 target: event.target,
                 name: "case.propose_category".into(),
-                payload: json!({ "vorgang_id": vorgang }),
+                payload: json!({ "case_id": vorgang }),
                 idempotency_key: None,
                 begruendung: Some(format!("Ereignis {}", event.id)),
             })

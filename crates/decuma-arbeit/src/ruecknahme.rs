@@ -1245,9 +1245,9 @@ impl Command for Zuruecknehmen {
             .await?;
         for (k, e) in &v.entwurf_ids {
             let (c, feld) = if k == "rechnung" {
-                ("invoice.delete_draft", "rechnung_id")
+                ("invoice.delete_draft", "invoice_id")
             } else {
-                ("dunning_notice.discard", "mahnung_id")
+                ("dunning_notice.discard", "dunning_notice_id")
             };
             ctx.ausfuehren(c, json!({ feld: e }), Some(&origin)).await?;
         }

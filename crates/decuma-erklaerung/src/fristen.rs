@@ -39,7 +39,7 @@ mod tests {
 
     fn regeln() -> Vec<Value> {
         serde_json::from_str(
-            r#"[{"key":"regelfrist","monate_nach_ablauf":7},{"key":"beraten","februar_des_jahres_nach_ablauf":2}]"#,
+            r#"[{"schluessel":"regelfrist","monate_nach_ablauf":7},{"schluessel":"beraten","februar_des_jahres_nach_ablauf":2}]"#,
         )
         .unwrap()
     }

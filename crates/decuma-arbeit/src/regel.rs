@@ -937,7 +937,7 @@ impl Command for Vorlagen {
             bedingung: None,
             aktion: Aktion {
                 command: "bank_transaction.assign_matching".into(),
-                payload: json!({ "bankkonto_id": "{{bankkonto_id}}" }),
+                payload: json!({ "bank_account_id": "{{bankkonto_id}}" }),
             },
         };
         // The Kleindifferenz of an own Forderung (verdict 5b): waived at the payment, in its period.
@@ -948,7 +948,7 @@ impl Command for Vorlagen {
             bedingung: None,
             aktion: Aktion {
                 command: "open_item.write_off_remainder".into(),
-                payload: json!({ "posten_id": "{{posten_id}}", "datum": "{{datum}}" }),
+                payload: json!({ "posten_id": "{{posten_id}}", "date": "{{datum}}" }),
             },
         };
         Ok(vec![

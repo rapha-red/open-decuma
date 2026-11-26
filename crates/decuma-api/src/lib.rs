@@ -408,7 +408,7 @@ pub fn openapi(registry: &Registry) -> Value {
             "parameters": [mandant_header],
             "requestBody": { "required": true, "content": { "*/*": { "schema": { "type": "string", "contentMediaType": "application/octet-stream" } } } },
             "responses": {
-                "200": { "description": "Stored", "content": { "application/json": { "schema": { "type": "object", "required": ["hash", "groesse", "medientyp"], "properties": { "hash": { "type": "string", "description": "SHA-256 of the content, hex: the page reference of beleg.deliver." }, "size": { "type": "integer" }, "media_type": { "type": "string" } } } } } },
+                "200": { "description": "Stored", "content": { "application/json": { "schema": { "type": "object", "required": ["hash", "size", "media_type"], "properties": { "hash": { "type": "string", "description": "SHA-256 of the content, hex: the page reference of beleg.deliver." }, "size": { "type": "integer" }, "media_type": { "type": "string" } } } } } },
                 "default": { "description": "Problem", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
             }
         } }),

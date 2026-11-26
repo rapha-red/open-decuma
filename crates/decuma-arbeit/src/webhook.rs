@@ -629,7 +629,7 @@ impl Zusteller {
         daten: &Value,
     ) -> (Option<i32>, i64, Result<(), String>) {
         let body =
-            serde_json::to_vec(&json!({ "id": event.id, "typ": event.event_type, "at": event.at, "data": daten }))
+            serde_json::to_vec(&json!({ "id": event.id, "type": event.event_type, "at": event.at, "data": daten }))
                 .expect("serialises");
         let (u, addr) = match ziel(&self.netz, url).await {
             Ok(x) => x,
@@ -786,7 +786,7 @@ impl Zusteller {
                         sprache: Sprache::De,
                         target: event.target,
                         name: "webhook.pause".into(),
-                        payload: json!({ "webhook_id": id, "fehler": true }),
+                        payload: json!({ "webhook_id": id, "error": true }),
                         idempotency_key: None,
                         begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
                     })

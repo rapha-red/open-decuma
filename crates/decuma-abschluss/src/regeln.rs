@@ -117,7 +117,11 @@ impl Regeln {
             konten: serde_json::from_value(konten.clone()).map_err(|e| format!("konten: {e}"))?,
             rueckstellungen: jahresabschluss
                 .iter()
-                .filter(|e| e["key"].as_str().is_some_and(|s| s.starts_with("rueckstellung_")))
+                .filter(|e| {
+                    e["schluessel"]
+                        .as_str()
+                        .is_some_and(|s| s.starts_with("rueckstellung_"))
+                })
                 .map(|v| serde_json::from_value(v.clone()))
                 .collect::<Result<_, _>>()
                 .map_err(|e| format!("rueckstellung: {e}"))?,

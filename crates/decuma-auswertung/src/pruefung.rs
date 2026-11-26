@@ -230,7 +230,7 @@ async fn tabelle(
             } else {
                 Seite::Haben
             };
-            let betrag: Betrag = r["amount"].to_string().trim_matches('"').parse().unwrap_or_default();
+            let betrag: Betrag = r["betrag"].to_string().trim_matches('"').parse().unwrap_or_default();
             let (so, ha) = journal::verkehr(seite, betrag, r["generalumkehr"] == Value::Bool(true));
             r["verkehr_soll"] = Value::String(format!("{so:.2}"));
             r["verkehr_haben"] = Value::String(format!("{ha:.2}"));
