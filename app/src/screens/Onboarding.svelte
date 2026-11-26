@@ -253,7 +253,7 @@
         <div class="cards">
           {#each ['einnahmenueberschuss', 'bilanz'] as const as k (k)}
             <button type="button" class="card-btn" onclick={() => ((a.gewinn = k), weiter())}>
-              <span><span class="card-title">{t(`wert.gewinn.${k}`)}{#if k === 'einnahmenueberschuss' && a.art === 'selbst'}<span class="quiet small">{` · ${t('ob.gewinn.vorschlag')}`}</span>{/if}</span><span class="quiet">{t(`wert.gewinn.${k}.zeile`)}</span></span>
+              <span><span class="card-title">{t(`wert.gewinn.${k}`)}{#if k === 'einnahmenueberschuss' && a.art === 'selbst'}<span class="quiet small">{` ·\u00a0${t('ob.gewinn.vorschlag')}`}</span>{/if}</span><span class="quiet">{t(`wert.gewinn.${k}.zeile`)}</span></span>
               <Icon name="right" />
             </button>
           {/each}
