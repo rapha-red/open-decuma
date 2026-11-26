@@ -137,7 +137,9 @@
   </section>
 {/if}
 
-{#if z && !z.abgerechnet}
+{#if z && !z.abgerechnet && schaetzung?.procedure && schaetzung.lines.length}
+  <p class="lead"><a href={href('/lohn/abrechnungen', { monat })}>{t('lohn.z.zur_abrechnung')}</a></p>
+{:else if z && !z.abgerechnet}
   <p class="lead">{t('lohn.z.leer', { monat: monatName(monat) })} <a href={href('/lohn/abrechnungen', { monat })}>{t('lohn.z.zur_abrechnung')}</a></p>
 {:else if z}
   <ul class="rows zahl" aria-label={t('lohn.z.titel', { monat: monatName(monat) })}>
@@ -205,6 +207,13 @@
 {/if}
 
 <style>
+  /* on the phone each value of the Beitragsschätzung names its column */
+  @media (max-width: 760px) {
+    .schaetzung :global(td[data-label])::before {
+      content: attr(data-label) ': ';
+      color: var(--ink-2);
+    }
+  }
   .monate {
     display: flex;
     align-items: center;

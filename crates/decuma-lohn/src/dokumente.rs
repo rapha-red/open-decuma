@@ -95,7 +95,7 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
     push(
         "Abs. 1 Nr. 6",
         "Abrechnungszeitraum",
-        format!("{} bis {}", k.monat, ende),
+        format!("{} bis {}", k.monat.format("%d.%m.%Y"), ende.format("%d.%m.%Y")),
     );
     // A run settles whole months only: the days of the month for the tax (the kb's proposal for the
     // Lohnsteuertage), 30 Sozialversicherungstage (§ 1 BVV).
