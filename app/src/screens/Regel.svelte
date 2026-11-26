@@ -26,7 +26,7 @@
     datum: ['gleich', 'ungleich', 'kleiner', 'kleiner_gleich', 'groesser', 'groesser_gleich'],
     id: ['gleich', 'ungleich', 'eines_von'],
   }
-  const VORSCHLAEGE: Record<string, string> = { kontierungsregel: 'buchung.erfassen', automatisierung: 'bankumsaetze.passende_zuordnen', webhook_aktion: 'webhook.senden' }
+  const VORSCHLAEGE: Record<string, string> = { kontierungsregel: 'buchung.record', automatisierung: 'bank_transaction.assign_matching', webhook_aktion: 'webhook.send' }
 
   let regel = $state<Schemas['Automatisierungsregel'] | null>(null)
   let typen = $state<Schemas['TypInfo'][]>([])
@@ -70,12 +70,12 @@
     payload = JSON.stringify(d.aktion.payload ?? {}, null, 2)
   }
 
-  query('ereignis.typen', {}).then((x) => {
+  query('event.types', {}).then((x) => {
     typen = x
     if (!ausloeser && id === 'neu') ausloeser = x[0]?.typ ?? ''
   })
   const laden = () =>
-    query('regel.lesen', { regel_id: id }).then(
+    query('rule.get', { regel_id: id }).then(
       (r) => ((regel = r), fuellen(r)),
       (e) => (error = e),
     )
@@ -108,7 +108,7 @@
     if (!entwurf.daten) return
     error = null
     try {
-      lauf = { von: json, r: await query('regel.testen', { regel: entwurf.daten }) }
+      lauf = { von: json, r: await query('rule.test', { regel: entwurf.daten }) }
     } catch (e) {
       error = e
     }
@@ -132,11 +132,11 @@
     const daten = entwurf.daten
     return tun(async () => {
       if (regel) {
-        regel = await command('regel.aendern', { regel_id: regel.regel_id, regel: daten })
+        regel = await command('rule.update', { regel_id: regel.regel_id, regel: daten })
         fuellen(regel)
         toast(t('toast.gespeichert'))
       } else {
-        const r = await command('regel.anlegen', { regel: daten })
+        const r = await command('rule.create', { regel: daten })
         toast(t('regel.angelegt'))
         go(`/konto/automatisierung/regeln/${r.regel_id}`)
       }
@@ -147,7 +147,7 @@
     tun(async () => {
       if (!regel) return
       const pruefsumme = probe && probe.pruefsumme === regel.pruefsumme ? probe.pruefsumme : undefined
-      const r = an ? await command('regel.aktivieren', { regel_id: regel.regel_id, pruefsumme }) : await command('regel.pausieren', { regel_id: regel.regel_id })
+      const r = an ? await command('rule.activate', { regel_id: regel.regel_id, pruefsumme }) : await command('rule.pause', { regel_id: regel.regel_id })
       warnungen = r.warnungen ?? []
       regel = r
       geaendert()
@@ -155,30 +155,30 @@
 
   let taten = $state<Schemas['Tat'][] | null>(null)
   $effect(() => {
-    if (regel) query('regel.verlauf', { regel_id: regel.regel_id }).then((x) => (taten = x), () => {})
+    if (regel) query('rule.history', { regel_id: regel.regel_id }).then((x) => (taten = x), () => {})
   })
   const titel = $derived(regel ? regel.name : t('regel.neu'))
 
   // Work 1b (processes 6a): what a paused Regel booked can be taken back after its preview; the
   // Vorgänge returned by the last Rücknahme can be booked again once the Regel is on.
   const s = $derived(seg())
-  let vorschau = $state<QueryResult<'regel.ruecknahme_vorschau'> | null>(null)
-  let rn = $state<QueryResult<'regel.ruecknahmen'>>([])
+  let vorschau = $state<QueryResult<'rule.rollback_preview'> | null>(null)
+  let rn = $state<QueryResult<'rule.rollbacks'>>([])
   let rnNeu = $state(0)
   $effect(() => {
     void rnNeu
     if (!regel) return
     const rid = regel.regel_id
     void regel.aktiv
-    query('regel.ruecknahme_vorschau', { regel_id: rid }).then((x) => (vorschau = x), () => {})
-    query('regel.ruecknahmen', { regel_id: rid }).then((x) => (rn = x), () => {})
+    query('rule.rollback_preview', { regel_id: rid }).then((x) => (vorschau = x), () => {})
+    query('rule.rollbacks', { regel_id: rid }).then((x) => (rn = x), () => {})
   })
   const letzte = $derived(rn[0])
   const zurueck = $derived(letzte ? letzte.vorgaenge.filter((v) => v.offen).length : 0)
   const erneut = () =>
     tun(async () => {
       if (!regel || !letzte) return
-      const r = await command('regel.erneut_anwenden', { regel_id: regel.regel_id, ruecknahme_id: letzte.ruecknahme_id })
+      const r = await command('rule.apply_again', { regel_id: regel.regel_id, ruecknahme_id: letzte.ruecknahme_id })
       toast(t('rn.erneut.done', { n: r.gebucht.length }))
       rnNeu++
     })
@@ -191,7 +191,7 @@
   {#if regel}
     <p class="satzzeile" data-testid="satz">{regel.satz}</p>
     <div class="actions left">
-      <label class="switch"><input type="checkbox" role="switch" checked={regel.aktiv} disabled={busy} onchange={(e) => schalten(e.currentTarget.checked)} /><span>{t(regel.aktiv ? 'regel.an' : 'regel.pausiert')}</span></label>
+      <label class="switch"><input type="checkbox" role="switch" checked={regel.aktiv} disabled={busy} onchange={(e) => schalten(e.currentTarget.checked)} /><span>{t(regel.aktiv ? 'regel.an' : 'rule.paused')}</span></label>
       <span class="quiet">{regel.aktiv ? t('regel.an.zeile') : regel.pausiert_grund === 'schleife' ? t('regel.schleife.zeile') : regel.pausiert_durch === 'downgrade' ? t('regel.downgrade.zeile') : t('regel.pausiert.zeile')}</span>
     </div>
     {#if letzte}
@@ -299,7 +299,7 @@
 
   {#snippet foot()}
     <a class="btn" href={basis}>{t('aktion.abbrechen')}</a>
-    <button class="btn primary" form="regel-form" disabled={busy || !entwurf.daten || (!!regel && !geaendertImEditor)}>{regel ? t('aktion.speichern') : t('regel.anlegen')}</button>
+    <button class="btn primary" form="regel-form" disabled={busy || !entwurf.daten || (!!regel && !geaendertImEditor)}>{regel ? t('aktion.speichern') : t('rule.create')}</button>
   {/snippet}
 </Sheet>
 {/if}

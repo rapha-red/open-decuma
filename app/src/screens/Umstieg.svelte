@@ -1,8 +1,8 @@
 <script lang="ts">
   // Konto > Unternehmen > Daten > Umstieg von anderer Software (prototype route
   // #/konto/unternehmen/umstieg/<schritt>, round v10c): seven steps, each a route with "Zurück" and
-  // its one action. Every step is a Command (umstieg.*); the analysis is the query umstieg.analyse,
-  // and applying needs a person (umstieg.anwenden, needs_human for programs).
+  // its one action. Every step is a Command (umstieg.*); the analysis is the query migration.analysis,
+  // and applying needs a person (migration.apply, needs_human for programs).
   import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
@@ -37,15 +37,15 @@
   const w = $state({ quelle: 'datev' as (typeof QUELLEN)[number], art: 'laufendes_jahr' as 'jahresbeginn' | 'laufendes_jahr', monat: Math.max(1, Number(heute().slice(5, 7)) - 1) })
 
   async function laden() {
-    const l = (await query('umstieg.liste', {})) as Schemas['UmstiegKurz'][]
+    const l = (await query('migration.list', {})) as Schemas['UmstiegKurz'][]
     id = l.find((u) => u.zustand !== 'zurueckgenommen')?.umstieg_id ?? null
-    a = id ? await query('umstieg.analyse', { umstieg_id: id }) : null
+    a = id ? await query('migration.analysis', { umstieg_id: id }) : null
     // One answer form per Rückfrage, prepared here: the template only reads it.
     for (const q of a?.rueckfragen ?? []) antwort[q.art + q.schluessel] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '' }
   }
   $effect(() => {
     laden().catch((e) => (error = e))
-    query('steuerschluessel.gueltig', { datum: heute() }).then((r) => (schluessel = (r as unknown as { eintraege: { schluessel: string; bezeichnung: string }[] }).eintraege), () => {})
+    query('steuerschluessel.valid', { datum: heute() }).then((r) => (schluessel = (r as unknown as { eintraege: { schluessel: string; bezeichnung: string }[] }).eintraege), () => {})
   })
 
   async function tun(f: () => Promise<{ warnungen?: Warnung[] } | unknown>, ok?: string) {
@@ -69,7 +69,7 @@
   const beginn = $derived(w.art === 'jahresbeginn' ? `${jahr}-01-01` : `${jahr}-${String(w.monat + 1).padStart(2, '0')}-01`)
   async function anlegen() {
     if (id) return zu('hochladen')
-    if (await tun(() => command('umstieg.anlegen', { art: w.art, beginn }))) zu('hochladen')
+    if (await tun(() => command('migration.create', { art: w.art, beginn }))) zu('hochladen')
   }
 
   // ---- 3: upload ----
@@ -92,18 +92,18 @@
       let last: unknown = {}
       for (const f of files) {
         const kopf = new TextDecoder('windows-1252').decode((await f.slice(0, 8).arrayBuffer()) as ArrayBuffer)
-        if (/^(﻿|ï»¿)?"?(EXTF|DTVF)/.test(kopf)) last = await command('umstieg.datei_hinzufuegen', { umstieg_id: id!, name: f.name, inhalt: await b64(f) })
-        else last = await command('umstieg.salden_setzen', { umstieg_id: id!, art: 'stichtag', salden: salden(await f.text()) as never })
+        if (/^(﻿|ï»¿)?"?(EXTF|DTVF)/.test(kopf)) last = await command('migration.add_file', { umstieg_id: id!, name: f.name, inhalt: await b64(f) })
+        else last = await command('migration.set_balances', { umstieg_id: id!, art: 'stichtag', salden: salden(await f.text()) as never })
       }
       return last
     })
   }
   async function beantworten(q: Analyse['rueckfragen'][number]) {
     const x = antwort[q.art + q.schluessel]
-    if (q.art === 'bu') await tun(() => command('umstieg.zuordnen', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null } as never))
-    else if (q.art === 'konto_steuer') await tun(() => command('umstieg.zuordnen', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null } as never))
-    else if (q.art === 'konto') await tun(() => command('umstieg.konto_festlegen', { umstieg_id: id!, konto: q.schluessel, art: x.art, bezeichnung: x.bez }))
-    else await tun(() => command('umstieg.zeile_beantworten', { umstieg_id: id!, datei: q.datei!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? typedNumber(x.steuer) : null } as never))
+    if (q.art === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null } as never))
+    else if (q.art === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null } as never))
+    else if (q.art === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.schluessel, art: x.art, bezeichnung: x.bez }))
+    else await tun(() => command('migration.answer_row', { umstieg_id: id!, datei: q.datei!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? typedNumber(x.steuer) : null } as never))
   }
   const fertigGeladen = $derived(!!a && a.dateien.length > 0 && a.rueckfragen.length === 0 && a.probleme.length === 0)
 
@@ -125,7 +125,7 @@
     )
   async function melden(meldung: string, art: 'extern_abgegeben' | 'nicht_abgegeben') {
     const p = art === 'nicht_abgegeben' ? { umstieg_id: id!, meldung, antwort: art } : { umstieg_id: id!, meldung, antwort: art, uebermittelt_am: ext.am, transferticket: ext.ticket, werte: werte(ext.werte) }
-    if (await tun(() => command('umstieg.meldung_beantworten', p))) erfassen = ''
+    if (await tun(() => command('migration.answer_filing', p))) erfassen = ''
   }
   const fehlt = $derived(a?.meldungen.filter((m) => !m.antwort).length ?? 0)
   const zeitraum = (m: string) => {
@@ -138,13 +138,13 @@
   let zurueckFrage = $state(false)
   const angewendet = $derived(a?.zustand === 'angewendet')
   async function anwenden() {
-    const r = await command('umstieg.anwenden', { umstieg_id: id!, analyse_hash: a!.analyse_hash })
+    const r = await command('migration.apply', { umstieg_id: id!, analyse_hash: a!.analyse_hash })
     warnungen = r.warnungen ?? []
     await laden()
     toast(t('um.f.done'))
   }
   async function zuruecknehmen() {
-    await command('umstieg.zuruecknehmen', { umstieg_id: id! })
+    await command('migration.roll_back', { umstieg_id: id! })
     await laden()
     toast(t('um.f.undone'))
   }
@@ -210,7 +210,7 @@
       {#if a.dateien.length}
         <p class="state">{t('um.c.ok')}</p>
         <dl class="kv">
-          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.dateien as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link" onclick={() => tun(() => command('umstieg.datei_entfernen', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
+          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.dateien as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link" onclick={() => tun(() => command('migration.remove_file', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
           <div><dt>{t('um.c.zeitraum')}</dt><dd>{datum(a.dateien[0].von)} – {datum(a.dateien[a.dateien.length - 1].bis)}</dd></div>
           <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
           <div><dt>{t('um.c.kontenrahmen')}</dt><dd>{a.kontenrahmen}</dd></div>
@@ -265,7 +265,7 @@
               {:else if z.zustand === 'akzeptiert'}<span class="state">{t('um.d.akzeptiert')}: {z.begruendung}</span>
               {:else}
                 <span class="state attn">{t('um.d.weicht')}</span>
-                <span class="grund"><input class="input" aria-label={t('um.d.grund', { konto: z.konto })} placeholder={t('um.d.grund.ph')} bind:value={grund[z.konto]} /><button class="btn" disabled={busy || !grund[z.konto]?.trim()} onclick={() => tun(() => command('umstieg.differenz_akzeptieren', { umstieg_id: id!, konto: z.konto, begruendung: grund[z.konto].trim() }))}>{t('um.d.akzeptieren')}</button></span>
+                <span class="grund"><input class="input" aria-label={t('um.d.grund', { konto: z.konto })} placeholder={t('um.d.grund.ph')} bind:value={grund[z.konto]} /><button class="btn" disabled={busy || !grund[z.konto]?.trim()} onclick={() => tun(() => command('migration.accept_difference', { umstieg_id: id!, konto: z.konto, begruendung: grund[z.konto].trim() }))}>{t('um.d.akzeptieren')}</button></span>
               {/if}
             </span>
           </div>
@@ -346,8 +346,8 @@
             <span class="state">{t(p.zustand === 'erledigt' ? 'um.g.erledigt' : p.zustand === 'spaeter' ? 'um.g.spaeter' : 'um.g.offen')}</span>
             <span class="antwort">
               <a class="btn" href={p.link}>{t('um.g.oeffnen')}</a>
-              {#if p.zustand !== 'erledigt'}<button class="btn" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'erledigt' }))}>{t('um.g.erledigt.do')}</button>{/if}
-              {#if p.zustand === 'offen'}<button class="btn" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'spaeter' }))}>{t('um.g.spaeter')}</button>{/if}
+              {#if p.zustand !== 'erledigt'}<button class="btn" disabled={busy} onclick={() => tun(() => command('migration.set_checklist', { umstieg_id: id!, punkt: p.punkt, zustand: 'erledigt' }))}>{t('um.g.erledigt.do')}</button>{/if}
+              {#if p.zustand === 'offen'}<button class="btn" disabled={busy} onclick={() => tun(() => command('migration.set_checklist', { umstieg_id: id!, punkt: p.punkt, zustand: 'spaeter' }))}>{t('um.g.spaeter')}</button>{/if}
             </span>
           </li>
         {/each}

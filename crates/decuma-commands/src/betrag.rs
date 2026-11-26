@@ -110,16 +110,20 @@ mod tests {
     #[derive(Deserialize, schemars::JsonSchema)]
     #[allow(dead_code)]
     struct Zeile {
+        #[serde(rename = "amount")]
         betrag: decuma_core::Betrag,
         text: String,
     }
     #[derive(Deserialize, schemars::JsonSchema)]
     #[allow(dead_code)]
     struct P {
+        #[serde(rename = "amount")]
         betrag: decuma_core::Betrag,
         optional: Option<decuma_core::Betrag>,
+        #[serde(rename = "rows")]
         zeilen: Vec<Zeile>,
         je_konto: BTreeMap<String, decuma_core::Betrag>,
+        #[serde(rename = "note")]
         notiz: String,
     }
 

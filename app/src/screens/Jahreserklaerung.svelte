@@ -55,7 +55,7 @@
   let betriebId = $state('')
   $effect(() => {
     if (j?.art !== 'euer') return
-    query('mandant.lesen', {}).then(
+    query('mandant.get', {}).then(
       (ml) => {
         const b = ml.betriebe[0]
         betriebId = b?.id ?? ''
@@ -70,7 +70,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('betrieb.buchfuehrungspflicht_mitteilung_setzen', { betrieb_id: betriebId, mitteilung_am: mitteilung || null })
+      await command('betrieb.set_buchfuehrungspflicht_notice', { betrieb_id: betriebId, mitteilung_am: mitteilung || null })
       gespeichert = !!mitteilung
       toast(t('toast.gespeichert'))
     } catch (err) {

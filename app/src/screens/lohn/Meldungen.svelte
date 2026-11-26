@@ -26,18 +26,18 @@
   let sv = $state<Schemas['SvMeldung'][]>([])
   const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.schluessel === id.slice(3)) : undefined)
   async function svLaden() {
-    sv = (await query('sv_meldung.liste', { jahr })).meldungen.filter((m) => m.art !== 'jahresmeldung')
+    sv = (await query('sv_meldung.list', { jahr })).meldungen.filter((m) => m.art !== 'jahresmeldung')
   }
   // The proposal of the Anmeldungszeitraum (§ 41a Abs. 2 EStG): the person confirms it by saving.
   const v = $state({ jahr: String(jahr), art: 'vorjahr', lohnsteuer: '', monate: '12' })
-  let vorschlag = $state<QueryResult<'lohnsteuer_anmeldung.zeitraum_vorschlag'> | null>(null)
+  let vorschlag = $state<QueryResult<'lohnsteuer_anmeldung.period_proposal'> | null>(null)
   let vFehler = $state<unknown>(null)
   async function vorschlagen(e: SubmitEvent) {
     e.preventDefault()
     vFehler = null
     vorschlag = null
     try {
-      vorschlag = await query('lohnsteuer_anmeldung.zeitraum_vorschlag', {
+      vorschlag = await query('lohnsteuer_anmeldung.period_proposal', {
         jahr: +v.jahr,
         grundlage: v.art === 'vorjahr' ? { vorjahr: { lohnsteuer: zahl(v.lohnsteuer), monate: +v.monate } } : { neu: { lohnsteuer_erster_voller_monat: v.lohnsteuer.trim() ? zahl(v.lohnsteuer) : null } },
       })
@@ -47,7 +47,7 @@
   }
   async function laden() {
     try {
-      stand = await query('lohn.einstellungen', {})
+      stand = await query('payroll.settings', {})
       const e = stand.staende.at(-1)?.einstellungen
       Object.assign(f, {
         land: e?.land ?? '',
@@ -59,7 +59,7 @@
         bnr: e?.betriebsnummer ?? '',
         minijob: e?.minijob_lastschriftmandat ?? false,
       })
-      zeilen = (await query('lohnsteuer_anmeldung.liste', {})).zeilen
+      zeilen = (await query('lohnsteuer_anmeldung.list', {})).zeilen
       await svLaden()
     } catch (e) {
       error = e
@@ -71,7 +71,7 @@
     e.preventDefault()
     fehler = null
     try {
-      await command('lohn.einstellungen_setzen', {
+      await command('payroll.set_settings', {
         gueltig_ab: f.gueltig_ab,
         einstellungen: {
           land: f.land,
