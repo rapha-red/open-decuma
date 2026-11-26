@@ -15,10 +15,12 @@
   let docs = $state<Schemas['PayrollDocument'][]>([])
   let error = $state<unknown>(null)
   let geladen = $state(false)
-  query('payroll_document.list', { jahr }).then(
-    (r) => ((docs = r.documents), (geladen = true)),
-    (e) => ((error = e), (geladen = true)),
-  )
+  const lesen = () =>
+    query('payroll_document.list', { jahr }).then(
+      (r) => ((docs = r.documents), (geladen = true)),
+      (e) => ((error = e), (geladen = true)),
+    )
+  lesen()
   async function laden(d: Schemas['PayrollDocument']) {
     try {
       speichern(await datei(`/v1/dateien/${d.file.hash}`), d.file.file_name)

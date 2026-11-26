@@ -263,6 +263,8 @@ Commands:
           Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.
   buchung.stornieren
           Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also "Rückgängig").
+  contribution_estimate.get
+          The Beitragsschätzung of a payroll month per Einzugsstelle under the procedure of the payroll settings (§ 23 Abs.
   darlehen.anlegen
           Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.
   datei.ablegen
@@ -347,6 +349,8 @@ Commands:
           Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.
   email_empfang.lesen
           The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
+  entgeltbescheinigung.get
+          The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs.
   ereignis.holen
           The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.
   ereignis.liste
@@ -568,7 +572,7 @@ Commands:
   lohn.einstellungen
           The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
   lohn.einstellungen_setzen
-          Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+          Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung.
   lohn.kirchensteuersatz_bestaetigen
           Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
   lohn.zahlung_vermerken
@@ -580,7 +584,7 @@ Commands:
   lohn.zahlungsdatei
           The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item).
   lohnkonto.lesen
-          The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
+          The Lohnkonto of an Arbeitnehmer for a calendar year (§ 41 EStG, § 4 LStDV): every settled Abrechnung of a run not replaced, by month, with the Lohnsteuerabzugsmerkmale used, the sums of the year, the end of the retention and the PDF stored with the newest run.
   lohnlauf.abrechnen
           Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg.
   lohnlauf.korrigieren
@@ -673,6 +677,8 @@ Commands:
           One Offener Posten with its Buchung, Belege and payments.
   organkreis.beantworten
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein).
+  payroll_document.list
+          Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/dateien/{hash}.
   person.anlegen
           Add the second Person to a natürliche Person (Zusammenveranlagung).
   pflicht.aufnehmen
