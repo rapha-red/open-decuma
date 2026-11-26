@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "gen": "openapi-typescript ../openapi/openapi.json -o src/lib/api.gen.ts --default-non-nullable false",
-    "check": "openapi-typescript ../openapi/openapi.json -o src/lib/api.gen.ts --default-non-nullable false --check && node scripts/check-strings.ts && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "openapi-typescript ../openapi/openapi.json -o src/lib/api.gen.ts --default-non-nullable false --check && node scripts/check-strings.ts && node scripts/check-number.ts && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "playwright test"
   },
   "devDependencies": {

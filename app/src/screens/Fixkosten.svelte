@@ -5,7 +5,7 @@
   import { command, hochladen, type Schemas, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { geld, kategorien, type Kategorie } from '../lib/buch'
+  import { geld, kategorien, typedNumber, type Kategorie } from '../lib/buch'
   import { liste } from '../lib/liste'
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
@@ -48,7 +48,7 @@
   })
   let vertrag = $state<FileList | null>(null)
   let busy = $state(false)
-  const zahl = (s: string) => (s.trim() ? s.trim().replace(/\.(?=\d{3})/g, '').replace(',', '.') : undefined)
+  const zahl = (s: string) => (s.trim() ? typedNumber(s) : undefined)
 
   async function anlegen(e: SubmitEvent) {
     e.preventDefault()

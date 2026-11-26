@@ -9,7 +9,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import { liste } from '../lib/liste'
   import { heute } from '../lib/mandant'
   import { punkt, type Partner, type Produkt, type Serie } from '../lib/einnahmen.svelte'
@@ -65,7 +65,7 @@
     try {
       const s = await command('serie.anlegen', {
         kunde_id: f.kunde_id,
-        positionen: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ produkt_id: z.produkt_id, menge: z.menge || '1' })),
+        positionen: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ produkt_id: z.produkt_id, menge: typedNumber(String(z.menge || '1')) })),
         intervall: f.intervall,
         erster_lauf: f.erster_lauf,
         letzter_tag: f.ohneEnde ? undefined : f.letzter_tag,

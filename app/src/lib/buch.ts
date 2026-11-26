@@ -5,6 +5,7 @@ import { lang } from './i18n.svelte'
 import { speichern } from './liste'
 import { route, href } from './router.svelte'
 import { heute } from './mandant'
+import { canonicalNumber } from './number'
 
 export type Feld<T> = { wert: T; zustand: 'gelesen' | 'bitte_pruefen' }
 export type Vorgang = Schemas['Vorgang']
@@ -20,26 +21,20 @@ export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgeleg
 // The refusal names the day of receipt: in German in plain words, in English by its field.
 export const fragtErhalten = (e: unknown) => e instanceof Problem && /rechnung_erhalten_am|Rechnung erhalten am/.test(`${e.detail} ${e.next_step ?? ''}`)
 
-/** Cents of a decimal string ("119.00", "119,00", "1.234,56"); null when it is no amount. */
+/** Cents of an amount, from the API ("119.00") or typed in the UI language ("119,00", "1.234,56");
+ *  null when it is no amount. */
 export function cent(v: string | null | undefined): number | null {
   if (v == null) return null
-  let s = String(v).trim().replace(/\s|€/g, '')
-  if (!s) return null
-  // A comma is the decimal separator when present; dots are then thousands.
-  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+  const s = typedNumber(String(v))
   if (!/^-?\d+(\.\d{1,2})?$/.test(s)) return null
   const neg = s.startsWith('-')
   const [g, f = ''] = s.replace('-', '').split('.')
   const c = Number(g) * 100 + Number((f + '00').slice(0, 2))
   return neg ? -c : c
 }
-/** A typed number as the instance reads it: every Command and query reads "1,5", "1.5" and "1.234,56"
- *  itself (decuma-commands betrag.rs), so screens never strip separators. Only "1.000" (a lone dot
- *  before three digits) is a decimal point there; in German it groups thousands. */
-export function typedNumber(x: string): string {
-  const s = x.trim()
-  return lang() === 'de' && /^-?\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s
-}
+/** A number typed in the UI language in the API's canonical form ("1.234,56" -> "1234.56");
+ *  every amount and number field goes through it (lib/number.ts). */
+export const typedNumber = (x: string) => canonicalNumber(x, lang() === 'de' ? 'de' : 'en')
 /** Cents as the decimal string of the API. */
 export const dezimal = (c: number) => (c < 0 ? '-' : '') + `${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`
 /** Tax of a net amount at a rate in percent, to the cent, half away from zero (kaufmännisch). */

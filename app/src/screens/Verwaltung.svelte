@@ -103,7 +103,7 @@
   const beschliessen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('ausschuettung.beschliessen', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, betrag: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
+      const b = await command('ausschuettung.beschliessen', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, betrag: typedNumber(aus.betrag), ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges.map((g) => ({ ...g, anteil_prozent: typedNumber(g.anteil_prozent) })) })
       location.hash = `#/steuern/verwaltung/ausschuettung/${b.id}`
     }, t('toast.gespeichert'))
   }
@@ -154,7 +154,7 @@
     f === 'fristverlaengerung'
       ? { steuerart: af.steuerart, jahr: Number(af.jahr), bis: af.bis, begruendung: af.begruendung }
       : f === 'vorauszahlung_anpassen'
-        ? { steuerart: af.steuerart, jahr: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), begruendung: af.begruendung }
+        ? { steuerart: af.steuerart, jahr: Number(af.jahr), ...(af.einkommen ? { einkommen: typedNumber(af.einkommen) } : {}), begruendung: af.begruendung }
         : f === 'bankverbindung'
           ? { bankkonto_id: konto }
           : f === 'adresse'

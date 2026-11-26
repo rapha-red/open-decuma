@@ -7,6 +7,7 @@
   import { app, laden, wechseln } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { FORMEN, heute, type Rechtsform } from '../lib/mandant'
+  import { typedNumber } from '../lib/buch'
   import { go } from '../lib/router.svelte'
   import { S, type Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
@@ -135,7 +136,7 @@
       if (a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
       // The stated period holds for the calendar year; the backend dates it (D-274).
       if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
-      if (a.unbekannt && !neu && a.steuer) await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, steuer_vorjahr: a.steuer })
+      if (a.unbekannt && !neu && a.steuer) await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, steuer_vorjahr: typedNumber(a.steuer) })
       if (a.vaz) await command('voranmeldungszeitraum.pruefen', {})
       await command('account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
@@ -155,7 +156,7 @@
     e.preventDefault()
     error = null
     try {
-      vorschlag = await query('voranmeldungszeitraum.vorschlag', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer })
+      vorschlag = await query('voranmeldungszeitraum.vorschlag', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer ? typedNumber(a.steuer) : a.steuer })
     } catch (err) {
       error = err
     }

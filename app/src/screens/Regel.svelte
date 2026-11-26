@@ -5,7 +5,7 @@
   import { command, query, type QueryResult, type Schemas, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { go, seg } from '../lib/router.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import Ruecknahme from './Ruecknahme.svelte'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
@@ -86,7 +86,7 @@
   const feldTyp = (f: string) => typ?.felder.find((x) => x.name === f)?.typ ?? 'text'
   const wertVon = (l: Leaf): unknown => {
     if (l.op === 'eines_von') return l.wert.split(',').map((x) => x.trim()).filter(Boolean)
-    if (feldTyp(l.feld) === 'betrag' && l.wert.includes(',')) return l.wert.trim().replace(/\./g, '').replace(',', '.')
+    if (feldTyp(l.feld) === 'betrag') return typedNumber(l.wert)
     return l.wert.trim()
   }
   /** The Regel as it stands in the editor; a JSON error is shown, not sent. */

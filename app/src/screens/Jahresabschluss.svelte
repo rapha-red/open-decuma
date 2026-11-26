@@ -13,7 +13,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, href, go } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
-  import { geld, cent, dezimal } from '../lib/buch'
+  import { geld, cent, dezimal, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import { toast } from '../lib/toast.svelte'
   import { speichern } from '../lib/liste'
@@ -149,7 +149,7 @@
   function angeben(x: VS) {
     const w = (eingabe[x.schluessel] ?? '').trim()
     const f = x.frage
-    if (f?.feld === 'prozent') return angabe(f.schluessel, { prozent: w.replace(',', '.') })
+    if (f?.feld === 'prozent') return angabe(f.schluessel, { prozent: typedNumber(w) })
     if (f && !w && f.vorschlag != null) return angabe(f.schluessel, { betrag: String(f.vorschlag) })
     return angabe(f?.schluessel ?? x.schluessel, { betrag: dezimal(c(w) ?? 0) })
   }
@@ -311,7 +311,7 @@
             <div class="frage">
               <h3>{t('ja.gr.fragen')}</h3>
               {#if frageAn}
-                <form class="inline-form" onsubmit={(e) => (e.preventDefault(), angabe('arbeitnehmer', { anzahl: anzahl.replace(',', '.') }))}>
+                <form class="inline-form" onsubmit={(e) => (e.preventDefault(), angabe('arbeitnehmer', { anzahl: typedNumber(anzahl) }))}>
                   <div class="field"><label for="gr-an"><span use:tip={t('ja.gr.an.tip')}>{t('ja.gr.an.frage')}</span></label><input id="gr-an" inputmode="decimal" bind:value={anzahl} required /></div>
                   <button class="btn">{t('ja.antworten')}</button>
                 </form>
