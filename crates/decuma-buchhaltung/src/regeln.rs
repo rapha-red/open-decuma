@@ -115,18 +115,37 @@ async fn nachtraege(
 /// The suffix of a Nachtrag's kennung (as decuma_regelwerk::NACHTRAG).
 pub const NACHTRAG: &str = "_nachtrag_";
 
-/// Applies the entries of a Nachtrag: one with the `schluessel` of an entry replaces it, any other
-/// is added (before the entry named by its `vor`, else at the end) (as decuma_regelwerk::nachtrag_anwenden, which the build's own checks use).
+/// Applies the entries of a Nachtrag (regelwerk/README.md, "Nachtrag"), as decuma_regelwerk::nachtrag_anwenden
+/// does for the build's own checks (a copy: this crate does not embed the rule files): it only adds. An entry
+/// with a new `schluessel` is added, before the entry its `vor` names, else at the end; one with
+/// `ergaenzt` appends its lists (`auswahl`, `plus`, a field's further keys) to the lists of the entry
+/// it names; one that restates an entry is byte-identical to it (`lesen` refuses anything else).
 pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Value> {
     for mut e in nachtrag {
-        // `vor`: a new entry goes before the entry of that schluessel (an order the base needs).
-        let vor = e.as_object_mut().and_then(|o| o.remove("vor"));
-        match basis.iter_mut().find(|b| b["schluessel"] == e["schluessel"]) {
-            Some(b) => *b = e,
-            None => match vor.and_then(|v| basis.iter().position(|b| b["schluessel"] == v)) {
-                Some(i) => basis.insert(i, e),
-                None => basis.push(e),
-            },
+        let o = e.as_object_mut();
+        let vor = o.as_ref().and_then(|o| o.get("vor").cloned());
+        if let Some(o) = o {
+            o.remove("vor");
+        }
+        if let Some(ziel) = e["ergaenzt"].as_str() {
+            if let Some(b) = basis.iter_mut().find(|b| b["schluessel"] == ziel) {
+                for (k, v) in e.as_object().into_iter().flatten() {
+                    if let (Some(neu), false) =
+                        (v.as_array(), matches!(k.as_str(), "schluessel" | "ergaenzt" | "quelle"))
+                    {
+                        let alt = b[k].as_array().cloned().unwrap_or_default();
+                        b[k] = Value::Array([alt, neu.clone()].concat());
+                    }
+                }
+            }
+            continue;
+        }
+        if basis.iter().any(|b| b["schluessel"] == e["schluessel"]) {
+            continue;
+        }
+        match vor.and_then(|v| basis.iter().position(|b| b["schluessel"] == v)) {
+            Some(i) => basis.insert(i, e),
+            None => basis.push(e),
         }
     }
     basis

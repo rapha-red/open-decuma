@@ -69,18 +69,6 @@ aus = "196"
 fundstelle = "Vordruck USt 2 A 2026, Zeile 26"
 
 [[eintrag]]
-schluessel = "z41"
-typ = "feld"
-zeile = 41
-art = "summe"
-einheit = "cent"
-label = "ust2a.z41"
-bezeichnung = "Summe der Steuer Abschnitt B"
-plus = ["z24.steuer", "z27.steuer", "z26.steuer.179", "z26.steuer.196"]
-fundstelle = "Vordruck USt 2 A 2026, Zeile 41"
-
-[[eintrag]]
-schluessel = "vordruck"
-typ = "vordruck"
-fundstelle = "Vordruck USt 2 A 2026, Seiten 4 bis 9, aus dem Text des Vordruckmusters"
-kennzahlen = [{ kennzahl = "110", zeilen = "3" }, { kennzahl = "133", zeilen = "21" }, { kennzahl = "129", zeilen = "22", grund = "Angabe zur Verrechnung, nicht angeboten" }, { kennzahl = "500", zeilen = "23", grund = "Ergänzende Angaben, nicht angeboten" }, { kennzahl = "177", zeilen = "24" }, { kennzahl = "178", zeilen = "25", grund = "Unentgeltliche Wertabgaben: kein eigener Steuerschlüssel" }, { kennzahl = "179", zeilen = "26" }, { kennzahl = "196", zeilen = "26" }, { kennzahl = "275", zeilen = "27" }, { kennzahl = "157", zeilen = "30", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk" }, { kennzahl = "155", zeilen = "33", grund = "Andere Steuersätze: kein Steuerschlüssel im Regelwerk" }, { kennzahl = "156", zeilen = "33", grund = "Andere Steuersätze: kein Steuerschlüssel im Regelwerk" }, { kennzahl = "741", zeilen = "42" }, { kennzahl = "752", zeilen = "45", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" }, { kennzahl = "237", zeilen = "50", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" }, { kennzahl = "286", zeilen = "51", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" }, { kennzahl = "287", zeilen = "52", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" }, { kennzahl = "236", zeilen = "53" }, { kennzahl = "240", zeilen = "54", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" }, { kennzahl = "781", zeilen = "57" }, { kennzahl = "793", zeilen = "58" }, { kennzahl = "852", zeilen = "63", grund = "Steuerschuldner bei Auslagerung (§ 27 Abs. 40a UStG): nicht unterstützt" }, { kennzahl = "853", zeilen = "63", grund = "Steuerschuldner bei Auslagerung (§ 27 Abs. 40a UStG): nicht unterstützt" }, { kennzahl = "742", zeilen = "65", grund = "Innergemeinschaftliche Dreiecksgeschäfte: nicht unterstützt" }, { kennzahl = "846", zeilen = "71" }, { kennzahl = "847", zeilen = "71" }, { kennzahl = "873", zeilen = "72" }, { kennzahl = "874", zeilen = "72" }, { kennzahl = "877", zeilen = "73" }, { kennzahl = "878", zeilen = "73" }, { kennzahl = "209", zeilen = "76" }, { kennzahl = "211", zeilen = "79", grund = "Geschäftsveräußerung im Ganzen: kein Steuerschlüssel" }, { kennzahl = "721", zeilen = "80" }, { kennzahl = "205", zeilen = "81" }, { kennzahl = "650", zeilen = "84", grund = "Uneinbringlichkeit, ergänzende Angabe: nicht angeboten" }, { kennzahl = "320", zeilen = "85" }, { kennzahl = "761", zeilen = "86" }, { kennzahl = "762", zeilen = "87" }, { kennzahl = "467", zeilen = "89" }, { kennzahl = "357", zeilen = "95 bis 108", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): folgt nicht aus Steuerschlüsseln, nicht unterstützt" }, { kennzahl = "359", zeilen = "108", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): folgt nicht aus Steuerschlüsseln, nicht unterstützt" }, { kennzahl = "318", zeilen = "119" }, { kennzahl = "816", zeilen = "124" }, { kennzahl = "820", zeilen = "126" }]
+schluessel = "z41.wertabgabe"
+ergaenzt = "z41"
+plus = ["z26.steuer.179", "z26.steuer.196"]
