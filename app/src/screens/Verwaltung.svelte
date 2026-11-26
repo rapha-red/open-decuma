@@ -51,7 +51,9 @@
         kalender = r
         const a = r.angaben
         const de = (x?: string | number | null) => (x != null ? String(x).replace('.', ',') : '')
-        ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '', erloese_nichtunternehmer_eu: de(a.erloese_nichtunternehmer_eu), versendungen_eu: de(a.versendungen_eu), eingaenge_eu: de(a.eingaenge_eu) }
+        ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '' }
+        for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
+          for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
       }, (e) => (error = e))
     if (teil === 'zahlungen') query('steuerzahlungen.ausblick', { jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
@@ -110,13 +112,22 @@
   let grund = $state('')
   const zuruecklegen = (pflicht: string) => tun(() => command('pflicht.zuruecklegen', { pflicht, grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
   const aufnehmen = (pflicht: string) => tun(() => command('pflicht.aufnehmen', { pflicht }), t('toast.gespeichert'))
-  // The answers to the questions of the triggers from the books (amounts typed in German notation).
-  let ant = $state<Record<string, string>>({ kuenstlersozialabgabe_grundlage: '', erloese_nichtunternehmer_eu: '', versendungen_eu: '', eingaenge_eu: '' })
-  const antworten = (id: string) => {
-    const keys = id === 'kuenstlersozialabgabe' ? ['kuenstlersozialabgabe_grundlage'] : id === 'oss' ? ['erloese_nichtunternehmer_eu'] : ['versendungen_eu', 'eingaenge_eu']
-    const p = Object.fromEntries(keys.filter((k) => ant[k]).map((k) => [k, k === 'kuenstlersozialabgabe_grundlage' ? ant[k] : ant[k].replace(/\./g, '').replace(',', '.')]))
-    return tun(() => command('pflichten.angaben_setzen', p as never), t('toast.gespeichert'))
-  }
+  // The answers to the questions of the triggers from the books (amounts typed in German notation,
+  // One-Stop-Shop and Intrastat per year as `key:year`).
+  let ant = $state<Record<string, string>>({})
+  const zahl = (x: string) => x.replace(/\./g, '').replace(',', '.')
+  const antworten = (id: string) =>
+    tun(async () => {
+      if (id === 'kuenstlersozialabgabe') {
+        if (ant.kuenstlersozialabgabe_grundlage) await command('pflichten.angaben_setzen', { kuenstlersozialabgabe_grundlage: ant.kuenstlersozialabgabe_grundlage as 'abs1' })
+        return
+      }
+      const keys = id === 'oss' ? ['erloese_nichtunternehmer_eu'] : ['versendungen_eu', 'eingaenge_eu']
+      for (const j of [jahr - 1, jahr]) {
+        const p = Object.fromEntries(keys.filter((k) => ant[`${k}:${j}`]).map((k) => [k, zahl(ant[`${k}:${j}`])]))
+        if (Object.keys(p).length) await command('pflichten.angaben_setzen', { jahr: j, ...p })
+      }
+    }, t('toast.gespeichert'))
 
   // ---------- Gewinnausschüttung ----------
   let rahmen = $state<Schemas['Rahmen'] | null>(null)
@@ -372,11 +383,15 @@
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), antworten(e.id))}>
                   {#if e.id === 'kuenstlersozialabgabe'}
                     <label class="field"><span>{t('vw.v3.ksa')}</span><select bind:value={ant.kuenstlersozialabgabe_grundlage}><option value=""></option><option value="abs2">{t('vw.v3.ksa.abs2')}</option><option value="abs1">{t('vw.v3.ksa.abs1')}</option></select></label>
-                  {:else if e.id === 'oss'}
-                    <label class="field"><span>{t('vw.v3.oss')}</span><input inputmode="decimal" bind:value={ant.erloese_nichtunternehmer_eu} /></label>
-                  {:else if e.id === 'intrastat'}
-                    <label class="field"><span>{t('vw.v3.versendung')}</span><input inputmode="decimal" bind:value={ant.versendungen_eu} /></label>
-                    <label class="field"><span>{t('vw.v3.eingang')}</span><input inputmode="decimal" bind:value={ant.eingaenge_eu} /></label>
+                  {:else}
+                    {#each [jahr - 1, jahr] as j (j)}
+                      {#if e.id === 'oss'}
+                        <label class="field"><span>{t('vw.v3.oss', { jahr: j })}</span><input inputmode="decimal" bind:value={ant[`erloese_nichtunternehmer_eu:${j}`]} /></label>
+                      {:else if e.id === 'intrastat'}
+                        <label class="field"><span>{t('vw.v3.versendung', { jahr: j })}</span><input inputmode="decimal" bind:value={ant[`versendungen_eu:${j}`]} /></label>
+                        <label class="field"><span>{t('vw.v3.eingang', { jahr: j })}</span><input inputmode="decimal" bind:value={ant[`eingaenge_eu:${j}`]} /></label>
+                      {/if}
+                    {/each}
                   {/if}
                   <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
                 </form>

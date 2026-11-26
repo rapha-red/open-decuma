@@ -2259,7 +2259,7 @@
           },
           "eingaenge_eu": {
             "default": null,
-            "description": "The statistical value of goods received from other member states, as above.",
+            "description": "The statistical value of goods received from other member states in `jahr`, as above.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -2269,11 +2269,20 @@
           },
           "erloese_nichtunternehmer_eu": {
             "default": null,
-            "description": "Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other\nmember states, net: the larger of the year before and the running year.",
+            "description": "Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other\nmember states, net, in `jahr`. Given, it replaces the value from the books for that year.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number",
+              "null"
+            ]
+          },
+          "jahr": {
+            "default": null,
+            "description": "The calendar year the three amounts below concern; default the current year.",
+            "format": "int32",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -2300,7 +2309,7 @@
           },
           "versendungen_eu": {
             "default": null,
-            "description": "The statistical value of goods sent to other member states, sales or not: the larger of the\nyear before and the running year.",
+            "description": "The statistical value of goods sent to other member states in `jahr`, sales or not; the\nlarger of it and the books counts.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -18550,7 +18559,11 @@
         "properties": {
           "angaben": {
             "$ref": "#/components/schemas/AngabenPayload",
-            "description": "The answers the calendar reads."
+            "description": "The answers the calendar reads, the amounts those of `jahr`."
+          },
+          "angaben_vorjahr": {
+            "$ref": "#/components/schemas/AngabenPayload",
+            "description": "The amounts answered for the year before."
           },
           "eintraege": {
             "items": {
@@ -18566,7 +18579,8 @@
         "required": [
           "jahr",
           "eintraege",
-          "angaben"
+          "angaben",
+          "angaben_vorjahr"
         ],
         "type": "object"
       },
@@ -20399,6 +20413,19 @@
           "verwertungsgesellschaft"
         ],
         "type": "string"
+      },
+      "KuenstlerLesenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "geschaeftspartner_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "geschaeftspartner_id"
+        ],
+        "type": "object"
       },
       "KuenstlerPayload": {
         "additionalProperties": false,
@@ -68081,6 +68108,86 @@
         "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.",
         "tags": [
           "fristen"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/geschaeftspartner.kuenstler_lesen": {
+      "post": {
+        "operationId": "geschaeftspartner.kuenstler_lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KuenstlerLesenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KuenstlerPayload"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Whether a Geschäftspartner is marked as Künstler or Publizist for the Künstlersozialabgabe, and its legal form when given.",
+        "tags": [
+          "geschaeftspartner"
         ],
         "x-decuma": {
           "flag": null,

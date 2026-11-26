@@ -57,6 +57,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<kalender::Zuruecklegen>(),
         entry::<kalender::Aufnehmen>(),
         entry::<kalender::KuenstlerMarkieren>(),
+        entry::<kalender::KuenstlerLesen>(),
         entry::<beschluss::RahmenLesen>(),
         entry::<beschluss::Beschliessen>(),
         entry::<beschluss::Unterschrieben>(),

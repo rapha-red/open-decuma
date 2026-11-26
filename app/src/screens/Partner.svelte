@@ -55,12 +55,21 @@
     }
     query('geschaeftspartner.lesen', { geschaeftspartner_id: id! }).then(
       (r) => {
+        if (rolle === 'lieferant') query('geschaeftspartner.kuenstler_lesen', { geschaeftspartner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.art ?? 'natuerliche_person' }), () => {})
         p = r as typeof p
         f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.kundenart ?? 'unternehmer' }
       },
       (e) => (error = e),
     )
   })
+  // Künstler or Publizist (Künstlersozialabgabe): saved at once, with the legal form that may exclude it.
+  const ARTEN = ['natuerliche_person', 'gbr', 'juristische_person', 'ohg', 'kg', 'verwertungsgesellschaft'] as const
+  let kue = $state<{ kuenstler: boolean; art: (typeof ARTEN)[number] }>({ kuenstler: false, art: 'natuerliche_person' })
+  const kuenstlerSetzen = () =>
+    command('geschaeftspartner.kuenstler_markieren', { geschaeftspartner_id: p!.geschaeftspartner_id, kuenstler: kue.kuenstler, art: kue.art }).then(
+      () => toast(t('toast.gespeichert')),
+      (e) => (error = e),
+    )
   const opt = (v: string) => v.trim() || undefined
   async function speichern(e: SubmitEvent) {
     e.preventDefault()
@@ -180,6 +189,17 @@
         </div>
       {/if}
     </form>
+    {#if p && rolle === 'lieferant'}
+      <div class="unter" data-testid="kuenstler">
+        <label class="check"><input type="checkbox" bind:checked={kue.kuenstler} onchange={kuenstlerSetzen} /> <span class="term" use:tip={t('vw.v3.gp.kuenstler.tip')}>{t('vw.v3.gp.kuenstler')}</span></label>
+        {#if kue.kuenstler}
+          <label class="field"><span>{t('vw.v3.gp.art')}</span>
+            <select bind:value={kue.art} onchange={kuenstlerSetzen}>{#each ARTEN as x (x)}<option value={x}>{t(`vw.v3.gp.art.${x}` as Key)}</option>{/each}</select>
+          </label>
+          {#if !['natuerliche_person', 'gbr'].includes(kue.art)}<p class="quiet small">{t('vw.v3.gp.zaehlt_nicht')}</p>{/if}
+        {/if}
+      </div>
+    {/if}
     <Warnungen {warnungen} />
     <Refusal {error} />
     {#if p}

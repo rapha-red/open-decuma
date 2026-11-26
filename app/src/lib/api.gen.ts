@@ -6209,6 +6209,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/geschaeftspartner.kuenstler_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether a Geschäftspartner is marked as Künstler or Publizist for the Künstlersozialabgabe, and its legal form when given. */
+        post: operations["geschaeftspartner.kuenstler_lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/geschaeftspartner.lesen": {
         parameters: {
             query?: never;
@@ -8721,16 +8738,22 @@ export interface components {
             /** @default null */
             betriebsstaette?: boolean | null;
             /**
-             * @description The statistical value of goods received from other member states, as above.
+             * @description The statistical value of goods received from other member states in `jahr`, as above.
              * @default null
              */
             eingaenge_eu?: string | number | null;
             /**
              * @description Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
-             *     member states, net: the larger of the year before and the running year.
+             *     member states, net, in `jahr`. Given, it replaces the value from the books for that year.
              * @default null
              */
             erloese_nichtunternehmer_eu?: string | number | null;
+            /**
+             * Format: int32
+             * @description The calendar year the three amounts below concern; default the current year.
+             * @default null
+             */
+            jahr?: number | null;
             /** @default null */
             kuenstler_entgelte_vorjahr?: string | number | null;
             /**
@@ -8740,8 +8763,8 @@ export interface components {
              */
             kuenstlersozialabgabe_grundlage?: components["schemas"]["KsaGrundlage"] | null;
             /**
-             * @description The statistical value of goods sent to other member states, sales or not: the larger of the
-             *     year before and the running year.
+             * @description The statistical value of goods sent to other member states in `jahr`, sales or not; the
+             *     larger of it and the books counts.
              * @default null
              */
             versendungen_eu?: string | number | null;
@@ -13952,8 +13975,10 @@ export interface components {
             zeilen: components["schemas"]["Buchungszeile"][];
         };
         Kalender: {
-            /** @description The answers the calendar reads. */
+            /** @description The answers the calendar reads, the amounts those of `jahr`. */
             angaben: components["schemas"]["AngabenPayload"];
+            /** @description The amounts answered for the year before. */
+            angaben_vorjahr: components["schemas"]["AngabenPayload"];
             eintraege: components["schemas"]["KalenderEintrag"][];
             /** Format: int32 */
             jahr: number;
@@ -14489,6 +14514,10 @@ export interface components {
          * @enum {string}
          */
         KuenstlerArt: "natuerliche_person" | "gbr" | "juristische_person" | "ohg" | "kg" | "verwertungsgesellschaft";
+        KuenstlerLesenPayload: {
+            /** Format: uuid */
+            geschaeftspartner_id: string;
+        };
         KuenstlerPayload: {
             /**
              * @description The legal form of the partner: payments to a juristische Person, OHG, KG or
@@ -35118,6 +35147,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FristenListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "geschaeftspartner.kuenstler_lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KuenstlerLesenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KuenstlerPayload"];
                 };
             };
             /** @description Problem */

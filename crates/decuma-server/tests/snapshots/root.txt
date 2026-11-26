@@ -431,6 +431,8 @@ Commands:
           Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
   geschaeftspartner.importieren
           PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
+  geschaeftspartner.kuenstler_lesen
+          Whether a Geschäftspartner is marked as Künstler or Publizist for the Künstlersozialabgabe, and its legal form when given.
   geschaeftspartner.kuenstler_markieren
           Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
   geschaeftspartner.lesen

@@ -16,11 +16,12 @@ fn tag(jahr: i32, mmdd: &str) -> Option<NaiveDate> {
 
 /// One trigger from the books and the answers (kb verwaltung/weitere-pflichten-kalender.md, "Regel
 /// jedes Auslösers aus den Büchern"): the year before, the running year by month (1 to 12), and the
-/// person's answer (the larger of the two years). The larger value counts.
+/// person's answer for each of the two years.
 #[derive(Clone, Debug, Default)]
 pub struct Verlauf {
     pub vorjahr: Betrag,
     pub monate: Vec<(u32, Betrag)>,
+    pub antwort_vorjahr: Option<Betrag>,
     pub antwort: Option<Betrag>,
 }
 
@@ -28,8 +29,21 @@ impl Verlauf {
     pub fn laufend(&self) -> Betrag {
         self.monate.iter().map(|x| x.1).sum()
     }
+    /// Books and answer together, the larger counting per year (Intrastat: the books miss movements
+    /// without a sale).
     pub fn massgeblich(&self) -> Betrag {
-        self.vorjahr.max(self.laufend()).max(self.antwort.unwrap_or_default())
+        self.vorjahr
+            .max(self.antwort_vorjahr.unwrap_or_default())
+            .max(self.laufend())
+            .max(self.antwort.unwrap_or_default())
+    }
+    /// OSS: the answer (the qualifying revenues) replaces the books of its year; the books, which
+    /// hold every revenue to consumers abroad, only raise the question. (year before, running year)
+    pub fn oss_jahre(&self) -> (Betrag, Betrag) {
+        (
+            self.antwort_vorjahr.unwrap_or(self.vorjahr),
+            self.antwort.unwrap_or(self.laufend()),
+        )
     }
 }
 
@@ -139,7 +153,8 @@ fn e(id: &str, pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>
 /// Which trigger from the books speaks. OSS (§ 3c Abs. 4, § 3a Abs. 5 UStG): above the threshold
 /// in the year before or the running year; exactly on it, not.
 pub fn oss(w: &Werte, v: &Verlauf) -> bool {
-    v.massgeblich() > w.betrag("oss_schwelle")
+    let (vorjahr, laufend) = v.oss_jahre();
+    vorjahr.max(laufend) > w.betrag("oss_schwelle")
 }
 
 /// The threshold of § 3c Abs. 4 UStG applies in the running year only when the year before stayed
@@ -161,7 +176,7 @@ pub fn kuenstlersozialabgabe(w: &Werte, grundlage: Option<KsaGrundlage>, entgelt
 /// from January; else from the month the running sum exceeds it; from the answer alone, with no
 /// month. None: no duty (exactly on the threshold none).
 pub fn intrastat_ab(schwelle: Betrag, v: &Verlauf) -> Option<Option<u32>> {
-    if v.vorjahr > schwelle {
+    if v.vorjahr.max(v.antwort_vorjahr.unwrap_or_default()) > schwelle {
         return Some(Some(1));
     }
     let mut m = v.monate.clone();

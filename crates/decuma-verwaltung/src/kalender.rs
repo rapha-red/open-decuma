@@ -107,9 +107,14 @@ pub struct KalenderEintrag {
 pub struct Kalender {
     pub jahr: i32,
     pub eintraege: Vec<KalenderEintrag>,
-    /// The answers the calendar reads.
+    /// The answers the calendar reads, the amounts those of `jahr`.
     pub angaben: AngabenPayload,
+    /// The amounts answered for the year before.
+    pub angaben_vorjahr: AngabenPayload,
 }
+
+/// The answers kept per calendar year.
+const JAEHRLICH: [&str; 3] = ["erloese_nichtunternehmer_eu", "versendungen_eu", "eingaenge_eu"];
 
 /// The answers of `AngabenPayload`; the table also holds other keys (zurueckgelegt:*, gruendung).
 const ANGABEN: [&str; 7] = [
@@ -171,8 +176,14 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
     // Triggers from the books beside the answers: the larger value counts, and the entry says what
     // the books show (kb verwaltung/weitere-pflichten-kalender.md, "Folgen für die Software").
     let b = aus_buechern(ctx, jahr).await?;
+    let jahreswert = |k: &str, j: i32| {
+        a.get(&format!("{k}:{j}"))
+            .and_then(Value::as_str)
+            .and_then(|s| s.parse::<Betrag>().ok())
+    };
     let antwort = |v: Verlauf, k: &str| Verlauf {
-        antwort: a.get(k).and_then(Value::as_str).and_then(|s| s.parse().ok()),
+        antwort_vorjahr: jahreswert(k, jahr - 1),
+        antwort: jahreswert(k, jahr),
         ..v
     };
     let f = Fakten {
@@ -209,12 +220,16 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                     Sprache::De.eur(b.kuenstler)
                 )),
                 "oss" if f.oss.vorjahr.max(f.oss.laufend()) > Betrag::ZERO => Some(format!(
-                    "In den Büchern: Erlöse an Verbraucher in anderen EU-Staaten {} {}, {} bisher {}.{}",
+                    "In den Büchern: Erlöse an Verbraucher in anderen EU-Staaten {} {}, {} bisher {}. Es zählen nur Fernverkäufe und Leistungen nach § 3a Abs. 5 Satz 2 UStG: Für ein Jahr mit deiner Angabe gilt sie statt des Werts aus den Büchern.{}{}",
                     jahr - 1,
                     Sprache::De.eur(f.oss.vorjahr),
                     jahr,
                     Sprache::De.eur(f.oss.laufend()),
-                    if p::oss_schwelle_gilt(&w, f.oss.vorjahr) {
+                    [(jahr - 1, f.oss.antwort_vorjahr), (jahr, f.oss.antwort)]
+                        .iter()
+                        .filter_map(|(j, x)| x.map(|x| format!(" Deine Angabe {j}: {}.", Sprache::De.eur(x))))
+                        .collect::<String>(),
+                    if p::oss_schwelle_gilt(&w, f.oss.oss_jahre().0) {
                         ""
                     } else {
                         " Im Vorjahr über der Schwelle: Sie gilt im ganzen Jahr nicht."
@@ -227,16 +242,18 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                             Some(None) => "über der Schwelle".into(),
                             None => "unter der Schwelle".into(),
                         };
-                        let antwort = v
-                            .antwort
-                            .filter(|a| *a > v.vorjahr.max(v.laufend()))
-                            .map(|a| format!(", nach deiner Angabe {}", Sprache::De.eur(a)))
-                            .unwrap_or_default();
+                        let angabe = |x: Option<Betrag>, buecher: Betrag| {
+                            x.filter(|a| *a > buecher)
+                                .map(|a| format!(", nach deiner Angabe {}", Sprache::De.eur(a)))
+                                .unwrap_or_default()
+                        };
                         format!(
-                            "{name} {} {}, {jahr} bisher {}{antwort} ({ab})",
+                            "{name} {} {}{}, {jahr} bisher {}{} ({ab})",
                             jahr - 1,
                             Sprache::De.eur(v.vorjahr),
-                            Sprache::De.eur(v.laufend())
+                            angabe(v.antwort_vorjahr, v.vorjahr),
+                            Sprache::De.eur(v.laufend()),
+                            angabe(v.antwort, v.laufend())
                         )
                     };
                     Some(format!(
@@ -305,11 +322,25 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
     Ok(Kalender {
         jahr,
         eintraege,
-        angaben: serde_json::from_value(Value::Object(
-            a.into_iter().filter(|(k, _)| ANGABEN.contains(&k.as_str())).collect(),
-        ))
-        .map_err(internal)?,
+        angaben: angaben_des_jahres(&a, jahr)?,
+        angaben_vorjahr: angaben_des_jahres(&a, jahr - 1)?,
     })
+}
+
+/// The answers as given for `jahr`: the amounts of One-Stop-Shop and Intrastat are kept per year.
+fn angaben_des_jahres(a: &std::collections::HashMap<String, Value>, jahr: i32) -> Result<AngabenPayload, Error> {
+    let mut m: serde_json::Map<String, Value> = a
+        .iter()
+        .filter(|(k, _)| ANGABEN.contains(&k.as_str()) && !JAEHRLICH.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for k in JAEHRLICH {
+        if let Some(v) = a.get(&format!("{k}:{jahr}")) {
+            m.insert(k.into(), v.clone());
+        }
+    }
+    m.insert("jahr".into(), jahr.into());
+    serde_json::from_value(Value::Object(m)).map_err(internal)
 }
 
 /// What the books show for the triggers of `jahr`: the year before and the running year by month,
@@ -519,6 +550,33 @@ impl Command for KuenstlerMarkieren {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "KuenstlerLesenPayload")]
+pub struct PartnerPayload {
+    pub geschaeftspartner_id: Uuid,
+}
+
+pub struct KuenstlerLesen;
+
+impl Command for KuenstlerLesen {
+    const NAME: &'static str = "geschaeftspartner.kuenstler_lesen";
+    const DESCRIPTION: &'static str = "Whether a Geschäftspartner is marked as Künstler or Publizist for the Künstlersozialabgabe, and its legal form when given.";
+    const KIND: Kind = Kind::Query;
+    type Payload = PartnerPayload;
+    type Output = KuenstlerPayload;
+    async fn handle(p: PartnerPayload, ctx: &mut Ctx) -> Result<KuenstlerPayload, Error> {
+        let a = angaben(ctx).await?;
+        Ok(KuenstlerPayload {
+            kuenstler: a.get(&format!("kuenstler:{}", p.geschaeftspartner_id)) == Some(&Value::Bool(true)),
+            art: a
+                .get(&format!("kuenstler_art:{}", p.geschaeftspartner_id))
+                .and_then(|v| serde_json::from_value(v.clone()).ok()),
+            geschaeftspartner_id: p.geschaeftspartner_id,
+        })
+    }
+}
+
 pub struct KalenderLesen;
 
 impl Command for KalenderLesen {
@@ -551,15 +609,18 @@ pub struct AngabenPayload {
     pub versicherte_beschaeftigte_vorjahr: Option<bool>,
     #[serde(default)]
     pub kuenstler_entgelte_vorjahr: Option<Betrag>,
+    /// The calendar year the three amounts below concern; default the current year.
+    #[serde(default)]
+    pub jahr: Option<i32>,
     /// Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
-    /// member states, net: the larger of the year before and the running year.
+    /// member states, net, in `jahr`. Given, it replaces the value from the books for that year.
     #[serde(default)]
     pub erloese_nichtunternehmer_eu: Option<Betrag>,
-    /// The statistical value of goods sent to other member states, sales or not: the larger of the
-    /// year before and the running year.
+    /// The statistical value of goods sent to other member states in `jahr`, sales or not; the
+    /// larger of it and the books counts.
     #[serde(default)]
     pub versendungen_eu: Option<Betrag>,
-    /// The statistical value of goods received from other member states, as above.
+    /// The statistical value of goods received from other member states in `jahr`, as above.
     #[serde(default)]
     pub eingaenge_eu: Option<Betrag>,
 }
@@ -585,12 +646,19 @@ impl Command for AngabenSetzen {
                 p.versicherte_beschaeftigte_vorjahr.map(Value::from),
             ),
             ("kuenstler_entgelte_vorjahr", b(p.kuenstler_entgelte_vorjahr)),
+        ] {
+            if let Some(v) = v {
+                angabe_schreiben(ctx, k, Some(v)).await?;
+            }
+        }
+        let j = p.jahr.unwrap_or(ctx.heute().year());
+        for (k, v) in [
             ("erloese_nichtunternehmer_eu", b(p.erloese_nichtunternehmer_eu)),
             ("versendungen_eu", b(p.versendungen_eu)),
             ("eingaenge_eu", b(p.eingaenge_eu)),
         ] {
             if let Some(v) = v {
-                angabe_schreiben(ctx, k, Some(v)).await?;
+                angabe_schreiben(ctx, &format!("{k}:{j}"), Some(v)).await?;
             }
         }
         let jahr = ctx.heute().year();

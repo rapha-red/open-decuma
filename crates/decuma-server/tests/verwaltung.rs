@@ -3000,5 +3000,58 @@ async fn ausloeser_aus_den_buechern() {
         )
         .await);
     assert_eq!(k["trifft_zu"], false, "999,60 under the limit of Abs. 2: {k}");
+    let gp = i
+        .q(
+            &t,
+            &m,
+            "geschaeftspartner.kuenstler_lesen",
+            json!({ "geschaeftspartner_id": &ids[1] }),
+        )
+        .await;
+    assert_eq!(
+        (gp["kuenstler"].as_bool(), gp["art"].as_str()),
+        (Some(true), Some("juristische_person")),
+        "{gp}"
+    );
+    // Answers per year: Versendungen above 1 Million in the year before bring Intrastat from January.
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "pflichten.angaben_setzen",
+            json!({ "jahr": 2026, "versendungen_eu": "1000000.01" }),
+        )
+        .await;
+    let e = |k: &Value, id: &str| {
+        k["eintraege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (
+            e(&k, "intrastat")["trifft_zu"].as_bool(),
+            e(&k, "intrastat")["von"].as_str()
+        ),
+        (Some(true), Some("2027-01-01")),
+        "{k}"
+    );
+    assert_eq!(k["angaben_vorjahr"]["versendungen_eu"], "1000000.01", "{k}");
+    assert!(k["angaben"]["versendungen_eu"].is_null(), "{k}");
+    // One-Stop-Shop: the answer of the year counts; exactly 10.000,00 does not exceed the threshold.
+    for (wert, an) in [("10000.01", true), ("10000.00", false)] {
+        let k = i
+            .ok(
+                &t,
+                &m,
+                "pflichten.angaben_setzen",
+                json!({ "erloese_nichtunternehmer_eu": wert }),
+            )
+            .await;
+        assert_eq!(e(&k, "oss")["trifft_zu"], an, "{wert}: {k}");
+    }
     i.ende().await;
 }

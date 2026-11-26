@@ -1435,14 +1435,18 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             soll(e, "gesamtbetrag_2026", summe, &mut diff);
             soll(e, "wert_aus_den_buechern_2026", buecher, &mut diff);
+            // The books raise the question; the person's answer (the qualifying sum) replaces them.
             let v = p::Verlauf {
-                vorjahr: summe,
+                vorjahr: buecher,
                 monate: vec![(1, b(g, &["erloese_2027_bis_heute"])?)],
+                antwort_vorjahr: Some(summe),
                 antwort: None,
             };
+            let vj = v.oss_jahre().0;
+            soll(e, "gesamtbetrag_2026", vj, &mut diff);
             let ist = (
-                !p::oss_schwelle_gilt(&w, summe),
-                p::oss_schwelle_gilt(&w, summe),
+                !p::oss_schwelle_gilt(&w, vj),
+                p::oss_schwelle_gilt(&w, vj),
                 p::oss(&w, &v),
             );
             let erw = (
@@ -1479,6 +1483,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                     Ok(p::Verlauf {
                         vorjahr: b(x, &[vj])?,
                         monate: laufend(lj)?,
+                        antwort_vorjahr: None,
                         antwort: None,
                     })
                 };
@@ -1501,6 +1506,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                         let v = p::Verlauf {
                             vorjahr: b(x, &["vorjahr"])?,
                             monate: laufend("laufendes_jahr_aus_den_buechern")?,
+                            antwort_vorjahr: None,
                             antwort: Some(b(x, &["laufendes_jahr_antwort_der_person"])?),
                         };
                         soll(soll_, "massgeblicher_wert", v.massgeblich(), &mut diff);
