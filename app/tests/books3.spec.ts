@@ -46,7 +46,7 @@ async function mandant(page: Page) {
   ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt', email: 'rechnung@example.com' } }, h))
   return { email, h }
 }
-const KUNDE = { rollen: ['kunde'], name: 'Beispiel AG', strasse: 'Beispielweg 2', plz: '54321', ort: 'Beispielstadt', kundenart: 'unternehmer', email_rechnung: 'buchhaltung@example.com' }
+const KUNDE = { roles: ['kunde'], name: 'Beispiel AG', street: 'Beispielweg 2', postal_code: '54321', city: 'Beispielstadt', kundenart: 'unternehmer', email_invoice: 'buchhaltung@example.com' }
 async function kunde(page: Page, h: H, extra: Record<string, unknown> = {}) {
   const r = await api(page.request, 'commands', 'business_partner.create', { ...KUNDE, ...extra }, h)
   ok(r)
@@ -208,7 +208,7 @@ test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bl
 
 test('Eine Rechnung, deren Zustellung zurückgewiesen wird, ist "nicht zugestellt" und wird auch nach der Fälligkeit nicht überfällig', async ({ page, isMobile }) => {
   const { email, h } = await mandant(page)
-  const k = await kunde(page, h, { email_rechnung: 'abgewiesen@example.com' })
+  const k = await kunde(page, h, { email_invoice: 'abgewiesen@example.com' })
   const r = await rechnung(page, h, k, await produkt(page, h))
   expect((await page.request.put('/dev/post/abweisen', { data: { an: 'abgewiesen@example.com' } })).status()).toBe(200)
 

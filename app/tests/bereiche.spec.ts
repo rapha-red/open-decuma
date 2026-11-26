@@ -18,8 +18,8 @@ test('Ausgaben und Einnahmen: die Übersicht zeigt das Jahr bis heute und das Of
   await expect(page).toHaveURL(/#\/ausgaben\/uebersicht$/)
   await expect(page.getByTestId('bu-summe')).toContainText('€')
   // "Noch zu bezahlen" is the open rest of the Eingangsrechnungen, those booked without Belegdaten included.
-  const er = (await api(page.request, 'queries', 'incoming_invoice.list', { pro_seite: 100 }, { 'Decuma-Mandant': mandant })).body.zeilen as { rest: string | null }[]
-  const summe = er.reduce((s, z) => s + Math.round(Number(z.rest ?? 0) * 100), 0) / 100
+  const er = (await api(page.request, 'queries', 'incoming_invoice.list', { per_page: 100 }, { 'Decuma-Mandant': mandant })).body.rows as { remainder: string | null }[]
+  const summe = er.reduce((s, z) => s + Math.round(Number(z.remainder ?? 0) * 100), 0) / 100
   await expect(page.getByTestId('bu-offen')).toContainText(summe.toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €')
   await a11y(page)
   await keinQuerscrollen(page)
@@ -71,11 +71,11 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
   await expect(page.locator('main')).not.toContainText(/\b[A-Z]+_[A-Z0-9_]+\b/)
   await expect(page.getByTestId('pruefung-schluessel')).toHaveCount(0)
   // Profi-Ansicht on (remembered per Account in the browser; on the phone its switch sits in the closed menu)
-  const konto = (await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })).body.account_id // synthetic seed password, leakguard: allow
+  const konto = (await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' })).body.account_id // synthetic seed password, leakguard: allow
   await page.evaluate((id) => localStorage.setItem(`decuma.profi.${id}`, '1'), konto)
   await page.reload()
   await expect(page.getByTestId('pruefung-schluessel').first()).toHaveText(/^[A-Z]+_[A-Z0-9_]+$/)
-  const am = (await api(page.request, 'queries', 'closing.workbook', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
+  const am = (await api(page.request, 'queries', 'closing.workbook', { year: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
   const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
   // every amount in English format with its currency: "EUR 1,379.10", never "1.379,10" or "5000.00"
   expect(texte).not.toMatch(/\d\.\d{3},\d{2}/)

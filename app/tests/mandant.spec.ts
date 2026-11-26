@@ -98,7 +98,7 @@ for (const [pfad, art, form, desktop, phone] of [
     const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
     await expect(links).toHaveCount((isMobile ? phone : desktop).length)
     expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? phone : desktop)
-    const m = (await api(page.request, 'queries', 'mandant.list')).body.zeilen[0].mandant_id
+    const m = (await api(page.request, 'queries', 'mandant.list')).body.rows[0].mandant_id
     const e = (await api(page.request, 'queries', 'tax.settings', {}, { 'Decuma-Mandant': m })).body
     if (art) expect(e.gewinnermittlung).toBe(selbst ? 'einnahmenueberschuss' : 'bilanz')
   })
@@ -107,8 +107,8 @@ for (const [pfad, art, form, desktop, phone] of [
 test('Haushalt mit Betrieb: bleibt bei der privaten Navigation und nennt den Betrieb auf der Startseite', async ({ page, isMobile }) => {
   await konto(page)
   const r = page.request
-  const m = (await api(r, 'commands', 'mandant.create', { anzeigename: 'Erika Muster', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Erika', nachname: 'Muster' }], haushalt: true })).body
-  expect((await api(r, 'commands', 'betrieb.create', { bezeichnung: 'Muster Fotografie', person_id: m.personen[0], taetigkeitsart: 'freiberuflich' }, { 'Decuma-Mandant': m.mandant_id })).status).toBe(200)
+  const m = (await api(r, 'commands', 'mandant.create', { display_name: 'Erika Muster', mandantenart: 'natuerliche_person', persons: [{ first_name: 'Erika', last_name: 'Muster' }], haushalt: true })).body
+  expect((await api(r, 'commands', 'betrieb.create', { name: 'Muster Fotografie', person_id: m.persons[0], taetigkeitsart: 'freiberuflich' }, { 'Decuma-Mandant': m.mandant_id })).status).toBe(200)
   await page.goto('/#/startseite')
   await expect(page.getByTestId('hh-betriebe')).toContainText('Muster Fotografie')
   const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')

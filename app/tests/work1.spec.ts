@@ -204,7 +204,7 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   // Command and payload only behind "Experte" (D-262).
   await detail.getByText('Experte: Befehl und Eingaben').click()
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
-  expect(json).toEqual({ name: regel.name, art: regel.kind, ausloeser: regel.trigger, bedingung: regel.condition, aktion: regel.action })
+  expect(json).toEqual({ name: regel.name, kind: regel.kind, trigger: regel.trigger, condition: regel.condition, action: regel.action })
   // One created through the API reads the same in the list.
   const viaApi = await api(page.request, 'commands', 'rule.create', { rule: json }, { ...h, 'Accept-Language': 'de' })
   ok(viaApi)

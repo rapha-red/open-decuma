@@ -354,7 +354,7 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
       const nach = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
       return [nach.kleinunternehmer, nach.wechsel, nach.verzicht]
     })
-    .toEqual([false, null, { ab_jahr: 2026, widerruf_ab_jahr: 2031 }])
+    .toEqual([false, null, { from_year: 2026, widerruf_ab_jahr: 2031 }])
 })
 
 test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
@@ -384,7 +384,7 @@ test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrag
   await page.getByRole('button', { name: 'Grenze überschritten: ab diesem Umsatz gilt die Regelbesteuerung' }).click()
   await expect(page.getByRole('button', { name: /Grenze überschritten/ })).toHaveCount(0)
   const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
-  expect([st.kleinunternehmer, st.wechsel]).toEqual([false, { datum: '2026-03-18', grund: 'grenze' }])
+  expect([st.kleinunternehmer, st.wechsel]).toEqual([false, { date: '2026-03-18', reason: 'grenze' }])
   await page.goto('/#/konto/unternehmen')
   await expect(page.getByTestId('kleinunternehmer')).toContainText('Regelbesteuerung seit 18.03.2026')
 })
