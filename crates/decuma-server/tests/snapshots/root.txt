@@ -817,6 +817,8 @@ Commands:
           Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
   team.liste
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
+  umsatzsteuer.nicht_faellig_umbuchen
+          Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again.
   umsatzsteuererklaerung.als_uebermittelt_vermerken
           Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent.
   umsatzsteuererklaerung.extern_erfassen

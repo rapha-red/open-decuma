@@ -390,6 +390,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Erhalt der Leistung bestätigt",
     ),
     ("forderung.ausbuchen", "Forderung written off", "Forderung ausgebucht"),
+    (
+        "umsatzsteuer.nicht_faellig_umbuchen",
+        "Umsatzsteuer not yet due moved",
+        "Umsatzsteuer nicht fällig umgebucht",
+    ),
     ("freigabe.anfragen", "Freigabe requested", "Freigabe angefragt"),
     (
         "freigaberichtlinie.setzen",

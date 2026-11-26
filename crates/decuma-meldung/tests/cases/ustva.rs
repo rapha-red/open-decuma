@@ -306,7 +306,7 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                     (l.clone(), zaehlt)
                 })
                 .collect();
-            let anteile = zahlung::ist_anteile_aus(&rechnung, vorher, betrag, brutto, z.datum)?;
+            let anteile = zahlung::ist_anteile_aus(&rechnung, vorher, betrag, brutto, z.datum, &Default::default())?;
             if let Some(tag) = z.storniert {
                 out.push((tag, journal::storno(anteile.clone())));
                 out.push((z.datum, anteile));
