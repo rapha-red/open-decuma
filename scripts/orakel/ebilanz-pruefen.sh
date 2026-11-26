@@ -11,7 +11,12 @@
 # DECUMA_ARELLE=<path to arelleCmdLine>).
 # The taxonomy is fetched by scripts/ebilanz-taxonomie.py (checksum) into target/ebilanz/tax,
 # never committed; a local taxonomy package (zip next to it) maps http://www.xbrl.de/taxonomies/ onto it.
+# Verdict cache (outside the repo, ~/.cache/decuma-orakel/ebilanz-verdicts): a verdict is
+# reused only while the file, the Arelle version, the taxonomy package and this script are byte-equal;
+# a changed input always re-runs. Last line: "cache: N cached, M validated", so a cached run is never
+# silently green. DECUMA_ORAKEL_FRISCH=1 validates every file again (release).
 set -uo pipefail
+skript=$(sha256sum <"$0" | cut -d' ' -f1)
 cd "$(dirname "$0")/../.."
 ARELLE_VERSION=2.47.5
 TAX_SHA256=accd62202d73c036910fee118b30730f0392934afc9730617788e30a0480df87
@@ -19,7 +24,10 @@ TAX_SHA256=accd62202d73c036910fee118b30730f0392934afc9730617788e30a0480df87
 venv_arelle=${DECUMA_ORAKEL_PYTHON:+$(dirname "$DECUMA_ORAKEL_PYTHON")/arelleCmdLine}
 arelle=${DECUMA_ARELLE:-$( [ -x "${venv_arelle:-}" ] && echo "$venv_arelle" || command -v arelleCmdLine || true)}
 [ -x "$arelle" ] || { echo "SETUP Arelle $ARELLE_VERSION not installed (pip install arelle-release==$ARELLE_VERSION, or DECUMA_ARELLE)"; exit 2; }
-v=$("$arelle" --version 2>&1 | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+' | head -1)
+# The version from the installed package's metadata (no Python start per call), else --version.
+meta=$(ls -d "$(dirname "$(head -1 "$arelle" | sed -n 's/^#!//p')")"/../lib/python*/site-packages/arelle_release-*.dist-info 2>/dev/null | head -1)
+v=${meta:+$(basename "$meta" .dist-info)} v=${v#arelle_release-}
+[ -n "$v" ] || v=$("$arelle" --version 2>&1 | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+' | head -1)
 [ "$v" = "$ARELLE_VERSION" ] || { echo "SETUP Arelle $v found, $ARELLE_VERSION pinned"; exit 2; }
 tax=${DECUMA_EBILANZ_TAXONOMIE:-target/ebilanz/tax}
 if [ ! -d "$tax/de-gaap-ci-2025-04-01" ]; then
@@ -73,13 +81,27 @@ if len(refs) != 2 or refs.count(gcd) != 1 or not any(fiscal.fullmatch(r) for r i
     print("einstiegsschema")
 P
 }
-rc=0
+[ "$paket.sha256" -nt "$paket" ] || sha256sum <"$paket" | cut -d' ' -f1 >"$paket.sha256"
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/decuma-orakel/ebilanz-verdicts
+mkdir -p "$cache"
+basis="arelle $v taxonomy $(cat "$paket.sha256") script $skript"
+rc=0 cached=0 validated=0
 for f in "$@"; do
-  regel=$(rahmen "$f")
-  if [ -n "$regel" ]; then echo "ABGELEHNT $f: $regel"; rc=1; continue; fi
-  out=$("$arelle" --file "$f" --packages "$paket" --validate --calc=xbrl21 \
-    --internetConnectivity=offline --logLevel=warning --logFormat='%(messageCode)s %(message)s' 2>&1)
-  codes=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9_.:-]+ ' | grep -v -E '^(info|INFO)' | awk '{print $1}' | sort -u | paste -sd, -)
-  if [ -z "$codes" ]; then echo "OK $f"; else echo "ABGELEHNT $f: $codes"; rc=1; fi
+  key=$(printf '%s file %s' "$basis" "$(sha256sum <"$f" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1)
+  if [ "${DECUMA_ORAKEL_FRISCH:-0}" != 1 ] && [ -s "$cache/$key" ]; then
+    urteil=$(cat "$cache/$key") cached=$((cached + 1))
+  else
+    validated=$((validated + 1)) ok=1
+    urteil=$(rahmen "$f")
+    if [ -z "$urteil" ]; then
+      out=$("$arelle" --file "$f" --packages "$paket" --validate --calc=xbrl21 \
+        --internetConnectivity=offline --logLevel=warning --logFormat='%(messageCode)s %(message)s' 2>&1) || ok=0
+      urteil=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9_.:-]+ ' | grep -v -E '^(info|INFO)' | awk '{print $1}' | sort -u | paste -sd, -)
+    fi
+    # Only a verdict of a run that ended normally is kept.
+    [ "$ok" = 1 ] && printf '%s\n' "$urteil" >"$cache/$key"
+  fi
+  if [ -z "$urteil" ]; then echo "OK $f"; else echo "ABGELEHNT $f: $urteil"; rc=1; fi
 done
+echo "cache: $cached cached, $validated validated"
 exit $rc

@@ -17,7 +17,7 @@ step_summary() {
   # nextest, cargo test (summed), the case runners, Playwright.
   { grep -hE '^ *Summary \[' "$1" | sed -E 's/^ *Summary \[[^]]*\] *//'
     grep -hE '^test result:' "$1" | awk '{p+=$4; f+=$6} END {if (NR) print "cargo test " p " passed, " f " failed"}'
-    grep -hE '^(domain cases|oracle cases|format cases|invariants|coverage):' "$1"
+    grep -hE '^(domain cases|oracle cases|oracle cache|format cases|invariants|coverage):' "$1"
     grep -hE '^ +[0-9]+ (passed|failed|flaky|skipped)( |$)' "$1" | sed -E 's/^ +//; s/ \(.*//'
   } | paste -sd ';' | sed 's/;/; /g'
 }

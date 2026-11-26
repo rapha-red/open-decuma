@@ -1723,6 +1723,7 @@ fn arelle(name: &str, xml: &str) -> Option<String> {
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
+    crate::oracle_cache_count(&text);
     let kopf = text.lines().next().unwrap_or_default().to_string();
     // Once per run: the tool, taxonomy checksum and date, or why the oracle is skipped.
     ORAKEL_KOPF.get_or_init(|| {
