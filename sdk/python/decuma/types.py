@@ -176,10 +176,10 @@ class AbschlussJahrPayload(TypedDict):
 
 class AbschlussPruefung(TypedDict):
     amount: NotRequired[Decimal | str | None]
-    city: str
     marker: NotRequired[BuchungenMarkierung | None]
     next_step: NotRequired[str | None]
     posten: list[str]
+    route: str
     schluessel: str
     stand: str
     steuerschluessel: NotRequired[str | None]

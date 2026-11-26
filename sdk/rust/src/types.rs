@@ -290,8 +290,6 @@ pub struct AbschlussJahrPayload {
 pub struct AbschlussPruefung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<rust_decimal::Decimal>,
-    /// Where it is fixed (a route of the app).
-    pub city: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marker: Option<BuchungenMarkierung>,
     /// What the person does next; none when the check passes.
@@ -299,6 +297,8 @@ pub struct AbschlussPruefung {
     pub next_step: Option<String>,
     /// The differing items, one sentence each (tolerance zero; a check never books).
     pub posten: Vec<String>,
+    /// Where it is fixed (a route of the app).
+    pub route: String,
     pub schluessel: String,
     /// geprueft, hinweis or offen.
     pub stand: String,

@@ -886,10 +886,6 @@
               "null"
             ]
           },
-          "city": {
-            "description": "Where it is fixed (a route of the app).",
-            "type": "string"
-          },
           "marker": {
             "anyOf": [
               {
@@ -914,6 +910,10 @@
             },
             "type": "array"
           },
+          "route": {
+            "description": "Where it is fixed (a route of the app).",
+            "type": "string"
+          },
           "schluessel": {
             "type": "string"
           },
@@ -936,7 +936,7 @@
           "schluessel",
           "stand",
           "text",
-          "city",
+          "route",
           "posten"
         ],
         "type": "object"

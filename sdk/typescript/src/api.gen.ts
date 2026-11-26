@@ -8277,13 +8277,13 @@ export interface components {
         };
         AbschlussPruefung: {
             amount?: string | number | null;
-            /** @description Where it is fixed (a route of the app). */
-            city: string;
             marker?: components["schemas"]["BuchungenMarkierung"] | null;
             /** @description What the person does next; none when the check passes. */
             next_step?: string | null;
             /** @description The differing items, one sentence each (tolerance zero; a check never books). */
             posten: string[];
+            /** @description Where it is fixed (a route of the app). */
+            route: string;
             schluessel: string;
             /** @description geprueft, hinweis or offen. */
             stand: string;
