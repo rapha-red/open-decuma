@@ -1086,7 +1086,7 @@ export const S = {
   'fr.danach': { de: 'Danach trägst du die Werte in Mein ELSTER ein und gibst das Transferticket ein.', en: 'Afterwards you type the values into Mein ELSTER and enter the Transferticket.' },
   'fr.fehlt.offen': { de: 'Bestätige erst, dass du ohne die offenen Vorgänge freigibst.', en: 'Confirm first that you release without the open Vorgänge.' },
   'fr.fehlt.bank': { de: 'Gib für jeden ungeklärten Bankumsatz an, warum du die Meldung ohne ihn freigibst.', en: 'For every unresolved Bankumsatz, say why you release the Meldung without it.' },
-  'fr.bank': { de: '{n} Bankumsätze dieses Zeitraums sind nicht geklärt; was sie an der Meldung ändern, ist unbekannt.', en: '{n} Bankumsätze of this period are not resolved; what they change in the Meldung is unknown.' },
+  'fr.bank': { de: '{n} {n?Bankumsatz|Bankumsätze} dieses Zeitraums {n?ist|sind} nicht geklärt; was {n?er|sie} an der Meldung {n?ändert|ändern}, ist unbekannt.', en: '{n} {n?Bankumsatz|Bankumsätze} of this period {n?is|are} not resolved; what {n?it changes|they change} in the Meldung is unknown.' },
   'fr.bank.grund': { de: 'Warum gibst du die Meldung ohne diesen Bankumsatz frei?', en: 'Why do you release the Meldung without this Bankumsatz?' },
   'fr.fehlt.geprueft': { de: 'Bestätige erst, dass du die Werte geprüft hast.', en: 'Confirm first that you have checked the values.' },
   'fr.veraltet': { de: 'Seit deiner Freigabe hat sich ein Wert geändert. Das Eingabeblatt ist veraltet; gib die Meldung neu frei.', en: 'A value changed since your Freigabe. The input sheet is outdated; release the Meldung again.' },

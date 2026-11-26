@@ -292,6 +292,11 @@ pub enum Sprache {
     En,
 }
 
+/// The singular or plural form for a count: `plural(n, "Bankumsatz ist", "Bankumsätze sind")`.
+pub fn plural<'a>(n: usize, eins: &'a str, mehr: &'a str) -> &'a str {
+    if n == 1 { eins } else { mehr }
+}
+
 impl Sprache {
     /// An amount as text: "3.492,00 €" in German, "EUR 3,492.00" in English.
     pub fn eur(self, b: Betrag) -> String {

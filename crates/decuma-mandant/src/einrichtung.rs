@@ -319,6 +319,8 @@ pub struct Installation {
     /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
     /// commands of a self-hosted installation.
     pub gehostet: bool,
+    /// Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival.
+    pub lesung: bool,
     /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
     pub mcp: crate::Mcp,
     /// Address of an ES module that adds pages to the app (a build with more crates serves it);
@@ -344,7 +346,7 @@ pub struct InstallationLesen;
 
 impl Command for InstallationLesen {
     const NAME: &'static str = "installation.links";
-    const DESCRIPTION: &'static str = "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.";
+    const DESCRIPTION: &'static str = "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;
@@ -373,6 +375,7 @@ impl Command for InstallationLesen {
             registrierung: s.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r),
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
+            lesung: s.get::<decuma_ports::Lesung>().is_ok(),
             mcp,
             erweiterung,
             nicht_angeboten,
