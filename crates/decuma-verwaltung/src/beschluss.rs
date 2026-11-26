@@ -1,10 +1,10 @@
 //! The Gewinnausschüttung before its Buchungen (Verwaltung 1, block 6; kb
-//! verwaltung/gewinnausschuettung-gmbh.md): `ausschuettung.rahmen` reads what may be distributed
-//! from the books of the year and runs the checks before the resolution; `ausschuettung.beschliessen`
+//! verwaltung/gewinnausschuettung-gmbh.md): `distribution.available` reads what may be distributed
+//! from the books of the year and runs the checks before the resolution; `distribution.resolve`
 //! checks the amount again, then prepares the Gesellschafterbeschluss from the template of the kb
 //! (a sole Gesellschafter: the record to be signed, § 48 Abs. 3 GmbHG; several: the resolution);
-//! `ausschuettung.unterschrieben` records the day and the signed document, which becomes the Beleg
-//! of every Buchung of `ausschuettung.buchen`. The Feststellung stays the year-end's record.
+//! `distribution.record_signed` records the day and the signed document, which becomes the Beleg
+//! of every Buchung of `distribution.post`. The Feststellung stays the year-end's record.
 
 use chrono::NaiveDate;
 use decuma_abschluss::befehle as ja;
@@ -62,8 +62,10 @@ pub struct Rahmen {
     /// for a GmbH and for a UG year without one.
     pub einstellung_gesetzliche_ruecklage: Betrag,
     /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.
+    #[serde(rename = "available")]
     pub verfuegbar: Betrag,
     /// The planned amount, if given, with its checks.
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     pub eigenkapital_danach: Option<Betrag>,
     /// The last day of the resolution (§ 42a Abs. 2 GmbHG).
@@ -73,7 +75,9 @@ pub struct Rahmen {
     pub bankguthaben: Betrag,
     pub steuern_offen: Betrag,
     /// What the books cannot tell; each depends on your case.
+    #[serde(rename = "questions")]
     pub fragen: Vec<String>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -83,6 +87,7 @@ pub struct RahmenPayload {
     /// The business year whose result is distributed.
     pub geschaeftsjahr: i32,
     #[serde(default)]
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// The steuerliches Einlagekonto (§ 27 KStG) as the person knows it; 0 when none.
     #[serde(default)]
@@ -132,7 +137,7 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
     let festgestellt_am = st.as_ref().and_then(|s| s.festgestellt_am);
     if festgestellt_am.is_none() {
         ctx.warn(
-            "abschluss_nicht_festgestellt",
+            "closing_not_festgestellt",
             "The year is not adopted yet: the figures are those of the books as they stand.",
             "Das Jahr ist noch nicht festgestellt: Die Zahlen sind die der Bücher, wie sie stehen.",
         );
@@ -219,7 +224,7 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
 pub struct RahmenLesen;
 
 impl Command for RahmenLesen {
-    const NAME: &'static str = "ausschuettung.rahmen";
+    const NAME: &'static str = "distribution.available";
     const DESCRIPTION: &'static str = "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = RahmenPayload;
@@ -236,13 +241,14 @@ impl Command for RahmenLesen {
 pub struct BeschliessenPayload {
     pub geschaeftsjahr: i32,
     pub beschluss_am: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// The day of payment; it fixes the day the income counts as received. Without it the day
     /// after the resolution (§ 44 Abs. 2 EStG).
     #[serde(default)]
     pub auszahlungstag: Option<NaiveDate>,
     /// The payees with their shares; empty: the Gesellschafter of the master data on the day of the
-    /// resolution (gesellschafter.erfassen) with their Geschäftsanteile.
+    /// resolution (gesellschafter.record) with their Geschäftsanteile.
     #[serde(default)]
     pub gesellschafter: Vec<Gesellschafter>,
     #[serde(default)]
@@ -254,6 +260,7 @@ pub struct Beschluss {
     pub id: Uuid,
     pub geschaeftsjahr: i32,
     pub beschluss_am: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// The day of payment, or the day after the resolution.
     pub zufluss: NaiveDate,
@@ -263,7 +270,9 @@ pub struct Beschluss {
     /// The signed document: the Beleg of the Buchungen.
     pub beleg_id: Option<Uuid>,
     pub unterschrieben_am: Option<NaiveDate>,
+    #[serde(rename = "posted")]
     pub gebucht: bool,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -391,7 +400,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Beschluss, Error> {
 pub struct Beschliessen;
 
 impl Command for Beschliessen {
-    const NAME: &'static str = "ausschuettung.beschliessen";
+    const NAME: &'static str = "distribution.resolve";
     const DESCRIPTION: &'static str = "Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BeschliessenPayload;
@@ -467,7 +476,7 @@ impl Command for Beschliessen {
                 Sprache::De.tag(r.frist_des_beschlusses)
             );
             ctx.warn(
-                "beschlussfrist_ueberschritten",
+                "resolution_frist_exceeded",
                 "The resolution lies after the last day of § 42a Abs. 2 GmbHG.",
                 &de,
             );
@@ -479,14 +488,14 @@ impl Command for Beschliessen {
                 Sprache::De.tag(zufluss)
             );
             ctx.warn(
-                "zufluss_tag_nach_beschluss",
+                "zufluss_day_after_resolution",
                 "Without a day of payment the day after the resolution counts as the day of receipt (§ 44 Abs. 2 EStG).",
                 &de,
             );
         }
         if r.festgestellt_am.is_none() {
             ctx.warn(
-                "feststellung_im_jahresabschluss",
+                "feststellung_in_jahresabschluss",
                 "The resolution also adopts the Jahresabschluss: record the Feststellung in the Jahresabschluss too.",
                 "Der Beschluss stellt auch den Jahresabschluss fest: halte die Feststellung auch im Jahresabschluss fest.",
             );
@@ -535,7 +544,7 @@ pub struct UnterschriebenPayload {
 pub struct Unterschrieben;
 
 impl Command for Unterschrieben {
-    const NAME: &'static str = "ausschuettung.unterschrieben";
+    const NAME: &'static str = "distribution.record_signed";
     const DESCRIPTION: &'static str = "\"Beschluss gefasst und unterschrieben\": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = UnterschriebenPayload;
@@ -585,7 +594,7 @@ pub struct IdPayload {
 pub struct BeschlussLesen;
 
 impl Command for BeschlussLesen {
-    const NAME: &'static str = "ausschuettung.beschluss_lesen";
+    const NAME: &'static str = "distribution.get_resolution";
     const DESCRIPTION: &'static str = "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
@@ -622,6 +631,7 @@ pub struct Feststellungsbeschluss {
     pub text: String,
     /// Set when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG): the meeting is to be called.
     pub einberufung: Option<String>,
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
@@ -692,8 +702,8 @@ pub fn feststellung_text(
 pub struct FeststellungsbeschlussLesen;
 
 impl Command for FeststellungsbeschlussLesen {
-    const NAME: &'static str = "abschluss.feststellungsbeschluss";
-    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, the Jahresüberschuss or Jahresfehlbetrag carried forward with the Vortrag after it) and the Gesellschafter of the master data; warns when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG). A resolution with a distribution is prepared with ausschuettung.beschliessen.";
+    const NAME: &'static str = "closing.feststellungsbeschluss";
+    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, the Jahresüberschuss or Jahresfehlbetrag carried forward with the Vortrag after it) and the Gesellschafter of the master data; warns when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG). A resolution with a distribution is prepared with distribution.resolve.";
     const KIND: Kind = Kind::Query;
     type Payload = FeststellungPayload;
     type Output = Feststellungsbeschluss;
@@ -723,7 +733,7 @@ impl Command for FeststellungsbeschlussLesen {
             .collect();
         if gesellschafter.is_empty() {
             return Err(validation(
-                "record the Gesellschafter first (gesellschafter.erfassen)",
+                "record the Gesellschafter first (gesellschafter.record)",
                 "Erfasse zuerst die Gesellschafter.",
             ));
         }

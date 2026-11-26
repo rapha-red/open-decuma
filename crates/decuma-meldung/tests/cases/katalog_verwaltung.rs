@@ -1766,7 +1766,7 @@ fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
 }
 
 /// Move of seat or management (vw-sitz-*): decuma_mandant::sitzverlegung, moved past weekends only
-/// as `fristen.liste` does; the addressee and the competence after it from the notice.
+/// as `frist.list` does; the addressee and the competence after it from the notice.
 fn sitz(f: &Value) -> Result<(), String> {
     use decuma_mandant::sitzverlegung as sv;
     let g = &f["gegeben"];

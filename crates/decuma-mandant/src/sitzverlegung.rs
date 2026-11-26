@@ -2,13 +2,13 @@
 //! "Verlegung von Sitz oder Geschäftsleitung einer GmbH"): two events, each with its own one-month
 //! Frist (the day the management works at the new place, § 10 AO; the day the new seat is entered in
 //! the Handelsregister, § 11 AO with § 54 Abs. 3 GmbHG). The shareholders' resolution starts none.
-//! Pure; `stammdaten.setzen` records the days, `antrag.vorbereiten` (formular adresse) drafts the notice.
+//! Pure; `master_data.set` records the days, `antrag.prepare` (formular adresse) drafts the notice.
 
 use chrono::{Months, NaiveDate};
 use decuma_commands::{Code, Error};
 use serde::{Deserialize, Serialize};
 
-/// The days of a move as given in `stammdaten.setzen`.
+/// The days of a move as given in `master_data.set`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Sitzverlegung {

@@ -3,7 +3,7 @@
 //! Vorauszahlungen, Änderung der Bankverbindung, Änderung der Adresse, Sonstige Nachricht. Each is
 //! an Einreichung prepared from the master data with the form name of the catalogue (rule data
 //! `verwaltung antraege`), released and filed with the Commands of the Einreichung. Effect only on
-//! "bewilligt": a granted Fristverlängerung moves exactly the Frist it names in `fristen.liste`;
+//! "bewilligt": a granted Fristverlängerung moves exactly the Frist it names in `frist.list`;
 //! an Anpassung changes nothing until the new Vorauszahlungsbescheid is confirmed.
 
 use chrono::{Datelike, NaiveDate};
@@ -45,44 +45,50 @@ pub enum Antrag {
     /// Antrag auf Fristverlängerung for a Steuererklärung (§ 109 Abs. 1 AO).
     Fristverlaengerung {
         steuerart: String,
+        #[serde(rename = "year")]
         jahr: i32,
         /// The day wished.
         bis: NaiveDate,
-        /// The Frist of `fristen.liste` it is for (meldungsart and the kennung of its period); a
+        /// The Frist of `frist.list` it is for (meldungsart and the kennung of its period); a
         /// granted day moves exactly that one.
         #[serde(default)]
         meldungsart: Option<String>,
         #[serde(default)]
         kennung: Option<String>,
         #[serde(default)]
+        #[serde(rename = "rationale")]
         begruendung: String,
     },
     /// Antrag auf Anpassung von Vorauszahlungen: the expected income or tax of the year.
     VorauszahlungAnpassen {
         /// koerperschaftsteuer or gewerbesteuer.
         steuerart: String,
+        #[serde(rename = "year")]
         jahr: i32,
         #[serde(default)]
         einkommen: Option<Betrag>,
         #[serde(default)]
         steuer: Option<Betrag>,
         #[serde(default)]
+        #[serde(rename = "rationale")]
         begruendung: String,
     },
     /// Änderung der Bankverbindung: IBAN and account holder of a Bankkonto.
-    Bankverbindung { bankkonto_id: Uuid },
+    Bankverbindung { #[serde(rename = "bank_account_id")] bankkonto_id: Uuid },
     /// Änderung der Adresse with the day it applies from. With `sitzverlegung` the notice of § 137 AO
-    /// drafted from the move recorded in the master data (stammdaten.setzen, sitzverlegung); its days
+    /// drafted from the move recorded in the master data (master_data.set, sitzverlegung); its days
     /// replace `ereignis_am`.
     Adresse {
+        #[serde(rename = "postal_address")]
         anschrift: String,
         #[serde(default)]
+        #[serde(rename = "event_on")]
         ereignis_am: Option<NaiveDate>,
         #[serde(default)]
         sitzverlegung: bool,
     },
     /// Sonstige Nachricht an das Finanzamt: subject and free text.
-    SonstigeNachricht { betreff: String, text: String },
+    SonstigeNachricht { #[serde(rename = "subject")] betreff: String, text: String },
 }
 
 impl Antrag {
@@ -104,6 +110,7 @@ pub struct Vorbereitet {
     pub formularname: String,
     pub abgerufen_am: String,
     /// What the person should know: what the form does not do, what to check.
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -357,10 +364,10 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
         Antrag::Adresse { anschrift, .. } => {
             let (v, fr) = verlegung(ctx).await?.ok_or_else(|| {
                 validation(
-                    "record the days of the move first (stammdaten.setzen, sitzverlegung)",
+                    "record the days of the move first (master_data.set, sitzverlegung)",
                     "Gib zuerst die Tage der Verlegung an.",
                 )
-                .next("Give the day the management moved or the day the new seat was entered (stammdaten.setzen, sitzverlegung).")
+                .next("Give the day the management moved or the day the new seat was entered (master_data.set, sitzverlegung).")
                 .next_de("Tag der Verlegung der Geschäftsleitung oder der Eintragung des Sitzes angeben")
             })?;
             let a = Anzeige::aus(&v, &firma, anschrift);
@@ -435,7 +442,7 @@ fn quelle_tag(w: &Werte, k: &str) -> String {
 pub struct Vorbereiten;
 
 impl Command for Vorbereiten {
-    const NAME: &'static str = "antrag.vorbereiten";
+    const NAME: &'static str = "antrag.prepare";
     const DESCRIPTION: &'static str = "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung.";
     type Payload = Antrag;
     type Output = Vorbereitet;
@@ -444,7 +451,7 @@ impl Command for Vorbereiten {
     }
 }
 
-// ---------- effects in fristen.liste ----------
+// ---------- effects in frist.list ----------
 
 /// The granted Fristverlängerungen: each moves the Frist it names.
 pub async fn fristanpassungen(ctx: &mut Ctx) -> Result<Vec<fristen::Fristanpassung>, Error> {
@@ -668,7 +675,7 @@ pub struct Katalogeintrag {
 pub struct Katalog;
 
 impl Command for Katalog {
-    const NAME: &'static str = "antrag.katalog";
+    const NAME: &'static str = "antrag.catalog";
     const DESCRIPTION: &'static str = "The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;

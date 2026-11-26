@@ -20,6 +20,7 @@ fn fall(en: &str, de: &str, next: &str, next_de: &str) -> Error {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rahmen {
     /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.
+    #[serde(rename = "available")]
     pub verfuegbar: Betrag,
     pub gedeckt: bool,
     pub eigenkapital_danach: Betrag,
@@ -54,7 +55,7 @@ pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error
         return Err(fall(
             "the year closes with a Jahresfehlbetrag; whether and how much of an older Gewinnvortrag may be distributed depends on your case",
             "Das Jahr schließt mit einem Jahresfehlbetrag. Ob und wie viel aus einem älteren Gewinnvortrag ausgeschüttet werden darf, hängt von deinem Fall ab.",
-            "Adopt the year with the Jahresfehlbetrag carried forward (abschluss.feststellungsbeschluss) and clarify a distribution with your adviser.",
+            "Adopt the year with the Jahresfehlbetrag carried forward (closing.feststellungsbeschluss) and clarify a distribution with your adviser.",
             "Den Beschluss mit Vortrag auf neue Rechnung nehmen und eine Ausschüttung mit deiner Beraterin oder deinem Berater klären",
         ));
     }
@@ -221,10 +222,12 @@ pub fn ohne_abzug() -> Error {
 /// One Buchung of the distribution by the function of its Konten.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Buchung {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub vorgang: String,
     pub soll: String,
     pub haben: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
@@ -283,6 +286,7 @@ pub struct Bescheinigungsdaten {
     pub ausstellbar_ab: NaiveDate,
     pub beschluss_vom: NaiveDate,
     pub zahlungstag: NaiveDate,
+    #[serde(rename = "period")]
     pub zeitraum: i32,
     pub kapitalertraege: Betrag,
     pub kapitalertragsteuer: Betrag,

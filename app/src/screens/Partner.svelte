@@ -53,7 +53,7 @@
       f = leer()
       return
     }
-    query('geschaeftspartner.lesen', { geschaeftspartner_id: id! }).then(
+    query('business_partner.get', { geschaeftspartner_id: id! }).then(
       (r) => {
         if (rolle === 'lieferant') query('geschaeftspartner.kuenstler_lesen', { geschaeftspartner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.art ?? 'natuerliche_person' }), () => {})
         p = r as typeof p
@@ -66,7 +66,7 @@
   const ARTEN = ['natuerliche_person', 'gbr', 'juristische_person', 'ohg', 'kg', 'verwertungsgesellschaft'] as const
   let kue = $state<{ kuenstler: boolean; art: (typeof ARTEN)[number] }>({ kuenstler: false, art: 'natuerliche_person' })
   const kuenstlerSetzen = () =>
-    command('geschaeftspartner.kuenstler_markieren', { geschaeftspartner_id: p!.geschaeftspartner_id, kuenstler: kue.kuenstler, art: kue.art }).then(
+    command('business_partner.mark_as_kuenstler', { geschaeftspartner_id: p!.geschaeftspartner_id, kuenstler: kue.kuenstler, art: kue.art }).then(
       () => toast(t('toast.gespeichert')),
       (e) => (error = e),
     )
@@ -95,8 +95,8 @@
     } as Record<string, unknown>
     try {
       const r = p
-        ? await command('geschaeftspartner.aendern', { geschaeftspartner_id: p.geschaeftspartner_id, ...eingabe } as never)
-        : await command('geschaeftspartner.anlegen', { rollen: [rolle], ...eingabe } as never)
+        ? await command('business_partner.update', { geschaeftspartner_id: p.geschaeftspartner_id, ...eingabe } as never)
+        : await command('business_partner.create', { rollen: [rolle], ...eingabe } as never)
       toast(t('gp.gespeichert'))
       if (r.warnungen?.length) {
         warnungen = r.warnungen
@@ -112,14 +112,14 @@
   async function pruefen() {
     error = null
     try {
-      pruefung = await command('ustidnr.pruefen', { ust_idnr: f.ust_idnr.trim(), geschaeftspartner_id: p?.geschaeftspartner_id })
+      pruefung = await command('ust_idnr.check', { ust_idnr: f.ust_idnr.trim(), geschaeftspartner_id: p?.geschaeftspartner_id })
     } catch (err) {
       error = err
     }
   }
   async function archivieren() {
     try {
-      await command('geschaeftspartner.archivieren', { geschaeftspartner_id: p!.geschaeftspartner_id })
+      await command('business_partner.archive', { geschaeftspartner_id: p!.geschaeftspartner_id })
       toast(t('gp.archiviert'))
       go(basis)
     } catch (err) {
@@ -128,7 +128,7 @@
   }
 </script>
 
-<Table label={titel} columns={cols} liste="geschaeftspartner.liste" csv={rolle === 'kunde' ? 'kunden.csv' : 'lieferanten.csv'} fest={{ rolle: [rolle], archiviert: ['nein'] }} {reload}>
+<Table label={titel} columns={cols} liste="business_partner.list" csv={rolle === 'kunde' ? 'kunden.csv' : 'lieferanten.csv'} fest={{ rolle: [rolle], archiviert: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'name'}<a href={`#${basis}/${r.geschaeftspartner_id}`}>{r.name}</a>{:else}{c.value(r)}{/if}
   {/snippet}
