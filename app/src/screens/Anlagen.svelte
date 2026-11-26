@@ -505,7 +505,7 @@
           <label class="check"><input type="checkbox" bind:checked={erstes} /> <span>{t('av6.geb.erstes')}</span></label>
         {/if}
         {#if mitNd}
-          {#if !artWahl}<div class="field"><label for="neu-kat">{t('av.neu.kategorie')}</label>
+          {#if !artenDesKaufs.length}<div class="field"><label for="neu-kat">{t('av.neu.kategorie')}</label>
             <select id="neu-kat" bind:value={kategorie}>
               <option value="">{t('av.neu.kategorie.keine')}</option>
               {#each vorschlaege as k (k.schluessel)}<option value={k.schluessel}>{katName(k)}</option>{/each}
