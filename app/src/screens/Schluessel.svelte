@@ -13,7 +13,6 @@
   import Confirm from '../lib/Confirm.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Empty from '../lib/Empty.svelte'
-  import Term from '../lib/Term.svelte'
 
   type K = Schemas['Info'] & { status: 'aktiv' | 'widerrufen' | 'abgelaufen' }
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
@@ -69,7 +68,7 @@
   }
 </script>
 
-<p class="lead">{t('schluessel.text.1')}<Term k="term.mandant" />{t('schluessel.text.2')}</p>
+<p class="lead">{t('schluessel.text')}</p>
 <p class="quiet">{t('schluessel.nie')}</p>
 
 {#if anzahl === 0}

@@ -3,6 +3,7 @@
   // tab "Ohne Buchung" says why these are open and offers per row "Buchen", "Zu einer Buchung
   // hinzufügen" and "Nicht relevant". A Beleg opens as a sheet below its tab. A Mandant "Privat"
   // has the list and the Beleg with its original only.
+  import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { command, datei, type Schemas } from '../lib/api'
   import { privat, zaehlen } from '../lib/app.svelte'
@@ -80,7 +81,7 @@
     <a class="btn primary" href="#/startseite/scannen"><Icon name="hochladen" size={18} />{t('eingang.hochladen')}</a>
   </div>
   {#if !privat()}
-    <nav class="tabs" aria-label={t('nav.belege')}>
+    <nav class="tabs" use:reiter aria-label={t('nav.belege')}>
       <a href="#/belege/alle" aria-current={tab === 'alle' ? 'page' : undefined}>{t('belege.tab.alle')}</a>
       <a href="#/belege/ohne-buchung" aria-current={tab === 'ohne-buchung' ? 'page' : undefined}>{t('belege.tab.ohne')}{ohne ? ` · ${ohne}` : ''}</a>
     </nav>

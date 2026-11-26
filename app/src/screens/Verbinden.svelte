@@ -8,6 +8,7 @@
   import { route } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
+  import { begriff } from '../lib/begriff'
 
   const anfrage = { ...route.query } as unknown as Schemas['Anfrage']
   let info = $state<Schemas['AnfrageInfo'] | null>(null)
@@ -16,6 +17,8 @@
   let mandant = $state(app.mandant?.mandant_id ?? app.mandanten[0]?.mandant_id ?? '')
   let schreiben = $state(false)
   let klassen = $state<Schemas['Freigabeklasse'][]>([])
+  // One business or household: no choice to make, and no "Mandant" (D-290).
+  const mehrere = $derived(begriff() === 'mandant' || app.mandanten.length > 1)
   query('oauth.anfrage', anfrage).then((i) => (info = i), (e) => (error = e))
 
   async function verbinden(e: SubmitEvent) {
@@ -37,17 +40,21 @@
 <main class="narrow" id="main">
   {#if info}
     <h1>{t('verbinden.titel', { app: info.client_name })}</h1>
-    <p>{t('verbinden.text', { app: info.client_name })}</p>
+    <p>{t(mehrere ? 'verbinden.text' : 'verbinden.text.einer', { app: info.client_name })}</p>
     <p class="quiet" id="v-herkunft">{info.client_host ? t('verbinden.herkunft', { host: info.client_host }) : t('verbinden.selbst')}</p>
     <p class="quiet">{t('verbinden.ziel', { host: info.redirect_host })}</p>
     {#if info.nur_lokal}<p class="note attn" role="note">{t('verbinden.lokal')}</p>{/if}
     <form id="verbinden-form" onsubmit={verbinden}>
-      <div class="field">
-        <label for="v-mandant">{t('verbinden.mandant')}</label>
-        <select id="v-mandant" bind:value={mandant} required>
-          {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.anzeigename}</option>{/each}
-        </select>
-      </div>
+      {#if mehrere}
+        <div class="field">
+          <label for="v-mandant">{t('verbinden.mandant')}</label>
+          <select id="v-mandant" bind:value={mandant} required>
+            {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.anzeigename}</option>{/each}
+          </select>
+        </div>
+      {:else}
+        <div class="field"><span class="label">{t('verbinden.mandant')}</span><p data-testid="v-mandant">{app.mandanten[0]?.anzeigename}</p></div>
+      {/if}
       <fieldset>
         <legend>{t('verbinden.rechte')}</legend>
         <label class="check"><input type="radio" name="v-art" value={false} bind:group={schreiben} />{t('verbinden.lesen')}</label>

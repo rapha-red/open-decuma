@@ -7,6 +7,7 @@
   // more than two lines folds, a Storno is a Buchung of its own linked to its original, footer with
   // Soll, Haben and Saldo over everything the filters show. Kontenplan: grouped by Kontenklasse,
   // collapsible, with the balance per class; a Konto opens its account sheet.
+  import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { query, type Schemas } from '../lib/api'
   import { app } from '../lib/app.svelte'
@@ -93,7 +94,7 @@
     {#if tab === 'journal' && app.profi}<a class="btn primary" href="#/auswertungen/journal/neu">{t('journal.manuell')}</a>{/if}
     {#if bericht && bericht !== 'uebersicht' && bericht !== 'liquiditaet'}<a class="btn" href="#/konto/unternehmen/daten">{t('au.datev')}</a>{/if}
   </div>
-  <nav class="tabs" aria-label={t('nav.auswertungen')}>
+  <nav class="tabs" use:reiter aria-label={t('nav.auswertungen')}>
     {#each TABS as x (x)}<a href={tabHref(x)} aria-current={tab === x ? 'page' : undefined}>{t(`tab.${x}` as Key)}</a>{/each}
   </nav>
   <Refusal {error} />

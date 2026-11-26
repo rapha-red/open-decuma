@@ -1,5 +1,6 @@
 <script lang="ts">
   // Konto > Du: Persönliche Daten, Sprache, Sicherheit, each a row that opens its sheet; "Abmelden" once.
+  // Deleting the Account lives here (#/konto/du/loeschen), so it stays reachable without a Mandant.
   import { command } from '../lib/api'
   import { app, abgemeldet, verwaltet } from '../lib/app.svelte'
   import { t, lang, setLang, datum, type Lang } from '../lib/i18n.svelte'
@@ -9,6 +10,7 @@
   import Icon from '../lib/Icon.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import Confirm from '../lib/Confirm.svelte'
   import Sicherheit from './Sicherheit.svelte'
   import Meldewege from './Meldewege.svelte'
 
@@ -33,6 +35,13 @@
     } catch (err) {
       error = err
     }
+  }
+
+  let loeschFrage = $state(false)
+  async function accountLoeschen(passwort: string) {
+    await command('account.loeschen', { passwort })
+    abgemeldet()
+    go('/anmelden')
   }
 
   async function abmelden() {
@@ -62,10 +71,13 @@
     {/each}
   </ul>
 {/if}
-<p><button type="button" class="btn" onclick={abmelden}>{t('du.abmelden')}</button></p>
-{#if verwaltet()}
-  <p class="quiet small"><a href="#/konto/unternehmen/daten">{t('du.daten_link')}</a></p>
-{/if}
+<p class="unten">
+  <button type="button" class="btn" onclick={abmelden}>{t('du.abmelden')}</button>
+  <span class="links">
+    {#if app.mandant && verwaltet()}<a class="quiet" href="#/konto/unternehmen/daten">{t('du.daten_link')}</a>{/if}
+    <a class="quiet" href={`${basis}/loeschen`}>{t('du.loeschen')}</a>
+  </span>
+</p>
 
 {#if s[2] === 'daten'}
   <Sheet title={t('du.daten')} close={basis} {trail}>
@@ -105,4 +117,38 @@
   <Meldewege close={basis} {trail} />
 {:else if s[2] === 'sicherheit'}
   <Sicherheit close={basis} {trail} />
+{:else if s[2] === 'loeschen'}
+  <Sheet title={t('du.loeschen')} close={basis} {trail}>
+    <p>{t('du.loeschen.text')}</p>
+    {#if app.mandanten.length}
+      <ul class="plain" data-testid="loeschen-mandanten">{#each app.mandanten as m (m.mandant_id)}<li>{m.anzeigename}</li>{/each}</ul>
+      {#if app.mandant && verwaltet()}<p>{t('du.loeschen.export')} <a href="#/konto/unternehmen/daten">{t('du.daten_link')}</a></p>{/if}
+    {:else}
+      <p class="quiet">{t('du.loeschen.keine')}</p>
+    {/if}
+    <p class="quiet">{t('daten.pflicht')}</p>
+    {#snippet foot()}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button type="button" class="btn primary" onclick={() => (loeschFrage = true)}>{t('du.loeschen')}</button>{/snippet}
+  </Sheet>
 {/if}
+
+<Confirm bind:open={loeschFrage} title={t('daten.account.frage')} action={t('daten.account.aktion')} passwort onconfirm={accountLoeschen}>
+  <p>{t('daten.account.was')}</p>
+  <ul class="plain">{#each app.mandanten as m (m.mandant_id)}<li>{m.anzeigename}</li>{/each}</ul>
+  <p class="quiet">{t('daten.pflicht')}</p>
+</Confirm>
+
+<style>
+  .unten {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3) var(--s5);
+    margin-top: var(--s5);
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s5);
+  }
+</style>

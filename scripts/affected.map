@@ -24,6 +24,8 @@ app/svelte.config *
 app/tsconfig.json -
 app/src/lib/api.gen.ts -
 app/scripts/ -
+app/src/lib/reiter.ts erweiterung daten
+app/src/lib/Glosse.svelte zugang
 
 sdk/ -
 tests/cases/ -

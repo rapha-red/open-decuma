@@ -820,14 +820,14 @@ pub fn guenstiger_35_kippt(
 pub const HINZURECHNUNGEN_FRAGE: Offen = offen(
     "gewerbesteuer_hinzurechnungen",
     OffenArt::Rueckfrage,
-    "Liegen Messbescheid und Gewerbesteuerbescheid noch nicht vor: Gibt es bei der Gewerbesteuer Hinzurechnungen oder Kürzungen? Bis zur Antwort zeigt die Schätzung keine Anrechnung der Gewerbesteuer; die Erklärung bleibt möglich.",
+    "Liegen Gewerbesteuermessbescheid und Gewerbesteuerbescheid noch nicht vor: Gibt es bei der Gewerbesteuer Hinzurechnungen oder Kürzungen? Bis zur Antwort zeigt die Schätzung keine Anrechnung der Gewerbesteuer; die Erklärung bleibt möglich.",
     "Without the notices: do Hinzurechnungen or Kürzungen apply to the Gewerbesteuer? Until answered the estimate shows no credit for it; the return can still be filed.",
 );
 pub const GEWERBEERTRAG_FRAGE: Offen = offen(
     "gewerbeertrag_fehlt",
     OffenArt::Rueckfrage,
-    "Es gibt Hinzurechnungen oder Kürzungen: Trage den Gewerbeertrag laut Gewerbesteuererklärung ein, oder Messbetrag und Gewerbesteuer laut Bescheid. Bis dahin zeigt die Schätzung keine Anrechnung aus dem Gewinn.",
-    "Hinzurechnungen or Kürzungen apply: enter the Gewerbeertrag of the Gewerbesteuer return, or Messbetrag and Gewerbesteuer of the notices. Until then the estimate shows no credit from the profit.",
+    "Es gibt Hinzurechnungen oder Kürzungen: Trage den Gewerbeertrag laut Gewerbesteuererklärung ein, oder den Messbetrag laut Gewerbesteuermessbescheid und die Gewerbesteuer laut Gewerbesteuerbescheid. Bis dahin zeigt die Schätzung keine Anrechnung aus dem Gewinn.",
+    "Hinzurechnungen or Kürzungen apply: enter the Gewerbeertrag of the Gewerbesteuer return, or the Messbetrag of the Gewerbesteuermessbescheid and the Gewerbesteuer of the Gewerbesteuerbescheid. Until then the estimate shows no credit from the profit.",
 );
 
 /// The basis of the Gewerbesteueranrechnung of a Gewerbebetrieb (kb anlage-s-g-aus-euer.md; #130

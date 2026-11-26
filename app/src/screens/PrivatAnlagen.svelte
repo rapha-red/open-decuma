@@ -8,6 +8,7 @@
   import type { Key } from '../lib/strings'
   import { est, laden, eur, setze, feld, betrag, offen as frage, meldungenLesen, imDetail, setDetail, vorname, KB, type EstMeldung, type KbDok } from '../lib/est.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import { tip } from '../lib/tip'
   import Quelle from '../lib/Quelle.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
 
@@ -67,7 +68,7 @@
         <p class="satz"><strong class="hero">{eur(s)}</strong><br />{t(`anl.${anlage}.satz` as Key, { betrag: eur(s) })}</p>
         <dl class="kurz">
           {#if anlage === 'v'}{#each e.ergebnis.anlagen_v as v (v.objekt)}{#each v.zurechnung as z, i (i)}{#if Number(z)}<div><dt>{t('anl.zurechnung', { name: name(i) })}</dt><dd class="num">{eur(z)}</dd></div>{/if}{/each}{/each}{/if}
-          {#if anlage === 's' || anlage === 'g'}{#each e.ergebnis.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.bezeichnung)}<div><dt>{b.bezeichnung}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet">{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
+          {#if anlage === 's' || anlage === 'g'}{#each e.ergebnis.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.bezeichnung)}<div><dt>{b.bezeichnung}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet" use:tip={t('anl.gs.berechnet.tip')}>{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
           {#if anlage === 'r'}{#each e.ergebnis.renten as r, i (i)}{#if r.renten.length}<div><dt>{t('anl.rente', { name: name(i) })}</dt><dd class="num">{eur(r.einkuenfte)}</dd></div>{/if}{/each}{/if}
         </dl>
         {#if offen(anlage).length}<p class="note attn">{t('anl.offen', { n: offen(anlage).length })} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>{/if}

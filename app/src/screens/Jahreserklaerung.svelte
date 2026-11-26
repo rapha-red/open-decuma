@@ -205,7 +205,7 @@
           {/each}
         </tbody>
         {#if m.abschluss !== null}
-          <tfoot><tr class="ergebnis"><td></td><td>{ergebnisText}</td><td class="num amount" data-testid="ergebnis">{ergebnis}</td></tr></tfoot>
+          <tfoot><tr class="ergebnis"><td></td><td>{ergebnisText}{#if j.art === 'ust' && m.offen.length}<br /><span class="small quiet" data-testid="ergebnis-vorlaeufig">{t('je.abschluss.vorlaeufig')}</span>{/if}</td><td class="num amount" data-testid="ergebnis">{ergebnis}</td></tr></tfoot>
         {/if}
       </table>
       {#if !m.zeilen.length}<p class="quiet">{t('je.leer')}</p>{/if}
