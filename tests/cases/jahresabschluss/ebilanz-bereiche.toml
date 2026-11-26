@@ -1,0 +1,88 @@
+# Konten outside the Kontenrahmen rule data in the ranges of the Gliederung (second verification of kb
+# jahresabschluss/gliederung-bilanz-und-guv.md): Regel 6 of the E-Bilanz mapping, one case per Posten
+# (rule data abschluss-ebilanz_nachtrag_4). A Konto of the rule data keeps its own row.
+
+[[fall]]
+id = "jahresabschluss.ebilanz_bereich.guv8"
+titel = "Kalkulatorische Kosten 6975 (GuV 8): Auffangposition der sonstigen betrieblichen Aufwendungen"
+klasse = "Posten GuV 8, range without a Konto of the rule data"
+quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Regeln der Zuordnung (Regel 6)"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; BMF vom 28.09.2011, Rn. 19"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+deckt = ["abschluss.ebilanz.skr04.6855-6999", "abschluss.ebilanz.skr04.8000-8999", "abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.misc"]
+[fall.gegeben]
+konten = [
+  { kontenrahmen = "skr04", konto = "6975", saldo = "100.00" },
+  { kontenrahmen = "skr04", konto = "8500", saldo = "100.00" },
+  { kontenrahmen = "skr04", konto = "6300", saldo = "100.00" },
+]
+[fall.erwartet]
+ergebnis = [
+  { position = "is.netIncome.regular.operatingTC.otherCost.misc", auffang = true },
+  { position = "is.netIncome.regular.operatingTC.otherCost.misc", auffang = true },
+  { position = "is.netIncome.regular.operatingTC.otherCost.miscellaneous", auffang = false },
+]
+
+[[fall]]
+id = "jahresabschluss.ebilanz_bereich.guv4"
+titel = "Erträge durch Verschmelzung 7451 (GuV 4): Auffangposition der sonstigen betrieblichen Erträge"
+klasse = "Posten GuV 4, single number of the range"
+quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Regeln der Zuordnung (Regel 6)"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; BMF vom 28.09.2011, Rn. 19"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+deckt = ["abschluss.ebilanz.skr04.7451"]
+[fall.gegeben]
+konten = [{ kontenrahmen = "skr04", konto = "7451", saldo = "-100.00" }]
+[fall.erwartet]
+ergebnis = [{ position = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable", auffang = true }]
+
+[[fall]]
+id = "jahresabschluss.ebilanz_bereich.forderungen"
+titel = "Gegenkonto 1258 (Aktiva B. II. 1.): Auffangposition der Forderungen aus Lieferungen und Leistungen"
+klasse = "Posten Aktiva B. II. 1."
+quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Regeln der Zuordnung (Regel 6)"
+norm = "§ 266 Abs. 2 B. II. 1. HGB; BMF vom 28.09.2011, Rn. 19"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.ebilanz.skr04.1200-1259", "abschluss.ebilanz.bs.ass.currAss.receiv.trade.misc"]
+[fall.gegeben]
+konten = [{ kontenrahmen = "skr04", konto = "1258", saldo = "100.00" }]
+[fall.erwartet]
+ergebnis = [{ position = "bs.ass.currAss.receiv.trade.misc", auffang = true }]
+
+[[fall]]
+id = "jahresabschluss.ebilanz_bereich.sonstige_vermoegensgegenstaende"
+titel = "Verrechnungskonto 3695 und SKR03 1793 (Aktiva B. II. 4.): Auffangposition der sonstigen Vermögensgegenstände"
+klasse = "Posten Aktiva B. II. 4., both charts"
+quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Regeln der Zuordnung (Regel 6)"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; BMF vom 28.09.2011, Rn. 19"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.ebilanz.skr04.3695", "abschluss.ebilanz.skr03.1793", "abschluss.ebilanz.bs.ass.currAss.receiv.other.misc"]
+[fall.gegeben]
+konten = [
+  { kontenrahmen = "skr04", konto = "3695", saldo = "100.00" },
+  { kontenrahmen = "skr03", konto = "1793", saldo = "100.00" },
+]
+[fall.erwartet]
+ergebnis = [
+  { position = "bs.ass.currAss.receiv.other.misc", auffang = true },
+  { position = "bs.ass.currAss.receiv.other.misc", auffang = true },
+]
+
+[[fall]]
+id = "jahresabschluss.ebilanz_bereich.rechnungsabgrenzung"
+titel = "Abgrenzung 3950 (Passiva D.): die eine Position der passiven Rechnungsabgrenzung, kein Auffang"
+klasse = "Posten that is one position without children"
+quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Regeln der Zuordnung (Regel 2 und 6)"
+norm = "§ 266 Abs. 3 D. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.ebilanz.skr04.3900-3950", "abschluss.ebilanz.skr03.0990-0992"]
+[fall.gegeben]
+konten = [
+  { kontenrahmen = "skr04", konto = "3950", saldo = "-100.00" },
+  { kontenrahmen = "skr03", konto = "0992", saldo = "-100.00" },
+]
+[fall.erwartet]
+ergebnis = [
+  { position = "bs.eqLiab.defIncome", auffang = false },
+  { position = "bs.eqLiab.defIncome", auffang = false },
+]

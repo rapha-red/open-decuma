@@ -3085,3 +3085,47 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         _ => &[],
     }
 }
+
+/// An own case of the E-Bilanz ranges (tests/cases/jahresabschluss/ebilanz-bereiche.toml): each Konto
+/// alone through the run with the mapping of its Kontenrahmen; its position and the catch-all mark.
+pub fn ebilanz_bereich(f: &crate::Fall) -> Result<crate::Gedeckt, String> {
+    use decuma_erklaerung::ebilanz as eb;
+    let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+    let e = f.erwartet.as_ref().ok_or("erwartet")?;
+    let mut diff = vec![];
+    for (k, soll) in arr(&f.gegeben, "konten").iter().zip(arr(e, "ergebnis")) {
+        let (kr, nr) = (
+            s(k, "kontenrahmen").ok_or("kontenrahmen")?,
+            s(k, "konto").ok_or("konto")?,
+        );
+        let rd = eb::regeldaten(&alle, kr).ok_or("rule data")?;
+        let x = eb::Saldo {
+            konto: nr.into(),
+            bezeichnung: nr.into(),
+            saldo: b(k, "saldo").ok_or("saldo")?,
+            steuerschluessel: None,
+            aktiv: None,
+        };
+        // Flat positions: one Konto alone does not balance (as ja-ebilanz-033).
+        let flat: Vec<eb::Position> = rd
+            .positionen
+            .into_iter()
+            .map(|p| eb::Position { eltern: None, ..p })
+            .collect();
+        match eb::lauf(&[x], &rd.zuordnung, &flat, eb::Vorzeichen::Position) {
+            Ok(l) => {
+                let ist = l.kontennachweis.first().map_or("keine", |n| n.position.as_str());
+                let auffang = !l.auffang_konten.is_empty();
+                if Some(ist) != s(soll, "position") || soll.get("auffang").and_then(Value::as_bool) != Some(auffang) {
+                    diff.push(format!("{kr} {nr}: engine {ist} (auffang {auffang})"));
+                }
+            }
+            Err(x) => diff.push(format!("{kr} {nr}: {x:?}")),
+        }
+    }
+    if diff.is_empty() {
+        Ok(crate::Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}

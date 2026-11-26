@@ -25,9 +25,13 @@ fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> 
         .iter()
         .find(|(a, k, _)| *a == decuma_regelwerk::Art::Abschluss && k == "formularzeilen")
         .ok_or("abschluss formularzeilen")?;
-    let ist =
-        decuma_erklaerung::ertrag_befehle::formularzeile(v.as_array().ok_or("eintraege")?, s("art")?, s("zeile")?)
-            .unwrap_or_default();
+    let ist = decuma_erklaerung::ertrag_befehle::formularzeile(
+        v.as_array().ok_or("eintraege")?,
+        s("art")?,
+        s("zeile")?,
+        false,
+    )
+    .unwrap_or_default();
     let soll = f
         .erwartet
         .as_ref()
@@ -44,6 +48,9 @@ fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> 
 pub fn fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
     if f.id.starts_with("jahresabschluss.formularzeile.") {
         return formularzeile(f, r);
+    }
+    if f.id.starts_with("jahresabschluss.ebilanz_bereich.") {
+        return crate::katalog_jahreserklaerung::ebilanz_bereich(f);
     }
     if f.id.starts_with("jahresabschluss.anlageart.") {
         let e = f.erwartet.as_ref().ok_or("erwartet")?;
