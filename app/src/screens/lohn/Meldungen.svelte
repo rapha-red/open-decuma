@@ -231,11 +231,14 @@
   }
   .einrichtung {
     display: grid;
+    /* a fieldset is as wide as its content otherwise: the page scrolled sideways at 390 px */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s3);
     max-width: 560px;
     margin-top: var(--s3);
   }
   .bst {
+    min-width: 0;
     border: var(--hairline);
     border-radius: var(--r);
     padding: var(--s3) var(--s4);

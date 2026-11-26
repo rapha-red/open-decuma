@@ -198,10 +198,13 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
         push(
             "Abs. 1 Nr. 9",
             "Kennziffer zur Pflegeversicherung",
-            // Without the day of birth it is not known whether the person is under 23: left empty.
-            s.geburtsdatum
-                .map(|g| pv_kennziffer(s.sv.kinderlos_ueber_23, s.sv.kinder_unter_25, unter_23(g, k.monat)))
-                .unwrap_or_default(),
+            // Neither childless over 23 nor children: without the day of birth it is not known
+            // whether the person is under 23, so the item is left empty.
+            match (s.sv.kinderlos_ueber_23 || s.sv.kinder_unter_25 > 0, s.geburtsdatum) {
+                (true, _) => pv_kennziffer(s.sv.kinderlos_ueber_23, s.sv.kinder_unter_25, false),
+                (false, Some(g)) => pv_kennziffer(false, 0, unter_23(g, k.monat)),
+                (false, None) => String::new(),
+            },
         );
     }
     let wirkung = if minijob {
