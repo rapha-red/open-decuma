@@ -165,7 +165,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Bankumsätze decided",
         "Über Bankumsätze entschieden",
     ),
-    ("bankumsatz.kategorie_vorschlagen", "Kategorie proposed", "Kategorie vorgeschlagen"),
+    (
+        "bankumsatz.kategorie_vorschlagen",
+        "Kategorie proposed",
+        "Kategorie vorgeschlagen",
+    ),
     ("bankumsatz.klaeren", "Bankumsatz clarified", "Bankumsatz geklärt"),
     ("bankumsatz.loesen", "Link of a Bankumsatz ended", "Zuordnung gelöst"),
     ("bankumsatz.zuordnen", "Bankumsatz linked", "Bankumsatz zugeordnet"),

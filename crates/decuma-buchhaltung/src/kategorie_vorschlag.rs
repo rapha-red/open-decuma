@@ -10,7 +10,7 @@ use decuma_ports::{Entscheid, Entscheidung, Frage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::eingang::{self, Feld, Zustand};
+use crate::eingang::{self, Feld, Herkunft, Zustand};
 use crate::regeln::{self, KategorieRegel, SchluesselRegel, satz_text};
 use crate::{internal, journal, not_found, validation};
 
@@ -24,8 +24,6 @@ pub const FRAGE_BANK: &str = "Which Kategorie fits this payment without a Beleg?
 /// is written from them in the reader's language, never from a provider's text.
 pub const GRUENDE: [&str; 3] = ["gegenpartei", "text", "betrag"];
 
-/// The reason of a Vorschlag the decision port made, in one plain line.
-pub const GRUND_MODELL: &str = "vorgeschlagen anhand des Belegtexts";
 /// The reason of a Vorschlag a person chose from the Rückfrage.
 pub const GRUND_GEWAEHLT: &str = "von dir gewählt";
 
@@ -77,7 +75,9 @@ pub fn grund_text(g: Gegenstand, codes: &[String], s: Sprache) -> String {
 /// decision of the person, never of a model). `ohne_beleg`: the key is also allowed on an
 /// Eigenbeleg (kb buchfuehrung/eigenbeleg.md, "Folgen für die Software": an Eigenbeleg over an
 /// input service takes only a key without Vorsteuer or a § 13b key; § 15 Abs. 1 Satz 1 Nr. 1
-/// Satz 2 UStG).
+/// Satz 2 UStG). A key without a rate that an Eigenbeleg cannot carry rests on a document of its
+/// own (Einfuhrumsatzsteuer: the customs notice; a tax-free intra-Community acquisition): never
+/// proposed either.
 pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool) -> bool {
     k.richtung == "ausgabe"
         && k.nachfrage.is_none()
@@ -85,6 +85,7 @@ pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool) -
         && r.richtung == "eingang"
         && r.steuer_schuldet.as_deref() != Some("empfaenger")
         && !r.zusammenfassende_meldung
+        && (r.satz.is_some() || r.eigenbeleg_zulaessig)
         && (!ohne_beleg || r.eigenbeleg_zulaessig)
 }
 
@@ -151,9 +152,8 @@ fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_po
 }
 
 /// What the Vorgang's one Beleg was read as, when it is a case for the question: a Vorgang read
-/// without doubt, with one line that has no Kategorie, and a debit (an expense) amount.
-// ponytail: one line; a Beleg with several rates keeps the manual capture, until a question per line is needed.
-/// `rueckfrage`: also while the Rückfrage `kategorie_waehlen` holds the Vorgang.
+/// without doubt, with lines of which at least one has no Kategorie, and a debit (an expense)
+/// amount. `rueckfrage`: also while a Rückfrage `kategorie_waehlen` holds the Vorgang.
 async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(Uuid, Uuid, eingang::Felder)>, Error> {
     let (zustand, vorschlag, betrieb): (String, bool, Uuid) =
         sqlx::query_as("select zustand, vorschlag is not null, betrieb_id from vorgang where id = $1")
@@ -175,42 +175,40 @@ async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(
         return Ok(None);
     };
     let f = daten.felder;
-    let brutto = f
-        .brutto
-        .as_ref()
-        .map(|b| b.wert)
-        .or(f.zeilen.first().and_then(|z| z.brutto.as_ref().map(|b| b.wert)));
-    Ok(match f.zeilen.as_slice() {
-        [z] if !f.zu_pruefen()
-            && z.kategorie.is_none()
-            && f.belegdatum.is_some()
-            && brutto.is_some_and(|b| b > Betrag::ZERO) =>
-        {
-            Some((*beleg, betrieb, f))
-        }
-        _ => None,
-    })
+    let fall = !f.zu_pruefen()
+        && f.zeilen.iter().any(|z| z.kategorie.is_none())
+        && f.belegdatum.is_some()
+        && f.brutto_gesamt().is_some_and(|b| b > Betrag::ZERO);
+    Ok(fall.then_some((*beleg, betrieb, f)))
 }
 
-/// Sets the Vorschlag of a Vorgang from its reading with this Kategorie on the line, and the
-/// state `vorgeschlagen`. False when the Vorgang is no case for it any more.
+/// Sets the Vorschlag of a Vorgang from its reading with these Kategorien on the lines (index,
+/// key, where it came from), and the state `vorgeschlagen`. False when the Vorgang is no case for
+/// it any more.
 pub(crate) async fn vorschlag_setzen(
     ctx: &mut Ctx,
     vorgang: Uuid,
-    kategorie: &str,
-    grund: &str,
+    kategorien: &[(usize, String, Herkunft)],
 ) -> Result<bool, Error> {
     let Some((beleg, _, mut f)) = lage(ctx, vorgang, true).await? else {
         return Ok(false);
     };
-    f.zeilen[0].kategorie = Some(Feld {
-        wert: kategorie.to_string(),
-        zustand: Zustand::Gelesen,
-    });
+    let mut herkunft = vec![Herkunft::Gelesen; f.zeilen.len()];
+    for (i, k, h) in kategorien {
+        let Some(z) = f.zeilen.get_mut(*i) else {
+            return Ok(false);
+        };
+        z.kategorie = Some(Feld {
+            wert: k.clone(),
+            zustand: Zustand::Gelesen,
+        });
+        herkunft[*i] = h.clone();
+    }
     let Some(mut v) = eingang::vorschlag_aus(beleg, &f) else {
         return Ok(false);
     };
-    v.grund = Some(grund.to_string());
+    v.grund = vorschlag_grund(&herkunft, ctx.sprache);
+    v.herkunft = herkunft;
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
         .bind(vorgang)
         .bind(crate::json(&v)?)
@@ -218,6 +216,28 @@ pub(crate) async fn vorschlag_setzen(
         .await?;
     eingang::zustand_setzen(ctx, vorgang, "vorgeschlagen").await?;
     Ok(true)
+}
+
+/// The reason of a Vorschlag in the reader's language, from where each line's Kategorie came from:
+/// one sentence when all lines agree, else one per line that was decided ("Zeile 2: ...").
+pub fn vorschlag_grund(herkunft: &[Herkunft], s: Sprache) -> Option<String> {
+    let text = |h: &Herkunft| match h {
+        Herkunft::Gelesen => None,
+        Herkunft::Entscheidung { gruende } => Some(grund_text(Gegenstand::Beleg, gruende, s)),
+        Herkunft::Gewaehlt => Some(s.pick("chosen by you", GRUND_GEWAEHLT).to_string()),
+    };
+    let texte: Vec<Option<String>> = herkunft.iter().map(text).collect();
+    if let [Some(t), rest @ ..] = texte.as_slice()
+        && rest.iter().all(|x| x.as_ref() == Some(t))
+    {
+        return Some(t.clone());
+    }
+    let je_zeile: Vec<String> = texte
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| Some(format!("{} {}: {}", s.pick("line", "Zeile"), i + 1, t.as_ref()?)))
+        .collect();
+    (!je_zeile.is_empty()).then(|| je_zeile.join("; "))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -252,7 +272,7 @@ pub struct KategorieVorschlagen;
 
 impl Command for KategorieVorschlagen {
     const NAME: &'static str = "vorgang.kategorie_vorschlagen";
-    const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).";
+    const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).";
     type Payload = VorgangPayload;
     type Output = Entschieden;
     async fn handle(p: VorgangPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {
@@ -265,75 +285,158 @@ impl Command for KategorieVorschlagen {
         let Some((beleg, betrieb, f)) = lage(ctx, p.vorgang_id, false).await? else {
             return Ok(nichts);
         };
-        let (Some(datum), Some(zeile)) = (f.belegdatum.as_ref().map(|d| d.wert), f.zeilen.first()) else {
+        let (Some(datum), Some(brutto)) = (f.belegdatum.as_ref().map(|d| d.wert), f.brutto_gesamt()) else {
             return Ok(nichts);
         };
-        let satz = zeile.steuersatz.as_ref().map(|s| s.wert);
-        let menge = menge(ctx, betrieb, datum, je_satz(satz), false).await?;
-        if menge.is_empty() {
-            return Ok(nichts);
+        // One question per line without Kategorie, each with the closed set for its rate; a line
+        // whose set is empty leaves the whole Beleg to the manual capture.
+        let mut fragen = vec![];
+        for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
+            let menge = menge(
+                ctx,
+                betrieb,
+                datum,
+                je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
+                false,
+            )
+            .await?;
+            if menge.is_empty() {
+                return Ok(nichts);
+            }
+            fragen.push((i, menge));
         }
-        let brutto = f
-            .brutto
-            .as_ref()
-            .map(|b| b.wert)
-            .or(zeile.brutto.as_ref().map(|b| b.wert))
-            .ok_or_else(|| internal("lage() checked the amount"))?;
-        let frage = Frage {
-            frage: FRAGE.into(),
-            optionen: menge.iter().map(|k| k.schluessel.clone()).collect(),
-            kontext: json!({
+        let mehrere = f.zeilen.len() > 1;
+        let mut entschieden: Vec<(usize, String, Herkunft)> = vec![];
+        let mut offen = vec![];
+        for (i, menge) in fragen {
+            let z = &f.zeilen[i];
+            let mut kontext = json!({
                 "aussteller": f.aussteller.as_ref().map(|a| &a.wert),
                 "text": f.leistung.as_ref().map(|l| &l.wert),
                 "betrag": brutto.to_string(),
                 "datum": datum.to_string(),
                 "waehrung": f.waehrung.as_ref().map(|w| &w.wert),
                 "optionen_text": menge.iter().map(|k| (k.schluessel.clone(), k.satz.clone())).collect::<std::collections::BTreeMap<_, _>>(),
-            }),
-            gruende: GRUENDE.map(String::from).to_vec(),
-        };
-        let (entscheid, verbrauch) = entscheidung.fragen(&frage).await;
-        verbrauch_melden(ctx, json!({ "beleg_id": beleg }), verbrauch);
-        match entscheid {
-            Entscheid::Gewaehlt { option, .. }
-                if vorschlag_setzen(ctx, p.vorgang_id, &option, GRUND_MODELL).await? =>
-            {
-                Ok(Entschieden {
-                    ergebnis: Ergebnis::Vorgeschlagen,
-                    rueckfrage_id: None,
-                })
+            });
+            if mehrere {
+                kontext["zeile"] = json!({
+                    "nr": i + 1,
+                    "von": f.zeilen.len(),
+                    "brutto": z.brutto.as_ref().map(|b| b.wert.to_string()),
+                    "steuersatz": z.steuersatz.as_ref().map(|s| s.wert.to_string()),
+                });
             }
-            other => {
-                if let Entscheid::Rueckfrage { grund } = &other {
-                    tracing::info!(vorgang = %p.vorgang_id, "decision port: {grund}");
+            let frage = Frage {
+                frage: FRAGE.into(),
+                optionen: menge.iter().map(|k| k.schluessel.clone()).collect(),
+                kontext,
+                gruende: GRUENDE.map(String::from).to_vec(),
+            };
+            let (entscheid, verbrauch) = entscheidung.fragen(&frage).await;
+            verbrauch_melden(ctx, json!({ "beleg_id": beleg }), verbrauch);
+            match entscheid {
+                Entscheid::Gewaehlt { option, gruende, .. } => {
+                    entschieden.push((i, option, Herkunft::Entscheidung { gruende }))
                 }
-                let texte: std::collections::BTreeMap<_, _> =
-                    menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
-                let antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
-                let id = eingang::rueckfrage_anlegen(
-                    ctx,
-                    p.vorgang_id,
-                    "kategorie_waehlen",
-                    &antworten,
-                    json!({
-                        "frage_de": "Welche Kategorie passt zu diesem Beleg?",
-                        "frage_en": "Which Kategorie fits this Beleg?",
-                        "antwort_texte": texte,
-                    }),
-                )
-                .await?;
-                Ok(Entschieden {
-                    ergebnis: Ergebnis::Rueckfrage,
-                    rueckfrage_id: Some(id),
-                })
+                Entscheid::Rueckfrage { grund } => {
+                    tracing::info!(vorgang = %p.vorgang_id, zeile = i + 1, "decision port: {grund}");
+                    offen.push((i, menge));
+                }
             }
         }
+        if offen.is_empty() {
+            return Ok(match vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await? {
+                true => Entschieden {
+                    ergebnis: Ergebnis::Vorgeschlagen,
+                    rueckfrage_id: None,
+                },
+                false => nichts,
+            });
+        }
+        // A Rückfrage for each uncertain line only; the confident lines wait in it until the last
+        // answer makes the split Vorschlag.
+        let runde = Uuid::new_v4();
+        let mut erste = None;
+        for (i, menge) in offen {
+            let z = &f.zeilen[i];
+            let texte: std::collections::BTreeMap<_, _> =
+                menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
+            let antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
+            let betrag = z.brutto.as_ref().map(|b| b.wert);
+            let (frage_de, frage_en) = if mehrere {
+                (
+                    format!(
+                        "Welche Kategorie passt zu Zeile {} dieses Belegs{}?",
+                        i + 1,
+                        betrag.map(|b| format!(" ({})", crate::DE.eur(b))).unwrap_or_default()
+                    ),
+                    format!(
+                        "Which Kategorie fits line {} of this Beleg{}?",
+                        i + 1,
+                        betrag.map(|b| format!(" ({b} EUR)")).unwrap_or_default()
+                    ),
+                )
+            } else {
+                (
+                    "Welche Kategorie passt zu diesem Beleg?".to_string(),
+                    "Which Kategorie fits this Beleg?".to_string(),
+                )
+            };
+            let id = eingang::rueckfrage_anlegen(
+                ctx,
+                p.vorgang_id,
+                "kategorie_waehlen",
+                &antworten,
+                json!({
+                    "frage_de": frage_de,
+                    "frage_en": frage_en,
+                    "antwort_texte": texte,
+                    "runde": runde,
+                    "zeile": i,
+                    "entschieden": entschieden,
+                }),
+            )
+            .await?;
+            erste.get_or_insert(id);
+        }
+        Ok(Entschieden {
+            ergebnis: Ergebnis::Rueckfrage,
+            rueckfrage_id: erste,
+        })
     }
 }
 
-/// The answer of the Rückfrage `kategorie_waehlen`: the person's Kategorie becomes the Vorschlag.
-pub(crate) async fn beantworten(ctx: &mut Ctx, vorgang: Uuid, kategorie: &str) -> Result<(), Error> {
-    if !vorschlag_setzen(ctx, vorgang, kategorie, GRUND_GEWAEHLT).await? {
+/// The answer of a Rückfrage `kategorie_waehlen`: the person's Kategorie for its line. When no
+/// Rückfrage of the same round is open any more, the lines decided by the port and by the person
+/// become the Vorschlag.
+pub(crate) async fn beantworten(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid) -> Result<(), Error> {
+    let bezug: serde_json::Value = sqlx::query_scalar("select coalesce(bezug, '{}') from rueckfrage where id = $1")
+        .bind(rueckfrage)
+        .fetch_one(ctx.db())
+        .await?;
+    let runde = bezug["runde"].as_str().map(String::from);
+    let rueckfragen: Vec<(Option<i64>, Option<String>, String)> = sqlx::query_as(
+        "select (bezug->>'zeile')::bigint, antwort, zustand from rueckfrage
+         where vorgang_id = $1 and art = 'kategorie_waehlen' and bezug->>'runde' is not distinct from $2",
+    )
+    .bind(vorgang)
+    .bind(&runde)
+    .fetch_all(ctx.db())
+    .await?;
+    if rueckfragen.iter().any(|r| r.2 == "offen") {
+        return Ok(());
+    }
+    let mut kategorien: Vec<(usize, String, Herkunft)> =
+        serde_json::from_value(bezug["entschieden"].clone()).unwrap_or_default();
+    for (zeile, antwort, _) in rueckfragen {
+        let i = usize::try_from(zeile.unwrap_or(0)).map_err(internal)?;
+        kategorien.push((
+            i,
+            antwort.ok_or_else(|| internal("an answered Rückfrage has its answer"))?,
+            Herkunft::Gewaehlt,
+        ));
+    }
+    if !vorschlag_setzen(ctx, vorgang, &kategorien).await? {
         return Err(validation(
             "this Vorgang can no longer take the Kategorie as a Vorschlag; capture it by hand",
             "Dieser Vorgang kann die Kategorie nicht mehr als Vorschlag übernehmen; erfasse ihn von Hand.",
@@ -384,7 +487,14 @@ impl Command for BankumsatzKategorieVorschlagen {
             return Ok(nichts);
         };
         let tag = u.buchungstag;
-        let ohne_beleg = menge(ctx, betrieb, tag, |k| k.steuerschluessel.get("0").into_iter().collect(), true).await?;
+        let ohne_beleg = menge(
+            ctx,
+            betrieb,
+            tag,
+            |k| k.steuerschluessel.get("0").into_iter().collect(),
+            true,
+        )
+        .await?;
         // The Kategorien that need a Beleg are options too: a confident one asks for the Beleg.
         let alle = menge(ctx, betrieb, tag, |k| k.steuerschluessel.values().collect(), false).await?;
         if ohne_beleg.is_empty() {

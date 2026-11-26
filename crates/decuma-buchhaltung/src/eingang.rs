@@ -807,6 +807,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
     Some(Vorschlag {
         satz,
         grund: None,
+        herkunft: vec![],
         erfassung: Erfassung {
             auf_berichtigung_warten: false,
             berichtigung_zugang: None,
@@ -850,6 +851,23 @@ pub struct Vorschlag {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
     pub erfassung: Erfassung,
+    /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
+    /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub herkunft: Vec<Herkunft>,
+}
+
+/// Where the Kategorie of a line of a Vorschlag came from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "quelle", rename_all = "snake_case")]
+pub enum Herkunft {
+    /// As read from the Beleg.
+    Gelesen,
+    /// Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,
+    /// `betrag`).
+    Entscheidung { gruende: Vec<String> },
+    /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
+    Gewaehlt,
 }
 
 // ---------- settings ----------
@@ -988,7 +1006,7 @@ type VorgangRow = (
 
 impl Felder {
     /// The gross amount: as read for the whole Beleg, else the sum of its lines.
-    fn brutto_gesamt(&self) -> Option<Betrag> {
+    pub(crate) fn brutto_gesamt(&self) -> Option<Betrag> {
         self.brutto.as_ref().map(|b| b.wert).or_else(|| {
             let z: Vec<Betrag> = self
                 .zeilen
@@ -1537,7 +1555,14 @@ impl Command for VorgangLesen {
             erstellt_am,
             erstellt_von,
             belege,
-            vorschlag: vorschlag.and_then(|v| serde_json::from_value(v).ok()),
+            vorschlag: vorschlag
+                .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
+                .map(|mut v| {
+                    if !v.herkunft.is_empty() {
+                        v.grund = crate::kategorie_vorschlag::vorschlag_grund(&v.herkunft, s);
+                    }
+                    v
+                }),
             rueckfragen,
             buchungen: buchungen
                 .into_iter()
@@ -2156,7 +2181,7 @@ impl Command for RueckfrageBeantworten {
             erledigen(ctx, vorgang, "kein_beleg_des_betriebs", None).await?;
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
-            crate::kategorie_vorschlag::beantworten(ctx, vorgang, &p.antwort).await?;
+            crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;
