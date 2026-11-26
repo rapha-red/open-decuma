@@ -803,6 +803,7 @@
   "zustellungen": "deliveries"
  },
  "keep_paths": [
+  "crates/decuma-einkommensteuer/",
   "crates/decuma-regelwerk/"
  ],
  "keep_structs": [
@@ -838,11 +839,21 @@
   "crates/decuma-meldung/src/formular.rs::Svz",
   "crates/decuma-meldung/src/formular.rs::SvzGrundlage",
   "crates/decuma-meldung/src/formular.rs::Vordruck",
-  "crates/decuma-meldung/src/formular.rs::VordruckKz"
+  "crates/decuma-meldung/src/formular.rs::VordruckKz",
+  "crates/decuma-privat/src/lib.rs::Arbeit",
+  "crates/decuma-privat/src/lib.rs::AufwandAngabe",
+  "crates/decuma-privat/src/lib.rs::BetriebStamm",
+  "crates/decuma-privat/src/lib.rs::Gewinn",
+  "crates/decuma-privat/src/lib.rs::KindStamm",
+  "crates/decuma-privat/src/lib.rs::MietobjektJahr",
+  "crates/decuma-privat/src/lib.rs::MietobjektStamm",
+  "crates/decuma-privat/src/lib.rs::PersonStamm",
+  "crates/decuma-privat/src/lib.rs::RenteJahr",
+  "crates/decuma-privat/src/lib.rs::RenteStamm",
+  "crates/decuma-privat/src/lib.rs::RentenArt",
+  "crates/decuma-privat/src/lib.rs::VorsorgeAngabe"
  ],
- "keep_tags": [
-  "crates/decuma-einkommensteuer/src/veranlagung.rs::Rente"
- ],
+ "keep_tags": [],
  "literal": {
   "/v1/dateien": "/v1/files",
   "/v1/eingang/": "/v1/inbox/",

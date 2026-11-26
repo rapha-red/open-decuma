@@ -42,7 +42,6 @@ pub enum OffenArt {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Offen {
     pub code: &'static str,
-    #[serde(rename = "kind")]
     pub art: OffenArt,
     pub text: &'static str,
     pub text_en: &'static str,

@@ -31,13 +31,11 @@ pub enum Veranlagungsart {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Haushalt {
-    #[serde(rename = "year")]
     pub jahr: i32,
     /// The household's choice; none: the statute's default (§ 26 Abs. 3 EStG).
     #[serde(default)]
     pub veranlagungsart: Option<Veranlagungsart>,
     /// Person A first (order of the form).
-    #[serde(rename = "persons")]
     pub personen: Vec<Person>,
     #[serde(default)]
     pub ehe: Option<Ehe>,
@@ -71,7 +69,6 @@ pub struct Ehe {
 #[serde(deny_unknown_fields)]
 pub struct Person {
     #[serde(default)]
-    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// Two-letter code of the Land of residence (BY, BW, ...).
     #[serde(default)]
@@ -207,7 +204,6 @@ pub struct Vorsorge {
 pub enum Rente {
     Basis(an::Basisrente),
     Privat {
-        #[serde(rename = "start")]
         beginn: NaiveDate,
         jahresbetrag: Decimal,
     },
@@ -226,7 +222,6 @@ pub enum Einkunftsart {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Betrieb {
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// Recorded once per Betrieb; never decided by the software.
     #[serde(default)]
@@ -252,11 +247,9 @@ pub struct Betrieb {
 #[serde(deny_unknown_fields)]
 pub struct Kind {
     #[serde(default)]
-    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// Months with Kindergeldanspruch in the year.
     #[serde(default = "zwoelf")]
-    #[serde(rename = "months")]
     pub monate: i64,
     /// Child of both spouses.
     #[serde(default = "wahr")]
@@ -297,7 +290,6 @@ pub enum Traeger {
 #[serde(deny_unknown_fields)]
 pub struct Aufwand {
     pub art: AufwandArt,
-    #[serde(rename = "amount")]
     pub betrag: Decimal,
     #[serde(default = "gemeinsam")]
     pub getragen: Traeger,
@@ -316,7 +308,6 @@ fn gemeinsam() -> Traeger {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Mietobjekt {
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub fertigstellung: i32,
     /// Übergang von Besitz, Nutzen und Lasten.
@@ -360,7 +351,6 @@ pub struct Erhaltung {
     #[serde(flatten)]
     pub massnahme: Massnahme,
     /// Year of payment.
-    #[serde(rename = "paid")]
     pub bezahlt: i32,
     /// § 82b EStDV: spread over 2 to 5 years; none: in the year of payment.
     #[serde(default)]
@@ -370,7 +360,6 @@ pub struct Erhaltung {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Fahrten {
-    #[serde(rename = "count")]
     pub anzahl: i64,
     pub einfache_km: i64,
     #[serde(default)]
@@ -629,7 +618,6 @@ pub struct Einkuenfte {
     pub gewerbe: Decimal,
     pub vermietung: Decimal,
     pub sonstige: Decimal,
-    #[serde(rename = "total")]
     pub summe: Decimal,
 }
 
@@ -656,7 +644,6 @@ pub struct Sonderausgaben {
     pub kinderbetreuung: Decimal,
     pub spenden: Decimal,
     pub pauschbetrag: Decimal,
-    #[serde(rename = "total")]
     pub summe: Decimal,
 }
 
@@ -664,7 +651,6 @@ pub struct Sonderausgaben {
 #[schemars(rename = "EstRechnung")]
 pub struct Rechnung {
     /// Indices of the Personen in this computation.
-    #[serde(rename = "persons")]
     pub personen: Vec<usize>,
     pub splitting: bool,
     pub einkuenfte: Vec<Einkuenfte>,
@@ -706,7 +692,6 @@ impl Rechnung {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct AnlageV {
     pub objekt: usize,
-    #[serde(rename = "rows")]
     pub zeilen: BTreeMap<u32, Decimal>,
     pub ueberschuss: Decimal,
     pub zurechnung: [Decimal; 2],
@@ -714,7 +699,6 @@ pub struct AnlageV {
     pub anschaffungsnah: an::Anschaffungsnah,
     pub nicht_abgezogen: Vec<String>,
     /// Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice.
-    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
     pub verbilligt: Option<an::Verbilligt>,
     pub offen: Vec<Offen>,
@@ -731,7 +715,6 @@ pub struct Renteneinkuenfte {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct BetriebErgebnis {
     pub person: usize,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub einkunftsart: Option<Einkunftsart>,
     pub gewinn: Decimal,
@@ -750,7 +733,6 @@ pub enum PflichtArt {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Pflicht {
-    #[serde(rename = "kind")]
     pub art: PflichtArt,
     /// The case that triggers it (norm).
     pub fall: String,
@@ -774,9 +756,7 @@ pub struct MeldungStand {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "VeranlagungErgebnis")]
 pub struct Ergebnis {
-    #[serde(rename = "year")]
     pub jahr: i32,
-    #[serde(rename = "selected")]
     pub gewaehlt: Veranlagungsart,
     /// The Zusammenveranlagung, when two Personen may be assessed together.
     pub zusammen: Option<Rechnung>,

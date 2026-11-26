@@ -74,6 +74,15 @@ def protected_ranges(text):
     """json!(...) blocks of hashed formats (Meldungsstand, Command-Log entry) keep their keys; so do
     the variable names of a seed's `merke` map (its values, result paths, follow the field names)."""
     out = [(m.start(), m.end()) for m in re.finditer(r'"merke":\s*\{[^{}]*\}', text)]
+    # stored Angabe values (`werte`) keep their German keys
+    for m in re.finditer(r'"werte":\s*\{', text):
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            depth += {'{': 1, '}': -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        out.append((m.start(), j))
     for m in re.finditer(r'json!\(', text):
         depth, j = 0, m.end() - 1
         while j < len(text):
@@ -95,7 +104,12 @@ def merke_values(text):
 
 
 def key_sub(text):
-    rs = protected_ranges(text)
+    rs = []
+    for a, b in protected_ranges(text):
+        if rs and a <= rs[-1][1]:
+            rs[-1] = (rs[-1][0], max(rs[-1][1], b))
+        else:
+            rs.append((a, b))
     if not rs:
         return key_sub_plain(text)
     parts, last = [], 0
@@ -271,8 +285,6 @@ def edit(path, text):
         t = merke_values(t)
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
-        # an Aufwand keeps `art` (its `kind` is the child the cost is for)
-        t = re.sub(r'("werte":\s*\{\s*)"kind":', r'\1"art":', t)
     if rel.endswith('.rs') and rel not in NO_KEYS:
         t = quoted_all(t)
     if rel.endswith('.rs') and not rel.startswith('sdk/'):

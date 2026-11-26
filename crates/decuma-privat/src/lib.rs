@@ -127,7 +127,6 @@ pub(crate) async fn parameter(ctx: &mut Ctx, jahr: i32) -> Result<Parameter, Err
 #[serde(deny_unknown_fields)]
 pub struct PersonStamm {
     #[serde(default)]
-    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// männlich, weiblich, divers: decides Person A on the form together with the names.
     #[serde(default)]
@@ -148,12 +147,10 @@ pub struct PersonStamm {
 pub struct KindStamm {
     pub name: String,
     #[serde(default)]
-    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     #[serde(default)]
     pub identifikationsnummer: Option<String>,
     #[serde(default = "zwoelf")]
-    #[serde(rename = "months")]
     pub monate: i64,
     #[serde(default = "wahr")]
     pub zu_beiden: bool,
@@ -173,7 +170,6 @@ fn wahr() -> bool {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MietobjektStamm {
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     #[serde(default)]
     pub lage: Option<String>,
@@ -208,11 +204,9 @@ pub enum RentenArt {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenteStamm {
-    #[serde(rename = "kind")]
     pub art: RentenArt,
     #[serde(default)]
     pub traeger: Option<String>,
-    #[serde(rename = "start")]
     pub beginn: NaiveDate,
     #[serde(default)]
     pub steuerfreier_teil: Option<Decimal>,
@@ -282,7 +276,6 @@ pub struct VorsorgeAngabe {
 #[serde(deny_unknown_fields)]
 pub struct AufwandAngabe {
     pub art: AufwandArt,
-    #[serde(rename = "amount")]
     pub betrag: Decimal,
     #[serde(default = "gemeinsam")]
     pub getragen: Traeger,

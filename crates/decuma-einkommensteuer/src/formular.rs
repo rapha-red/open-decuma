@@ -25,7 +25,6 @@ pub struct Formularwert {
     pub objekt: Option<usize>,
     pub zeile: Option<u32>,
     /// The official wording of the line, or the heading of the section where no line is documented.
-    #[serde(rename = "name")]
     pub bezeichnung: &'static str,
     /// As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text.
     pub wert: String,

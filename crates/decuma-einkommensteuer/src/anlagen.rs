@@ -159,7 +159,6 @@ pub struct Massnahme {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Anschaffungsnah {
     pub grenze: Decimal,
-    #[serde(rename = "period_until")]
     pub zeitraum_bis: NaiveDate,
     pub summe_im_zeitraum: Decimal,
     pub ueberschritten: bool,
@@ -302,7 +301,6 @@ pub fn ertragsanteil(p: &Parameter, alter: i64) -> Result<Decimal, Fehlt> {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Basisrente {
-    #[serde(rename = "start")]
     pub beginn: NaiveDate,
     /// Gross yearly amount of this year (Anlage R Zeile 4).
     pub jahresbetrag: Decimal,

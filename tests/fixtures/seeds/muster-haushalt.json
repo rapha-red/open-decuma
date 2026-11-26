@@ -103,8 +103,8 @@
         "kind": "kind",
         "werte": {
           "name": "Kind Mustermann",
-          "date_of_birth": "2017-05-01",
-          "months": 12
+          "geburtsdatum": "2017-05-01",
+          "monate": 12
         }
       },
       "auf": "haushalt",
@@ -191,7 +191,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "kinderbetreuung",
-          "amount": "3000.00",
+          "betrag": "3000.00",
           "kind": "$kind"
         }
       },
@@ -205,7 +205,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "spende",
-          "amount": "500.00"
+          "betrag": "500.00"
         }
       },
       "auf": "haushalt"
@@ -218,7 +218,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "krankheitskosten",
-          "amount": "1500.00"
+          "betrag": "1500.00"
         }
       },
       "auf": "haushalt"
@@ -231,7 +231,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "handwerker",
-          "amount": "1000.00"
+          "betrag": "1000.00"
         }
       },
       "auf": "haushalt"
@@ -244,7 +244,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "haushaltsnahe_dienstleistung",
-          "amount": "500.00"
+          "betrag": "500.00"
         }
       },
       "auf": "haushalt"
@@ -257,7 +257,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "sonstige_vorsorge",
-          "amount": "100.00"
+          "betrag": "100.00"
         }
       },
       "auf": "haushalt"
@@ -339,18 +339,18 @@
             {
               "leistung": "2022-03-10",
               "netto": "9000.00",
-              "paid": 2022
+              "bezahlt": 2022
             },
             {
               "leistung": "2025-03-15",
               "netto": "1000.00",
-              "paid": 2025
+              "bezahlt": 2025
             }
           ],
           "umgelegte_kosten": "1800.00",
           "nicht_umgelegte_kosten": "360.00",
           "fahrten": {
-            "count": 4,
+            "anzahl": 4,
             "einfache_km": 25,
             "regelmaessig": false
           }
@@ -400,7 +400,7 @@
         "kind": "person",
         "bezug": "$erna",
         "werte": {
-          "date_of_birth": "1957-03-15",
+          "geburtsdatum": "1957-03-15",
           "identifikationsnummer": "IDNR-MUSTER-C",
           "land": "NW"
         }
@@ -416,7 +416,7 @@
         "werte": {
           "art": "basis",
           "traeger": "Deutsche Rentenversicherung",
-          "start": "2023-03-01",
+          "beginn": "2023-03-01",
           "jahresbetrag_folgejahr": "23000.00"
         }
       },
@@ -448,7 +448,7 @@
         "werte": {
           "art": "privat",
           "traeger": "Muster Versicherung",
-          "start": "2022-04-01"
+          "beginn": "2022-04-01"
         }
       },
       "auf": "rentnerin",
@@ -491,7 +491,7 @@
         "kind": "aufwand",
         "werte": {
           "art": "sonstige_vorsorge",
-          "amount": "96.00",
+          "betrag": "96.00",
           "getragen": "a"
         }
       },
