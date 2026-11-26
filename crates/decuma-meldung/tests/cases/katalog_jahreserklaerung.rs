@@ -41,7 +41,7 @@ fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
 
 /// The newest version of `abschluss <kennung>` that starts on or before the end of `jahr` and,
 /// read from the file, has not ended before it.
-fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
+pub(crate) fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
     let alle = decuma_regelwerk::eingebaut();
     let bis = |ab: NaiveDate| -> Option<NaiveDate> {

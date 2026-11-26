@@ -1546,6 +1546,21 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     let tage = json!({ "beurkundung": "2027-01-04", "eintragung": "2027-01-25", "start": "2027-02-01" });
     let (s, e) = i.cmd(&t, &m, "formation.prepare_fragebogen", json!({})).await;
     assert_eq!(s, 422, "{e}");
+    // Asked first how the activity began (vw-gruend-005); a Vorratsgesellschaft is monthly at once.
+    let c = i.ok(&t, &m, "formation.start", tage.clone()).await;
+    let v = &c["voranmeldungszeitraum"];
+    assert!(v["proposal"].is_null() && v["question"].is_string(), "{v}");
+    let mut vorrat = tage.clone();
+    vorrat["start_kind"] = json!("vorratsgesellschaft");
+    let c = i.ok(&t, &m, "formation.start", vorrat).await;
+    let v = &c["voranmeldungszeitraum"];
+    assert_eq!(
+        (v["proposal"].as_str(), v["next_year"].as_str()),
+        (Some("monat"), Some("monat")),
+        "{v}"
+    );
+    let mut tage = tage;
+    tage["start_kind"] = json!("new");
     let c = i.ok(&t, &m, "formation.start", tage.clone()).await;
     // No Vorauszahlung before the founding: the plan of 2026 lists none, 2027 starts after the Beurkundung.
     for jahr in [2026, 2027] {

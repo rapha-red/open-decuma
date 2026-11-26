@@ -1,0 +1,31 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/gesellschafter.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-ges-001"
+quelle_kb = "kb/verwaltung/gesellschafter-stammdaten.md, Abschnitte „Ergebnis“ (Kernregeln) und „Folgen für die Software“"
+norm = "§ 5 Abs. 3 Satz 2, § 42 Abs. 1 GmbHG; § 272 Abs. 1 HGB"
+gegeben = { gesellschaften = [{ nr = 1, stammkapital = "25000.00", nennbetraege = ["12500.00", "12500.00"], haben_saldo_2900_bis_2909 = "25000.00", saldo_2910 = "0.00" }, { nr = 2, stammkapital = "25000.00", nennbetraege = ["12500.00", "11500.00"], haben_saldo_2900_bis_2909 = "25000.00", saldo_2910 = "0.00" }, { nr = 3, stammkapital = "25000.00", nennbetraege = ["12500.00", "12500.00"], haben_saldo_2900_bis_2909 = "20000.00", saldo_2910 = "0.00" }, { nr = 4, stammkapital = "25000.00", nennbetraege = ["12500.00", "12500.00"], haben_saldo_2900_bis_2909 = "25000.00", saldo_2910 = "12500.00" }], ausschuettung_gewuenscht = "10000.00" }
+erwartet = { ergebnis = [{ nr = 1, warnung = [], ausschuettung_verteilt = true }, { nr = 2, warnung = ["stammkapital_weicht_ab"], summe_nennbetraege = "24000.00", differenz = "-1000.00", ausschuettung_verteilt = false, rueckfrage = true }, { nr = 3, warnung = ["stammkapital_weicht_ab"], gezeichnetes_kapital_laut_buechern = "20000.00", differenz = "-5000.00", ausschuettung_verteilt = false, rueckfrage = true }, { nr = 4, warnung = [], ausschuettung_verteilt = true }] }
+
+[[fall]]
+id = "vw-ges-002"
+quelle_kb = "kb/verwaltung/gesellschafter-stammdaten.md, Abschnitte „Ergebnis“ und „Folgen für die Software“ (Ablehnung)"
+norm = "§ 5 Abs. 1 und 2, § 5a Abs. 1, § 40 Abs. 1 Satz 1 und 4 GmbHG"
+gegeben = { eingaben = [{ nr = 1, rechtsform = "GmbH", stammkapital = "25000.00", anteile = [{ lfd_nr = 1, inhaber = "A", nennbetrag = "12500.50" }, { lfd_nr = 2, inhaber = "B", nennbetrag = "12499.50" }] }, { nr = 2, rechtsform = "GmbH", stammkapital = "10000.00", anteile = [{ lfd_nr = 1, inhaber = "A", nennbetrag = "10000.00" }] }, { nr = 3, rechtsform = "UG (haftungsbeschränkt)", stammkapital = "1.00", anteile = [{ lfd_nr = 1, inhaber = "A", nennbetrag = "1.00" }] }, { nr = 4, rechtsform = "GmbH", stammkapital = "25000.00", anteile = [{ lfd_nr = 1, inhaber = "A", nennbetrag = "10000.00" }, { lfd_nr = 2, inhaber = "A", nennbetrag = "5000.00" }, { lfd_nr = 3, inhaber = "B", nennbetrag = "10000.00" }] }] }
+erwartet = { ergebnis = [{ nr = 1, abgelehnt = true }, { nr = 2, abgelehnt = true }, { nr = 3, abgelehnt = false, prozent = [{ lfd_nr = 1, prozent = "100" }] }, { nr = 4, abgelehnt = false, prozent = [{ lfd_nr = 1, prozent = "40" }, { lfd_nr = 2, prozent = "20" }, { lfd_nr = 3, prozent = "40" }], gesamt_je_gesellschafter = [{ inhaber = "A", prozent = "60" }, { inhaber = "B", prozent = "40" }] }] }
+
+[[fall]]
+id = "vw-ges-003"
+quelle_kb = "kb/verwaltung/gesellschafter-stammdaten.md, Abschnitte „Anwendung“ und „Folgen für die Software“ (Verteilung)"
+norm = "§ 29 Abs. 3 GmbHG"
+gegeben = { stammkapital = "25000.00", anteile = [{ inhaber = "A", nennbetrag = "12500.00" }, { inhaber = "B", nennbetrag = "7500.00" }, { inhaber = "C Holding GmbH", nennbetrag = "5000.00" }], ausschuettung = "40000.00", beschluesse = [{ nr = 1, betraege = [{ inhaber = "A", betrag = "20000.00" }, { inhaber = "B", betrag = "12000.00" }, { inhaber = "C Holding GmbH", betrag = "8000.00" }], massstab_im_gesellschaftsvertrag = "keiner erfasst" }, { nr = 2, betraege = [{ inhaber = "A", betrag = "20000.00" }, { inhaber = "B", betrag = "10000.00" }, { inhaber = "C Holding GmbH", betrag = "10000.00" }], massstab_im_gesellschaftsvertrag = "keiner erfasst" }] }
+erwartet = { nach_anteilen = [{ inhaber = "A", betrag = "20000.00" }, { inhaber = "B", betrag = "12000.00" }, { inhaber = "C Holding GmbH", betrag = "8000.00" }], ergebnis = [{ nr = 1, warnung = [] }, { nr = 2, warnung = ["verteilung_weicht_ab"], abgelehnt = false, entscheidung_durch_das_produkt = false }], kirchensteuerabzugsmerkmal = [{ inhaber = "C Holding GmbH", merkmal = "keines, keine Kirchensteuer" }] }
+
+[[fall]]
+id = "vw-ges-004"
+quelle_kb = "kb/verwaltung/gesellschafter-stammdaten.md, Abschnitt „Folgen für die Software“ (wirtschaftlich Berechtigte, Erinnerungen)"
+norm = "§ 3 Abs. 2 Satz 1 und 5, § 19 Abs. 1, § 20 Abs. 1 Satz 1 GwG; § 40 Abs. 1 und 2 GmbHG"
+gegeben = { gesellschaften = [{ nr = 1, anteile = [{ person = "A", prozent = "50" }, { person = "B", prozent = "25" }, { person = "C", prozent = "25" }], geschaeftsfuehrer = ["A"] }, { nr = 2, anteile = [{ person = "A", prozent = "50" }, { person = "B", prozent = "30" }, { gesellschaft = "C Holding GmbH", prozent = "20" }], geschaeftsfuehrer = ["A"] }, { nr = 3, anteile = [{ person = "A", prozent = "20" }, { person = "B", prozent = "20" }, { person = "C", prozent = "20" }, { person = "D", prozent = "20" }, { person = "E", prozent = "20" }], geschaeftsfuehrer = ["F"] }], aenderung = { gesellschaft = 1, vorgang = "B überträgt seinen Anteil an C, notariell beurkundet", wirksam_am = "2027-03-01" } }
+erwartet = { vorschlag = [{ nr = 1, personen = ["A"], bestaetigung_durch_die_person = true }, { nr = 2, personen = ["A", "B"], rueckfrage = "natürliche Personen hinter der C Holding GmbH", bestaetigung_durch_die_person = true }, { nr = 3, personen = ["F"], grundlage = "fiktiver wirtschaftlich Berechtigter (§ 3 Abs. 2 Satz 5 GwG)", bestaetigung_durch_die_person = true }], nach_der_aenderung = { personen = ["A", "C"], erinnerungen = ["Mitteilung an das Transparenzregister, unverzüglich"], keine_erinnerung = ["Gesellschafterliste durch die Geschäftsführer (Notar hat mitgewirkt)"] } }

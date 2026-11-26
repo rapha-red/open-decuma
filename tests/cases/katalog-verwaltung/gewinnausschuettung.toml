@@ -106,3 +106,17 @@ quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Ergebnis�
 norm = "§ 45a Abs. 2 Satz 1 Nr. 1 EStG"
 gegeben = { basis = "Eingaben wie vw-aus-001", abfuehrung_am = "2027-06-30" }
 erwartet = { ausstellbar_ab = "2027-06-30", inhalt = { art = "Einzelsteuerbescheinigung", beschluss_vom = "2027-06-14", zahlungstag = "2027-06-30", zeitraum = "2026", kapitalertraege = "40000.00", kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00", kirchensteuer = "0.00", leistungen_aus_dem_einlagekonto = "0.00" }, vor_der_zahlung = "nicht ausstellbar" }
+
+[[fall]]
+id = "vw-aus-016"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Steuerbescheinigung“ (Zeilenfolge, Weglassen, Unterschrift, Ordnungsnummer) und „Folgen für die Software“"
+norm = "§ 45a Abs. 2 Satz 1 Nr. 1 und Satz 3 EStG; BMF vom 16.05.2025 Rn. 2, 3, 4, 46, 72 und Muster II"
+gegeben = { basis = "Eingaben wie vw-aus-001, Abzug gebucht und abgeführt", zahlungstag = "2027-06-30", weitere_ausschuettung = { zahlungstag = "2025-07-15" } }
+erwartet = { art = "Einzelsteuerbescheinigung", ueberschrift = "Steuerbescheinigung einer leistenden Körperschaft", zeilen_in_reihenfolge = ["Bezeichnung des Schuldners der Kapitalerträge", "Adressfeld", "Überschrift", "Ankreuzfeld Einzelsteuerbescheinigung", "An Name und Anschrift des Gläubigers wurden lt. Beschluss vom 2027-06-14 am 2027-06-30 für 2026 folgende Kapitalerträge gezahlt", "Kapitalerträge im Sinne des § 43 Abs. 1 Satz 1 Nr. 1 EStG 40000.00", "einbehaltene Kapitalertragsteuer 10000.00", "Solidaritätszuschlag 550.00", "Leistungen aus dem steuerlichen Einlagekonto (§ 27 Abs. 1 – 7 KStG) 0.00"], zeilen_wahlweise = ["Kirchensteuer zur Kapitalertragsteuer 0.00 mit kirchensteuererhebender Religionsgemeinschaft: an ihrer Stelle zwischen Solidaritätszuschlag und Einlagekonto oder weggelassen", "Leistungen aus dem steuerlichen Einlagekonto 0.00: stehen oder weggelassen"], zeilen_nie = ["Alternative 2 (Spezial-Investmentanteile)", "Kapitalerträge nach § 43 Abs. 1 Satz 1 Nr. 2, 3, 4, 7a, 7b, 7c, 8a EStG", "Sparer-Pauschbetrag", "ausländische Steuer", "nachrichtliche Angaben zu Investmentfonds"], ordnungsnummer = false, unterschrift = false, erlaeuterungen = "nur unterhalb des Musters, optisch abgesetzt", weitere_ausschuettung = "nicht erzeugt: Zufluss vor dem 01.01.2026, Muster in der Fassung vom 23.05.2022; neutrale Ablehnung mit nächstem Schritt" }
+
+[[fall]]
+id = "vw-aus-017"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Steuerbescheinigung“ (Berichtigung) und „Folgen für die Software“"
+norm = "§ 45a Abs. 5 und 6 EStG; § 93c AO; BMF vom 16.05.2025 Rn. 6"
+gegeben = { ausgestellt = { kapitalertraege = "36000.00", kapitalertragsteuer = "9000.00", solidaritaetszuschlag = "495.00" }, richtig = [{ nr = 1, kapitalertraege = "40000.00", kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00" }, { nr = 2, kapitalertraege = "32000.00", kapitalertragsteuer = "8000.00", solidaritaetszuschlag = "440.00" }] }
+erwartet = { ergebnis = [{ nr = 1, art = "Ergänzende Steuerbescheinigung", gekennzeichnet = true, kapitalertraege = "4000.00", kapitalertragsteuer = "1000.00", solidaritaetszuschlag = "55.00", urspruengliche_bleibt_gueltig = true }, { nr = 2, art = "abgelehnt", naechster_schritt = "Berichtigung und Übermittlung über einen Steuerberater oder ELSTER" }], ausgestellte_bescheinigung_aenderbar = false }

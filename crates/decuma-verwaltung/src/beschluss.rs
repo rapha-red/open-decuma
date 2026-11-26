@@ -420,18 +420,26 @@ impl Command for Beschliessen {
                 kirchensteuermerkmal: g.angaben.kirchensteuermerkmal.clone(),
             })
             .collect();
+        // While the Stammkapital disagrees, who receives how much is not derived (kb
+        // verwaltung/gesellschafter-stammdaten.md, "Folgen für die Software").
+        if stamm.stammkapital_weicht_ab {
+            return Err(crate::conflict(
+                "the Stammkapital disagrees with the Geschäftsanteile or the books (stammkapital_weicht_ab); the distribution is not split onto the Gesellschafter",
+                "Das Stammkapital stimmt nicht mit den Geschäftsanteilen oder den Büchern überein; die Ausschüttung wird deshalb nicht auf die Gesellschafter verteilt.",
+                "Correct the Geschäftsanteile (gesellschafter.record) or the Stammkapital (gesellschaftsvertrag.record), or the Buchung of the Gezeichnetes Kapital, then resolve again.",
+                "Geschäftsanteile, Stammkapital oder die Buchung des Gezeichneten Kapitals berichtigen, dann erneut beschließen",
+            ));
+        }
         if p.gesellschafter.is_empty() {
             p.gesellschafter = anteile;
         } else if !anteile.is_empty() {
-            let mut a: Vec<(String, Betrag)> = anteile.iter().map(|g| (g.name.clone(), g.anteil_prozent)).collect();
-            let mut b: Vec<(String, Betrag)> = p
+            let a: Vec<(String, Betrag)> = anteile.iter().map(|g| (g.name.clone(), g.anteil_prozent)).collect();
+            let b: Vec<(String, Betrag)> = p
                 .gesellschafter
                 .iter()
                 .map(|g| (g.name.clone(), g.anteil_prozent))
                 .collect();
-            a.sort();
-            b.sort();
-            if a != b {
+            if crate::anteile::verteilung_weicht_ab(&a, &b, stamm.verteilungsmassstab.is_some()) {
                 ctx.warn(
                     "verteilung_weicht_ab",
                     "The split deviates from the Geschäftsanteile in the master data; by law it follows them unless the articles provide otherwise (§ 29 Abs. 3 GmbHG). That depends on your case.",

@@ -405,13 +405,15 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
     let mut v = vec![
         s(
             "elster",
+            // Without a Steuernummer only the registration "nur mit E-Mail-Adresse" is open; it
+            // serves the Fragebogen alone (kb verwaltung/gruendung-steuerliche-erfassung.md, Übermittlungswege).
             sp.pick(
-                "Apply for the ELSTER-Organisationskonto",
-                "ELSTER-Organisationskonto beantragen",
+                "Create an ELSTER user account with an e-mail address only",
+                "ELSTER-Benutzerkonto nur mit E-Mail-Adresse anlegen",
             ),
             g.beurkundung,
             None,
-            Some(sp.pick("at once", "sofort")),
+            Some(sp.pick("before the Fragebogen", "vor dem Fragebogen")),
         ),
         s(
             "anzeige",

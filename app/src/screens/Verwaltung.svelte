@@ -256,7 +256,7 @@
   const gruendungSetzen = (ev: SubmitEvent) => {
     ev.preventDefault()
     const alt = (gruendung?.tage ?? {}) as Record<string, string | null | undefined>
-    const tage = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
+    const tage = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
     tun(() => command('formation.start', tage), t('toast.gespeichert')).then(() => (gt = {}))
   }
   const vazText = (v: string) => t(`vw.g2.vaz.${v}` as Key)
@@ -548,9 +548,10 @@
         {#each ['beurkundung', 'eintragung', 'start'] as const as k}
           <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={g.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
         {/each}
+        <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each ['new', 'vorratsgesellschaft', 'firmenmantel'] as const as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
-          {#if g.voranmeldungszeitraum && !g.voranmeldungszeitraum.proposal}
+          {#if g.voranmeldungszeitraum && !g.voranmeldungszeitraum.proposal && !g.voranmeldungszeitraum.question}
             <label class="field"><span use:tip={t('vw.g2.steuer.tip')}>{t('vw.g2.steuer')}</span><input inputmode="decimal" value={g.tage.voraussichtliche_steuer ?? ''} oninput={(e) => (gt.voraussichtliche_steuer = e.currentTarget.value.replace(/\./g, '').replace(',', '.'))} /></label>
           {/if}
         {/if}
@@ -574,6 +575,7 @@
           <h3 class="titel">{t('vw.g2.vaz')} {v.year}</h3>
           <p class="quiet" data-testid="vaz-grund">{v.reason}</p>
           {#if v.bestaetigt}<p>{t('vw.g2.vaz.bestaetigt', { z: vazText(v.bestaetigt) })}</p>{/if}
+          {#if v.next_year}<p class="quiet">{t('vw.g2.vaz.folgejahr', { jahr: v.year + 1, z: vazText(v.next_year) })}</p>{/if}
           {#if v.proposal && v.proposal !== v.bestaetigt}
             <p class="actions left"><button type="button" class="btn primary" disabled={busy} onclick={() => vazBestaetigen(v.proposal!)}>{t('vw.g2.vaz.bestaetigen', { z: vazText(v.proposal), tag: datum(g.tage.start) })}</button></p>
           {/if}

@@ -87,6 +87,7 @@ pflicht_angabe = "an answer or master datum of the Verwaltung (calendar of dutie
 ausschuettung_beschluss = "a prepared Gesellschafterbeschluss is a fact"
 ausschuettung_unterschrift = "the signature of a resolution with its document is a fact"
 ausschuettung = "a posted distribution is a fact with its immutable Buchungen"
+steuerbescheinigung = "an issued Steuerbescheinigung is locked; a supplement is a row of its own"
 # Berater (D-282)
 pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
 fixkosten_betrag = "the amount of a recurring expense from a date on; a change (Nachtrag) is a row of its own"
@@ -165,6 +166,7 @@ pflicht_angabe = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the 
 ausschuettung_beschluss = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
 ausschuettung_unterschrift = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
 ausschuettung = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
+steuerbescheinigung = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"
