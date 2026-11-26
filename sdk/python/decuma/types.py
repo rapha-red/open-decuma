@@ -140,6 +140,7 @@ class AbrechnenPayload(TypedDict):
 class Abrechnung(TypedDict):
     arbeitgeberanteil: Decimal | str
     arbeitnehmeranteil: Decimal | str
+    auszahlung: Decimal | str
     beitraege: Beitraege
     bemessungsgrundlage_kirchensteuer: Decimal | str
     brutto: Decimal | str
@@ -152,7 +153,9 @@ class Abrechnung(TypedDict):
     nr: int
     pap: Ausgabe
     solidaritaetszuschlag: Decimal | str
+    uebergangsbereich: NotRequired[Uebergangsbereich | None]
     umlagen: Decimal | str
+    versorgungswerk: NotRequired[Versorgungswerk | None]
 
 
 class AbschlussAngabePayload(TypedDict):
@@ -1706,6 +1709,24 @@ class BwaZeile(TypedDict):
     zeile: str
 
 
+class Calendar(TypedDict):
+    fristen: list[Frist]
+    year: int
+
+
+class CalendarPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    year: int
+
+
+class Checklist(TypedDict):
+    steps: list[Step]
+
+
+class ChecklistPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+
+
 class ChecklistePayload(TypedDict):
     punkt: str
     state: str
@@ -1726,6 +1747,24 @@ class CodeStand(TypedDict):
 
 class Codes(TypedDict):
     codes: list[str]
+
+
+class ContributionEstimate(TypedDict):
+    lines: list[ContributionEstimateLine]
+    month: str
+    procedure: NotRequired[ContributionEstimateProcedure | None]
+
+
+class ContributionEstimateLine(TypedDict):
+    "One Einzugsstelle of a month under the procedure."
+    actual: NotRequired[Decimal | str | None]
+    beitragsnachweis_due: NotRequired[str | None]
+    einzugsstelle: str
+    estimate: NotRequired[Decimal | str | None]
+    name: str
+    note: NotRequired[str | None]
+    restbeitrag: NotRequired[Decimal | str | None]
+    restbeitrag_previous_month: Decimal | str
 
 
 class DarlehenNeu(TypedDict):
@@ -1902,6 +1941,11 @@ class DifferenzPayload(TypedDict):
     konto: str
     rationale: str
     umstieg_id: str
+
+
+class DokumentePayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    year: int
 
 
 class Durchsucht(TypedDict):
@@ -2341,6 +2385,19 @@ class EmpfangenPayload(TypedDict):
     message: NotRequired[str]
     von: str
     zu_gross: NotRequired[bool]
+
+
+class Entgeltbescheinigung(TypedDict):
+    employee_id: str
+    file: PayrollDocumentFile
+    items: list[PayrollDocumentItem]
+    marking: str
+    month: str
+
+
+class EntgeltbescheinigungPayload(TypedDict):
+    employee_id: str
+    month: str
 
 
 class Entwurf(TypedDict):
@@ -4284,6 +4341,10 @@ class LiquiditaetAusgabe(TypedDict):
     wochen: list[Woche]
 
 
+class ListPayload(TypedDict):
+    employee_id: str
+
+
 class ListeAngebot(TypedDict):
     "One page of a list."
     all: int
@@ -4516,12 +4577,16 @@ class LohnEinstellungen(TypedDict):
 class LohnEinstellungenAngaben(TypedDict):
     anmeldungszeitraum: NotRequired[Anmeldungszeitraum | None]
     betriebsnummer: NotRequired[str | None]
+    contribution_estimate: NotRequired[ContributionEstimateProcedure | None]
     finanzamt_iban: NotRequired[str | None]
     land: str
     lohnsteuer_finanzamt: NotRequired[str | None]
     lohnsteuer_steuernummer: NotRequired[str | None]
     minijob_lastschriftmandat: NotRequired[bool]
+    sofortmeldung_branch: NotRequired[bool | None]
     u1_pflichtig: bool
+    uv_hoechstjahresarbeitsverdienst: NotRequired[Decimal | str | None]
+    uv_unternehmensnummer: NotRequired[str | None]
 
 
 class LohnKorrigiert(TypedDict):
@@ -4629,9 +4694,14 @@ class LohnZahlungsposten(TypedDict):
 
 
 class Lohnkonto(TypedDict):
+    date_of_birth: NotRequired[str | None]
     employee_id: str
+    file: NotRequired[PayrollDocumentFile | None]
+    identifikationsnummer: NotRequired[str | None]
     name: str
     personalnummer: int
+    postal_address: NotRequired[str | None]
+    retain_until: NotRequired[str | None]
     rows: list[LohnkontoZeile]
     total: LohnkontoZeile
     year: int
@@ -4643,15 +4713,19 @@ class LohnkontoPayload(TypedDict):
 
 
 class LohnkontoZeile(TypedDict):
-    "One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the\nArbeitnehmer's shares per branch."
+    "One Lohnzahlung on the Lohnkonto (§ 4 Abs. 2 LStDV): the settled Abrechnung of a month,\ncontributions as the Arbeitnehmer's shares per branch, the Lohnsteuerabzugsmerkmale it used."
     arbeitslosenversicherung: Decimal | str
     brutto: Decimal | str
+    elstam_read_on: NotRequired[str | None]
     kirchensteuer: Decimal | str
     krankenversicherung: Decimal | str
     lohnsteuer: Decimal | str
+    lohnsteuerabzugsmerkmale: NotRequired[LohnsteuerMerkmale | None]
     lohnzahlung: NotRequired[str | None]
     month: str
     nettolohn: Decimal | str
+    pauschal_besteuert: Decimal | str
+    pauschsteuer: Decimal | str
     pflegeversicherung: Decimal | str
     rentenversicherung: Decimal | str
     solidaritaetszuschlag: Decimal | str
@@ -4661,7 +4735,9 @@ class LohnsteuerMerkmale(TypedDict):
     "Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG)."
     andere_konfession: NotRequired[bool]
     faktor: NotRequired[Decimal | str | None]
+    freibetrag_jahr: NotRequired[Decimal | str]
     freibetrag_monat: NotRequired[Decimal | str]
+    hinzurechnungsbetrag_jahr: NotRequired[Decimal | str]
     hinzurechnungsbetrag_monat: NotRequired[Decimal | str]
     kinderfreibetraege: NotRequired[Decimal | str]
     kirchensteuer_kappung: NotRequired[bool]
@@ -5517,6 +5593,35 @@ class Pausiert(TypedDict):
     reason: str
 
 
+class PayrollDocument(TypedDict):
+    employee_id: str
+    file: PayrollDocumentFile
+    kind: str
+    name: str
+    period: str
+    replaced: bool
+    retain_until: NotRequired[str | None]
+    run_month: str
+
+
+class PayrollDocumentFile(TypedDict):
+    "A stored document by its file in the Belegablage (download at GET /v1/files/{hash})."
+    file_name: str
+    hash: str
+
+
+class PayrollDocumentItem(TypedDict):
+    "One item of a document: the provision that requires it, the label, the value as stored."
+    label: str
+    provision: str
+    value: str
+
+
+class PayrollDocuments(TypedDict):
+    documents: list[PayrollDocument]
+    year: int
+
+
 class PersonInfo(TypedDict):
     first_name: str
     id: str
@@ -6029,6 +6134,26 @@ class RechtstexteGelesen(TypedDict):
     version: str
 
 
+class RecordPayload(TypedDict):
+    employee_id: str
+    lohnsteuer: LohnsteuerMerkmale
+    retrieved_on: str
+    source: str
+    valid_from: NotRequired[str | None]
+
+
+class RecordStepPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    done: bool
+    step: str
+    value: NotRequired[str | None]
+
+
+class Recorded(TypedDict):
+    changed: bool
+    retrieval_id: str
+
+
 class Regel(TypedDict):
     actor_id: NotRequired[str | None]
     actor_kind: str
@@ -6128,6 +6253,19 @@ class Rentenergebnis(TypedDict):
     steuerfreier_teil: NotRequired[Decimal | str | None]
     steuerpflichtig: Decimal | str
     vermerke: list[Offen]
+
+
+class Retrieval(TypedDict):
+    changed: bool
+    lohnsteuer: Any
+    retrieval_id: str
+    retrieved_on: str
+    source: str
+    valid_from: str
+
+
+class Retrievals(TypedDict):
+    retrievals: list[Retrieval]
 
 
 class RichtlinieSetzenPayload(TypedDict):
@@ -6457,19 +6595,27 @@ class Stand(TypedDict):
     date_of_birth: NotRequired[str | None]
     elstam_abgerufen_am: str
     end: NotRequired[str | None]
+    gesellschafter: NotRequired[bool | None]
     iban: NotRequired[str | None]
+    identifikationsnummer: NotRequired[str | None]
     kind: MonatArt
     krankenkasse_id: NotRequired[str | None]
     lohnsteuer: LohnsteuerMerkmale
     personengruppe: NotRequired[str | None]
+    postal_address: NotRequired[str | None]
+    rv_exemption_received_on: NotRequired[str | None]
     start: str
     status_origin: NotRequired[str | None]
+    statusfeststellung: NotRequired[Statusfeststellung | None]
     sv: SvMerkmale
+    uv_insured: NotRequired[bool | None]
+    versicherungsnummer: NotRequired[str | None]
     von_rv_befreit: NotRequired[bool]
     wohnsitz_land: NotRequired[str | None]
 
 
 class StandAb(TypedDict):
+    keys: NotRequired[SvKeys | None]
     stand: Stand
     valid_from: str
 
@@ -6481,6 +6627,25 @@ class StandPayload(TypedDict):
 class StatusPayload(TypedDict):
     quote_id: str
     state: AngebotZustand
+
+
+class Statusfeststellung(TypedDict):
+    "The Bescheid of the Statusfeststellung (§ 7a SGB IV) of a Geschäftsführer."
+    beleg_id: NotRequired[str | None]
+    beschaeftigter: bool
+    date: str
+
+
+class Step(TypedDict):
+    done: bool
+    note: str
+    prepared: str
+    setting: NotRequired[str | None]
+    step: str
+    title: str
+    value: NotRequired[str | None]
+    where: str
+    who: str
 
 
 class Steuer(TypedDict):
@@ -6614,12 +6779,19 @@ class SusaZeile(TypedDict):
     soll: Decimal | str
 
 
+class SvKeys(TypedDict):
+    beitragsgruppe: str
+    person_group: str
+    person_group_proposal: bool
+
+
 class SvMeldung(TypedDict):
     empfaenger: str
     felder: list[SvMeldungFeld]
     formular: str
     frist: NotRequired[str | None]
     kind: SvMeldungsart
+    norm: str
     question: NotRequired[str | None]
     schluessel: str
     title: str
@@ -6675,6 +6847,8 @@ class SvMerkmale(TypedDict):
     krankenversicherung: Krankenversicherung
     rentenversicherung: bool
     sachsen: NotRequired[bool]
+    versorgungswerk: NotRequired[str | None]
+    versorgungswerk_firmenzahler: NotRequired[bool]
     zusatzbeitragssatz: NotRequired[Decimal | str]
 
 
@@ -6847,6 +7021,11 @@ class TypInfo(TypedDict):
     description: str
     felder: list[EreignisseFeld]
     type: str
+
+
+class Uebergangsbereich(TypedDict):
+    einnahme_arbeitnehmeranteil: Decimal | str
+    einnahme_gesamtbeitrag: Decimal | str
 
 
 class UebermittelnPayload(TypedDict):
@@ -7078,6 +7257,20 @@ class UmstiegZuruecknehmenPayload(TypedDict):
     umstieg_id: str
 
 
+class UnsupportedCase(TypedDict):
+    key: str
+    kind: str
+    text: str
+
+
+class UnsupportedCases(TypedDict):
+    cases: list[UnsupportedCase]
+
+
+class UnsupportedPayload(TypedDict):
+    pass
+
+
 class UnterschriebenPayload(TypedDict):
     am: str
     beleg_id: str
@@ -7229,6 +7422,12 @@ class VersionInfo(TypedDict):
 class VersionenPayload(TypedDict):
     art: NotRequired[RegelwerkArt | None]
     kennung: NotRequired[str | None]
+
+
+class Versorgungswerk(TypedDict):
+    amount: Decimal | str
+    name: str
+    zuschuss: Decimal | str
 
 
 class Verzeichnis(TypedDict):
@@ -8073,6 +8272,7 @@ Bezahlt = Literal["bank", "bar", "noch_offen", "privat_ausgelegt"]
 Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person", "keine"]
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
+ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
@@ -8129,7 +8329,7 @@ Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
-SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung"]
+SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
@@ -8353,6 +8553,8 @@ EbilanzReleasePayload = JahrMeldungFreigebenPayload
 EbilanzReleaseOutput = JahrMeldungFreigegeben
 EinspruchPreparePayload = EinspruchPayload
 EinspruchPrepareOutput = Einspruch
+ElstamRecordPayload = RecordPayload
+ElstamRecordOutput = Recorded
 EmailReceivePayload = EmpfangenPayload
 EmailReceiveOutput = Empfangen
 EmailInboundCreateAddressPayload = AdressePayload
@@ -8573,6 +8775,8 @@ PaymentRecordPayload = ZahlungEingabe
 PaymentRecordOutput = ZahlungErfasst
 PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload
 PayrollConfirmKirchensteuerRateOutput = LohnOk
+PayrollRecordChecklistStepPayload = RecordStepPayload
+PayrollRecordChecklistStepOutput = LohnOk
 PayrollRecordPaymentPayload = LohnZahlungVermerkenPayload
 PayrollRecordPaymentOutput = LohnZahlungVermerkt
 PayrollRollBackPaymentPayload = LohnZahlungZuruecknehmenPayload
@@ -8809,6 +9013,8 @@ CommandCheckPayload = BefehlPruefenPayload
 CommandCheckOutput = BefehlPruefung
 ConfirmationListPayload = Listenabfrage
 ConfirmationListOutput = ListeBestaetigung
+ContributionEstimateGetPayload = MonatPayload
+ContributionEstimateGetOutput = ContributionEstimate
 CostCenterListPayload = Listenabfrage
 CostCenterListOutput = ListeKostenstelleZeile
 DauerfristverlaengerungGetPayload = DauerfristJahrPayload
@@ -8829,10 +9035,14 @@ EbilanzFilePayload = EbilanzDateiPayload
 EbilanzFileOutput = EbilanzDatei
 EbilanzGetPayload = JahrMeldungJahrPayload
 EbilanzGetOutput = Jahresmeldung
+ElstamListPayload = ListPayload
+ElstamListOutput = Retrievals
 EmailInboundGetPayload = Leer
 EmailInboundGetOutput = EmailEinstellungen
 EmployeeListPayload = LohnBetriebPayload
 EmployeeListOutput = ArbeitnehmerListeAusgabe
+EntgeltbescheinigungGetPayload = EntgeltbescheinigungPayload
+EntgeltbescheinigungGetOutput = Entgeltbescheinigung
 ErtragsteuerGetPayload = ErtragJahrPayload
 ErtragsteuerGetOutput = Ertragsteuern
 EstGetFilingPayload = EstMeldungPayload
@@ -8973,12 +9183,20 @@ OpenItemGetPayload = PostenId
 OpenItemGetOutput = OffenerPosten
 OpenItemListPayload = Listenabfrage
 OpenItemListOutput = PostenListe
+PayrollCalendarPayload = CalendarPayload
+PayrollCalendarOutput = Calendar
+PayrollChecklistPayload = ChecklistPayload
+PayrollChecklistOutput = Checklist
 PayrollPaymentFilePayload = LohnZahlungsdateiPayload
 PayrollPaymentFileOutput = LohnZahlungsdatei
 PayrollPaymentsPayload = MonatPayload
 PayrollPaymentsOutput = LohnZahlungen
 PayrollSettingsPayload = LohnBetriebPayload
 PayrollSettingsOutput = LohnEinstellungen
+PayrollUnsupportedCasesPayload = UnsupportedPayload
+PayrollUnsupportedCasesOutput = UnsupportedCases
+PayrollDocumentListPayload = DokumentePayload
+PayrollDocumentListOutput = PayrollDocuments
 PayrollRunGetPayload = MonatPayload
 PayrollRunGetOutput = list[LohnLauf]
 PayrollRunPreviewPayload = MonatPayload
@@ -9505,6 +9723,10 @@ class Methods:
         "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing."
         return self.command("einspruch.prepare", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def elstam_record(self, payload: RecordPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Recorded:
+        "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month)."
+        return self.command("elstam.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def email_receive(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Empfangen:
         "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason."
         return self.command("email.receive", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -9945,6 +10167,10 @@ class Methods:
         "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."
         return self.command("payroll.confirm_kirchensteuer_rate", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def payroll_record_checklist_step(self, payload: RecordStepPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
+        "Record the state of a step of the payroll checklist (done or open again) with the number it yielded; the number lands in the payroll settings (Unternehmensnummer of the Unfallversicherung, Betriebsnummer, mandate of the Minijob-Zentrale) from today."
+        return self.command("payroll.record_checklist_step", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def payroll_record_payment(self, payload: LohnZahlungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnZahlungVermerkt:
         "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
         return self.command("payroll.record_payment", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -9954,7 +10180,7 @@ class Methods:
         return self.command("payroll.roll_back_payment", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_set_settings(self, payload: EinstellungenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
-        "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1."
+        "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung."
         return self.command("payroll.set_settings", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_run_correct(self, payload: MonatPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnKorrigiert:
@@ -10417,6 +10643,10 @@ class Methods:
         "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen)."
         return self.query("confirmation.list", payload)
 
+    def contribution_estimate_get(self, payload: MonatPayload) -> ContributionEstimate:
+        "The Beitragsschätzung of a payroll month per Einzugsstelle under the procedure of the payroll settings (§ 23 Abs. 1 SGB IV: expected amount, or the contributions of the previous month): what is due before the run, what the run yields, the Restbeitrag carried into the next month and the one carried in from the previous month."
+        return self.query("contribution_estimate.get", payload)
+
     def cost_center_list(self, payload: Listenabfrage | None = None) -> ListeKostenstelleZeile:
         "The Kostenstellen of the Mandant."
         return self.query("cost_center.list", payload)
@@ -10457,6 +10687,10 @@ class Methods:
         "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release."
         return self.query("ebilanz.get", payload)
 
+    def elstam_list(self, payload: ListPayload) -> Retrievals:
+        "The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from."
+        return self.query("elstam.list", payload)
+
     def email_inbound_get(self, payload: Leer | None = None) -> EmailEinstellungen:
         "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result."
         return self.query("email_inbound.get", payload)
@@ -10464,6 +10698,10 @@ class Methods:
     def employee_list(self, payload: LohnBetriebPayload | None = None) -> ArbeitnehmerListeAusgabe:
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
         return self.query("employee.list", payload)
+
+    def entgeltbescheinigung_get(self, payload: EntgeltbescheinigungPayload) -> Entgeltbescheinigung:
+        "The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs. 3 GewO, § 1 EBV) as stored with the run: every item with the provision that requires it, and the PDF (download at GET /v1/files/{hash}), the same file on every download."
+        return self.query("entgeltbescheinigung.get", payload)
 
     def ertragsteuer_get(self, payload: ErtragJahrPayload) -> Ertragsteuern:
         "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
@@ -10658,7 +10896,7 @@ class Methods:
         return self.query("krankenkasse.list", payload)
 
     def lohnkonto_get(self, payload: LohnkontoPayload) -> Lohnkonto:
-        "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year."
+        "The Lohnkonto of an Arbeitnehmer for a calendar year (§ 41 EStG, § 4 LStDV): every settled Abrechnung of a run not replaced, by month, with the Lohnsteuerabzugsmerkmale used, the sums of the year, the end of the retention and the PDF stored with the newest run."
         return self.query("lohnkonto.get", payload)
 
     def lohnsteuer_calculate(self, payload: BerechnenPayload) -> Berechnet:
@@ -10745,6 +10983,14 @@ class Methods:
         "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows."
         return self.query("open_item.list", payload)
 
+    def payroll_calendar(self, payload: CalendarPayload) -> Calendar:
+        "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in frist.list."
+        return self.query("payroll.calendar", payload)
+
+    def payroll_checklist(self, payload: ChecklistPayload | None = None) -> Checklist:
+        "The guided steps before the first report to the Sozialversicherung (Unfallversicherung, Betriebsnummer, registration in the SV-Meldeportal, Statusfeststellung of a Geschäftsführer, direct debit mandate): who does each, where, what the product prepared, and its recorded state."
+        return self.query("payroll.checklist", payload)
+
     def payroll_payment_file(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
         "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment."
         return self.query("payroll.payment_file", payload)
@@ -10756,6 +11002,14 @@ class Methods:
     def payroll_settings(self, payload: LohnBetriebPayload | None = None) -> LohnEinstellungen:
         "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte."
         return self.query("payroll.settings", payload)
+
+    def payroll_unsupported_cases(self, payload: UnsupportedPayload | None = None) -> UnsupportedCases:
+        "The payroll cases the product does not settle yet (each is refused where it occurs) and the Kennzahlen of the Lohnsteuer-Anmeldung that stay empty. Settle these outside the product."
+        return self.query("payroll.unsupported_cases", payload)
+
+    def payroll_document_list(self, payload: DokumentePayload) -> PayrollDocuments:
+        "Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/files/{hash}."
+        return self.query("payroll_document.list", payload)
 
     def payroll_run_get(self, payload: MonatPayload) -> list[LohnLauf]:
         "The runs of a month as stored, the replaced ones included."

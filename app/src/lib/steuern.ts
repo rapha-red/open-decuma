@@ -49,7 +49,7 @@ export const fristZiel = (f: Frist) =>
 
 /** The payroll Fristen lead to the Lohn screens. */
 const LOHN_ZIEL: Record<string, (f: Frist) => string> = {
-  lohnsteuer_anmeldung: (f) => '#/lohn/meldungen/lsta-' + f.zeitraum.kennung,
+  lohnsteuer_anmeldung: (f) => '#/lohn/meldungen/lsta-' + f.period.kennung,
   beitragsnachweis: () => '#/lohn/meldungen',
   sv_meldung: () => '#/lohn/meldungen',
   elstam: () => '#/lohn/beschaeftigte',

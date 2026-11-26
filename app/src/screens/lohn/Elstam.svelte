@@ -24,7 +24,7 @@
     f.fbMonat = String(lohnsteuer.freibetrag_monat ?? '0')
   })
   async function laden() {
-    verlauf = (await query('elstam.list', { arbeitnehmer_id: id })).retrievals
+    verlauf = (await query('elstam.list', { employee_id: id })).retrievals
   }
   $effect(() => {
     void id
@@ -36,13 +36,13 @@
     busy = true
     try {
       const r = await command('elstam.record', {
-        arbeitnehmer_id: id,
+        employee_id: id,
         retrieved_on: f.am,
         source: f.quelle.trim() || t('lohn.el.quelle.vorgabe'),
         valid_from: f.ab || null,
         lohnsteuer: { ...lohnsteuer, steuerklasse: +f.klasse, kinderfreibetraege: zahl(f.zkf), konfession: (f.konf || null) as Schemas['Konfession'] | null, private_basisbeitraege_monat: zahl(f.basis), freibetrag_jahr: zahl(f.fbJahr), freibetrag_monat: zahl(f.fbMonat) },
       })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t(r.changed ? 'lohn.el.neu' : 'lohn.el.gleich'))
       await laden()
       if (r.changed) geaendert()

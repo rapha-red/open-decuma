@@ -107,7 +107,7 @@
     if (!scheinId) return
     schein = null
     kontoFehler = null
-    query('entgeltbescheinigung.get', { arbeitnehmer_id: scheinId, monat }).then(
+    query('entgeltbescheinigung.get', { employee_id: scheinId, month: monat }).then(
       (k) => (schein = k),
       (e) => (kontoFehler = e),
     )
@@ -235,7 +235,7 @@
 {/if}
 
 {#if scheinId}
-  {@const wer = personen.find((p) => p.arbeitnehmer_id === scheinId)?.name ?? ''}
+  {@const wer = personen.find((p) => p.employee_id === scheinId)?.name ?? ''}
   <Sheet title={t('lohn.eb.titel', { monat: monatName(monat), name: wer })} sub={schein?.marking} close={ZU.slice(1)} trail={[[t('nav.lohn'), ZU]]} wide>
     <Refusal error={kontoFehler} />
     {#if schein}

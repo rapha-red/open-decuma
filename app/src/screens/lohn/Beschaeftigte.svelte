@@ -74,8 +74,8 @@
   async function bescheidAblegen(): Promise<string | null> {
     const f = bescheidDatei?.[0]
     if (!f) return null
-    const r = await command('beleg.deliver', { seiten: [(await hochladen(f)).hash], kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
-    if (r.vorgang_id) await command('case.resolve_without_buchung', { vorgang_id: r.vorgang_id, grund: 'kein_geschaeftsvorfall', notiz: 'Bescheid der Statusfeststellung (§ 7a SGB IV), Unterlage der Lohnabrechnung' })
+    const r = await command('beleg.deliver', { pages: [(await hochladen(f)).hash], channel: 'app' }, { idempotencyKey: crypto.randomUUID() })
+    if (r.case_id) await command('case.resolve_without_buchung', { case_id: r.case_id, reason: 'kein_geschaeftsvorfall', note: 'Bescheid der Statusfeststellung (§ 7a SGB IV), Unterlage der Lohnabrechnung' })
     return r.beleg_id
   }
   let f = $state(leer())
@@ -119,7 +119,7 @@
           uv_insured: gf && f.beschaeftigter === 'nein' && f.uv ? f.uv === 'ja' : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
           iban: f.iban.trim() || null,
-          geburtsdatum: f.geburtsdatum || null,
+          date_of_birth: f.geburtsdatum || null,
           postal_address: f.anschrift.trim() || null,
           versicherungsnummer: f.vnr.trim() || null,
           identifikationsnummer: f.idnr.trim() || null,
@@ -333,7 +333,7 @@
         {#if s.status_origin}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_origin}` as Key)}</dd></div>{/if}
         {#if s.statusfeststellung}<div><dt>{t('lohn.gf.sf')}</dt><dd data-testid="bescheid">{t('lohn.gf.bescheid.wert', { datum: datum(s.statusfeststellung.date), ergebnis: t(s.statusfeststellung.beschaeftigter ? 'lohn.gf.ja' : 'lohn.gf.nein') })}{#if s.statusfeststellung.beleg_id}{' · '}{t('lohn.gf.bescheid.beleg')}{/if}</dd></div>{/if}
         {#if s.postal_address}<div><dt>{t('lohn.p.anschrift')}</dt><dd>{s.postal_address}</dd></div>{/if}
-        {#if s.geburtsdatum}<div><dt>{t('lohn.p.geburtsdatum')}</dt><dd>{datum(s.geburtsdatum)}</dd></div>{/if}
+        {#if s.date_of_birth}<div><dt>{t('lohn.p.geburtsdatum')}</dt><dd>{datum(s.date_of_birth)}</dd></div>{/if}
         {#if s.versicherungsnummer}<div><dt>{t('lohn.p.vnr')}</dt><dd class="mono">{s.versicherungsnummer}</dd></div>{/if}
         {#if s.identifikationsnummer}<div><dt>{t('lohn.p.idnr')}</dt><dd class="mono">{s.identifikationsnummer}</dd></div>{/if}
       </dl>
@@ -347,7 +347,7 @@
           <div><dt>{t('lohn.p.konfession')}</dt><dd>{t(s.lohnsteuer.konfession ? (`lohn.konf.${s.lohnsteuer.konfession}` as Key) : 'lohn.konf.keine')}</dd></div>
           <div><dt>{t('lohn.p.elstam_am')}</dt><dd>{datum(s.elstam_abgerufen_am)}</dd></div>
         </dl>
-        <Elstam id={person.arbeitnehmer_id} lohnsteuer={s.lohnsteuer} geaendert={laden} />
+        <Elstam id={person.employee_id} lohnsteuer={s.lohnsteuer} geaendert={laden} />
       </section>
     {/if}
     <section>

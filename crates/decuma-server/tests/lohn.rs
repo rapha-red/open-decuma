@@ -623,10 +623,7 @@ async fn dokumente_und_schluessel() {
             json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
         )
         .await;
-    assert!(
-        !codes(&r).contains(&"entgeltbescheinigung_incomplete".into()),
-        "{r}"
-    );
+    assert!(!codes(&r).contains(&"entgeltbescheinigung_incomplete".into()), "{r}");
 
     // § 1 EBV item by item: (provision, applies to Anna, applies to the Geschäftsführer).
     let liste = [
@@ -688,12 +685,7 @@ async fn dokumente_und_schluessel() {
     }
 
     let (_, k) = i
-        .q(
-            &t,
-            &m,
-            "lohnkonto.get",
-            json!({ "employee_id": anna, "year": 2026 }),
-        )
+        .q(&t, &m, "lohnkonto.get", json!({ "employee_id": anna, "year": 2026 }))
         .await;
     assert_eq!(k["retain_until"], "2032-12-31", "{k}");
     assert_eq!(k["rows"][0]["lohnsteuerabzugsmerkmale"]["steuerklasse"], 1, "{k}");
@@ -705,8 +697,7 @@ async fn dokumente_und_schluessel() {
     assert!(sqlx::query("delete from lohnlauf").execute(&pool).await.is_err());
 
     // A correction keeps the documents (replaced); the new run stores new ones.
-    i.ok(&t, &m, "payroll_run.correct", json!({ "month": "2026-01" }))
-        .await;
+    i.ok(&t, &m, "payroll_run.correct", json!({ "month": "2026-01" })).await;
     i.ok(
         &t,
         &m,
@@ -2334,8 +2325,13 @@ async fn sv_occasions_checklist_and_unsupported() {
         ("2026-03", "2026-03-31"),
         ("2026-04", "2026-04-30"),
     ] {
-        i.ok(&t, &m, "payroll_run.finalize", json!({ "month": mo, "lohnzahlung": tag }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "payroll_run.finalize",
+            json!({ "month": mo, "lohnzahlung": tag }),
+        )
+        .await;
     }
     let (s, l) = i.q(&t, &m, "sv_meldung.list", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "{l}");

@@ -16,7 +16,7 @@
   let error = $state<unknown>(null)
   let geladen = $state(false)
   const lesen = () =>
-    query('payroll_document.list', { jahr }).then(
+    query('payroll_document.list', { year: jahr }).then(
       (r) => ((docs = r.documents), (geladen = true)),
       (e) => ((error = e), (geladen = true)),
     )
@@ -51,7 +51,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each docs as d (d.file.hash + d.run_month + d.kind + d.arbeitnehmer_id)}
+          {#each docs as d (d.file.hash + d.run_month + d.kind + d.employee_id)}
             <tr class:ersetzt={d.replaced} data-testid="dokument">
               <td class="first">{t(`lohn.d.art.${d.kind}` as Key)}{#if d.replaced}{' '}<span class="status">{t('lohn.d.ersetzt')}</span>{/if}</td>
               <td data-label={t('lohn.d.wer')}>{d.name}</td>

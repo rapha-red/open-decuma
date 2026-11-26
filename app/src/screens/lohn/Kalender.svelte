@@ -13,7 +13,7 @@
   let error = $state<unknown>(null)
   $effect(() => {
     const j = jahr
-    query('payroll.calendar', { jahr: j }).then(
+    query('payroll.calendar', { year: j }).then(
       (r) => (k = r),
       (e) => (error = e),
     )
@@ -27,10 +27,10 @@
   <Refusal {error} />
   {#if k?.fristen.length}
     <ul class="rows">
-      {#each k.fristen as f (f.meldungsart + f.zeitraum.kennung + f.abgabe_bis)}
+      {#each k.fristen as f (f.meldungsart + f.period.kennung + f.abgabe_bis)}
         <li>
           <span class="mono">{datum(f.abgabe_bis)}</span>
-          <span>{f.meldungsart === 'lohnsteuer_anmeldung' ? t('lohn.lsta.titel', { zeitraum: zeitraumName(f.zeitraum.kennung) }) : f.zeitraum.kennung}{#if f.zahlung_bis && f.zahlung_bis !== f.abgabe_bis}<br /><span class="small quiet">{t('lohn.k.zahlung', { datum: datum(f.zahlung_bis) })}</span>{/if}</span>
+          <span>{f.meldungsart === 'lohnsteuer_anmeldung' ? t('lohn.lsta.titel', { zeitraum: zeitraumName(f.period.kennung) }) : f.period.kennung}{#if f.payment_until && f.payment_until !== f.abgabe_bis}<br /><span class="small quiet">{t('lohn.k.zahlung', { datum: datum(f.payment_until) })}</span>{/if}</span>
           <span class="status {klasse(f.lage)}">{t(`lohn.k.lage.${f.lage}` as Key)}</span>
         </li>
       {/each}

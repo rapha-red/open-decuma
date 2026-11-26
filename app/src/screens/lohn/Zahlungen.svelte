@@ -27,7 +27,7 @@
   let nichtErzeugt = $state<Schemas['LohnNichtUeberwiesen'][]>([])
   // The Beitragsschätzung of the month, when the settings choose a procedure (also before the run).
   let schaetzung = $state<Schemas['ContributionEstimate'] | null>(null)
-  const schaetzen = () => query('contribution_estimate.get', { monat }).then((r) => (schaetzung = r), () => {})
+  const schaetzen = () => query('contribution_estimate.get', { month: monat }).then((r) => (schaetzung = r), () => {})
   schaetzen()
   async function laden() {
     try {

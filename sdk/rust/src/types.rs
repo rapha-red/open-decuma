@@ -239,6 +239,9 @@ pub struct AbrechnenPayload {
 pub struct Abrechnung {
     pub arbeitgeberanteil: rust_decimal::Decimal,
     pub arbeitnehmeranteil: rust_decimal::Decimal,
+    /// Auszahlungsbetrag (§ 1 Abs. 2 Nr. 7 EBV): the Nettoentgelt plus the employer's Zuschuss to a
+    /// berufsständische Versorgungseinrichtung (Nr. 5); owed to the person.
+    pub auszahlung: rust_decimal::Decimal,
     pub beitraege: Beitraege,
     pub bemessungsgrundlage_kirchensteuer: rust_decimal::Decimal,
     pub brutto: rust_decimal::Decimal,
@@ -250,11 +253,20 @@ pub struct Abrechnung {
     /// Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minijob: Option<MinijobErgebnis>,
+    /// Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge.
     pub nettolohn: rust_decimal::Decimal,
     pub nr: u32,
     pub pap: Ausgabe,
     pub solidaritaetszuschlag: rust_decimal::Decimal,
+    /// Midijob: the pay lies in the Übergangsbereich; the contributions rest on the reduced
+    /// beitragspflichtige Einnahmen (§ 20 Abs. 2a SGB IV). The Entgeltbescheinigung names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uebergangsbereich: Option<Uebergangsbereich>,
     pub umlagen: rust_decimal::Decimal,
+    /// Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
+    /// contribution: the Zuschuss and the share withheld from the net pay).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versorgungswerk: Option<Versorgungswerk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2819,6 +2831,31 @@ pub struct BwaZeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Calendar {
+    /// By day: the same entries `frist.list` shows for payroll.
+    pub fristen: Vec<Frist>,
+    pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CalendarPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Checklist {
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ChecklistPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChecklistePayload {
     pub punkt: String,
     /// erledigt or spaeter.
@@ -2846,6 +2883,48 @@ pub struct CodeStand {
 pub struct Codes {
     /// Shown once; each works once in place of the code of the second factor.
     pub codes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContributionEstimate {
+    pub lines: Vec<ContributionEstimateLine>,
+    pub month: String,
+    /// None: nothing is estimated; the settled run is what is due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub procedure: Option<ContributionEstimateProcedure>,
+}
+
+/// One Einzugsstelle of a month under the procedure.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContributionEstimateLine {
+    /// The Gesamtsumme of the settled run; None while the month is not settled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual: Option<rust_decimal::Decimal>,
+    /// The day the Beitragsnachweis is due at the seat of the Einzugsstelle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beitragsnachweis_due: Option<chrono::NaiveDate>,
+    /// The key of the Beitragsnachweis (Betriebsnummer of the Krankenkasse, or Minijob-Zentrale).
+    pub einzugsstelle: String,
+    /// What is due on the third-last Bankarbeitstag of the month before the run settles it; None
+    /// when it cannot be computed (`note`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<rust_decimal::Decimal>,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// `actual - estimate`, due with the next month (negative: paid too much).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restbeitrag: Option<rust_decimal::Decimal>,
+    /// The Restbeitrag of the previous month, due on the third-last Bankarbeitstag of this month.
+    pub restbeitrag_previous_month: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContributionEstimateProcedure {
+    #[serde(rename = "expected_amount")]
+    ExpectedAmount,
+    #[serde(rename = "previous_month")]
+    PreviousMonth,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3133,6 +3212,13 @@ pub struct DifferenzPayload {
     /// Why the difference is right; it stays in the Command-Log.
     pub rationale: String,
     pub umstieg_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DokumentePayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub year: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3895,6 +3981,24 @@ pub struct EmpfangenPayload {
     /// The receiver stopped reading at the limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zu_gross: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entgeltbescheinigung {
+    pub employee_id: uuid::Uuid,
+    pub file: PayrollDocumentFile,
+    /// Every item of § 1 EBV that applies, in the order of the Verordnung: the data behind the PDF.
+    pub items: Vec<PayrollDocumentItem>,
+    /// The marking § 1 Abs. 4 EBV requires.
+    pub marking: String,
+    pub month: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntgeltbescheinigungPayload {
+    pub employee_id: uuid::Uuid,
+    /// YYYY-MM
+    pub month: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -7079,6 +7183,11 @@ pub struct LiquiditaetAusgabe {
     pub wochen: Vec<Woche>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListPayload {
+    pub employee_id: uuid::Uuid,
+}
+
 /// One page of a list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListeAngebot {
@@ -7472,6 +7581,11 @@ pub struct LohnEinstellungenAngaben {
     /// Einzugsstellen and the reports to the Sozialversicherung name it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betriebsnummer: Option<String>,
+    /// How the contributions are due before the month is settled (§ 23 Abs. 1 SGB IV): in the
+    /// expected amount, or in the amount of the previous month; the difference to the run is the
+    /// Restbeitrag of the next month. None: the run settles before the due day, nothing is estimated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contribution_estimate: Option<ContributionEstimateProcedure>,
     /// IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt_iban: Option<String>,
@@ -7486,8 +7600,19 @@ pub struct LohnEinstellungenAngaben {
     /// The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minijob_lastschriftmandat: Option<bool>,
+    /// The Betrieb employs persons in a branch named in § 28a Abs. 4 SGB IV (Sofortmeldung at the
+    /// start of each employment); asked, never derived. None: not answered yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sofortmeldung_branch: Option<bool>,
     /// The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).
     pub u1_pflichtig: bool,
+    /// The Höchstjahresarbeitsverdienst of the Unfallversicherungsträger (its Satzung): the
+    /// Arbeitsentgelt of the UV-Jahresmeldung is capped at it; None: entered in the portal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_hoechstjahresarbeitsverdienst: Option<rust_decimal::Decimal>,
+    /// The Unternehmensnummer the Unfallversicherungsträger gave the company (UNR.S).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_unternehmensnummer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7659,9 +7784,24 @@ pub struct LohnZahlungsposten {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lohnkonto {
+    /// § 4 Abs. 1 Nr. 1 LStDV: day of birth, residence and the allgemeine Besteuerungsmerkmale of
+    /// the newest state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_of_birth: Option<chrono::NaiveDate>,
     pub employee_id: uuid::Uuid,
+    /// The PDF stored with the newest run of the year that settled this person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<PayrollDocumentFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identifikationsnummer: Option<String>,
     pub name: String,
     pub personalnummer: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postal_address: Option<String>,
+    /// End of the retention: the sixth calendar year after the last Lohnzahlung entered (§ 41 Abs. 1
+    /// Satz 9 EStG). The records cannot be deleted before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until: Option<chrono::NaiveDate>,
     pub rows: Vec<LohnkontoZeile>,
     /// The sums of the year (`monat` is the year, no Lohnzahlung).
     pub total: LohnkontoZeile,
@@ -7674,19 +7814,29 @@ pub struct LohnkontoPayload {
     pub year: i32,
 }
 
-/// One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the
-/// Arbeitnehmer's shares per branch.
+/// One Lohnzahlung on the Lohnkonto (§ 4 Abs. 2 LStDV): the settled Abrechnung of a month,
+/// contributions as the Arbeitnehmer's shares per branch, the Lohnsteuerabzugsmerkmale it used.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LohnkontoZeile {
     pub arbeitslosenversicherung: rust_decimal::Decimal,
+    /// Arbeitslohn (Barlohn; the run pays no Sachbezüge).
     pub brutto: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elstam_read_on: Option<chrono::NaiveDate>,
     pub kirchensteuer: rust_decimal::Decimal,
     pub krankenversicherung: rust_decimal::Decimal,
     pub lohnsteuer: rust_decimal::Decimal,
+    /// The Lohnsteuerabzugsmerkmale the month used and the day they were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lohnsteuerabzugsmerkmale: Option<LohnsteuerMerkmale>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lohnzahlung: Option<chrono::NaiveDate>,
+    /// The Lohnzahlungszeitraum (YYYY-MM).
     pub month: String,
     pub nettolohn: rust_decimal::Decimal,
+    /// Pauschal besteuerte Bezüge (§ 40a Abs. 2 EStG, Minijob) and the Pauschsteuer on them.
+    pub pauschal_besteuert: rust_decimal::Decimal,
+    pub pauschsteuer: rust_decimal::Decimal,
     pub pflegeversicherung: rust_decimal::Decimal,
     pub rentenversicherung: rust_decimal::Decimal,
     pub solidaritaetszuschlag: rust_decimal::Decimal,
@@ -7701,8 +7851,14 @@ pub struct LohnsteuerMerkmale {
     /// Faktor with three decimals (Steuerklasse IV only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faktor: Option<rust_decimal::Decimal>,
+    /// The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
+    /// und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freibetrag_jahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freibetrag_monat: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hinzurechnungsbetrag_jahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hinzurechnungsbetrag_monat: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9057,6 +9213,46 @@ pub struct Pausiert {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayrollDocument {
+    pub employee_id: uuid::Uuid,
+    pub file: PayrollDocumentFile,
+    /// entgeltbescheinigung or lohnkonto.
+    pub kind: String,
+    pub name: String,
+    /// The month (YYYY-MM) or the year.
+    pub period: String,
+    /// The run was corrected: the document is kept, a new run stores a new one.
+    pub replaced: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until: Option<chrono::NaiveDate>,
+    /// The month of the run that stored it.
+    pub run_month: String,
+}
+
+/// A stored document by its file in the Belegablage (download at GET /v1/files/{hash}).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayrollDocumentFile {
+    pub file_name: String,
+    pub hash: String,
+}
+
+/// One item of a document: the provision that requires it, the label, the value as stored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayrollDocumentItem {
+    pub label: String,
+    /// The provision, for example "§ 1 Abs. 1 Nr. 7 EBV".
+    pub provision: String,
+    /// Amounts with two places, days as YYYY-MM-DD; empty when the master data lack it.
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayrollDocuments {
+    pub documents: Vec<PayrollDocument>,
+    pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PersonInfo {
     pub first_name: String,
     pub id: uuid::Uuid,
@@ -9885,6 +10081,40 @@ pub struct RechtstexteGelesen {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordPayload {
+    pub employee_id: uuid::Uuid,
+    /// The Lohnsteuerabzugsmerkmale as read.
+    pub lohnsteuer: LohnsteuerMerkmale,
+    /// The day the Merkmale were read in the official portal.
+    pub retrieved_on: chrono::NaiveDate,
+    /// Where they were read, for example "Mein ELSTER, Arbeitgeberfunktionen" or "Bescheinigung für
+    /// den Lohnsteuerabzug".
+    pub source: String,
+    /// The day the Merkmale apply from; default the day of the retrieval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordStepPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub done: bool,
+    pub step: String,
+    /// The number the step yielded (Unternehmensnummer, Betriebsnummer) or, for the mandate,
+    /// `minijob_zentrale`; it lands in the payroll settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Recorded {
+    /// The Merkmale differ from the state they apply to: a new state of the Arbeitnehmer from `valid_from`.
+    pub changed: bool,
+    pub retrieval_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Regel {
     /// A specific Actor of that kind; none means every Actor of the kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10077,6 +10307,22 @@ pub struct Rentenergebnis {
     pub steuerfreier_teil: Option<rust_decimal::Decimal>,
     pub steuerpflichtig: rust_decimal::Decimal,
     pub vermerke: Vec<Offen>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Retrieval {
+    pub changed: bool,
+    pub lohnsteuer: serde_json::Value,
+    pub retrieval_id: uuid::Uuid,
+    pub retrieved_on: chrono::NaiveDate,
+    pub source: String,
+    pub valid_from: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Retrievals {
+    /// Newest first.
+    pub retrievals: Vec<Retrieval>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10639,9 +10885,16 @@ pub struct Stand {
     pub elstam_abgerufen_am: chrono::NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<chrono::NaiveDate>,
+    /// Geschäftsführer: holds shares of the GmbH (Gesellschafter-Geschäftsführer); a change of his
+    /// pay is flagged as a judgment topic unless this is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesellschafter: Option<bool>,
     /// Bank account of the person for the transfer file of the net wages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
+    /// Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identifikationsnummer: Option<String>,
     pub kind: MonatArt,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub krankenkasse_id: Option<uuid::Uuid>,
@@ -10650,11 +10903,29 @@ pub struct Stand {
     /// without it the reports propose 101 for confirmation (Minijob: from the run).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub personengruppe: Option<String>,
+    /// Postal address of the person (§ 1 Abs. 1 Nr. 2 EBV, § 4 Abs. 1 Nr. 1 LStDV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postal_address: Option<String>,
+    /// Minijob: the day the application for the exemption from the pension insurance reached the
+    /// employer; the report of the exemption follows from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rv_exemption_received_on: Option<chrono::NaiveDate>,
     pub start: chrono::NaiveDate,
     /// For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_origin: Option<String>,
+    /// For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid
+    /// as Beleg (kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statusfeststellung: Option<Statusfeststellung>,
     pub sv: SvMerkmale,
+    /// A Geschäftsführer without SV duty: insured in the Unfallversicherung as a Beschäftigter
+    /// (the insurer's finding); false: not, or only as Unternehmer or voluntarily. None: not asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_insured: Option<bool>,
+    /// Versicherungsnummer of the Rentenversicherung (§ 1 Abs. 1 Nr. 3 EBV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versicherungsnummer: Option<String>,
     /// Minijob: exempt from the pension insurance on application.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von_rv_befreit: Option<bool>,
@@ -10664,6 +10935,9 @@ pub struct Stand {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StandAb {
+    /// Beitragsgruppe and Personengruppe derived from the answers; none without a duty to report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<SvKeys>,
     pub stand: Stand,
     pub valid_from: chrono::NaiveDate,
 }
@@ -10679,6 +10953,36 @@ pub struct StandPayload {
 pub struct StatusPayload {
     pub quote_id: uuid::Uuid,
     pub state: AngebotZustand,
+}
+
+/// The Bescheid of the Statusfeststellung (§ 7a SGB IV) of a Geschäftsführer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Statusfeststellung {
+    /// The Bescheid as Beleg (`beleg.deliver`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    /// Its result: the person is a Beschäftigter (§ 7 Abs. 1 SGB IV).
+    pub beschaeftigter: bool,
+    /// The date of the Bescheid.
+    pub date: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    pub done: bool,
+    pub note: String,
+    pub prepared: String,
+    /// The payroll setting the value lands in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setting: Option<String>,
+    pub step: String,
+    pub title: String,
+    /// The value it yielded (a number), when recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    pub r#where: String,
+    /// Always the person: the product does none of these steps.
+    pub who: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10887,6 +11191,15 @@ pub struct SusaZeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvKeys {
+    pub beitragsgruppe: String,
+    pub person_group: String,
+    /// The Personengruppe 101 is a proposal the person confirms: it applies only when no other
+    /// group fits.
+    pub person_group_proposal: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SvMeldung {
     pub empfaenger: String,
     pub felder: Vec<SvMeldungFeld>,
@@ -10895,6 +11208,8 @@ pub struct SvMeldung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frist: Option<chrono::NaiveDate>,
     pub kind: SvMeldungsart,
+    /// The norm of the report and its Frist.
+    pub norm: String,
     /// What the person settles before typing: a proposed value to confirm, a value to enter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<String>,
@@ -10965,6 +11280,14 @@ pub enum SvMeldungsart {
     Abmeldung,
     #[serde(rename = "jahresmeldung")]
     Jahresmeldung,
+    #[serde(rename = "sofortmeldung")]
+    Sofortmeldung,
+    #[serde(rename = "uv_jahresmeldung")]
+    UvJahresmeldung,
+    #[serde(rename = "rv_exemption")]
+    RvExemption,
+    #[serde(rename = "lohnnachweis")]
+    Lohnnachweis,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10997,6 +11320,13 @@ pub struct SvMerkmale {
     /// Beschäftigungsort in Sachsen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sachsen: Option<bool>,
+    /// The name of the Versorgungseinrichtung (recipient of the Firmenzahler payment).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versorgungswerk: Option<String>,
+    /// Firmenzahler: the employer pays the whole contribution to the Versorgungseinrichtung and
+    /// withholds the person's share; false: the person pays it (Selbstzahler).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versorgungswerk_firmenzahler: Option<bool>,
     /// Kassenindividueller Zusatzbeitragssatz in percent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zusatzbeitragssatz: Option<rust_decimal::Decimal>,
@@ -11267,6 +11597,14 @@ pub struct TypInfo {
     pub description: String,
     pub felder: Vec<EreignisseFeld>,
     pub r#type: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Uebergangsbereich {
+    /// Beitragspflichtige Einnahme of the employee's share (BE_AN).
+    pub einnahme_arbeitnehmeranteil: rust_decimal::Decimal,
+    /// Beitragspflichtige Einnahme of the total contribution (BE).
+    pub einnahme_gesamtbeitrag: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11620,6 +11958,22 @@ pub struct UmstiegZuruecknehmenPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnsupportedCase {
+    pub key: String,
+    /// `case` (refused when it occurs) or `kennzahl` (a Kennzahl of the Lohnsteuer-Anmeldung left empty).
+    pub kind: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnsupportedCases {
+    pub cases: Vec<UnsupportedCase>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct UnsupportedPayload {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnterschriebenPayload {
     /// The day the resolution was taken and signed.
     pub am: chrono::NaiveDate,
@@ -11865,6 +12219,15 @@ pub struct VersionenPayload {
     pub art: Option<RegelwerkArt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennung: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Versorgungswerk {
+    /// The whole monthly contribution, owed to the Versorgungswerk.
+    pub amount: rust_decimal::Decimal,
+    pub name: String,
+    /// The employer's Zuschuss in it (§ 172a SGB VI).
+    pub zuschuss: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13402,6 +13765,8 @@ pub type EbilanzReleasePayload = JahrMeldungFreigebenPayload;
 pub type EbilanzReleaseOutput = JahrMeldungFreigegeben;
 pub type EinspruchPreparePayload = EinspruchPayload;
 pub type EinspruchPrepareOutput = Einspruch;
+pub type ElstamRecordPayload = RecordPayload;
+pub type ElstamRecordOutput = Recorded;
 pub type EmailReceivePayload = EmpfangenPayload;
 pub type EmailReceiveOutput = Empfangen;
 pub type EmailInboundCreateAddressPayload = AdressePayload;
@@ -13622,6 +13987,8 @@ pub type PaymentRecordPayload = ZahlungEingabe;
 pub type PaymentRecordOutput = ZahlungErfasst;
 pub type PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload;
 pub type PayrollConfirmKirchensteuerRateOutput = LohnOk;
+pub type PayrollRecordChecklistStepPayload = RecordStepPayload;
+pub type PayrollRecordChecklistStepOutput = LohnOk;
 pub type PayrollRecordPaymentPayload = LohnZahlungVermerkenPayload;
 pub type PayrollRecordPaymentOutput = LohnZahlungVermerkt;
 pub type PayrollRollBackPaymentPayload = LohnZahlungZuruecknehmenPayload;
@@ -13858,6 +14225,8 @@ pub type CommandCheckPayload = BefehlPruefenPayload;
 pub type CommandCheckOutput = BefehlPruefung;
 pub type ConfirmationListPayload = Listenabfrage;
 pub type ConfirmationListOutput = ListeBestaetigung;
+pub type ContributionEstimateGetPayload = MonatPayload;
+pub type ContributionEstimateGetOutput = ContributionEstimate;
 pub type CostCenterListPayload = Listenabfrage;
 pub type CostCenterListOutput = ListeKostenstelleZeile;
 pub type DauerfristverlaengerungGetPayload = DauerfristJahrPayload;
@@ -13878,10 +14247,14 @@ pub type EbilanzFilePayload = EbilanzDateiPayload;
 pub type EbilanzFileOutput = EbilanzDatei;
 pub type EbilanzGetPayload = JahrMeldungJahrPayload;
 pub type EbilanzGetOutput = Jahresmeldung;
+pub type ElstamListPayload = ListPayload;
+pub type ElstamListOutput = Retrievals;
 pub type EmailInboundGetPayload = Leer;
 pub type EmailInboundGetOutput = EmailEinstellungen;
 pub type EmployeeListPayload = LohnBetriebPayload;
 pub type EmployeeListOutput = ArbeitnehmerListeAusgabe;
+pub type EntgeltbescheinigungGetPayload = EntgeltbescheinigungPayload;
+pub type EntgeltbescheinigungGetOutput = Entgeltbescheinigung;
 pub type ErtragsteuerGetPayload = ErtragJahrPayload;
 pub type ErtragsteuerGetOutput = Ertragsteuern;
 pub type EstGetFilingPayload = EstMeldungPayload;
@@ -14022,12 +14395,20 @@ pub type OpenItemGetPayload = PostenId;
 pub type OpenItemGetOutput = OffenerPosten;
 pub type OpenItemListPayload = Listenabfrage;
 pub type OpenItemListOutput = PostenListe;
+pub type PayrollCalendarPayload = CalendarPayload;
+pub type PayrollCalendarOutput = Calendar;
+pub type PayrollChecklistPayload = ChecklistPayload;
+pub type PayrollChecklistOutput = Checklist;
 pub type PayrollPaymentFilePayload = LohnZahlungsdateiPayload;
 pub type PayrollPaymentFileOutput = LohnZahlungsdatei;
 pub type PayrollPaymentsPayload = MonatPayload;
 pub type PayrollPaymentsOutput = LohnZahlungen;
 pub type PayrollSettingsPayload = LohnBetriebPayload;
 pub type PayrollSettingsOutput = LohnEinstellungen;
+pub type PayrollUnsupportedCasesPayload = UnsupportedPayload;
+pub type PayrollUnsupportedCasesOutput = UnsupportedCases;
+pub type PayrollDocumentListPayload = DokumentePayload;
+pub type PayrollDocumentListOutput = PayrollDocuments;
 pub type PayrollRunGetPayload = MonatPayload;
 pub type PayrollRunGetOutput = Vec<LohnLauf>;
 pub type PayrollRunPreviewPayload = MonatPayload;
@@ -14972,6 +15353,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Einspruch>, crate::Error> {
         self.command("einspruch.prepare", payload, opts).await
     }
+    /// Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).
+    pub async fn elstam_record(
+        &self,
+        payload: &RecordPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Recorded>, crate::Error> {
+        self.command("elstam.record", payload, opts).await
+    }
     /// A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
     pub async fn email_receive(
         &self,
@@ -15865,6 +16254,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
         self.command("payroll.confirm_kirchensteuer_rate", payload, opts).await
     }
+    /// Record the state of a step of the payroll checklist (done or open again) with the number it yielded; the number lands in the payroll settings (Unternehmensnummer of the Unfallversicherung, Betriebsnummer, mandate of the Minijob-Zentrale) from today.
+    pub async fn payroll_record_checklist_step(
+        &self,
+        payload: &RecordStepPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
+        self.command("payroll.record_checklist_step", payload, opts).await
+    }
     /// Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
     pub async fn payroll_record_payment(
         &self,
@@ -15881,7 +16278,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<LohnZahlungZurueckgenommen>, crate::Error> {
         self.command("payroll.roll_back_payment", payload, opts).await
     }
-    /// Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+    /// Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung.
     pub async fn payroll_set_settings(
         &self,
         payload: &EinstellungenPayload,
@@ -16672,6 +17069,13 @@ impl crate::Client {
     pub async fn confirmation_list(&self, payload: &Listenabfrage) -> Result<ListeBestaetigung, crate::Error> {
         self.query("confirmation.list", payload).await
     }
+    /// The Beitragsschätzung of a payroll month per Einzugsstelle under the procedure of the payroll settings (§ 23 Abs. 1 SGB IV: expected amount, or the contributions of the previous month): what is due before the run, what the run yields, the Restbeitrag carried into the next month and the one carried in from the previous month.
+    pub async fn contribution_estimate_get(
+        &self,
+        payload: &MonatPayload,
+    ) -> Result<ContributionEstimate, crate::Error> {
+        self.query("contribution_estimate.get", payload).await
+    }
     /// The Kostenstellen of the Mandant.
     pub async fn cost_center_list(&self, payload: &Listenabfrage) -> Result<ListeKostenstelleZeile, crate::Error> {
         self.query("cost_center.list", payload).await
@@ -16715,6 +17119,10 @@ impl crate::Client {
     pub async fn ebilanz_get(&self, payload: &JahrMeldungJahrPayload) -> Result<Jahresmeldung, crate::Error> {
         self.query("ebilanz.get", payload).await
     }
+    /// The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.
+    pub async fn elstam_list(&self, payload: &ListPayload) -> Result<Retrievals, crate::Error> {
+        self.query("elstam.list", payload).await
+    }
     /// The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
     pub async fn email_inbound_get(&self, payload: &Leer) -> Result<EmailEinstellungen, crate::Error> {
         self.query("email_inbound.get", payload).await
@@ -16722,6 +17130,13 @@ impl crate::Client {
     /// The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
     pub async fn employee_list(&self, payload: &LohnBetriebPayload) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
         self.query("employee.list", payload).await
+    }
+    /// The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs. 3 GewO, § 1 EBV) as stored with the run: every item with the provision that requires it, and the PDF (download at GET /v1/files/{hash}), the same file on every download.
+    pub async fn entgeltbescheinigung_get(
+        &self,
+        payload: &EntgeltbescheinigungPayload,
+    ) -> Result<Entgeltbescheinigung, crate::Error> {
+        self.query("entgeltbescheinigung.get", payload).await
     }
     /// The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
     pub async fn ertragsteuer_get(&self, payload: &ErtragJahrPayload) -> Result<Ertragsteuern, crate::Error> {
@@ -16933,7 +17348,7 @@ impl crate::Client {
     pub async fn krankenkasse_list(&self, payload: &Leer) -> Result<KrankenkassenAusgabe, crate::Error> {
         self.query("krankenkasse.list", payload).await
     }
-    /// The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
+    /// The Lohnkonto of an Arbeitnehmer for a calendar year (§ 41 EStG, § 4 LStDV): every settled Abrechnung of a run not replaced, by month, with the Lohnsteuerabzugsmerkmale used, the sums of the year, the end of the retention and the PDF stored with the newest run.
     pub async fn lohnkonto_get(&self, payload: &LohnkontoPayload) -> Result<Lohnkonto, crate::Error> {
         self.query("lohnkonto.get", payload).await
     }
@@ -17030,6 +17445,14 @@ impl crate::Client {
     pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<PostenListe, crate::Error> {
         self.query("open_item.list", payload).await
     }
+    /// The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in frist.list.
+    pub async fn payroll_calendar(&self, payload: &CalendarPayload) -> Result<Calendar, crate::Error> {
+        self.query("payroll.calendar", payload).await
+    }
+    /// The guided steps before the first report to the Sozialversicherung (Unfallversicherung, Betriebsnummer, registration in the SV-Meldeportal, Statusfeststellung of a Geschäftsführer, direct debit mandate): who does each, where, what the product prepared, and its recorded state.
+    pub async fn payroll_checklist(&self, payload: &ChecklistPayload) -> Result<Checklist, crate::Error> {
+        self.query("payroll.checklist", payload).await
+    }
     /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.
     pub async fn payroll_payment_file(
         &self,
@@ -17044,6 +17467,17 @@ impl crate::Client {
     /// The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
     pub async fn payroll_settings(&self, payload: &LohnBetriebPayload) -> Result<LohnEinstellungen, crate::Error> {
         self.query("payroll.settings", payload).await
+    }
+    /// The payroll cases the product does not settle yet (each is refused where it occurs) and the Kennzahlen of the Lohnsteuer-Anmeldung that stay empty. Settle these outside the product.
+    pub async fn payroll_unsupported_cases(
+        &self,
+        payload: &UnsupportedPayload,
+    ) -> Result<UnsupportedCases, crate::Error> {
+        self.query("payroll.unsupported_cases", payload).await
+    }
+    /// Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/files/{hash}.
+    pub async fn payroll_document_list(&self, payload: &DokumentePayload) -> Result<PayrollDocuments, crate::Error> {
+        self.query("payroll_document.list", payload).await
     }
     /// The runs of a month as stored, the replaced ones included.
     pub async fn payroll_run_get(&self, payload: &MonatPayload) -> Result<Vec<LohnLauf>, crate::Error> {
