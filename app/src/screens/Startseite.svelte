@@ -53,7 +53,7 @@
         const schritt = erste ? { code: erste.step!, text: erste.text, href: erste.href ?? null } : null
         meldungSchritt = schritt && !freigabeFremd(schritt) ? schritt : null
         const offen = mit
-          .map((i) => ({ f: i.frist as Frist, z: i.state ? ({ meldung: i.reference!, state: i.state, aktion: { code: i.step ?? '' }, amount: i.amount, name: fristTitel(i.frist as Frist) } as unknown as Meldungszeile) : undefined }))
+          .map((i) => ({ f: i.frist as Frist, z: i.state ? ({ meldung: i.reference!, state: i.state, action: { code: i.step ?? '' }, amount: i.amount, name: fristTitel(i.frist as Frist) } as unknown as Meldungszeile) : undefined }))
           .filter(({ f, z }) => f.lage !== 'abgelaufen' || z)
         ueberfaellig = offen.filter(({ f }) => f.lage === 'abgelaufen')
         const kommend = offen.filter(({ f }) => f.lage !== 'abgelaufen')
