@@ -302,6 +302,8 @@ def edit(path, text):
         t = re.sub(r'(\["(?:werte?|eigenbeleg)"\])\["([a-z_]+)"\]', lambda m: m.group(1) + '["' + (RF.get(m.group(2)) or m.group(2)) + '"]', t)
         # the context sent to a decision port is the port's own format (German keys)
         t = re.sub(r'(kontext\[")([a-z_]+)("\])', lambda m: m.group(1) + (RF.get(m.group(2)) or m.group(2)) + m.group(3), t)
+        # the income-tax engine's result keeps its German keys
+        t = re.sub(r'(\["anlagen_v"\]\[\d+\])\["rows"\]', r'\1["zeilen"]', t)
         # policy cells are keyed by actor kind, which stays German
         t = t.replace('["cells"]["rule"]', '["cells"]["regel"]')
         # an enum variant is a value, not a field: `grundlage: { vorjahr: ... }`

@@ -1152,7 +1152,7 @@ async fn the_seeded_households() {
         arten.contains(&"lohnsteuerbescheinigung") && arten.contains(&"mietunterlage"),
         "{arten:?}"
     );
-    let v = &h["result"]["anlagen_v"][0]["rows"];
+    let v = &h["result"]["anlagen_v"][0]["zeilen"];
     assert_eq!(
         (n(&v["32"]), n(&v["83"]), n(&v["85"])),
         ("10920".into(), "9220".into(), "1700".into()),

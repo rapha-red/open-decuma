@@ -2629,7 +2629,7 @@ async fn the_yearly_return_or_a_locked_year_holds_back_an_included_period() {
                 // Planned Command of Year-end 1 (not built): a direct row of its log entry.
                 let s: String = sqlx::query_scalar(
                     "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
-                     select $1::uuid, max(seq) + 1, now(), '{}', 'year.festschreiben', '{\"jahr\": 2026}', '{}',
+                     select $1::uuid, max(seq) + 1, now(), '{}', 'year.festschreiben', '{\"year\": 2026}', '{}',
                             (array_agg(hash order by seq desc))[1], decode(repeat('11', 32), 'hex')
                      from command_log where mandant_id = $1::uuid returning seq::text",
                 )
