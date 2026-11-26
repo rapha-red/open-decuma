@@ -39,7 +39,7 @@
     void e
     wirkung = null
     if (!e || abschnitt === 'personen' || abschnitt === 'pruefung') return
-    query('erklaerung.wirkung', { jahr: JAHR, abschnitt }).then(
+    query('tax_return.effect', { jahr: JAHR, abschnitt }).then(
       (r) => abschnitt === id && (wirkung = String(r.wirkung)),
       () => {},
     )
@@ -53,7 +53,7 @@
 
   async function weiter(ev: SubmitEvent) {
     ev.preventDefault()
-    const r = await tun(() => command('erklaerung.abschnitt', { jahr: JAHR, abschnitt: id, erledigt: true }))
+    const r = await tun(() => command('tax_return.set_section', { jahr: JAHR, abschnitt: id, erledigt: true }))
     if (r) go(id === 'pruefung' ? ERGEBNIS : pfad(SCHRITTE[nr + 1]))
   }
 
@@ -64,7 +64,7 @@
     try {
       const seiten = []
       for (const f of files) seiten.push((await hochladen(f)).hash)
-      const r = await command('beleg.einliefern', { seiten, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+      const r = await command('beleg.deliver', { seiten, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
       await setze(art, bezug, {}, aufwand, r.beleg_id)
     } catch (x) {
       est.error = x
@@ -158,13 +158,13 @@
             <p class="small"><a href="#/konto/unternehmen/haushalt">{t('es.pe.konto')}</a></p>
             {#if ihr}
               <label class="field" for="person-a"><span><span class="term" use:tip={t('es.pe.person_a.tip')}>{t('es.pe.person_a')}</span></span>
-                <select id="person-a" value={e.personen[0].id} onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, person_a: ev.currentTarget.value }))}>{#each e.personen as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+                <select id="person-a" value={e.personen[0].id} onchange={(ev) => tun(() => command('tax_return.configure', { jahr: JAHR, person_a: ev.currentTarget.value }))}>{#each e.personen as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
               </label>
               <fieldset>
                 <legend class="label"><span class="term" use:tip={t('es.pe.wahl.tip')}>{t('es.pe.wahl')}</span></legend>
                 {#each [['zusammenveranlagung', e.ergebnis.zusammen], ['einzelveranlagung_ehegatten', null]] as const as [art, z] (art)}
                   <label class="opt" class:on={e.gewaehlt === art}>
-                    <input type="radio" name="veranlagung" value={art} checked={e.gewaehlt === art} disabled={art === 'zusammenveranlagung' && !e.zusammen_moeglich} onchange={() => tun(() => command('erklaerung.einstellen', { jahr: JAHR, veranlagungsart: art }))} />
+                    <input type="radio" name="veranlagung" value={art} checked={e.gewaehlt === art} disabled={art === 'zusammenveranlagung' && !e.zusammen_moeglich} onchange={() => tun(() => command('tax_return.configure', { jahr: JAHR, veranlagungsart: art }))} />
                     <span><strong>{t(`es.art.${art}` as Key)}</strong><br /><span class="small">{t(`es.art.${art}.line` as Key)}</span></span>
                     <span class="num">{eur(z ? Number(z.festzusetzende_einkommensteuer) + Number(z.solidaritaetszuschlag) : Number(e.ergebnis.individually_total?.tax ?? 0))}</span>
                   </label>
@@ -173,9 +173,9 @@
               <p class="small">{t('es.pe.keine')}</p>
               {#if e.gewaehlt === 'einzelveranlagung_ehegatten'}
                 <label class="field" for="split-35a"><span><span class="term" use:tip={t('es.pe.35a.tip')}>{t('es.pe.35a', { name: vorname(e.personen[0].name) })}</span></span>
-                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" value={e.aufteilung_35a_a == null ? '' : Math.round(Number(e.aufteilung_35a_a) * 100)} onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
+                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" value={e.aufteilung_35a_a == null ? '' : Math.round(Number(e.aufteilung_35a_a) * 100)} onchange={(ev) => tun(() => command('tax_return.configure', { jahr: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
                 </label>
-                <button type="button" class="link-btn" onclick={() => tun(() => command('erklaerung.einstellen', { jahr: JAHR, aufteilung_35a_a: null }))}>{t('es.pe.35a.haelfte')}</button>
+                <button type="button" class="link-btn" onclick={() => tun(() => command('tax_return.configure', { jahr: JAHR, aufteilung_35a_a: null }))}>{t('es.pe.35a.haelfte')}</button>
               {/if}
               {@render merke(t('es.pe.getrennt'), true)}
             {/if}
@@ -183,7 +183,7 @@
               <legend class="label">{tz('es.pe.ausserhalb')}</legend>
               {#each e.ausserhalb_fragen as f (f.key)}
                 {@const an = e.ausserhalb}
-                <label class="check"><input type="checkbox" checked={an.includes(f.key)} onchange={(ev) => tun(() => command('erklaerung.einstellen', { jahr: JAHR, ausserhalb: ev.currentTarget.checked ? [...an, f.key] : an.filter((x) => x !== f.key) }))} /> <span>{f.frage}</span></label>
+                <label class="check"><input type="checkbox" checked={an.includes(f.key)} onchange={(ev) => tun(() => command('tax_return.configure', { jahr: JAHR, ausserhalb: ev.currentTarget.checked ? [...an, f.key] : an.filter((x) => x !== f.key) }))} /> <span>{f.frage}</span></label>
               {/each}
               {#if e.unvollstaendig}<p class="note attn">{t('es.pe.unvollstaendig')}</p>{/if}
             </fieldset>
@@ -254,14 +254,14 @@
               {@const w = k.werte as { name: string; monate?: number }}
               <section class="person">
                 <h2>{w.name}</h2>
-                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('privat.stamm_setzen', { id: k.id, art: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
-                {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('privat.stamm_setzen', { id: k.id, art: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
-                <button type="button" class="btn" onclick={() => tun(() => command('privat.stamm_entfernen', { id: k.id }))}>{t('es.ki.entfernen', { name: w.name })}</button>
+                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('private.set_master_record', { id: k.id, art: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
+                {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('private.set_master_record', { id: k.id, art: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
+                <button type="button" class="btn" onclick={() => tun(() => command('private.remove_master_record', { id: k.id }))}>{t('es.ki.entfernen', { name: w.name })}</button>
               </section>
             {/each}
             <div class="neu">
               <label class="field" for="kind-name"><span>{t('es.ki.name')}</span><input id="kind-name" autocomplete="off" /></label>
-              <button type="button" class="btn" onclick={() => { const el = document.getElementById('kind-name') as HTMLInputElement; const name = el.value.trim(); if (name) tun(() => command('privat.stamm_setzen', { art: 'kind', werte: { name } })).then(() => (el.value = '')) }}>{t('es.ki.hinzu')}</button>
+              <button type="button" class="btn" onclick={() => { const el = document.getElementById('kind-name') as HTMLInputElement; const name = el.value.trim(); if (name) tun(() => command('private.set_master_record', { art: 'kind', werte: { name } })).then(() => (el.value = '')) }}>{t('es.ki.hinzu')}</button>
             </div>
             {#each ['kinderbetreuung_ohne_kind', 'kinderbetreuung_alter'] as c (c)}{#if offen(e, c)}<p class="note attn" data-frage={c}><span class="status attn">{t('es.frage')}</span> {e.offene_punkte.find((x) => x.code === c)?.text}</p>{/if}{/each}
             {#if kinder.length && aufwand('kinderbetreuung')}

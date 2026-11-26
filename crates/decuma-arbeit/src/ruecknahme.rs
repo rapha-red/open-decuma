@@ -1,10 +1,10 @@
 //! Work 1b (#137, ADR 0041): the Rücknahme of a Regel. Everything a paused Regel booked is
 //! reversed in one Command, after a preview that is a query. The source is the Command-Log: the
-//! entries of the Regel as Actor, the Buchungen each entry posted (its `buchung.gebucht` Events),
+//! entries of the Regel as Actor, the Buchungen each entry posted (its `buchung.posted` Events),
 //! the Regeln that reacted to its Events. Each reversal is the single Storno of Books 1 (or the
 //! "Lösen" of Books 2 for a payment the Regel matched), run through the registry with its own log
 //! entry; the Rücknahme adds no second way to change the books. What it leaves alone is listed
-//! with a reason and a next step. A Rücknahme is the log entry of `regel.zuruecknehmen`.
+//! with a reason and a next step. A Rücknahme is the log entry of `rule.roll_back`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -34,6 +34,7 @@ pub struct Auswahl {
     pub bis: Option<DateTime<Utc>>,
     /// Only what these versions of the Regel did (1 is the version as created).
     #[serde(default)]
+    #[serde(rename = "versions")]
     pub versionen: Vec<i64>,
     /// Also what other Regeln did in reaction to this one; each must be paused.
     #[serde(default)]
@@ -50,8 +51,10 @@ pub struct Auswahl {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VorschauPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     #[serde(default)]
+    #[serde(rename = "selection")]
     pub auswahl: Auswahl,
     /// The page of `faelle` (1 is the first).
     #[serde(default)]
@@ -61,14 +64,18 @@ pub struct VorschauPayload {
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ZuruecknehmenPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     #[serde(default)]
+    #[serde(rename = "selection")]
     pub auswahl: Auswahl,
-    /// The `vorschau_hash` of regel.ruecknahme_vorschau for exactly this selection.
+    /// The `vorschau_hash` of rule.rollback_preview for exactly this selection.
     #[serde(default)]
+    #[serde(rename = "preview_hash")]
     pub vorschau_hash: Option<String>,
     /// Why; it becomes the Begründung of every Storno.
     #[serde(default)]
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
 }
 
@@ -76,9 +83,12 @@ pub struct ZuruecknehmenPayload {
 #[schemars(rename = "RuecknahmeFall")]
 pub struct Fall {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// The Regel that posted it (this one or a Folgeregel).
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     /// The version of that Regel when its Command ran.
     pub version: i64,
@@ -87,12 +97,15 @@ pub struct Fall {
     pub brutto: Betrag,
     /// stornieren, loesen (a payment the Regel matched: Storno, the Offener Posten reopens, the
     /// Bankumsatz is open again) or ueberspringen.
+    #[serde(rename = "result")]
     pub ergebnis: String,
     /// The reason of a skip: bereits_storniert, von_person_bestaetigt, zeitraum_festgeschrieben,
     /// jahr_gesperrt, jahreserklaerung_uebermittelt, posten_ausgeglichen, folgebuchung, folgeregel, beleg_geteilt.
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
     /// What it depends on: the payment, the later Buchung, the Folgeregel, the Storno or the Meldung.
     pub bezug: Option<String>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
     #[serde(skip)]
     seq: i64,
@@ -108,9 +121,12 @@ pub struct Fall {
 // The OpenAPI name: `Gruppe` is the result group of the Suche.
 #[schemars(rename = "RuecknahmeGruppe")]
 pub struct Gruppe {
+    #[serde(rename = "reason")]
     pub grund: String,
+    #[serde(rename = "count")]
     pub anzahl: usize,
     pub brutto: Betrag,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -118,10 +134,13 @@ pub struct Gruppe {
 #[schemars(rename = "RuecknahmeZeitraum")]
 pub struct Zeitraum {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// entwurf, freigegeben, uebermittelt, berichtigung_noetig.
+    #[serde(rename = "state")]
     pub zustand: String,
     /// Buchungen of the selection in it (reversed or, for a transmitted period, skipped).
+    #[serde(rename = "count")]
     pub anzahl: usize,
     /// The Umsatzsteuer and the Vorsteuer of their lines in this period.
     pub umsatzsteuer: Betrag,
@@ -133,18 +152,22 @@ pub struct Zeitraum {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct NichtRuecknehmbar {
     /// rechnung_ausgestellt, extern_gesendet or stammdaten.
+    #[serde(rename = "kind")]
     pub art: String,
     pub command: String,
     pub am: DateTime<Utc>,
     /// The ids and values of the Command as logged (recipient, Rechnung, new value).
     pub objekt: Value,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Folgeregel {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     pub name: String,
+    #[serde(rename = "active")]
     pub aktiv: bool,
     pub buchungen: usize,
 }
@@ -158,11 +181,15 @@ pub struct Version {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Vorschau {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     pub satz: String,
+    #[serde(rename = "active")]
     pub aktiv: bool,
+    #[serde(rename = "versions")]
     pub versionen: Vec<Version>,
     /// Buchungen reversed by this part.
+    #[serde(rename = "count")]
     pub anzahl: usize,
     pub brutto: Betrag,
     pub umsatzsteuer: Betrag,
@@ -170,9 +197,12 @@ pub struct Vorschau {
     /// Abgleiche released; each reopens its Offene Posten.
     pub abgleiche: usize,
     /// Open confirmations of the Regel, withdrawn.
+    #[serde(rename = "proposals")]
     pub vorschlaege: usize,
     /// Entwürfe of Rechnungen and Mahnungen the Regel created, discarded.
+    #[serde(rename = "drafts")]
     pub entwuerfe: usize,
+    #[serde(rename = "periods")]
     pub zeitraeume: Vec<Zeitraum>,
     pub uebersprungen: Vec<Gruppe>,
     pub nicht_ruecknehmbar: Vec<NichtRuecknehmbar>,
@@ -183,7 +213,9 @@ pub struct Vorschau {
     pub faelle: Vec<Fall>,
     pub faelle_gesamt: usize,
     /// Over the selection and every item with its outcome; the Command carries it.
+    #[serde(rename = "preview_hash")]
     pub vorschau_hash: String,
+    #[serde(rename = "warnings")]
     pub warnungen: Vec<Warnung>,
     #[serde(skip)]
     alle: Vec<Fall>,
@@ -244,7 +276,7 @@ fn schritt(ctx: &Ctx, grund: &str) -> String {
         ),
         "beleg_geteilt" => ("Correct the Vorgang on its own.", "Den Vorgang einzeln korrigieren"),
         "rechnung_ausgestellt" => (
-            "Create a Stornorechnung (rechnung.stornieren) and give its reason.",
+            "Create a Stornorechnung (invoice.storno) and give its reason.",
             "Stornorechnung erstellen",
         ),
         "extern_gesendet" => (
@@ -290,9 +322,9 @@ async fn eintraege(ctx: &mut Ctx) -> Result<Vec<Eintrag>, Error> {
     )> = sqlx::query_as(
         "select l.seq, l.at, l.command, l.payload, l.begruendung,
            case when l.actor->>'kind' = 'regel' then (l.actor->>'id')::uuid end,
-           (select b.regel_id from bestaetigung b where l.command = 'bestaetigung.annehmen'
-              and b.id::text = l.payload->>'bestaetigung_id' and b.command <> 'regel.zuruecknehmen')
-         from command_log l where l.actor->>'kind' = 'regel' or l.command = 'bestaetigung.annehmen'
+           (select b.regel_id from bestaetigung b where l.command = 'confirmation.accept'
+              and b.id::text = l.payload->>'bestaetigung_id' and b.command <> 'rule.roll_back')
+         from command_log l where l.actor->>'kind' = 'regel' or l.command = 'confirmation.accept'
          order by l.seq",
     )
     .fetch_all(ctx.db())
@@ -322,10 +354,10 @@ async fn eintraege(ctx: &mut Ctx) -> Result<Vec<Eintrag>, Error> {
         .collect())
 }
 
-/// The version of a Regel when the entry `seq` ran: 1 plus the regel.aendern entries before it.
+/// The version of a Regel when the entry `seq` ran: 1 plus the rule.update entries before it.
 async fn aenderungen(ctx: &mut Ctx) -> Result<HashMap<Uuid, Vec<i64>>, Error> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
-        "select payload->>'regel_id', seq from command_log where command = 'regel.aendern' order by seq",
+        "select payload->>'regel_id', seq from command_log where command = 'rule.update' order by seq",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -403,7 +435,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         .collect();
     let gebucht: Vec<(i64, Uuid)> = sqlx::query_as(
         "select e.log_seq, (e.payload->>'buchung_id')::uuid from event e
-         where e.type = 'buchung.gebucht' and e.log_seq = any($1)",
+         where e.type = 'buchung.posted' and e.log_seq = any($1)",
     )
     .bind(&seqs)
     .fetch_all(ctx.db())
@@ -467,10 +499,10 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     .bind([decuma_meldung::MELDUNGSART, decuma_meldung::JAHRESERKLAERUNG])
     .fetch_all(ctx.db())
     .await?;
-    // A locked year (I-28): `jahr.festschreiben` of Year-end 1 (not built yet; keyed on its planned
+    // A locked year (I-28): `year.festschreiben` of Year-end 1 (not built yet; keyed on its planned
     // name). Nobody includes its Buchungen.
     let gesperrt: Vec<i32> = sqlx::query_scalar(
-        "select distinct (payload->>'jahr')::int from command_log where command = 'jahr.festschreiben' and payload ? 'jahr'",
+        "select distinct (payload->>'jahr')::int from command_log where command = 'year.festschreiben' and payload ? 'jahr'",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -654,7 +686,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         regeln.extend(folgeregeln.keys());
     }
     let bestaetigungen: Vec<Uuid> = sqlx::query_scalar(
-        "select id from bestaetigung where zustand = 'offen' and regel_id = any($1) and command <> 'regel.zuruecknehmen'
+        "select id from bestaetigung where zustand = 'offen' and regel_id = any($1) and command <> 'rule.roll_back'
          order by id",
     )
     .bind(&regeln)
@@ -676,7 +708,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
             continue;
         }
         let art = match e.command.as_str() {
-            "rechnung.entwurf_anlegen" | "mahnung.erstellen" => {
+            "invoice.create_draft" | "dunning_notice.create" => {
                 let (k, feld) = if e.command.starts_with("rechnung") {
                     ("rechnung", "rechnung_id")
                 } else {
@@ -694,7 +726,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                     ("rechnung", Some(id)) => {
                         sqlx::query_scalar(
                             "select exists(select 1 from rechnung where id = $1 and nummer is null)
-                           and not exists(select 1 from command_log where command = 'rechnung.entwurf_aendern'
+                           and not exists(select 1 from command_log where command = 'invoice.update_draft'
                              and payload->>'rechnung_id' = $1::text and actor->>'kind' <> 'regel')",
                         )
                         .bind(id)
@@ -714,12 +746,12 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 }
                 continue;
             }
-            "rechnung.ausstellen" | "serie.ausfuehren" => "rechnung_ausgestellt",
-            "rechnung.senden"
-            | "mahnung.senden"
-            | "webhook.senden"
-            | "rechnung.als_gesendet_markieren"
-            | "mahnung.als_gesendet_markieren" => "extern_gesendet",
+            "invoice.issue" | "recurring_invoice.execute" => "rechnung_ausgestellt",
+            "invoice.send"
+            | "dunning_notice.send"
+            | "webhook.send"
+            | "invoice.mark_as_sent"
+            | "dunning_notice.mark_as_sent" => "extern_gesendet",
             c if ctx.registry.get(c).is_some_and(|x| x.freigabeklasse.is_none()) => "stammdaten",
             _ => continue,
         };
@@ -834,7 +866,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 ),
             )
         };
-        warn("festgeschrieben_unberuehrt", sp(ctx, &en, &de));
+        warn("festgeschrieben_untouched", sp(ctx, &en, &de));
     }
     for z in zeitraeume.values().filter(|z| !z.uebersprungen) {
         if z.zustand == "freigegeben" {
@@ -979,8 +1011,8 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
 pub struct VorschauLesen;
 
 impl Command for VorschauLesen {
-    const NAME: &'static str = "regel.ruecknahme_vorschau";
-    const DESCRIPTION: &'static str = "The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash regel.zuruecknehmen carries. This is the dry run; it changes nothing.";
+    const NAME: &'static str = "rule.rollback_preview";
+    const DESCRIPTION: &'static str = "The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash rule.roll_back carries. This is the dry run; it changes nothing.";
     const KIND: Kind = Kind::Query;
     type Payload = VorschauPayload;
     type Output = Vorschau;
@@ -1006,20 +1038,28 @@ pub struct StornoPaar {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zurueckgenommen {
+    #[serde(rename = "rollback_id")]
     pub ruecknahme_id: Uuid,
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
+    #[serde(rename = "rationale")]
     pub begruendung: String,
+    #[serde(rename = "count")]
     pub anzahl: usize,
     pub brutto: Betrag,
     pub stornos: Vec<StornoPaar>,
     /// The Vorgänge back in the Eingang, as one group.
+    #[serde(rename = "cases")]
     pub vorgaenge: Vec<Uuid>,
     pub abgleiche: usize,
+    #[serde(rename = "proposals")]
     pub vorschlaege: usize,
+    #[serde(rename = "drafts")]
     pub entwuerfe: usize,
     /// What was left alone, each with its reason and next step.
     pub uebersprungen: Vec<Fall>,
     pub nicht_ruecknehmbar: Vec<NichtRuecknehmbar>,
+    #[serde(rename = "periods")]
     pub zeitraeume: Vec<Zeitraum>,
     pub teil: usize,
     pub teile: usize,
@@ -1042,7 +1082,7 @@ async fn vorpruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, actor: &Actor) -> R
             "the Regel is active; it could add items while they are reversed",
             "Die Regel ist aktiv; sie könnte weiter buchen, während zurückgenommen wird.",
         )
-        .next("Pause the Regel (regel.pausieren), then look at the preview.")
+        .next("Pause the Regel (rule.pause), then look at the preview.")
         .next_de("Regel pausieren"));
     }
     let hash = p
@@ -1051,7 +1091,7 @@ async fn vorpruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, actor: &Actor) -> R
         .filter(|h| !h.trim().is_empty())
         .ok_or_else(|| {
             ungueltig("the preview hash is missing", "Der Hash der Vorschau fehlt.")
-                .next("Get the preview (regel.ruecknahme_vorschau) and send its vorschau_hash.")
+                .next("Get the preview (rule.rollback_preview) and send its vorschau_hash.")
                 .next_de("Vorschau abrufen")
         })?;
     let begruendung = p.begruendung.clone().filter(|b| !b.trim().is_empty()).ok_or_else(|| {
@@ -1105,7 +1145,7 @@ async fn pruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, hash: &str) -> Result<
             format!("the Folgeregel {:?} is active", f.name),
             format!("Die Folgeregel „{}“ ist aktiv.", f.name),
         )
-        .next(format!("Pause the Folgeregel {:?} (regel.pausieren).", f.name))
+        .next(format!("Pause the Folgeregel {:?} (rule.pause).", f.name))
         .next_de(format!("Folgeregel „{}“ pausieren", f.name)));
     }
     if v.teile > 1 && p.auswahl.teil.is_none() {
@@ -1121,7 +1161,7 @@ async fn pruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, hash: &str) -> Result<
             "something changed since the preview",
             "Seit der Vorschau hat sich etwas geändert.",
         )
-        .next("Look at the preview again (regel.ruecknahme_vorschau).")
+        .next("Look at the preview again (rule.rollback_preview).")
         .next_de("Vorschau erneut ansehen"));
     }
     if v.anzahl == 0 && v.vorschlaege == 0 && v.entwuerfe == 0 {
@@ -1150,11 +1190,11 @@ async fn pruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, hash: &str) -> Result<
 pub struct Zuruecknehmen;
 
 impl Command for Zuruecknehmen {
-    const NAME: &'static str = "regel.zuruecknehmen";
-    const DESCRIPTION: &'static str = "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with regel.erneut_anwenden.";
+    const NAME: &'static str = "rule.roll_back";
+    const DESCRIPTION: &'static str = "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Sammelkorrektur);
     const IDEMPOTENT: bool = true;
-    const BEI_NACHFRAGE: Option<&'static str> = Some("regel.ruecknahme_vormerken");
+    const BEI_NACHFRAGE: Option<&'static str> = Some("rule.stage_rollback");
     type Payload = ZuruecknehmenPayload;
     type Output = Zurueckgenommen;
     async fn handle(p: ZuruecknehmenPayload, ctx: &mut Ctx) -> Result<Zurueckgenommen, Error> {
@@ -1171,7 +1211,7 @@ impl Command for Zuruecknehmen {
             if let Some(u) = f.umsatz_id {
                 if geloest.insert(u) {
                     let r = ctx
-                        .ausfuehren("bankumsatz.loesen", json!({ "umsatz_id": u }), Some(&origin))
+                        .ausfuehren("bank_transaction.unassign", json!({ "umsatz_id": u }), Some(&origin))
                         .await?;
                     for s in r["storno_ids"].as_array().into_iter().flatten() {
                         if let Some(s) = s.as_str().and_then(|s| s.parse().ok()) {
@@ -1186,7 +1226,7 @@ impl Command for Zuruecknehmen {
             }
             let r = ctx
                 .ausfuehren(
-                    "buchung.stornieren",
+                    "buchung.storno",
                     json!({ "buchung_id": f.buchung_id }),
                     Some(&origin),
                 )
@@ -1209,9 +1249,9 @@ impl Command for Zuruecknehmen {
             .await?;
         for (k, e) in &v.entwurf_ids {
             let (c, feld) = if k == "rechnung" {
-                ("rechnung.entwurf_loeschen", "rechnung_id")
+                ("invoice.delete_draft", "rechnung_id")
             } else {
-                ("mahnung.verwerfen", "mahnung_id")
+                ("dunning_notice.discard", "mahnung_id")
             };
             ctx.ausfuehren(c, json!({ feld: e }), Some(&origin)).await?;
         }
@@ -1271,7 +1311,7 @@ impl Command for Zuruecknehmen {
         }
         let brutto = v.alle.iter().filter(|f| f.grund.is_none()).map(|f| f.brutto).sum();
         ctx.emit(
-            "regel.zurueckgenommen",
+            "rule.rolled_back",
             json!({ "ruecknahme_id": id, "regel_id": p.regel_id, "anzahl": v.anzahl, "begruendung": begruendung }),
         );
         Ok(Zurueckgenommen {
@@ -1329,7 +1369,7 @@ pub struct Vorgemerkt {
 pub struct Vormerken;
 
 impl Command for Vormerken {
-    const NAME: &'static str = "regel.ruecknahme_vormerken";
+    const NAME: &'static str = "rule.stage_rollback";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only).";
     type Payload = VormerkenPayload;
@@ -1352,7 +1392,7 @@ impl Command for Vormerken {
         let vorschau = json!({ "anzahl": v.anzahl, "brutto": v.brutto, "uebersprungen": v.uebersprungen, "zeitraeume": v.zeitraeume, "vorschau_hash": hash });
         sqlx::query(
             "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am, vorschau)
-             values ($1, $2, $3, 'regel.zuruecknehmen', $4, $5, 'offen', $6, $7) on conflict (begruendung) do nothing",
+             values ($1, $2, $3, 'rule.roll_back', $4, $5, 'offen', $6, $7) on conflict (begruendung) do nothing",
         )
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
@@ -1375,6 +1415,7 @@ impl Command for Vormerken {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Rueckgekehrt {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
     /// Still unbooked.
     pub offen: bool,
@@ -1384,14 +1425,18 @@ pub struct Rueckgekehrt {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Ruecknahme {
+    #[serde(rename = "rollback_id")]
     pub ruecknahme_id: Uuid,
     pub am: DateTime<Utc>,
     pub actor: Value,
+    #[serde(rename = "rationale")]
     pub begruendung: String,
+    #[serde(rename = "count")]
     pub anzahl: usize,
     pub brutto: Betrag,
     /// The skipped items not settled since (a Buchung reversed or corrected since is settled).
     pub uebersprungen: Vec<Value>,
+    #[serde(rename = "cases")]
     pub vorgaenge: Vec<Rueckgekehrt>,
 }
 
@@ -1399,7 +1444,7 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
     let r = regel::lesen(ctx, regel_id).await?;
     let typ = ereignisse::typ(&r.regel.ausloeser);
     let rows: Vec<(DateTime<Utc>, Value, Value)> = sqlx::query_as(
-        "select at, actor, result from command_log where command = 'regel.zuruecknehmen' and payload->>'regel_id' = $1
+        "select at, actor, result from command_log where command = 'rule.roll_back' and payload->>'regel_id' = $1
            and ($2::text is null or result->>'ruecknahme_id' = $2) order by seq desc",
     )
     .bind(regel_id.to_string())
@@ -1449,7 +1494,7 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
     Ok(out)
 }
 
-/// Whether a returned Vorgang is unbooked, and the values of its Event `vorgang.bereit`.
+/// Whether a returned Vorgang is unbooked, and the values of its Event `case.ready`.
 async fn werte_vorgang(ctx: &mut Ctx, vorgang: Uuid) -> Result<(bool, serde_json::Map<String, Value>), Error> {
     let row: Option<(String, Option<Uuid>)> = sqlx::query_as(
         "select v.zustand, (select b.id from beleg b where b.vorgang_id = v.id order by b.nummer limit 1) from vorgang v where v.id = $1",
@@ -1460,7 +1505,7 @@ async fn werte_vorgang(ctx: &mut Ctx, vorgang: Uuid) -> Result<(bool, serde_json
     let Some((zustand, beleg)) = row else {
         return Ok((false, Default::default()));
     };
-    let typ = ereignisse::typ("vorgang.bereit").expect("known type");
+    let typ = ereignisse::typ("case.ready").expect("known type");
     let w = ereignisse::werte(ctx.db(), typ, &json!({ "vorgang_id": vorgang, "beleg_id": beleg })).await?;
     Ok((zustand != "gebucht" && zustand != "erledigt_ohne_buchung", w))
 }
@@ -1468,8 +1513,8 @@ async fn werte_vorgang(ctx: &mut Ctx, vorgang: Uuid) -> Result<(bool, serde_json
 pub struct RuecknahmenLesen;
 
 impl Command for RuecknahmenLesen {
-    const NAME: &'static str = "regel.ruecknahmen";
-    const DESCRIPTION: &'static str = "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of regel.erneut_anwenden).";
+    const NAME: &'static str = "rule.rollbacks";
+    const DESCRIPTION: &'static str = "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again).";
     const KIND: Kind = Kind::Query;
     type Payload = regel::RegelId;
     type Output = Vec<Ruecknahme>;
@@ -1481,13 +1526,16 @@ impl Command for RuecknahmenLesen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ErneutPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
+    #[serde(rename = "rollback_id")]
     pub ruecknahme_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Erneut {
     /// Booked by the Regel now.
+    #[serde(rename = "posted")]
     pub gebucht: Vec<Uuid>,
     /// Waiting for a person's confirmation (Freigaberichtlinie).
     pub vorgemerkt: Vec<Uuid>,
@@ -1498,8 +1546,8 @@ pub struct Erneut {
 pub struct ErneutAnwenden;
 
 impl Command for ErneutAnwenden {
-    const NAME: &'static str = "regel.erneut_anwenden";
-    const DESCRIPTION: &'static str = "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is regel.ruecknahmen. Vorgänge the condition no longer matches stay in the Eingang.";
+    const NAME: &'static str = "rule.apply_again";
+    const DESCRIPTION: &'static str = "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ErneutPayload;
     type Output = Erneut;
@@ -1507,7 +1555,7 @@ impl Command for ErneutAnwenden {
         let r = regel::lesen(ctx, p.regel_id).await?;
         if !r.aktiv {
             return Err(konflikt("the Regel is paused", "Die Regel ist pausiert.")
-                .next("Switch the Regel on (regel.aktivieren), then apply it again.")
+                .next("Switch the Regel on (rule.activate), then apply it again.")
                 .next_de("Regel fortsetzen"));
         }
         let rn = ruecknahmen(ctx, p.regel_id, Some(p.ruecknahme_id))
@@ -1571,8 +1619,8 @@ impl Command for ErneutAnwenden {
 /// After a Rücknahme, a Regel switched on again without a change warns (it may be the data).
 pub(crate) async fn unveraendert(ctx: &mut Ctx, regel_id: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
-        "select coalesce((select max(seq) from command_log where command = 'regel.zuruecknehmen' and payload->>'regel_id' = $1), 0)
-              > coalesce((select max(seq) from command_log where command = 'regel.aendern' and payload->>'regel_id' = $1), 0)",
+        "select coalesce((select max(seq) from command_log where command = 'rule.roll_back' and payload->>'regel_id' = $1), 0)
+              > coalesce((select max(seq) from command_log where command = 'rule.update' and payload->>'regel_id' = $1), 0)",
     )
     .bind(regel_id.to_string())
     .fetch_one(ctx.db())

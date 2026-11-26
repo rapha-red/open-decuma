@@ -51,19 +51,23 @@ pub struct Aktion {
 #[serde(deny_unknown_fields)]
 pub struct RegelDaten {
     pub name: String,
+    #[serde(rename = "kind")]
     pub art: Art,
-    /// An event type of `ereignis.typen`.
+    /// An event type of `event.types`.
+    #[serde(rename = "trigger")]
     pub ausloeser: String,
     #[serde(default)]
+    #[serde(rename = "condition")]
     pub bedingung: Option<Bedingung>,
+    #[serde(rename = "action")]
     pub aktion: Aktion,
 }
 
 fn ungueltig(en: String, de: String) -> Error {
     Error::new(Code::Validation, en)
         .de(de)
-        .next("Use the event types and fields of ereignis.typen and a Command of the registry.")
-        .next_de("Nimm Ereignistypen und Felder aus der Liste der Ereignistypen (ereignis.typen) und einen Befehl aus der Liste der Befehle.")
+        .next("Use the event types and fields of event.types and a Command of the registry.")
+        .next_de("Nimm Ereignistypen und Felder aus der Liste der Ereignistypen (event.types) und einen Befehl aus der Liste der Befehle.")
 }
 
 fn platzhalter(v: &Value, out: &mut Vec<String>) {
@@ -130,17 +134,17 @@ impl RegelDaten {
         }
         // A Regel that takes back Regeln is a loop by design (Work 1b).
         if registry.get(c).and_then(|e| e.freigabeklasse) == Some(Freigabeklasse::Sammelkorrektur)
-            || c == "regel.erneut_anwenden"
+            || c == "rule.apply_again"
         {
             return Err(Error::new(Code::Validation, format!("a Regel cannot issue {c}"))
                 .de(format!("Eine Regel kann {c} nicht ausführen."))
                 .next("Choose another action.")
                 .next_de("andere Aktion wählen"));
         }
-        if self.art == Art::WebhookAktion && c != "webhook.senden" {
+        if self.art == Art::WebhookAktion && c != "webhook.send" {
             return Err(ungueltig(
-                "a Webhook-Aktion issues webhook.senden".into(),
-                "Eine Webhook-Aktion führt webhook.senden aus.".into(),
+                "a Webhook-Aktion issues webhook.send".into(),
+                "Eine Webhook-Aktion führt webhook.send aus.".into(),
             ));
         }
         let mut p = vec![];
@@ -186,29 +190,29 @@ impl RegelDaten {
 /// without words reads as "eine Aktion ausführen", its name stays in the Regel's data.
 pub fn aktion_wort(command: &str, sp: Sprache) -> &'static str {
     let (en, de) = match command {
-        "buchung.erfassen" => ("book the Beleg", "den Beleg buchen"),
-        "buchung.buchen" => ("post a Buchung", "eine Buchung buchen"),
-        "bankumsaetze.passende_zuordnen" => ("match the fitting bank transactions", "passende Bankumsätze zuordnen"),
-        "bankumsatz.zuordnen" => ("match the bank transaction", "den Bankumsatz zuordnen"),
-        "webhook.senden" => ("send a webhook", "einen Webhook senden"),
-        "rechnung.ausstellen" => ("issue the Rechnung", "die Rechnung ausstellen"),
-        "rechnung.senden" => ("send the Rechnung", "die Rechnung senden"),
-        "serie.ausfuehren" => ("create the recurring Rechnung", "die wiederkehrende Rechnung erstellen"),
-        "mahnung.erstellen" => ("create a Mahnung", "eine Mahnung erstellen"),
-        "mahnung.senden" => ("send the Mahnung", "die Mahnung senden"),
-        "beleg.zuordnen" => ("attach the Beleg to a Buchung", "den Beleg einer Buchung zuordnen"),
-        "vorgang.ohne_buchung_erledigen" => (
+        "buchung.record" => ("book the Beleg", "den Beleg buchen"),
+        "buchung.post" => ("post a Buchung", "eine Buchung buchen"),
+        "bank_transaction.assign_matching" => ("match the fitting bank transactions", "passende Bankumsätze zuordnen"),
+        "bank_transaction.assign" => ("match the bank transaction", "den Bankumsatz zuordnen"),
+        "webhook.send" => ("send a webhook", "einen Webhook senden"),
+        "invoice.issue" => ("issue the Rechnung", "die Rechnung ausstellen"),
+        "invoice.send" => ("send the Rechnung", "die Rechnung senden"),
+        "recurring_invoice.execute" => ("create the recurring Rechnung", "die wiederkehrende Rechnung erstellen"),
+        "dunning_notice.create" => ("create a Mahnung", "eine Mahnung erstellen"),
+        "dunning_notice.send" => ("send the Mahnung", "die Mahnung senden"),
+        "beleg.assign" => ("attach the Beleg to a Buchung", "den Beleg einer Buchung zuordnen"),
+        "case.resolve_without_buchung" => (
             "close the Vorgang without a Buchung",
             "den Vorgang ohne Buchung erledigen",
         ),
-        "rueckfrage.beantworten" => ("answer the Rückfrage", "die Rückfrage beantworten"),
-        "zahlung.erfassen" => ("record a payment", "eine Zahlung erfassen"),
-        "belegdaten.korrigieren" => ("correct the Belegdaten", "die Belegdaten korrigieren"),
-        "kassenbuch.eintragen" => ("make an entry in the Kassenbuch", "einen Eintrag ins Kassenbuch machen"),
-        "geschaeftspartner.anlegen" => ("create a Geschäftspartner", "einen Geschäftspartner anlegen"),
-        "posten.rest_erlassen" => ("waive the rest for good", "den Rest endgültig erlassen"),
-        "forderung.ausbuchen" => ("write off the Forderung", "die Forderung ausbuchen"),
-        "kurs.erfassen" => ("record the exchange rate", "den Umrechnungskurs erfassen"),
+        "question.answer" => ("answer the Rückfrage", "die Rückfrage beantworten"),
+        "payment.record" => ("record a payment", "eine Zahlung erfassen"),
+        "beleg_data.correct" => ("correct the Belegdaten", "die Belegdaten korrigieren"),
+        "cash_book.enter" => ("make an entry in the Kassenbuch", "einen Eintrag ins Kassenbuch machen"),
+        "business_partner.create" => ("create a Geschäftspartner", "einen Geschäftspartner anlegen"),
+        "open_item.write_off_remainder" => ("waive the rest for good", "den Rest endgültig erlassen"),
+        "receivable.write_off" => ("write off the Forderung", "die Forderung ausbuchen"),
+        "exchange_rate.record" => ("record the exchange rate", "den Umrechnungskurs erfassen"),
         _ => ("run an action", "eine Aktion ausführen"),
     };
     sp.pick(en, de)
@@ -217,20 +221,26 @@ pub fn aktion_wort(command: &str, sp: Sprache) -> &'static str {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Automatisierungsregel")]
 pub struct Regel {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     #[serde(flatten)]
     pub regel: RegelDaten,
     pub satz: String,
     /// The action in words ("den Beleg buchen"), never the Command name.
     pub dann: String,
+    #[serde(rename = "active")]
     pub aktiv: bool,
     /// null, von_hand or schleife.
+    #[serde(rename = "paused_reason")]
     pub pausiert_grund: Option<String>,
     /// Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
-    /// unchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.
+    /// unchanged and `aktiv` is false; `automation.resume` switches it on again.
+    #[serde(rename = "paused_by")]
     pub pausiert_durch: Option<String>,
     pub pruefsumme: String,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "changed_at")]
     pub geaendert_am: DateTime<Utc>,
 }
 
@@ -314,14 +324,15 @@ async fn im_rahmen(ctx: &mut Ctx, r: &RegelDaten) -> Result<(), Error> {
 #[schemars(rename = "RegelAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
+    #[serde(rename = "rule")]
     pub regel: RegelDaten,
 }
 
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "regel.anlegen";
-    const DESCRIPTION: &'static str = "Create a Regel (trigger, condition, action); it is off until regel.aktivieren.";
+    const NAME: &'static str = "rule.create";
+    const DESCRIPTION: &'static str = "Create a Regel (trigger, condition, action); it is off until rule.activate.";
     type Payload = AnlegenPayload;
     type Output = Regel;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
@@ -351,14 +362,16 @@ impl Command for Anlegen {
 #[schemars(rename = "RegelAendernPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
+    #[serde(rename = "rule")]
     pub regel: RegelDaten,
 }
 
 pub struct Aendern;
 
 impl Command for Aendern {
-    const NAME: &'static str = "regel.aendern";
+    const NAME: &'static str = "rule.update";
     const DESCRIPTION: &'static str =
         "Change a Regel; one paused by the loop limit may be switched on again afterwards.";
     type Payload = AendernPayload;
@@ -389,8 +402,9 @@ impl Command for Aendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AktivierenPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
-    /// The `pruefsumme` regel.testen returned for the definition as it stands.
+    /// The `pruefsumme` rule.test returned for the definition as it stands.
     #[serde(default)]
     pub pruefsumme: Option<String>,
 }
@@ -398,7 +412,7 @@ pub struct AktivierenPayload {
 pub struct Aktivieren;
 
 impl Command for Aktivieren {
-    const NAME: &'static str = "regel.aktivieren";
+    const NAME: &'static str = "rule.activate";
     const DESCRIPTION: &'static str =
         "Switch a Regel on; warns regel_ungetestet without a test run of its current definition.";
     type Payload = AktivierenPayload;
@@ -413,19 +427,19 @@ impl Command for Aktivieren {
                 "the Regel reached the loop limit: its action triggers it again",
             )
             .de("Die Regel hat die Schleifengrenze erreicht: ihre Aktion löst sie selbst wieder aus.")
-            .next("Edit the Regel (regel.aendern) so that it does not trigger itself.")
+            .next("Edit the Regel (rule.update) so that it does not trigger itself.")
             .next_de("Regel bearbeiten"));
         }
         if p.pruefsumme.as_deref() != Some(r.pruefsumme.as_str()) {
             ctx.warn(
-                "regel_ungetestet",
-                "The Regel is on without a test run of its current definition (regel.testen).",
+                "rule_untested",
+                "The Regel is on without a test run of its current definition (rule.test).",
                 "Die Regel ist an, ohne dass ihre aktuelle Fassung getestet wurde (Testlauf).",
             );
         }
         if crate::ruecknahme::unveraendert(ctx, p.regel_id).await? {
             ctx.warn(
-                "regel_unveraendert_nach_ruecknahme",
+                "rule_unchanged_after_rollback",
                 "The Regel is on again unchanged since its Rücknahme; it acts as before.",
                 "Die Regel ist seit ihrer Rücknahme unverändert wieder an; sie handelt wie vorher.",
             );
@@ -443,6 +457,7 @@ impl Command for Aktivieren {
 #[schemars(rename = "RegelPausierenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PausierenPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     /// Set by the engine (the installation) when the Regel reached the loop limit.
     #[serde(default)]
@@ -452,7 +467,7 @@ pub struct PausierenPayload {
 pub struct Pausieren;
 
 impl Command for Pausieren {
-    const NAME: &'static str = "regel.pausieren";
+    const NAME: &'static str = "rule.pause";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a Regel: it issues nothing until switched on again.";
     type Payload = PausierenPayload;
@@ -468,7 +483,7 @@ impl Command for Pausieren {
             .execute(ctx.db())
             .await?;
         ctx.emit(
-            "regel.pausiert",
+            "rule.paused",
             json!({ "regel_id": p.regel_id, "name": r.regel.name, "grund": grund }),
         );
         lesen(ctx, p.regel_id).await
@@ -478,13 +493,14 @@ impl Command for Pausieren {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RegelId {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
 }
 
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "regel.lesen";
+    const NAME: &'static str = "rule.get";
     const DESCRIPTION: &'static str = "One Regel with its sentence, state and JSON definition.";
     const KIND: Kind = Kind::Query;
     type Payload = RegelId;
@@ -496,7 +512,7 @@ impl Command for Lesen {
     }
 }
 
-/// The payload template of a payroll Regel is payroll ("Sieht Lohn", as verlauf.lesen).
+/// The payload template of a payroll Regel is payroll ("Sieht Lohn", as history.get).
 async fn ohne_lohnvorlagen(ctx: &mut Ctx, r: &mut [Regel]) -> Result<(), Error> {
     if !decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
         for x in r
@@ -512,15 +528,15 @@ async fn ohne_lohnvorlagen(ctx: &mut Ctx, r: &mut [Regel]) -> Result<(), Error> 
 const LISTE: Spalten = Spalten {
     text: &["name", "satz"],
     datum: None,
-    kategorien: &["art", "aktiv"],
-    sortierbar: &["name", "geaendert_am"],
+    kategorien: &["kind", "active"],
+    sortierbar: &["name", "changed_at"],
     csv: None,
 };
 
 pub struct RegelListe;
 
 impl Command for RegelListe {
-    const NAME: &'static str = "regel.liste";
+    const NAME: &'static str = "rule.list";
     const DESCRIPTION: &'static str = "The Regeln of the Mandant.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -548,7 +564,9 @@ impl Command for RegelListe {
 pub struct Fall {
     pub event_id: Uuid,
     pub at: DateTime<Utc>,
+    #[serde(rename = "type")]
     pub typ: String,
+    #[serde(rename = "action")]
     pub aktion: Aktion,
 }
 
@@ -556,16 +574,20 @@ pub struct Fall {
 pub struct Testlauf {
     pub pruefsumme: String,
     /// Events of the trigger type in the last 90 days.
+    #[serde(rename = "events")]
     pub ereignisse: usize,
+    #[serde(rename = "hits")]
     pub treffer: usize,
     /// At most 20.
     pub faelle: Vec<Fall>,
+    #[serde(rename = "warnings")]
     pub warnungen: Vec<decuma_commands::Warnung>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TestenPayload {
+    #[serde(rename = "rule")]
     pub regel: RegelDaten,
 }
 
@@ -575,7 +597,7 @@ pub const SEHR_OFT: usize = 30;
 pub struct Testen;
 
 impl Command for Testen {
-    const NAME: &'static str = "regel.testen";
+    const NAME: &'static str = "rule.test";
     const DESCRIPTION: &'static str = "Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing.";
     const KIND: Kind = Kind::Query;
     type Payload = TestenPayload;
@@ -678,6 +700,7 @@ impl Command for Testen {
 #[schemars(rename = "RegelObjekt")]
 pub struct Objekt {
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     pub beleg_id: Option<Uuid>,
 }
@@ -687,8 +710,10 @@ pub struct Tat {
     pub at: DateTime<Utc>,
     pub command: String,
     /// The Command in words, in the language of the request.
+    #[serde(rename = "action")]
     pub aktion: String,
     /// ok, or the code of the refusal.
+    #[serde(rename = "result")]
     pub ergebnis: String,
     pub objekt: Objekt,
     /// The entry in the Command-Log (null for a refused attempt).
@@ -703,8 +728,8 @@ fn id_in(v: &Value, k: &str) -> Option<Uuid> {
 pub struct Verlauf;
 
 impl Command for Verlauf {
-    const NAME: &'static str = "regel.verlauf";
-    const DESCRIPTION: &'static str = "Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren.";
+    const NAME: &'static str = "rule.history";
+    const DESCRIPTION: &'static str = "Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.correct or buchung.storno.";
     const KIND: Kind = Kind::Query;
     type Payload = RegelId;
     type Output = Vec<Tat>;
@@ -768,11 +793,13 @@ impl Command for Verlauf {
 #[schemars(rename = "RegelVorgangId")]
 #[serde(deny_unknown_fields)]
 pub struct VorgangId {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Entwurf {
+    #[serde(rename = "rule")]
     pub regel: RegelDaten,
     pub satz: String,
 }
@@ -788,8 +815,8 @@ fn kein_entwurf(en: &str, de: &str) -> Error {
 pub struct EntwurfAusVorgang;
 
 impl Command for EntwurfAusVorgang {
-    const NAME: &'static str = "regel.entwurf_aus_vorgang";
-    const DESCRIPTION: &'static str = "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen.";
+    const NAME: &'static str = "rule.draft_from_case";
+    const DESCRIPTION: &'static str = "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Entwurf;
@@ -869,10 +896,10 @@ impl Command for EntwurfAusVorgang {
         let regel = RegelDaten {
             name: format!("Kontierung {aussteller}"),
             art: Art::Kontierungsregel,
-            ausloeser: "vorgang.bereit".into(),
+            ausloeser: "case.ready".into(),
             bedingung: Some(Bedingung::Alle { alle: bed }),
             aktion: Aktion {
-                command: "buchung.erfassen".into(),
+                command: "buchung.record".into(),
                 payload,
             },
         };
@@ -885,19 +912,21 @@ impl Command for EntwurfAusVorgang {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorlage {
+    #[serde(rename = "template")]
     pub vorlage: String,
+    #[serde(rename = "rule")]
     pub regel: RegelDaten,
     pub satz: String,
 }
 
 pub use decuma_commands::chain::Leer;
 
-/// The shipped Regeln: created with regel.anlegen, off until switched on.
+/// The shipped Regeln: created with rule.create, off until switched on.
 pub struct Vorlagen;
 
 impl Command for Vorlagen {
-    const NAME: &'static str = "regel.vorlagen";
-    const DESCRIPTION: &'static str = "The shipped Regeln, to create with regel.anlegen; each off until switched on.";
+    const NAME: &'static str = "rule.templates";
+    const DESCRIPTION: &'static str = "The shipped Regeln, to create with rule.create; each off until switched on.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Vorlage>;
@@ -905,10 +934,10 @@ impl Command for Vorlagen {
         let regel = RegelDaten {
             name: "Passende Bankumsätze zuordnen".into(),
             art: Art::Automatisierung,
-            ausloeser: "bankumsaetze.eingegangen".into(),
+            ausloeser: "bank_transaction.received".into(),
             bedingung: None,
             aktion: Aktion {
-                command: "bankumsaetze.passende_zuordnen".into(),
+                command: "bank_transaction.assign_matching".into(),
                 payload: json!({ "bankkonto_id": "{{bankkonto_id}}" }),
             },
         };
@@ -916,10 +945,10 @@ impl Command for Vorlagen {
         let klein = RegelDaten {
             name: "Kleindifferenzen eigener Forderungen erlassen".into(),
             art: Art::Automatisierung,
-            ausloeser: "posten.rest_offen".into(),
+            ausloeser: "open_item.remainder_open".into(),
             bedingung: None,
             aktion: Aktion {
-                command: "posten.rest_erlassen".into(),
+                command: "open_item.write_off_remainder".into(),
                 payload: json!({ "posten_id": "{{posten_id}}", "datum": "{{datum}}" }),
             },
         };
@@ -944,9 +973,11 @@ impl Command for Vorlagen {
 #[schemars(rename = "RegelVormerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VormerkenPayload {
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
     pub command: String,
     pub payload: Value,
+    #[serde(rename = "rationale")]
     pub begruendung: String,
 }
 
@@ -959,7 +990,7 @@ pub struct BestaetigungId {
 pub struct Vormerken;
 
 impl Command for Vormerken {
-    const NAME: &'static str = "bestaetigung.vormerken";
+    const NAME: &'static str = "confirmation.stage";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str =
         "Record a Command of a Regel that needs a person's confirmation (the Regel engine only).";
@@ -992,21 +1023,26 @@ impl Command for Vormerken {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bestaetigung {
     pub bestaetigung_id: Uuid,
+    #[serde(rename = "rule_id")]
     pub regel_id: Uuid,
+    #[serde(rename = "rule_name")]
     pub regel_name: String,
     pub command: String,
     pub payload: Value,
     pub satz: String,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "decided_at")]
     pub entschieden_am: Option<DateTime<Utc>>,
 }
 
 const B_SPALTEN: Spalten = Spalten {
-    text: &["regel_name", "command"],
-    datum: Some("erstellt_am"),
-    kategorien: &["zustand"],
-    sortierbar: &["erstellt_am"],
+    text: &["rule_name", "command"],
+    datum: Some("created_at"),
+    kategorien: &["state"],
+    sortierbar: &["created_at"],
     csv: None,
 };
 
@@ -1057,7 +1093,7 @@ async fn bestaetigungen(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Vec<Bestaetig
 pub struct BestaetigungListe;
 
 impl Command for BestaetigungListe {
-    const NAME: &'static str = "bestaetigung.liste";
+    const NAME: &'static str = "confirmation.list";
     const DESCRIPTION: &'static str =
         "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen).";
     const KIND: Kind = Kind::Query;
@@ -1087,8 +1123,10 @@ pub struct BestaetigungPayload {
 #[schemars(rename = "RegelEntschieden")]
 pub struct Entschieden {
     pub bestaetigung_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     /// The result of the confirmed Command.
+    #[serde(rename = "result")]
     pub ergebnis: Option<Value>,
 }
 
@@ -1120,13 +1158,13 @@ async fn entscheiden(ctx: &mut Ctx, id: Uuid, zustand: &str) -> Result<(), Error
 pub struct Annehmen;
 
 impl Command for Annehmen {
-    const NAME: &'static str = "bestaetigung.annehmen";
+    const NAME: &'static str = "confirmation.accept";
     const DESCRIPTION: &'static str =
         "Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.";
     const FUER_TEAM: bool = true;
     /// The confirmed Command's result may carry its own secret fields (a new key, a webhook
     /// secret); its own log entry holds it redacted, so this entry keeps it out entirely.
-    const SECRET: &'static [&'static str] = &["ergebnis"];
+    const SECRET: &'static [&'static str] = &["result"];
     type Payload = BestaetigungPayload;
     type Output = Entschieden;
     async fn handle(p: BestaetigungPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {
@@ -1152,7 +1190,7 @@ impl Command for Annehmen {
 pub struct Ablehnen;
 
 impl Command for Ablehnen {
-    const NAME: &'static str = "bestaetigung.ablehnen";
+    const NAME: &'static str = "confirmation.reject";
     const DESCRIPTION: &'static str = "Decline a Command of a Regel; nothing runs.";
     const FUER_TEAM: bool = true;
     type Payload = BestaetigungPayload;
@@ -1225,9 +1263,9 @@ impl Engine {
         // Events of a Rücknahme (its own and those of its Stornos, also when a person confirmed
         // it) are marked by their log entry; no Regel reacts to them.
         let quelle: Option<(Option<String>, bool)> = sqlx::query_as(
-            "select l.begruendung, l.command = 'regel.zuruecknehmen' or exists(select 1 from bestaetigung b
-               where l.command = 'bestaetigung.annehmen' and b.id::text = l.payload->>'bestaetigung_id'
-                 and b.command = 'regel.zuruecknehmen')
+            "select l.begruendung, l.command = 'rule.roll_back' or exists(select 1 from bestaetigung b
+               where l.command = 'confirmation.accept' and b.id::text = l.payload->>'bestaetigung_id'
+                 and b.command = 'rule.roll_back')
              from command_log l join event e on e.log_seq = l.seq where e.id = $1",
         )
         .bind(event.id)
@@ -1281,7 +1319,7 @@ impl Engine {
                     .execute(self.call(
                         system(),
                         event.target,
-                        "regel.pausieren",
+                        "rule.pause",
                         json!({ "regel_id": r.regel_id, "schleife": true }),
                         format!("Regel {}: Schleifengrenze {MAX_TIEFE} erreicht", r.regel_id),
                     ))
@@ -1306,14 +1344,14 @@ impl Engine {
                         .execute(self.call(
                             system(),
                             event.target,
-                            "bestaetigung.vormerken",
+                            "confirmation.stage",
                             json!({ "regel_id": r.regel_id, "command": r.regel.aktion.command, "payload": payload, "begruendung": b }),
                             b.clone(),
                         ))
                         .await?;
                 }
                 Err(e) if e.code == Code::Internal => return Err(e),
-                // A refusal is in the attempts table and in regel.verlauf.
+                // A refusal is in the attempts table and in rule.history.
                 _ => {}
             }
         }
@@ -1344,10 +1382,10 @@ mod tests {
     #[test]
     fn regel_sentence_in_both_languages_without_command_names() {
         let r: RegelDaten = serde_json::from_value(json!({
-            "name": "Telefon", "art": "kontierungsregel", "ausloeser": "vorgang.bereit",
+            "name": "Telefon", "art": "kontierungsregel", "ausloeser": "case.ready",
             "bedingung": { "alle": [{ "feld": "aussteller", "op": "enthaelt", "wert": "Muster" },
                                     { "feld": "brutto", "op": "kleiner_gleich", "wert": "119.00" }] },
-            "aktion": { "command": "buchung.erfassen", "payload": {} }
+            "aktion": { "command": "buchung.record", "payload": {} }
         }))
         .unwrap();
         assert_eq!(

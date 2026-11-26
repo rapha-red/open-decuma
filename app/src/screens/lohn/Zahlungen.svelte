@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Zahlungen of a payroll month (lohn.zahlungen): what the settled run owes to whom and when, with
+  // Zahlungen of a payroll month (payroll.payments): what the settled run owes to whom and when, with
   // the rule behind each day. "Als bezahlt vermerken" asks for the day of the payment (never today
   // by default) and posts the payment; a Bankumsatz of the same amount is offered to match instead;
   // "Zurücknehmen" reverses it. The transfer files (net wages, Lohnsteuer, contributions without a
@@ -27,7 +27,7 @@
   let nichtErzeugt = $state<Schemas['LohnNichtUeberwiesen'][]>([])
   async function laden() {
     try {
-      z = await query('lohn.zahlungen', { monat })
+      z = await query('payroll.payments', { monat })
     } catch (e) {
       error = e
     }
@@ -36,13 +36,13 @@
   // The Bankkonto paid from (the payment Buchung and the debtor of the file): asked only when there are several.
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
-  query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+  query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
   const bankkonto_id = () => konto || null
   async function vermerken(e: SubmitEvent, p: Posten) {
     e.preventDefault()
     error = null
     try {
-      const r = await command('lohn.zahlung_vermerken', { monat, posten: p.schluessel, datum: am, bankkonto_id: bankkonto_id() })
+      const r = await command('payroll.record_payment', { monat, posten: p.schluessel, datum: am, bankkonto_id: bankkonto_id() })
       warnungen = r.warnungen ?? []
       toast(t('lohn.z.vermerkt'))
       offen = ''
@@ -55,7 +55,7 @@
   async function zuordnen(p: Posten) {
     error = null
     try {
-      const r = await command('lohn.zahlung_vermerken', { monat, posten: p.schluessel, bankumsatz_id: p.kandidat!.bankumsatz_id })
+      const r = await command('payroll.record_payment', { monat, posten: p.schluessel, bankumsatz_id: p.kandidat!.bankumsatz_id })
       warnungen = r.warnungen ?? []
       toast(t('lohn.z.vermerkt'))
       await laden()
@@ -66,7 +66,7 @@
   async function zuruecknehmen(p: Posten) {
     error = null
     try {
-      await command('lohn.zahlung_zuruecknehmen', { lohn_zahlung_id: p.bezahlt!.lohn_zahlung_id })
+      await command('payroll.roll_back_payment', { lohn_zahlung_id: p.bezahlt!.lohn_zahlung_id })
       warnungen = []
       await laden()
     } catch (x) {
@@ -77,7 +77,7 @@
     error = null
     try {
       const verwendungszwecke = Object.fromEntries(Object.entries(zwecke).filter(([, v]) => v.trim()))
-      const d = await query('lohn.zahlungsdatei', { monat, gruppe, ausfuehrung, bankkonto_id: bankkonto_id(), verwendungszwecke })
+      const d = await query('payroll.payment_file', { monat, gruppe, ausfuehrung, bankkonto_id: bankkonto_id(), verwendungszwecke })
       nichtErzeugt = d.nicht_erzeugt
       speichern(new Blob([d.inhalt], { type: 'application/xml' }), d.dateiname)
     } catch (x) {

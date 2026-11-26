@@ -13,7 +13,7 @@ type Spanne = { start: string; end: string }
 /** The Wirtschaftsjahr of today and the one before, as the instance computes them (null: not known yet). */
 const wj = $state<{ jetzt: Spanne | null; vorher: Spanne | null }>({ jetzt: null, vorher: null })
 export function wjLaden() {
-  query('stammdaten.gueltig', { datum: heute() }).then(
+  query('master_data.valid', { datum: heute() }).then(
     (s) => ((wj.jetzt = s.fiscal_year), (wj.vorher = s.previous_fiscal_year)),
     () => {},
   )

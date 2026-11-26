@@ -18,7 +18,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
 
-  type V = QueryResult<'anlage.liste'>
+  type V = QueryResult<'asset.list'>
   type A = V['anlagen'][number]
   type Vorschlag = { schluessel: string; bezeichnung?: string; jahre: number; herkunft: string; fundstelle: string; voll_im_ersten_jahr_zulaessig?: boolean }
   const base = '/auswertungen/anlagen'
@@ -35,7 +35,7 @@
   $effect(() => {
     void neu
     const j = jahr
-    query('anlage.liste', { jahr: j }).then(
+    query('asset.list', { jahr: j }).then(
       (x) => ((v = x), (error = null)),
       (e) => {
         if (!route.query.jahr && j === jetzt - 1) jahr = jetzt
@@ -83,7 +83,7 @@
     if (!a) return
     sheetError = null
     try {
-      await command('anlage.nutzungsdauer_aendern', { anlage_id: a.anlage_id, jahre: ndJahre, herkunft: ndHerkunft, begruendung: ndGrund })
+      await command('asset.update_useful_life', { anlage_id: a.anlage_id, jahre: ndJahre, herkunft: ndHerkunft, begruendung: ndGrund })
       ndAuf = false
       toast(t('av.nd.done'))
       neu++
@@ -102,7 +102,7 @@
     if (!a) return
     sheetError = null
     try {
-      const r = await command('anlage.abgang_erfassen', { anlage_id: a.anlage_id, datum: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
+      const r = await command('asset.record_disposal', { anlage_id: a.anlage_id, datum: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
       abWarn = r.warnungen
       zeitFrage = null
       zeit = ''
@@ -123,7 +123,7 @@
   let vorschlaege = $state<Vorschlag[]>([])
   $effect(() => {
     if (s[2] !== 'neu') return
-    query('regelwerk.gueltig', { art: 'abschluss', kennung: 'nutzungsdauer', datum: `${jahr}-12-31` }).then(
+    query('rule_data.valid', { art: 'abschluss', kennung: 'nutzungsdauer', datum: `${jahr}-12-31` }).then(
       (r) => (vorschlaege = Array.isArray(r.inhalt) ? (r.inhalt as Vorschlag[]) : []),
       () => (vorschlaege = []),
     )
@@ -158,7 +158,7 @@
     if (!kauf || !bereit) return
     sheetError = null
     try {
-      const r = await command('anlage.anlegen', {
+      const r = await command('asset.create', {
         buchung_id: kauf.buchung_id,
         bezeichnung: name.trim(),
         lieferung,

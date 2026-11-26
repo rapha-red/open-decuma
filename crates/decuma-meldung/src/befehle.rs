@@ -31,13 +31,17 @@ pub struct Fundstelle {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Beitrag {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     pub pos: i32,
     pub konto: String,
     pub steuerschluessel: Option<String>,
+    #[serde(rename = "role")]
     pub rolle: Option<String>,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub meldedatum: Option<NaiveDate>,
     pub betrieb_id: Uuid,
@@ -47,6 +51,7 @@ pub struct Beitrag {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BetriebAnteil {
     pub betrieb_id: Uuid,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub exakt: Betrag,
 }
@@ -56,18 +61,23 @@ pub struct Kennzahlwert {
     pub schluessel: String,
     pub kennzahl: Option<String>,
     pub zeile: u32,
+    #[serde(rename = "kind")]
     pub art: String,
     pub label: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub quelle: Fundstelle,
     pub einheit: String,
     pub exakt: Betrag,
     pub gemeldet: Betrag,
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
     pub buchungen: Vec<Beitrag>,
     pub betriebe: Vec<BetriebAnteil>,
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     /// Kennzahl 70: the day of the change.
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
 }
 
@@ -82,12 +92,14 @@ pub struct Rundungsparameter {
     pub verifiziert: bool,
     #[serde(skip_serializing)]
     #[schemars(skip)]
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Formular {
     pub kennung: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
@@ -100,8 +112,10 @@ pub struct Formular {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct RegelVersion {
+    #[serde(rename = "kind")]
     pub art: String,
     pub kennung: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
@@ -113,13 +127,16 @@ pub struct RegelVersion {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Freigabe {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub version: i32,
     pub hash: String,
     /// gueltig, verbraucht or verfallen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub von: Value,
     pub am: chrono::DateTime<chrono::Utc>,
+    #[serde(rename = "without_cases")]
     pub ohne_vorgaenge: Vec<Uuid>,
     pub uebermittlung: Option<Uebermittlung>,
 }
@@ -130,10 +147,13 @@ pub struct Version {
     pub version: i32,
     pub weg: String,
     pub transferticket: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     /// uebermittelt or berichtigt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub werte: BTreeMap<String, String>,
+    #[serde(rename = "log")]
     pub protokoll: Option<String>,
 }
 
@@ -141,6 +161,7 @@ pub struct Version {
 pub struct Abweichung {
     pub schluessel: String,
     pub kennzahl: Option<String>,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Option<String>,
     pub berechnet: Option<String>,
 }
@@ -166,6 +187,7 @@ pub struct ZeitraumAusgabe {
     pub von: NaiveDate,
     pub bis: NaiveDate,
     /// monat or quartal.
+    #[serde(rename = "kind")]
     pub art: String,
 }
 
@@ -173,6 +195,7 @@ pub struct ZeitraumAusgabe {
 #[schemars(rename = "MeldungWeg")]
 pub struct Weg {
     pub weg: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 
@@ -180,34 +203,45 @@ pub struct Weg {
 pub struct Meldung {
     pub meldung: String,
     pub meldungsart: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "period")]
     pub zeitraum: ZeitraumAusgabe,
     pub besteuerungsart: String,
     pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
     pub kleinunternehmer: bool,
     pub steuernummer: Option<String>,
+    #[serde(rename = "state")]
     pub zustand: String,
     pub version: i32,
     pub berichtigte_anmeldung: bool,
+    #[serde(rename = "result")]
     pub ergebnis: Kennzahlwert,
     pub kennzahlen: Vec<Kennzahlwert>,
+    #[serde(rename = "checks")]
     pub pruefungen: Vec<Pruefung>,
     pub stand: Value,
     pub stand_hash: String,
     pub formular: Formular,
+    #[serde(rename = "rules")]
     pub regeln: Vec<RegelVersion>,
     pub offene_vorgaenge: Vec<OffenerVorgang>,
     /// Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe.
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
+    #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
+    #[serde(rename = "versions")]
     pub versionen: Vec<Version>,
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
     pub organkreis: String,
     pub freigabe_fehlt: Option<Schritt>,
     pub wege: Vec<Weg>,
     pub frist: Option<Frist>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
     pub ohne_buchungen: bool,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<Hinweis>,
 }
 
@@ -593,7 +627,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
     )
 }
 
-/// The Hinweise of a Meldung from its state and its open Bankumsätze (meldung.lesen, and the list
+/// The Hinweise of a Meldung from its state and its open Bankumsätze (filing.get, and the list
 /// for attention.list without computing the state twice).
 fn hinweise_von(s: &Stand, bank: &[OffenerBankumsatz]) -> Vec<Hinweis> {
     let sp = s.sp;
@@ -838,7 +872,7 @@ pub struct MeldungPayload {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "meldung.lesen";
+    const NAME: &'static str = "filing.get";
     const DESCRIPTION: &'static str = "One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = MeldungPayload;
@@ -854,16 +888,22 @@ impl Command for Lesen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Meldungszeile {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "year")]
     pub jahr: String,
     pub von: NaiveDate,
     pub bis: NaiveDate,
+    #[serde(rename = "state")]
     pub zustand: String,
     pub version: i32,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub frist: Option<Frist>,
     pub transferticket: Option<String>,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
+    #[serde(rename = "action")]
     pub aktion: Schritt,
     /// The Hinweise of the Voranmeldung, for attention.list (not part of the list's answer).
     #[serde(skip)]
@@ -874,24 +914,25 @@ pub struct Meldungszeile {
 pub struct MeldungsListe {
     #[serde(flatten)]
     pub liste: ListeT<Meldungszeile>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
 }
 
 const MELDUNGEN: Spalten = Spalten {
-    text: &["bezeichnung"],
+    text: &["name"],
     datum: Some("bis"),
-    kategorien: &["jahr", "zustand"],
-    sortierbar: &["bis", "betrag"],
+    kategorien: &["year", "state"],
+    sortierbar: &["bis", "amount"],
     csv: Some(&[
         "meldung",
-        "bezeichnung",
+        "name",
         "von",
         "bis",
-        "zustand",
+        "state",
         "version",
-        "betrag",
+        "amount",
         "transferticket",
-        "uebermittelt_am",
+        "transmitted_on",
     ]),
 };
 
@@ -901,12 +942,16 @@ const MELDUNGEN: Spalten = Spalten {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Steuerzahlung {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// The day the payment is due (the Frist of the payment).
+    #[serde(rename = "due_on")]
     pub faellig_am: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// Whether it was paid. Payments of tax are not recorded yet (issue #134 fills this here);
     /// until then every amount is unpaid.
+    #[serde(rename = "paid")]
     pub bezahlt: bool,
 }
 
@@ -976,7 +1021,7 @@ pub async fn im_jahr(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Ve
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "meldung.liste";
+    const NAME: &'static str = "filing.list";
     const DESCRIPTION: &'static str = "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -1079,9 +1124,11 @@ pub struct Blattzeile {
     pub zeile: u32,
     pub kennzahl: Option<String>,
     pub label: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: String,
     pub wert_roh: String,
+    #[serde(rename = "kind")]
     pub art: String,
     /// Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
     /// lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
@@ -1094,11 +1141,15 @@ pub struct EingabeblattAusgabe {
     pub meldung: String,
     pub version: i32,
     pub hash: String,
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub steuernummer: Option<String>,
+    #[serde(rename = "period")]
     pub zeitraum: Value,
     pub berichtigte_anmeldung: bool,
+    #[serde(rename = "outdated")]
     pub veraltet: bool,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Blattzeile>,
 }
 
@@ -1151,7 +1202,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
 pub struct Eingabeblatt;
 
 impl Command for Eingabeblatt {
-    const NAME: &'static str = "meldung.eingabeblatt";
+    const NAME: &'static str = "filing.input_sheet";
     const DESCRIPTION: &'static str = "The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since.";
     const KIND: Kind = Kind::Query;
     type Payload = MeldungPayload;
@@ -1177,7 +1228,7 @@ impl Command for Eingabeblatt {
 pub struct DateiLesen;
 
 impl Command for DateiLesen {
-    const NAME: &'static str = "meldung.datei";
+    const NAME: &'static str = "filing.file";
     const DESCRIPTION: &'static str = "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.";
     const KIND: Kind = Kind::Query;
     type Payload = MeldungPayload;
@@ -1194,6 +1245,7 @@ impl Command for DateiLesen {
 #[serde(deny_unknown_fields)]
 pub struct FormularPayload {
     pub meldungsart: String,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -1202,18 +1254,23 @@ pub struct FormularKennzahl {
     pub schluessel: String,
     pub kennzahl: Option<String>,
     pub zeile: u32,
+    #[serde(rename = "kind")]
     pub art: String,
     pub einheit: String,
     pub label: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub quelle: Fundstelle,
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct NichtUnterstuetzt {
     pub kennzahl: String,
+    #[serde(rename = "rows")]
     pub zeilen: String,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
@@ -1221,6 +1278,7 @@ pub struct NichtUnterstuetzt {
 pub struct FormularAusgabe {
     #[serde(flatten)]
     pub formular: Formular,
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<NaiveDate>,
     pub kennzahlen: Vec<FormularKennzahl>,
     pub nicht_unterstuetzt: Vec<NichtUnterstuetzt>,
@@ -1230,7 +1288,7 @@ pub struct FormularAusgabe {
 pub struct FormularLesen;
 
 impl Command for FormularLesen {
-    const NAME: &'static str = "formulardefinition.lesen";
+    const NAME: &'static str = "form_definition.get";
     const DESCRIPTION: &'static str = "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
@@ -1293,10 +1351,13 @@ impl Command for FormularLesen {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SvzZeile {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub angemeldet_am: NaiveDate,
     pub abzug_in: String,
+    #[serde(rename = "recorded_at")]
     pub erfasst_am: chrono::DateTime<chrono::Utc>,
 }
 
@@ -1306,6 +1367,7 @@ pub struct AlterWert {
     pub version: i32,
     pub feld: String,
     pub damals: Value,
+    #[serde(rename = "today")]
     pub heute: Value,
 }
 
@@ -1332,7 +1394,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Einstellungen;
 
 impl Command for Einstellungen {
-    const NAME: &'static str = "steuern.einstellungen";
+    const NAME: &'static str = "tax.settings";
     const DESCRIPTION: &'static str = "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -1420,13 +1482,16 @@ pub struct FreigebenPayload {
     /// `stand.werte` of the Meldung the person saw.
     pub werte: BTreeMap<String, String>,
     /// "Ich habe die Werte geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
     /// Every open Vorgang of the period the person releases without.
     #[serde(default)]
+    #[serde(rename = "without_cases")]
     pub ohne_vorgaenge: Vec<Uuid>,
     /// Under Istversteuerung: every incoming Bankumsatz of the period without a link
     /// (`offene_bankumsaetze`) the person releases without, each with the reason.
     #[serde(default)]
+    #[serde(rename = "without_bank_transactions")]
     pub ohne_bankumsaetze: Vec<OhneBankumsatz>,
 }
 
@@ -1435,12 +1500,14 @@ pub struct FreigebenPayload {
 pub struct OhneBankumsatz {
     pub umsatz_id: Uuid,
     /// Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "MeldungFreigegeben")]
 pub struct Freigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub version: i32,
@@ -1452,7 +1519,7 @@ pub struct Freigegeben {
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "meldung.freigeben";
+    const NAME: &'static str = "filing.release";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -1467,7 +1534,7 @@ impl Command for Freigeben {
                 return Err(conflict(
                     "the question whether the business belongs to an Organkreis is open",
                     "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
-                    "Answer the question above the Meldung (organkreis.beantworten).",
+                    "Answer the question above the Meldung (organkreis.answer).",
                     "Rückfrage über der Meldung beantworten",
                 ));
             }
@@ -1475,7 +1542,7 @@ impl Command for Freigeben {
                 return Err(conflict(
                     organkreis_wechsel_text(Sprache::En),
                     organkreis_wechsel_text(Sprache::De),
-                    "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (meldung.extern_erfassen), or correct the dates (organkreis.beantworten).",
+                    "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (filing.record_external), or correct the dates (organkreis.answer).",
                     "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
                 ));
             }
@@ -1560,7 +1627,7 @@ impl Command for Freigeben {
             return Err(conflict(
                 format!("unresolved Bankumsätze of the period are not confirmed with a reason: {namen}"),
                 format!("Ungeklärte Bankumsätze des Zeitraums sind nicht mit Grund bestätigt: {namen}."),
-                "Resolve them (bankumsatz.klaeren, bankumsatz.zuordnen) or release without them, each in ohne_bankumsaetze with umsatz_id and grund.",
+                "Resolve them (bank_transaction.clarify, bank_transaction.assign) or release without them, each in ohne_bankumsaetze with umsatz_id and grund.",
                 "erst klären oder ohne sie bestätigen, jeweils mit Grund",
             ));
         }
@@ -1616,7 +1683,7 @@ impl Command for Freigeben {
             && f.lage != FristLage::Offen
         {
             let folge = f.folge.clone().unwrap_or_default();
-            ctx.warn("frist_abgelaufen", &folge, &folge);
+            ctx.warn("frist_expired", &folge, &folge);
         }
         Ok(Freigegeben {
             freigabe_id: id,
@@ -1640,8 +1707,10 @@ pub struct UebermittelnPayload {
 pub struct Uebermittelt {
     pub uebermittlung_id: Uuid,
     /// begonnen, angenommen or abgelehnt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub transferticket: Option<String>,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub eingabeblatt: EingabeblattAusgabe,
 }
@@ -1686,7 +1755,7 @@ async fn ergebnis_speichern(
     .execute(ctx.db())
     .await?;
     ctx.emit(
-        "uebermittlung.ergebnis",
+        "transmission.result",
         serde_json::json!({ "meldung": s.meldung, "version": s.nummer, "uebermittlung_id": uebermittlung_id,
             "ergebnis": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen }),
     );
@@ -1750,7 +1819,7 @@ async fn uebermittlung_anlegen(
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
-    const NAME: &'static str = "meldung.uebermitteln";
+    const NAME: &'static str = "filing.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = UebermittelnPayload;
@@ -1835,8 +1904,10 @@ pub struct VermerkenPayload {
 #[schemars(rename = "MeldungVermerkt")]
 pub struct Vermerkt {
     pub uebermittlung_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     pub transferticket: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
 }
 
@@ -1844,7 +1915,7 @@ pub struct Vermerkt {
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "meldung.als_uebermittelt_vermerken";
+    const NAME: &'static str = "filing.mark_as_transmitted";
     const DESCRIPTION: &'static str = "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = VermerkenPayload;
@@ -1880,7 +1951,7 @@ impl Command for Vermerken {
                 conflict(
                     "no Übermittlung was begun for this Freigabe",
                     "Für diese Freigabe wurde keine Übermittlung begonnen.",
-                    "Open the input sheet first (meldung.uebermitteln).",
+                    "Open the input sheet first (filing.transmit).",
                     "Eingabeblatt öffnen",
                 )
             })?;
@@ -1902,12 +1973,14 @@ impl Command for Vermerken {
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
     /// Kennzahl to value as transmitted: full euros for a Bemessungsgrundlage, cents otherwise.
     pub werte: BTreeMap<String, String>,
-    /// SHA-256 hex of the portal's protocol stored through POST /v1/dateien.
+    /// SHA-256 hex of the portal's protocol stored through POST /v1/files.
     #[serde(default)]
+    #[serde(rename = "log")]
     pub protokoll: Option<String>,
 }
 
@@ -1916,6 +1989,7 @@ pub struct Extern {
     pub meldung: String,
     pub version: i32,
     pub uebermittlung_id: Uuid,
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
 }
 
@@ -1923,7 +1997,7 @@ pub struct Extern {
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
-    const NAME: &'static str = "meldung.extern_erfassen";
+    const NAME: &'static str = "filing.record_external";
     const DESCRIPTION: &'static str = "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
@@ -1971,8 +2045,8 @@ impl Command for ExternErfassen {
                             def.gueltig_ab.year()
                         ),
                     )
-                    .next("Use the Kennzahlen of formulardefinition.lesen.")
-                    .next_de("Nimm die Kennzahlen aus der Formulardefinition (formulardefinition.lesen).")
+                    .next("Use the Kennzahlen of form_definition.get.")
+                    .next_de("Nimm die Kennzahlen aus der Formulardefinition (form_definition.get).")
                 })?;
             let b: Betrag = wert
                 .trim()
@@ -2020,7 +2094,7 @@ impl Command for ExternErfassen {
                 if !da {
                     return Err(Error::new(Code::NotFound, "no stored file with this hash")
                         .de("Eine Datei mit diesem Hash gibt es nicht.")
-                        .next("Upload the protocol with POST /v1/dateien first.")
+                        .next("Upload the protocol with POST /v1/files first.")
                         .next_de("Lade das Protokoll zuerst hoch."));
                 }
                 Some(bytes)
@@ -2043,7 +2117,7 @@ impl Command for ExternErfassen {
                 .collect::<Vec<_>>()
                 .join(", ");
             ctx.warn(
-                "extern_weicht_ab",
+                "external_differs",
                 &format!(
                     "{}: The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due.",
                     crate::meldung_name(&s.meldung)
@@ -2069,6 +2143,7 @@ impl Command for ExternErfassen {
 #[serde(deny_unknown_fields)]
 pub struct OrgankreisPayload {
     /// ja or nein.
+    #[serde(rename = "answer")]
     pub antwort: String,
     /// ja: the first day the business belongs to the Organkreis (required).
     #[serde(default)]
@@ -2080,9 +2155,11 @@ pub struct OrgankreisPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct OrgankreisAntwort {
+    #[serde(rename = "answer")]
     pub antwort: String,
     pub ab: Option<NaiveDate>,
     pub bis: Option<NaiveDate>,
+    #[serde(rename = "answered_at")]
     pub beantwortet_am: chrono::DateTime<chrono::Utc>,
 }
 
@@ -2090,7 +2167,7 @@ pub struct OrgankreisAntwort {
 pub struct Organkreis;
 
 impl Command for Organkreis {
-    const NAME: &'static str = "organkreis.beantworten";
+    const NAME: &'static str = "organkreis.answer";
     const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
@@ -2144,21 +2221,26 @@ impl Command for Organkreis {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SvzPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// Full euros as anmeldet (Kennzahl 38). Absent: computed, one eleventh of the recorded
     /// Voranmeldungen of the previous year (§ 47 Abs. 1 Satz 2 UStDV).
     #[serde(default)]
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     pub angemeldet_am: NaiveDate,
     /// The last Meldung with Dauerfristverlängerung when it ended during the year (ustva-<jahr>-<mm>).
     #[serde(default)]
+    #[serde(rename = "last_period")]
     pub letzter_zeitraum: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SvzErfasst {
     pub id: Uuid,
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub abzug_in: String,
 }
@@ -2169,7 +2251,7 @@ pub struct SvzErfasst {
 pub struct Sondervorauszahlung;
 
 impl Command for Sondervorauszahlung {
-    const NAME: &'static str = "sondervorauszahlung.erfassen";
+    const NAME: &'static str = "sondervorauszahlung.record";
     const DESCRIPTION: &'static str = "Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = SvzPayload;
@@ -2253,7 +2335,7 @@ pub(crate) async fn vorjahr_summe(ctx: &mut Ctx, v: &Verlauf, jahr: i32) -> Resu
             format!("not every Voranmeldung of {jahr} is recorded; the Sondervorauszahlung is one eleventh of all of them"),
             format!("Nicht jede Voranmeldung {jahr} ist erfasst; die Sondervorauszahlung ist ein Elftel aus allen."),
         )
-        .next("Record the missing Voranmeldungen (meldung.extern_erfassen for those filed elsewhere), or enter the amount (betrag).")
+        .next("Record the missing Voranmeldungen (filing.record_external for those filed elsewhere), or enter the amount (betrag).")
         .next_de("Fehlende Voranmeldungen erfassen (anderswo abgegebene mit „extern abgegeben“) oder den Betrag eingeben")
     };
     if perioden.is_empty() {

@@ -31,7 +31,7 @@
   let schrittDa = $state(false)
   let fristenDa = $state(false)
   if (app.mandant)
-    Promise.all([query('mandant.lesen', {}), bereitschaft()]).then(
+    Promise.all([query('mandant.get', {}), bereitschaft()]).then(
       ([i, b]) => ((info = i), (bereit = b), (schrittDa = true)),
       (e) => ((error = e), (schrittDa = true)),
     )

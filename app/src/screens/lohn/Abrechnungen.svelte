@@ -20,7 +20,7 @@
 
   let personen = $state<Arbeitnehmer[]>([])
   let lauf = $state<Schemas['LohnLauf'] | null>(null)
-  let vorschau = $state<QueryResult<'lohnlauf.vorschau'> | null>(null)
+  let vorschau = $state<QueryResult<'payroll_run.preview'> | null>(null)
   let error = $state<unknown>(null)
   let geladen = $state(false)
   let warnungen = $state<{ code: string; text: string }[]>([])
@@ -29,15 +29,15 @@
     error = null
     ohneEinstellungen = false
     try {
-      const [a, l] = await Promise.all([query('arbeitnehmer.liste', {}), query('lohnlauf.lesen', { monat })])
+      const [a, l] = await Promise.all([query('employee.list', {}), query('payroll_run.get', { monat })])
       personen = a.arbeitnehmer
       lauf = l.find((x) => !x.ersetzt) ?? null
-      vorschau = lauf ? null : await query('lohnlauf.vorschau', { monat })
+      vorschau = lauf ? null : await query('payroll_run.preview', { monat })
     } catch (e) {
       error = e
       vorschau = null
       // Is it the missing settings? Then the refusal's step links to them.
-      ohneEinstellungen = await query('lohn.einstellungen', {}).then((x) => !x.staende.some((st) => st.gueltig_ab <= monatsende(monat)), () => false)
+      ohneEinstellungen = await query('payroll.settings', {}).then((x) => !x.staende.some((st) => st.gueltig_ab <= monatsende(monat)), () => false)
     } finally {
       geladen = true
     }
@@ -58,7 +58,7 @@
     e.preventDefault()
     busy = true
     try {
-      const r = await command('lohnlauf.abrechnen', { monat, lohnzahlung })
+      const r = await command('payroll_run.finalize', { monat, lohnzahlung })
       warnungen = r.warnungen ?? []
       toast(t('lohn.lauf.ok', { monat: monatName(monat) }))
       await laden()
@@ -70,7 +70,7 @@
   }
   let frage = $state(false)
   async function korrigieren() {
-    const r = await command('lohnlauf.korrigieren', { monat })
+    const r = await command('payroll_run.correct', { monat })
     warnungen = r.warnungen ?? []
     frage = false
     toast(t('lohn.lauf.korrigiert'))
@@ -85,7 +85,7 @@
   $effect(() => {
     if (!kontoId) return
     konto = null
-    query('lohnkonto.lesen', { arbeitnehmer_id: kontoId, jahr }).then(
+    query('lohnkonto.get', { arbeitnehmer_id: kontoId, jahr }).then(
       (k) => (konto = k),
       (e) => (kontoFehler = e),
     )

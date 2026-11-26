@@ -119,7 +119,7 @@ impl I {
                 .send()
         };
         assert!(
-            anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
+            anon("account.register", json!({ "email": email, "password": PASSWORT }))
                 .await
                 .unwrap()
                 .status()
@@ -129,13 +129,13 @@ impl I {
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         let token = link.split("token=").nth(1).unwrap();
         assert!(
-            anon("account.email_bestaetigen", json!({ "token": token }))
+            anon("account.confirm_email", json!({ "token": token }))
                 .await
                 .unwrap()
                 .status()
                 .is_success()
         );
-        let r: Value = anon("sitzung.anmelden", json!({ "email": email, "passwort": PASSWORT }))
+        let r: Value = anon("session.sign_in", json!({ "email": email, "password": PASSWORT }))
             .await
             .unwrap()
             .json()
@@ -150,7 +150,7 @@ impl I {
     async fn mandant(&self, t: &str, payload: Value) -> String {
         let (s, r) = self
             .post(
-                "/v1/commands/mandant.anlegen",
+                "/v1/commands/mandant.create",
                 t,
                 None,
                 json!({ "payload": payload }),
@@ -165,16 +165,16 @@ impl I {
         let m = self
             .mandant(
                 &t,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         (t, m)
     }
-    /// `POST /v1/dateien`.
+    /// `POST /v1/files`.
     async fn hochladen(&self, t: &str, m: &str, bytes: Vec<u8>, typ: &str) -> (u16, Value) {
         let r = self
             .http
-            .post(format!("{}/v1/dateien", self.url))
+            .post(format!("{}/v1/files", self.url))
             .bearer_auth(t)
             .header("decuma-mandant", m)
             .header("content-type", typ)
@@ -185,11 +185,11 @@ impl I {
             .unwrap();
         (r.status().as_u16(), r.json().await.unwrap())
     }
-    /// Uploads a synthetic PDF and turns it into a Beleg; returns the result of beleg.einliefern.
+    /// Uploads a synthetic PDF and turns it into a Beleg; returns the result of beleg.deliver.
     async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
         let (s, d) = self.hochladen(t, m, pdf(text), "application/pdf").await;
         assert_eq!(s, 200, "{d}");
-        self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
             .await
     }
     async fn admin(&self) -> PgConnection {
@@ -206,7 +206,7 @@ fn pdf(text: &str) -> Vec<u8> {
 }
 
 fn codes(r: &Value) -> Vec<String> {
-    r["warnungen"]
+    r["warnings"]
         .as_array()
         .into_iter()
         .flatten()
@@ -222,9 +222,9 @@ fn zwei_saetze(beleg: &Value) -> Value {
             "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
             "leistungsdatum": "2026-03-09", "rechnungsnummer": "R-100", "brutto": "226.00",
             "rechnung_erhalten_am": "2026-03-10",
-            "zeilen": [
-                { "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" },
-                { "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "7" }
+            "rows": [
+                { "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" },
+                { "category": "buerobedarf", "netto": "100.00", "steuersatz": "7" }
             ]
         }
     })
@@ -262,7 +262,7 @@ async fn einlieferungen(admin: &mut PgConnection) -> i64 {
 
 // ---------- tests ----------
 
-/// Upload a PDF, beleg.einliefern, capture with two tax rates and "noch offen": the Journal holds
+/// Upload a PDF, beleg.deliver, capture with two tax rates and "noch offen": the Journal holds
 /// one balanced Buchung with the key of each rate, the derived tax lines and the deciding day on
 /// each (golden file); the same path through the CLI. No reading port is configured.
 #[tokio::test(flavor = "multi_thread")]
@@ -271,27 +271,27 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
     let (t, m) = i.gmbh("pfad@example.com").await;
     let b = i.beleg(&t, &m, "Papier Muster KG R-100").await;
     assert_eq!(
-        (b["zustand"].as_str(), b["belegdaten"].is_null()),
+        (b["state"].as_str(), b["belegdaten"].is_null()),
         (Some("neu"), true),
         "unread: {b}"
     );
-    let r = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
+    let r = i.ok(&t, &m, "buchung.record", zwei_saetze(&b)).await;
     // Books 4: the capture states no invoice data, so the check of the invoice names them.
-    assert_eq!(codes(&r), ["gegenkonto_fehlt", "rechnungsangabe_fehlt"]);
-    let j = i.q(&t, &m, "journal.liste", json!({})).await;
+    assert_eq!(codes(&r), ["counter_konto_missing", "invoice_detail_missing"]);
+    let j = i.q(&t, &m, "journal.list", json!({})).await;
     assert_eq!(
         (j["soll"].as_str(), j["haben"].as_str()),
         (Some("226.00"), Some("226.00"))
     );
-    golden("books-erfassung.json", &normal(&j["zeilen"][0]["zeilen"]));
+    golden("books-erfassung.json", &normal(&j["rows"][0]["rows"]));
 
     // The CLI with an API-Schlüssel of the Mandant: the same three steps.
     let (_, k) = i
         .post(
-            "/v1/commands/api_schluessel.anlegen",
+            "/v1/commands/api_key.create",
             &t,
             Some(&m),
-            json!({ "payload": { "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] } }),
+            json!({ "payload": { "name": "Skript", "approval_classes": ["ledger_write"] } }),
             None,
         )
         .await;
@@ -317,10 +317,10 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
     let datei = dir.join("r-101.pdf");
     std::fs::write(&datei, pdf("Papier Muster KG R-101")).unwrap();
     let d = cli(&[
-        "datei.ablegen",
-        "--medientyp",
+        "file.store",
+        "--media-type",
         "application/pdf",
-        "--inhalt",
+        "--content",
         &format!("@{}", datei.display()),
     ]);
     let zurueck = dir.join("zurueck.pdf");
@@ -335,19 +335,19 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
     assert_eq!(std::fs::read(&zurueck).unwrap(), std::fs::read(&datei).unwrap());
     std::fs::remove_dir_all(&dir).unwrap();
     let b2 = cli(&[
-        "beleg.einliefern",
+        "beleg.deliver",
         "--payload",
-        &json!({ "seiten": [d["hash"]] }).to_string(),
+        &json!({ "pages": [d["hash"]] }).to_string(),
     ]);
     let mut e = zwei_saetze(&b2);
     e["belegdaten"]["rechnungsnummer"] = json!("R-101");
-    let r2 = cli(&["buchung.erfassen", "--payload", &e.to_string()]);
+    let r2 = cli(&["buchung.record", "--payload", &e.to_string()]);
     let gebucht = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r2["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r2["buchung_id"] }))
         .await;
     assert_eq!(
-        normal(&gebucht["zeilen"]),
-        normal(&j["zeilen"][0]["zeilen"]),
+        normal(&gebucht["rows"]),
+        normal(&j["rows"][0]["rows"]),
         "the CLI books the same lines"
     );
     i.ende().await;
@@ -360,7 +360,7 @@ async fn database_refuses_changes_to_the_records_of_the_journal_and_the_eingang(
     let i = start(false).await;
     let (t, m) = i.gmbh("db@example.com").await;
     let b = i.beleg(&t, &m, "Beleg").await;
-    i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
+    i.ok(&t, &m, "buchung.record", zwei_saetze(&b)).await;
     let mut db = decuma_store::begin_mandant(&i.app.exec.pool, decuma_core::MandantId(m.parse().unwrap()))
         .await
         .unwrap();
@@ -393,18 +393,18 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         assert_eq!(r["code"], code, "{r}");
         assert!(!r["detail"].as_str().unwrap().is_empty() && !r["next_step"].as_str().unwrap().is_empty());
     };
-    let ohne = json!({ "datum": "2026-03-01", "text": "Ohne Beleg", "zeilen": [
-        { "konto": "6815", "seite": "soll", "betrag": "10.00" },
-        { "konto": "1800", "seite": "haben", "betrag": "10.00" } ] });
-    let (s, r) = i.cmd(&t, &m, "buchung.buchen", ohne.clone()).await;
+    let ohne = json!({ "date": "2026-03-01", "text": "Ohne Beleg", "rows": [
+        { "konto": "6815", "seite": "soll", "amount": "10.00" },
+        { "konto": "1800", "seite": "haben", "amount": "10.00" } ] });
+    let (s, r) = i.cmd(&t, &m, "buchung.post", ohne.clone()).await;
     assert_eq!(s, 422);
     refused(&r, "validation");
     assert_eq!(r["next_step"], "Beleg angeben oder Eigenbeleg mit Begründung erstellen");
 
-    let schief = json!({ "datum": "2026-03-01", "text": "Schief", "belege": [b["beleg_id"]], "zeilen": [
-        { "konto": "6815", "seite": "soll", "betrag": "10.00" },
-        { "konto": "1800", "seite": "haben", "betrag": "9.00" } ] });
-    let (_, r) = i.cmd(&t, &m, "buchung.buchen", schief).await;
+    let schief = json!({ "date": "2026-03-01", "text": "Schief", "belege": [b["beleg_id"]], "rows": [
+        { "konto": "6815", "seite": "soll", "amount": "10.00" },
+        { "konto": "1800", "seite": "haben", "amount": "9.00" } ] });
+    let (_, r) = i.cmd(&t, &m, "buchung.post", schief).await;
     refused(&r, "validation");
     assert!(
         r["detail"].as_str().unwrap().contains("1,00 €") && r["detail"].as_str().unwrap().contains("Haben"),
@@ -414,27 +414,27 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     i.ok(
         &t,
         &m,
-        "kasse.anlegen",
+        "cash_box.create",
         json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
     )
     .await;
     let eigen = |key: &str| {
-        json!({ "eigenbeleg": { "begruendung": "Quittung verloren", "empfaenger": "Parkhaus", "zweck": "Parken" },
-                "bezahlt": "bar",
-                "belegdaten": { "belegdatum": "2026-03-02", "zeilen": [
-                    { "kategorie": "buerobedarf", "brutto": "11.90", "steuersatz": "19", "steuerschluessel": key } ] } })
+        json!({ "eigenbeleg": { "rationale": "Quittung verloren", "empfaenger": "Parkhaus", "zweck": "Parken" },
+                "paid": "bar",
+                "belegdaten": { "belegdatum": "2026-03-02", "rows": [
+                    { "category": "buerobedarf", "brutto": "11.90", "steuersatz": "19", "steuerschluessel": key } ] } })
     };
-    let (_, r) = i.cmd(&t, &m, "buchung.erfassen", eigen("VST_19")).await;
+    let (_, r) = i.cmd(&t, &m, "buchung.record", eigen("VST_19")).await;
     refused(&r, "validation");
     assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
-    let r = i.ok(&t, &m, "buchung.erfassen", eigen("VST_KEINE")).await;
+    let r = i.ok(&t, &m, "buchung.record", eigen("VST_KEINE")).await;
     let gebucht = r["buchung_id"].clone();
     // R5: a Kategorie that asks (kb catalog kat-aus-007, -011, -012) never books without the
     // answer: no rate is assumed, not even the preselected one; the Beleg decides.
     for kategorie in ["porto", "fachliteratur", "fortbildung"] {
-        let frage = json!({ "beleg_id": b["beleg_id"], "bezahlt": "bar", "belegdaten": { "belegdatum": "2026-03-02",
-            "zeilen": [{ "kategorie": kategorie, "brutto": "0.95" }] } });
-        let (_, r) = i.cmd(&t, &m, "buchung.erfassen", frage).await;
+        let frage = json!({ "beleg_id": b["beleg_id"], "paid": "bar", "belegdaten": { "belegdatum": "2026-03-02",
+            "rows": [{ "category": kategorie, "brutto": "0.95" }] } });
+        let (_, r) = i.cmd(&t, &m, "buchung.record", frage).await;
         refused(&r, "validation");
         assert!(
             r["detail"].as_str().unwrap().contains("Umsatzsteuer"),
@@ -442,10 +442,10 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         );
     }
 
-    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": gebucht }))
         .await;
     let (s, r) = i
-        .cmd(&t, &m, "buchung.stornieren", json!({ "buchung_id": gebucht }))
+        .cmd(&t, &m, "buchung.storno", json!({ "buchung_id": gebucht }))
         .await;
     assert_eq!(s, 409);
     refused(&r, "conflict");
@@ -454,16 +454,16 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     // CLI: exit code 3 (validation) and the next step in the JSON body.
     let (_, k) = i
         .post(
-            "/v1/commands/api_schluessel.anlegen",
+            "/v1/commands/api_key.create",
             &t,
             Some(&m),
-            json!({ "payload": { "bezeichnung": "Agent", "freigabeklassen": ["ledger_write"] } }),
+            json!({ "payload": { "name": "Agent", "approval_classes": ["ledger_write"] } }),
             None,
         )
         .await;
     let key = k["token"].as_str().unwrap().to_string();
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args(["buchung.buchen", "--payload", &ohne.to_string(), "--output", "json"])
+        .args(["buchung.post", "--payload", &ohne.to_string(), "--output", "json"])
         .env("DECUMA_URL", &i.url)
         .env("DECUMA_API_KEY", &key)
         .env("LANG", "de_DE.UTF-8")
@@ -480,7 +480,7 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         &registry,
         &client,
         &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                 "params": { "name": "buchung_buchen", "arguments": { "payload": ohne, "begruendung": "Test" } } }),
+                 "params": { "name": "buchung_post", "arguments": { "payload": ohne, "rationale": "Test" } } }),
     )
     .await
     .unwrap();
@@ -509,11 +509,11 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
                          "steuersatz": { "wert": "19", "zustand": "gelesen" } }] } })
     };
     let erfassung = |b: &Value, n: &str, brutto: &str, bezahlt: Option<&str>| {
-        json!({ "beleg_id": b["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
+        json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
             "aussteller": "Telefon Muster AG", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt", "leistung": "Mobilfunk Februar",
             "belegdatum": "2026-03-05", "leistungsdatum": "2026-02-28",
             "rechnung_erhalten_am": "2026-03-05", "rechnungsnummer": n, "brutto": brutto,
-            "zeilen": [{ "kategorie": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
+            "rows": [{ "category": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
     };
     let mut ergebnisse = vec![];
     for (n, brutto, bezahlt) in [
@@ -525,23 +525,23 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
         let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
         i.fake.setzen(&hash, gelesen(n)["felder"].clone());
         let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-        let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
-        assert_eq!(b["zustand"], "vorgeschlagen", "{b}");
+        let b = i.ok(&t, &m, "beleg.deliver", json!({ "seiten": [d["hash"]] })).await;
+        assert_eq!(b["state"], "vorgeschlagen", "{b}");
         ergebnisse.push(
-            i.ok(&t, &m, "buchung.erfassen", erfassung(&b, n, brutto, bezahlt))
+            i.ok(&t, &m, "buchung.record", erfassung(&b, n, brutto, bezahlt))
                 .await,
         );
     }
-    let w = &ergebnisse[0]["warnungen"];
+    let w = &ergebnisse[0]["warnings"];
     assert!(
-        codes(&ergebnisse[0]).contains(&"betrag_weicht_vom_beleg_ab".to_string()),
+        codes(&ergebnisse[0]).contains(&"amount_differs_from_beleg".to_string()),
         "{w}"
     );
     let text = w
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["code"] == "betrag_weicht_vom_beleg_ab")
+        .find(|x| x["code"] == "amount_differs_from_beleg")
         .unwrap()["text"]
         .as_str()
         .unwrap()
@@ -551,20 +551,20 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
         "{text}"
     );
     assert!(codes(&ergebnisse[1]).is_empty(), "{}", ergebnisse[1]);
-    assert_eq!(codes(&ergebnisse[2]), ["gegenkonto_fehlt"]);
+    assert_eq!(codes(&ergebnisse[2]), ["counter_konto_missing"]);
     let b = i
         .q(
             &t,
             &m,
-            "buchung.lesen",
+            "buchung.get",
             json!({ "buchung_id": ergebnisse[2]["buchung_id"] }),
         )
         .await;
-    let gegen = b["zeilen"]
+    let gegen = b["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["rolle"].is_null())
+        .find(|z| z["role"].is_null())
         .unwrap()
         .clone();
     assert_eq!(
@@ -574,25 +574,25 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
     i.ende().await;
 }
 
-/// buchung.korrigieren with a failing replacement leaves neither the Storno nor the replacement.
+/// buchung.correct with a failing replacement leaves neither the Storno nor the replacement.
 #[tokio::test]
 async fn korrektur_with_a_failing_replacement_writes_nothing() {
     let i = start(false).await;
     let (t, m) = i.gmbh("korr@example.com").await;
     let b = i.beleg(&t, &m, "Beleg").await;
-    let r = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&b)).await;
+    let r = i.ok(&t, &m, "buchung.record", zwei_saetze(&b)).await;
     let schief = json!({ "buchung_id": r["buchung_id"], "neu": { "buchung": {
-        "datum": "2026-03-10", "text": "Ersatz", "belege": [b["beleg_id"]], "zeilen": [
-            { "konto": "6815", "seite": "soll", "betrag": "200.00" },
-            { "konto": "3300", "seite": "haben", "betrag": "190.00" } ] } } });
-    let (s, _) = i.cmd(&t, &m, "buchung.korrigieren", schief).await;
+        "date": "2026-03-10", "text": "Ersatz", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "6815", "seite": "soll", "amount": "200.00" },
+            { "konto": "3300", "seite": "haben", "amount": "190.00" } ] } } });
+    let (s, _) = i.cmd(&t, &m, "buchung.correct", schief).await;
     assert_eq!(s, 422);
-    let j = i.q(&t, &m, "journal.liste", json!({})).await;
-    assert_eq!(j["gesamt"], 1, "only the original: {j}");
+    let j = i.q(&t, &m, "journal.list", json!({})).await;
+    assert_eq!(j["total"], 1, "only the original: {j}");
     let v = i
-        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }))
         .await;
-    assert_eq!(v["zustand"], "gebucht");
+    assert_eq!(v["state"], "gebucht");
     i.ende().await;
 }
 
@@ -604,13 +604,13 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
     let i = start(false).await;
     let (t, m) = i.gmbh("dup@example.com").await;
     let (_, d) = i.hochladen(&t, &m, pdf("Einmal"), "application/pdf").await;
-    let seiten = json!({ "seiten": [d["hash"]] });
-    let erst = i.ok(&t, &m, "beleg.einliefern", seiten.clone()).await;
-    let zweit = i.ok(&t, &m, "beleg.einliefern", seiten.clone()).await;
+    let seiten = json!({ "pages": [d["hash"]] });
+    let erst = i.ok(&t, &m, "beleg.deliver", seiten.clone()).await;
+    let zweit = i.ok(&t, &m, "beleg.deliver", seiten.clone()).await;
     assert_eq!(zweit["beleg_id"], erst["beleg_id"]);
     assert_eq!(codes(&zweit), ["dublette"]);
     assert!(
-        zweit["warnungen"][0]["text"]
+        zweit["warnings"][0]["text"]
             .as_str()
             .unwrap()
             .contains(erst["beleg_id"].as_str().unwrap())
@@ -618,27 +618,27 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
     i.ok(
         &t,
         &m,
-        "eingang.einstellungen_setzen",
+        "inbox.set_settings",
         json!({ "dubletten": "zulassen" }),
     )
     .await;
-    let dritt = i.ok(&t, &m, "beleg.einliefern", seiten.clone()).await;
+    let dritt = i.ok(&t, &m, "beleg.deliver", seiten.clone()).await;
     assert_ne!(dritt["beleg_id"], erst["beleg_id"]);
     assert_eq!(
         (dritt["dublette_von"].clone(), codes(&dritt)),
         (erst["beleg_id"].clone(), vec!["dublette".to_string()])
     );
-    let l = i.q(&t, &m, "belege.liste", json!({})).await;
-    assert_eq!(l["gesamt"], 2);
+    let l = i.q(&t, &m, "beleg.list", json!({})).await;
+    assert_eq!(l["total"], 2);
 
     let mut admin = i.admin().await;
     let vorher = einlieferungen(&mut admin).await;
-    let body = json!({ "payload": { "seiten": [d["hash"]], "kanal": "app" } });
+    let body = json!({ "payload": { "pages": [d["hash"]], "channel": "app" } });
     let (_, a) = i
-        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body.clone(), Some("k-1"))
+        .post("/v1/commands/beleg.deliver", &t, Some(&m), body.clone(), Some("k-1"))
         .await;
     let (_, b) = i
-        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body, Some("k-1"))
+        .post("/v1/commands/beleg.deliver", &t, Some(&m), body, Some("k-1"))
         .await;
     assert_eq!(a, b);
     assert_eq!(
@@ -648,12 +648,12 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
     );
     // A new file under a repeated key: the first result again, with the warning that it is a duplicate.
     let (_, d2) = i.hochladen(&t, &m, pdf("Neu"), "application/pdf").await;
-    let body = json!({ "payload": { "seiten": [d2["hash"]] } });
+    let body = json!({ "payload": { "pages": [d2["hash"]] } });
     let (_, a) = i
-        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body.clone(), Some("k-2"))
+        .post("/v1/commands/beleg.deliver", &t, Some(&m), body.clone(), Some("k-2"))
         .await;
     let (_, b) = i
-        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body, Some("k-2"))
+        .post("/v1/commands/beleg.deliver", &t, Some(&m), body, Some("k-2"))
         .await;
     assert_eq!((codes(&a).len(), b["beleg_id"].clone()), (0, a["beleg_id"].clone()));
     assert_eq!(codes(&b), ["dublette"]);
@@ -676,7 +676,7 @@ async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
                      "netto": { "wert": "200.00", "zustand": "gelesen" },
                      "steuersatz": { "wert": "19", "zustand": "gelesen" } }] });
     for (n, setting) in [(0, "ablehnen"), (1, "zulassen")] {
-        i.ok(&t, &m, "eingang.einstellungen_setzen", json!({ "dubletten": setting }))
+        i.ok(&t, &m, "inbox.set_settings", json!({ "dubletten": setting }))
             .await;
         let mut zustaende = vec![];
         for datei in ["Foto", "PDF"] {
@@ -684,32 +684,32 @@ async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
             let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
             i.fake.setzen(&hash, felder.clone());
             let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-            let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+            let b = i.ok(&t, &m, "beleg.deliver", json!({ "seiten": [d["hash"]] })).await;
             zustaende.push(b);
         }
-        assert_eq!(zustaende[1]["zustand"], "rueckfrage", "{setting}: {}", zustaende[1]);
+        assert_eq!(zustaende[1]["state"], "rueckfrage", "{setting}: {}", zustaende[1]);
         let v = i
             .q(
                 &t,
                 &m,
-                "vorgang.lesen",
-                json!({ "vorgang_id": zustaende[1]["vorgang_id"] }),
+                "case.get",
+                json!({ "case_id": zustaende[1]["case_id"] }),
             )
             .await;
-        assert_eq!(v["rueckfragen"][0]["frage"], "Ist das derselbe Beleg?");
-        assert!(v["rueckfragen"][0]["andere_beleg_id"].is_string());
+        assert_eq!(v["questions"][0]["question"], "Ist das derselbe Beleg?");
+        assert!(v["questions"][0]["andere_beleg_id"].is_string());
         assert_eq!(v["buchungen"], json!([]));
         // Answer it: "derselbe" closes the Vorgang, nothing is booked.
         let a = i
             .ok(
                 &t,
                 &m,
-                "rueckfrage.beantworten",
-                json!({ "rueckfrage_id": v["rueckfragen"][0]["rueckfrage_id"], "antwort": "derselbe" }),
+                "question.answer",
+                json!({ "question_id": v["questions"][0]["question_id"], "answer": "derselbe" }),
             )
             .await;
         assert_eq!(
-            (a["zustand"].as_str(), a["buchung_id"].is_null()),
+            (a["state"].as_str(), a["buchung_id"].is_null()),
             (Some("erledigt_ohne_buchung"), true)
         );
         // R9: the file stays filed and the reason names the Beleg it repeats.
@@ -717,43 +717,43 @@ async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
             .q(
                 &t,
                 &m,
-                "vorgang.lesen",
-                json!({ "vorgang_id": zustaende[1]["vorgang_id"] }),
+                "case.get",
+                json!({ "case_id": zustaende[1]["case_id"] }),
             )
             .await;
         assert_eq!(v["belege"][0]["beleg_id"], zustaende[1]["beleg_id"]);
-        assert_eq!(v["erledigt"]["grund"], "doppelt");
+        assert_eq!(v["done"]["reason"], "doppelt");
         assert!(
-            v["erledigt"]["notiz"]
+            v["done"]["note"]
                 .as_str()
                 .unwrap()
                 .starts_with("Derselbe Beleg wie Beleg"),
             "{v}"
         );
     }
-    assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 0);
+    assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 0);
     // R9 "Nein, ein anderer": a Beleg of its own with its own Vorschlag, booked once.
     let bytes = pdf("Drittes");
     let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
     i.fake.setzen(&hash, felder.clone());
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "seiten": [d["hash"]] })).await;
     let v = i
-        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }))
         .await;
     let a = i
         .ok(
             &t,
             &m,
-            "rueckfrage.beantworten",
-            json!({ "rueckfrage_id": v["rueckfragen"][0]["rueckfrage_id"], "antwort": "nicht_derselbe" }),
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": "nicht_derselbe" }),
         )
         .await;
-    assert_ne!(a["zustand"], "erledigt_ohne_buchung", "{a}");
+    assert_ne!(a["state"], "erledigt_ohne_buchung", "{a}");
     let v = i
-        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }))
         .await;
-    assert!(v["vorschlag"].is_object(), "own Vorschlag: {v}");
+    assert!(v["proposal"].is_object(), "own Vorschlag: {v}");
     i.ende().await;
 }
 
@@ -814,10 +814,10 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
         .unwrap();
     assert!(r.status().is_success());
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     assert_eq!(b["belegdaten"]["felder"]["brutto"]["zustand"], "bitte_pruefen");
     assert_eq!(b["belegdaten"]["felder"]["aussteller"]["zustand"], "gelesen");
-    assert_eq!(b["zustand"], "gelesen", "no Vorschlag while a field needs a look");
+    assert_eq!(b["state"], "gelesen", "no Vorschlag while a field needs a look");
     let gelesen: Vec<Value> = i
         .http
         .get(format!("{dev_url}/dev/lesung"))
@@ -831,7 +831,7 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
     i.ende().await;
 }
 
-/// A provider's reported usage lands as the Event `lesung.verbrauch` of the reading's
+/// A provider's reported usage lands as the Event `reading.usage` of the reading's
 /// transaction (metering by the embedding product); a failed reading leaves the Beleg stored
 /// unread with a warning, as without a provider (ADR 0045).
 #[tokio::test]
@@ -850,8 +850,8 @@ async fn reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread(
         json!({ "aussteller": { "wert": "Muster AG", "zustand": "gelesen" } }),
     );
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
-    let ev: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'lesung.verbrauch'")
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    let ev: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'reading.usage'")
         .fetch_all(&mut i.admin().await)
         .await
         .unwrap();
@@ -863,13 +863,13 @@ async fn reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread(
     i.fake
         .scheitern(&hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)));
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     assert_eq!(
-        (b["zustand"].as_str(), b["belegdaten"].is_null()),
+        (b["state"].as_str(), b["belegdaten"].is_null()),
         (Some("neu"), true),
         "{b}"
     );
-    assert_eq!(codes(&b), ["nicht_gelesen"]);
+    assert_eq!(codes(&b), ["not_read"]);
     i.ende().await;
 }
 
@@ -895,21 +895,21 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
                          "steuersatz": { "wert": "19", "zustand": "gelesen" } }] }),
     );
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
-    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     let v = i
-        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }))
         .await;
-    let mut e = v["vorschlag"]["erfassung"].clone();
-    e["bezahlt"] = json!("bank");
-    let gebucht = i.ok(&t, &m, "buchung.erfassen", e.clone()).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["paid"] = json!("bank");
+    let gebucht = i.ok(&t, &m, "buchung.record", e.clone()).await;
     let mut neu = e["belegdaten"].clone();
     neu["brutto"] = json!("238.00");
-    neu["zeilen"][0]["brutto"] = json!("238.00");
+    neu["rows"][0]["brutto"] = json!("238.00");
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "belegdaten.korrigieren",
+            "beleg_data.correct",
             json!({ "beleg_id": b["beleg_id"], "belegdaten": neu }),
         )
         .await;
@@ -918,23 +918,23 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
         .ok(
             &t,
             &m,
-            "belegdaten.korrigieren",
+            "beleg_data.correct",
             json!({ "beleg_id": b["beleg_id"], "belegdaten": neu, "korrektur_buchen": true }),
         )
         .await;
     let alt = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": gebucht["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": gebucht["buchung_id"] }))
         .await;
     assert_eq!(alt["storniert_durch"], k["storno_id"]);
     let ersatz = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": k["buchung_id"] }))
         .await;
     assert_eq!(
         (ersatz["korrektur_von"].clone(), ersatz["soll"].as_str()),
         (gebucht["buchung_id"].clone(), Some("238.00"))
     );
-    let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": b["beleg_id"] })).await;
-    let verlauf = beleg["verlauf"].as_array().unwrap();
+    let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    let verlauf = beleg["history"].as_array().unwrap();
     assert_eq!(verlauf.len(), 3, "port reading, capture, correction");
     assert_eq!(beleg["belegdaten"]["felder"]["brutto"]["wert"], "238.00");
     assert_eq!(verlauf.last().unwrap()["quelle"], "port");
@@ -944,9 +944,9 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
         "the earlier reading stays"
     );
     let vg = i
-        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+        .q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }))
         .await;
-    assert_eq!(vg["zustand"], "gebucht");
+    assert_eq!(vg["state"], "gebucht");
     i.ende().await;
 }
 
@@ -963,21 +963,21 @@ async fn belege_without_buchung_offer_three_next_steps() {
         .q(
             &t,
             &m,
-            "belege.liste",
+            "beleg.list",
             json!({ "filter": { "status": ["ohne_buchung"] } }),
         )
         .await;
-    assert_eq!(offen["gesamt"], 3);
-    assert_eq!(offen["zeilen"][0]["warum_offen"], "noch_nicht_erfasst");
+    assert_eq!(offen["total"], 3);
+    assert_eq!(offen["rows"][0]["warum_offen"], "noch_nicht_erfasst");
     assert_eq!(
-        offen["zeilen"][0]["naechste_schritte"],
+        offen["rows"][0]["next_steps"],
         json!(["buchen", "zuordnen", "nicht_relevant"])
     );
-    let gebucht = i.ok(&t, &m, "buchung.erfassen", zwei_saetze(&a)).await;
+    let gebucht = i.ok(&t, &m, "buchung.record", zwei_saetze(&a)).await;
     i.ok(
         &t,
         &m,
-        "beleg.zuordnen",
+        "beleg.assign",
         json!({ "beleg_id": b["beleg_id"], "buchung_id": gebucht["buchung_id"] }),
     )
     .await;
@@ -985,20 +985,20 @@ async fn belege_without_buchung_offer_three_next_steps() {
         .cmd(
             &t,
             &m,
-            "vorgang.ohne_buchung_erledigen",
-            json!({ "vorgang_id": c["vorgang_id"] }),
+            "case.resolve_without_buchung",
+            json!({ "case_id": c["case_id"] }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")));
     i.ok(
         &t,
         &m,
-        "vorgang.ohne_buchung_erledigen",
-        json!({ "vorgang_id": c["vorgang_id"], "grund": "kein_geschaeftsvorfall" }),
+        "case.resolve_without_buchung",
+        json!({ "case_id": c["case_id"], "reason": "kein_geschaeftsvorfall" }),
     )
     .await;
-    let l = i.q(&t, &m, "belege.liste", json!({ "sortierung": "nummer" })).await;
-    let status: Vec<&str> = l["zeilen"]
+    let l = i.q(&t, &m, "beleg.list", json!({ "sorting": "number" })).await;
+    let status: Vec<&str> = l["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -1006,10 +1006,10 @@ async fn belege_without_buchung_offer_three_next_steps() {
         .collect();
     assert_eq!(status, ["gebucht", "gebucht", "erledigt"]);
     let bu = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": gebucht["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": gebucht["buchung_id"] }))
         .await;
     assert_eq!(bu["belege"].as_array().unwrap().len(), 2, "one Buchung, two Belege");
-    assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 1);
+    assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 1);
     i.ende().await;
 }
 
@@ -1022,8 +1022,8 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let r: Value = i
         .http
-        .post(format!("{}/v1/commands/sitzung.anmelden", i.url))
-        .json(&json!({ "payload": { "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" } }))
+        .post(format!("{}/v1/commands/session.sign_in", i.url))
+        .json(&json!({ "payload": { "email": "erika.muster@example.com", "password": "muster-passwort-2026" } }))
         .send()
         .await
         .unwrap()
@@ -1031,19 +1031,19 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         .await
         .unwrap();
     let t = r["token"].as_str().unwrap().to_string();
-    let (_, l) = i.post("/v1/queries/mandant.liste", &t, None, json!({}), None).await;
-    let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
-    let j = i.q(&t, &m, "journal.liste", json!({ "pro_seite": 500 })).await;
+    let (_, l) = i.post("/v1/queries/mandant.list", &t, None, json!({}), None).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let j = i.q(&t, &m, "journal.list", json!({ "per_page": 500 })).await;
     let dec = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
     let (mut soll, mut haben) = (decuma_core::Betrag::ZERO, decuma_core::Betrag::ZERO);
     let mut keys = std::collections::BTreeSet::new();
-    for b in j["zeilen"].as_array().unwrap() {
+    for b in j["rows"].as_array().unwrap() {
         assert_eq!(b["soll"], b["haben"], "balanced: {b}");
-        for z in b["zeilen"].as_array().unwrap() {
+        for z in b["rows"].as_array().unwrap() {
             if z["seite"] == "soll" {
-                soll += dec(&z["betrag"])
+                soll += dec(&z["amount"])
             } else {
-                haben += dec(&z["betrag"])
+                haben += dec(&z["amount"])
             }
             if let Some(k) = z["steuerschluessel"].as_str() {
                 keys.insert(k.to_string());
@@ -1055,7 +1055,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         (soll, haben, decuma_core::Betrag::ZERO)
     );
     let alle = i
-        .q(&t, &m, "steuerschluessel.gueltig", json!({ "datum": "2026-03-01" }))
+        .q(&t, &m, "steuerschluessel.valid", json!({ "date": "2026-03-01" }))
         .await;
     for s in alle["eintraege"].as_array().unwrap() {
         // A GmbH that is no Kleinunternehmer cannot use KLEINUNTERNEHMER (Books 2 tests it).
@@ -1069,7 +1069,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
             s["schluessel"]
         );
     }
-    let kp = i.q(&t, &m, "kontenplan.lesen", json!({ "bis": "2026-03-31" })).await;
+    let kp = i.q(&t, &m, "chart_of_accounts.get", json!({ "bis": "2026-03-31" })).await;
     let mut gesamt = decuma_core::Betrag::ZERO;
     for k in kp["klassen"].as_array().unwrap() {
         let summe: decuma_core::Betrag = k["konten"].as_array().unwrap().iter().map(|x| dec(&x["saldo"])).sum();
@@ -1086,22 +1086,22 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         .unwrap()
         .iter()
         .flat_map(|k| k["konten"].as_array().unwrap())
-        .find(|x| x["nummer"] == "1800")
+        .find(|x| x["number"] == "1800")
         .unwrap()
         .clone();
     let blatt = i
-        .q(&t, &m, "konto.blatt", json!({ "konto": "1800", "bis": "2026-03-31" }))
+        .q(&t, &m, "konto.ledger_sheet", json!({ "konto": "1800", "bis": "2026-03-31" }))
         .await;
     assert_eq!(blatt["endsaldo"], bank["saldo"]);
-    let zeile = &blatt["zeilen"][0];
+    let zeile = &blatt["rows"][0];
     let buchung = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": zeile["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": zeile["buchung_id"] }))
         .await;
     let beleg = i
         .q(
             &t,
             &m,
-            "beleg.lesen",
+            "beleg.get",
             json!({ "beleg_id": buchung["belege"][0]["beleg_id"] }),
         )
         .await;
@@ -1110,8 +1110,8 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         .q(
             &t,
             &m,
-            "journal.liste",
-            json!({ "filter": { "konto": ["1800"] }, "bis": "2026-03-31", "pro_seite": 500 }),
+            "journal.list",
+            json!({ "filter": { "konto": ["1800"] }, "bis": "2026-03-31", "per_page": 500 }),
         )
         .await;
     assert_eq!(
@@ -1119,7 +1119,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         dec(&bank["saldo"]),
         "the footer with a Konto filter is its balance"
     );
-    let csv = i.q(&t, &m, "journal.liste", json!({ "format": "csv" })).await;
+    let csv = i.q(&t, &m, "journal.list", json!({ "format": "csv" })).await;
     assert!(csv["csv"].as_str().unwrap().starts_with("nummer,datum,text,pos,konto"));
     i.ende().await;
 }
@@ -1131,18 +1131,18 @@ async fn a_privat_mandant_collects_belege_but_has_no_journal() {
     let i = start(false).await;
     let t = i.account("privat@example.com").await;
     let m = i
-        .mandant(&t, json!({ "anzeigename": "Erika privat", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }))
+        .mandant(&t, json!({ "display_name": "Erika privat", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }))
         .await;
     let bytes = pdf("Arztrechnung");
     let b = i.beleg(&t, &m, "Arztrechnung").await;
-    assert!(b["vorgang_id"].is_null());
-    let l = i.q(&t, &m, "belege.liste", json!({})).await;
-    assert_eq!(l["zeilen"][0]["status"], "abgelegt");
-    let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": b["beleg_id"] })).await;
-    let hash = beleg["seiten"][0]["hash"].as_str().unwrap();
+    assert!(b["case_id"].is_null());
+    let l = i.q(&t, &m, "beleg.list", json!({})).await;
+    assert_eq!(l["rows"][0]["status"], "abgelegt");
+    let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    let hash = beleg["pages"][0]["hash"].as_str().unwrap();
     let r = i
         .http
-        .get(format!("{}/v1/dateien/{hash}", i.url))
+        .get(format!("{}/v1/files/{hash}", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .send()
@@ -1151,20 +1151,20 @@ async fn a_privat_mandant_collects_belege_but_has_no_journal() {
     assert_eq!(r.headers()["content-type"], "application/pdf");
     assert_eq!(r.bytes().await.unwrap().to_vec(), bytes);
     for (name, payload) in [
-        ("buchung.erfassen", zwei_saetze(&b)),
+        ("buchung.record", zwei_saetze(&b)),
         (
-            "buchung.buchen",
-            json!({ "datum": "2026-03-01", "text": "x", "zeilen": [] }),
+            "buchung.post",
+            json!({ "date": "2026-03-01", "text": "x", "rows": [] }),
         ),
     ] {
         let (s, r) = i.cmd(&t, &m, name, payload).await;
         assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
     }
-    let (s, r) = i.query(&t, &m, "journal.liste", json!({})).await;
+    let (s, r) = i.query(&t, &m, "journal.list", json!({})).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")));
-    let bereit = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    let bereit = i.q(&t, &m, "mandant.readiness", json!({})).await;
     assert_eq!(
-        (bereit[0]["abzugeben"].as_bool(), bereit[0]["fehlend"].clone()),
+        (bereit[0]["abzugeben"].as_bool(), bereit[0]["missing"].clone()),
         (Some(false), json!([]))
     );
     i.ende().await;
@@ -1179,36 +1179,36 @@ async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipi
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": true }),
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true }),
     )
     .await;
-    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    let r = i.q(&t, &m, "mandant.readiness", json!({})).await;
     assert_eq!(
-        (r[0]["abzugeben"].as_bool(), r[0]["fehlend"].clone()),
+        (r[0]["abzugeben"].as_bool(), r[0]["missing"].clone()),
         (Some(false), json!([]))
     );
-    assert!(r[0]["grund"].as_str().unwrap().contains("Kleinunternehmer"));
+    assert!(r[0]["reason"].as_str().unwrap().contains("Kleinunternehmer"));
     let b = i.beleg(&t, &m, "Cloud EU").await;
     i.ok(
         &t,
         &m,
-        "buchung.erfassen",
-        json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+        "buchung.record",
+        json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
         "aussteller": "Cloud Muster SARL", "belegdatum": "2026-03-03", "leistungsdatum": "2026-02-28",
-        "zeilen": [{ "kategorie": "software_eu", "netto": "100.00", "steuersatz": "19" }] } }),
+        "rows": [{ "category": "software_eu", "netto": "100.00", "steuersatz": "19" }] } }),
     )
     .await;
-    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    let r = i.q(&t, &m, "mandant.readiness", json!({})).await;
     assert_eq!(r[0]["abzugeben"], true, "{r}");
-    assert!(r[0]["grund"].as_str().unwrap().contains("13b"));
+    assert!(r[0]["reason"].as_str().unwrap().contains("13b"));
     // He owes the § 13b tax without deduction, and a Vorsteuer key is refused (§ 15 Abs. 2 UStG).
-    let j = i.q(&t, &m, "journal.liste", json!({})).await;
-    let rollen: Vec<_> = j["zeilen"][0]["zeilen"]
+    let j = i.q(&t, &m, "journal.list", json!({})).await;
+    let rollen: Vec<_> = j["rows"][0]["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| z["rolle"].clone())
+        .map(|z| z["role"].clone())
         .collect();
     assert!(
         rollen.contains(&json!("nicht_abziehbar")) && !rollen.contains(&json!("vorsteuer")),
@@ -1219,10 +1219,10 @@ async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipi
         .cmd(
             &t,
             &m,
-            "buchung.erfassen",
+            "buchung.record",
             json!({ "beleg_id": b["beleg_id"], "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [{ "kategorie": "telefon_internet", "netto": "100.00", "steuersatz": "19" }] } }),
+            "rows": [{ "category": "telefon_internet", "netto": "100.00", "steuersatz": "19" }] } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");
@@ -1239,7 +1239,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
     let i = start(false).await;
     let (t, m) = i.gmbh("regeln@example.com").await;
     let zeile = |kategorie: &str, extra: Value| {
-        let mut z = json!({ "kategorie": kategorie, "netto": "100.00", "steuersatz": "19" });
+        let mut z = json!({ "category": kategorie, "netto": "100.00", "steuersatz": "19" });
         z.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         z
     };
@@ -1247,25 +1247,25 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         (
             "vorsteuer_zu_hoch",
             json!({ "belegdaten": { "leistungsdatum": "2026-04-01",
-            "zeilen": [zeile("telefon_internet", json!({ "steuer": "20.00" }))] } }),
+            "rows": [zeile("telefon_internet", json!({ "steuer": "20.00" }))] } }),
             "§ 15 Abs. 1 Satz 1 Nr. 1",
         ),
         (
             "anzahlung",
-            json!({ "bezahlt": "bank", "belegdaten": { "leistungsdatum": "2026-05-01",
-            "zeilen": [zeile("erloes_inland_19", json!({}))] } }),
+            json!({ "paid": "bank", "belegdaten": { "leistungsdatum": "2026-05-01",
+            "rows": [zeile("erloes_inland_19", json!({}))] } }),
             "Anzahlung",
         ),
         (
             "erstattung",
             json!({ "erstattung": true, "belegdaten": { "leistungsdatum": "2026-04-01",
-            "zeilen": [zeile("telefon_internet", json!({}))] } }),
+            "rows": [zeile("telefon_internet", json!({}))] } }),
             "§ 17 Abs. 1 Satz 8",
         ),
         (
             "ohne_leistungsdatum",
-            json!({ "eigenbeleg": { "begruendung": "Rechnung fehlt", "empfaenger": "Cloud SARL", "zweck": "Hosting" },
-            "belegdaten": { "zeilen": [zeile("software_eu", json!({}))] } }),
+            json!({ "eigenbeleg": { "rationale": "Rechnung fehlt", "empfaenger": "Cloud SARL", "zweck": "Hosting" },
+            "belegdaten": { "rows": [zeile("software_eu", json!({}))] } }),
             // The field in words, never its key (UI check train 8).
             "Leistungsdatum fehlt",
         ),
@@ -1275,7 +1275,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             e["beleg_id"] = i.beleg(&t, &m, name).await["beleg_id"].clone();
         }
         e["belegdaten"]["belegdatum"] = json!("2026-04-01");
-        let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e).await;
+        let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
         assert_eq!(s, 422, "{name}: {r}");
         assert!(r["detail"].as_str().unwrap().contains(norm), "{name}: {r}");
         assert!(!r["next_step"].as_str().unwrap().is_empty(), "{name}");
@@ -1287,24 +1287,24 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         .ok(
             &t,
             &m,
-            "buchung.erfassen",
-            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "buchung.record",
+            json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01", "brutto": "23.87",
-            "aussteller": "Muster Markt", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt", "leistung": "Büromaterial und Prepaid-Guthaben", "zeilen": [
-                { "kategorie": "buerobedarf", "netto": "10.03", "steuersatz": "19" },
-                { "kategorie": "telefon_internet", "netto": "10.03", "steuersatz": "19" }] } }),
+            "aussteller": "Muster Markt", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt", "leistung": "Büromaterial und Prepaid-Guthaben", "rows": [
+                { "category": "buerobedarf", "netto": "10.03", "steuersatz": "19" },
+                { "category": "telefon_internet", "netto": "10.03", "steuersatz": "19" }] } }),
         )
         .await;
     assert!(codes(&r).is_empty(), "{r}");
     let g = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
         .await;
-    let vorsteuer: Vec<_> = g["zeilen"]
+    let vorsteuer: Vec<_> = g["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|z| z["rolle"] == "vorsteuer")
-        .map(|z| z["betrag"].clone())
+        .filter(|z| z["role"] == "vorsteuer")
+        .map(|z| z["amount"].clone())
         .collect();
     assert_eq!(vorsteuer, [json!("1.91"), json!("1.90")]);
     let b = i.beleg(&t, &m, "Drittland").await;
@@ -1312,10 +1312,10 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         .ok(
             &t,
             &m,
-            "buchung.erfassen",
-            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "buchung.record",
+            json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
+            "rows": [{ "category": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
     // Kz 45 by the Leistungsausführung (ADR 0039): booked without a warning.
@@ -1323,8 +1323,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "ist" }),
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "ist" }),
     )
     .await;
     let b = i.beleg(&t, &m, "Ist").await;
@@ -1332,10 +1332,10 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         .cmd(
             &t,
             &m,
-            "buchung.erfassen",
-            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "buchung.record",
+            json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [zeile("erloes_inland_19", json!({}))] } }),
+            "rows": [zeile("erloes_inland_19", json!({}))] } }),
         )
         .await;
     assert_eq!(
@@ -1349,10 +1349,10 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         .cmd(
             &t,
             &m,
-            "buchung.erfassen",
-            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "buchung.record",
+            json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
-            "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
+            "rows": [{ "category": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
     assert_eq!(s, 422, "{r}");
@@ -1367,9 +1367,9 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
 async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     let i = start(false).await;
     let (t, m) = i.gmbh("fristen@example.com").await;
-    let ab = |p: Value| i.ok(&t, &m, "stammdaten.ab_setzen", p);
-    ab(json!({ "gueltig_ab": "2026-01-01", "voranmeldungszeitraum": "monat" })).await;
-    let fristen = |jahr: i32| i.q(&t, &m, "fristen.liste", json!({ "jahr": jahr }));
+    let ab = |p: Value| i.ok(&t, &m, "master_data.set_from", p);
+    ab(json!({ "valid_from": "2026-01-01", "voranmeldungszeitraum": "monat" })).await;
+    let fristen = |jahr: i32| i.q(&t, &m, "frist.list", json!({ "year": jahr }));
     let r2026 = fristen(2026).await;
     let f = r2026["fristen"].as_array().unwrap();
     assert_eq!(f.len(), 12);
@@ -1384,23 +1384,23 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
         (Some("2026-04-10"), Some("offen"))
     );
 
-    ab(json!({ "gueltig_ab": "2026-01-01", "finanzamt_land": "NW" })).await;
-    ab(json!({ "gueltig_ab": "2026-07-01", "voranmeldungszeitraum": "quartal" })).await;
+    ab(json!({ "valid_from": "2026-01-01", "finanzamt_land": "NW" })).await;
+    ab(json!({ "valid_from": "2026-07-01", "voranmeldungszeitraum": "quartal" })).await;
     // The Antrag (filed elsewhere) sets the Dauerfristverlängerung, never a setting (#134).
     let (st, r) = i
         .cmd(
             &t,
             &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true }),
+            "master_data.set_from",
+            json!({ "valid_from": "2027-01-01", "dauerfristverlaengerung": true }),
         )
         .await;
     assert_eq!((st, r["code"].as_str()), (422, Some("validation")), "{r}");
     i.ok(
         &t,
         &m,
-        "dauerfristverlaengerung.extern_erfassen",
-        json!({ "jahr": 2027, "uebermittelt_am": "2026-04-01", "transferticket": "et-dfv" }),
+        "dauerfristverlaengerung.record_external",
+        json!({ "year": 2027, "transmitted_on": "2026-04-01", "transferticket": "et-dfv" }),
     )
     .await;
     let neu = fristen(2026).await;
@@ -1432,7 +1432,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
         .filter(|f| f["meldungsart"] == "umsatzsteuer_voranmeldung")
         .map(|f| {
             (
-                f["zeitraum"]["kennung"].as_str().unwrap().to_string(),
+                f["period"]["kennung"].as_str().unwrap().to_string(),
                 f["abgabe_bis"].as_str().unwrap().to_string(),
             )
         })
@@ -1449,7 +1449,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
         .map(|(a, b)| (a.to_string(), b.to_string()))
     );
     let g = i
-        .q(&t, &m, "stammdaten.gueltig", json!({ "datum": "2027-01-01" }))
+        .q(&t, &m, "master_data.valid", json!({ "date": "2027-01-01" }))
         .await;
     assert_eq!(
         (g["dauerfristverlaengerung"].as_bool(), g["finanzamt_land"].as_str()),
@@ -1462,7 +1462,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
             &json!({ "start": "2026-01-01", "end": "2026-12-31" })
         )
     );
-    let (s, r) = i.query(&t, &m, "fristen.liste", json!({ "jahr": 2025 })).await;
+    let (s, r) = i.query(&t, &m, "frist.list", json!({ "year": 2025 })).await;
     assert_eq!(s, 200, "no period in 2025 without master data: {r}");
     i.ende().await;
 }
@@ -1474,44 +1474,44 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
 async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
     let i = start(false).await;
     let (t, m) = i.gmbh("rc@example.com").await;
-    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     for kategorie in ["werbung_eu", "werbung_drittland"] {
         let b = i.beleg(&t, &m, kategorie).await;
         let r = i
             .ok(
                 &t,
                 &m,
-                "buchung.erfassen",
-                json!({ "beleg_id": b["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+                "buchung.record",
+                json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
                 "aussteller": "Muster Ads Ltd", "belegdatum": "2026-03-03", "leistungsdatum": "2026-03-01",
                 "rechnung_erhalten_am": "2026-03-03",
-                "zeilen": [{ "kategorie": kategorie, "netto": "100.00", "steuersatz": "19" }] } }),
+                "rows": [{ "category": kategorie, "netto": "100.00", "steuersatz": "19" }] } }),
             )
             .await;
         let bu = i
-            .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+            .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
             .await;
-        let zeilen = bu["zeilen"].as_array().unwrap();
+        let zeilen = bu["rows"].as_array().unwrap();
         let summe = |f: &dyn Fn(&Value) -> bool| -> decuma_core::Betrag {
             zeilen
                 .iter()
                 .filter(|z| f(z))
-                .map(|z| z["betrag"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+                .map(|z| z["amount"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
                 .sum()
         };
         let neunzehn: decuma_core::Betrag = "19.00".parse().unwrap();
         assert_eq!(
-            summe(&|z| z["rolle"] == "steuer" && z["seite"] == "haben"),
+            summe(&|z| z["role"] == "steuer" && z["seite"] == "haben"),
             neunzehn,
             "{kategorie}: {bu}"
         );
         assert_eq!(
-            summe(&|z| z["rolle"] == "vorsteuer" && z["seite"] == "soll"),
+            summe(&|z| z["role"] == "vorsteuer" && z["seite"] == "soll"),
             neunzehn,
             "{kategorie}: {bu}"
         );
         assert_eq!(
-            summe(&|z| z["rolle"].is_null() && z["seite"] == "haben"),
+            summe(&|z| z["role"].is_null() && z["seite"] == "haben"),
             "100.00".parse::<decuma_core::Betrag>().unwrap(),
             "{kategorie}: gross equals net: {bu}"
         );
@@ -1528,20 +1528,20 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     let i = start(false).await;
     let (t, m) = i.gmbh("listen@example.com").await;
     let netto = |b: &Value, bezahlt: &str| {
-        json!({ "beleg_id": b["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
+        json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
             "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
             "leistungsdatum": "2026-03-09", "rechnung_erhalten_am": "2026-03-10",
-            "zeilen": [{ "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } })
+            "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } })
     };
     let a = i.beleg(&t, &m, "Per Bank bezahlt").await;
     let b = i.beleg(&t, &m, "Noch offen").await;
-    i.ok(&t, &m, "buchung.erfassen", netto(&a, "bank")).await;
-    i.ok(&t, &m, "buchung.erfassen", netto(&b, "noch_offen")).await;
-    let l = i.q(&t, &m, "belege.liste", json!({ "sortierung": "nummer" })).await;
+    i.ok(&t, &m, "buchung.record", netto(&a, "bank")).await;
+    i.ok(&t, &m, "buchung.record", netto(&b, "noch_offen")).await;
+    let l = i.q(&t, &m, "beleg.list", json!({ "sorting": "number" })).await;
     let z = |n: usize| {
         (
-            l["zeilen"][n]["betrag_gebucht"].as_str(),
-            l["zeilen"][n]["zahlung"].as_str(),
+            l["rows"][n]["amount_posted"].as_str(),
+            l["rows"][n]["payment"].as_str(),
         )
     };
     assert_eq!(
@@ -1552,23 +1552,23 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     // An invoice the Mandant wrote is no Eingangsrechnung.
     let c = i.beleg(&t, &m, "Eigene Rechnung").await;
     let mut aus = netto(&c, "noch_offen");
-    aus["belegdaten"]["zeilen"][0]["kategorie"] = json!("erloes_inland_19");
-    i.ok(&t, &m, "buchung.erfassen", aus).await;
-    let er = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
-    let mut zahlung: Vec<_> = er["zeilen"]
+    aus["belegdaten"]["rows"][0]["category"] = json!("erloes_inland_19");
+    i.ok(&t, &m, "buchung.record", aus).await;
+    let er = i.q(&t, &m, "incoming_invoice.list", json!({})).await;
+    let mut zahlung: Vec<_> = er["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| z["zahlung"].as_str().unwrap())
+        .map(|z| z["payment"].as_str().unwrap())
         .collect();
     zahlung.sort();
     assert_eq!(zahlung, ["bezahlt", "offen"], "{er}");
-    let e = i.q(&t, &m, "eingang.liste", json!({})).await;
-    let mut k: Vec<_> = e["zeilen"]
+    let e = i.q(&t, &m, "inbox.list", json!({})).await;
+    let mut k: Vec<_> = e["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| (z["kategorie"].as_str().unwrap(), z["quelle"].as_str().unwrap()))
+        .map(|z| (z["category"].as_str().unwrap(), z["quelle"].as_str().unwrap()))
         .collect();
     k.sort();
     assert_eq!(
@@ -1580,14 +1580,14 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
         ]
     );
     let felder = |r: &Value| {
-        r[1]["fehlend"]
+        r[1]["missing"]
             .as_array()
             .unwrap()
             .iter()
             .map(|f| f["feld"].as_str().unwrap().to_string())
             .collect::<Vec<_>>()
     };
-    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    let r = i.q(&t, &m, "mandant.readiness", json!({})).await;
     assert_eq!(
         (r[1]["meldung"].as_str(), felder(&r)),
         (
@@ -1599,11 +1599,11 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     i.ok(
         &t,
         &m,
-        "stammdaten.setzen",
+        "master_data.set",
         json!({ "registergericht": "Amtsgericht Musterstadt", "registernummer": "HRB 12345" }),
     )
     .await;
-    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
-    assert_eq!(r[1]["bereit"], true, "{r}");
+    let r = i.q(&t, &m, "mandant.readiness", json!({})).await;
+    assert_eq!(r[1]["ready"], true, "{r}");
     i.ende().await;
 }

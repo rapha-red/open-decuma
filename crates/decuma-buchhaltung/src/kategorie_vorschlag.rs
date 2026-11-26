@@ -132,6 +132,7 @@ pub(crate) async fn vorschlag_setzen(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VorgangPayload {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
 }
 
@@ -151,7 +152,9 @@ pub enum Ergebnis {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KategorieVorschlagEntschieden")]
 pub struct Entschieden {
+    #[serde(rename = "result")]
     pub ergebnis: Ergebnis,
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
 }
 
@@ -159,7 +162,7 @@ pub struct Entschieden {
 pub struct KategorieVorschlagen;
 
 impl Command for KategorieVorschlagen {
-    const NAME: &'static str = "vorgang.kategorie_vorschlagen";
+    const NAME: &'static str = "case.propose_category";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).";
     type Payload = VorgangPayload;
@@ -210,7 +213,7 @@ impl Command for KategorieVorschlagen {
         if let Some(v) = verbrauch {
             // For metering by the embedding product, in this transaction.
             ctx.emit(
-                "entscheidung.verbrauch",
+                "decision.usage",
                 json!({ "beleg_id": beleg, "einheiten": v.einheiten, "kosten": v.kosten, "modell": v.modell }),
             );
         }

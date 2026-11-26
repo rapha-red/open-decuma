@@ -28,11 +28,11 @@
   const trail = $derived<[string, string][]>([[t('nav.einnahmen'), '#/einnahmen'], [t('ein.tab.mahnungen'), basis]])
 
   let mw = $state<Mahnwesen | null>(null)
-  const ladeMw = () => query('mahnwesen.einstellungen', {}).then((m) => (mw = m), () => {})
+  const ladeMw = () => query('dunning.settings', {}).then((m) => (mw = m), () => {})
   ladeMw()
   let summe = $state<string | number>(0)
   let kunden = $state<{ geschaeftspartner_id: string; name: string }[]>([])
-  alle<{ geschaeftspartner_id: string; name: string }>('geschaeftspartner.liste', { filter: { rolle: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+  alle<{ geschaeftspartner_id: string; name: string }>('business_partner.list', { filter: { role: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   const cols = $derived<Col<Mahnzeile>[]>([
     { key: 'nummer', label: t('ma.rechnung'), value: (z) => z.nummer ?? '' },
     { key: 'kunde', label: t('re.kunde'), value: (z) => z.kunde },
@@ -54,7 +54,7 @@
   async function automatisch(an: boolean) {
     if (!mw) return
     try {
-      mw = await command('mahnwesen.einstellen', { stufen: mw.stufen, verzugszinsen: mw.verzugszinsen, absender_email: mw.absender_email, vor_dem_senden_bestaetigen: mw.vor_dem_senden_bestaetigen, automatisch_erstellen: an } as never)
+      mw = await command('dunning.configure', { stufen: mw.stufen, verzugszinsen: mw.verzugszinsen, absender_email: mw.absender_email, vor_dem_senden_bestaetigen: mw.vor_dem_senden_bestaetigen, automatisch_erstellen: an } as never)
       toast(t('ma.gespeichert'))
     } catch (e) {
       error = e
@@ -68,7 +68,7 @@
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   const laden = () =>
-    query('mahnfall.lesen', { rechnung_id: fall! }).then(
+    query('dunning_case.get', { rechnung_id: fall! }).then(
       (x) => (m = x),
       (e) => (error = e),
     )
@@ -78,7 +78,7 @@
     error = null
     warnungen = []
     laden()
-    query('rechnung.lesen', { rechnung_id: fall }).then((r) => (posten = r.posten_id ?? null), () => {})
+    query('invoice.get', { rechnung_id: fall }).then((r) => (posten = r.posten_id ?? null), () => {})
   })
   async function tun(f: () => Promise<unknown>, ok: string) {
     error = null
@@ -92,16 +92,16 @@
       await laden()
     }
   }
-  const erstellen = () => tun(() => command('mahnung.erstellen', { rechnung_id: fall! }), t('ma.erstellt'))
-  const verwerfen = () => tun(() => command('mahnung.verwerfen', { mahnung_id: m!.entwurf!.mahnung_id }), t('ma.verworfen'))
+  const erstellen = () => tun(() => command('dunning_notice.create', { rechnung_id: fall! }), t('ma.erstellt'))
+  const verwerfen = () => tun(() => command('dunning_notice.discard', { mahnung_id: m!.entwurf!.mahnung_id }), t('ma.verworfen'))
   let grund = $state('')
-  const aussetzen = (e: SubmitEvent) => (e.preventDefault(), tun(() => command('mahnfall.aussetzen', { rechnung_id: fall!, grund: grund.trim() }), t('ma.ausgesetzt')).then(() => (grund = '')))
-  const fortsetzen = () => tun(() => command('mahnfall.fortsetzen', { rechnung_id: fall! }), t('ma.fortgesetzt'))
+  const aussetzen = (e: SubmitEvent) => (e.preventDefault(), tun(() => command('dunning_case.suspend', { rechnung_id: fall!, grund: grund.trim() }), t('ma.ausgesetzt')).then(() => (grund = '')))
+  const fortsetzen = () => tun(() => command('dunning_case.resume', { rechnung_id: fall! }), t('ma.fortgesetzt'))
 
   let senden = $state(false)
   let zweite = $state(false)
   async function sendenJetzt(bestaetigt = false) {
-    const r = await command('mahnung.senden', { mahnung_id: m!.entwurf!.mahnung_id, bankdaten_alt_bestaetigt: bestaetigt || undefined })
+    const r = await command('dunning_notice.send', { mahnung_id: m!.entwurf!.mahnung_id, bankdaten_alt_bestaetigt: bestaetigt || undefined })
     toast(t(r.zustand === 'nicht_zugestellt' ? 'ma.nicht_zugestellt' : 'ma.gesendet'))
     await laden()
   }
@@ -117,7 +117,7 @@
   let markieren = $state(false)
   const mk = $state({ datum: heute(), weg: 'post' as (typeof WEGE)[number] })
   async function markierenJetzt() {
-    await command('mahnung.als_gesendet_markieren', { mahnung_id: m!.entwurf!.mahnung_id, datum: mk.datum, weg: mk.weg })
+    await command('dunning_notice.mark_as_sent', { mahnung_id: m!.entwurf!.mahnung_id, datum: mk.datum, weg: mk.weg })
     toast(t('ma.markiert'))
     await laden()
   }
@@ -137,7 +137,7 @@
   </div>
 {/if}
 {#if !fall}<Refusal {error} />{/if}
-<Table label={t('ein.tab.mahnungen')} columns={cols} liste="mahnung.liste" csv="mahnungen.csv" {reload} onpage={(p) => (summe = (p.roh as { summe: string }).summe)}>
+<Table label={t('ein.tab.mahnungen')} columns={cols} liste="dunning_notice.list" csv="mahnungen.csv" {reload} onpage={(p) => (summe = (p.roh as { summe: string }).summe)}>
   {#snippet cell(z, c)}
     {#if c.key === 'nummer'}<a href={`${basis}/${z.rechnung_id}`}><strong>{c.value(z)}</strong></a>
     {:else if c.key === 'offen'}<span class="betrag">{c.value(z)}</span>
@@ -182,7 +182,7 @@
           <div class="actions left">
             <button type="button" class="btn primary" onclick={() => (senden = true)}>{t('ma.senden')}</button>
             <button type="button" class="btn" onclick={() => (markieren = true)}>{t('ma.markieren')}</button>
-            <button type="button" class="btn" onclick={async () => speichern(await datei(`/v1/dateien/${m!.entwurf!.datei.hash}`), m!.entwurf!.datei.name)}><Icon name="runterladen" size={18} />PDF</button>
+            <button type="button" class="btn" onclick={async () => speichern(await datei(`/v1/files/${m!.entwurf!.datei.hash}`), m!.entwurf!.datei.name)}><Icon name="runterladen" size={18} />PDF</button>
             <button type="button" class="link-btn" onclick={verwerfen}>{t('ma.verwerfen')}</button>
           </div>
         </section>

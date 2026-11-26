@@ -59,7 +59,7 @@ pub struct Item {
     pub needs_person: Option<String>,
     /// The screen of the app for it.
     pub href: Option<String>,
-    /// The Frist of the item, as `fristen.liste` gives it.
+    /// The Frist of the item, as `frist.list` gives it.
     pub frist: Option<decuma_mandant::fristen::Frist>,
     /// The state of its Meldung (entwurf, freigegeben, berichtigung_noetig, ...).
     pub state: Option<String>,
@@ -172,7 +172,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
         pro_seite: Some(500),
         ..Default::default()
     };
-    let zeilen = if !erlaubt(ctx, "meldung.liste").await? {
+    let zeilen = if !erlaubt(ctx, "filing.list").await? {
         vec![]
     } else {
         match <decuma_meldung::befehle::Liste as Command>::handle(abfrage, ctx).await {
@@ -193,9 +193,9 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
         }
         let zm = z.meldung.starts_with("zm-");
         let lesen = if zm {
-            "zusammenfassende_meldung.lesen"
+            "zusammenfassende_meldung.get"
         } else {
-            "meldung.lesen"
+            "filing.get"
         };
         let p = Some(json!({ "meldung": z.meldung }));
         let mut i = match z.aktion.code.as_str() {
@@ -206,30 +206,30 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                     AttentionKind::Release,
                     String::new(),
                     if zm {
-                        "zusammenfassende_meldung.freigeben"
+                        "zusammenfassende_meldung.release"
                     } else {
-                        "meldung.freigeben"
+                        "filing.release"
                     },
                     None,
                 );
                 i.needs_person = Some(freigabe_grund(sp));
                 i
             }
-            "uebermitteln" if !zm => item(AttentionKind::Filing, String::new(), "meldung.uebermitteln", p.clone()),
+            "uebermitteln" if !zm => item(AttentionKind::Filing, String::new(), "filing.transmit", p.clone()),
             "vorgaenge_klaeren" => item(
                 AttentionKind::Filing,
                 String::new(),
-                "eingang.liste",
+                "inbox.list",
                 Some(json!({ "filter": { "zustand": ["rueckfrage", "neu", "gelesen", "vorgeschlagen"] } })),
             ),
             "bankumsaetze_klaeren" => item(
                 AttentionKind::Filing,
                 String::new(),
-                "bankumsatz.liste",
+                "bank_transaction.list",
                 Some(json!({ "filter": { "zustand": ["offen"] } })),
             ),
-            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.beantworten", None),
-            "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "stammdaten.setzen", None),
+            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.answer", None),
+            "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "master_data.set", None),
             _ => item(AttentionKind::Filing, String::new(), lesen, p.clone()),
         };
         i.text = format!("{}: {}", z.bezeichnung, z.aktion.text);
@@ -258,7 +258,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                     let mut i = item(
                         AttentionKind::Notice,
                         h.text,
-                        "meldung.lesen",
+                        "filing.get",
                         Some(json!({ "meldung": z.meldung })),
                     );
                     i.reference = Some(h.code);
@@ -271,7 +271,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
     }
     items.extend(hinweise.into_values());
     // Fristen without a Meldung in the list: shown when passed, today, or within the horizon.
-    if !erlaubt(ctx, "fristen.liste").await? {
+    if !erlaubt(ctx, "frist.list").await? {
         return Ok(());
     }
     for jahr in [heute.year() - 1, heute.year()] {
@@ -296,12 +296,12 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
             }
             let (next, payload) = match f.meldungsart.as_str() {
                 "einkommensteuer" => (
-                    "erklaerung.lesen",
+                    "tax_return.get",
                     f.zeitraum.kennung.parse::<i32>().ok().map(|j| json!({ "jahr": j })),
                 ),
-                "einspruchsfrist" => ("bescheid.lesen", f.bescheid_id.map(|b| json!({ "bescheid_id": b }))),
-                "umsatzsteuer_voranmeldung" | "zusammenfassende_meldung" => ("meldung.liste", None),
-                _ => ("pflichten.kalender", None),
+                "einspruchsfrist" => ("bescheid.get", f.bescheid_id.map(|b| json!({ "bescheid_id": b }))),
+                "umsatzsteuer_voranmeldung" | "zusammenfassende_meldung" => ("filing.list", None),
+                _ => ("obligation.calendar", None),
             };
             let text = format!("Frist {} {}", f.meldungsart, f.zeitraum.kennung);
             let mut i = item(AttentionKind::Frist, text, next, payload);
@@ -317,7 +317,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
 /// The Lohnsteuer-Anmeldungen not done whose Frist has come or lies within the horizon (payroll:
 /// only for an Actor who sees it).
 async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -> Result<(), Error> {
-    if !erlaubt(ctx, "lohnsteuer_anmeldung.liste").await? {
+    if !erlaubt(ctx, "lohnsteuer_anmeldung.list").await? {
         return Ok(());
     }
     let sp = ctx.sprache;
@@ -338,7 +338,7 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
                 let mut i = item(
                     AttentionKind::Release,
                     String::new(),
-                    "lohnsteuer_anmeldung.freigeben",
+                    "lohnsteuer_anmeldung.release",
                     None,
                 );
                 i.needs_person = Some(freigabe_grund(sp));
@@ -347,13 +347,13 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
             "uebermitteln" => item(
                 AttentionKind::Filing,
                 String::new(),
-                "lohnsteuer_anmeldung.uebermitteln",
+                "lohnsteuer_anmeldung.transmit",
                 payload,
             ),
             _ => item(
                 AttentionKind::Filing,
                 String::new(),
-                "lohnsteuer_anmeldung.lesen",
+                "lohnsteuer_anmeldung.get",
                 payload,
             ),
         };
@@ -373,7 +373,7 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
 /// step; and the Hinweise of the year-end checks of last year and this one.
 async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
     let (heute, sp) = (ctx.heute(), ctx.sprache);
-    if !erlaubt(ctx, "abschluss.arbeitsmappe").await? {
+    if !erlaubt(ctx, "closing.workbook").await? {
         return Ok(());
     }
     for jahr in [heute.year() - 1, heute.year()] {
@@ -387,7 +387,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
             let mut i = item(
                 AttentionKind::Notice,
                 pr.text.clone(),
-                "abschluss.arbeitsmappe",
+                "closing.workbook",
                 jp.clone(),
             );
             i.reference = Some(format!("{}-{jahr}", pr.schluessel));
@@ -412,20 +412,20 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
             .unwrap_or_default();
         let termine = am.termine.as_ref();
         let (next, payload, due) = match schritt.as_str() {
-            "vorbereiten" => ("abschluss.arbeitsmappe", jp.clone(), termine.map(|x| x.aufstellung)),
-            "buchungen" => ("abschluss.vorschlaege", jp.clone(), termine.map(|x| x.aufstellung)),
-            "bilanz" => ("jahresabschluss.aufstellen", jp.clone(), termine.map(|x| x.aufstellung)),
+            "vorbereiten" => ("closing.workbook", jp.clone(), termine.map(|x| x.aufstellung)),
+            "buchungen" => ("closing.proposals", jp.clone(), termine.map(|x| x.aufstellung)),
+            "bilanz" => ("jahresabschluss.prepare", jp.clone(), termine.map(|x| x.aufstellung)),
             "feststellen" => (
-                "jahresabschluss.feststellung_vermerken",
+                "jahresabschluss.record_feststellung",
                 None,
                 termine.map(|x| x.feststellung),
             ),
             "uebermitteln" => (
-                "jahresabschluss.offenlegung_vermerken",
+                "jahresabschluss.record_disclosure",
                 None,
                 termine.map(|x| x.offenlegung),
             ),
-            _ => ("jahr.festschreiben", jp.clone(), None),
+            _ => ("year.festschreiben", jp.clone(), None),
         };
         let mut i = item(
             AttentionKind::YearEnd,
@@ -437,7 +437,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
             next,
             payload,
         );
-        if next == "jahr.festschreiben" {
+        if next == "year.festschreiben" {
             i.needs_person = Some(t(
                 sp,
                 "A person of the Mandant locks the year.",
@@ -461,10 +461,10 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         ..Default::default()
     };
     let eingang = |z: &[&str]| json!({ "filter": { "zustand": z } });
-    if erlaubt(ctx, "eingang.liste").await? {
+    if erlaubt(ctx, "inbox.list").await? {
         eingang_queues(ctx, items, &filter, &eingang).await?;
     }
-    if !erlaubt(ctx, "bankumsatz.liste").await? {
+    if !erlaubt(ctx, "bank_transaction.list").await? {
         return Ok(());
     }
     let bank = <decuma_buchhaltung::abgleich::BankumsatzListe as Command>::handle(filter(&["offen"]), ctx).await?;
@@ -479,7 +479,7 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                     format!("{n} Bankumsätze not resolved, {passt} of them with exactly one fitting candidate"),
                     format!("{n} Bankumsätze nicht geklärt, {passt} davon mit genau einem passenden Gegenstück"),
                 ),
-                "bankumsaetze.passende_zuordnen",
+                "bank_transaction.assign_matching",
                 Some(json!({})),
             )
         } else {
@@ -490,7 +490,7 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                     format!("{n} Bankumsätze not resolved"),
                     format!("{n} Bankumsätze nicht geklärt"),
                 ),
-                "bankumsatz.liste",
+                "bank_transaction.list",
                 Some(json!({ "filter": { "zustand": ["offen"] } })),
             )
         };
@@ -516,7 +516,7 @@ async fn eingang_queues(
         let mut i = item(
             AttentionKind::Question,
             t(sp, format!("{n} open Rückfragen"), format!("{n} offene Rückfragen")),
-            "eingang.liste",
+            "inbox.list",
             Some(eingang(&["rueckfrage"])),
         );
         i.count = Some(n as i64);
@@ -534,7 +534,7 @@ async fn eingang_queues(
                 format!("{n} Belege not booked yet"),
                 format!("{n} Belege noch nicht gebucht"),
             ),
-            "eingang.liste",
+            "inbox.list",
             Some(eingang(&offen)),
         );
         i.count = Some(n as i64);
