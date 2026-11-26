@@ -605,11 +605,8 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         // of ustva-vst-015 omit the description: its second event is that private use.
         let natuerlich = m.art.starts_with("Einzelunternehm");
         if b == "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)" || k.id == "ustva-vst-015" && v.nr == 2 {
-            let satz = v
-                .steuersatz
-                .as_deref()
-                .and_then(|x| x.parse().ok())
-                .ok_or("steuersatz")?;
+            // A company is refused before the rate is read (-015 states none).
+            let satz = v.steuersatz.as_deref().and_then(|x| x.parse().ok()).unwrap_or_default();
             let (_, _, key) =
                 decuma_buchhaltung::ausgaben::wertabgabe(natuerlich, satz).map_err(|x| format!("refused: {x}"))?;
             g.buchung.push(Buchung {
