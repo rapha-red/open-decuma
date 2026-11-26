@@ -189,6 +189,8 @@ Commands:
           Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.
   beleg.lesen
           Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.
+  beleg.read_again
+          Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag.
   beleg.zuordnen
           Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.
   beleg.zusammenfuehren

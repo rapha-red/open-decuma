@@ -990,6 +990,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/beleg.read_again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag. */
+        post: operations["beleg.read_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/beleg.zuordnen": {
         parameters: {
             query?: never;
@@ -9783,6 +9800,8 @@ export interface components {
             /** @description The current record. */
             belegdaten?: components["schemas"]["Belegdaten"] | null;
             buchungen: string[];
+            /** @description Still unread while the installation has a reading port: `beleg.read_again` may read it. */
+            can_read_again: boolean;
             /** Format: uuid */
             dublette_von?: string | null;
             eigenbeleg?: unknown;
@@ -9793,6 +9812,11 @@ export interface components {
             identitaet: string;
             /** Format: int64 */
             nummer: number;
+            /**
+             * @description How the last reading failed, while the Beleg is unread: `retryable` (the provider could not
+             *     answer then; reading it again may succeed) or `final`.
+             */
+            reading_failure?: string | null;
             seiten: components["schemas"]["SeiteInfo"][];
             /** @description Every record, newest first. */
             verlauf: components["schemas"]["Belegdaten"][];
@@ -9865,6 +9889,14 @@ export interface components {
             felder: components["schemas"]["Felder"];
             /** Format: uuid */
             id: string;
+            /**
+             * @description Where each value of `felder` came from (`aussteller`, `zeilen.0.netto`, ...): the oldest
+             *     record of the unbroken run that holds the same value. A value a person kept as it was read
+             *     keeps the reading as its origin; only a value the person changed or added is theirs.
+             */
+            origin: {
+                [key: string]: components["schemas"]["FieldOrigin"];
+            };
             /** @description person, port or struktur. */
             quelle: string;
         };
@@ -9878,7 +9910,7 @@ export interface components {
              */
             aussteller_anschrift?: string | null;
             /**
-             * @description Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..
+             * @description Invoice datum (Books 4): the issuer's Steuernummer.
              * @default null
              */
             aussteller_steuernummer?: string | null;
@@ -9904,6 +9936,12 @@ export interface components {
              * @default null
              */
             empfaenger_anschrift?: string | null;
+            /**
+             * @description Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
+             *     warning, never a refusal.
+             * @default null
+             */
+            issuer_ust_idnr?: string | null;
             /**
              * @description Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.
              * @default null
@@ -12646,7 +12684,7 @@ export interface components {
             aussteller?: components["schemas"]["Belegfeldstring"] | null;
             /** @description full address of the issuer. */
             aussteller_anschrift?: components["schemas"]["Belegfeldstring"] | null;
-            /** @description the issuer's Steuernummer or USt-IdNr.. */
+            /** @description the issuer's Steuernummer (a USt-IdNr. read here moves to `issuer_ust_idnr`). */
             aussteller_steuernummer?: components["schemas"]["Belegfeldstring"] | null;
             belegart?: components["schemas"]["BelegfeldBelegart"] | null;
             belegdatum?: components["schemas"]["BelegfeldNaiveDate"] | null;
@@ -12655,6 +12693,8 @@ export interface components {
             empfaenger?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the recipient's address. */
             empfaenger_anschrift?: components["schemas"]["Belegfeldstring"] | null;
+            /** @description the issuer's USt-IdNr. (§ 27a UStG), normalised. */
+            issuer_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
             /** @description quantity and kind of the goods, or extent and kind of the service. */
             leistung?: components["schemas"]["Belegfeldstring"] | null;
             leistungsdatum?: components["schemas"]["BelegfeldNaiveDate"] | null;
@@ -12761,6 +12801,14 @@ export interface components {
             beschluss_am?: string | null;
             /** Format: int32 */
             geschaeftsjahr: number;
+        };
+        /** @description The record a value of the Belegdaten first appeared in. */
+        FieldOrigin: {
+            /** Format: date-time */
+            entered_at: string;
+            entered_by: unknown;
+            /** @description person, port or struktur. */
+            source: string;
         };
         FixLauf: {
             brutto: string | number;
@@ -17201,6 +17249,20 @@ export interface components {
              */
             steuerliches_einlagekonto?: string | number | null;
         };
+        ReadAgain: {
+            /** Format: uuid */
+            beleg_id: string;
+            /** @description The Belegdaten read; none when the reading failed again (the warning says why). */
+            belegdaten?: components["schemas"]["Belegdaten"] | null;
+            /** Format: uuid */
+            vorgang_id?: string | null;
+            /** @description The state of the Vorgang after the reading (unchanged `neu` when it failed again). */
+            zustand?: string | null;
+        };
+        ReadAgainPayload: {
+            /** Format: uuid */
+            beleg_id: string;
+        };
         Rechnung: {
             absender: components["schemas"]["Absender"];
             /** Format: uuid */
@@ -19624,7 +19686,10 @@ export interface components {
             /** Format: date-time */
             erstellt_am: string;
             erstellt_von: unknown;
-            /** @description The Kategorie of the first line of the Belegdaten (kategorie.liste names it). */
+            /**
+             * @description The Kategorie of the first line of the Belegdaten, else of the Vorschlag (kategorie.liste
+             *     names it).
+             */
             kategorie?: string | null;
             naechster_schritt: components["schemas"]["EingangSchritt"];
             /** @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook). */
@@ -23061,6 +23126,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EingangEingeliefert"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "beleg.read_again": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ReadAgainPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadAgain"];
                 };
             };
             /** @description Problem */

@@ -1176,7 +1176,11 @@ async fn the_decision_ignores_unrelated_doubt_and_runs_again_once_after_a_correc
         .beleg_gelesen(&t, &m, "U-1", felder(g("Energie Muster AG"), p("U-1")))
         .await;
     let v = i.vorgang(&t, &m, &b).await;
-    assert_eq!(i.entscheidung.gefragt().len(), 1, "an unsure Rechnungsnummer is no fact of the question");
+    assert_eq!(
+        i.entscheidung.gefragt().len(),
+        1,
+        "an unsure Rechnungsnummer is no fact of the question"
+    );
     assert_eq!(v["zustand"], "gelesen", "the person checks the field first: {v}");
     assert_eq!(
         v["vorschlag"]["erfassung"]["belegdaten"]["zeilen"][0]["kategorie"],
@@ -1185,18 +1189,35 @@ async fn the_decision_ignores_unrelated_doubt_and_runs_again_once_after_a_correc
     assert_eq!(v["vorschlag"]["satz"], "Energie Muster AG, 119,00 € brutto");
     // The Eingang names the proposed Kategorie; a capture without one names no empty Kategorie.
     let e = i.q(&t, &m, "eingang.liste", json!({})).await;
-    let zeile = e["zeilen"].as_array().unwrap().iter().find(|z| z["vorgang_id"] == b["vorgang_id"]).unwrap();
+    let zeile = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["vorgang_id"] == b["vorgang_id"])
+        .unwrap();
     assert_eq!(zeile["kategorie"], "buerobedarf");
     let mut leer = v["vorschlag"]["erfassung"].clone();
     leer["belegdaten"]["zeilen"][0]["kategorie"] = json!("");
     let (s, r) = i.cmd(&t, &m, "buchung.erfassen", leer).await;
-    assert_eq!((s, r["detail"].as_str()), (422, Some("Zeile 1: Wähle eine Kategorie.")), "{r}");
+    assert_eq!(
+        (s, r["detail"].as_str()),
+        (422, Some("Zeile 1: Wähle eine Kategorie.")),
+        "{r}"
+    );
     let b = i
         .beleg_gelesen(&t, &m, "U-2", felder(p("Energie Muster AG"), g("U-2")))
         .await;
     let v = i.vorgang(&t, &m, &b).await;
-    assert_eq!(i.entscheidung.gefragt().len(), 1, "an unsure Aussteller holds the decision back");
-    assert_eq!((v["zustand"].as_str(), v["vorschlag"].is_null()), (Some("gelesen"), true), "{v}");
+    assert_eq!(
+        i.entscheidung.gefragt().len(),
+        1,
+        "an unsure Aussteller holds the decision back"
+    );
+    assert_eq!(
+        (v["zustand"].as_str(), v["vorschlag"].is_null()),
+        (Some("gelesen"), true),
+        "{v}"
+    );
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
     let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": {
         "aussteller": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
@@ -1237,7 +1258,15 @@ async fn a_value_kept_as_read_keeps_its_origin_after_booking() {
     assert_eq!(d["quelle"], "person");
     let quelle = |k: &str| d["origin"][k]["source"].as_str().unwrap_or("-").to_string();
     assert_eq!(
-        ["aussteller", "belegdatum", "rechnungsnummer", "zeilen.0.netto", "zeilen.0.steuersatz", "zeilen.0.kategorie"].map(quelle),
+        [
+            "aussteller",
+            "belegdatum",
+            "rechnungsnummer",
+            "zeilen.0.netto",
+            "zeilen.0.steuersatz",
+            "zeilen.0.kategorie"
+        ]
+        .map(quelle),
         ["person", "port", "port", "port", "port", "person"],
         "{d}"
     );
@@ -1254,13 +1283,20 @@ async fn a_failed_reading_is_read_again_by_command_not_by_a_resend() {
     let bytes = pdf("R-1");
     let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
-    i.fake.setzen(&hash, json!({ "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"), "brutto": f("119.00") }));
+    i.fake.setzen(
+        &hash,
+        json!({ "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"), "brutto": f("119.00") }),
+    );
     i.fake.fail_retryable(&hash);
     let d = i
         .ok(&t, &m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
         .await;
     let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
-    assert_eq!((b["zustand"].as_str(), b["belegdaten"].is_null()), (Some("neu"), true), "{b}");
+    assert_eq!(
+        (b["zustand"].as_str(), b["belegdaten"].is_null()),
+        (Some("neu"), true),
+        "{b}"
+    );
     assert_eq!(b["warnungen"][0]["code"], "nicht_gelesen", "{b}");
     let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": b["beleg_id"] })).await;
     assert_eq!(
@@ -1270,10 +1306,25 @@ async fn a_failed_reading_is_read_again_by_command_not_by_a_resend() {
     );
     let nochmal = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
     assert_eq!(nochmal["beleg_id"], b["beleg_id"], "the duplicate: {nochmal}");
-    assert!(nochmal["warnungen"].as_array().unwrap().iter().any(|w| w["code"] == "read_again"), "{nochmal}");
-    let r = i.ok(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] })).await;
-    assert_eq!((r["zustand"].as_str(), r["belegdaten"]["quelle"].as_str()), (Some("gelesen"), Some("port")), "{r}");
-    let (s, e) = i.cmd(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert!(
+        nochmal["warnungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "read_again"),
+        "{nochmal}"
+    );
+    let r = i
+        .ok(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+        .await;
+    assert_eq!(
+        (r["zustand"].as_str(), r["belegdaten"]["quelle"].as_str()),
+        (Some("gelesen"), Some("port")),
+        "{r}"
+    );
+    let (s, e) = i
+        .cmd(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+        .await;
     assert_eq!(s, 409, "{e}");
     i.ende().await;
 }

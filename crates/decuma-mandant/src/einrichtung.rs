@@ -83,7 +83,10 @@ impl ServerCommand {
         self.0.replace("{}", sub)
     }
     pub(crate) fn of(ctx: &Ctx) -> Self {
-        ctx.services.get::<ServerCommand>().map(|s| (*s).clone()).unwrap_or_default()
+        ctx.services
+            .get::<ServerCommand>()
+            .map(|s| (*s).clone())
+            .unwrap_or_default()
     }
 }
 

@@ -1202,7 +1202,11 @@ async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -
         .bind(vs.as_ref().map(json).transpose()?)
         .execute(ctx.db())
         .await?;
-    let zustand = if vs.is_some() { eingang::zustand_mit_vorschlag(felder) } else { "gelesen" };
+    let zustand = if vs.is_some() {
+        eingang::zustand_mit_vorschlag(felder)
+    } else {
+        "gelesen"
+    };
     eingang::zustand_setzen(ctx, vorgang, zustand).await?;
     if felder.zeilen.iter().any(|z| z.kategorie.is_none()) {
         ctx.emit(

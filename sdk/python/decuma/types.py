@@ -1147,12 +1147,14 @@ class Beleg(TypedDict):
     beleg_id: str
     belegdaten: NotRequired[Belegdaten | None]
     buchungen: list[str]
+    can_read_again: bool
     dublette_von: NotRequired[str | None]
     eigenbeleg: NotRequired[Any]
     eingang_am: str
     ersetzt: list[str]
     identitaet: str
     nummer: int
+    reading_failure: NotRequired[str | None]
     seiten: list[SeiteInfo]
     verlauf: list[Belegdaten]
     vorgang_id: NotRequired[str | None]
@@ -1196,6 +1198,7 @@ class Belegdaten(TypedDict):
     ersetzt: NotRequired[str | None]
     felder: Felder
     id: str
+    origin: dict[str, FieldOrigin]
     quelle: str
 
 
@@ -1209,6 +1212,7 @@ class BelegdatenEingabe(TypedDict):
     brutto: NotRequired[Decimal | str | None]
     empfaenger: NotRequired[str | None]
     empfaenger_anschrift: NotRequired[str | None]
+    issuer_ust_idnr: NotRequired[str | None]
     leistung: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     rechnung_erhalten_am: NotRequired[str | None]
@@ -2910,6 +2914,7 @@ class Felder(TypedDict):
     brutto: NotRequired[BelegfeldDecimal | None]
     empfaenger: NotRequired[Belegfeldstring | None]
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
+    issuer_ust_idnr: NotRequired[Belegfeldstring | None]
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
@@ -2965,6 +2970,13 @@ class Feststellungsbeschluss(TypedDict):
 class FeststellungsbeschlussPayload(TypedDict):
     beschluss_am: NotRequired[str | None]
     geschaeftsjahr: int
+
+
+class FieldOrigin(TypedDict):
+    "The record a value of the Belegdaten first appeared in."
+    entered_at: str
+    entered_by: Any
+    source: str
 
 
 class FixLauf(TypedDict):
@@ -5783,6 +5795,17 @@ class RahmenPayload(TypedDict):
     steuerliches_einlagekonto: NotRequired[Decimal | str | None]
 
 
+class ReadAgain(TypedDict):
+    beleg_id: str
+    belegdaten: NotRequired[Belegdaten | None]
+    vorgang_id: NotRequired[str | None]
+    zustand: NotRequired[str | None]
+
+
+class ReadAgainPayload(TypedDict):
+    beleg_id: str
+
+
 class Rechnung(TypedDict):
     absender: Absender
     angebot_id: NotRequired[str | None]
@@ -8236,6 +8259,8 @@ BankumsatzZuordnenPayload = AbgleichZuordnenPayload
 BankumsatzZuordnenOutput = AbgleichZugeordnet
 BelegEinliefernPayload = EinliefernPayload
 BelegEinliefernOutput = EingangEingeliefert
+BelegReadAgainPayload = ReadAgainPayload
+BelegReadAgainOutput = ReadAgain
 BelegZuordnenPayload = EingangZuordnenPayload
 BelegZuordnenOutput = EingangZugeordnet
 BelegZusammenfuehrenPayload = ZusammenPayload
@@ -9260,6 +9285,10 @@ class Methods:
     def beleg_einliefern(self, payload: EinliefernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangEingeliefert:
         "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured."
         return self.command("beleg.einliefern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def beleg_read_again(self, payload: ReadAgainPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ReadAgain:
+        "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag."
+        return self.command("beleg.read_again", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def beleg_zuordnen(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangZugeordnet:
         "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed."

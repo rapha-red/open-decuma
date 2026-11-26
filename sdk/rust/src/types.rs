@@ -1832,6 +1832,8 @@ pub struct Beleg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belegdaten: Option<Belegdaten>,
     pub buchungen: Vec<uuid::Uuid>,
+    /// Still unread while the installation has a reading port: `beleg.read_again` may read it.
+    pub can_read_again: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dublette_von: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1841,6 +1843,10 @@ pub struct Beleg {
     /// SHA-256 over the ordered page hashes, hex.
     pub identitaet: String,
     pub nummer: i64,
+    /// How the last reading failed, while the Beleg is unread: `retryable` (the provider could not
+    /// answer then; reading it again may succeed) or `final`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_failure: Option<String>,
     pub seiten: Vec<SeiteInfo>,
     /// Every record, newest first.
     pub verlauf: Vec<Belegdaten>,
@@ -1940,6 +1946,10 @@ pub struct Belegdaten {
     pub ersetzt: Option<uuid::Uuid>,
     pub felder: Felder,
     pub id: uuid::Uuid,
+    /// Where each value of `felder` came from (`aussteller`, `zeilen.0.netto`, ...): the oldest
+    /// record of the unbroken run that holds the same value. A value a person kept as it was read
+    /// keeps the reading as its origin; only a value the person changed or added is theirs.
+    pub origin: std::collections::BTreeMap<String, FieldOrigin>,
     /// person, port or struktur.
     pub quelle: String,
 }
@@ -1952,7 +1962,7 @@ pub struct BelegdatenEingabe {
     /// Invoice datum (Books 4): full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_anschrift: Option<String>,
-    /// Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..
+    /// Invoice datum (Books 4): the issuer's Steuernummer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_steuernummer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1968,6 +1978,10 @@ pub struct BelegdatenEingabe {
     /// Invoice datum (Books 4): the recipient's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger_anschrift: Option<String>,
+    /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
+    /// warning, never a refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_ust_idnr: Option<String>,
     /// Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistung: Option<String>,
@@ -4736,7 +4750,7 @@ pub struct Felder {
     /// full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_anschrift: Option<Belegfeldstring>,
-    /// the issuer's Steuernummer or USt-IdNr..
+    /// the issuer's Steuernummer (a USt-IdNr. read here moves to `issuer_ust_idnr`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_steuernummer: Option<Belegfeldstring>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4751,6 +4765,9 @@ pub struct Felder {
     /// the recipient's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger_anschrift: Option<Belegfeldstring>,
+    /// the issuer's USt-IdNr. (§ 27a UStG), normalised.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_ust_idnr: Option<Belegfeldstring>,
     /// quantity and kind of the goods, or extent and kind of the service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistung: Option<Belegfeldstring>,
@@ -4860,6 +4877,15 @@ pub struct FeststellungsbeschlussPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beschluss_am: Option<chrono::NaiveDate>,
     pub geschaeftsjahr: i32,
+}
+
+/// The record a value of the Belegdaten first appeared in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FieldOrigin {
+    pub entered_at: chrono::DateTime<chrono::Utc>,
+    pub entered_by: serde_json::Value,
+    /// person, port or struktur.
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -9417,6 +9443,24 @@ pub struct RahmenPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadAgain {
+    pub beleg_id: uuid::Uuid,
+    /// The Belegdaten read; none when the reading failed again (the warning says why).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdaten: Option<Belegdaten>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorgang_id: Option<uuid::Uuid>,
+    /// The state of the Vorgang after the reading (unchanged `neu` when it failed again).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zustand: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadAgainPayload {
+    pub beleg_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Rechnung {
     pub absender: Absender,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11946,7 +11990,8 @@ pub struct Vorgangszeile {
     pub betrag: Option<rust_decimal::Decimal>,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub erstellt_von: serde_json::Value,
-    /// The Kategorie of the first line of the Belegdaten (kategorie.liste names it).
+    /// The Kategorie of the first line of the Belegdaten, else of the Vorschlag (kategorie.liste
+    /// names it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kategorie: Option<String>,
     pub naechster_schritt: EingangSchritt,
@@ -13227,6 +13272,8 @@ pub type BankumsatzZuordnenPayload = AbgleichZuordnenPayload;
 pub type BankumsatzZuordnenOutput = AbgleichZugeordnet;
 pub type BelegEinliefernPayload = EinliefernPayload;
 pub type BelegEinliefernOutput = EingangEingeliefert;
+pub type BelegReadAgainPayload = ReadAgainPayload;
+pub type BelegReadAgainOutput = ReadAgain;
 pub type BelegZuordnenPayload = EingangZuordnenPayload;
 pub type BelegZuordnenOutput = EingangZugeordnet;
 pub type BelegZusammenfuehrenPayload = ZusammenPayload;
@@ -14480,6 +14527,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<EingangEingeliefert>, crate::Error> {
         self.command("beleg.einliefern", payload, opts).await
+    }
+    /// Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag.
+    pub async fn beleg_read_again(
+        &self,
+        payload: &ReadAgainPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ReadAgain>, crate::Error> {
+        self.command("beleg.read_again", payload, opts).await
     }
     /// Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.
     pub async fn beleg_zuordnen(

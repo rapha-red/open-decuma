@@ -5678,6 +5678,10 @@
             },
             "type": "array"
           },
+          "can_read_again": {
+            "description": "Still unread while the installation has a reading port: `beleg.read_again` may read it.",
+            "type": "boolean"
+          },
           "dublette_von": {
             "format": "uuid",
             "type": [
@@ -5704,6 +5708,13 @@
           "nummer": {
             "format": "int64",
             "type": "integer"
+          },
+          "reading_failure": {
+            "description": "How the last reading failed, while the Beleg is unread: `retryable` (the provider could not\nanswer then; reading it again may succeed) or `final`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "seiten": {
             "items": {
@@ -5741,7 +5752,8 @@
           "seiten",
           "ersetzt",
           "verlauf",
-          "buchungen"
+          "buchungen",
+          "can_read_again"
         ],
         "type": "object"
       },
@@ -5941,6 +5953,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "origin": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FieldOrigin"
+            },
+            "description": "Where each value of `felder` came from (`aussteller`, `zeilen.0.netto`, ...): the oldest\nrecord of the unbroken run that holds the same value. A value a person kept as it was read\nkeeps the reading as its origin; only a value the person changed or added is theirs.",
+            "type": "object"
+          },
           "quelle": {
             "description": "person, port or struktur.",
             "type": "string"
@@ -5952,7 +5971,8 @@
           "quelle",
           "erfasst_von",
           "erfasst_am",
-          "felder"
+          "felder",
+          "origin"
         ],
         "type": "object"
       },
@@ -5977,7 +5997,7 @@
           },
           "aussteller_steuernummer": {
             "default": null,
-            "description": "Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..",
+            "description": "Invoice datum (Books 4): the issuer's Steuernummer.",
             "type": [
               "string",
               "null"
@@ -6023,6 +6043,14 @@
           "empfaenger_anschrift": {
             "default": null,
             "description": "Invoice datum (Books 4): the recipient's address.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer_ust_idnr": {
+            "default": null,
+            "description": "Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a\nwarning, never a refusal.",
             "type": [
               "string",
               "null"
@@ -14261,7 +14289,7 @@
                 "type": "null"
               }
             ],
-            "description": "the issuer's Steuernummer or USt-IdNr.."
+            "description": "the issuer's Steuernummer (a USt-IdNr. read here moves to `issuer_ust_idnr`)."
           },
           "belegart": {
             "anyOf": [
@@ -14314,6 +14342,17 @@
               }
             ],
             "description": "the recipient's address."
+          },
+          "issuer_ust_idnr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the issuer's USt-IdNr. (§ 27a UStG), normalised."
           },
           "leistung": {
             "anyOf": [
@@ -14628,6 +14667,26 @@
         },
         "required": [
           "geschaeftsjahr"
+        ],
+        "type": "object"
+      },
+      "FieldOrigin": {
+        "description": "The record a value of the Belegdaten first appeared in.",
+        "properties": {
+          "entered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "entered_by": true,
+          "source": {
+            "description": "person, port or struktur.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "entered_by",
+          "entered_at"
         ],
         "type": "object"
       },
@@ -19469,7 +19528,7 @@
           },
           {
             "const": "nichts",
-            "description": "The Vorgang is no case for the question (booked, already proposed, several lines, a field\nto check).",
+            "description": "The Vorgang is no case for the question (booked, already proposed, a fact of the question\nto check).",
             "type": "string"
           },
           {
@@ -28482,6 +28541,56 @@
         ],
         "type": "object"
       },
+      "ReadAgain": {
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdaten": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegdaten"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Belegdaten read; none when the reading failed again (the warning says why)."
+          },
+          "vorgang_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zustand": {
+            "description": "The state of the Vorgang after the reading (unchanged `neu` when it failed again).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "beleg_id"
+        ],
+        "type": "object"
+      },
+      "ReadAgainPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id"
+        ],
+        "type": "object"
+      },
       "Rechnung": {
         "properties": {
           "absender": {
@@ -35828,7 +35937,7 @@
           },
           "erstellt_von": true,
           "kategorie": {
-            "description": "The Kategorie of the first line of the Belegdaten (kategorie.liste names it).",
+            "description": "The Kategorie of the first line of the Belegdaten, else of the Vorschlag (kategorie.liste\nnames it).",
             "type": [
               "string",
               "null"
@@ -43881,6 +43990,86 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/beleg.read_again": {
+      "post": {
+        "operationId": "beleg.read_again",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ReadAgainPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAgain"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag.",
+        "tags": [
+          "beleg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false

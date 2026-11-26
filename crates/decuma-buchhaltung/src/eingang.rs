@@ -352,7 +352,9 @@ fn werte(f: &Felder) -> BTreeMap<String, Value> {
             None => x.clone(),
         }
     };
-    let Ok(Value::Object(o)) = serde_json::to_value(f) else { return w };
+    let Ok(Value::Object(o)) = serde_json::to_value(f) else {
+        return w;
+    };
     for (k, v) in o {
         match v {
             Value::Array(zeilen) => {
@@ -721,10 +723,11 @@ impl Command for Einliefern {
                 &format!("Dieselbe Datei gibt es schon als Beleg {nummer} ({id})."),
             );
             if dubletten_einstellung(ctx).await? == "ablehnen" {
-                let unread: bool = sqlx::query_scalar("select not exists(select 1 from belegdaten where beleg_id = $1)")
-                    .bind(id)
-                    .fetch_one(ctx.db())
-                    .await?;
+                let unread: bool =
+                    sqlx::query_scalar("select not exists(select 1 from belegdaten where beleg_id = $1)")
+                        .bind(id)
+                        .fetch_one(ctx.db())
+                        .await?;
                 if unread && ctx.services.get::<Lesung>().is_ok() {
                     ctx.warn(
                         "read_again",
@@ -890,7 +893,11 @@ pub(crate) async fn mit_port_lesen(
 /// A read Steuernummer that has the format of a USt-IdNr. (rule data `ustid/format`, kb
 /// umsatzsteuer/ust-idnr-pruefung.md) is the USt-IdNr.: it moves to `issuer_ust_idnr`, normalised.
 async fn ust_idnr_trennen(ctx: &mut Ctx, f: &mut Felder) -> Result<(), Error> {
-    let Some(st) = f.aussteller_steuernummer.as_ref().filter(|_| f.issuer_ust_idnr.is_none()) else {
+    let Some(st) = f
+        .aussteller_steuernummer
+        .as_ref()
+        .filter(|_| f.issuer_ust_idnr.is_none())
+    else {
         return Ok(());
     };
     let formate = crate::partner::ustid_formate(ctx).await?;
@@ -958,10 +965,12 @@ impl Command for BelegReadAgain {
         }
         let belegdaten = mit_port_lesen(ctx, &port, p.beleg_id, vorgang, &seiten).await?;
         let zustand = match vorgang {
-            Some(v) => sqlx::query_scalar("select zustand from vorgang where id = $1")
-                .bind(v)
-                .fetch_optional(ctx.db())
-                .await?,
+            Some(v) => {
+                sqlx::query_scalar("select zustand from vorgang where id = $1")
+                    .bind(v)
+                    .fetch_optional(ctx.db())
+                    .await?
+            }
             None => None,
         };
         Ok(ReadAgain {
@@ -1308,7 +1317,20 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     let mut zeilen: Vec<Vorgangszeile> = rows
         .into_iter()
         .map(
-            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext, quelle, vorgeschlagen)| {
+            |(
+                id,
+                zustand,
+                erstellt_am,
+                erstellt_von,
+                belege,
+                felder,
+                eingang,
+                offen,
+                bezug,
+                buchungstext,
+                quelle,
+                vorgeschlagen,
+            )| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
                 let bz = bezug.unwrap_or(Value::Null);
