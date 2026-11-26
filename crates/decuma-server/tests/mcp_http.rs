@@ -49,6 +49,33 @@ impl Command for Verwalten {
     }
 }
 
+/// A Command whose statement the database refuses with `errcode`, with the database's own words.
+macro_rules! datenbankfehler {
+    ($t:ident, $name:literal, $errcode:literal) => {
+        struct $t;
+        impl Command for $t {
+            const NAME: &'static str = $name;
+            const DESCRIPTION: &'static str = "Sample.";
+            const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+            type Payload = Leer;
+            type Output = Value;
+            async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Value, Error> {
+                sqlx::raw_sql(concat!(
+                    "do $$ begin raise exception 'new row for relation \"buchung\" violates check constraint \"buchung_check\"' using errcode = '",
+                    $errcode,
+                    "'; end $$"
+                ))
+                .execute(&mut *ctx.tx)
+                .await?;
+                Ok(json!({ "ok": true }))
+            }
+        }
+    };
+}
+
+datenbankfehler!(Pruefung, "beispiel.pruefung_verletzen", "23514");
+datenbankfehler!(Sonstiger, "beispiel.datenbank_fehler", "XX000");
+
 struct I {
     db: DevDatabase,
     url: String,
@@ -64,7 +91,13 @@ async fn start(mcp: Mcp) -> I {
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let mut e = decuma_server::entries();
-    e.extend([entry::<Buchen>(), entry::<Freigeben>(), entry::<Verwalten>()]);
+    e.extend([
+        entry::<Buchen>(),
+        entry::<Freigeben>(),
+        entry::<Verwalten>(),
+        entry::<Pruefung>(),
+        entry::<Sonstiger>(),
+    ]);
     let registry = Registry::new(e, &decuma_server::declared_flags(), &[]);
     let ablage = decuma_belege::Ablage::new(&format!(
         "file:{}",
@@ -238,6 +271,58 @@ impl I {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect()
     }
+}
+
+/// A database error reaches no caller with its own words (relation, constraint, SQL): a neutral
+/// refusal with a next step over REST (program and web app) and MCP; the detail is in the log.
+#[tokio::test]
+async fn database_errors_reach_no_caller_in_their_own_words() {
+    let i = start(Mcp::An).await;
+    let s = i.account("a@example.com").await;
+    let m = i.gmbh(&s, "A GmbH").await;
+    i.zweiter_faktor(&s).await;
+    let (_, k) = i.key(&s, &m, json!(["ledger_write"])).await;
+    let roh = |v: &Value| {
+        let t = v.to_string().to_lowercase();
+        ["relation", "constraint", "violates", "sql", "buchung_check", "raise"]
+            .iter()
+            .any(|w| t.contains(w))
+    };
+    for (name, code) in [
+        ("beispiel.pruefung_verletzen", "validation"),
+        ("beispiel.datenbank_fehler", "internal"),
+    ] {
+        let (_, rest) = i.cmd("commands", name, &k, Some(&m), json!({})).await;
+        let web: Value = i
+            .http
+            .post(format!("{}/v1/commands/{name}", i.url))
+            .bearer_auth(&s)
+            .header("decuma-mandant", &m)
+            .header("x-decuma-client", "web")
+            .json(&json!({ "payload": {} }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let mcp = i
+            .tool(
+                &k,
+                &name.replace('.', "_"),
+                json!({ "payload": {}, "begruendung": "Test" }),
+            )
+            .await;
+        for v in [&rest, &web, &mcp] {
+            assert!(!roh(v), "{name}: {v}");
+        }
+        assert_eq!(
+            (rest["code"].as_str(), mcp["structuredContent"]["code"].as_str()),
+            (Some(code), Some(code))
+        );
+        assert!(!rest["next_step"].as_str().unwrap().is_empty());
+    }
+    i.db.drop().await.unwrap();
 }
 
 #[tokio::test]

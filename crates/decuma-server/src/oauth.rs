@@ -520,7 +520,7 @@ async fn authorize(State(app): State<App>, Query(q): Query<HashMap<String, Strin
         }
     };
     if let Err(e) = pruefen(&mut db, &netz_app(&app), &b, &a, app.exec.clock.now()).await {
-        return text(StatusCode::BAD_REQUEST, &e.message);
+        return text(StatusCode::BAD_REQUEST, e.texte(decuma_commands::Sprache::En, false).0);
     }
     let query = serde_urlencoded(&a);
     (
