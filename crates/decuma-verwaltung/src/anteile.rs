@@ -156,7 +156,9 @@ pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
     let betriebe: Vec<Uuid> = sqlx::query_scalar("select id from betrieb").fetch_all(ctx.db()).await?;
     let mut kontosaldo = Betrag::ZERO;
     for b in betriebe {
-        let plan = decuma_buchhaltung::journal::plan(ctx, b, am, true).await?;
+        let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, b, am, true).await else {
+            continue;
+        };
         let konten: Vec<String> = plan
             .konten
             .values()

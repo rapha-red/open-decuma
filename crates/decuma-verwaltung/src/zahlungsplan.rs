@@ -1072,8 +1072,9 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
     let vorjahr_ende = NaiveDate::from_ymd_opt(p.jahr - 1, 12, 31)
         .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     let b = decuma_buchhaltung::betrieb(ctx, None).await?;
-    let kplan = journal::plan(ctx, b, vorjahr_ende, true).await?;
-    let w = werte(ctx, "zahlungen", vorjahr_ende).await?;
+    // A year before the rule data has no Rückstellungen to read.
+    let kplan = journal::plan(ctx, b, vorjahr_ende, true).await.ok();
+    let w = werte(ctx, "zahlungen", vorjahr_ende).await.ok();
     // The Rückstellungen of the year before, from its opening on (kb jahresabschluss/abschlussbuchungen.md, section 9).
     let ab = journal::eroeffnung(ctx, b, Some(vorjahr_ende)).await?;
     let bescheide: Vec<Uuid> = sqlx::query_scalar(
@@ -1094,6 +1095,9 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
     }
     let mut abschlusszahlungen = vec![];
     for s in ["koerperschaftsteuer", "solidaritaetszuschlag", "gewerbesteuer"] {
+        let (Some(kplan), Some(w)) = (&kplan, &w) else {
+            break;
+        };
         let Some(r) = w.text_opt(&format!("konto_bescheid_{s}")) else {
             continue;
         };

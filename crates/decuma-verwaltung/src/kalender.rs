@@ -291,7 +291,10 @@ async fn aus_buechern(ctx: &mut Ctx, jahr: i32) -> Result<Buecher, Error> {
             let (Some(von), Some(bis)) = (NaiveDate::from_ymd_opt(j, 1, 1), NaiveDate::from_ymd_opt(j, 12, 31)) else {
                 continue;
             };
-            let plan = decuma_buchhaltung::journal::plan(ctx, b, bis, true).await?;
+            // A year before the rule data of the Kontenplan has no books to read.
+            let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, b, bis, true).await else {
+                continue;
+            };
             let art = |a: &str| -> Vec<String> {
                 plan.konten
                     .values()
