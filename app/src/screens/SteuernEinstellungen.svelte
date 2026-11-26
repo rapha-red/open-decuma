@@ -136,7 +136,7 @@
       <form id="bufa-form" class="row-value" onsubmit={bufaSpeichern}>
         <label><span class="sr">{t('einst.bufa')}</span><input class="mono bufa" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" placeholder={t('einst.bufa.ph')} aria-label={t('einst.bufa')} bind:value={bufa} required /></label>
       </form>
-      <button form="bufa-form" class="link-btn" disabled={busy || bufa.trim() === (bufaGespeichert ?? '')}>{t('aktion.speichern')}</button>
+      <button form="bufa-form" class="link-btn" aria-label={t('einst.bufa.speichern')} disabled={busy || bufa.trim() === (bufaGespeichert ?? '')}>{t('aktion.speichern')}</button>
     </li>
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.dfv.tip')}>{t('einst.dfv')}</span></span>
@@ -178,7 +178,7 @@
       <span class="row-label"><span class="term" use:tip={t('einst.gwg.tip')}>{t('einst.gwg')}</span></span>
       <span class="row-value" data-testid="gwg">{gwgSeit ? t('einst.gwg.ja', { jahr: gwgSeit }) : gwgAusSeit ? t('einst.gwg.nein.ab', { jahr: gwgAusSeit }) : t('einst.gwg.nein')}</span>
       <span class="inline">
-        <label class="field"><span class="sr">{t('je.berater.ab')}</span><input type="number" min="2020" max="2100" aria-label={t('je.berater.ab')} bind:value={gwgAb} /></label>
+        <label class="field"><span class="sr">{t('einst.gwg.ab')}</span><input type="number" min="2020" max="2100" aria-label={t('einst.gwg.ab')} bind:value={gwgAb} /></label>
         <button type="button" class="link-btn" disabled={busy} onclick={() => gwg(!gwgSeit)}>{t(gwgSeit ? 'einst.gwg.aus' : 'einst.gwg.an')}</button>
       </span>
     </li>
