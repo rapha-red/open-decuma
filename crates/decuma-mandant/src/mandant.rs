@@ -718,7 +718,7 @@ pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Ge
         return Ok(Some(Gewinnermittlung::Bilanz));
     }
     let v: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+        "select wert from stammdaten_stand where feld = 'gewinnermittlung' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
     )
     .bind(tag)
     .fetch_optional(ctx.db())
@@ -788,7 +788,7 @@ impl Command for StammdatenAbSetzen {
         }
         if p.kleinunternehmer == Some(true) {
             let verzicht: Option<NaiveDate> = sqlx::query_scalar(
-                "select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
+                "select max(gueltig_ab) from stammdaten_stand where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
             )
             .fetch_one(ctx.db())
             .await?;
@@ -812,7 +812,7 @@ impl Command for StammdatenAbSetzen {
         if p.kleinunternehmer == Some(true)
             && p.gueltig_ab == ctx.heute()
             && !sqlx::query_scalar::<_, bool>(
-                "select exists(select 1 from stammdaten_verlauf where feld = 'kleinunternehmer')",
+                "select exists(select 1 from stammdaten_stand where feld = 'kleinunternehmer')",
             )
             .fetch_one(ctx.db())
             .await?
@@ -847,7 +847,7 @@ impl Command for StammdatenAbSetzen {
         if p.voranmeldungszeitraum.is_some()
             && p.gueltig_ab == ctx.heute()
             && !sqlx::query_scalar::<_, bool>(
-                "select exists(select 1 from stammdaten_verlauf where feld = 'voranmeldungszeitraum')",
+                "select exists(select 1 from stammdaten_stand where feld = 'voranmeldungszeitraum')",
             )
             .fetch_one(ctx.db())
             .await?
@@ -932,7 +932,7 @@ impl Command for StammdatenAbSetzen {
         let mut frueher_geaendert = false;
         for (feld, wert) in felder.into_iter().filter(|(_, w)| !w.is_null()) {
             any = true;
-            let hat_wert: bool = sqlx::query_scalar("select exists(select 1 from stammdaten_verlauf where feld = $1)")
+            let hat_wert: bool = sqlx::query_scalar("select exists(select 1 from stammdaten_stand where feld = $1)")
                 .bind(feld)
                 .fetch_one(ctx.db())
                 .await?;
@@ -942,7 +942,8 @@ impl Command for StammdatenAbSetzen {
                 "voranmeldungszeitraum" => vaz_ab,
                 _ => p.gueltig_ab,
             };
-            let res = sqlx::query(
+            // Set again for the same day, the newest entry wins (stammdaten_stand): a correction.
+            sqlx::query(
                 "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
             )
             .bind(ctx.target.id())
@@ -951,23 +952,7 @@ impl Command for StammdatenAbSetzen {
             .bind(wert)
             .bind(ctx.now)
             .execute(ctx.db())
-            .await;
-            if let Err(sqlx::Error::Database(e)) = &res
-                && e.code().as_deref() == Some("23505")
-            {
-                return Err(Error::new(
-                    Code::Conflict,
-                    format!(
-                        "{feld} has a value from {} already; set it from another date",
-                        p.gueltig_ab
-                    ),
-                )
-                .de(format!(
-                    "Für diese Angabe gibt es schon einen Wert ab {}; setze sie ab einem anderen Tag.",
-                    p.gueltig_ab
-                )));
-            }
-            res?;
+            .await?;
         }
         if !any && p.taetigkeit_beginn != Some(true) {
             return Err(Error::new(Code::Validation, "give at least one field").de("Gib mindestens ein Feld an."));
@@ -1003,7 +988,7 @@ impl Command for StammdatenVerlauf {
     type Output = Vec<Verlaufseintrag>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Verlaufseintrag>, Error> {
         let rows: Vec<(String, NaiveDate, Value, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "select feld, gueltig_ab, wert, erfasst_am from stammdaten_verlauf order by feld, gueltig_ab desc",
+            "select feld, gueltig_ab, wert, erfasst_am from stammdaten_stand order by feld, gueltig_ab desc",
         )
         .fetch_all(ctx.db())
         .await?;
@@ -1092,7 +1077,7 @@ impl Command for StammdatenGueltig {
     type Output = StammdatenAmTag;
     async fn handle(p: Datum, ctx: &mut Ctx) -> Result<StammdatenAmTag, Error> {
         let rows: Vec<(String, Value)> = sqlx::query_as(
-            "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
+            "select distinct on (feld) feld, wert from stammdaten_stand where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
         .bind(p.datum)
         .fetch_all(ctx.db())

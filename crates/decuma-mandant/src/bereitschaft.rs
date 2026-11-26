@@ -111,7 +111,7 @@ impl Command for Abfrage {
                 .fetch_one(ctx.db())
                 .await?;
         let heute: Vec<(String, Value)> = sqlx::query_as(
-            "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
+            "select distinct on (feld) feld, wert from stammdaten_stand where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
         .bind(ctx.heute())
         .fetch_all(ctx.db())
@@ -139,7 +139,7 @@ impl Command for Abfrage {
             // only the periods in which such tax is to be declared).
             let ausnahme: bool = sqlx::query_scalar(
                 "select exists(select 1 from buchungszeile z where z.meldedatum >= (
-                   select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer' and gueltig_ab <= $1)
+                   select max(gueltig_ab) from stammdaten_stand where feld = 'kleinunternehmer' and gueltig_ab <= $1)
                  and z.steuerschluessel in (
                    select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
                    where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",

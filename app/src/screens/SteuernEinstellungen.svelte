@@ -44,8 +44,8 @@
       const g = letzter('gwg_als_abgang')
       gwgSeit = g && g.wert === true ? g.gueltig_ab.slice(0, 4) : null
       gwgAusSeit = g && g.wert === false ? g.gueltig_ab.slice(0, 4) : null
-      // A value applies from a year on and is never replaced for that year: a change starts the year after.
-      if (g) gwgAb = String(Number(g.gueltig_ab.slice(0, 4)) + 1)
+      // A change for the same year corrects it (the newest entry wins).
+      if (g) gwgAb = g.gueltig_ab.slice(0, 4)
       bufaGespeichert = (letzter('bundesfinanzamtsnummer')?.wert as string | undefined) ?? null
       bufa = bufaGespeichert ?? ''
       const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())

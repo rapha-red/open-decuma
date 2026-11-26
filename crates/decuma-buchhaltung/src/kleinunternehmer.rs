@@ -148,7 +148,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
 /// `gesamtumsatz_vorjahr`, valid from 1 January of `jahr`); none when not recorded.
 pub async fn gesamtumsatz_erfasst(ctx: &mut Ctx, jahr: i32) -> Result<Option<Betrag>, Error> {
     let w: Option<serde_json::Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'gesamtumsatz_vorjahr' and gueltig_ab = make_date($1, 1, 1)
+        "select wert from stammdaten_stand where feld = 'gesamtumsatz_vorjahr' and gueltig_ab = make_date($1, 1, 1)
          order by erfasst_am desc limit 1",
     )
     .bind(jahr)
@@ -246,7 +246,7 @@ pub(crate) async fn status_umsatz(
         return Ok((st, None));
     }
     let wechsel: Option<NaiveDate> = sqlx::query_scalar(
-        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+        "select min(gueltig_ab) from stammdaten_stand where feld = 'kleinunternehmer_wechsel'
            and wert = '\"grenze\"'::jsonb and gueltig_ab > $1 and extract(year from gueltig_ab) = $2",
     )
     .bind(leistung)
@@ -442,8 +442,8 @@ pub(crate) async fn sperre(ctx: &mut Ctx) -> Result<(), Error> {
 
 async fn stammdatum(ctx: &mut Ctx, feld: &str, ab: NaiveDate, wert: Value) -> Result<(), Error> {
     sqlx::query(
-        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)
-         on conflict do nothing",
+        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) select $1, $2, $3, $4, $5
+         where not exists (select 1 from stammdaten_stand where feld = $2 and gueltig_ab = $3)",
     )
     .bind(ctx.target.id())
     .bind(feld)
@@ -649,14 +649,14 @@ impl Command for Status {
         };
         let st = regeln::status(ctx, tag).await?;
         let wechsel: Option<(NaiveDate, Value)> = sqlx::query_as(
-            "select gueltig_ab, wert from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+            "select gueltig_ab, wert from stammdaten_stand where feld = 'kleinunternehmer_wechsel'
                and extract(year from gueltig_ab) = $1 order by gueltig_ab desc limit 1",
         )
         .bind(jahr)
         .fetch_optional(ctx.db())
         .await?;
         let verzicht: Option<NaiveDate> = sqlx::query_scalar(
-            "select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
+            "select max(gueltig_ab) from stammdaten_stand where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
         )
         .fetch_one(ctx.db())
         .await?;

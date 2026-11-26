@@ -187,7 +187,7 @@ fn ein_jahr_frueher(d: NaiveDate) -> NaiveDate {
 
 async fn stammwert(ctx: &mut Ctx, feld: &str, tag: NaiveDate) -> Result<Option<Value>, Error> {
     Ok(sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+        "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
     )
     .bind(feld)
     .bind(tag)

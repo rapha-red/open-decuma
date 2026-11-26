@@ -1820,7 +1820,7 @@ async fn zeitraum_pruefen(ctx: &mut Ctx, r: &Roh) -> Result<(), Error> {
     let mut vaz = vec![];
     for tag in [z.von, z.bis] {
         let v: Option<String> = sqlx::query_scalar(
-            "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+            "select wert #>> '{}' from stammdaten_stand where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
              order by gueltig_ab desc limit 1",
         )
         .bind(tag)
@@ -2728,7 +2728,7 @@ async fn steuer_zu_hoch_buchen(
 /// The expense Konto for tax shown without right, asked once and kept (stammdaten_verlauf).
 async fn aufwandskonto_14c(ctx: &mut Ctx) -> Result<Option<String>, Error> {
     Ok(sqlx::query_scalar(
-        "select wert #>> '{}' from stammdaten_verlauf where feld = 'aufwandskonto_14c' order by gueltig_ab desc, erfasst_am desc limit 1",
+        "select wert #>> '{}' from stammdaten_stand where feld = 'aufwandskonto_14c' order by gueltig_ab desc, erfasst_am desc limit 1",
     )
     .fetch_optional(ctx.db())
     .await?)
@@ -2766,8 +2766,8 @@ async fn aufwandskonto_festlegen(ctx: &mut Ctx, gewaehlt: Option<&str>) -> Resul
         ));
     }
     sqlx::query(
-        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, 'aufwandskonto_14c', $2, $3, $4)
-         on conflict (mandant_id, feld, gueltig_ab) do nothing",
+        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) select $1, 'aufwandskonto_14c', $2, $3, $4
+         where not exists (select 1 from stammdaten_stand where feld = 'aufwandskonto_14c' and gueltig_ab = $2)",
     )
     .bind(ctx.target.id())
     .bind(ctx.heute())

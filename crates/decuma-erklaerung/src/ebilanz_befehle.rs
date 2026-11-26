@@ -649,7 +649,7 @@ impl decuma_commands::Command for DateiLesen {
         // Finanzamt (kb foundation/steuernummer-elster-format.md); a missing piece is asked.
         let stamm = |feld: &'static str| {
             sqlx::query_scalar::<_, Value>(
-                "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+                "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
             )
             .bind(feld)
             .bind(ende)

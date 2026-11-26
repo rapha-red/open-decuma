@@ -136,7 +136,7 @@ fn steuer_name(s: &str) -> String {
 
 async fn land(ctx: &mut Ctx, d: NaiveDate) -> Result<Option<Land>, Error> {
     let w: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+        "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
     )
     .bind(d)
     .fetch_optional(ctx.db())
