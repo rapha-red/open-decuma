@@ -61093,8 +61093,8 @@
                   },
                   "required": [
                     "hash",
-                    "groesse",
-                    "medientyp"
+                    "size",
+                    "media_type"
                   ],
                   "type": "object"
                 }
