@@ -140,7 +140,7 @@ impl I {
     async fn buchen(&self, t: &str, m: &str, datum: &str, text: &str, zeilen: &[(&str, &str, &str)]) -> Value {
         let z: Vec<Value> = zeilen
             .iter()
-            .map(|(k, s, x)| json!({ "konto": k, "page": if *s == "s" { "soll" } else { "haben" }, "amount": x }))
+            .map(|(k, s, x)| json!({ "konto": k, "seite": if *s == "s" { "soll" } else { "haben" }, "amount": x }))
             .collect();
         self.ok(
             t,

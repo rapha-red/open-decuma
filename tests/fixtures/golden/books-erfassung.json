@@ -7,9 +7,9 @@
     "konto_bezeichnung": "Bürobedarf und Verbrauchsmaterial",
     "leistung_meldedatum": null,
     "meldedatum": "2026-03-10",
-    "seite": "soll",
     "pos": 1,
     "role": "basis",
+    "seite": "soll",
     "steuerschluessel": "VST_19",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -21,9 +21,9 @@
     "konto_bezeichnung": "Vorsteuer aus Rechnungen, 19 Prozent",
     "leistung_meldedatum": null,
     "meldedatum": "2026-03-10",
-    "seite": "soll",
     "pos": 2,
     "role": "vorsteuer",
+    "seite": "soll",
     "steuerschluessel": "VST_19",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -35,9 +35,9 @@
     "konto_bezeichnung": "Bürobedarf und Verbrauchsmaterial",
     "leistung_meldedatum": null,
     "meldedatum": "2026-03-10",
-    "seite": "soll",
     "pos": 3,
     "role": "basis",
+    "seite": "soll",
     "steuerschluessel": "VST_7",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -49,9 +49,9 @@
     "konto_bezeichnung": "Vorsteuer aus Rechnungen, 7 Prozent",
     "leistung_meldedatum": null,
     "meldedatum": "2026-03-10",
-    "seite": "soll",
     "pos": 4,
     "role": "vorsteuer",
+    "seite": "soll",
     "steuerschluessel": "VST_7",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -63,9 +63,9 @@
     "konto_bezeichnung": "Verbindlichkeiten aus Lieferungen und Leistungen",
     "leistung_meldedatum": null,
     "meldedatum": null,
-    "seite": "haben",
     "pos": 5,
     "role": null,
+    "seite": "haben",
     "steuerschluessel": null,
     "steuerschluessel_version": null
   }

@@ -76,6 +76,18 @@ def protected_ranges(text):
     out = [(m.start(), m.end()) for m in re.finditer(r'"merke":\s*\{[^{}]*\}', text)]
     # a Belegfeld `{wert, zustand}` of read Belegdaten keeps its keys
     out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*"(?:zustand|state)"[^{}]*\}|\{[^{}]*"(?:zustand|state)"[^{}]*"wert"[^{}]*\}', text)]
+    # a fake reading (`fake.setzen(..)`) is Belegdaten fields: German keys
+    for m in re.finditer(r'fake\.setzen\(', text):
+        i = text.find('json!(', m.end())
+        if i < 0 or i - m.end() > 200:
+            continue
+        depth, j = 0, i + 5
+        while j < len(text):
+            depth += {'(': 1, ')': -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        out.append((i, j))
     # stored Angabe values (`werte`) keep their German keys
     out += [(m.start(), m.end()) for m in re.finditer(r'\("[a-z_]+", json!\(\{[^{}]*\}\)\)', text)]
     for m in re.finditer(r'"(?:werte?|bezug|felder)":\s*\{', text):
@@ -305,6 +317,8 @@ def edit(path, text):
         t = re.sub(r'(kontext\[")([a-z_]+)("\])', lambda m: m.group(1) + (RF.get(m.group(2)) or m.group(2)) + m.group(3), t)
         # the income-tax engine's result keeps its German keys
         t = re.sub(r'(\["anlagen_v"\]\[\d+\])\["rows"\]', r'\1["zeilen"]', t)
+        # a Buchung line's side is `seite` (Soll/Haben), only list paging is `page`
+        t = re.sub(r'\b(z|gegen|rl\[\d\])\["page"\]', r'\1["seite"]', t)
         # policy cells are keyed by actor kind, which stays German
         t = t.replace('["cells"]["rule"]', '["cells"]["regel"]')
         # an enum variant is a value, not a field: `grundlage: { vorjahr: ... }`

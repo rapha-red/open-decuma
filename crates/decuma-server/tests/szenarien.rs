@@ -205,7 +205,7 @@ impl Lauf {
                             .iter()
                             .map(|z| json!([
                                 z["konto"],
-                                z["page"],
+                                z["seite"],
                                 z["amount"],
                                 z["steuerschluessel"],
                                 z["meldedatum"]
@@ -520,7 +520,7 @@ impl Lauf {
                     if z["role"] == "steuer" && !da {
                         self.fund(format!(
                             "tax line {key:?} {} {} {} ({}, Meldedatum {md}) in no Voranmeldung",
-                            z["konto"], z["page"], z["amount"], z["steuerschluessel"]
+                            z["konto"], z["seite"], z["amount"], z["steuerschluessel"]
                         ));
                     }
                 }

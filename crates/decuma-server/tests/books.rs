@@ -561,7 +561,7 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
         .unwrap()
         .clone();
     assert_eq!(
-        (gegen["konto"].as_str(), gegen["page"].as_str()),
+        (gegen["konto"].as_str(), gegen["seite"].as_str()),
         (Some("3300"), Some("haben"))
     );
     i.ende().await;
@@ -862,7 +862,7 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
             "leistungsdatum": { "wert": "2026-04-01", "zustand": "gelesen" },
             "rechnungsnummer": { "wert": "S-1", "zustand": "gelesen" },
             "brutto": { "wert": "119.00", "zustand": "gelesen" },
-            "rows": [{ "category": { "wert": "software_inland", "zustand": "gelesen" },
+            "zeilen": [{ "kategorie": { "wert": "software_inland", "zustand": "gelesen" },
                          "brutto": { "wert": "119.00", "zustand": "gelesen" },
                          "steuersatz": { "wert": "19", "zustand": "gelesen" } }] }),
     );

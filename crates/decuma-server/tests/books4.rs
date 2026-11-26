@@ -461,7 +461,7 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
             .unwrap()
             .iter()
             .find(|z| z["konto"] == k)
-            .map(|z| (z["page"].clone(), dec(&z["amount"])))
+            .map(|z| (z["seite"].clone(), dec(&z["amount"])))
     };
     assert_eq!(z("6881"), Some((json!("soll"), b("2.23"))), "{bu}");
     assert_eq!(r["posten"][0]["remainder"], "0.00", "{r}");
@@ -1550,7 +1550,7 @@ async fn fixkosten_by_the_clock() {
             .unwrap()
             .iter()
             .find(|z| z["konto"] == k)
-            .map(|z| (z["page"].clone(), dec(&z["amount"])))
+            .map(|z| (z["seite"].clone(), dec(&z["amount"])))
     };
     assert_eq!(
         (z("6310"), z("1406"), z("1800")),
@@ -1959,7 +1959,7 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
         .map(|z| {
             (
                 z["konto"].as_str().unwrap().to_string(),
-                z["page"].as_str().unwrap().to_string(),
+                z["seite"].as_str().unwrap().to_string(),
                 z["amount"].as_str().unwrap().to_string(),
             )
         })

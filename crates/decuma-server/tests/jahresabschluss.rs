@@ -601,7 +601,7 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
             format!(
                 "{} {} {}",
                 z["konto"].as_str().unwrap(),
-                z["page"].as_str().unwrap(),
+                z["seite"].as_str().unwrap(),
                 z["amount"].as_str().unwrap()
             )
         })

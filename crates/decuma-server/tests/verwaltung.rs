@@ -1843,7 +1843,7 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
 
     // a form name read more than the installation's span ago (default 365 days) warns; an API-Schlüssel
     // outlives the session (with a Freigabeklasse: a key without one only reads, ADR 0047)
-    let k = i.schluessel(&t, &m, json!(["einreichung"])).await;
+    let k = i.schluessel(&t, &m, json!(["submission"])).await;
     let a = i
         .ok(
             &k,
@@ -2327,9 +2327,9 @@ async fn ug_ruecklage_und_ausschuettung() {
         assert_eq!(
             (
                 rl[0]["konto"].as_str(),
-                rl[0]["page"].as_str(),
+                rl[0]["seite"].as_str(),
                 rl[1]["konto"].as_str(),
-                rl[1]["page"].as_str()
+                rl[1]["seite"].as_str()
             ),
             (Some(einst), Some("soll"), Some(rueck), Some("haben")),
             "{w}"

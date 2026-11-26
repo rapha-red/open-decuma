@@ -892,7 +892,7 @@ impl I {
                 "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
                 "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f(brutto),
                 "leistung": f("Bürobedarf und Papier"),
-                "rows": zeilen,
+                "zeilen": zeilen,
             }),
         );
         let d = self
