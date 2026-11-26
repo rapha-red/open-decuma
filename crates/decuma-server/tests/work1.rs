@@ -4193,3 +4193,68 @@ async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() 
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     i.ende().await;
 }
+
+/// Review of ADR 0047 ("tool lists show only what the credential can run"): a team member's key
+/// acts within the member's rights as they are now (Richtlinie::decide), so zugang.befehle (and
+/// with it MCP tools/list and zugang.werkzeuge) must not offer it a Command those rights refuse.
+#[tokio::test]
+async fn a_team_members_key_lists_only_commands_its_creator_may_still_run() {
+    let i = start().await;
+    let (t, m) = i.gmbh("chefin@example.com").await;
+    let (tm, z) = i
+        .mitglied(&t, &m, "skript@example.com", json!({ "verwalten": true }))
+        .await;
+    i.faktor("skript@example.com", &tm).await;
+    let key = i
+        .ok(
+            &tm,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await;
+    let key = key["token"].as_str().unwrap().to_string();
+    let befehle = async || {
+        let l = i.q(&key, &m, "zugang.befehle", json!({})).await;
+        l.as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_str().unwrap().to_string())
+            .filter(|n| {
+                i.app
+                    .exec
+                    .registry
+                    .get(n)
+                    .is_some_and(|e| e.kind == decuma_commands::Kind::Command)
+            })
+            .collect::<Vec<String>>()
+    };
+    // Verwalten taken away: administration is refused to the key, so it is none of its tools.
+    i.ok(
+        &t,
+        &m,
+        "zugriff.rechte_setzen",
+        json!({ "zugriff_id": z, "rechte": { "verwalten": false } }),
+    )
+    .await;
+    let (s, r) = i
+        .cmd(&key, &m, "stammdaten.setzen", json!({ "anzeigename": "X" }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let b = befehle().await;
+    assert!(!b.contains(&"stammdaten.setzen".to_string()), "{b:?}");
+    // Nur lesen: the key runs no Command at all, so it lists none.
+    i.ok(
+        &t,
+        &m,
+        "zugriff.nur_lesen",
+        json!({ "zugriff_id": z, "nur_lesen": true }),
+    )
+    .await;
+    let ablegen =
+        json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(pdf("R")) });
+    assert_eq!(i.cmd(&key, &m, "datei.ablegen", ablegen).await.0, 403);
+    let b = befehle().await;
+    assert!(b.is_empty(), "{b:?}");
+    i.ende().await;
+}

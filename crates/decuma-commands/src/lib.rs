@@ -556,6 +556,9 @@ pub trait Command: Send + Sync + 'static {
     /// Transferticket, a released or filed Einreichung). An installation that limits functions
     /// keeps these open, so a function can always be halted and nothing is left half done.
     const ANHALTEN: bool = false;
+    /// Only hands out existing data as a download (an export): reading, so a credential that only
+    /// reads (an API-Schlüssel without Freigabeklassen, ADR 0047) may run it. No Freigabeklasse.
+    const NUR_LESEND: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -592,6 +595,8 @@ pub struct Entry {
     pub bei_nachfrage: Option<&'static str>,
     /// `Command::ANHALTEN`.
     pub anhalten: bool,
+    /// `Command::NUR_LESEND`.
+    pub nur_lesend: bool,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -683,6 +688,7 @@ pub fn entry<C: Command>() -> Entry {
         freigabe_ort: C::FREIGABE_ORT,
         bei_nachfrage: C::BEI_NACHFRAGE,
         anhalten: C::ANHALTEN,
+        nur_lesend: C::NUR_LESEND,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -1049,17 +1055,22 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target, entry);
         Box::pin(async { Ok(()) })
     }
-    /// Whether the Actor could ever execute the entry on the target; a Command that only needs
-    /// a human's confirmation stays visible. Filters the MCP tools.
+    /// Of these entries, the names the Actor could ever execute on the target; a Command that
+    /// only needs a human's confirmation stays visible. Filters the MCP tools. One call per list,
+    /// so an implementation reads what it needs once.
     fn visible<'a>(
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
         target: Target,
-        entry: &'a Entry,
-    ) -> BoxFuture<'a, bool> {
+        entries: Vec<&'a Entry>,
+    ) -> BoxFuture<'a, Vec<&'static str>> {
         let _ = (db, target);
-        let v = !entry.human_inhaber_only || matches!(actor, Actor::Human { .. });
+        let v = entries
+            .into_iter()
+            .filter(|e| !e.human_inhaber_only || matches!(actor, Actor::Human { .. }))
+            .map(|e| e.name)
+            .collect();
         Box::pin(async move { v })
     }
 }

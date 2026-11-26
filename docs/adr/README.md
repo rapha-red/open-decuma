@@ -50,3 +50,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0044 | [Agent harness surface: tool catalogue, dry run, Begründung on agent writes](0044-agent-harness-surface.md) | accepted |
 | 0045 | [Model ports: decision port, usage report, generic chat-completions provider](0045-model-ports-and-chat-completions-provider.md) | accepted |
 | 0046 | [Remote MCP over Streamable HTTP and OAuth for connected apps](0046-remote-mcp-and-oauth.md) | accepted |
+| 0047 | [An API-Schlüssel without Freigabeklassen only reads](0047-read-only-api-schluessel.md) | accepted |

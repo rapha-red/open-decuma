@@ -103,7 +103,7 @@ The image carries the same `decuma` binary as the CLI and the MCP server. They t
 **Order of steps for an agent.** Agent work is never done under the person's session: the Command-Log would show the person as the actor. Instead the person, signed in to the app:
 
 1. sets up the second factor (Konto > Du > Sicherheit); a new API-Schlüssel needs it,
-2. creates an API-Schlüssel for the Mandant with the Freigabeklassen the agent needs (Konto > Automatisierung > Schnittstellen, or `api_schluessel.anlegen`); the token is shown once,
+2. creates an API-Schlüssel for the Mandant with the Freigabeklassen the agent needs (Konto > Automatisierung > Schnittstellen, or `api_schluessel.anlegen`; a key without any only reads); the token is shown once,
 3. hands the token to the agent as `DECUMA_API_KEY`. Every write of the agent is logged with the key as actor; the Freigabe of a Meldung stays with the person.
 
 **In the container**, from the install's folder:

@@ -26,7 +26,7 @@ The examples in `sdk/*/examples/` run from the checkout without installing. A lo
 
 Two kinds of credential, both sent as `Authorization: Bearer`:
 
-- **API-Schlüssel**: for a harness. Bound to one Mandant (no `Decuma-Mandant`), limited to the Freigabeklassen it was created with, never able to do what is for a human only. A person creates it (`api_schluessel.anlegen`, second factor required) and sees the secret once.
+- **API-Schlüssel**: for a harness. Bound to one Mandant (no `Decuma-Mandant`), limited to the Freigabeklassen it was created with (without any it only reads: queries and exports, no other Command; ADR 0047), never able to do what is for a human only. A person creates it (`api_schluessel.anlegen`, second factor required) and sees the secret once.
 - **Session**: for a person. `anmelden` keeps the token; a session works on every Mandant of the person, so set `mandant` (`Decuma-Mandant`) before a Mandant call. Use a session to set a harness up (create the key, set the Freigaberichtlinie), not to run it.
 
 `sprache` (`de` or `en`) chooses the language of `detail`, `next_step` and warning texts.
