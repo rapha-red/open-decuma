@@ -57,6 +57,8 @@ export const mandantHeader = { id: '' as string }
 export const aktiverBetrieb = { id: '' as string }
 const BETRIEB = new Set(__BETRIEB_BEFEHLE__)
 const NACH_BETRIEB = new Set(['journal.liste', 'belege.liste'])
+/** The list is narrowed to the active Betrieb: its count before the person's filters is the Betrieb's. */
+export const nachBetrieb = (name: string) => !!aktiverBetrieb.id && NACH_BETRIEB.has(name)
 function imBetrieb(name: string, payload: unknown): unknown {
   const id = aktiverBetrieb.id
   const p = (payload ?? {}) as Record<string, any>
