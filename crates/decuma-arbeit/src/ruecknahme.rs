@@ -1440,7 +1440,7 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
     let typ = ereignisse::typ(&r.regel.ausloeser);
     let rows: Vec<(DateTime<Utc>, Value, Value)> = sqlx::query_as(
         "select at, actor, result from command_log where command = 'rule.roll_back' and payload->>'rule_id' = $1
-           and ($2::text is null or result->>'ruecknahme_id' = $2) order by seq desc",
+           and ($2::text is null or result->>'rollback_id' = $2) order by seq desc",
     )
     .bind(regel_id.to_string())
     .bind(nur.map(|n| n.to_string()))
