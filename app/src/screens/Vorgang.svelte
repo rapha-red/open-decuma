@@ -3,6 +3,7 @@
   // as fields ("gelesen", "bitte prüfen", "korrigiert" with who, when and the earlier value), the
   // Vorschlag as a sentence, the Rückfrage with its typed answers, and "Nächster Schritt" per state.
   // A Mandant without a Betrieb sees the Beleg and its original only.
+  import Glosse from '../lib/Glosse.svelte'
   import { command, query, hochladen, type Warnung, type Schemas } from '../lib/api'
   import { app, privat, zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -333,7 +334,7 @@
 
     <div>
       {#if v}
-        <p class="kopf"><span class="status {dot}">{zustand}</span>{#if betrag !== null}<span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span>{/if}</p>
+        <p class="kopf"><span class="status {dot}"><Glosse text={zustand} /></span>{#if betrag !== null}<span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span>{/if}</p>
       {/if}
       {#if v}
         {#if offen}

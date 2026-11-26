@@ -83,7 +83,7 @@ test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant
   )
   await konto(page, { mandant: 'Einzel Muster GmbH' })
   await page.goto('/#/konto/automatisierung/schnittstellen/cli')
-  await expect(page.getByText('MCP-Adresse')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Kopieren MCP-Adresse' })).toBeVisible()
   await expect(page.locator('main')).not.toContainText('Mandant')
   // no tab is cut at the edge, on a phone too (the row wraps when it does not fit)
   for (const nav of ['Konto', 'Schnittstellen'])
