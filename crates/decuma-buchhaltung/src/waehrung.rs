@@ -133,7 +133,10 @@ pub async fn ezb_tage(ctx: &mut Ctx, tag: NaiveDate) -> Result<(Vec<EzbTag>, Nai
     .fetch_optional(ctx.db())
     .await?;
     Ok(match row {
-        Some((am, inhalt)) => (serde_json::from_value(inhalt).map_err(internal)?, am.pred_opt().unwrap_or(am)),
+        Some((am, inhalt)) => (
+            serde_json::from_value(inhalt).map_err(internal)?,
+            am.pred_opt().unwrap_or(am),
+        ),
         None => (vec![], NaiveDate::MIN),
     })
 }

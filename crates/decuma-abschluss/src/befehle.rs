@@ -646,6 +646,39 @@ impl Command for AnlageAnlegen {
             ));
         }
         let art = art_der_anlage(ctx, &j, p.art.as_deref(), &konto).await?;
+        // Land, buildings, Anlagen im Bau and Finanzanlagen follow their kind (no useful life, a
+        // rate, the split): on a Konto of no kind nothing is created.
+        let pos = j
+            .plan
+            .konten
+            .get(&konto)
+            .and_then(|k| k.position.clone())
+            .unwrap_or_default();
+        if art.is_none()
+            && ["aktiva.A.II.1", "aktiva.A.II.4", "aktiva.A.III"]
+                .iter()
+                .any(|x| pos.starts_with(x))
+        {
+            let liste: Vec<String> = anlagearten(ctx)
+                .await?
+                .iter()
+                .filter(|a| a.afa != "linear")
+                .map(|a| {
+                    format!(
+                        "{} ({})",
+                        a.bezeichnung,
+                        j.k(&a.konto).unwrap_or_else(|_| a.konto.clone())
+                    )
+                })
+                .collect();
+            return Err(err(
+                Code::Validation,
+                format!("Konto {konto} belongs to no kind of asset; land, buildings, Anlagen im Bau and Finanzanlagen are entered on the Konto of their kind"),
+                format!("Konto {konto} gehört zu keiner Art eines Anlageguts; Grundstücke, Gebäude, Anlagen im Bau und Finanzanlagen werden auf dem Konto ihrer Art geführt."),
+            )
+            .next(format!("Rebook the purchase onto the Konto of its kind: {}", liste.join(", ")))
+            .next_de(format!("Buche den Kauf auf das Konto seiner Art um: {}", liste.join(", "))));
+        }
         let linien_konten: Vec<&str> = linien.iter().map(|l| l.0.as_str()).collect();
         let roh = anlagearten_roh(ctx).await?;
         let (satz, erstes_jahr) = gebaeude_pruefen(&j, &roh, &p, art.as_ref(), &linien_konten, ak)?;

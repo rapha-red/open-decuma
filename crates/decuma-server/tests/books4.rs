@@ -2558,14 +2558,16 @@ async fn books6_bankkonto_in_usd() {
             r#"<Bal><Tp><CdOrPrtry><Cd>{cd}</Cd></CdOrPrtry></Tp><Amt Ccy="USD">{b}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{d}</Dt></Dt></Bal>"#
         )
     };
-    let datei_fuer = |iban: &str| format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="{}"><BkToCstmrStmt><Stmt><Id>1</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><IBAN>{iban}</IBAN></Id><Ccy>USD</Ccy></Acct>{}{}{}{}</Stmt></BkToCstmrStmt></Document>"#,
-        decuma_buchhaltung::bankformat::CAMT_053_08,
-        bal("OPBD", "0.00", "2026-09-30"),
-        bal("CLBD", "11490.00", "2026-10-31"),
-        ntry("11500.00", "CRDT", "2026-10-01", "Umtausch vom Euro-Konto"),
-        ntry("10.00", "DBIT", "2026-10-04", "Kontoführungsentgelt"),
-    );
+    let datei_fuer = |iban: &str| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="{}"><BkToCstmrStmt><Stmt><Id>1</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><IBAN>{iban}</IBAN></Id><Ccy>USD</Ccy></Acct>{}{}{}{}</Stmt></BkToCstmrStmt></Document>"#,
+            decuma_buchhaltung::bankformat::CAMT_053_08,
+            bal("OPBD", "0.00", "2026-09-30"),
+            bal("CLBD", "11490.00", "2026-10-31"),
+            ntry("11500.00", "CRDT", "2026-10-01", "Umtausch vom Euro-Konto"),
+            ntry("10.00", "DBIT", "2026-10-04", "Kontoführungsentgelt"),
+        )
+    };
     use base64::Engine;
     let datei = base64::engine::general_purpose::STANDARD.encode(datei_fuer(&iban));
     let imp = i
@@ -2608,10 +2610,22 @@ async fn books6_bankkonto_in_usd() {
     // A file in USD for a euro account is refused.
     let iban2 = format!("DE{}{:018}", "00", 62);
     let e = i
-        .ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Euro", "iban": iban2, "anfangssaldo": "0.00", "eroeffnet_am": "2026-10-01" }))
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Euro", "iban": iban2, "anfangssaldo": "0.00", "eroeffnet_am": "2026-10-01" }),
+        )
         .await;
     let inhalt = base64::engine::general_purpose::STANDARD.encode(datei_fuer(&iban2));
-    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", json!({ "bankkonto_id": e["bankkonto_id"], "inhalt": inhalt })).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": e["bankkonto_id"], "inhalt": inhalt }),
+        )
+        .await;
     assert_eq!(s, 422, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("USD"), "{r}");
     // The conversion at the Stichtag: the rate of 31 December 2026 is not in the data yet, so it is asked.

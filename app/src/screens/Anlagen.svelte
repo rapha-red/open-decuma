@@ -54,7 +54,18 @@
   const liste = $derived((v?.anlagen ?? []).filter((a) => Number(a.lieferung.slice(0, 4)) <= jahr))
   const GRUPPEN = ['anlage', 'gwg', 'sammelposten'] as const
   const summe = (f: (a: A) => string | number) => liste.reduce((x, a) => x + (c(f(a)) ?? 0), 0)
-  const nd = (a: A) => (a.behandlung === 'anlage' ? (a.jahre === 1 ? t('av.jahr1') : t('av.jahre', { n: a.jahre ?? 0 })) : a.behandlung === 'sammelposten' ? t('av.jahre', { n: 5 }) : '–')
+  const nd = (a: A) =>
+    a.behandlung === 'anlage'
+      ? a.satz != null
+        ? t('av6.satz', { satz: String(a.satz).replace('.', ',') })
+        : a.jahre == null
+          ? t('av6.keine_nd')
+          : a.jahre === 1
+            ? t('av.jahr1')
+            : t('av.jahre', { n: a.jahre })
+      : a.behandlung === 'sammelposten'
+        ? t('av.jahre', { n: 5 })
+        : '–'
   const vorgeschlagen = $derived(liste.filter((a) => zeile(a)?.zustand === 'vorgeschlagen'))
   const schritt = $derived(
     v?.offene_kaeufe.length
@@ -158,7 +169,9 @@
     if (s[2] === 'neu' || a) query('anlage.arten', {}).then((r) => (arten = r.arten), () => (arten = []))
   })
   let kaufId = $state('')
-  const kauf = $derived(v?.offene_kaeufe.find((k) => k.buchung_id === kaufId) ?? v?.offene_kaeufe[0])
+  /** A purchase is a line of a Buchung: Grund und Boden and Gebäude of one Buchung are two. */
+  const kaufKey = (k: { buchung_id: string; konto: string }) => `${k.buchung_id}|${k.konto}`
+  const kauf = $derived(v?.offene_kaeufe.find((k) => kaufKey(k) === kaufId) ?? v?.offene_kaeufe[0])
   let name = $state('')
   let lieferung = $state('')
   let selbst = $state<'' | 'ja' | 'nein'>('')
@@ -378,7 +391,7 @@
         <div class="actions left"><button class="btn primary" disabled={!feArt}>{t('av6.fertig.do')}</button></div>
       </form>
     {/if}
-    {#if x.behandlung === 'anlage' && !x.abgang && !imBau(x)}
+    {#if x.behandlung === 'anlage' && !x.abgang && !imBau(x) && x.jahre != null}
       {#if afaGebucht(x)}
         <p class="quiet">{t('av.nd.fest')}</p>
       {:else if !ndAuf}
@@ -449,8 +462,8 @@
       <form id="av-neu" class="form" onsubmit={anlegen}>
         <fieldset>
           <legend>{t('av.neu.kauf')}</legend>
-          {#each v.offene_kaeufe as k (k.buchung_id)}
-            <label class="check"><input type="radio" name="kauf" checked={kauf.buchung_id === k.buchung_id} onchange={() => (kaufId = k.buchung_id)} /> <span><strong>{k.text}</strong> · {geld(k.betrag)}<br /><span class="quiet">{datum(k.datum)} · {t('buchung.nummer', { n: k.nummer })}</span></span></label>
+          {#each v.offene_kaeufe as k (kaufKey(k))}
+            <label class="check"><input type="radio" name="kauf" checked={kaufKey(kauf) === kaufKey(k)} onchange={() => (kaufId = kaufKey(k))} /> <span><strong>{k.text}</strong> · {geld(k.betrag)}<br /><span class="quiet">{datum(k.datum)} · {t('buchung.nummer', { n: k.nummer })} · {t('bank.konto', { konto: k.konto })}</span></span></label>
           {/each}
         </fieldset>
         <div class="field"><label for="neu-name">{t('av.neu.name')}</label><input id="neu-name" bind:value={name} required autocomplete="off" /></div>
