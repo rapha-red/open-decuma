@@ -8411,6 +8411,11 @@ export interface components {
              */
             uebergangsbereich?: components["schemas"]["Uebergangsbereich"] | null;
             umlagen: string | number;
+            /**
+             * @description Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
+             *     contribution: the Zuschuss and the share withheld from the net pay).
+             */
+            versorgungswerk?: components["schemas"]["Versorgungswerk"] | null;
         };
         AbschlussAngabePayload: {
             /** Format: int32 */
@@ -15561,6 +15566,12 @@ export interface components {
             /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
             u1_pflichtig: boolean;
             /**
+             * @description The Höchstjahresarbeitsverdienst of the Unfallversicherungsträger (its Satzung): the
+             *     Arbeitsentgelt of the UV-Jahresmeldung is capped at it; None: entered in the portal.
+             * @default null
+             */
+            uv_hoechstjahresarbeitsverdienst?: string | number | null;
+            /**
              * @description The Unternehmensnummer the Unfallversicherungsträger gave the company (UNR.S).
              * @default null
              */
@@ -18755,6 +18766,12 @@ export interface components {
             statusfeststellung?: components["schemas"]["Statusfeststellung"] | null;
             sv: components["schemas"]["SvMerkmale"];
             /**
+             * @description A Geschäftsführer without SV duty: insured in the Unfallversicherung as a Beschäftigter
+             *     (the insurer's finding); false: not, or only as Unternehmer or voluntarily. None: not asked.
+             * @default null
+             */
+            uv_versichert?: boolean | null;
+            /**
              * @description Versicherungsnummer of the Rentenversicherung (§ 1 Abs. 1 Nr. 3 EBV).
              * @default null
              */
@@ -19158,6 +19175,17 @@ export interface components {
              * @default false
              */
             sachsen?: boolean;
+            /**
+             * @description The name of the Versorgungseinrichtung (recipient of the Firmenzahler payment).
+             * @default null
+             */
+            versorgungswerk?: string | null;
+            /**
+             * @description Firmenzahler: the employer pays the whole contribution to the Versorgungseinrichtung and
+             *     withholds the person's share; false: the person pays it (Selbstzahler).
+             * @default false
+             */
+            versorgungswerk_firmenzahler?: boolean;
             /**
              * @description Kassenindividueller Zusatzbeitragssatz in percent.
              * @default 0
@@ -20012,6 +20040,13 @@ export interface components {
             art?: components["schemas"]["RegelwerkArt"] | null;
             /** @default null */
             kennung?: string | null;
+        };
+        Versorgungswerk: {
+            /** @description The whole monthly contribution, owed to the Versorgungswerk. */
+            betrag: string | number;
+            name: string;
+            /** @description The employer's Zuschuss in it (§ 172a SGB VI). */
+            zuschuss: string | number;
         };
         Verzeichnis: {
             anlagen: components["schemas"]["AnlageZeile"][];

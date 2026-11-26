@@ -155,6 +155,7 @@ class Abrechnung(TypedDict):
     solidaritaetszuschlag: Decimal | str
     uebergangsbereich: NotRequired[Uebergangsbereich | None]
     umlagen: Decimal | str
+    versorgungswerk: NotRequired[Versorgungswerk | None]
 
 
 class AbschlussAngabePayload(TypedDict):
@@ -4584,6 +4585,7 @@ class LohnEinstellungenAngaben(TypedDict):
     minijob_lastschriftmandat: NotRequired[bool]
     sofortmeldung_branch: NotRequired[bool | None]
     u1_pflichtig: bool
+    uv_hoechstjahresarbeitsverdienst: NotRequired[Decimal | str | None]
     uv_unternehmensnummer: NotRequired[str | None]
 
 
@@ -6606,6 +6608,7 @@ class Stand(TypedDict):
     status_herkunft: NotRequired[str | None]
     statusfeststellung: NotRequired[Statusfeststellung | None]
     sv: SvMerkmale
+    uv_versichert: NotRequired[bool | None]
     versicherungsnummer: NotRequired[str | None]
     von_rv_befreit: NotRequired[bool]
     wohnsitz_land: NotRequired[str | None]
@@ -6844,6 +6847,8 @@ class SvMerkmale(TypedDict):
     krankenversicherung: Krankenversicherung
     rentenversicherung: bool
     sachsen: NotRequired[bool]
+    versorgungswerk: NotRequired[str | None]
+    versorgungswerk_firmenzahler: NotRequired[bool]
     zusatzbeitragssatz: NotRequired[Decimal | str]
 
 
@@ -7417,6 +7422,12 @@ class VersionInfo(TypedDict):
 class VersionenPayload(TypedDict):
     art: NotRequired[RegelwerkArt | None]
     kennung: NotRequired[str | None]
+
+
+class Versorgungswerk(TypedDict):
+    betrag: Decimal | str
+    name: str
+    zuschuss: Decimal | str
 
 
 class Verzeichnis(TypedDict):

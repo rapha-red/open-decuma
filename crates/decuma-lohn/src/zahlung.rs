@@ -341,6 +341,27 @@ pub(crate) async fn posten(
             out.push(x);
         }
     }
+    // Firmenzahler: one item per Versorgungswerk with the whole contributions (kb lohnkonten-skr03-
+    // skr04.md, case lohn-konten-004); its due day is in the Satzung of the Versorgungswerk.
+    let mut werke: std::collections::BTreeMap<String, Decimal> = Default::default();
+    for a in e["abrechnungen"].as_array().into_iter().flatten() {
+        if let Some(n) = a["versorgungswerk"]["name"].as_str() {
+            *werke.entry(n.into()).or_default() += d(&a["versorgungswerk"]["betrag"]);
+        }
+    }
+    for (name, betrag) in werke {
+        out.push(neu(
+            format!("versorgungswerk-{name}"),
+            Gruppe::Beitraege,
+            name,
+            betrag,
+            None,
+            sp.pick(
+                "the day the Satzung of the Versorgungswerk sets",
+                "der Tag, den die Satzung des Versorgungswerks bestimmt",
+            ),
+        ));
+    }
     let lst = e["lohnsteuer_anmeldung"]
         .as_array()
         .into_iter()

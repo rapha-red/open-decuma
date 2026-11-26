@@ -814,6 +814,17 @@
               "string",
               "number"
             ]
+          },
+          "versorgungswerk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Versorgungswerk"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole\ncontribution: the Zuschuss and the share withheld from the net pay)."
           }
         },
         "required": [
@@ -22720,6 +22731,16 @@
             "description": "The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).",
             "type": "boolean"
           },
+          "uv_hoechstjahresarbeitsverdienst": {
+            "default": null,
+            "description": "The Höchstjahresarbeitsverdienst of the Unfallversicherungsträger (its Satzung): the\nArbeitsentgelt of the UV-Jahresmeldung is capped at it; None: entered in the portal.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "uv_unternehmensnummer": {
             "default": null,
             "description": "The Unternehmensnummer the Unfallversicherungsträger gave the company (UNR.S).",
@@ -32656,6 +32677,14 @@
           "sv": {
             "$ref": "#/components/schemas/SvMerkmale"
           },
+          "uv_versichert": {
+            "default": null,
+            "description": "A Geschäftsführer without SV duty: insured in the Unfallversicherung as a Beschäftigter\n(the insurer's finding); false: not, or only as Unternehmer or voluntarily. None: not asked.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "versicherungsnummer": {
             "default": null,
             "description": "Versicherungsnummer of the Rentenversicherung (§ 1 Abs. 1 Nr. 3 EBV).",
@@ -33797,6 +33826,19 @@
           "sachsen": {
             "default": false,
             "description": "Beschäftigungsort in Sachsen.",
+            "type": "boolean"
+          },
+          "versorgungswerk": {
+            "default": null,
+            "description": "The name of the Versorgungseinrichtung (recipient of the Firmenzahler payment).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versorgungswerk_firmenzahler": {
+            "default": false,
+            "description": "Firmenzahler: the employer pays the whole contribution to the Versorgungseinrichtung and\nwithholds the person's share; false: the person pays it (Selbstzahler).",
             "type": "boolean"
           },
           "zusatzbeitragssatz": {
@@ -36467,6 +36509,35 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Versorgungswerk": {
+        "properties": {
+          "betrag": {
+            "description": "The whole monthly contribution, owed to the Versorgungswerk.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "zuschuss": {
+            "description": "The employer's Zuschuss in it (§ 172a SGB VI).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "betrag",
+          "zuschuss"
+        ],
         "type": "object"
       },
       "Verzeichnis": {

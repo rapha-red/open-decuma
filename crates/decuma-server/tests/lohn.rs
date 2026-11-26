@@ -1949,15 +1949,19 @@ async fn jahresende_und_sv_meldungen() {
         .unwrap();
     assert_eq!((&pg["wert"], &pg["vorschlag"]), (&json!("101"), &json!(true)), "{an}");
     assert!(an["rueckfrage"].is_string(), "{an}");
-    assert_eq!(
-        alle.iter()
-            .filter(|x| x["schluessel"].as_str().unwrap().contains(&gf))
-            .count(),
-        0,
+    // The Geschäftsführer without SV duty: no report; whether he is insured in the
+    // Unfallversicherung is asked (case lohn-meld-008), without a Frist.
+    let gf_meldungen: Vec<_> = alle
+        .iter()
+        .filter(|x| x["schluessel"].as_str().unwrap().contains(&gf))
+        .collect();
+    assert_eq!(gf_meldungen.len(), 1, "{sv}");
+    assert!(
+        gf_meldungen[0]["frist"].is_null() && gf_meldungen[0]["rueckfrage"].is_string(),
         "{sv}"
     );
-    // With the UV-Jahresmeldung of Anna and the Lohnnachweis of the year.
-    assert_eq!(alle.len(), 16, "{sv}");
+    // With the UV-Jahresmeldung of Anna, the UV question for the Geschäftsführer and the Lohnnachweis.
+    assert_eq!(alle.len(), 17, "{sv}");
 
     // Recorded as sent: a person only; once; taken back.
     let k = i
@@ -2398,9 +2402,11 @@ async fn sv_occasions_checklist_and_unsupported() {
         (Some("2026-06-12"), Some("2026-06-12")),
         "{ab} {an}"
     );
-    assert!(
-        wert(ab, "Abgabegrund").is_null() && ab["rueckfrage"].is_string(),
-        "{ab}"
+    // Minijob-Zentrale to Krankenkasse: 31 and 11 (case lohn-meld-007).
+    assert_eq!(
+        (wert(ab, "Abgabegrund"), wert(an, "Abgabegrund")),
+        (json!("31"), json!("11")),
+        "{ab} {an}"
     );
     assert_eq!(mel(&format!("rvb-{id}"))["frist"], "2026-02-21");
     assert_eq!(mel(&format!("so-{anna}"))["frist"], "2026-01-01");
@@ -2514,6 +2520,59 @@ async fn payroll_seed_year_end() {
     assert!(
         l.to_string().contains("9388.92") || l.to_string().contains("9.388,92"),
         "{l}"
+    );
+    i.ende().await;
+}
+
+/// Firmenzahler of a berufsständische Versorgungseinrichtung (case lohn-konten-004): the employer
+/// owes the whole contribution to the Versorgungswerk as one payment item, the person's share is
+/// withheld from the net pay.
+#[tokio::test]
+async fn versorgungswerk_firmenzahler_payment() {
+    let i = start("2026-02-10T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (_gf, anna) = muster(&i, &t, &m).await;
+    let (_, l) = i.q(&t, &m, "arbeitnehmer.liste", json!({})).await;
+    let mut s = l["arbeitnehmer"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["arbeitnehmer_id"] == anna)
+        .unwrap()["staende"][0]["stand"]
+        .clone();
+    s["sv"]["rentenversicherung"] = json!(false);
+    s["sv"]["berufsstaendisch"] = json!(true);
+    s["sv"]["beitrag_versorgungseinrichtung"] = json!("930.00");
+    s["sv"]["versorgungswerk_firmenzahler"] = json!(true);
+    s["sv"]["versorgungswerk"] = json!("Versorgungswerk Beispiel");
+    i.ok(
+        &t,
+        &m,
+        "arbeitnehmer.aendern",
+        json!({ "arbeitnehmer_id": anna, "gueltig_ab": "2026-01-02", "stand": s }),
+    )
+    .await;
+    let (_, v) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-01" })).await;
+    let a = abrechnung(&v, 2);
+    i.ok(
+        &t,
+        &m,
+        "lohnlauf.abrechnen",
+        json!({ "monat": "2026-01", "lohnzahlung": "2026-01-30" }),
+    )
+    .await;
+    let dec = |v: &Value| v.as_str().unwrap().parse::<rust_decimal::Decimal>().unwrap();
+    assert_eq!(
+        dec(&a["nettolohn"]) - dec(&a["auszahlung"]),
+        rust_decimal::Decimal::new(46500, 2),
+        "{a}"
+    );
+    let (_, z) = i.q(&t, &m, "lohn.zahlungen", json!({ "monat": "2026-01" })).await;
+    let p = posten(&z, "versorgungswerk-Versorgungswerk Beispiel");
+    assert_eq!(
+        (dec(&p["betrag"]), p["gruppe"].as_str()),
+        (rust_decimal::Decimal::new(930, 0), Some("beitraege")),
+        "{p}"
     );
     i.ende().await;
 }

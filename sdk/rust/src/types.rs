@@ -263,6 +263,10 @@ pub struct Abrechnung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uebergangsbereich: Option<Uebergangsbereich>,
     pub umlagen: rust_decimal::Decimal,
+    /// Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
+    /// contribution: the Zuschuss and the share withheld from the net pay).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versorgungswerk: Option<Versorgungswerk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7602,6 +7606,10 @@ pub struct LohnEinstellungenAngaben {
     pub sofortmeldung_branch: Option<bool>,
     /// The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).
     pub u1_pflichtig: bool,
+    /// The Höchstjahresarbeitsverdienst of the Unfallversicherungsträger (its Satzung): the
+    /// Arbeitsentgelt of the UV-Jahresmeldung is capped at it; None: entered in the portal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_hoechstjahresarbeitsverdienst: Option<rust_decimal::Decimal>,
     /// The Unternehmensnummer the Unfallversicherungsträger gave the company (UNR.S).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uv_unternehmensnummer: Option<String>,
@@ -10911,6 +10919,10 @@ pub struct Stand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub statusfeststellung: Option<Statusfeststellung>,
     pub sv: SvMerkmale,
+    /// A Geschäftsführer without SV duty: insured in the Unfallversicherung as a Beschäftigter
+    /// (the insurer's finding); false: not, or only as Unternehmer or voluntarily. None: not asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uv_versichert: Option<bool>,
     /// Versicherungsnummer of the Rentenversicherung (§ 1 Abs. 1 Nr. 3 EBV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub versicherungsnummer: Option<String>,
@@ -11308,6 +11320,13 @@ pub struct SvMerkmale {
     /// Beschäftigungsort in Sachsen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sachsen: Option<bool>,
+    /// The name of the Versorgungseinrichtung (recipient of the Firmenzahler payment).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versorgungswerk: Option<String>,
+    /// Firmenzahler: the employer pays the whole contribution to the Versorgungseinrichtung and
+    /// withholds the person's share; false: the person pays it (Selbstzahler).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versorgungswerk_firmenzahler: Option<bool>,
     /// Kassenindividueller Zusatzbeitragssatz in percent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zusatzbeitragssatz: Option<rust_decimal::Decimal>,
@@ -12200,6 +12219,15 @@ pub struct VersionenPayload {
     pub art: Option<RegelwerkArt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennung: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Versorgungswerk {
+    /// The whole monthly contribution, owed to the Versorgungswerk.
+    pub betrag: rust_decimal::Decimal,
+    pub name: String,
+    /// The employer's Zuschuss in it (§ 172a SGB VI).
+    pub zuschuss: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

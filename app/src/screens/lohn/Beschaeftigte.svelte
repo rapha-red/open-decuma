@@ -60,6 +60,7 @@
     basis: '',
     iban: '',
     beschaeftigter: '',
+    uv: '',
     herkunft: '',
     befreit: false,
     anschrift: '',
@@ -115,6 +116,7 @@
           },
           krankenkasse_id: f.kv === 'pflicht' && f.art !== 'minijob' ? f.kasse || null : null,
           status_herkunft: gf ? f.herkunft || null : null,
+          uv_versichert: gf && f.beschaeftigter === 'nein' && f.uv ? f.uv === 'ja' : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
           iban: f.iban.trim() || null,
           geburtsdatum: f.geburtsdatum || null,
@@ -259,6 +261,9 @@
           <p>{t('lohn.gf.beschaeftigter')}</p>
           <label class="check"><input type="radio" name="besch" value="nein" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.nein')}</span></label>
           <label class="check"><input type="radio" name="besch" value="ja" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.ja')}</span></label>
+          {#if f.beschaeftigter === 'nein'}
+            <label class="field"><span>{t('lohn.gf.uv')}</span><select bind:value={f.uv} data-testid="gf-uv"><option value="">{t('lohn.gf.uv.offen')}</option><option value="ja">{t('lohn.gf.uv.ja')}</option><option value="nein">{t('lohn.gf.uv.nein')}</option></select></label>
+          {/if}
           <p>{t('lohn.gf.herkunft')}</p>
           <label class="check"><input type="radio" name="herkunft" value="eigene_angabe" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
           <label class="check"><input type="radio" name="herkunft" value="bescheid" bind:group={f.herkunft} required /> <span>{t('lohn.gf.bescheid')}</span></label>

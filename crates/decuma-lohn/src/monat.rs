@@ -130,6 +130,18 @@ pub struct Abrechnung {
     /// Midijob: the pay lies in the Übergangsbereich; the contributions rest on the reduced
     /// beitragspflichtige Einnahmen (§ 20 Abs. 2a SGB IV). The Entgeltbescheinigung names it.
     pub uebergangsbereich: Option<Uebergangsbereich>,
+    /// Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
+    /// contribution: the Zuschuss and the share withheld from the net pay).
+    pub versorgungswerk: Option<Versorgungswerk>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Versorgungswerk {
+    pub name: String,
+    /// The whole monthly contribution, owed to the Versorgungswerk.
+    pub betrag: Decimal,
+    /// The employer's Zuschuss in it (§ 172a SGB VI).
+    pub zuschuss: Decimal,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -257,6 +269,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
                 gesamtkosten: m.gesamtkosten,
                 minijob: Some(m),
                 uebergangsbereich: None,
+                versorgungswerk: None,
             });
             continue;
         }
@@ -374,6 +387,22 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             None => Decimal::ZERO,
         };
         let netto = p.arbeitslohn - lst - solz - kist - an;
+        // Firmenzahler (kb lohnkonten-skr03-skr04.md, "Folgen für die Software"): the employer pays
+        // the whole contribution to the Versorgungswerk and withholds the person's share from the
+        // net pay; Selbstzahler: the Zuschuss is paid out with the net pay.
+        let (auszahlung, versorgungswerk) = if versorgung > Decimal::ZERO && p.sv.versorgungswerk_firmenzahler {
+            let beitrag = p.sv.beitrag_versorgungseinrichtung;
+            (
+                netto - (beitrag - versorgung),
+                Some(Versorgungswerk {
+                    name: p.sv.versorgungswerk.clone().unwrap_or_else(|| "Versorgungswerk".into()),
+                    betrag: beitrag,
+                    zuschuss: versorgung,
+                }),
+            )
+        } else {
+            (netto + versorgung, None)
+        };
         abrechnungen.push(Abrechnung {
             nr: p.nr,
             brutto: p.arbeitslohn,
@@ -387,11 +416,12 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             arbeitgeberanteil: ag,
             umlagen: um,
             nettolohn: netto,
-            auszahlung: netto + versorgung,
+            auszahlung,
             gesamtkosten: p.arbeitslohn + ag + um + versorgung,
             beitraege: b,
             minijob: None,
             uebergangsbereich,
+            versorgungswerk,
         });
     }
     let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();
@@ -513,7 +543,19 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         summe_r(|a| a.nettolohn),
         "Nettolöhne",
     );
-    let versorgung = summe_r(|a| a.auszahlung - a.nettolohn);
+    // The Zuschuss (§ 172a SGB VI) of Selbstzahler and Firmenzahler; the share Firmenzahler withhold.
+    let firma = |a: &Abrechnung| a.versorgungswerk.as_ref().map(|v| (v.zuschuss, v.betrag - v.zuschuss));
+    let selbst = summe_r(|a| {
+        if a.versorgungswerk.is_some() {
+            Decimal::ZERO
+        } else {
+            a.auszahlung - a.nettolohn
+        }
+    });
+    let (zf, anteil) = abrechnungen
+        .iter()
+        .filter_map(firma)
+        .fold((Decimal::ZERO, Decimal::ZERO), |(x, y), (z, a)| (x + z, y + a));
     let ag = summe_r(|a| a.arbeitgeberanteil + a.umlagen);
     z(
         2,
@@ -529,20 +571,17 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         ag,
         "Arbeitgeberanteile und Umlagen",
     );
-    // kb lohn/lohnkonten-skr03-skr04.md names no Konto of its own for the Zuschuss (§ 172a SGB VI):
-    // posted with the employer's shares under soziale Abgaben, owed to the person with the net pay.
-    for (soll, f) in [
-        (true, Funktion::GesetzlicheSozialeAufwendungen),
-        (false, Funktion::VerbindlichkeitenLohnGehalt),
-    ] {
-        z(
-            2,
-            soll,
-            f,
-            versorgung,
-            "Zuschuss berufsständische Versorgungseinrichtung",
-        );
-    }
+    // kb lohn/lohnkonten-skr03-skr04.md ("Folgen für die Software", case lohn-konten-004): the
+    // Zuschuss is a gesetzliche soziale Aufwendung; Selbstzahler are owed it with the net pay,
+    // Firmenzahler owe the whole contribution (Zuschuss and withheld share) to the Versorgungswerk.
+    let t = "Zuschuss berufsständische Versorgungseinrichtung";
+    z(2, true, Funktion::GesetzlicheSozialeAufwendungen, selbst, t);
+    z(2, false, Funktion::VerbindlichkeitenLohnGehalt, selbst, t);
+    z(2, true, Funktion::GesetzlicheSozialeAufwendungen, zf, t);
+    z(2, false, Funktion::VerbindlichkeitenSozialeSicherheit, zf, t);
+    let t = "Anteil an der berufsständischen Versorgungseinrichtung, einbehalten";
+    z(2, true, Funktion::VerbindlichkeitenLohnGehalt, anteil, t);
+    z(2, false, Funktion::VerbindlichkeitenSozialeSicherheit, anteil, t);
     buchungen.extend(minijob_zeilen);
     Ok(Monat {
         abrechnungen,

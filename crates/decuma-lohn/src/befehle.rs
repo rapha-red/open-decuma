@@ -357,6 +357,10 @@ pub struct Stand {
     /// employer; the report of the exemption follows from it.
     #[serde(default)]
     pub rv_exemption_received_on: Option<NaiveDate>,
+    /// A Geschäftsführer without SV duty: insured in the Unfallversicherung as a Beschäftigter
+    /// (the insurer's finding); false: not, or only as Unternehmer or voluntarily. None: not asked.
+    #[serde(default)]
+    pub uv_versichert: Option<bool>,
     /// Postal address of the person (§ 1 Abs. 1 Nr. 2 EBV, § 4 Abs. 1 Nr. 1 LStDV).
     #[serde(default)]
     pub postal_address: Option<String>,
@@ -788,6 +792,10 @@ pub struct Einstellungen {
     /// The Unternehmensnummer the Unfallversicherungsträger gave the company (UNR.S).
     #[serde(default)]
     pub uv_unternehmensnummer: Option<String>,
+    /// The Höchstjahresarbeitsverdienst of the Unfallversicherungsträger (its Satzung): the
+    /// Arbeitsentgelt of the UV-Jahresmeldung is capped at it; None: entered in the portal.
+    #[serde(default)]
+    pub uv_hoechstjahresarbeitsverdienst: Option<Decimal>,
     /// How the contributions are due before the month is settled (§ 23 Abs. 1 SGB IV): in the
     /// expected amount, or in the amount of the previous month; the difference to the run is the
     /// Restbeitrag of the next month. None: the run settles before the due day, nothing is estimated.

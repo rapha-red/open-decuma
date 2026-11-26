@@ -67,6 +67,13 @@ pub struct Merkmale {
     /// Monthly contribution to the berufsständische Versorgungseinrichtung (for the tax-free part).
     #[serde(default)]
     pub beitrag_versorgungseinrichtung: Decimal,
+    /// Firmenzahler: the employer pays the whole contribution to the Versorgungseinrichtung and
+    /// withholds the person's share; false: the person pays it (Selbstzahler).
+    #[serde(default)]
+    pub versorgungswerk_firmenzahler: bool,
+    /// The name of the Versorgungseinrichtung (recipient of the Firmenzahler payment).
+    #[serde(default)]
+    pub versorgungswerk: Option<String>,
 }
 
 impl Merkmale {

@@ -22,3 +22,10 @@ quelle_kb = "kb/lohn/lohnkonten-skr03-skr04.md, Abschnitte „Ergebnis“ und �
 norm = "§ 246 Abs. 2 Satz 1, § 266 Abs. 2 B. II. 4. und Abs. 3 C. 8. HGB; Kontenrahmenlisten SKR03 (Art.-Nr. 11174, Seite 10) und SKR04 (Art.-Nr. 11175, Seite 13), Stand 2026-01-01"
 gegeben = { stichtag = "2026-12-31", kontenrahmen = ["SKR04", "SKR03"], salden = [{ funktion = "Verbindlichkeiten im Rahmen der sozialen Sicherheit", skr04 = "3740", skr03 = "1742", saldo = "22.50" }, { funktion = "Verbindlichkeiten aus Lohn und Gehalt", skr04 = "3720", skr03 = "1740", saldo = "100.00" }, { funktion = "Verbindlichkeiten aus Lohnsteuer und Kirchensteuer", skr04 = "3730", skr03 = "1741", saldo = "-2154.32" }] }
 erwartet = { ausweis = [{ posten = "Aktiva B.II.4", betrag = "122.50" }, { posten = "Passiva C.8", betrag = "2154.32" }] }
+
+[[fall]]
+id = "lohn-konten-004"
+quelle_kb = "kb/lohn/lohnkonten-skr03-skr04.md, Abschnitt „Folgen für die Software“ (Zuschuss des Arbeitgebers zur berufsständischen Versorgungseinrichtung)"
+norm = "§ 172a SGB VI; § 3 Nr. 62 Satz 1 EStG; § 1 Abs. 2 Nr. 7 EBV; Kontenrahmenlisten 2026 SKR04 und SKR03"
+gegeben = { monat = "2026-03", arbeitsentgelt = "5000.00", beitrag_versorgungswerk = "930.00", personen = [{ nr = 1, zahlungsweg = "Selbstzahler" }, { nr = 2, zahlungsweg = "Firmenzahler" }] }
+erwartet = { zuschuss = "465.00", buchungen = [{ nr = 1, soll = { skr04 = "6110", skr03 = "4130" }, haben = { skr04 = "3720", skr03 = "1740" }, betrag = "465.00" }, { nr = 2, soll = { skr04 = "6110", skr03 = "4130" }, haben = { skr04 = "3740", skr03 = "1742" }, betrag = "465.00" }, { nr = 2, soll = { skr04 = "3720", skr03 = "1740" }, haben = { skr04 = "3740", skr03 = "1742" }, betrag = "465.00" }], auszahlung_mehr_als_nettolohn = [{ nr = 1, betrag = "465.00" }, { nr = 2, betrag = "-465.00" }], zahlungsposten_versorgungswerk = [{ nr = 2, betrag = "930.00" }], guv_6b = "465.00" }
