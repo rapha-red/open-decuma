@@ -615,20 +615,14 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
     ("invitation.get", "the invited person reads their invitation"),
     ("invitation.register", "the invited person registers"),
     ("notification.settings", "a person's own notification channels"),
-    (
-        "notification.set_settings",
-        "a person's own notification channels",
-    ),
+    ("notification.set_settings", "a person's own notification channels"),
     ("notification.mark_read", "a person's own inbox"),
     ("push.subscribe", "a person's browser or device"),
     (
         "oauth.request",
         "the consent screen of a connecting app is the person's",
     ),
-    (
-        "oauth.consent",
-        "a person grants an app access, with the second factor",
-    ),
+    ("oauth.consent", "a person grants an app access, with the second factor"),
     (
         "mandant.create",
         "a key belongs to one existing Mandant; a person creates Mandanten",
@@ -666,10 +660,7 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
     ("invitation.send_again", "team invitations are the Inhaber's"),
     ("invitation.link", "team invitations are the Inhaber's"),
     ("invitation.withdraw", "team invitations are the Inhaber's"),
-    (
-        "ownership.transfer",
-        "transferring the Mandant, with the second factor",
-    ),
+    ("ownership.transfer", "transferring the Mandant, with the second factor"),
     ("release.request", "a team member asks the Inhaber for a Freigabe"),
     (
         "confirmation.accept",

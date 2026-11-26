@@ -1769,8 +1769,9 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     .flatten()
                     .map(|d| d.format("%Y-%m").to_string())
             };
+            let gz = grenze()?;
             let warnt = |f: &Felder, brutto: Betrag| {
-                rp::pruefen(f, brutto)
+                rp::pruefen(f, brutto, gz)
                     .fehlend()
                     .iter()
                     .any(|p| p.code == "leistungszeitpunkt")
@@ -1871,7 +1872,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     let klein = id == "re-eingang-024";
                     let x = g.get(if klein { "beleg" } else { "rechnung" }).ok_or("beleg")?;
                     let (f, steuer, brutto, datum, erhalten) = rechnung(x, klein)?;
-                    let q = supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), Some(brutto));
+                    let q = supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), Some(brutto), grenze()?);
                     let bestaetigt = e.get("mit_bestaetigung").ok_or("mit_bestaetigung")?;
                     let leistung = Some(tag(bestaetigt, "leistungsdatum")?);
                     soll(

@@ -992,7 +992,10 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             json!({ "number": "7395", "kind": "aufwand", "name": "Eigenes Konto" }),
         )
         .await;
-    assert_eq!(s, 422, "7395 (a number the DATEV list does not carry) lies in no range of a position");
+    assert_eq!(
+        s, 422,
+        "7395 (a number the DATEV list does not carry) lies in no range of a position"
+    );
 }
 
 /// The side of a Konto that changes sides is decided per claim (kb jahresabschluss/

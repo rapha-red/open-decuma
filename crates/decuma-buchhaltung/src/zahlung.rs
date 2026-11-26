@@ -429,6 +429,7 @@ async fn anzahlungen(
             text: format!("Anzahlungsrechnung {nummer} an {kunde}"),
             rechnungsnummer: Some(nummer),
             leistungsdatum: leistung,
+            rechnung_erhalten: None,
             beleg_ids: beleg.into_iter().collect(),
             betrag,
             gezahlt,

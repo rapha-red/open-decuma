@@ -113,7 +113,7 @@ async fn nachtraege(
     }))
 }
 
-pub use decuma_regelwerk::{nachtrag_anwenden, NACHTRAG};
+pub use decuma_regelwerk::{NACHTRAG, nachtrag_anwenden};
 
 /// The exact version a Kontenplan started from.
 pub(crate) async fn version_ab(ctx: &mut Ctx, art: &str, kennung: &str, ab: NaiveDate) -> Result<Version, Error> {

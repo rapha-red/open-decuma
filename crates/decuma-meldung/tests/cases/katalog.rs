@@ -150,9 +150,6 @@ struct Vorgang {
     leistung_von: Option<NaiveDate>,
     #[serde(default)]
     leistung_bis: Option<NaiveDate>,
-    /// A month of performance without a day (§ 31 Abs. 4 UStDV, "2026-03").
-    #[serde(default)]
-    leistungszeitraum: Option<String>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
     /// The day the Rechnung was received; `false`: no Rechnung is ever issued; a text: not recorded.

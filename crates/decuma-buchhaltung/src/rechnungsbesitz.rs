@@ -168,7 +168,7 @@ impl Command for Offen {
                     f.brutto_gesamt(),
                     crate::rechnungspruefung::kleinbetrag_grenze(ctx, belegdatum).await?,
                 )
-                    .only_same_month)
+                .only_same_month)
                 .then_some(belegdatum);
             if !receipt_asked && supply.is_none() {
                 continue;

@@ -384,12 +384,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         };
         let jp = Some(json!({ "jahr": jahr }));
         for pr in am.pruefungen.iter().filter(|p| p.stand == "hinweis") {
-            let mut i = item(
-                AttentionKind::Notice,
-                pr.text.clone(),
-                "closing.workbook",
-                jp.clone(),
-            );
+            let mut i = item(AttentionKind::Notice, pr.text.clone(), "closing.workbook", jp.clone());
             i.reference = Some(format!("{}-{jahr}", pr.schluessel));
             i.source = Some(format!("Jahresabschluss {jahr}"));
             i.amount = pr.betrag;

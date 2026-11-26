@@ -1886,12 +1886,7 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
         )
         .await;
     let a = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(a["kind"], "anzahlung");
     assert!(a["buchung_id"].is_null(), "no Buchung: {a}");
@@ -1939,12 +1934,7 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
         )
         .await;
     let (st, x) = i
-        .cmd(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": r["invoice_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": r["invoice_id"] }))
         .await;
     assert_eq!(st, 409, "a question, not a warning: {x}");
     i.ok(
@@ -1965,45 +1955,25 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
         )
         .await;
     let (s, r) = i
-        .cmd(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": ohne["invoice_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": ohne["invoice_id"] }))
         .await;
     assert_eq!(s, 422, "{r}");
     let klein = i
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": k, "leistungsdatum": "2026-05-31", "anzahlungen": [a["invoice_id"]], "positionen": pos("1000.00") }))
         .await;
     let (s, r) = i
-        .cmd(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": klein["invoice_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": klein["invoice_id"] }))
         .await;
     assert_eq!(s, 422, "{r}");
     for x in [&ohne, &klein] {
-        i.ok(
-            &t,
-            &m,
-            "invoice.delete_draft",
-            json!({ "invoice_id": x["invoice_id"] }),
-        )
-        .await;
+        i.ok(&t, &m, "invoice.delete_draft", json!({ "invoice_id": x["invoice_id"] }))
+            .await;
     }
     let e = i
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": k, "leistungsdatum": "2026-05-31", "anzahlungen": [a["invoice_id"]], "positionen": pos("6000.00") }))
         .await;
     let s = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(s["totals"]["brutto"], "7140.00");
     assert_eq!(s["deductions"][0]["net"], "2000.00", "{s}");
@@ -2074,24 +2044,14 @@ async fn anzahlungsrechnung_ohne_zahlung() {
         )
         .await;
     let a = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     let t = i.uhr("2026-05-31T09:00:00Z", mail).await;
     let e = i
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": k, "leistungsdatum": "2026-05-31", "anzahlungen": [a["invoice_id"]], "positionen": pos("6000.00") }))
         .await;
     let s = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(s["offen"], "7140.00", "{s}");
     assert_eq!(kz(&i, &t, &m, "ustva-2026-03", "81").await, "0");
@@ -2170,12 +2130,7 @@ async fn anzahlungsrechnung_ohne_zahlung() {
         )
         .await;
     let a2 = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     let t = i.uhr("2026-07-03T09:00:00Z", mail).await;
     i.ok(
@@ -2189,19 +2144,16 @@ async fn anzahlungsrechnung_ohne_zahlung() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": k, "leistungsdatum": "2026-06-30", "anzahlungen": [a2["invoice_id"]], "positionen": pos("6000.00") }))
         .await;
     let (st, r) = i
-        .cmd(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(st, 422, "{r}");
     i.ende().await;
 }
 
 async fn saldo(i: &I, t: &str, m: &str, konto: &str, bis: &str) -> String {
-    let b = i.q(t, m, "konto.ledger_sheet", json!({ "konto": konto, "bis": bis })).await;
+    let b = i
+        .q(t, m, "konto.ledger_sheet", json!({ "konto": konto, "bis": bis }))
+        .await;
     b["endsaldo"].as_str().unwrap_or("0").to_string()
 }
 
@@ -2228,12 +2180,7 @@ async fn anzahlung_bei_istversteuerung() {
         )
         .await;
     let a = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     i.ok(
         &t,
@@ -2253,12 +2200,7 @@ async fn anzahlung_bei_istversteuerung() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": k, "leistungsdatum": "2026-05-31", "anzahlungen": [a["invoice_id"]], "positionen": pos("6000.00") }))
         .await;
     let s = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(s["offen"], "4760.00", "{s}");
     assert_eq!(kz(&i, &t, &m, "ustva-2026-05", "81").await, "0", "nothing in May");
@@ -2300,12 +2242,7 @@ async fn anzahlung_als_kleinunternehmer() {
         )
         .await;
     let a = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(a["totals"]["brutto"], "1000.00", "no tax shown: {a}");
     let vorher =
@@ -2330,12 +2267,7 @@ async fn anzahlung_als_kleinunternehmer() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": k, "leistungsdatum": "2026-06-30", "anzahlungen": [a["invoice_id"]], "positionen": pos("3000.00") }))
         .await;
     let s = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(
         (s["offen"].as_str(), s["deductions"][0]["tax"].as_str()),
@@ -2373,12 +2305,7 @@ async fn anzahlung_ohne_inlandssteuer() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "anzahlung", "customer_id": ch, "leistungsdatum": "2026-05-20", "positionen": pos("5000.00", "erloes_ausfuhr") }))
         .await;
     let a = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     i.ok(
         &t,
@@ -2397,12 +2324,7 @@ async fn anzahlung_ohne_inlandssteuer() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": ch, "leistungsdatum": "2026-05-20", "anzahlungen": [a["invoice_id"]], "positionen": pos("20000.00", "erloes_ausfuhr") }))
         .await;
     let s = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(s["offen"], "15000.00", "{s}");
     assert_eq!(
@@ -2416,12 +2338,7 @@ async fn anzahlung_ohne_inlandssteuer() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "anzahlung", "customer_id": bau, "leistungsdatum": "2026-08-31", "positionen": pos("10000.00", "erloes_kunde_schuldet_steuer") }))
         .await;
     let (st, r) = i
-        .cmd(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(st, 422, "{r}");
     assert!(r.to_string().contains("ganze Entgelt"), "{r}");
@@ -2430,12 +2347,7 @@ async fn anzahlung_ohne_inlandssteuer() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "anzahlung", "customer_id": ch, "leistungsdatum": "2026-07-20", "positionen": pos("4000.00", "erloes_ausfuhr") }))
         .await;
     let a = i
-        .ok(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     i.ok(
         &t,
@@ -2449,12 +2361,7 @@ async fn anzahlung_ohne_inlandssteuer() {
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "schluss", "customer_id": ch, "leistungsdatum": "2026-07-20", "anzahlungen": [a["invoice_id"]], "positionen": pos("10000.00", "erloes_inland_19") }))
         .await;
     let (st, r) = i
-        .cmd(
-            &t,
-            &m,
-            "invoice.issue",
-            json!({ "invoice_id": e["invoice_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(st, 422, "{r}");
     assert!(r.to_string().contains("berichtigt"), "{r}");

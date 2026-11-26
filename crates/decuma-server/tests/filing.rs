@@ -1724,8 +1724,7 @@ async fn a_person_or_installation_only_command_is_no_tool_of_a_program() {
     }
     assert!(programm.contains(&"buchung.record".to_string()));
     assert!(
-        mensch.contains(&"year.festschreiben".to_string())
-            && !mensch.contains(&"case.propose_category".to_string())
+        mensch.contains(&"year.festschreiben".to_string()) && !mensch.contains(&"case.propose_category".to_string())
     );
     let registry = decuma_server::registry("").unwrap();
     let client = Client::new(&i.url, Some(key.clone()), None);

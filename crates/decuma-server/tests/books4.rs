@@ -2306,7 +2306,12 @@ async fn vorsteuer_aus_einer_anzahlung() {
     assert_eq!(kz(i.kz(&t, &m, "ustva-2026-04", "66").await), b("380.00"));
     assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await);
     let b = i
-        .q(&t, &m, "konto.ledger_sheet", json!({ "konto": "1180", "bis": "2026-04-30" }))
+        .q(
+            &t,
+            &m,
+            "konto.ledger_sheet",
+            json!({ "konto": "1180", "bis": "2026-04-30" }),
+        )
         .await;
     assert_eq!(b["endsaldo"], "2000.00", "Geleistete Anzahlungen auf Vorräte: {b}");
     i.ende().await;
@@ -2351,8 +2356,13 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
     let saldo = |konto: &'static str| {
         let (i, t, m) = (&i, t.clone(), m.clone());
         async move {
-            i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": konto, "bis": "2026-04-30" }))
-                .await["endsaldo"]
+            i.q(
+                &t,
+                &m,
+                "konto.ledger_sheet",
+                json!({ "konto": konto, "bis": "2026-04-30" }),
+            )
+            .await["endsaldo"]
                 .as_str()
                 .unwrap_or_default()
                 .to_string()
@@ -2437,20 +2447,35 @@ async fn endrechnung_des_lieferanten() {
         "only the tax on the rest"
     );
     assert_eq!(
-        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "1300", "bis": "2026-06-30" }))
-            .await["endsaldo"],
+        i.q(
+            &t,
+            &m,
+            "konto.ledger_sheet",
+            json!({ "konto": "1300", "bis": "2026-06-30" })
+        )
+        .await["endsaldo"],
         "0.00",
         "the Anzahlung Konto is cleared"
     );
     assert_eq!(
-        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "6825", "bis": "2026-06-30" }))
-            .await["endsaldo"],
+        i.q(
+            &t,
+            &m,
+            "konto.ledger_sheet",
+            json!({ "konto": "6825", "bis": "2026-06-30" })
+        )
+        .await["endsaldo"],
         "6000.00",
         "the expense carries the whole Entgelt"
     );
     assert_eq!(
-        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3300", "bis": "2026-06-30" }))
-            .await["endsaldo"],
+        i.q(
+            &t,
+            &m,
+            "konto.ledger_sheet",
+            json!({ "konto": "3300", "bis": "2026-06-30" })
+        )
+        .await["endsaldo"],
         "-4760.00",
         "owed is the rest"
     );
@@ -2832,9 +2857,7 @@ async fn books6_wertabgabe_je_monat() {
     mb["months"] = json!(60);
     let r = i.ok(&t, &m, "buchung.record", kauf(mb)).await;
     assert!(codes(&r).contains(&"wertabgabe_geplant".to_string()), "{r}");
-    let april = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" }))
-        .await;
+    let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     assert!(
         april["checks"]
             .as_array()
@@ -2846,9 +2869,7 @@ async fn books6_wertabgabe_je_monat() {
     let g = i.ok(&t, &m, "wertabgabe.post", json!({})).await;
     assert_eq!(g["posted"].as_array().unwrap().len(), 1, "{g}");
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "81").await["gemeldet"], json!("6"));
-    let april = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" }))
-        .await;
+    let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     assert!(
         !april["checks"]
             .as_array()
@@ -2858,7 +2879,8 @@ async fn books6_wertabgabe_je_monat() {
         "{april}"
     );
     let bel = i.beleg(&t, &m, "B-7").await;
-    let mut buch = kauf(json!({ "kind": "gegenstand", "unternehmensanteil": "70", "assignment": "ganz", "months": 60 }));
+    let mut buch =
+        kauf(json!({ "kind": "gegenstand", "unternehmensanteil": "70", "assignment": "ganz", "months": 60 }));
     buch["beleg_id"] = bel["beleg_id"].clone();
     buch["belegdaten"]["rechnungsnummer"] = json!("B-7");
     buch["belegdaten"]["rows"][0]["netto"] = json!("1200.00");

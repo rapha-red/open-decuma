@@ -1061,10 +1061,7 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
     );
     // The most probable Kategorie below the threshold is preselected; the person confirms.
     assert_eq!(
-        (
-            r[0]["proposal"]["answer"].as_str(),
-            r[0]["proposal"]["reason"].as_str()
-        ),
+        (r[0]["proposal"]["answer"].as_str(), r[0]["proposal"]["reason"].as_str()),
         (
             Some("fachliteratur"),
             Some("vorgeschlagen anhand der Angaben des Belegs")
@@ -1118,9 +1115,7 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
         .unwrap();
     assert_eq!(n, 2, "one usage Event per decision");
     assert!(v["buchungen"].as_array().unwrap().is_empty());
-    let gebucht = i
-        .ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone())
-        .await;
+    let gebucht = i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
     assert!(
         gebucht["buchung_id"].is_string(),
         "the split Vorschlag books: {gebucht}"

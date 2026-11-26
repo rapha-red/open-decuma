@@ -1654,10 +1654,7 @@ async fn attention_shows_payroll_only_to_who_sees_it() {
                 .await;
             let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
             let reg = json!({ "token": token, "password": PASSWORT });
-            assert_eq!(
-                i.post("/v1/commands/invitation.register", None, None, reg).await.0,
-                200
-            );
+            assert_eq!(i.post("/v1/commands/invitation.register", None, None, reg).await.0, 200);
             let (_, r) = i
                 .post(
                     "/v1/commands/session.sign_in",
