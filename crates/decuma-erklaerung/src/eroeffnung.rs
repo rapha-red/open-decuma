@@ -104,7 +104,7 @@ pub struct OpeningBalanceSheetGet;
 
 impl Command for OpeningBalanceSheetGet {
     const NAME: &'static str = "opening_balance_sheet.get";
-    const DESCRIPTION: &'static str = "The Eröffnungsbilanz of the Betrieb (§ 242 Abs. 1 HGB) as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.";
+    const DESCRIPTION: &'static str = "The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.";
     const KIND: Kind = Kind::Query;
     type Payload = OpeningBalanceSheetPayload;
     type Output = OpeningBalanceSheet;

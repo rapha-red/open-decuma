@@ -17097,7 +17097,7 @@
             ]
           },
           "id": {
-            "description": "Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,\nvoranmeldung, betriebsnummer.",
+            "description": "Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,\nvoranmeldung, betriebsnummer, eroeffnungsbilanz.",
             "type": "string"
           },
           "spaetestens": {
@@ -26782,6 +26782,192 @@
           "eines_von"
         ],
         "type": "string"
+      },
+      "OpeningBalanceSheet": {
+        "description": "The fields every report result carries.",
+        "properties": {
+          "aktiva": {
+            "items": {
+              "$ref": "#/components/schemas/Knoten"
+            },
+            "type": "array"
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "buchung_id": {
+            "description": "The opening Buchung the statement shows.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "csv": {
+            "description": "With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportDatei"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "differenz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ergebnis": {
+            "$ref": "#/components/schemas/AuswertungErgebnis"
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "geprueft": {
+            "description": "Aktiva equal Passiva to the cent.",
+            "type": "boolean"
+          },
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/AuswertungHinweis"
+            },
+            "type": "array"
+          },
+          "kontenrahmen": {
+            "$ref": "#/components/schemas/KontenrahmenKurz"
+          },
+          "letzte_buchung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passiva": {
+            "items": {
+              "$ref": "#/components/schemas/Knoten"
+            },
+            "type": "array"
+          },
+          "stichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "summe_aktiva": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_aktiva_vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_passiva": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_passiva_vergleich": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vergleich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuswertungZeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vergleich_stichtag": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "$ref": "#/components/schemas/AuswertungZeitraum"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "betrieb_id",
+          "zeitraum",
+          "kontenrahmen",
+          "hinweise",
+          "form",
+          "stichtag",
+          "aktiva",
+          "passiva",
+          "summe_aktiva",
+          "summe_passiva",
+          "summe_aktiva_vergleich",
+          "summe_passiva_vergleich",
+          "geprueft",
+          "differenz",
+          "ergebnis"
+        ],
+        "type": "object"
+      },
+      "OpeningBalanceSheetPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "description": "The Betrieb; default the only one.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form",
+            "default": "klein",
+            "description": "The layout: klein (§ 266 Abs. 1 Satz 3 HGB) or kleinst (Satz 4); default klein."
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format",
+            "description": "csv, xlsx or pdf adds the file of the statement as `datei`."
+          }
+        },
+        "type": "object"
+      },
+      "OpeningEbilanzPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "description": "The Betrieb; default the only one.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "OrgankreisAntwort": {
         "properties": {
@@ -72813,6 +72999,166 @@
         "summary": "One Offener Posten with its Buchung, Belege and payments.",
         "tags": [
           "offener_posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/opening_balance_sheet.export_ebilanz": {
+      "post": {
+        "operationId": "opening_balance_sheet.export_ebilanz",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/OpeningEbilanzPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EbilanzDatei"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.",
+        "tags": [
+          "opening_balance_sheet"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/opening_balance_sheet.get": {
+      "post": {
+        "operationId": "opening_balance_sheet.get",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/OpeningBalanceSheetPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningBalanceSheet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.",
+        "tags": [
+          "opening_balance_sheet"
         ],
         "x-decuma": {
           "flag": null,

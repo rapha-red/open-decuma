@@ -7110,6 +7110,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/opening_balance_sheet.export_ebilanz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data. */
+        post: operations["opening_balance_sheet.export_ebilanz"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/opening_balance_sheet.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download. */
+        post: operations["opening_balance_sheet.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/pflichten.kalender": {
         parameters: {
             query?: never;
@@ -13574,7 +13608,7 @@ export interface components {
             hinweis?: string | null;
             /**
              * @description Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,
-             *     voranmeldung, betriebsnummer.
+             *     voranmeldung, betriebsnummer, eroeffnungsbilanz.
              */
             id: string;
             /** Format: date */
@@ -16701,6 +16735,63 @@ export interface components {
         };
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
+        /** @description The fields every report result carries. */
+        OpeningBalanceSheet: {
+            aktiva: components["schemas"]["Knoten"][];
+            /** Format: uuid */
+            betrieb_id: string;
+            /**
+             * Format: uuid
+             * @description The opening Buchung the statement shows.
+             */
+            buchung_id: string;
+            /** @description With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it). */
+            csv?: string | null;
+            datei?: components["schemas"]["ExportDatei"] | null;
+            differenz: string | number;
+            ergebnis: components["schemas"]["AuswertungErgebnis"];
+            form: components["schemas"]["Form"];
+            /** @description Aktiva equal Passiva to the cent. */
+            geprueft: boolean;
+            hinweise: components["schemas"]["AuswertungHinweis"][];
+            kontenrahmen: components["schemas"]["KontenrahmenKurz"];
+            /** Format: date */
+            letzte_buchung?: string | null;
+            passiva: components["schemas"]["Knoten"][];
+            /** Format: date */
+            stichtag: string;
+            summe_aktiva: string | number;
+            summe_aktiva_vergleich: string | number;
+            summe_passiva: string | number;
+            summe_passiva_vergleich: string | number;
+            vergleich?: components["schemas"]["AuswertungZeitraum"] | null;
+            /** Format: date */
+            vergleich_stichtag?: string | null;
+            zeitraum: components["schemas"]["AuswertungZeitraum"];
+        };
+        OpeningBalanceSheetPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb; default the only one.
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * @description The layout: klein (§ 266 Abs. 1 Satz 3 HGB) or kleinst (Satz 4); default klein.
+             * @default klein
+             */
+            form?: components["schemas"]["Form"];
+            /** @description csv, xlsx or pdf adds the file of the statement as `datei`. */
+            format?: components["schemas"]["Format"];
+        };
+        OpeningEbilanzPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb; default the only one.
+             * @default null
+             */
+            betrieb_id?: string | null;
+        };
         OrgankreisAntwort: {
             /** Format: date */
             ab?: string | null;
@@ -37489,6 +37580,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OffenerPosten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "opening_balance_sheet.export_ebilanz": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["OpeningEbilanzPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EbilanzDatei"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "opening_balance_sheet.get": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["OpeningBalanceSheetPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalanceSheet"];
                 };
             };
             /** @description Problem */
