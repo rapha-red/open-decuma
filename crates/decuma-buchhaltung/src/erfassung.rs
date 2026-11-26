@@ -185,6 +185,19 @@ pub struct Erfassung {
     /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
     #[serde(default)]
     pub berichtigung_zugang: Option<NaiveDate>,
+    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
+    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie
+    /// (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
+    #[serde(default)]
+    pub prepayment_for: Option<crate::anzahlung::PrepaymentFor>,
+    /// A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
+    /// settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
+    /// asked (Rückfrage `anzahlung_zugehoerig`).
+    #[serde(default)]
+    pub prepayments: Option<Vec<Uuid>>,
+    /// The gross the invoice itself deducts as paid in advance (BT-113), if any.
+    #[serde(default)]
+    pub deducted_on_invoice: Option<Betrag>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -465,7 +478,10 @@ pub(crate) async fn erfassen(
         let a = journal::ableiten(
             &plan,
             &Basis {
-                konto: plan.konto_der_regel(k.konto_fuer(&key))?,
+                konto: match e.prepayment_for.filter(|_| k.richtung == "ausgabe") {
+                    Some(p) => plan.konto_der_regel(p.skr04())?,
+                    None => plan.konto_der_regel(k.konto_fuer(&key))?,
+                },
                 seite,
                 betrag,
                 ist_brutto,
@@ -561,6 +577,60 @@ pub(crate) async fn erfassen(
                 DE.eur(b)
             ),
         );
+    }
+    // A supplier's Endrechnung and the own Anzahlungen to the supplier (kb anzahlung-und-
+    // schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 2 to 5).
+    let mut anzahlung_frage: Option<Vec<crate::anzahlung::Geleistet>> = None;
+    if richtung.as_deref() == Some("ausgabe") && e.prepayment_for.is_none() && !e.erstattung {
+        let offen =
+            crate::anzahlung::geleistete(ctx, d.aussteller.as_deref(), e.geschaeftspartner_id, korrektur_von).await?;
+        let abgesetzt = e.deducted_on_invoice.unwrap_or_default();
+        match &e.prepayments {
+            None if !offen.is_empty() => anzahlung_frage = Some(offen),
+            None if abgesetzt > Betrag::ZERO => {
+                return Err(validation(
+                    format!("the invoice deducts an Anzahlung of {abgesetzt} for which no payment to this supplier is recorded; no Vorsteuer is booked from it until the payment is linked"),
+                    format!(
+                        "Die Rechnung setzt eine Anzahlung von {} ab, zu der keine Zahlung an diesen Lieferanten erfasst ist. Die Vorsteuer wird nicht gebucht, bis die Zahlung zugeordnet ist; fehlt die Anzahlungsrechnung, zählt die Vorsteuer der Anzahlung erst mit ihr.",
+                        DE.eur(abgesetzt)
+                    ),
+                )
+                .next("Capture the supplier's Anzahlungsrechnung (prepayment_for) and link its payment, then this invoice with prepayments.")
+                .next_de("Erfasse die Anzahlungsrechnung des Lieferanten und ordne ihre Zahlung zu, dann diese Rechnung mit der Anzahlung."));
+            }
+            None => {}
+            Some(ids) => {
+                let mut verknuepft = vec![];
+                for id in ids {
+                    let g = offen.iter().find(|g| g.buchung_id == *id).ok_or_else(|| {
+                        validation(
+                            "a linked Anzahlung is no open own Anzahlung to this supplier",
+                            "Eine verknüpfte Anzahlung ist keine offene eigene Anzahlung an diesen Lieferanten.",
+                        )
+                        .next("Choose from the open Anzahlungen of this supplier.")
+                        .next_de("Wähle aus den offenen Anzahlungen dieses Lieferanten.")
+                    })?;
+                    verknuepft.push(g.clone());
+                }
+                crate::anzahlung::endrechnung_verrechnen(&mut zeilen, &verknuepft)?;
+                let summe: Betrag = verknuepft.iter().map(|g| g.brutto()).sum();
+                if !summe.is_zero() && abgesetzt != summe {
+                    let fordert = brutto_summe - abgesetzt;
+                    ctx.warn(
+                        "anzahlung_nicht_abgesetzt",
+                        &format!(
+                            "The invoice asks for {fordert}; after the Anzahlung {} is open.",
+                            brutto_summe - summe
+                        ),
+                        &format!(
+                            "Die Rechnung fordert {}; offen sind nach der Anzahlung {}.",
+                            DE.eur(fordert),
+                            DE.eur(brutto_summe - summe)
+                        ),
+                    );
+                }
+            }
+        }
     }
     // Cash goes through the Kassenbuch of a Kasse (D-279): "bar" needs one.
     let kasse_bar = match e.bezahlt {
@@ -748,6 +818,42 @@ pub(crate) async fn erfassen(
         });
     }
 
+    if let Some(offen) = anzahlung_frage {
+        let liste: Vec<String> = offen
+            .iter()
+            .map(|g| format!("{} ({})", DE.eur(g.brutto()), g.nummer))
+            .collect();
+        let liste = liste.join(", ");
+        sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+            .bind(vorgang)
+            .bind(json(&Vorschlag {
+                satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
+                grund: None,
+                erfassung: e.clone(),
+            })?)
+            .execute(ctx.db())
+            .await?;
+        let r = eingang::rueckfrage_anlegen(
+            ctx,
+            vorgang,
+            crate::anzahlung::ZUGEHOERIG,
+            &["gehoert_dazu", "gehoert_nicht_dazu"],
+            serde_json::json!({
+                "frage_de": format!("Gehört die Anzahlung über {liste} an diesen Lieferanten zu dieser Rechnung?"),
+                "frage_en": format!("Does the Anzahlung of {liste} to this supplier belong to this invoice?"),
+                "kandidaten": offen.iter().map(|g| g.buchung_id).collect::<Vec<_>>(),
+            }),
+        )
+        .await?;
+        return Ok(Erfasst {
+            buchung_id: None,
+            nummer: None,
+            vorgang_id: vorgang,
+            beleg_id: beleg,
+            belegdaten_id,
+            rueckfrage_id: Some(r),
+        });
+    }
     if vorsteuer_aus_rechnung {
         use crate::rechnungspruefung::EmpfaengerBefund as B;
         let wer = d.empfaenger.clone().unwrap_or_default();

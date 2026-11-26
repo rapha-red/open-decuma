@@ -77,6 +77,16 @@ impl Abzug {
     /// 14.8 Abs. 7 Satz 4 UStAE; BMF vom 15.10.2026, Rn. 3: the sum in BT-113, the details in BT-22).
     pub fn text(&self) -> String {
         let d = |b: Betrag| crate::rechnung::betrag_text(b);
+        // Without tax shown on the Anzahlungsrechnung (Kleinunternehmer, steuerfrei, nicht steuerbar)
+        // there is no tax to deduct (Abschnitt 14.8 Abs. 7 Satz 1 UStAE).
+        if self.tax.is_zero() {
+            return format!(
+                "Abzüglich Anzahlung gemäß Anzahlungsrechnung {}, vereinnahmt bis {}: {} EUR.",
+                self.number,
+                self.received_until.format("%d.%m.%Y"),
+                d(self.net)
+            );
+        }
         format!(
             "Abzüglich Anzahlung gemäß Anzahlungsrechnung {}, vereinnahmt bis {}: {} EUR, darin Entgelt {} EUR und Umsatzsteuer {} EUR.",
             self.number,
@@ -113,6 +123,14 @@ pub struct Beleg {
     /// A Schlussrechnung (380): the Anzahlungen deducted, in BT-113 and BT-22.
     #[serde(default)]
     pub deductions: Vec<Abzug>,
+    /// A Schlussrechnung: one BG-3 (BT-25, BT-26) per Anzahlungsrechnung it names, paid or not
+    /// (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md, 4.5 Regel 2; XRechnung 3.0.2, BG-3).
+    #[serde(default)]
+    pub preceding: Vec<(String, NaiveDate)>,
+    /// BT-7: the day the payment an Anzahlungsrechnung bills was received, when before the
+    /// invoice date (§ 14 Abs. 4 Satz 1 Nr. 6 UStG; kb 2.3; BR-CO-03 excludes BT-8, never written).
+    #[serde(default)]
+    pub tax_point_date: Option<NaiveDate>,
 }
 
 impl Beleg {
@@ -419,6 +437,9 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
     for n in notizen(b) {
         w.el("cbc:Note", &n);
     }
+    if let Some(d) = b.tax_point_date {
+        w.el("cbc:TaxPointDate", &d.to_string());
+    }
     w.el("cbc:DocumentCurrencyCode", "EUR");
     w.el("cbc:BuyerReference", k.referenz.as_deref().unwrap_or_default());
     if let Some((von, bis)) = b.leistungszeitraum {
@@ -427,7 +448,7 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
         w.el("cbc:EndDate", &bis.to_string());
         w.zu("cac:InvoicePeriod");
     }
-    if let Some((nr, d)) = &b.bezug {
+    for (nr, d) in b.bezug.iter().chain(&b.preceding) {
         w.auf("cac:BillingReference");
         w.auf("cac:InvoiceDocumentReference");
         w.el("cbc:ID", nr);
@@ -834,6 +855,11 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
         if let Some(c) = x.code {
             w.el("ram:ExemptionReasonCode", c);
         }
+        if let Some(d) = b.tax_point_date {
+            w.auf("ram:TaxPointDate");
+            w.attr("udt:DateString", "format", "102", &d.format("%Y%m%d").to_string());
+            w.zu("ram:TaxPointDate");
+        }
         w.el("ram:RateApplicablePercent", &zahl(x.satz));
         w.zu("ram:ApplicableTradeTax");
     }
@@ -859,7 +885,7 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     }
     w.el("ram:DuePayableAmount", &betrag(s.brutto - b.vorausbezahlt()));
     w.zu("ram:SpecifiedTradeSettlementHeaderMonetarySummation");
-    if let Some((nr, d)) = &b.bezug {
+    for (nr, d) in b.bezug.iter().chain(&b.preceding) {
         w.auf("ram:InvoiceReferencedDocument");
         w.el("ram:IssuerAssignedID", nr);
         w.auf("ram:FormattedIssueDateTime");

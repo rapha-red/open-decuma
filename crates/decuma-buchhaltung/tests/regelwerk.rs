@@ -8,10 +8,11 @@ use decuma_regelwerk::Art;
 
 fn eintraege<T: serde::de::DeserializeOwned>(art: Art, kennung: Option<&str>) -> Vec<T> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    // Every rule set of the art (Kategorien live in several, Books 4), or the one named.
+    // Every rule set of the art (Kategorien live in several, Books 4), or the one named with its
+    // supplements (`<kennung>.<name>`).
     let inhalt: Vec<serde_json::Value> = alle
         .into_iter()
-        .filter(|v| v.0 == art && kennung.is_none_or(|k| v.1 == k))
+        .filter(|v| v.0 == art && kennung.is_none_or(|k| v.1 == k || v.1.starts_with(&format!("{k}."))))
         .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
         .collect();
     assert!(!inhalt.is_empty(), "a version of the art");
@@ -104,6 +105,8 @@ fn every_konto_of_a_key_kategorie_or_role_has_its_skr03_counterpart() {
     noetig.extend(
         [
             "4730", "4731", "4736", "5731", "5736", "6930", "6931", "6936", "4925", "4830", "6643", "6644",
+            // Anzahlungen (kb konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung).
+            "3250", "1180", "0170", "0705", "0720", "0780", "0795", "1300",
         ]
         .map(String::from),
     );

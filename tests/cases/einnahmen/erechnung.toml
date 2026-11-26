@@ -1261,3 +1261,191 @@ steuerschluessel = "UST_19"
 steuersatz = "19"
 [fall.erwartet]
 abgelehnt = "übersteigen"
+
+[[fall]]
+id = "einnahmen.erechnung.anzahlung_bt7_ubl"
+titel = "Anzahlungsrechnung über eine schon erhaltene Zahlung: BT-7 (UBL)"
+klasse = "The payment arrived on 10.03., before the invoice date 15.03.: its day in BT-7 (cbc:TaxPointDate), no BT-8; the expected month of the supply in BT-22 (kb 4.5 Regel 1)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#4.5 Anzahlungsrechnung und Endrechnung"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG; § 31 Abs. 4 UStDV; EN 16931 BR-CO-03"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_ubl"
+datei = "xrechnung-anzahlung-bt7-ubl.xml"
+[fall.gegeben.beleg]
+typ = "386"
+nummer = "RE-2026-0010"
+rechnungsdatum = "2026-03-15"
+tax_point_date = "2026-03-10"
+faellig_am = "2026-03-29"
+notizen = ["Anzahlung vor Ausführung der Leistung; Leistung voraussichtlich im Mai 2026.", "Die Zahlung wurde am 10.03.2026 vereinnahmt."]
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratungsprojekt Einführung Buchhaltung"
+menge = "1"
+einheit = "pauschal"
+preis_netto = "2000.00"
+steuerschluessel = "UST_19"
+steuersatz = "19"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.anzahlung_bt7_cii"
+titel = "Anzahlungsrechnung über eine schon erhaltene Zahlung: BT-7 (CII)"
+klasse = "The same in CII: ram:TaxPointDate in the VAT breakdown."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#4.5 Anzahlungsrechnung und Endrechnung"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG; § 31 Abs. 4 UStDV; EN 16931 BR-CO-03"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_cii"
+datei = "xrechnung-anzahlung-bt7-cii.xml"
+[fall.gegeben.beleg]
+typ = "386"
+nummer = "RE-2026-0010"
+rechnungsdatum = "2026-03-15"
+tax_point_date = "2026-03-10"
+faellig_am = "2026-03-29"
+notizen = ["Anzahlung vor Ausführung der Leistung; Leistung voraussichtlich im Mai 2026.", "Die Zahlung wurde am 10.03.2026 vereinnahmt."]
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratungsprojekt Einführung Buchhaltung"
+menge = "1"
+einheit = "pauschal"
+preis_netto = "2000.00"
+steuerschluessel = "UST_19"
+steuersatz = "19"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.schluss_bg3_ubl"
+titel = "Schlussrechnung mit zwei Anzahlungsrechnungen, eine unbezahlt: je eine BG-3 (UBL)"
+klasse = "One BG-3 (BT-25, BT-26) per Anzahlungsrechnung named; the unpaid one is not deducted, BT-22 says it is settled by this Rechnung (kb 4.5 Regel 2; Sonderfälle Abschnitt 4 Regel 1)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#4.5 Anzahlungsrechnung und Endrechnung"
+norm = "§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE; XRechnung 3.0.2 BG-3"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_ubl"
+datei = "xrechnung-schluss-bg3-ubl.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0020"
+rechnungsdatum = "2026-05-31"
+faellig_am = "2026-06-14"
+leistungsdatum = "2026-05-31"
+deductions = [{ number = "RE-2026-0010", received_until = "2026-03-22", net = "2000.00", tax = "380.00" }]
+preceding = [["RE-2026-0010", "2026-03-15"], ["RE-2026-0011", "2026-04-15"]]
+notizen = ["Auf die Anzahlungsrechnung RE-2026-0011 vom 15.04.2026 wurde vor der Leistung nichts gezahlt; sie ist durch diese Rechnung erledigt."]
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratungsprojekt Einführung Buchhaltung"
+menge = "1"
+einheit = "pauschal"
+preis_netto = "6000.00"
+steuerschluessel = "UST_19"
+steuersatz = "19"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.schluss_bg3_cii"
+titel = "Schlussrechnung mit zwei Anzahlungsrechnungen, eine unbezahlt: je eine BG-3 (CII)"
+klasse = "The same in CII: one ram:InvoiceReferencedDocument per Anzahlungsrechnung."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#4.5 Anzahlungsrechnung und Endrechnung"
+norm = "§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE; XRechnung 3.0.2 BG-3"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_cii"
+datei = "xrechnung-schluss-bg3-cii.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0020"
+rechnungsdatum = "2026-05-31"
+faellig_am = "2026-06-14"
+leistungsdatum = "2026-05-31"
+deductions = [{ number = "RE-2026-0010", received_until = "2026-03-22", net = "2000.00", tax = "380.00" }]
+preceding = [["RE-2026-0010", "2026-03-15"], ["RE-2026-0011", "2026-04-15"]]
+notizen = ["Auf die Anzahlungsrechnung RE-2026-0011 vom 15.04.2026 wurde vor der Leistung nichts gezahlt; sie ist durch diese Rechnung erledigt."]
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratungsprojekt Einführung Buchhaltung"
+menge = "1"
+einheit = "pauschal"
+preis_netto = "6000.00"
+steuerschluessel = "UST_19"
+steuersatz = "19"
+[fall.erwartet]
+geschrieben = true

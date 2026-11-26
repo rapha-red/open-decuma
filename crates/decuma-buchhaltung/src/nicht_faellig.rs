@@ -91,11 +91,18 @@ pub async fn offen(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<Vec<OffeneSteue
         for (nf, (mut steuer, alt)) in je {
             let ust = &paare[&nf];
             for z in p.zahlungen.iter().filter(|z| !z.storniert && z.datum <= stichtag) {
+                // A payment moves its share to the Umsatzsteuer Konto; the Verrechnung of a
+                // Schlussrechnung lowers „nicht fällig“ by the tax of the Anzahlungen it deducts (kb
+                // anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 1, Regel 6).
                 let bewegt: Vec<(String, Betrag)> = sqlx::query_as(
-                    "select seite, betrag from buchungszeile where buchung_id = $1 and konto = $2 and rolle = 'steuer' and bei_zahlung",
+                    "select case when konto = $2 then seite when seite = 'soll' then 'haben' else 'soll' end, betrag
+                     from buchungszeile where buchung_id = $1 and rolle = 'steuer'
+                       and ((konto = $2 and bei_zahlung) or (konto = $3 and $4))",
                 )
                 .bind(z.buchung_id)
                 .bind(ust)
+                .bind(&nf)
+                .bind(z.weg == "verrechnung")
                 .fetch_all(ctx.db())
                 .await?;
                 steuer -= bewegt.iter().map(|(s, x)| haben(s, *x)).sum::<Betrag>();

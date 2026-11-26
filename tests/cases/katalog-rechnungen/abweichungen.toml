@@ -155,7 +155,7 @@ herleitung = "Not expressible: no input takes a tax amount; the writer computes 
 [[abweichung]]
 id = "re-summe-010"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible: no input for document-level allowances, a foreign currency or gross prices; such files cannot be produced. BT-113 of a Schlussrechnung is written (case einnahmen.erechnung.schluss_bt113_ubl, accepted by KoSIT) although the catalog expects a refusal in the first stage: open question of branch rechnung-az, settled at the source."
+herleitung = "Not expressible: no input for document-level allowances, a foreign currency or gross prices; such files cannot be produced."
 
 [[abweichung]]
 id = "re-typ-001"

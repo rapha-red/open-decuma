@@ -60,6 +60,8 @@
   const eigeneArt = !start || ['rechnung', 'anzahlung', 'schluss'].includes(start.art)
   let art = $state<Art>(eigeneArt && start ? (start.art as Art) : 'rechnung')
   let nichtVereinbart = $state(!!start?.service_time_not_agreed)
+  // An Anzahlungsrechnung over a payment already received: its day (BT-7 before the invoice date).
+  let erhalten = $state(start?.received_on ?? '')
   let anzahlungen = $state<string[]>(start?.anzahlungen ?? [])
   let offeneAnz = $state<Rechnungszeile[]>([])
   $effect(() => {
@@ -99,6 +101,7 @@
     art: eigeneArt ? art : undefined,
     anzahlungen: art === 'schluss' && anzahlungen.length ? anzahlungen : undefined,
     service_time_not_agreed: art === 'anzahlung' && nichtVereinbart ? true : undefined,
+    received_on: art === 'anzahlung' && erhalten ? erhalten : undefined,
   })
 
   // ---- keeping the Entwurf on the instance while typing ----
@@ -144,7 +147,9 @@
   }
   async function ausstellen() {
     await bereit()
-    const a = await command('rechnung.ausstellen', { rechnung_id: r!.rechnung_id }, { idempotencyKey: `ausstellen-${r!.rechnung_id}` })
+    // Anzahlungen of this Kunde received and not settled: the answer "gehört nicht dazu" (D-262).
+    const unrelated = art === 'rechnung' && !!r!.unsettled_anzahlungen?.length
+    const a = await command('rechnung.ausstellen', { rechnung_id: r!.rechnung_id, unrelated_anzahlungen: unrelated || undefined }, { idempotencyKey: `ausstellen-${r!.rechnung_id}` })
     let w: Warnung[] = a.warnungen ?? []
     if (frage === 'senden') {
       try {
@@ -257,6 +262,7 @@
         <label class="field"><span>{t('re.ziel')}</span><input type="number" min="0" bind:value={ziel} placeholder={String(kundeJetzt?.zahlungsziel_tage ?? angaben?.zahlungsziel_tage ?? 14)} /></label>
       </div>
       {#if art === 'anzahlung' && !zeitraum}<label class="check"><input type="checkbox" bind:checked={nichtVereinbart} /><span>{t('re.leistung.nicht_vereinbart')}</span></label>{/if}
+      {#if art === 'anzahlung'}<label class="field"><span>{t('re.anzahlung.erhalten_am')}</span><input type="date" bind:value={erhalten} max={heute()} data-testid="erhalten-am" /></label>{/if}
       <label class="check"><input type="checkbox" bind:checked={termin} /><span>{t('re.termin')}</span></label>
       <label class="field"><span>{t('re.text')}</span><textarea class="md" rows="6" bind:value={text} spellcheck="false"></textarea></label>
       <p class="quiet small">{t('re.text.hilfe')}</p>
@@ -285,6 +291,13 @@
 
 <Confirm bind:open={offen} title={t(frage === 'senden' ? 're.frage.senden' : 're.frage.ausstellen')} action={t(frage === 'senden' ? 're.ausstellen_senden' : 're.nur_ausstellen')} onconfirm={ausstellen}>
   <p>{t('re.frage.satz')}</p>
+  {#if art === 'rechnung' && r?.unsettled_anzahlungen?.length}
+    <div class="note" data-testid="anzahlung-frage">
+      <p><strong>{t('re.anzahlung.frage', { nr: r.unsettled_anzahlungen.join(', ') })}</strong></p>
+      <p>{t('re.anzahlung.frage.nein')}</p>
+      <button type="button" class="link-btn" onclick={() => ((art = 'schluss'), (offen = false))}>{t('re.anzahlung.frage.ja')}</button>
+    </div>
+  {/if}
   {#if frage === 'senden'}<p>{t('re.frage.an', { kunde: kundeJetzt?.name ?? '', an: kundeJetzt?.email_rechnung ?? '–', format: 'PDF' })}</p>{/if}
 </Confirm>
 

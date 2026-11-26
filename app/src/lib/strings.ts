@@ -13,6 +13,7 @@ import { JE } from './strings/jahr.ts'
 import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { USTREST } from './strings/ustrest.ts'
+import { ANZAHLUNG } from './strings/anzahlung.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
@@ -1984,6 +1985,7 @@ export const S = {
   ...RECHTSFORM,
   ...ZM,
   ...USTREST,
+  ...ANZAHLUNG,
   ...VERBINDEN,
   ...VERWALTUNG,
   ...RECHTSTEXTE,

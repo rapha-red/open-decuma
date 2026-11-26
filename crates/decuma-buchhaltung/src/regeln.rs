@@ -70,13 +70,30 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
             .next("Choose a date inside the range of the loaded rule data (regelwerk.versionen).")
             .next_de("Wähle ein Datum, für das Regeln geladen sind.")
     })?;
+    let mut inhalt: Vec<Value> = serde_json::from_value(inhalt).map_err(internal)?;
+    // The supplements `<kennung>.<name>` valid on the day add their entries (a loaded version never
+    // changes, ADR 0016; the loader refuses a supplement that redefines an entry of its base).
+    let weitere: Vec<Value> = sqlx::query_scalar(
+        "select distinct on (kennung) inhalt from regelwerk_version
+         where art = $1 and split_part(kennung, '.', 1) = $2 and kennung <> $2
+           and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)
+         order by kennung, gueltig_ab desc",
+    )
+    .bind(art)
+    .bind(kennung)
+    .bind(datum)
+    .fetch_all(ctx.db())
+    .await?;
+    for w in weitere {
+        inhalt.extend(serde_json::from_value::<Vec<Value>>(w).map_err(internal)?);
+    }
     Ok(Version {
         kennung: kennung.into(),
         gueltig_ab,
         quelle_url,
         abgerufen_am,
         verifikation,
-        inhalt: serde_json::from_value(inhalt).map_err(internal)?,
+        inhalt,
     })
 }
 

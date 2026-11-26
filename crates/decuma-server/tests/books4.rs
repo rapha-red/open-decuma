@@ -2186,7 +2186,9 @@ async fn warten_auf_berichtigte_rechnung() {
 
 /// Own Anzahlung to a supplier (catalog op-anzahlung-007; § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG,
 /// Abschnitt 15.3 Abs. 1 Satz 2 UStAE): paid in March before the invoice arrived in April and
-/// before the supply in May, the Vorsteuer counts in April, when invoice and payment both exist.
+/// before the supply in May, the Vorsteuer counts in April, when invoice and payment both exist; the
+/// net amount stands on the Anzahlung Konto of what was ordered, not on the expense Konto (kb
+/// anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
 #[tokio::test(flavor = "multi_thread")]
 async fn vorsteuer_aus_einer_anzahlung() {
     let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -2198,7 +2200,7 @@ async fn vorsteuer_aus_einer_anzahlung() {
         .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
             "belegart": "rechnung", "aussteller": "Muster Software GmbH", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
             "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "AR-L-0001",
-            "zeilen": [{ "kategorie": "buerobedarf", "netto": "2000.00", "steuersatz": "19" }] } }))
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "2000.00", "steuersatz": "19" }] }, "prepayment_for": "goods" }))
         .await;
     i.ok(
         &t,
@@ -2211,5 +2213,92 @@ async fn vorsteuer_aus_einer_anzahlung() {
     assert!(kz_leer(&i, &t, &m, "ustva-2026-03", "66").await);
     assert_eq!(kz(i.kz(&t, &m, "ustva-2026-04", "66").await), b("380.00"));
     assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await);
+    let b = i
+        .q(&t, &m, "konto.blatt", json!({ "konto": "1180", "bis": "2026-04-30" }))
+        .await;
+    assert_eq!(b["endsaldo"], "2000.00", "Geleistete Anzahlungen auf Vorräte: {b}");
+    i.ende().await;
+}
+
+/// The supplier's Endrechnung (catalog op-anzahlung-016, -017, -018; kb anzahlung-und-
+/// schlussrechnung-sonderfaelle.md, Abschnitt 5; § 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.3 Abs. 5
+/// UStAE): an invoice of a supplier with an own Anzahlung open asks whether it belongs; linked, the
+/// Vorsteuer is only the tax on the rest (also when the invoice did not deduct it), the Anzahlung
+/// Konto is cleared and the expense carries the whole Entgelt; a deduction without a recorded own
+/// Anzahlung is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn endrechnung_des_lieferanten() {
+    let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("endrechnung@example.org", "juristische_person", "soll", false)
+        .await;
+    // op-anzahlung-018: a deduction no own payment stands behind.
+    let bel = i.beleg(&t, &m, "LE-19").await;
+    let (st, r) = i
+        .cmd(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "deducted_on_invoice": "2380.00", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31",
+            "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "LE-19",
+            "zeilen": [{ "kategorie": "beratung", "netto": "6000.00", "steuersatz": "19" }] } }))
+        .await;
+    assert_eq!(st, 422, "{r}");
+    // The own Anzahlung: its invoice (a sonstige Leistung) and its payment.
+    let bel = i.beleg(&t, &m, "LA-17").await;
+    let la = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "prepayment_for": "service", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
+            "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "LA-17",
+            "zeilen": [{ "kategorie": "beratung", "netto": "2000.00", "steuersatz": "19" }] } }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": la["buchung_id"] }], "datum": "2026-04-02", "weg": "bank" }),
+    )
+    .await;
+    let vst = |x: Value| dec(&x["exakt"]);
+    assert_eq!(vst(i.kz(&t, &m, "ustva-2026-04", "66").await), b("380.00"));
+    // op-anzahlung-017: the Endrechnung does not deduct; asked, then linked.
+    let t = i.uhr("2026-06-03T10:00:00Z", "endrechnung@example.org").await;
+    let bel = i.beleg(&t, &m, "LE-20").await;
+    let erf = json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+        "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-05-31", "leistungsdatum": "2026-05-31",
+        "rechnung_erhalten_am": "2026-06-03", "rechnungsnummer": "LE-20",
+        "zeilen": [{ "kategorie": "beratung", "netto": "6000.00", "steuersatz": "19" }] } });
+    let r = i.ok(&t, &m, "buchung.erfassen", erf).await;
+    assert!(r["buchung_id"].is_null(), "a Rückfrage: {r}");
+    let rf = r["rueckfrage_id"].clone();
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": rf, "antwort": "gehoert_dazu" }),
+        )
+        .await;
+    assert!(a["buchung_id"].is_string(), "{a}");
+    assert_eq!(
+        vst(i.kz(&t, &m, "ustva-2026-06", "66").await),
+        b("760.00"),
+        "only the tax on the rest"
+    );
+    assert_eq!(
+        i.q(&t, &m, "konto.blatt", json!({ "konto": "1300", "bis": "2026-06-30" }))
+            .await["endsaldo"],
+        "0.00",
+        "the Anzahlung Konto is cleared"
+    );
+    assert_eq!(
+        i.q(&t, &m, "konto.blatt", json!({ "konto": "6825", "bis": "2026-06-30" }))
+            .await["endsaldo"],
+        "6000.00",
+        "the expense carries the whole Entgelt"
+    );
+    assert_eq!(
+        i.q(&t, &m, "konto.blatt", json!({ "konto": "3300", "bis": "2026-06-30" }))
+            .await["endsaldo"],
+        "-4760.00",
+        "owed is the rest"
+    );
     i.ende().await;
 }

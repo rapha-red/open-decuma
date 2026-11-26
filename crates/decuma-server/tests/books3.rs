@@ -2012,6 +2012,31 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
     assert_eq!(kz(&i, &t, &m, "ustva-2026-03", "81").await, "1000");
     assert_eq!(kz(&i, &t, &m, "ustva-2026-04", "81").await, "1000");
     let t = i.uhr("2026-05-31T09:00:00Z", mail).await;
+    // op-anzahlung-005 (D-262): a Rechnung to this Kunde asks whether an Anzahlung belongs to it.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k, "leistungsdatum": "2026-05-31", "positionen": pos("100.00") }),
+        )
+        .await;
+    let (st, x) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": r["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(st, 409, "a question, not a warning: {x}");
+    i.ok(
+        &t,
+        &m,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": r["rechnung_id"], "unrelated_anzahlungen": true }),
+    )
+    .await;
     // § 14 Abs. 5 UStG: a Schlussrechnung that leaves out an Anzahlung received is refused
     // (op-anzahlung-005), and so is one whose total is below the Anzahlungen.
     let ohne = i
@@ -2091,7 +2116,11 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
         (Some("settled"), Some("0.00")),
         "{a}"
     );
-    assert_eq!(kz(&i, &t, &m, "ustva-2026-05", "81").await, "4000");
+    assert_eq!(
+        kz(&i, &t, &m, "ustva-2026-05", "81").await,
+        "4100",
+        "the rest and the other Rechnung"
+    );
     let t = i.uhr("2026-06-14T09:00:00Z", mail).await;
     i.ok(
         &t,
@@ -2110,7 +2139,8 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
 
 /// An Anzahlungsrechnung nobody pays (catalog op-anzahlung-002; Abschnitt 14.8 Abs. 2 and 5 UStAE):
 /// no tax and nothing deducted; the Schlussrechnung that names it shows the whole supply, and the
-/// request is settled by it. Under Istversteuerung the kind is refused.
+/// request is settled by it. Its BG-3 and BT-22 (op-anzahlung-014); a payment received after the supply is no Anzahlung
+/// of the Schlussrechnung (op-anzahlung-015).
 #[tokio::test(flavor = "multi_thread")]
 async fn anzahlungsrechnung_ohne_zahlung() {
     let i = start("2026-03-15T09:00:00Z").await;
@@ -2149,22 +2179,50 @@ async fn anzahlungsrechnung_ohne_zahlung() {
     assert_eq!(s["offen"], "7140.00", "{s}");
     assert_eq!(kz(&i, &t, &m, "ustva-2026-03", "81").await, "0");
     assert_eq!(kz(&i, &t, &m, "ustva-2026-05", "81").await, "6000");
+    // op-anzahlung-014: one BG-3 per Anzahlungsrechnung named, BT-22 says it is settled unpaid.
+    let pdf = s["dateien"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["art"] == "zugferd")
+        .unwrap();
+    let pdf = String::from_utf8_lossy(&i.datei(&t, &m, pdf["hash"].as_str().unwrap()).await).to_string();
+    assert!(pdf.contains("<ram:InvoiceReferencedDocument>"), "BG-3");
+    assert!(pdf.contains("wurde vor der Leistung nichts gezahlt"), "BT-22");
+    assert!(!pdf.contains("TotalPrepaidAmount"), "no BT-113");
     let a = i
         .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": a["rechnung_id"] }))
         .await;
     assert_eq!(a["offen"], "0.00", "{a}");
-    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-06-01", "besteuerungsart": "ist", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }))
-        .await;
-    let t = i.uhr("2026-06-02T09:00:00Z", mail).await;
+    // op-anzahlung-015: a payment booked as Anzahlung but received after the supply is no Anzahlung.
     let e = i
         .ok(
             &t,
             &m,
             "rechnung.entwurf_anlegen",
-            json!({ "art": "anzahlung", "kunde_id": k, "leistungsdatum": "2026-08-31", "positionen": pos("2000.00") }),
+            json!({ "art": "anzahlung", "kunde_id": k, "leistungsdatum": "2026-06-30", "positionen": pos("2000.00") }),
         )
         .await;
-    let (s, r) = i
+    let a2 = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    let t = i.uhr("2026-07-03T09:00:00Z", mail).await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": a2["posten_id"] }], "datum": "2026-07-03", "weg": "bank" }),
+    )
+    .await;
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "schluss", "kunde_id": k, "leistungsdatum": "2026-06-30", "anzahlungen": [a2["rechnung_id"]], "positionen": pos("6000.00") }))
+        .await;
+    let (st, r) = i
         .cmd(
             &t,
             &m,
@@ -2172,6 +2230,267 @@ async fn anzahlungsrechnung_ohne_zahlung() {
             json!({ "rechnung_id": e["rechnung_id"] }),
         )
         .await;
-    assert_eq!(s, 422, "{r}");
+    assert_eq!(st, 422, "{r}");
+    i.ende().await;
+}
+
+async fn saldo(i: &I, t: &str, m: &str, konto: &str, bis: &str) -> String {
+    let b = i.q(t, m, "konto.blatt", json!({ "konto": konto, "bis": bis })).await;
+    b["endsaldo"].as_str().unwrap_or("0").to_string()
+}
+
+/// An Anzahlung under Istversteuerung (catalog op-anzahlung-009; kb buchfuehrung/anzahlung-und-
+/// schlussrechnung-sonderfaelle.md, Abschnitt 1; § 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG, Abschnitt
+/// 13.6 Abs. 1 Satz 2 UStAE): the Anzahlung's tax in the month of receipt; the Schlussrechnung's tax
+/// on „Umsatzsteuer nicht fällig“ less the Anzahlung's, nothing reported in May; the rest due with
+/// its payment.
+#[tokio::test(flavor = "multi_thread")]
+async fn anzahlung_bei_istversteuerung() {
+    let i = start("2026-03-15T09:00:00Z").await;
+    let mail = "anzahlung-ist@example.com";
+    let (t, m) = i.mandant(mail, false).await;
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "ist", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }))
+        .await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let pos = |netto: &str| json!([{ "bezeichnung": "Beratungsprojekt Einführung", "menge": "1", "einheit": "pauschal", "preis_netto": netto, "kategorie": "erloes_inland_19" }]);
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "art": "anzahlung", "kunde_id": k, "leistungsdatum": "2026-05-31", "positionen": pos("2000.00") }),
+        )
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": a["posten_id"] }], "datum": "2026-03-22", "weg": "bank" }),
+    )
+    .await;
+    assert_eq!(kz(&i, &t, &m, "ustva-2026-03", "81").await, "2000");
+    assert_eq!(
+        saldo(&i, &t, &m, "3250", "2026-03-31").await,
+        "-2000.00",
+        "Erhaltene Anzahlungen from the supplement"
+    );
+    let t = i.uhr("2026-05-31T09:00:00Z", mail).await;
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "schluss", "kunde_id": k, "leistungsdatum": "2026-05-31", "anzahlungen": [a["rechnung_id"]], "positionen": pos("6000.00") }))
+        .await;
+    let s = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(s["offen"], "4760.00", "{s}");
+    assert_eq!(kz(&i, &t, &m, "ustva-2026-05", "81").await, "0", "nothing in May");
+    assert_eq!(
+        saldo(&i, &t, &m, "3816", "2026-05-31").await,
+        "-760.00",
+        "nicht fällig: 1,140.00 less 380.00"
+    );
+    assert_eq!(saldo(&i, &t, &m, "3250", "2026-05-31").await, "0.00");
+    let t = i.uhr("2026-06-14T09:00:00Z", mail).await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": s["posten_id"] }], "datum": "2026-06-14", "weg": "bank" }),
+    )
+    .await;
+    assert_eq!(kz(&i, &t, &m, "ustva-2026-06", "81").await, "4000");
+    assert_eq!(saldo(&i, &t, &m, "3816", "2026-06-30").await, "0.00");
+    i.ende().await;
+}
+
+/// An Anzahlung to a Kleinunternehmer (catalog op-anzahlung-010; kb Abschnitt 2; § 19 Abs. 1 UStG,
+/// Abschnitt 19.2 Abs. 1 Satz 2 and 14.8 Abs. 7 Satz 1 UStAE): no tax shown, received on Erhaltene
+/// Anzahlungen without tax, in the Gesamtumsatz on the day of receipt, deducted without tax.
+#[tokio::test(flavor = "multi_thread")]
+async fn anzahlung_als_kleinunternehmer() {
+    let i = start("2026-04-01T09:00:00Z").await;
+    let mail = "anzahlung-ku@example.com";
+    let (t, m) = i.mandant(mail, true).await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let pos = |netto: &str| json!([{ "bezeichnung": "Webdesign Startseite", "menge": "1", "einheit": "pauschal", "preis_netto": netto, "kategorie": "erloes_kleinunternehmer" }]);
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "art": "anzahlung", "kunde_id": k, "leistungsdatum": "2026-06-30", "positionen": pos("1000.00") }),
+        )
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(a["summen"]["steuer"], "0.00", "{a}");
+    let vorher =
+        i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2026 })).await["gesamtumsatz"]["betrag"].clone();
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": a["posten_id"] }], "datum": "2026-04-08", "weg": "bank" }),
+    )
+    .await;
+    let nachher =
+        i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2026 })).await["gesamtumsatz"]["betrag"].clone();
+    assert_eq!(
+        (vorher.as_str(), nachher.as_str()),
+        (Some("0.00"), Some("1000.00")),
+        "counts at receipt"
+    );
+    assert_eq!(saldo(&i, &t, &m, "3250", "2026-04-30").await, "-1000.00");
+    let t = i.uhr("2026-06-30T09:00:00Z", mail).await;
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "schluss", "kunde_id": k, "leistungsdatum": "2026-06-30", "anzahlungen": [a["rechnung_id"]], "positionen": pos("3000.00") }))
+        .await;
+    let s = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (s["offen"].as_str(), s["deductions"][0]["tax"].as_str()),
+        (Some("2000.00"), Some("0.00")),
+        "{s}"
+    );
+    let nachher =
+        i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2026 })).await["gesamtumsatz"]["betrag"].clone();
+    assert_eq!(
+        nachher, "1000.00",
+        "the Schlussrechnung adds nothing until the rest is received"
+    );
+    assert_eq!(saldo(&i, &t, &m, "3250", "2026-06-30").await, "0.00");
+    i.ende().await;
+}
+
+/// Anzahlungen without domestic tax (catalog op-anzahlung-011, -012, -013; kb Abschnitt 3; Abschnitt
+/// 13.5 Abs. 4 UStAE, Anleitung USt 1 E 2026): an export Anzahlung is reported nowhere at receipt and
+/// the whole amount in Kennzahl 43 with the Schlussrechnung; § 13b (Kennzahl 60) is refused; a
+/// Schlussrechnung with another treatment than its Anzahlung is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn anzahlung_ohne_inlandssteuer() {
+    let i = start("2026-03-01T09:00:00Z").await;
+    let mail = "anzahlung-frei@example.com";
+    let (t, m) = i.mandant(mail, false).await;
+    let ch = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Beispiel SA", "land": "CH", "sitz": "drittland", "plz": "8000", "ort": "Beispielort" }),
+        )
+        .await;
+    let pos = |netto: &str, kat: &str| json!([{ "bezeichnung": "Sondermaschine Typ A", "menge": "1", "einheit": "Stück", "preis_netto": netto, "kategorie": kat }]);
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "anzahlung", "kunde_id": ch, "leistungsdatum": "2026-05-20", "positionen": pos("5000.00", "erloes_ausfuhr") }))
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": a["posten_id"] }], "datum": "2026-03-10", "weg": "bank" }),
+    )
+    .await;
+    assert_eq!(
+        kz(&i, &t, &m, "ustva-2026-03", "43").await,
+        "0",
+        "no Kennzahl at receipt"
+    );
+    let t = i.uhr("2026-05-20T09:00:00Z", mail).await;
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "schluss", "kunde_id": ch, "leistungsdatum": "2026-05-20", "anzahlungen": [a["rechnung_id"]], "positionen": pos("20000.00", "erloes_ausfuhr") }))
+        .await;
+    let s = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(s["offen"], "15000.00", "{s}");
+    assert_eq!(
+        kz(&i, &t, &m, "ustva-2026-05", "43").await,
+        "20000",
+        "the whole amount with the supply"
+    );
+    // op-anzahlung-012: § 13b, Kennzahl 60.
+    let bau = i.kunde(&t, &m, json!({ "name": "Bau Muster GmbH" })).await;
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "anzahlung", "kunde_id": bau, "leistungsdatum": "2026-08-31", "positionen": pos("10000.00", "erloes_kunde_schuldet_steuer") }))
+        .await;
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(st, 422, "{r}");
+    assert!(r.to_string().contains("ganze Entgelt"), "{r}");
+    // op-anzahlung-013: the Anzahlung is export, the Schlussrechnung taxable at home.
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "anzahlung", "kunde_id": ch, "leistungsdatum": "2026-07-20", "positionen": pos("4000.00", "erloes_ausfuhr") }))
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": a["posten_id"] }], "datum": "2026-05-21", "weg": "bank" }),
+    )
+    .await;
+    let t = i.uhr("2026-07-20T09:00:00Z", mail).await;
+    let e = i
+        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "schluss", "kunde_id": ch, "leistungsdatum": "2026-07-20", "anzahlungen": [a["rechnung_id"]], "positionen": pos("10000.00", "erloes_inland_19") }))
+        .await;
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "rechnung.ausstellen",
+            json!({ "rechnung_id": e["rechnung_id"] }),
+        )
+        .await;
+    assert_eq!(st, 422, "{r}");
+    assert!(r.to_string().contains("berichtigt"), "{r}");
     i.ende().await;
 }

@@ -37,6 +37,7 @@
     </div>
     <p class="a4-titel">{titel} {r.nummer ?? ''}</p>
     {#if r.art === 'anzahlung'}<p>{t(r.service_time_not_agreed ? 'seite.leistung.offen' : 'seite.anzahlung.satz')}</p>{/if}
+    {#if r.art === 'anzahlung' && r.received_on}<p data-testid="erhalten">{t('seite.anzahlung.erhalten', { datum: datum(r.received_on) })}</p>{/if}
     <table>
       <tbody>
         {#each r.positionen as p (p.pos)}<tr><td>{p.menge} {p.einheit} × {p.bezeichnung}</td><td>{geld(p.netto)}</td></tr>{/each}

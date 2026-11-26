@@ -288,6 +288,7 @@ impl Command for InRechnungUmwandeln {
             art: None,
             anzahlungen: vec![],
             service_time_not_agreed: false,
+            received_on: None,
         };
         let id = rechnung::entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
         rechnung::lesen(ctx, id).await
@@ -826,6 +827,7 @@ impl Command for SerieAusfuehren {
             art: None,
             anzahlungen: vec![],
             service_time_not_agreed: false,
+            received_on: None,
         };
         let (rechnung_id, rueckfrage_id) = match rechnung::entwurf_schreiben(
             ctx,

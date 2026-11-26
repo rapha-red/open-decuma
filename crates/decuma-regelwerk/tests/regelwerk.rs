@@ -72,6 +72,18 @@ fn check_fails_on_an_entry_without_source() {
         "{f:?}"
     );
     assert!(f.iter().any(|x| x.ends_with("role bank names 0110 and 0120")), "{f:?}");
+    // A supplement (kennung `<base>.<name>`) adds Konten to its base, never redefines one or a role.
+    let ergaenzung = |x: &&String| x.contains("kontenrahmen-beispiel.ergaenzung");
+    let e: Vec<&String> = f.iter().filter(ergaenzung).collect();
+    assert_eq!(e.len(), 2, "{e:?}");
+    assert!(
+        e.iter().any(|x| x.contains("entry 0110 is already defined by")),
+        "{e:?}"
+    );
+    assert!(
+        e.iter().any(|x| x.ends_with("entry 0140: a supplement names no role")),
+        "{e:?}"
+    );
 
     // Without a valid-from date, and with overlapping ranges of the same rule set.
     let mut files = fixtures("beispiel");

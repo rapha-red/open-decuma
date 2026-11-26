@@ -868,9 +868,6 @@ pub(crate) async fn buchen(
     belege: Vec<Uuid>,
     text: String,
 ) -> Result<Gezahlt, Error> {
-    if teile.iter().any(|t| t.posten.art == Art::Anzahlung) {
-        crate::anzahlung::konto_sichern(ctx, datum).await?;
-    }
     let betrieb = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, betrieb, datum, true).await?;
     let mut zeilen = Vec::new();

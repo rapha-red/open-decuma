@@ -92,6 +92,11 @@ pub struct RechnungEingabe {
     /// anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).
     #[serde(default)]
     pub service_time_not_agreed: bool,
+    /// anzahlung: the payment it bills was already received on this day (§ 14 Abs. 4 Satz 1 Nr. 6
+    /// UStG): before the invoice date it stands in the Rechnung and in BT-7; the payment itself is
+    /// recorded as usual (zahlung.erfassen, Bankumsatz).
+    #[serde(default)]
+    pub received_on: Option<NaiveDate>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -127,7 +132,33 @@ pub fn titel(art: &str) -> &'static str {
 /// The note of an Anzahlungsrechnung that it bills an Anzahlung, with the expected time of the
 /// supply or that it is not agreed (Abschnitt 14.8 Abs. 1 and 4 UStAE, § 31 Abs. 4 UStDV).
 pub fn anzahlung_hinweis(datum: Option<NaiveDate>, zeitraum: Option<Leistungszeitraum>) -> String {
+    const MONATE: [&str; 12] = [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ];
+    // A period of one whole calendar month is the Kalendermonat of § 31 Abs. 4 UStDV.
+    let ganzer_monat = zeitraum.filter(|z| {
+        z.von.day() == 1
+            && z.von.year() == z.bis.year()
+            && z.von.month() == z.bis.month()
+            && (z.bis + Duration::days(1)).day() == 1
+    });
     match (datum, zeitraum) {
+        (_, Some(_)) if let Some(z) = ganzer_monat => format!(
+            "Anzahlung vor Ausführung der Leistung; Leistung voraussichtlich im {} {}.",
+            MONATE[z.von.month0() as usize],
+            z.von.year()
+        ),
         (_, Some(z)) => format!(
             "Anzahlung vor Ausführung der Leistung; Leistung voraussichtlich im Zeitraum {} bis {}.",
             datum_text(z.von),
@@ -290,6 +321,10 @@ pub struct Rechnung {
     pub anzahlungen: Vec<Uuid>,
     pub settled_by: Option<Uuid>,
     pub service_time_not_agreed: bool,
+    pub received_on: Option<NaiveDate>,
+    /// An Entwurf of a Rechnung: the Anzahlungsrechnungen of its Kunde with money received and not
+    /// settled; issuing asks whether one belongs to this supply (`unrelated_anzahlungen`).
+    pub unsettled_anzahlungen: Vec<String>,
     /// schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today).
     pub deductions: Vec<crate::erechnung::Abzug>,
     /// The gross less the Anzahlungen deducted.
@@ -705,6 +740,7 @@ pub(crate) struct Roh {
     pub xml: Option<Vec<u8>>,
     pub anzahlungen: Vec<Uuid>,
     pub service_time_not_agreed: bool,
+    pub received_on: Option<NaiveDate>,
 }
 
 impl Roh {
@@ -729,7 +765,7 @@ const ROH_SQL: &str =
   leistung_bis, kunde_id, kunde, absender, positionen, text, zahlungsziel_tage, hinweise, storno_von, korrektur_von,
   angebot_id, serie_id, buchung_id, datei, erstellt_am, ausgestellt_am, ausgestellt_von, teilleistungen,
   zahlungstermin_vereinbart, grund, wirksam_am, empfaenger_unternehmer, format, xml, anzahlungen,
-  service_time_not_agreed from rechnung";
+  service_time_not_agreed, received_on from rechnung";
 
 fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
     use sqlx::Row;
@@ -773,6 +809,7 @@ fn aus(r: sqlx::postgres::PgRow) -> Result<Roh, Error> {
         xml: r.try_get("xml")?,
         anzahlungen: r.try_get("anzahlungen")?,
         service_time_not_agreed: r.try_get("service_time_not_agreed")?,
+        received_on: r.try_get("received_on")?,
     })
 }
 
@@ -1059,9 +1096,15 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     } else {
         vec![]
     };
-    let deductions = if r.art == "schluss" {
+    let angaben = if r.art == "schluss" {
         let bis = r.rechnungsdatum.unwrap_or(ctx.heute());
-        crate::anzahlung::deductions(ctx, &r, bis).await?
+        crate::anzahlung::angaben(ctx, &r, bis).await?
+    } else {
+        Default::default()
+    };
+    let deductions = angaben.deductions.clone();
+    let unsettled_anzahlungen = if r.art == "rechnung" && r.ausgestellt_am.is_none() {
+        crate::anzahlung::erhaltene_des_kunden(ctx, r.kunde_id, r.id).await?
     } else {
         vec![]
     };
@@ -1070,16 +1113,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         let heute = ctx.heute();
         // A Storno or Korrektur names the Rechnung it corrects (BG-3) from its original.
         let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
-        let beleg = beleg_aus(
-            &r,
-            &kunde,
-            &absender,
-            "ENTWURF",
-            heute,
-            heute,
-            bezug,
-            deductions.clone(),
-        );
+        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, bezug, &angaben);
         let syntax = if format == EFormat::Zugferd {
             crate::erechnung::Syntax::Zugferd
         } else {
@@ -1168,6 +1202,8 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         anzahlungen: r.anzahlungen.clone(),
         settled_by: s.settled_by,
         service_time_not_agreed: r.service_time_not_agreed,
+        received_on: r.received_on,
+        unsettled_anzahlungen,
         dateien,
         zustellungen: s.zustellungen,
         fehlend: fehlend_,
@@ -1227,11 +1263,12 @@ pub(crate) async fn entwurf_schreiben(
     sqlx::query(
         "insert into rechnung (mandant_id, id, betrieb_id, art, kunde_id, positionen, leistungsdatum, leistung_von, leistung_bis,
            zahlungsziel_tage, text, hinweise, storno_von, korrektur_von, angebot_id, serie_id, erstellt_am, erstellt_von,
-           teilleistungen, zahlungstermin_vereinbart, anzahlungen, service_time_not_agreed)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+           teilleistungen, zahlungstermin_vereinbart, anzahlungen, service_time_not_agreed, received_on)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
          on conflict (id) do update set betrieb_id = $3, art = $4, kunde_id = $5, positionen = $6, leistungsdatum = $7,
            leistung_von = $8, leistung_bis = $9, zahlungsziel_tage = $10, text = $11, hinweise = $12, angebot_id = $15,
-           teilleistungen = $19, zahlungstermin_vereinbart = $20, anzahlungen = $21, service_time_not_agreed = $22",
+           teilleistungen = $19, zahlungstermin_vereinbart = $20, anzahlungen = $21, service_time_not_agreed = $22,
+           received_on = $23",
     )
     .bind(ctx.target.id())
     .bind(id)
@@ -1255,6 +1292,7 @@ pub(crate) async fn entwurf_schreiben(
     .bind(e.zahlungstermin_vereinbart)
     .bind(&e.anzahlungen)
     .bind(e.service_time_not_agreed && matches!(art, "anzahlung" | "storno"))
+    .bind(e.received_on.filter(|_| art == "anzahlung"))
     .execute(ctx.db())
     .await?;
     Ok(id)
@@ -1262,7 +1300,7 @@ pub(crate) async fn entwurf_schreiben(
 
 // ---------- rendering ----------
 
-pub(crate) fn betrag_text(b: Betrag) -> String {
+pub fn betrag_text(b: Betrag) -> String {
     let b = rund(b);
     let s = format!("{:.2}", b.abs());
     let (ganz, cent) = s.split_once('.').unwrap_or((&s, "00"));
@@ -1395,11 +1433,19 @@ pub(crate) fn anzeige(
     art: &str,
     datum: Option<NaiveDate>,
     zeitraum: Option<Leistungszeitraum>,
+    received_on: Option<NaiveDate>,
+    rechnungsdatum: NaiveDate,
+    angaben: &crate::anzahlung::Angaben,
 ) -> (Option<NaiveDate>, Option<Leistungszeitraum>, Vec<String>) {
     if art == "anzahlung" {
-        (None, None, vec![anzahlung_hinweis(datum, zeitraum)])
+        let mut n = vec![anzahlung_hinweis(datum, zeitraum)];
+        // § 14 Abs. 4 Satz 1 Nr. 6 UStG: the day of the receipt where it differs from the invoice date.
+        if let Some(d) = received_on.filter(|d| *d < rechnungsdatum) {
+            n.push(format!("Die Zahlung wurde am {} vereinnahmt.", datum_text(d)));
+        }
+        (None, None, n)
     } else {
-        (datum, zeitraum, vec![])
+        (datum, zeitraum, angaben.notes.clone())
     }
 }
 
@@ -1700,10 +1746,10 @@ fn beleg_aus(
     datum: NaiveDate,
     faellig: NaiveDate,
     bezug: Option<(String, NaiveDate)>,
-    deductions: Vec<crate::erechnung::Abzug>,
+    angaben: &crate::anzahlung::Angaben,
 ) -> crate::erechnung::Beleg {
     // An Anzahlungsrechnung (386) names the expected time of the supply in a note, not as the
-    // delivery date (BT-72) of a supply done.
+    // delivery date (BT-72) of a supply done; a payment received before the invoice date in BT-7.
     let anzahlung = r.art == "anzahlung";
     crate::erechnung::Beleg {
         typ: match r.art.as_str() {
@@ -1717,12 +1763,18 @@ fn beleg_aus(
         faellig_am: faellig,
         leistungsdatum: r.leistungsdatum.filter(|_| !anzahlung),
         leistungszeitraum: r.leistungszeitraum.filter(|_| !anzahlung).map(|z| (z.von, z.bis)),
-        notizen: if anzahlung {
-            vec![anzahlung_hinweis(r.leistungsdatum, r.leistungszeitraum)]
-        } else {
-            vec![]
-        },
-        deductions,
+        notizen: anzeige(
+            &r.art,
+            r.leistungsdatum,
+            r.leistungszeitraum,
+            r.received_on,
+            datum,
+            angaben,
+        )
+        .2,
+        deductions: angaben.deductions.clone(),
+        preceding: angaben.preceding.clone(),
+        tax_point_date: r.received_on.filter(|d| anzahlung && *d < datum),
         absender: a.clone(),
         kaeufer: crate::erechnung::Kaeufer {
             name: kunde.name.clone(),
@@ -1902,8 +1954,20 @@ impl Command for Vorschau {
                 let ziel = zahlungsziel(ctx, &r.kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
                 let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
                 let logo = logo(ctx, r.betrieb_id).await?;
-                let (leistungsdatum, leistungszeitraum, notizen) =
-                    anzeige(&r.art, r.leistungsdatum, r.leistungszeitraum);
+                let o = roh(ctx, r.rechnung_id).await?;
+                let angaben = if o.art == "schluss" {
+                    crate::anzahlung::angaben(ctx, &o, datum).await?
+                } else {
+                    Default::default()
+                };
+                let (leistungsdatum, leistungszeitraum, notizen) = anzeige(
+                    &r.art,
+                    r.leistungsdatum,
+                    r.leistungszeitraum,
+                    r.received_on,
+                    datum,
+                    &angaben,
+                );
                 rendern(&Darstellung {
                     art: &r.art,
                     nummer: "ENTWURF",
@@ -2110,6 +2174,9 @@ async fn buchen_mit_beleg(
     let e = Erfassung {
         auf_berichtigung_warten: false,
         berichtigung_zugang: None,
+        prepayment_for: None,
+        prepayments: None,
+        deducted_on_invoice: None,
         beleg_id: Some(beleg),
         eigenbeleg: None,
         vorgang_id: None,
@@ -2432,6 +2499,10 @@ pub struct AusstellenPayload {
     pub rechnung_id: Uuid,
     #[serde(default)]
     pub rechnungsdatum: Option<NaiveDate>,
+    /// The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
+    /// settled: none of them belongs to this supply.
+    #[serde(default)]
+    pub unrelated_anzahlungen: bool,
 }
 
 pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Rechnung, Error> {
@@ -2500,39 +2571,44 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         None => None,
     };
     // Anzahlungsrechnung and Schlussrechnung (crate::anzahlung).
-    let deductions = match r.art.as_str() {
+    let angaben = match r.art.as_str() {
         "anzahlung" => {
             crate::anzahlung::pruefen(ctx, &r.positionen, datum).await?;
-            vec![]
+            if let Some(d) = r.received_on.filter(|d| *d > datum) {
+                return Err(validation(
+                    format!("the payment is received on {d}, after the invoice date"),
+                    format!(
+                        "Die Zahlung ist am {} eingegangen, nach dem Rechnungsdatum.",
+                        datum_text(d)
+                    ),
+                )
+                .next("Leave the day of receipt out; the payment is recorded when it arrives.")
+                .next_de("Lass den Tag der Vereinnahmung weg; die Zahlung wird erfasst, wenn sie eingeht."));
+            }
+            Default::default()
         }
         "schluss" => {
-            if !r.anzahlungen.is_empty() && regeln::status(ctx, tag).await?.ist {
-                return Err(validation(
-                    "Decuma deducts Anzahlungen in a Schlussrechnung under Sollversteuerung only",
-                    "Anzahlungen zieht Decuma in einer Schlussrechnung nur bei Sollversteuerung ab.",
-                )
-                .next("Issue the Schlussrechnung outside Decuma and book it by hand (buchung.buchen).")
-                .next_de("Stelle die Schlussrechnung außerhalb von Decuma aus und buche sie von Hand."));
-            }
             crate::anzahlung::schluss_pruefen(ctx, &r, tag, datum).await?;
-            crate::anzahlung::deductions(ctx, &r, datum).await?
+            crate::anzahlung::angaben(ctx, &r, datum).await?
         }
-        _ => vec![],
+        _ => Default::default(),
     };
-    if r.art == "rechnung" {
-        let offen = crate::anzahlung::offene_des_kunden(ctx, r.kunde_id, r.id).await?;
-        let erhalten: Vec<&str> = offen
-            .iter()
-            .filter(|o| o.2 > Betrag::ZERO)
-            .map(|o| o.1.as_str())
-            .collect();
-        if !erhalten.is_empty() {
-            let l = erhalten.join(", ");
-            ctx.warn(
-                "anzahlung_not_deducted",
-                &format!("Anzahlungen were received on {l} from this Kunde; if this Rechnung bills the same order, issue a Schlussrechnung that deducts them (§ 14 Abs. 5 Satz 2 UStG)."),
-                &format!("Auf {l} sind Anzahlungen dieses Kunden eingegangen; rechnet diese Rechnung denselben Auftrag ab, stelle eine Schlussrechnung aus, die sie abzieht (§ 14 Abs. 5 Satz 2 UStG)."),
-            );
+    let deductions = angaben.deductions.clone();
+    // A Rechnung to a Kunde with Anzahlungen received and not settled: whether one belongs to
+    // this supply decides whether it is deducted (§ 14 Abs. 5 Satz 2 UStG, otherwise its tax is
+    // owed again, § 14c Abs. 1 UStG): asked, not assumed (ADR 0039).
+    if r.art == "rechnung" && !p.unrelated_anzahlungen {
+        let l = crate::anzahlung::erhaltene_des_kunden(ctx, r.kunde_id, r.id)
+            .await?
+            .join(", ");
+        if !l.is_empty() {
+            return Err(Error::new(
+                Code::Conflict,
+                format!("Anzahlungen were received from this Kunde on {l}: does one of them belong to this supply?"),
+            )
+            .de(format!("Auf {l} sind Anzahlungen dieses Kunden eingegangen: Gehört eine davon zu dieser Leistung?"))
+            .next("If yes, make this Entwurf a Schlussrechnung naming them (rechnung.entwurf_aendern with art schluss and anzahlungen); if no, issue it with unrelated_anzahlungen true.")
+            .next_de("Wenn ja, mach den Entwurf zur Schlussrechnung, die sie nennt; wenn nein, stelle ihn mit der Antwort „gehört nicht dazu“ aus."));
         }
     }
     let (nummer, zaehler) = naechste_nummer(ctx, r.betrieb_id, datum.year()).await?;
@@ -2626,7 +2702,14 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         .collect();
     let logo = logo(ctx, r.betrieb_id).await?;
     let bezug = original.as_ref().and_then(|o| o.nummer.clone().zip(o.rechnungsdatum));
-    let (leistungsdatum, leistungszeitraum, notizen) = anzeige(&r.art, r.leistungsdatum, r.leistungszeitraum);
+    let (leistungsdatum, leistungszeitraum, notizen) = anzeige(
+        &r.art,
+        r.leistungsdatum,
+        r.leistungszeitraum,
+        r.received_on,
+        datum,
+        &angaben,
+    );
     let darstellung = Darstellung {
         art: &r.art,
         nummer: &nummer,
@@ -2648,12 +2731,12 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let (bytes, xml) = match format {
         EFormat::Pdf => (rendern(&darstellung), None),
         EFormat::Zugferd => {
-            let beleg = beleg_aus(&r, &kunde, &a, &nummer, datum, faellig, bezug, deductions.clone());
+            let beleg = beleg_aus(&r, &kunde, &a, &nummer, datum, faellig, bezug, &angaben);
             let f = formate(ctx, datum).await?;
             zugferd(&beleg, &f, &gedruckt, r.text.as_deref(), logo).map(|(pdf, _)| (pdf, None))?
         }
         EFormat::Xrechnung => {
-            let beleg = beleg_aus(&r, &kunde, &a, &nummer, datum, faellig, bezug, deductions.clone());
+            let beleg = beleg_aus(&r, &kunde, &a, &nummer, datum, faellig, bezug, &angaben);
             let f = formate(ctx, datum).await?;
             let x = crate::erechnung::schreiben(&beleg, &f, crate::erechnung::Syntax::XrechnungUbl)?;
             (rendern(&darstellung), Some(x.into_bytes()))
@@ -3475,6 +3558,7 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
         art: None,
         anzahlungen: vec![],
         service_time_not_agreed: o.service_time_not_agreed,
+        received_on: o.received_on,
     };
     let bezug = if art == "storno" {
         (Some(id), None, None)
@@ -3680,6 +3764,7 @@ impl Command for Einliefern {
             art: None,
             anzahlungen: vec![],
             service_time_not_agreed: false,
+            received_on: None,
         };
         let id = entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
         let r = roh(ctx, id).await?;
@@ -3964,7 +4049,12 @@ async fn als_xml(ctx: &mut Ctx, id: Uuid) -> Result<(Roh, bool, crate::erechnung
     k.leitweg_id = k.leitweg_id.or(jetzt.leitweg_id);
     k.nummer = k.nummer.or(jetzt.nummer);
     k.email_rechnung = k.email_rechnung.or(jetzt.email_rechnung);
-    let b = beleg_aus(&o, &k, &a, &nummer, datum, faellig, None, r.deductions.clone());
+    let angaben = if o.art == "schluss" {
+        crate::anzahlung::angaben(ctx, &o, datum).await?
+    } else {
+        Default::default()
+    };
+    let b = beleg_aus(&o, &k, &a, &nummer, datum, faellig, None, &angaben);
     Ok((o, pflicht, b))
 }
 

@@ -60,7 +60,18 @@ fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
         .filter(|v| v.0 == Art::Abschluss && v.1 == kennung && v.2 <= ende)
         .max_by_key(|v| v.2)
         .filter(|v| bis(v.2).is_none_or(|b| b >= ende))
-        .map(|v| v.3.as_array().unwrap().clone())
+        .map(|v| {
+            // The supplements `<kennung>.<name>` of the year, as the loader merges them.
+            let mut e = v.3.as_array().unwrap().clone();
+            let erg = format!("{kennung}.");
+            for x in decuma_regelwerk::inhalte(&alle)
+                .into_iter()
+                .filter(|x| x.0 == Art::Abschluss && x.1.starts_with(&erg) && x.2 <= ende)
+            {
+                e.extend(x.3.as_array().unwrap().iter().cloned());
+            }
+            e
+        })
 }
 
 /// The rules of the schemes of a year, None when the year has no version.
@@ -2577,6 +2588,29 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 Err(Fehler::Jahresergebnis { .. }) => Ok(()),
                 x => Err(format!("engine {x:?}")),
             };
+        }
+        // The Anzahlung Konten (supplements `skr04.anzahlungen`, `ebilanz.anzahlungen`) on their positions.
+        "ja-ebilanz-036" => {
+            let Some(t) = taxonomie() else {
+                return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
+            };
+            let mut sa: Vec<Saldo> = arr(g, "salden_am_stichtag")
+                .iter()
+                .map(|k| saldo(s(k, "konto").unwrap(), b(k, "saldo").unwrap(), None))
+                .collect();
+            // The balances of the case stand alone; a Verbindlichkeit closes the Bilanz.
+            let rest: Betrag = sa.iter().map(|x| x.saldo).sum();
+            sa.push(saldo("3300", -rest, None));
+            let l = eb::lauf(&sa, &zuordnung, &t, eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
+            for w in arr(e, "wenn_konten_in_regeldaten") {
+                let (konto, pos) = (s(w, "konto").unwrap(), s(w, "position").unwrap());
+                if !l.kontennachweis.iter().any(|n| n.konto == konto && n.position == pos) {
+                    diff.push(format!("{konto}: not on {pos}"));
+                }
+                if l.werte.get(pos) != b(w, "wert").as_ref() {
+                    diff.push(format!("{pos}: engine {:?}", l.werte.get(pos)));
+                }
+            }
         }
         "ja-ebilanz-007" => {
             let k = &g["konto"];

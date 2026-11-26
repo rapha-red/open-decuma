@@ -295,7 +295,49 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
         }
     }
     zuordnung(&versionen, &mut out);
+    ergaenzungen(&versionen, &mut out);
     (versionen, out)
+}
+
+/// The rule set a version supplements: `skr04.anzahlungen` adds entries to `skr04` of its art.
+pub fn basis_der_ergaenzung(kennung: &str) -> Option<&str> {
+    kennung.split_once('.').map(|(b, _)| b)
+}
+
+/// A supplement adds entries to every version of its base whose range it overlaps; it never names a
+/// key one of them has, nor a role (the code asks the base for a role), and it has a base.
+fn ergaenzungen(versionen: &[Version], out: &mut Vec<String>) {
+    let schneidet = |a: &Version, b: &Version| {
+        a.gueltig_ab <= b.gueltig_bis.unwrap_or(NaiveDate::MAX)
+            && b.gueltig_ab <= a.gueltig_bis.unwrap_or(NaiveDate::MAX)
+    };
+    for e in versionen {
+        let Some(basis) = basis_der_ergaenzung(&e.kennung) else {
+            continue;
+        };
+        let basen: Vec<&Version> = versionen
+            .iter()
+            .filter(|b| b.art == e.art && b.kennung == basis && schneidet(b, e))
+            .collect();
+        if basen.is_empty() {
+            out.push(format!(
+                "{}: supplements no version of {} {basis}",
+                e.datei,
+                e.art.as_str()
+            ));
+        }
+        for x in e.inhalt.as_array().into_iter().flatten() {
+            let k = x["schluessel"].as_str().unwrap_or_default();
+            for b in &basen {
+                if b.inhalt.as_array().into_iter().flatten().any(|y| y["schluessel"] == k) {
+                    out.push(format!("{}: entry {k} is already defined by {}", e.datei, b.datei));
+                }
+            }
+            if x.get("rolle").is_some() {
+                out.push(format!("{}: entry {k}: a supplement names no role", e.datei));
+            }
+        }
+    }
 }
 
 /// A number range of rule data: "0500-0699" or "1950", optionally with ":soll" or ":haben".
@@ -369,10 +411,8 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
                 out.push(format!("{}: Konto {nr}: no position {pos} in a Gliederung", v.datei));
                 continue;
             };
-            let bereiche = p["bereiche"][v.kennung.as_str()]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
+            let kennung = basis_der_ergaenzung(&v.kennung).unwrap_or(&v.kennung);
+            let bereiche = p["bereiche"][kennung].as_array().cloned().unwrap_or_default();
             if !bereiche.iter().any(|b| im_bereich(b.as_str().unwrap_or_default(), nr)) {
                 out.push(format!("{}: Konto {nr} lies in no range of position {pos}", v.datei));
             }

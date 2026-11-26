@@ -12,39 +12,17 @@
 use chrono::NaiveDate;
 use decuma_commands::{Ctx, Error};
 use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
 
 use crate::erechnung::Abzug;
 use crate::journal::{self, Neu, Rolle, Seite, Zeile};
 use crate::rechnung::{Position, Roh};
 use crate::{betrieb, regeln, validation};
 
-/// The Konto of the Anzahlungen received (kb accounting/konten-je-funktion-skr03-skr04.md: SKR04
-/// 3250, SKR03 1710, Passiva C. 3.). Not in the Kontenrahmen rule data, whose loaded versions never
-/// change (ADR 0016): the first receipt adds it as an own Konto of the Betrieb (konto.anlegen), in
-/// the range of passiva.C.3 of the Gliederung.
-pub(crate) async fn konto_sichern(ctx: &mut Ctx, datum: NaiveDate) -> Result<String, Error> {
-    let b = betrieb(ctx, None).await?;
-    let plan = journal::plan(ctx, b, datum, false).await?;
-    let nummer = if plan.version.kennung == "skr03" {
-        "1710"
-    } else {
-        "3250"
-    };
-    if !plan.konten.contains_key(nummer) {
-        use decuma_commands::Command as _;
-        crate::journal::KontoAnlegen::handle(
-            crate::journal::KontoNeu {
-                betrieb_id: Some(b),
-                nummer: nummer.into(),
-                art: "passiv".into(),
-                bezeichnung: "Erhaltene Anzahlungen auf Bestellungen".into(),
-            },
-            ctx,
-        )
-        .await?;
-    }
-    Ok(nummer.into())
-}
+/// The Konto of the Anzahlungen received, net of the tax, whatever the treatment (kb
+/// accounting/konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung: SKR04 3250, SKR03 1710, Passiva
+/// C. 3.), from the Kontenrahmen supplement `<kennung>.anzahlungen` (regelwerk/).
+pub(crate) const ERHALTENE_ANZAHLUNGEN: &str = "3250";
 
 fn zeile(konto: String, seite: Seite, betrag: Betrag) -> Zeile {
     Zeile {
@@ -61,48 +39,65 @@ fn zeile(konto: String, seite: Seite, betrag: Betrag) -> Zeile {
     }
 }
 
-/// Refuses what this kind does not take: Istversteuerung or a Kleinunternehmer on `tag`, and a
-/// position whose tax does not arise with the receipt (only own taxable turnover: § 13 Abs. 1
-/// Nr. 1 Buchst. a Satz 4 UStG; tax-free and § 13b supplies are not reported at receipt, kb
-/// "Folgen für die Software").
+/// A treatment without domestic tax that an Anzahlung may take (kb
+/// buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitte 2 and 3, Regel 1):
+/// steuerfrei (E), innergemeinschaftliche Lieferung (K), Ausfuhr (G), sonstige Leistung an einen
+/// Unternehmer im übrigen Gemeinschaftsgebiet (AE), nicht steuerbar im Drittland (O), Kleinunternehmer.
+/// Its receipt is reported in no Kennzahl; the whole amount is with the Schlussrechnung (Abschnitt 13.5
+/// Abs. 4 Satz 1 UStAE; Anleitung USt 1 E 2026 zu den Zeilen 19 bis 23, 33 und 35). Not § 13b (the
+/// customer owes the tax) and not "keine Angabe".
+pub(crate) fn ohne_inlandssteuer(r: &regeln::SchluesselRegel) -> bool {
+    r.richtung == "ausgang" && r.satz.is_none() && r.steuer_schuldet.is_none() && r.meldezeitraum != "keine"
+}
+
+/// Own taxable turnover at home: its tax arises with the receipt (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).
+fn mit_inlandssteuer(r: &regeln::SchluesselRegel) -> bool {
+    r.eigene_steuer() && r.anzahlung_bei_zahlung && r.satz.is_some()
+}
+
+/// Refuses a position this kind does not take: § 13b (Kennzahl 60: in which period the supplier
+/// reports the Anzahlung is open in the sources, kb Abschnitt 3 Regel 6 and Offene Punkte) and any
+/// treatment that is neither taxable at home nor one of [`ohne_inlandssteuer`].
 pub(crate) async fn pruefen(ctx: &mut Ctx, positionen: &[Position], tag: NaiveDate) -> Result<(), Error> {
-    let s = regeln::status(ctx, tag).await?;
-    let weg = |e: Error| {
-        e.next("Issue a Rechnung after the supply; book an Anzahlung received before it by hand (buchung.buchen).")
-            .next_de("Stelle nach der Leistung eine Rechnung aus; buche eine vorher erhaltene Anzahlung von Hand.")
-    };
-    if s.ist || s.kleinunternehmer {
-        return Err(weg(validation(
-            "Decuma issues an Anzahlungsrechnung under Sollversteuerung only",
-            "Eine Anzahlungsrechnung stellt Decuma nur bei Sollversteuerung aus.",
-        )));
-    }
     let (_, regeln) = regeln::schluessel(ctx, tag).await?;
     for p in positionen {
-        let ok = regeln
-            .iter()
-            .find(|r| r.schluessel == p.steuerschluessel)
-            .is_some_and(|r| r.eigene_steuer() && r.anzahlung_bei_zahlung && r.satz.is_some());
-        if !ok {
-            return Err(weg(validation(
+        let r = regeln.iter().find(|r| r.schluessel == p.steuerschluessel);
+        if r.is_some_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger")) {
+            return Err(validation(
+                format!("position {}: no Anzahlungsrechnung for a supply whose tax the customer owes (§ 13b UStG)", p.pos),
                 format!(
-                    "position {}: an Anzahlungsrechnung takes taxable supplies at home only ({})",
+                    "Position {}: Eine Anzahlungsrechnung über eine Leistung an einen Kunden, der die Steuer schuldet, wird nicht erstellt.",
+                    p.pos
+                ),
+            )
+            .next("After the supply, issue one Rechnung over the whole Entgelt with the note that the recipient owes the tax.")
+            .next_de("Stelle nach der Leistung eine Rechnung über das ganze Entgelt mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers."));
+        }
+        if !r.is_some_and(|r| mit_inlandssteuer(r) || ohne_inlandssteuer(r)) {
+            return Err(validation(
+                format!(
+                    "position {}: an Anzahlungsrechnung does not take this treatment ({})",
                     p.pos, p.steuerschluessel
                 ),
                 format!(
-                    "Position {}: Eine Anzahlungsrechnung nimmt nur im Inland steuerpflichtige Leistungen ({}).",
+                    "Position {}: Diese Behandlung nimmt eine Anzahlungsrechnung nicht ({}).",
                     p.pos, p.behandlung
                 ),
-            )));
+            )
+            .next("Issue a Rechnung after the supply.")
+            .next_de("Stelle nach der Leistung eine Rechnung aus."));
         }
     }
     Ok(())
 }
 
 /// The lines of a payment of `betrag` on an Anzahlungsrechnung of which `vorher` was paid before:
-/// per Steuerschlüssel the share of Entgelt on Erhaltene Anzahlungen and of the tax, both Haben,
-/// due on `datum`; the share of each rate in proportion to the gross (kb Beispiel 3; a partial
-/// payment taxes only what is received, Abschnitt 14.8 Abs. 5 UStAE). The money line is the
+/// per Steuerschlüssel the share of Entgelt on Erhaltene Anzahlungen and of the tax, both Haben;
+/// the share of each rate in proportion to the gross (kb Beispiel 3; a partial payment taxes only
+/// what is received, Abschnitt 14.8 Abs. 5 UStAE). Taxable at home: due on `datum`, under
+/// Istversteuerung as a line posted at payment (Abschnitt 13.6 Abs. 1 Satz 2 UStAE). Without domestic
+/// tax: no Meldedatum, no Kennzahl (kb Abschnitte 2 and 3). A part payment on a mix of both is
+/// asked (Abschnitt 13.5 Abs. 3 Satz 3 UStAE names no key for the split). The money line is the
 /// caller's.
 pub(crate) async fn zahlungszeilen(
     ctx: &mut Ctx,
@@ -112,9 +107,24 @@ pub(crate) async fn zahlungszeilen(
     datum: NaiveDate,
 ) -> Result<Vec<Zeile>, Error> {
     pruefen(ctx, positionen, datum).await?;
-    let anzahlungen = konto_sichern(ctx, datum).await?;
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, datum, false).await?;
+    let anzahlungen = plan.konto_der_regel(ERHALTENE_ANZAHLUNGEN)?;
+    let status = regeln::status(ctx, datum).await?;
+    let ist = status.ist;
+    // Issued as a Kleinunternehmer, received under regular taxation (or the reverse): how the
+    // Anzahlung is taxed then, Decuma does not compute (kb Abschnitt 2, Regel 5).
+    if positionen
+        .iter()
+        .any(|p| (p.steuerschluessel == "KLEINUNTERNEHMER") != status.kleinunternehmer)
+    {
+        return Err(validation(
+            "this Anzahlungsrechnung was issued under another Kleinunternehmer status than the one on the day of receipt; how the Anzahlung is taxed Decuma does not compute",
+            "Diese Anzahlungsrechnung wurde mit einem anderen Kleinunternehmer-Status ausgestellt, als am Tag der Zahlung gilt; wie die Anzahlung dann zu versteuern ist, berechnet Decuma nicht.",
+        )
+        .next("Book this payment by hand (buchung.buchen) after deciding how it is taxed.")
+        .next_de("Entscheide, wie die Anzahlung zu versteuern ist, und buche diese Zahlung von Hand."));
+    }
     let ab = plan.schluessel_ab;
     let mut gruppen: Vec<(String, Betrag, Betrag)> = vec![];
     for p in positionen {
@@ -126,26 +136,55 @@ pub(crate) async fn zahlungszeilen(
             None => gruppen.push((p.steuerschluessel.clone(), p.netto, p.steuersatz)),
         }
     }
-    let gruppen: Vec<(String, Betrag, Betrag)> = gruppen
+    let gruppen: Vec<(String, Betrag, Betrag, bool)> = gruppen
         .into_iter()
-        .map(|(k, n, s)| (k, n, regeln::steuer_aus_netto(n, s)))
+        .map(|(k, n, s)| {
+            let mit = plan.regel(&k).is_ok_and(mit_inlandssteuer);
+            (
+                k,
+                n,
+                if mit {
+                    regeln::steuer_aus_netto(n, s)
+                } else {
+                    Betrag::ZERO
+                },
+                mit,
+            )
+        })
         .collect();
     let brutto: Betrag = gruppen.iter().map(|g| g.1 + g.2).sum();
+    if gruppen.iter().any(|g| g.3) && gruppen.iter().any(|g| !g.3) && (vorher + betrag != brutto || !vorher.is_zero()) {
+        return Err(validation(
+            "a part payment on an Anzahlungsrechnung with positions with and without domestic tax: which positions it pays is not settled by Decuma",
+            "Eine Teilzahlung auf eine Anzahlungsrechnung mit Positionen mit und ohne inländische Steuer: Auf welche Positionen sie entfällt, legt Decuma nicht fest.",
+        )
+        .next("Ask the customer which positions the payment is for; issue one Anzahlungsrechnung per treatment, or book this payment by hand (buchung.buchen).")
+        .next_de("Kläre mit dem Kunden, auf welche Positionen die Zahlung entfällt; stelle je Behandlung eine eigene Anzahlungsrechnung aus, oder buche diese Zahlung von Hand."));
+    }
     let mut out = vec![];
-    for (key, netto, steuer) in gruppen {
-        let regel = plan.regel(&key)?;
-        let st =
-            crate::zahlung::faellig(steuer, vorher + betrag, brutto) - crate::zahlung::faellig(steuer, vorher, brutto);
-        let ba = crate::zahlung::faellig_basis(netto, steuer, vorher + betrag, brutto)
-            - crate::zahlung::faellig_basis(netto, steuer, vorher, brutto);
-        let konto_steuer = regel
-            .konto_steuer
-            .clone()
-            .ok_or_else(|| crate::internal(format!("{key} without a tax Konto")))?;
-        for (konto, wert, rolle) in [
-            (anzahlungen.clone(), ba, Rolle::Basis),
-            (plan.konto_der_regel(&konto_steuer)?, st, Rolle::Steuer),
-        ] {
+    for (key, netto, steuer, mit) in gruppen {
+        let anteil = |x: Betrag| {
+            crate::zahlung::faellig(x, vorher + betrag, brutto) - crate::zahlung::faellig(x, vorher, brutto)
+        };
+        let (ba, st) = if mit {
+            (
+                crate::zahlung::faellig_basis(netto, steuer, vorher + betrag, brutto)
+                    - crate::zahlung::faellig_basis(netto, steuer, vorher, brutto),
+                anteil(steuer),
+            )
+        } else {
+            (anteil(netto), Betrag::ZERO)
+        };
+        let mut zeilen = vec![(anzahlungen.clone(), ba, Rolle::Basis)];
+        if mit {
+            let konto_steuer = plan
+                .regel(&key)?
+                .konto_steuer
+                .clone()
+                .ok_or_else(|| crate::internal(format!("{key} without a tax Konto")))?;
+            zeilen.push((plan.konto_der_regel(&konto_steuer)?, st, Rolle::Steuer));
+        }
+        for (konto, wert, rolle) in zeilen {
             if wert.is_zero() {
                 continue;
             }
@@ -153,7 +192,9 @@ pub(crate) async fn zahlungszeilen(
                 steuerschluessel: Some(key.clone()),
                 steuerschluessel_ab: Some(ab),
                 rolle: Some(rolle),
-                meldedatum: Some(datum),
+                meldedatum: mit.then_some(datum),
+                bei_zahlung: mit && ist,
+                leistung_meldedatum: (mit && ist).then_some(datum),
                 ..zeile(konto, Seite::Haben, wert)
             });
         }
@@ -161,10 +202,10 @@ pub(crate) async fn zahlungszeilen(
     Ok(out)
 }
 
-/// What was received on an Anzahlungsrechnung up to `bis`, per Steuerschlüssel, version, role and
-/// Konto (Haben minus Soll of the keyed lines of its payment Buchungen not reversed), and the day
-/// of the last receipt.
-type Erhalten = (String, Option<NaiveDate>, String, String, Betrag);
+/// What was received on an Anzahlungsrechnung up to `bis`, per Steuerschlüssel, version, role,
+/// Konto and whether it was reported at receipt (Haben minus Soll of the keyed lines of its payment
+/// Buchungen not reversed), and the day of the last receipt.
+type Erhalten = (String, Option<NaiveDate>, String, String, bool, Betrag);
 
 pub(crate) async fn erhalten(
     ctx: &mut Ctx,
@@ -174,11 +215,11 @@ pub(crate) async fn erhalten(
     const OHNE_STORNO: &str = "z.posten_id = $1 and z.art = 'anzahlung' and z.datum <= $2
         and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)";
     let zeilen: Vec<Erhalten> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select l.steuerschluessel, l.steuerschluessel_ab, l.rolle, l.konto,
+        "select l.steuerschluessel, l.steuerschluessel_ab, l.rolle, l.konto, l.meldedatum is not null,
            sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
          from zahlung z join buchungszeile l on l.buchung_id = z.buchung_id
          where {OHNE_STORNO} and l.steuerschluessel is not null and l.rolle in ('basis', 'steuer')
-         group by 1, 2, 3, 4 order by 1, 3"
+         group by 1, 2, 3, 4, 5 order by 1, 3"
     )))
     .bind(anzahlung)
     .bind(bis)
@@ -191,27 +232,54 @@ pub(crate) async fn erhalten(
     .bind(bis)
     .fetch_one(ctx.db())
     .await?;
-    Ok((zeilen.into_iter().filter(|z| !z.4.is_zero()).collect(), zuletzt))
+    Ok((zeilen.into_iter().filter(|z| !z.5.is_zero()).collect(), zuletzt))
 }
 
-/// The Anzahlungen a Schlussrechnung deducts, as of `bis`: those of the Anzahlungsrechnungen it
-/// names on which something was received (an unpaid one is not deducted: § 14 Abs. 5 Satz 2 UStG,
-/// op-anzahlung-002).
-pub(crate) async fn deductions(ctx: &mut Ctx, r: &Roh, bis: NaiveDate) -> Result<Vec<Abzug>, Error> {
-    let mut out = vec![];
+/// What a Schlussrechnung says about the Anzahlungsrechnungen it names, as of `bis`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Angaben {
+    /// Those on which something was received before the supply (an unpaid one is not deducted:
+    /// § 14 Abs. 5 Satz 2 UStG, op-anzahlung-002).
+    pub deductions: Vec<Abzug>,
+    /// BG-3 of each named one: number and date.
+    pub preceding: Vec<(String, NaiveDate)>,
+    /// BT-22 for each named one on which less than requested was received: settled by this
+    /// Rechnung (kb anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 4, Regel 1).
+    pub notes: Vec<String>,
+}
+
+pub(crate) async fn angaben(ctx: &mut Ctx, r: &Roh, bis: NaiveDate) -> Result<Angaben, Error> {
+    let mut out = Angaben::default();
     for id in &r.anzahlungen {
         let a = crate::rechnung::roh(ctx, *id).await?;
-        let (zeilen, zuletzt) = erhalten(ctx, *id, bis).await?;
-        let (Some(nummer), Some(am)) = (a.nummer, zuletzt) else {
+        let (Some(nummer), Some(datum)) = (a.nummer.clone(), a.rechnungsdatum) else {
             continue;
         };
-        let summe = |rolle: &str| zeilen.iter().filter(|z| z.2 == rolle).map(|z| z.4).sum::<Betrag>();
-        out.push(Abzug {
-            number: nummer,
-            received_until: am,
-            net: summe("basis"),
-            tax: summe("steuer"),
-        });
+        out.preceding.push((nummer.clone(), datum));
+        let (zeilen, zuletzt) = erhalten(ctx, *id, bis).await?;
+        let summe = |rolle: &str| zeilen.iter().filter(|z| z.2 == rolle).map(|z| z.5).sum::<Betrag>();
+        let (net, tax) = (summe("basis"), summe("steuer"));
+        let angefordert = crate::rechnung::summen(&a.positionen).brutto;
+        let d = datum.format("%d.%m.%Y");
+        if zuletzt.is_none() {
+            out.notes.push(format!(
+                "Auf die Anzahlungsrechnung {nummer} vom {d} wurde vor der Leistung nichts gezahlt; sie ist durch diese Rechnung erledigt."
+            ));
+        } else if net + tax < angefordert {
+            out.notes.push(format!(
+                "Auf die Anzahlungsrechnung {nummer} vom {d} wurden vor der Leistung nur {} EUR von {} EUR gezahlt; sie ist durch diese Rechnung erledigt.",
+                crate::rechnung::betrag_text(net + tax),
+                crate::rechnung::betrag_text(angefordert)
+            ));
+        }
+        if let Some(am) = zuletzt {
+            out.deductions.push(Abzug {
+                number: nummer,
+                received_until: am,
+                net,
+                tax,
+            });
+        }
     }
     Ok(out)
 }
@@ -239,6 +307,17 @@ pub(crate) async fn offene_des_kunden(
     .fetch_all(ctx.db())
     .await?;
     Ok(rows)
+}
+
+/// The numbers of the Anzahlungsrechnungen of a Kunde with something received and not settled by
+/// a Schlussrechnung (op-anzahlung-005).
+pub(crate) async fn erhaltene_des_kunden(ctx: &mut Ctx, kunde: Uuid, ausser: Uuid) -> Result<Vec<String>, Error> {
+    Ok(offene_des_kunden(ctx, kunde, ausser)
+        .await?
+        .into_iter()
+        .filter(|o| o.2 > Betrag::ZERO)
+        .map(|o| o.1)
+        .collect())
 }
 
 /// The checks of a Schlussrechnung before it is issued (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8
@@ -283,7 +362,27 @@ pub(crate) async fn schluss_pruefen(ctx: &mut Ctx, r: &Roh, leistung: NaiveDate,
             .next("Reverse that payment and record it on the Schlussrechnung once issued.")
             .next_de("Diese Zahlung zurückbuchen und nach dem Ausstellen auf die Schlussrechnung buchen"));
         }
-        for (key, _, rolle, _, wert) in zeilen {
+        // The treatment of the Anzahlung is the Schlussrechnung's (kb Abschnitt 3, Regel 4; for the
+        // Kleinunternehmer Abschnitt 2, Regel 5: the limit passed or a year of regular taxation).
+        if let Some((key, ..)) = zeilen
+            .iter()
+            .find(|z| !r.positionen.iter().any(|p| p.steuerschluessel == z.0))
+        {
+            let am = zuletzt.map(|d| crate::DE.tag(d)).unwrap_or_default();
+            let monat = zuletzt.map(|d| d.format("%m/%Y").to_string()).unwrap_or_default();
+            let ku = key == "KLEINUNTERNEHMER";
+            return Err(validation(
+                format!("the Anzahlung received on {am} was booked with {key}, the Schlussrechnung has another treatment; Decuma does not decide how the Anzahlung is corrected"),
+                if ku {
+                    format!("Die Anzahlung vom {am} ging als Kleinunternehmer ein, die Schlussrechnung ist regelbesteuert (Grenze überschritten oder ein Jahr mit Regelbesteuerung). Sie wird nicht erstellt, bis du entschieden hast, wie die Anzahlung zu versteuern ist.")
+                } else {
+                    format!("Die Anzahlung vom {am} wurde mit einer anderen Behandlung gebucht als die Schlussrechnung. Sie wird nicht erstellt, bis du entschieden hast, ob die Anzahlung im Zeitraum {monat} anders zu versteuern war; dann wird die Voranmeldung dieses Zeitraums berichtigt.")
+                },
+            )
+            .next("Decide how the Anzahlung is taxed, correct its Buchung in the period of its receipt (buchung.stornieren and book it anew), then issue the Schlussrechnung.")
+            .next_de("Entscheide, wie die Anzahlung zu versteuern ist, berichtige ihre Buchung im Zeitraum der Vereinnahmung und stelle dann die Schlussrechnung aus."));
+        }
+        for (key, _, rolle, _, _, wert) in zeilen {
             let i = match je_schluessel.iter().position(|x| x.0 == key) {
                 Some(i) => i,
                 None => {
@@ -343,15 +442,32 @@ pub(crate) async fn verrechnen(
     leistung: NaiveDate,
     nummer: &str,
 ) -> Result<(), Error> {
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, datum, true).await?;
+    // Under Istversteuerung the Schlussrechnung's tax stands on „Umsatzsteuer nicht fällig“; the
+    // Verrechnung lowers that Konto by the tax of the Anzahlung, already reported at receipt, and
+    // reports nothing (kb anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 1, Regel 3 and 4).
+    let ist = regeln::status(ctx, leistung).await?.ist;
+    let paare = journal::nicht_faellig(&plan);
     let mut zeilen = vec![];
     for id in &r.anzahlungen {
         let (erhalten, _) = erhalten(ctx, *id, datum).await?;
-        for (key, ab, rolle, konto, wert) in erhalten {
+        for (key, ab, rolle, mut konto, gemeldet, wert) in erhalten {
+            let steuer = rolle != "basis";
+            if steuer
+                && ist
+                && let Some((nf, _)) = paare.iter().find(|(_, u)| **u == konto)
+            {
+                konto = nf.clone();
+            }
             zeilen.push(Zeile {
                 steuerschluessel: Some(key),
                 steuerschluessel_ab: ab,
-                rolle: Some(if rolle == "basis" { Rolle::Basis } else { Rolle::Steuer }),
-                meldedatum: Some(leistung),
+                rolle: Some(if steuer { Rolle::Steuer } else { Rolle::Basis }),
+                // Reported at receipt: taken off in the period of the supply (Soll); without domestic
+                // tax nothing was reported and the Schlussrechnung carries the whole amount.
+                meldedatum: (gemeldet && !ist).then_some(leistung),
+                leistung_meldedatum: (gemeldet && ist && steuer).then_some(leistung),
                 ..zeile(konto, Seite::Soll, wert)
             });
         }
@@ -360,8 +476,6 @@ pub(crate) async fn verrechnen(
     if summe.is_zero() {
         return Ok(());
     }
-    let b = betrieb(ctx, None).await?;
-    let plan = journal::plan(ctx, b, datum, true).await?;
     let forderungen = plan.konto_der_rolle("forderungen")?;
     zeilen.push(zeile(forderungen.clone(), Seite::Haben, summe));
     let (buchung, _) = journal::buchen(
@@ -407,4 +521,227 @@ pub(crate) async fn verrechnungen(ctx: &mut Ctx, posten: Uuid) -> Result<Vec<Uui
     .bind(posten)
     .fetch_all(ctx.db())
     .await?)
+}
+
+// ---------- incoming: own Anzahlungen to a supplier (kb Abschnitt 5) ----------
+
+/// The Rückfrage of a supplier's invoice while own Anzahlungen to the supplier are open: does one
+/// belong to it (kb Abschnitt 5, Regel 4)?
+pub(crate) const ZUGEHOERIG: &str = "anzahlung_zugehoerig";
+
+/// What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
+/// on until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung,
+/// welches Konto"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PrepaymentFor {
+    /// Waren, Roh-, Hilfs- und Betriebsstoffe (Vorräte, B.I.4).
+    Goods,
+    /// An immaterial asset of the Anlagevermögen, for example bought software (A.I.4).
+    IntangibleAsset,
+    /// Sachanlagen (A.II.4) by kind.
+    Land,
+    Building,
+    Machinery,
+    Equipment,
+    /// A sonstige Leistung that becomes an expense on its supply (B.II.4).
+    Service,
+}
+
+impl PrepaymentFor {
+    /// The Konto in SKR04 (supplement `skr04.anzahlungen`; SKR03 through its `skr04`).
+    pub fn skr04(self) -> &'static str {
+        match self {
+            PrepaymentFor::Goods => "1180",
+            PrepaymentFor::IntangibleAsset => "0170",
+            PrepaymentFor::Land => "0705",
+            PrepaymentFor::Building => "0720",
+            PrepaymentFor::Machinery => "0780",
+            PrepaymentFor::Equipment => "0795",
+            PrepaymentFor::Service => "1300",
+        }
+    }
+}
+
+/// An own Anzahlung to a supplier: the Buchung of its Anzahlungsrechnung, number, the Konto it
+/// stands on, its net amount and the Vorsteuer per Steuerschlüssel, and what is still unpaid.
+#[derive(Clone, Debug)]
+pub(crate) struct Geleistet {
+    pub buchung_id: Uuid,
+    pub nummer: String,
+    pub konto: String,
+    pub netto: Betrag,
+    pub vorsteuer: Vec<(String, Betrag)>,
+    pub offen: Betrag,
+}
+
+impl Geleistet {
+    pub fn brutto(&self) -> Betrag {
+        self.netto + self.vorsteuer.iter().map(|v| v.1).sum::<Betrag>()
+    }
+}
+
+/// The own Anzahlungen to a supplier (same issuer name or Geschäftspartner) that no supplier's
+/// Endrechnung has settled yet.
+pub(crate) async fn geleistete(
+    ctx: &mut Ctx,
+    aussteller: Option<&str>,
+    partner: Option<Uuid>,
+    ausser: Option<Uuid>,
+) -> Result<Vec<Geleistet>, Error> {
+    let rows: Vec<(Uuid, Option<String>, NaiveDate)> = sqlx::query_as(
+        "select b.id, b.erfassung->'belegdaten'->>'rechnungsnummer', b.datum from buchung b
+         where jsonb_typeof(b.erfassung->'prepayment_for') = 'string'
+           and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+           and ((lower(trim(b.erfassung->'belegdaten'->>'aussteller')) = lower(trim($1)) and trim($1) <> '')
+                or b.erfassung->>'geschaeftspartner_id' = $2::text)
+           and ($3::uuid is null or b.id <> $3)
+           and not exists (select 1 from buchung x where x.erfassung->'prepayments' ? b.id::text
+             and x.storno_von is null and not exists (select 1 from buchung s2 where s2.storno_von = x.id)
+             and ($3::uuid is null or x.id <> $3))
+         order by b.datum, b.nummer",
+    )
+    .bind(aussteller.unwrap_or_default())
+    .bind(partner)
+    .bind(ausser)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = vec![];
+    for (id, nummer, datum) in rows {
+        let zeilen: Vec<(String, String, Betrag, Option<String>, Option<String>)> = sqlx::query_as(
+            "select konto, seite, betrag, rolle, steuerschluessel from buchungszeile where buchung_id = $1 order by pos",
+        )
+        .bind(id)
+        .fetch_all(ctx.db())
+        .await?;
+        let konto = zeilen
+            .iter()
+            .find(|z| z.3.as_deref() == Some("basis") && z.1 == "soll")
+            .map(|z| z.0.clone())
+            .unwrap_or_default();
+        let netto = zeilen
+            .iter()
+            .filter(|z| z.3.as_deref() == Some("basis") && z.1 == "soll")
+            .map(|z| z.2)
+            .sum();
+        let mut vorsteuer: Vec<(String, Betrag)> = vec![];
+        for z in zeilen
+            .iter()
+            .filter(|z| z.3.as_deref() == Some("vorsteuer") && z.1 == "soll")
+        {
+            let k = z.4.clone().unwrap_or_default();
+            match vorsteuer.iter_mut().find(|v| v.0 == k) {
+                Some(v) => v.1 += z.2,
+                None => vorsteuer.push((k, z.2)),
+            }
+        }
+        let offen = crate::zahlung::alle(ctx, ctx.heute().max(datum), Some(id))
+            .await?
+            .into_iter()
+            .find(|p| p.posten_id == id)
+            .map_or(Betrag::ZERO, |p| p.rest);
+        out.push(Geleistet {
+            buchung_id: id,
+            nummer: nummer.unwrap_or_else(|| datum.format("%d.%m.%Y").to_string()),
+            konto,
+            netto,
+            vorsteuer,
+            offen,
+        });
+    }
+    Ok(out)
+}
+
+/// A supplier's Endrechnung with the own Anzahlungen it settles (kb Abschnitt 5, Regel 2 to 4;
+/// § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG, Abschnitt 15.3 Abs. 5 UStAE): the Vorsteuer of the
+/// Endrechnung is its whole tax less the Vorsteuer of the Anzahlungen (also when the invoice did not
+/// deduct them, Satz 3), and their net amount leaves the Anzahlung Konto; the expense keeps the whole
+/// Entgelt, the Verbindlichkeit is the rest. Each must be paid: the Vorsteuer of an Anzahlung comes
+/// only from its invoice and payment.
+pub(crate) fn endrechnung_verrechnen(zeilen: &mut Vec<Zeile>, verknuepft: &[Geleistet]) -> Result<(), Error> {
+    for g in verknuepft {
+        if g.offen > Betrag::ZERO {
+            return Err(validation(
+                format!(
+                    "no payment of the Anzahlung {} is recorded; its Vorsteuer comes with its payment",
+                    g.nummer
+                ),
+                format!(
+                    "Zur Anzahlung {} ist keine Zahlung erfasst; ihre Vorsteuer zählt erst mit der Zahlung.",
+                    g.nummer
+                ),
+            )
+            .next("Record the payment of the Anzahlung (Bank or zahlung.erfassen), then capture the Endrechnung.")
+            .next_de("Erfasse zuerst die Zahlung der Anzahlung, dann die Endrechnung."));
+        }
+        for (key, vst) in &g.vorsteuer {
+            let z = zeilen
+                .iter_mut()
+                .find(|z| {
+                    z.rolle == Some(Rolle::Vorsteuer) && z.steuerschluessel.as_deref() == Some(key) && z.betrag >= *vst
+                })
+                .ok_or_else(|| {
+                    validation(
+                        format!(
+                            "the Vorsteuer of the Anzahlung {} exceeds the tax of this invoice ({key})",
+                            g.nummer
+                        ),
+                        format!(
+                            "Die Vorsteuer der Anzahlung {} übersteigt die Steuer dieser Rechnung.",
+                            g.nummer
+                        ),
+                    )
+                    .next("Check which Anzahlungen belong to this invoice.")
+                    .next_de("Prüfe, welche Anzahlungen zu dieser Rechnung gehören.")
+                })?;
+            z.betrag -= *vst;
+        }
+        zeilen.retain(|z| !(z.rolle == Some(Rolle::Vorsteuer) && z.betrag.is_zero()));
+        if !g.netto.is_zero() {
+            zeilen.push(zeile(g.konto.clone(), Seite::Haben, g.netto));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn z(konto: &str, seite: Seite, betrag: &str, rolle: Option<Rolle>, key: Option<&str>) -> Zeile {
+        Zeile {
+            rolle,
+            steuerschluessel: key.map(Into::into),
+            ..zeile(konto.into(), seite, betrag.parse().unwrap())
+        }
+    }
+
+    /// op-anzahlung-016 (kb Abschnitt 5, Beispiel): Endrechnung 6,000.00 + 1,140.00, Anzahlung
+    /// 2,000.00 + 380.00 deducted: Vorsteuer 760.00, 1300 leaves with 2,000.00, rest 4,760.00.
+    #[test]
+    fn endrechnung_takes_vorsteuer_only_on_the_rest() {
+        let mut zeilen = vec![
+            z("6825", Seite::Soll, "6000.00", Some(Rolle::Basis), Some("VST_19")),
+            z("1406", Seite::Soll, "1140.00", Some(Rolle::Vorsteuer), Some("VST_19")),
+        ];
+        let g = Geleistet {
+            buchung_id: Uuid::nil(),
+            nummer: "LA-17".into(),
+            konto: "1300".into(),
+            netto: "2000.00".parse().unwrap(),
+            vorsteuer: vec![("VST_19".into(), "380.00".parse().unwrap())],
+            offen: Betrag::ZERO,
+        };
+        endrechnung_verrechnen(&mut zeilen, std::slice::from_ref(&g)).unwrap();
+        assert_eq!(zeilen[1].betrag, "760.00".parse::<Betrag>().unwrap());
+        assert_eq!((zeilen[2].konto.as_str(), zeilen[2].seite), ("1300", Seite::Haben));
+        assert_eq!(
+            journal::saldo(&zeilen),
+            "4760.00".parse::<Betrag>().unwrap(),
+            "the rest owed"
+        );
+        // op-anzahlung-018 analogue: an unpaid Anzahlung gives no Vorsteuer.
+        let unbezahlt = Geleistet { offen: g.brutto(), ..g };
+        assert!(endrechnung_verrechnen(&mut zeilen.clone(), &[unbezahlt]).is_err());
+    }
 }
