@@ -113,11 +113,12 @@
   let feArt = $state('')
   let feJahre = $state(10)
   let feGrund = $state('')
-  let feWohnen = $state(false)
   let feBauantrag = $state('')
   let feErstes = $state(false)
   /** Completed into a building: its rate and first year instead of a useful life. */
   const feGeb = () => arten.find((k) => k.schluessel === feArt)?.afa === 'gebaeude'
+  /** The kind says it: the engine treats `wohnbau` as Wohnzwecke. */
+  const feWohnen = () => feArt === 'wohnbau'
   async function fertigstellen(e: SubmitEvent) {
     e.preventDefault()
     if (!a || !feArt) return
@@ -130,7 +131,7 @@
         art: feArt,
         ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}),
         ...(feGeb()
-          ? { gebaeude: { wohnzwecke: feWohnen, ...(feBauantrag ? { bauantrag: feBauantrag } : {}) }, ...(feErstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}) }
+          ? { gebaeude: { wohnzwecke: feWohnen(), ...(feBauantrag ? { bauantrag: feBauantrag } : {}) }, ...(feErstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}) }
           : {}),
       })
       toast(t('av6.fertig.done'))
@@ -401,8 +402,7 @@
           </select>
         </div>
         {#if feGeb()}
-          <label class="check"><input type="checkbox" bind:checked={feWohnen} /> <span>{t('av6.geb.wohnen')}</span></label>
-          {#if !feWohnen}<div class="field"><label for="fe-bauantrag">{t('av6.geb.bauantrag')}</label><input id="fe-bauantrag" type="date" bind:value={feBauantrag} /></div>{/if}
+          {#if !feWohnen()}<div class="field"><label for="fe-bauantrag">{t('av6.geb.bauantrag')}</label><input id="fe-bauantrag" type="date" bind:value={feBauantrag} /></div>{/if}
           <label class="check"><input type="checkbox" bind:checked={feErstes} /> <span>{t('b7.fertig.erstes')}</span></label>
         {:else if feArt && arten.find((k) => k.schluessel === feArt)?.jahre == null}
           <div class="field"><label for="fe-jahre">{t('av.nd.jahre')}</label><input id="fe-jahre" type="number" min="1" max="50" bind:value={feJahre} required /></div>
