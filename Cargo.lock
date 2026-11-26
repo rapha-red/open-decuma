@@ -813,6 +813,7 @@ name = "decuma-lohn"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "decuma-belege",
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
@@ -826,6 +827,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "toml",
 ]
 
 [[package]]

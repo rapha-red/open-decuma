@@ -397,6 +397,8 @@ pub(crate) async fn posten(
     let kalender = fristen::kalender(ctx).await?;
     let minijob_lastschrift = es.as_ref().is_some_and(|e| e.minijob_lastschriftmandat);
     let mut stellen = vec![];
+    // Under a Beitragsschätzung the month owes its estimate plus the Restbeitrag of the previous one.
+    let schaetzung = crate::schaetzung::schaetzung(ctx, b, m).await?;
     for (key, felder) in e["beitragsnachweise"].as_object().into_iter().flatten() {
         let summe = felder
             .as_array()
@@ -405,6 +407,12 @@ pub(crate) async fn posten(
             .find(|f| f[0] == "Gesamtsumme")
             .map(|f| d(&f[1]))
             .unwrap_or_default();
+        let summe = schaetzung
+            .lines
+            .iter()
+            .find(|l| l.einzugsstelle == *key)
+            .and_then(|l| l.estimate.map(|x| x + l.restbeitrag_previous_month))
+            .unwrap_or(summe);
         if summe > Decimal::ZERO {
             stellen.push((
                 key.clone(),
@@ -458,6 +466,12 @@ pub(crate) async fn posten(
             );
         }
         x.verwendungszweck = zweck;
+        if schaetzung.procedure.is_some() {
+            x.regel.push_str(sp.pick(
+                "; the amount is the Beitragsschätzung of the month plus the Restbeitrag of the previous month (contribution_estimate.get)",
+                "; der Betrag ist die Beitragsschätzung des Monats zuzüglich des Restbeitrags aus dem Vormonat",
+            ));
+        }
         out.push(x);
     }
     let bezahlt: Vec<(Uuid, String, NaiveDate, Decimal, Uuid, Option<Uuid>)> = sqlx::query_as(

@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 32] = [
+pub const NAMEN: [&str; 35] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -49,6 +49,9 @@ pub const NAMEN: [&str; 32] = [
     "sv_meldung.vermerken",
     "sv_meldung.zuruecknehmen",
     "lohn.kirchensteuersatz_bestaetigen",
+    "entgeltbescheinigung.get",
+    "payroll_document.list",
+    "contribution_estimate.get",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -80,7 +83,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<ArbeitnehmerListe>(),
         entry::<KrankenkasseListe>(),
         entry::<EinstellungenLesen>(),
-        entry::<LohnkontoLesen>(),
+        entry::<crate::dokumente::LohnkontoLesen>(),
         entry::<crate::zahlung::ZahlungenLesen>(),
         entry::<crate::zahlung::ZahlungVermerken>(),
         entry::<crate::zahlung::ZahlungZuruecknehmen>(),
@@ -90,6 +93,9 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<crate::jahresende::SvVermerken>(),
         entry::<crate::jahresende::SvZuruecknehmen>(),
         entry::<KirchensteuersatzBestaetigen>(),
+        entry::<crate::dokumente::EntgeltbescheinigungLesen>(),
+        entry::<crate::dokumente::DokumenteLesen>(),
+        entry::<crate::schaetzung::SchaetzungLesen>(),
     ]
 }
 
@@ -331,6 +337,32 @@ pub struct Stand {
     /// without it the reports propose 101 for confirmation (Minijob: from the run).
     #[serde(default)]
     pub personengruppe: Option<String>,
+    /// Postal address of the person (§ 1 Abs. 1 Nr. 2 EBV, § 4 Abs. 1 Nr. 1 LStDV).
+    #[serde(default)]
+    pub postal_address: Option<String>,
+    /// Versicherungsnummer of the Rentenversicherung (§ 1 Abs. 1 Nr. 3 EBV).
+    #[serde(default)]
+    pub versicherungsnummer: Option<String>,
+    /// Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).
+    #[serde(default)]
+    pub identifikationsnummer: Option<String>,
+    /// For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid
+    /// as Beleg (kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung").
+    #[serde(default)]
+    pub statusfeststellung: Option<Statusfeststellung>,
+}
+
+/// The Bescheid of the Statusfeststellung (§ 7a SGB IV) of a Geschäftsführer.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Statusfeststellung {
+    /// The date of the Bescheid.
+    pub date: NaiveDate,
+    /// Its result: the person is a Beschäftigter (§ 7 Abs. 1 SGB IV).
+    pub beschaeftigter: bool,
+    /// The Bescheid as Beleg (`beleg.einliefern`).
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -361,7 +393,27 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
                 "The status of the Geschäftsführer in the Sozialversicherung rests on your own statement; a Statusfeststellung by the Deutsche Rentenversicherung settles it (§ 7a SGB IV).",
                 "Der Status des Geschäftsführers in der Sozialversicherung beruht auf deiner eigenen Angabe; verbindlich klärt ihn eine Statusfeststellung der Deutschen Rentenversicherung (§ 7a SGB IV).",
             ),
-            Some("bescheid") => {}
+            Some("bescheid") => match &s.statusfeststellung {
+                Some(b) if Some(b.beschaeftigter) == s.sv.beschaeftigter => {}
+                Some(_) => {
+                    return Err(Error::new(
+                        Code::Validation,
+                        "the status differs from the result of the Bescheid of the Statusfeststellung",
+                    )
+                    .de("Der Status weicht vom Ergebnis des Bescheids der Statusfeststellung ab.")
+                    .next("Take the status from the Bescheid.")
+                    .next_de("Status aus dem Bescheid übernehmen"));
+                }
+                None => {
+                    return Err(Error::new(
+                        Code::Validation,
+                        "a status from a Bescheid needs the date and result of the Bescheid (statusfeststellung)",
+                    )
+                    .de("Ein Status aus einem Bescheid braucht Datum und Ergebnis des Bescheids.")
+                    .next("Enter the date and result of the Bescheid, and file the Bescheid as Beleg.")
+                    .next_de("Datum und Ergebnis des Bescheids eintragen und den Bescheid als Beleg ablegen"));
+                }
+            },
             _ => {
                 return Err(Error::new(
                     Code::Validation,
@@ -389,6 +441,16 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
 }
 
 async fn stand_eintragen(ctx: &mut Ctx, id: Uuid, ab: NaiveDate, s: &Stand) -> Result<(), Error> {
+    if let Some(beleg) = s.statusfeststellung.as_ref().and_then(|b| b.beleg_id) {
+        let da: bool = sqlx::query_scalar("select exists(select 1 from beleg where id = $1)")
+            .bind(beleg)
+            .fetch_one(ctx.db())
+            .await?;
+        if !da {
+            return Err(Error::new(Code::NotFound, "no such Beleg for the Bescheid")
+                .de("Diesen Beleg für den Bescheid gibt es nicht."));
+        }
+    }
     // A state from a day of a settled month would rewrite it.
     let gesperrt: bool = sqlx::query_scalar(
         "select exists(select 1 from lohnlauf l where l.monat >= date_trunc('month', $1::date)
@@ -581,6 +643,18 @@ pub struct Einstellungen {
     /// The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.
     #[serde(default)]
     pub minijob_lastschriftmandat: bool,
+    /// The Betrieb employs persons in a branch named in § 28a Abs. 4 SGB IV (Sofortmeldung at the
+    /// start of each employment); asked, never derived. None: not answered yet.
+    #[serde(default)]
+    pub sofortmeldung_branch: Option<bool>,
+    /// The Unternehmensnummer the Unfallversicherungsträger gave the company (UNR.S).
+    #[serde(default)]
+    pub uv_unternehmensnummer: Option<String>,
+    /// How the contributions are due before the month is settled (§ 23 Abs. 1 SGB IV): in the
+    /// expected amount, or in the amount of the previous month; the difference to the run is the
+    /// Restbeitrag of the next month. None: the run settles before the due day, nothing is estimated.
+    #[serde(default)]
+    pub contribution_estimate: Option<crate::schaetzung::Verfahren>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -610,8 +684,7 @@ pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
     const NAME: &'static str = "lohn.einstellungen_setzen";
-    const DESCRIPTION: &'static str =
-        "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.";
+    const DESCRIPTION: &'static str = "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung.";
     type Payload = EinstellungenPayload;
     type Output = Ok_;
     async fn handle(p: EinstellungenPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
@@ -624,6 +697,17 @@ impl Command for EinstellungenSetzen {
         {
             return Err(Error::new(Code::Validation, "the Betriebsnummer has eight digits")
                 .de("Die Betriebsnummer hat acht Ziffern."));
+        }
+        if p.einstellungen
+            .uv_unternehmensnummer
+            .as_deref()
+            .is_some_and(|n| n.trim().is_empty())
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "the Unternehmensnummer of the Unfallversicherung is empty",
+            )
+            .de("Die Unternehmensnummer der Unfallversicherung ist leer."));
         }
         sqlx::query(
             "insert into lohn_einstellung (mandant_id, betrieb_id, gueltig_ab, daten, angelegt_am) values ($1, $2, $3, $4, $5)",
@@ -735,6 +819,17 @@ struct Daten {
 }
 
 async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<Daten, Error> {
+    daten_am(ctx, betrieb_id, monat, None).await
+}
+
+/// The month as `daten`, with the states of the persons valid on `stichtag` instead of the month
+/// end (the expected contributions of the Beitragsschätzung).
+async fn daten_am(
+    ctx: &mut Ctx,
+    betrieb_id: Option<Uuid>,
+    monat: &str,
+    stichtag: Option<NaiveDate>,
+) -> Result<Daten, Error> {
     let b = betrieb(ctx, betrieb_id).await?;
     let m = monat_parse(monat)?;
     let ende = monatsende(m);
@@ -776,7 +871,7 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
          where a.betrieb_id = $1 order by a.personalnummer",
     )
     .bind(b)
-    .bind(ende)
+    .bind(stichtag.unwrap_or(ende))
     .fetch_all(ctx.db())
     .await?;
     let mut personen = Vec::new();
@@ -957,6 +1052,20 @@ pub(crate) async fn niemand_beschaeftigt(ctx: &mut Ctx, betrieb: Uuid, monat: &s
         .is_ok_and(|d| d.personen.is_empty())
 }
 
+/// The Beitragsnachweise of a month computed from the states valid on `stichtag`: Gesamtsumme per
+/// Einzugsstelle.
+pub(crate) async fn erwartete_beitraege(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    monat: &str,
+    stichtag: NaiveDate,
+) -> Result<std::collections::BTreeMap<String, Decimal>, Error> {
+    let d = daten_am(ctx, Some(betrieb), monat, Some(stichtag)).await?;
+    let personen: Vec<Person> = d.personen.iter().map(|p| p.3.clone()).collect();
+    let m = monat::abrechnen(&d.werte, &d.einstellungen.land, &personen)?;
+    Ok(crate::schaetzung::gesamtsummen(&m.beitragsnachweise))
+}
+
 pub(crate) async fn aktiver_lauf(
     ctx: &mut Ctx,
     betrieb: Uuid,
@@ -1107,6 +1216,7 @@ impl Command for Abrechnen {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
+        crate::dokumente::ablegen(ctx, id, d.monat, &d.personen, &ergebnis.abrechnungen).await?;
         Ok(Abgerechnet {
             lohnlauf_id: id,
             beleg_id: beleg,
@@ -1271,6 +1381,8 @@ pub struct BetriebPayload {
 pub struct StandAb {
     pub gueltig_ab: NaiveDate,
     pub stand: Stand,
+    /// Beitragsgruppe and Personengruppe derived from the answers; none without a duty to report.
+    pub keys: Option<crate::schluessel::SvKeys>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1308,9 +1420,18 @@ impl Command for ArbeitnehmerListe {
         .await?;
         let mut arbeitnehmer: Vec<ArbeitnehmerZeile> = Vec::new();
         for (id, nr, name, ab, d) in rows {
+            let stand: Stand = serde_json::from_value(d).map_err(internal)?;
+            let gruppe = match stand.art {
+                Art::Minijob => werte(ctx, ab.max(stand.beginn))
+                    .await
+                    .ok()
+                    .and_then(|w| w.s("minijob.personengruppe").ok()),
+                _ => None,
+            };
             let stand = StandAb {
                 gueltig_ab: ab,
-                stand: serde_json::from_value(d).map_err(internal)?,
+                keys: crate::schluessel::keys(&stand, gruppe.as_deref()),
+                stand,
             };
             match arbeitnehmer.last_mut() {
                 Some(z) if z.arbeitnehmer_id == id => z.staende.push(stand),
@@ -1450,124 +1571,6 @@ impl Command for EinstellungenLesen {
                 .collect::<Result<_, Error>>()?,
             mandant_finanzamt,
             mandant_steuernummer,
-        })
-    }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LohnkontoPayload {
-    pub arbeitnehmer_id: Uuid,
-    pub jahr: i32,
-}
-
-/// One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the
-/// Arbeitnehmer's shares per branch.
-#[derive(Serialize, schemars::JsonSchema, Default)]
-pub struct LohnkontoZeile {
-    pub monat: String,
-    pub lohnzahlung: Option<NaiveDate>,
-    pub brutto: Decimal,
-    pub lohnsteuer: Decimal,
-    pub solidaritaetszuschlag: Decimal,
-    pub kirchensteuer: Decimal,
-    pub krankenversicherung: Decimal,
-    pub rentenversicherung: Decimal,
-    pub arbeitslosenversicherung: Decimal,
-    pub pflegeversicherung: Decimal,
-    pub nettolohn: Decimal,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-pub struct Lohnkonto {
-    pub arbeitnehmer_id: Uuid,
-    pub personalnummer: i32,
-    pub name: String,
-    pub jahr: i32,
-    pub zeilen: Vec<LohnkontoZeile>,
-    /// The sums of the year (`monat` is the year, no Lohnzahlung).
-    pub summe: LohnkontoZeile,
-}
-
-pub struct LohnkontoLesen;
-
-impl Command for LohnkontoLesen {
-    const NAME: &'static str = "lohnkonto.lesen";
-    const DESCRIPTION: &'static str = "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.";
-    const KIND: Kind = Kind::Query;
-    type Payload = LohnkontoPayload;
-    type Output = Lohnkonto;
-    async fn handle(p: LohnkontoPayload, ctx: &mut Ctx) -> Result<Lohnkonto, Error> {
-        let a: Option<(i32, String, Uuid)> =
-            sqlx::query_as("select personalnummer, name, betrieb_id from arbeitnehmer where id = $1")
-                .bind(p.arbeitnehmer_id)
-                .fetch_optional(ctx.db())
-                .await?;
-        let (nr, name, b) = a.ok_or_else(|| {
-            Error::new(Code::NotFound, "no such Arbeitnehmer").de("Diesen Arbeitnehmer gibt es nicht.")
-        })?;
-        let laeufe: Vec<(NaiveDate, NaiveDate, Value)> = sqlx::query_as(
-            "select l.monat, l.lohnzahlung, l.ergebnis from lohnlauf l where l.betrieb_id = $1
-               and extract(year from l.monat) = $2
-               and not exists (select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id) order by l.monat",
-        )
-        .bind(b)
-        .bind(p.jahr as f64)
-        .fetch_all(ctx.db())
-        .await?;
-        let d = |v: &Value| -> Decimal { v.as_str().and_then(|x| x.parse().ok()).unwrap_or_default() };
-        let mut summe = LohnkontoZeile {
-            monat: p.jahr.to_string(),
-            ..Default::default()
-        };
-        let mut zeilen = Vec::new();
-        for (monat, lohnzahlung, e) in laeufe {
-            let Some(x) = e["abrechnungen"]
-                .as_array()
-                .and_then(|v| v.iter().find(|x| x["nr"].as_i64() == Some(nr as i64)))
-            else {
-                continue;
-            };
-            let zweig = |namen: &[&str]| -> Decimal {
-                x["beitraege"]["zeilen"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|z| namen.iter().any(|n| z["zweig"] == *n))
-                    .map(|z| d(&z["arbeitnehmer"]))
-                    .sum()
-            };
-            let z = LohnkontoZeile {
-                monat: monat.format("%Y-%m").to_string(),
-                lohnzahlung: Some(lohnzahlung),
-                brutto: d(&x["brutto"]),
-                lohnsteuer: d(&x["lohnsteuer"]),
-                solidaritaetszuschlag: d(&x["solidaritaetszuschlag"]),
-                kirchensteuer: d(&x["kirchensteuer"]),
-                krankenversicherung: zweig(&["Krankenversicherung", "Zusatzbeitrag"]),
-                rentenversicherung: zweig(&["Rentenversicherung"]),
-                arbeitslosenversicherung: zweig(&["Arbeitslosenversicherung"]),
-                pflegeversicherung: zweig(&["Pflegeversicherung", "ZuschlagKinderlose"]),
-                nettolohn: d(&x["nettolohn"]),
-            };
-            summe.brutto += z.brutto;
-            summe.lohnsteuer += z.lohnsteuer;
-            summe.solidaritaetszuschlag += z.solidaritaetszuschlag;
-            summe.kirchensteuer += z.kirchensteuer;
-            summe.krankenversicherung += z.krankenversicherung;
-            summe.rentenversicherung += z.rentenversicherung;
-            summe.arbeitslosenversicherung += z.arbeitslosenversicherung;
-            summe.pflegeversicherung += z.pflegeversicherung;
-            summe.nettolohn += z.nettolohn;
-            zeilen.push(z);
-        }
-        Ok(Lohnkonto {
-            arbeitnehmer_id: p.arbeitnehmer_id,
-            personalnummer: nr,
-            name,
-            jahr: p.jahr,
-            zeilen,
-            summe,
         })
     }
 }

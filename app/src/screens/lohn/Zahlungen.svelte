@@ -25,6 +25,9 @@
   // A purpose the person changed, per item; the file takes it instead of the proposal.
   const zwecke = $state<Record<string, string>>({})
   let nichtErzeugt = $state<Schemas['LohnNichtUeberwiesen'][]>([])
+  // The Beitragsschätzung of the month, when the settings choose a procedure (also before the run).
+  let schaetzung = $state<Schemas['ContributionEstimate'] | null>(null)
+  query('contribution_estimate.get', { monat }).then((r) => (schaetzung = r), () => {})
   async function laden() {
     try {
       z = await query('lohn.zahlungen', { monat })
@@ -99,6 +102,39 @@
 {/if}
 <Refusal {error} />
 <Warnungen {warnungen} />
+
+{#if schaetzung?.procedure && schaetzung.lines.length}
+  <section class="block schaetzung" data-testid="schaetzung">
+    <h2 class="list-head">{t('lohn.s.titel')} · {t(`lohn.e.schaetzung.${schaetzung.procedure}`)}</h2>
+    <p class="small quiet">{t('lohn.s.zeile')}</p>
+    <div class="table">
+      <table aria-label={t('lohn.s.titel')}>
+        <thead>
+          <tr>
+            <th scope="col">{t('lohn.s.stelle')}</th>
+            <th scope="col">{t('lohn.s.nachweis')}</th>
+            <th scope="col" class="num">{t('lohn.s.schaetzung')}</th>
+            <th scope="col" class="num">{t('lohn.s.rest_vormonat')}</th>
+            <th scope="col" class="num">{t('lohn.s.ist')}</th>
+            <th scope="col" class="num">{t('lohn.s.rest')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each schaetzung.lines as l (l.einzugsstelle)}
+            <tr>
+              <td class="first">{l.name}{#if l.note}<br /><span class="small attn">{l.note}</span>{/if}</td>
+              <td data-label={t('lohn.s.nachweis')}>{l.beitragsnachweis_due ? datum(l.beitragsnachweis_due) : '–'}</td>
+              <td class="num" data-label={t('lohn.s.schaetzung')}>{l.estimate != null ? geld(l.estimate) : '–'}</td>
+              <td class="num" data-label={t('lohn.s.rest_vormonat')} data-testid="rest-vormonat">{geld(l.restbeitrag_previous_month)}</td>
+              <td class="num" data-label={t('lohn.s.ist')}>{l.actual != null ? geld(l.actual) : '–'}</td>
+              <td class="num" data-label={t('lohn.s.rest')}>{l.restbeitrag != null ? geld(l.restbeitrag) : '–'}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{/if}
 
 {#if z && !z.abgerechnet}
   <p class="lead">{t('lohn.z.leer', { monat: monatName(monat) })} <a href={href('/lohn/abrechnungen', { monat })}>{t('lohn.z.zur_abrechnung')}</a></p>

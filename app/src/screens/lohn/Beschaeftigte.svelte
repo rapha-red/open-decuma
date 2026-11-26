@@ -3,7 +3,7 @@
   // form in the order the calculation needs the answers, the detail with every state and the
   // Austritt, and the Krankenkassen as Einzugsstellen. Nothing is preselected that the person
   // has to answer (status of a Geschäftsführer, where it comes from).
-  import { command, query, type Schemas } from '../../lib/api'
+  import { command, hochladen, query, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import type { Key } from '../../lib/strings'
   import { geld } from '../../lib/buch'
@@ -60,7 +60,21 @@
     beschaeftigter: '',
     herkunft: '',
     befreit: false,
+    anschrift: '',
+    geburtsdatum: '',
+    vnr: '',
+    idnr: '',
+    bescheidDatum: '',
   })
+  let bescheidDatei = $state<FileList | null>(null)
+  /** The Bescheid of the Statusfeststellung as Beleg: stored, delivered, done without a Buchung. */
+  async function bescheidAblegen(): Promise<string | null> {
+    const f = bescheidDatei?.[0]
+    if (!f) return null
+    const r = await command('beleg.einliefern', { seiten: [(await hochladen(f)).hash], kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+    if (r.vorgang_id) await command('vorgang.ohne_buchung_erledigen', { vorgang_id: r.vorgang_id, grund: 'kein_geschaeftsvorfall', notiz: 'Bescheid der Statusfeststellung (§ 7a SGB IV), Unterlage der Lohnabrechnung' })
+    return r.beleg_id
+  }
   let f = $state(leer())
   let fehler = $state<unknown>(null)
   let busy = $state(false)
@@ -74,6 +88,7 @@
     fehler = null
     const gf = f.art === 'geschaeftsfuehrer'
     try {
+      const bescheid = gf && f.herkunft === 'bescheid' ? { date: f.bescheidDatum, beschaeftigter: f.beschaeftigter === 'ja', beleg_id: await bescheidAblegen() } : null
       const r = await command('arbeitnehmer.anlegen', {
         name: f.name.trim(),
         gueltig_ab: f.beginn,
@@ -100,6 +115,11 @@
           status_herkunft: gf ? f.herkunft || null : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
           iban: f.iban.trim() || null,
+          geburtsdatum: f.geburtsdatum || null,
+          postal_address: f.anschrift.trim() || null,
+          versicherungsnummer: f.vnr.trim() || null,
+          identifikationsnummer: f.idnr.trim() || null,
+          statusfeststellung: bescheid,
         },
       })
       warnungen = r.warnungen ?? []
@@ -239,6 +259,11 @@
           <p>{t('lohn.gf.herkunft')}</p>
           <label class="check"><input type="radio" name="herkunft" value="eigene_angabe" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
           <label class="check"><input type="radio" name="herkunft" value="bescheid" bind:group={f.herkunft} required /> <span>{t('lohn.gf.bescheid')}</span></label>
+          {#if f.herkunft === 'bescheid'}
+            <label class="field"><span>{t('lohn.gf.bescheid.datum')}</span><input type="date" bind:value={f.bescheidDatum} required /></label>
+            <label class="field"><span>{t('lohn.gf.bescheid.datei')}</span><input type="file" accept="application/pdf,image/*" bind:files={bescheidDatei} /></label>
+            <p class="small quiet">{t('lohn.gf.bescheid.zeile')}</p>
+          {/if}
         </fieldset>
       {/if}
       <fieldset>
@@ -247,6 +272,10 @@
         <label class="field"><span>{t('lohn.p.beginn')}</span><input type="date" bind:value={f.beginn} required /></label>
         <label class="field"><span>{t('lohn.p.arbeitslohn.monat')}</span><input bind:value={f.arbeitslohn} required inputmode="decimal" placeholder="3.000,00" autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.p.iban')}</span><input class="mono" bind:value={f.iban} autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.p.anschrift')}</span><input bind:value={f.anschrift} autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.p.geburtsdatum')}</span><input type="date" bind:value={f.geburtsdatum} /></label>
+        <label class="field"><span>{t('lohn.p.vnr')}</span><input class="mono" bind:value={f.vnr} autocomplete="off" /></label>
+        {#if f.art !== 'minijob'}<label class="field"><span>{t('lohn.p.idnr')}</span><input class="mono" bind:value={f.idnr} inputmode="numeric" autocomplete="off" /></label>{/if}
       </fieldset>
       {#if f.art !== 'minijob'}
         <fieldset>
@@ -283,6 +312,7 @@
   </Sheet>
 {:else if person}
   {@const s = aktuell(person)}
+  {@const keys = person.staende.at(-1)?.keys}
   <Sheet title={person.name} sub={t('lohn.p.nr', { nr: person.personalnummer })} close={ZU} trail={[[t('nav.lohn'), '#' + ZU]]}>
     <section>
       <h3 class="label">{t('lohn.g.beschaeftigung')}</h3>
@@ -293,6 +323,11 @@
         <div><dt>{t('lohn.p.arbeitslohn.monat')}</dt><dd>{geld(s.arbeitslohn)}</dd></div>
         {#if s.iban}<div><dt>{t('lohn.p.iban')}</dt><dd class="mono">{s.iban}</dd></div>{/if}
         {#if s.status_herkunft}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_herkunft}` as Key)}</dd></div>{/if}
+        {#if s.statusfeststellung}<div><dt>{t('lohn.gf.sf')}</dt><dd data-testid="bescheid">{t('lohn.gf.bescheid.wert', { datum: datum(s.statusfeststellung.date), ergebnis: t(s.statusfeststellung.beschaeftigter ? 'lohn.gf.ja' : 'lohn.gf.nein') })}{#if s.statusfeststellung.beleg_id}{' · '}{t('lohn.gf.bescheid.beleg')}{/if}</dd></div>{/if}
+        {#if s.postal_address}<div><dt>{t('lohn.p.anschrift')}</dt><dd>{s.postal_address}</dd></div>{/if}
+        {#if s.geburtsdatum}<div><dt>{t('lohn.p.geburtsdatum')}</dt><dd>{datum(s.geburtsdatum)}</dd></div>{/if}
+        {#if s.versicherungsnummer}<div><dt>{t('lohn.p.vnr')}</dt><dd class="mono">{s.versicherungsnummer}</dd></div>{/if}
+        {#if s.identifikationsnummer}<div><dt>{t('lohn.p.idnr')}</dt><dd class="mono">{s.identifikationsnummer}</dd></div>{/if}
       </dl>
     </section>
     {#if s.art !== 'minijob'}
@@ -319,7 +354,12 @@
           <div><dt>{t('lohn.p.av')}</dt><dd>{t(s.sv.arbeitslosenversicherung ? 'lohn.ja' : 'lohn.nein')}</dd></div>
           <div><dt>{t('lohn.p.kinderlos')}</dt><dd>{t(s.sv.kinderlos_ueber_23 ? 'lohn.ja' : 'lohn.nein')}</dd></div>
         {/if}
+        {#if keys}
+          <div><dt>{t('lohn.p.bgr')}</dt><dd class="mono" data-testid="bgr">{keys.beitragsgruppe}</dd></div>
+          <div><dt>{t('lohn.p.pgr')}</dt><dd data-testid="pgr">{keys.person_group_proposal ? t('lohn.p.pgr.vorschlag', { pgr: keys.person_group }) : keys.person_group}</dd></div>
+        {/if}
       </dl>
+      <p class="small quiet">{t(keys ? 'lohn.p.schluessel.zeile' : 'lohn.p.schluessel.keine')}</p>
     </section>
     {#if person.staende.length > 1}
       <section>

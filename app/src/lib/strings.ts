@@ -6,6 +6,7 @@
 import { EINNAHMEN } from './strings-einnahmen.ts'
 import { EST } from './strings/est.ts'
 import { LOHN } from './strings/lohn.ts'
+import { LOHNDOKU } from './strings/lohndoku.ts'
 import { BERATER } from './strings/berater.ts'
 import { FIXKOSTEN } from './strings/fixkosten.ts'
 import { JA } from './strings/jahresabschluss.ts'
@@ -1978,6 +1979,7 @@ export const S = {
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
   ...EST,
   ...LOHN,
+  ...LOHNDOKU,
   ...BERATER,
   ...FIXKOSTEN,
   ...UMSTIEG,
