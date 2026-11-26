@@ -72,10 +72,10 @@
       busy = false
     }
   }
-  const WEGE = $derived((p?.art === 'forderung' ? ['bank', 'bar'] : ['bank', 'bar', 'privat_ausgelegt']) as ('bank' | 'bar' | 'privat_ausgelegt')[])
+  const WEGE = $derived((p?.art !== 'verbindlichkeit' ? ['bank', 'bar'] : ['bank', 'bar', 'privat_ausgelegt']) as ('bank' | 'bar' | 'privat_ausgelegt')[])
 </script>
 
-<Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.art === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit')} · ${t(`op.zustand.${p.zustand}` as Key)}` : undefined} {close} {trail}>
+<Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.art === 'forderung' ? 'op.forderung' : p.art === 'anzahlung' ? 'op.anzahlung' : 'op.verbindlichkeit')} · ${t(`op.zustand.${p.zustand}` as Key)}` : undefined} {close} {trail}>
   {#if p}
     <dl class="facts eins">
       <div class="fact"><dt>{t('op.betrag')}</dt><dd class="betrag">{geld(p.betrag)}</dd></div>
@@ -83,7 +83,9 @@
       <div class="fact"><dt>{t('op.rest')}</dt><dd class="betrag" data-testid="rest">{geld(p.rest)}</dd></div>
       <div class="fact"><dt>{t('op.datum')}</dt><dd>{datum(p.datum)}{p.leistungsdatum && p.leistungsdatum !== p.datum ? ` · ${t('beleg.feld.leistungsdatum')} ${datum(p.leistungsdatum)}` : ''}</dd></div>
       <div class="fact"><dt>{t('op.alter')}</dt><dd>{t('op.tage', { n: p.alter_tage })}</dd></div>
-      <div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.nummer })}</a></dd></div>
+      <!-- An Anzahlungsrechnung has no Buchung: the Posten is the Rechnung itself. -->
+      {#if p.art === 'anzahlung'}<div class="fact"><dt>{t('re.art.anzahlung')}</dt><dd><a href={href(`/einnahmen/rechnungen/${p.posten_id}`)}>{p.rechnungsnummer}</a></dd></div>
+      {:else}<div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.nummer })}</a></dd></div>{/if}
       {#if p.beleg_ids.length}<div class="fact"><dt>{t('nav.belege')}</dt><dd>{#each p.beleg_ids as b, i (b)}<a href={href(`/belege/alle/${b}`)}>{p.rechnungsnummer && i === 0 ? p.rechnungsnummer : t('op.beleg_ansehen')}</a> {/each}</dd></div>{/if}
     </dl>
 

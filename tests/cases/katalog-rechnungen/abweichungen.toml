@@ -155,12 +155,12 @@ herleitung = "Not expressible: no input takes a tax amount; the writer computes 
 [[abweichung]]
 id = "re-summe-010"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible: no input for document-level allowances, BT-113, a foreign currency or gross prices; such files cannot be produced."
+herleitung = "Not expressible: no input for document-level allowances, a foreign currency or gross prices; such files cannot be produced. BT-113 of a Schlussrechnung is written (case einnahmen.erechnung.schluss_bt113_ubl, accepted by KoSIT) although the catalog expects a refusal in the first stage: open question of branch rechnung-az, settled at the source."
 
 [[abweichung]]
 id = "re-typ-001"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the product issues 380 and 384 (and writes 381 without using it); no Teilrechnung 326, Anzahlungsrechnung 386 or Gutschrift 389."
+herleitung = "Not built: the product issues 380, 384 and 386 for the Anzahlungsrechnung (case einnahmen.erechnung.anzahlung_386_ubl) and writes 381 without using it; no Teilrechnung 326 or Gutschrift 389."
 
 [[abweichung]]
 id = "re-typ-003"

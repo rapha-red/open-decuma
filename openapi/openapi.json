@@ -3393,6 +3393,39 @@
         ],
         "type": "object"
       },
+      "AnzahlungAbzug": {
+        "description": "An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):\nthe Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.",
+        "properties": {
+          "netto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "nummer": {
+            "type": "string"
+          },
+          "steuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vereinnahmt_am": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nummer",
+          "vereinnahmt_am",
+          "netto",
+          "steuer"
+        ],
+        "type": "object"
+      },
       "ArbeitnehmerAenderung": {
         "additionalProperties": false,
         "properties": {
@@ -27333,8 +27366,22 @@
       },
       "Rechnung": {
         "properties": {
+          "abgerechnet_durch": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "absender": {
             "$ref": "#/components/schemas/Absender"
+          },
+          "abzuege": {
+            "description": "schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today).",
+            "items": {
+              "$ref": "#/components/schemas/AnzahlungAbzug"
+            },
+            "type": "array"
           },
           "angebot_id": {
             "format": "uuid",
@@ -27342,6 +27389,14 @@
               "string",
               "null"
             ]
+          },
+          "anzahlungen": {
+            "description": "schluss: the Anzahlungsrechnungen named; anzahlung: the Schlussrechnung that settled it.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           },
           "art": {
             "type": "string"
@@ -27438,6 +27493,9 @@
           },
           "kunde": {
             "$ref": "#/components/schemas/Geschaeftspartner"
+          },
+          "leistung_nicht_vereinbart": {
+            "type": "boolean"
           },
           "leistungsdatum": {
             "format": "date",
@@ -27542,6 +27600,14 @@
               "null"
             ]
           },
+          "zahlbetrag": {
+            "description": "The gross less the Anzahlungen deducted.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "zahlungstermin_vereinbart": {
             "type": "boolean"
           },
@@ -27582,7 +27648,11 @@
           "erstellt_am",
           "format",
           "teilleistungen",
-          "zahlungstermin_vereinbart"
+          "zahlungstermin_vereinbart",
+          "anzahlungen",
+          "leistung_nicht_vereinbart",
+          "abzuege",
+          "zahlbetrag"
         ],
         "type": "object"
       },
@@ -27620,6 +27690,27 @@
               "null"
             ]
           },
+          "anzahlungen": {
+            "default": [],
+            "description": "schluss: the Anzahlungsrechnungen of this order.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rechnungsart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "rechnung (default), anzahlung (an Anzahlungsrechnung: `leistungsdatum` or\n`leistungszeitraum` is the expected time of the supply, § 31 Abs. 4 UStDV) or schluss (a\nSchlussrechnung deducting the Anzahlungen received on `anzahlungen`, § 14 Abs. 5 UStG).\nrechnung.entwurf_aendern keeps the kind unless one is given."
+          },
           "betrieb_id": {
             "default": null,
             "format": "uuid",
@@ -27631,6 +27722,11 @@
           "kunde_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "leistung_nicht_vereinbart": {
+            "default": false,
+            "description": "anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).",
+            "type": "boolean"
           },
           "leistungsdatum": {
             "default": null,
@@ -28134,6 +28230,14 @@
           "mail_konfiguriert"
         ],
         "type": "object"
+      },
+      "Rechnungsart": {
+        "enum": [
+          "rechnung",
+          "anzahlung",
+          "schluss"
+        ],
+        "type": "string"
       },
       "RechnungspruefungBelegPayload": {
         "additionalProperties": false,
@@ -35709,11 +35813,20 @@
         "type": "object"
       },
       "ZahlungArt": {
-        "enum": [
-          "forderung",
-          "verbindlichkeit"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "forderung",
+              "verbindlichkeit"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "anzahlung",
+            "description": "An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received\n(crate::anzahlung); posten_id is the Rechnung.",
+            "type": "string"
+          }
+        ]
       },
       "ZahlungEingabe": {
         "additionalProperties": false,

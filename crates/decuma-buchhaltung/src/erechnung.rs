@@ -64,6 +64,7 @@ pub struct Zeile {
 /// An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):
 /// the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
 #[derive(Clone, Debug, Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AnzahlungAbzug")]
 pub struct Abzug {
     pub nummer: String,
     pub vereinnahmt_am: NaiveDate,

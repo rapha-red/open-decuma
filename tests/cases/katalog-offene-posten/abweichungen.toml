@@ -224,27 +224,27 @@ herleitung = "Not expressible without the database runner: Posten, bookings, mat
 [[abweichung]]
 id = "op-anzahlung-001"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books3.rs anzahlungsrechnung_und_schlussrechnung."
 
 [[abweichung]]
 id = "op-anzahlung-002"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books3.rs anzahlungsrechnung_ohne_zahlung."
 
 [[abweichung]]
 id = "op-anzahlung-003"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books3.rs anzahlungsrechnung_und_schlussrechnung."
 
 [[abweichung]]
 id = "op-anzahlung-004"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books3.rs anzahlungsrechnung_und_schlussrechnung."
 
 [[abweichung]]
 id = "op-anzahlung-005"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books3.rs anzahlungsrechnung_und_schlussrechnung."
 
 [[abweichung]]
 id = "op-anzahlung-006"
@@ -254,7 +254,7 @@ herleitung = "Not expressible without the database runner: Posten, bookings, mat
 [[abweichung]]
 id = "op-anzahlung-007"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
+herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books4.rs vorsteuer_aus_einer_anzahlung."
 
 [[abweichung]]
 id = "op-anzahlung-008"

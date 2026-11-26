@@ -12,7 +12,7 @@
   import { cent, dezimal, eingabe, geld, kategorien, type Kategorie } from '../lib/buch'
   import { liste } from '../lib/liste'
   import { heute } from '../lib/mandant'
-  import { hinweis, logo, type Partner, type Produkt, type Rechnung, type Rechnungsangaben } from '../lib/einnahmen.svelte'
+  import { hinweis, logo, type Partner, type Produkt, type Rechnung, type Rechnungsangaben, type Rechnungszeile } from '../lib/einnahmen.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -54,6 +54,21 @@
   let termin = $state(!!start?.zahlungstermin_vereinbart)
   let ziel = $state(start?.zahlungsziel_tage == null ? '' : String(start.zahlungsziel_tage))
   let text = $state(start?.text ?? '')
+  // The type switch: Rechnung, Anzahlungsrechnung (expected time of the service, or not agreed)
+  // or Schlussrechnung (the Anzahlungsrechnungen of the order, deducted by the instance).
+  type Art = 'rechnung' | 'anzahlung' | 'schluss'
+  const eigeneArt = !start || ['rechnung', 'anzahlung', 'schluss'].includes(start.art)
+  let art = $state<Art>(eigeneArt && start ? (start.art as Art) : 'rechnung')
+  let nichtVereinbart = $state(!!start?.leistung_nicht_vereinbart)
+  let anzahlungen = $state<string[]>(start?.anzahlungen ?? [])
+  let offeneAnz = $state<Rechnungszeile[]>([])
+  $effect(() => {
+    if (art !== 'schluss' || !kunde) return
+    liste<Rechnungszeile>('rechnung.liste', { filter: { art: ['anzahlung'], kunde_id: [kunde] }, sort: 'nummer', seite: 1, pro: 100 }).then(
+      (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'abgerechnet'].includes(x.zustand) || anzahlungen.includes(x.rechnung_id))),
+      () => {},
+    )
+  })
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   // A position whose treatment the rule cannot derive asks for its Kategorie.
@@ -75,12 +90,15 @@
       if (z.produkt_id) return { produkt_id: z.produkt_id, menge: z.menge || '1', preis_netto: c === null ? undefined : dezimal(c), kategorie: wahl[i] || undefined }
       return { bezeichnung: z.bezeichnung.trim(), menge: z.menge || '1', einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), kategorie: z.kategorie || undefined }
     }),
-    leistungsdatum: zeitraum ? undefined : leistungsdatum || undefined,
+    leistungsdatum: zeitraum || (art === 'anzahlung' && nichtVereinbart) ? undefined : leistungsdatum || undefined,
     leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
     teilleistungen: zeitraum && teil ? true : undefined,
     zahlungstermin_vereinbart: termin || undefined,
     zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
     text: text.trim() ? text : undefined,
+    art: eigeneArt ? art : undefined,
+    anzahlungen: art === 'schluss' && anzahlungen.length ? anzahlungen : undefined,
+    leistung_nicht_vereinbart: art === 'anzahlung' && nichtVereinbart ? true : undefined,
   })
 
   // ---- keeping the Entwurf on the instance while typing ----
@@ -161,7 +179,7 @@
       error = err
     }
   }
-  const titel = $derived(r?.art === 'storno' ? t('re.editor.storno') : r?.art === 'korrektur' ? t('re.editor.korrektur') : r?.art === 'berichtigung' ? t('re.editor.berichtigung') : t('re.neu'))
+  const titel = $derived(r?.art === 'storno' ? t('re.editor.storno') : r?.art === 'korrektur' ? t('re.editor.korrektur') : r?.art === 'berichtigung' ? t('re.editor.berichtigung') : art !== 'rechnung' ? t(`re.art.${art}`) : t('re.neu'))
 </script>
 
 <Sheet title={titel} sub={t('re.nummer_spaeter')} {close} {trail} wide>
@@ -175,6 +193,26 @@
         </select>
       </label>
       {#if !kunden.length}<p class="quiet small"><a href="#/einnahmen/kunden/neu">{t('gp.neu.kunde')}</a></p>{/if}
+      {#if eigeneArt}
+        <label class="field">
+          <span>{t('re.art')}</span>
+          <select bind:value={art} aria-label={t('re.art')} data-testid="art">
+            <option value="rechnung">{t('re.art.rechnung')}</option>
+            <option value="anzahlung">{t('re.art.anzahlung')}</option>
+            <option value="schluss">{t('re.art.schluss')}</option>
+          </select>
+        </label>
+      {/if}
+      {#if art === 'schluss'}
+        <fieldset class="positionen" data-testid="anzahlungen">
+          <legend>{t('re.anzahlungen')}</legend>
+          {#each offeneAnz as a (a.rechnung_id)}
+            <label class="check"><input type="checkbox" value={a.rechnung_id} bind:group={anzahlungen} /><span>{t('re.anzahlungen.erhalten', { nr: a.nummer ?? '', betrag: geld(cent(String(a.brutto)) !== null && cent(String(a.offen)) !== null ? cent(String(a.brutto))! - cent(String(a.offen))! : 0) })}</span></label>
+          {:else}
+            <p class="quiet small">{t('re.anzahlungen.keine')}</p>
+          {/each}
+        </fieldset>
+      {/if}
       <fieldset class="positionen">
         <legend>{t('re.positionen')}</legend>
         {#each zeilen as z, i (i)}
@@ -215,9 +253,10 @@
         <label class="check"><input type="checkbox" bind:checked={teil} /><span>{t('re.teilleistungen')}</span></label>
       {/if}
       <div class="paar">
-        {#if !zeitraum}<label class="field"><span>{t('re.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>{/if}
+        {#if !zeitraum && !(art === 'anzahlung' && nichtVereinbart)}<label class="field"><span>{t(art === 'anzahlung' ? 're.leistung.voraussichtlich' : 're.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>{/if}
         <label class="field"><span>{t('re.ziel')}</span><input type="number" min="0" bind:value={ziel} placeholder={String(kundeJetzt?.zahlungsziel_tage ?? angaben?.zahlungsziel_tage ?? 14)} /></label>
       </div>
+      {#if art === 'anzahlung' && !zeitraum}<label class="check"><input type="checkbox" bind:checked={nichtVereinbart} /><span>{t('re.leistung.nicht_vereinbart')}</span></label>{/if}
       <label class="check"><input type="checkbox" bind:checked={termin} /><span>{t('re.termin')}</span></label>
       <label class="field"><span>{t('re.text')}</span><textarea class="md" rows="6" bind:value={text} spellcheck="false"></textarea></label>
       <p class="quiet small">{t('re.text.hilfe')}</p>

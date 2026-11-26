@@ -945,8 +945,16 @@ impl Lage {
         let posten = r
             .posten_id()
             .and_then(|b| self.posten.iter().find(|p| p.posten_id == b));
+        // The Verrechnung of a Schlussrechnung's Anzahlungen is no payment of the Kunde.
         let (offen, gezahlt) = match (posten, r.buchung_id.is_some_and(|b| self.reversed.contains(&b))) {
-            (Some(p), false) => (p.rest, p.gezahlt),
+            (Some(p), false) => (
+                p.rest,
+                p.zahlungen
+                    .iter()
+                    .filter(|z| !z.storniert && z.weg != "verrechnung")
+                    .map(|z| z.betrag)
+                    .sum(),
+            ),
             _ => (Betrag::ZERO, Betrag::ZERO),
         };
         let zustand = if r.ausgestellt_am.is_none() {
@@ -3397,6 +3405,17 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
         .roh
         .iter()
         .find(|x| (x.storno_von == Some(id) || x.korrektur_von == Some(id)) && x.ausgestellt_am.is_none());
+    if let Some(x) = s.abgerechnet_durch {
+        return Err(Error::new(
+            Code::Conflict,
+            format!("Anzahlungsrechnung {nr} is settled by the Schlussrechnung {x}"),
+        )
+        .de(format!(
+            "Die Anzahlungsrechnung {nr} ist mit einer Schlussrechnung abgerechnet."
+        ))
+        .next("Reverse the Schlussrechnung first.")
+        .next_de("Zuerst die Schlussrechnung stornieren"));
+    }
     if let Some(x) = s.storniert_durch.or(s.korrigiert_durch).or(wartend.map(|x| x.id)) {
         return Err(Error::new(
             Code::Conflict,
