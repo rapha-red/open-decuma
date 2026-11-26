@@ -246,7 +246,7 @@ test('Anlage R: eine gesetzliche Rente mit Beginn 2023 wird mit dem festen steue
 
 test('Anlage G: Gewinn und Hebesatz eines Betriebs ohne Bücher; ein Hebesatz unter dem Mindesthebesatz wird abgelehnt', async ({ page }) => {
   const { h, max } = await haushalt(page)
-  expect((await api(page.request, 'commands', 'betrieb.create', { bezeichnung: 'Muster Handel', person_id: max, taetigkeitsart: 'gewerbebetrieb' }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'betrieb.create', { name: 'Muster Handel', person_id: max, taetigkeitsart: 'gewerbebetrieb' }, h)).status).toBe(200)
   await page.goto('/#/privat/est/anlagen/g')
   await page.reload()
   await page.getByRole('button', { name: 'Gewinn erfassen Muster Handel' }).click()

@@ -20,15 +20,15 @@
   const e = $derived(est.e)
   const ART = $derived(anlage === 'v' ? 'mietobjekt' : 'rente')
   /** The Angabe of the year of a master record or Betrieb. */
-  const jahrVon = (art: string, bezug: string) => e?.angaben.find((a) => a.art === art && a.bezug === bezug)
-  const saetze = $derived(e?.stamm.filter((s) => s.art === ART) ?? [])
+  const jahrVon = (art: string, bezug: string) => e?.angaben.find((a) => a.kind === art && a.bezug === bezug)
+  const saetze = $derived(e?.stamm.filter((s) => s.kind === ART) ?? [])
   /** The Einkunftsart of a Betrieb as recorded, else as its Tätigkeitsart says; never decided here
    * (kb anlage-s-g-aus-euer.md: asked once per Betrieb). Unknown: the Betrieb shows under S and G. */
   const art35 = (id: string, taetigkeit?: string | null) =>
-    ((e?.stamm.find((s) => s.art === 'betrieb' && s.bezug === id)?.werte as W | undefined)?.einkunftsart as string | undefined) ??
+    ((e?.stamm.find((s) => s.kind === 'betrieb' && s.bezug === id)?.werte as W | undefined)?.einkunftsart as string | undefined) ??
     (taetigkeit === 'freiberuflich' ? 'selbstaendige_arbeit' : taetigkeit === 'gewerbebetrieb' ? 'gewerbebetrieb' : '')
   const betriebe = $derived((app.info?.betriebe ?? []).filter((b) => b.id === offen || ['', anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb'].includes(art35(b.id, b.taetigkeitsart))))
-  const name = (i: number) => vorname(e?.personen[i]?.name ?? '')
+  const name = (i: number) => vorname(e?.persons[i]?.name ?? '')
 
   let offen = $state<string | null>(null)
   let f = $state<Record<string, string>>({})
@@ -74,7 +74,7 @@
       const w = s?.werte as W | undefined
       const j = jahrVon('rente_jahr', id)?.werte
       f = {
-        person: s?.bezug ?? e?.personen[0]?.id ?? '',
+        person: s?.bezug ?? e?.persons[0]?.id ?? '',
         art: String(w?.art ?? 'basis'),
         traeger: roh(w, 'traeger'),
         beginn: roh(w, 'beginn'),
@@ -102,7 +102,7 @@
         const alt = (saetze.find((x) => x.id === offen)?.werte ?? {}) as W
         const s = await command('private.set_master_record', {
           ...(neu ? {} : { id: offen }),
-          art: 'mietobjekt',
+          kind: 'mietobjekt',
           werte: {
             ...alt,
             bezeichnung: f.bezeichnung,
@@ -121,29 +121,29 @@
         const fahrten = f.anzahl || f.einfache_km ? { ...((a?.werte as W | undefined)?.fahrten as W), anzahl: Number(f.anzahl || 0), einfache_km: Number(f.einfache_km || 0) } : null
         const erhaltung = erh.map((x) => ({ ...x.rest, leistung: x.leistung, netto: amt(x.netto), bezahlt: Number(x.bezahlt), verteilung_jahre: x.verteilung ? Number(x.verteilung) : null }))
         const werte = { ...(a?.werte as W), ...Object.fromEntries(['miete', 'umlagen', 'nachzahlung', 'zinsen', 'umgelegte_kosten', 'nicht_umgelegte_kosten', 'sonstige_kosten'].map((k) => [k, amt(f[k])])), fahrten, erhaltung }
-        const r = await command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'mietobjekt_jahr', bezug: s.id, werte })
-        warn = [...(s.warnungen ?? []), ...(r.warnungen ?? [])]
+        const r = await command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: 'mietobjekt_jahr', bezug: s.id, werte })
+        warn = [...(s.warnings ?? []), ...(r.warnings ?? [])]
       } else if (anlage === 'r') {
         const alt = (saetze.find((x) => x.id === offen)?.werte ?? {}) as W
         const basis = f.art === 'basis'
         const s = await command('private.set_master_record', {
           ...(neu ? {} : { id: offen }),
-          art: 'rente',
+          kind: 'rente',
           bezug: f.person,
           werte: { ...alt, art: f.art, traeger: f.traeger || null, beginn: f.beginn, steuerfreier_teil: basis ? opt(f.steuerfreier_teil) : null, jahresbetrag_folgejahr: basis ? opt(f.jahresbetrag_folgejahr) : null },
         })
         offen = s.id
         const a = jahrVon('rente_jahr', s.id)
-        const r = await command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'rente_jahr', bezug: s.id, werte: { ...(a?.werte as W), jahresbetrag: amt(f.jahresbetrag), anpassungsbetrag: basis ? opt(f.anpassungsbetrag) : null } })
-        warn = [...(s.warnungen ?? []), ...(r.warnungen ?? [])]
+        const r = await command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: 'rente_jahr', bezug: s.id, werte: { ...(a?.werte as W), jahresbetrag: amt(f.jahresbetrag), anpassungsbetrag: basis ? opt(f.anpassungsbetrag) : null } })
+        warn = [...(s.warnings ?? []), ...(r.warnings ?? [])]
       } else {
         // the profit first: a refused figure leaves the Einkunftsart (and so the Anlage) as it was
         const g = f.einkunftsart === 'gewerbebetrieb'
         const a = jahrVon('gewinn', offen)
         const werte = { ...(a?.werte as W), gewinn: amt(f.gewinn), hebesatz: g ? opt(f.hebesatz) : null, messbetrag_bescheid: g ? opt(f.messbetrag_bescheid) : null, gewerbesteuer_bescheid: g ? opt(f.gewerbesteuer_bescheid) : null }
-        const r = await command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'gewinn', bezug: offen, werte })
-        const s = await command('private.set_master_record', { art: 'betrieb', bezug: offen, werte: { einkunftsart: f.einkunftsart } })
-        warn = [...(r.warnungen ?? []), ...(s.warnungen ?? [])]
+        const r = await command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: 'gewinn', bezug: offen, werte })
+        const s = await command('private.set_master_record', { kind: 'betrieb', bezug: offen, werte: { einkunftsart: f.einkunftsart } })
+        warn = [...(r.warnings ?? []), ...(s.warnings ?? [])]
         // the Betrieb now stands in the other Anlage: go there
         if (g !== (anlage === 'g')) location.hash = '#/privat/est/anlagen/' + (g ? 'g' : 's')
       }
@@ -242,7 +242,7 @@
       <div class="grid">
         {#if zwei(e)}
           <label class="field" for="ae-person"><span>{t('anl.e.person')}</span>
-            <select id="ae-person" bind:value={f.person}>{#each e?.personen ?? [] as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+            <select id="ae-person" bind:value={f.person}>{#each e?.persons ?? [] as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
           </label>
         {/if}
         <fieldset class="wahl"><legend>{t('anl.e.art')}</legend>
@@ -289,9 +289,9 @@
     <ul class="plain liste">
       {#each betriebe as b (b.id)}
         {#if b.has_bookings}
-          <li><span>{b.bezeichnung}<br /><span class="small quiet">{t('anl.e.gebucht')}</span></span><span></span><a class="btn" href={app.info?.bilanz ? `#/steuern/jahresabschluss/${JAHR}` : `#/steuern/euer-${JAHR}`}>{t('anl.e.gewinnermittlung')}<span class="sr"> {b.bezeichnung}</span></a></li>
+          <li><span>{b.name}<br /><span class="small quiet">{t('anl.e.gebucht')}</span></span><span></span><a class="btn" href={app.info?.bilanz ? `#/steuern/jahresabschluss/${JAHR}` : `#/steuern/euer-${JAHR}`}>{t('anl.e.gewinnermittlung')}<span class="sr"> {b.name}</span></a></li>
         {:else}
-        <li><span>{b.bezeichnung}</span><span class="num">{zeile(b.id)}</span>{#if offen !== b.id}<button type="button" class="btn" onclick={() => oeffnen(b.id)}>{t(jahrVon('gewinn', b.id) ? 'anl.e.aendern' : 'anl.e.gewinn.erfassen')}<span class="sr"> {b.bezeichnung}</span></button>{:else}<span></span>{/if}</li>
+        <li><span>{b.name}</span><span class="num">{zeile(b.id)}</span>{#if offen !== b.id}<button type="button" class="btn" onclick={() => oeffnen(b.id)}>{t(jahrVon('gewinn', b.id) ? 'anl.e.aendern' : 'anl.e.gewinn.erfassen')}<span class="sr"> {b.name}</span></button>{:else}<span></span>{/if}</li>
         {#if offen === b.id}<li class="offen">{@render formular()}</li>{/if}
         {/if}
       {/each}
@@ -300,7 +300,7 @@
     <ul class="plain liste">
       {#each saetze as s (s.id)}
         {@const w = s.werte as W}
-        <li><span>{anlage === 'v' ? w.bezeichnung : `${w.traeger ?? t(w.art === 'basis' ? 'anl.e.art.basis' : 'anl.e.art.privat')}, ${vorname(e?.personen.find((p) => p.id === s.bezug)?.name ?? '')}`}</span><span class="num">{zeile(s.id)}</span>{#if offen !== s.id}<button type="button" class="btn" onclick={() => oeffnen(s.id)}>{t('anl.e.aendern')}<span class="sr"> {String(w.bezeichnung ?? w.traeger ?? '')}</span></button>{:else}<span></span>{/if}</li>
+        <li><span>{anlage === 'v' ? w.bezeichnung : `${w.traeger ?? t(w.art === 'basis' ? 'anl.e.art.basis' : 'anl.e.art.privat')}, ${vorname(e?.persons.find((p) => p.id === s.bezug)?.name ?? '')}`}</span><span class="num">{zeile(s.id)}</span>{#if offen !== s.id}<button type="button" class="btn" onclick={() => oeffnen(s.id)}>{t('anl.e.aendern')}<span class="sr"> {String(w.bezeichnung ?? w.traeger ?? '')}</span></button>{:else}<span></span>{/if}</li>
         {#if offen === s.id}<li class="offen">{@render formular()}</li>{/if}
       {/each}
     </ul>
