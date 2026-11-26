@@ -2322,7 +2322,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     let mut db = i.admin().await;
     // rn-14: a person books on the Beleg of a Buchung of the Regel too.
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-05-05", "text": "Nachtrag", "belege": [mai[0]["beleg_id"]],
-        "rows": [{ "konto": "6815", "page": "soll", "amount": "10.00" }, { "konto": "1800", "page": "haben", "amount": "10.00" }] })).await;
+        "rows": [{ "konto": "6815", "seite": "soll", "amount": "10.00" }, { "konto": "1800", "seite": "haben", "amount": "10.00" }] })).await;
     // rn-13: a person pays one in cash (from the Kasse, D-279); rn-11: a person matches a bank
     // payment to another.
     i.ok(

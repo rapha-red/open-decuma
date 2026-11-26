@@ -393,16 +393,16 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         assert!(!r["detail"].as_str().unwrap().is_empty() && !r["next_step"].as_str().unwrap().is_empty());
     };
     let ohne = json!({ "date": "2026-03-01", "text": "Ohne Beleg", "rows": [
-        { "konto": "6815", "page": "soll", "amount": "10.00" },
-        { "konto": "1800", "page": "haben", "amount": "10.00" } ] });
+        { "konto": "6815", "seite": "soll", "amount": "10.00" },
+        { "konto": "1800", "seite": "haben", "amount": "10.00" } ] });
     let (s, r) = i.cmd(&t, &m, "buchung.post", ohne.clone()).await;
     assert_eq!(s, 422);
     refused(&r, "validation");
     assert_eq!(r["next_step"], "Beleg angeben oder Eigenbeleg mit Begründung erstellen");
 
     let schief = json!({ "date": "2026-03-01", "text": "Schief", "belege": [b["beleg_id"]], "rows": [
-        { "konto": "6815", "page": "soll", "amount": "10.00" },
-        { "konto": "1800", "page": "haben", "amount": "9.00" } ] });
+        { "konto": "6815", "seite": "soll", "amount": "10.00" },
+        { "konto": "1800", "seite": "haben", "amount": "9.00" } ] });
     let (_, r) = i.cmd(&t, &m, "buchung.post", schief).await;
     refused(&r, "validation");
     assert!(
@@ -576,8 +576,8 @@ async fn korrektur_with_a_failing_replacement_writes_nothing() {
     let r = i.ok(&t, &m, "buchung.record", zwei_saetze(&b)).await;
     let schief = json!({ "buchung_id": r["buchung_id"], "neu": { "buchung": {
         "date": "2026-03-10", "text": "Ersatz", "belege": [b["beleg_id"]], "rows": [
-            { "konto": "6815", "page": "soll", "amount": "200.00" },
-            { "konto": "3300", "page": "haben", "amount": "190.00" } ] } } });
+            { "konto": "6815", "seite": "soll", "amount": "200.00" },
+            { "konto": "3300", "seite": "haben", "amount": "190.00" } ] } } });
     let (s, _) = i.cmd(&t, &m, "buchung.correct", schief).await;
     assert_eq!(s, 422);
     let j = i.q(&t, &m, "journal.list", json!({})).await;
@@ -1008,7 +1008,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
     for b in j["rows"].as_array().unwrap() {
         assert_eq!(b["soll"], b["haben"], "balanced: {b}");
         for z in b["rows"].as_array().unwrap() {
-            if z["page"] == "soll" {
+            if z["seite"] == "soll" {
                 soll += dec(&z["amount"])
             } else {
                 haben += dec(&z["amount"])
@@ -1464,17 +1464,17 @@ async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
         };
         let neunzehn: decuma_core::Betrag = "19.00".parse().unwrap();
         assert_eq!(
-            summe(&|z| z["role"] == "steuer" && z["page"] == "haben"),
+            summe(&|z| z["role"] == "steuer" && z["seite"] == "haben"),
             neunzehn,
             "{kategorie}: {bu}"
         );
         assert_eq!(
-            summe(&|z| z["role"] == "vorsteuer" && z["page"] == "soll"),
+            summe(&|z| z["role"] == "vorsteuer" && z["seite"] == "soll"),
             neunzehn,
             "{kategorie}: {bu}"
         );
         assert_eq!(
-            summe(&|z| z["role"].is_null() && z["page"] == "haben"),
+            summe(&|z| z["role"].is_null() && z["seite"] == "haben"),
             "100.00".parse::<decuma_core::Betrag>().unwrap(),
             "{kategorie}: gross equals net: {bu}"
         );

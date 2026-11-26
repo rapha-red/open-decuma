@@ -264,7 +264,6 @@ pub struct Zeile {
     pub text: String,
     pub pos: i32,
     pub konto: String,
-    #[serde(rename = "page")]
     pub seite: String,
     #[serde(rename = "amount")]
     pub betrag: Betrag,

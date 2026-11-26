@@ -65,12 +65,12 @@
     "rows": [
      {
       "konto": "1800",
-      "page": "soll",
+      "seite": "soll",
       "amount": "25000.00"
      },
      {
       "konto": "2900",
-      "page": "haben",
+      "seite": "haben",
       "amount": "25000.00"
      }
     ],
@@ -91,12 +91,12 @@
     "rows": [
      {
       "konto": "1800",
-      "page": "soll",
+      "seite": "soll",
       "amount": "20000.00"
      },
      {
       "konto": "3640",
-      "page": "haben",
+      "seite": "haben",
       "amount": "20000.00"
      }
     ],
@@ -131,12 +131,12 @@
     "rows": [
      {
       "konto": "0690",
-      "page": "soll",
+      "seite": "soll",
       "amount": "2400.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "2400.00"
      }
     ],
@@ -174,12 +174,12 @@
     "rows": [
      {
       "konto": "0670",
-      "page": "soll",
+      "seite": "soll",
       "amount": "600.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "600.00"
      }
     ],
@@ -215,12 +215,12 @@
     "rows": [
      {
       "konto": "0690",
-      "page": "soll",
+      "seite": "soll",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "3000.00"
      }
     ],
@@ -241,12 +241,12 @@
     "rows": [
      {
       "konto": "1800",
-      "page": "soll",
+      "seite": "soll",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "page": "haben",
+      "seite": "haben",
       "amount": "30000.00"
      }
     ],
@@ -267,12 +267,12 @@
     "rows": [
      {
       "konto": "1800",
-      "page": "soll",
+      "seite": "soll",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "page": "haben",
+      "seite": "haben",
       "amount": "30000.00"
      }
     ],
@@ -293,12 +293,12 @@
     "rows": [
      {
       "konto": "1800",
-      "page": "soll",
+      "seite": "soll",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "page": "haben",
+      "seite": "haben",
       "amount": "30000.00"
      }
     ],
@@ -319,12 +319,12 @@
     "rows": [
      {
       "konto": "1800",
-      "page": "soll",
+      "seite": "soll",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "page": "haben",
+      "seite": "haben",
       "amount": "30000.00"
      }
     ],
@@ -345,12 +345,12 @@
     "rows": [
      {
       "konto": "6310",
-      "page": "soll",
+      "seite": "soll",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "3000.00"
      }
     ],
@@ -371,12 +371,12 @@
     "rows": [
      {
       "konto": "6310",
-      "page": "soll",
+      "seite": "soll",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "3000.00"
      }
     ],
@@ -397,12 +397,12 @@
     "rows": [
      {
       "konto": "6310",
-      "page": "soll",
+      "seite": "soll",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "3000.00"
      }
     ],
@@ -423,12 +423,12 @@
     "rows": [
      {
       "konto": "6310",
-      "page": "soll",
+      "seite": "soll",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "page": "haben",
+      "seite": "haben",
       "amount": "3000.00"
      }
     ],

@@ -1267,7 +1267,6 @@ pub enum BetragIst {
 #[serde(deny_unknown_fields)]
 pub struct ZeileEingabe {
     pub konto: String,
-    #[serde(rename = "page")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -1760,7 +1759,6 @@ pub struct Buchungszeile {
     pub pos: i32,
     pub konto: String,
     pub konto_bezeichnung: Option<String>,
-    #[serde(rename = "page")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,

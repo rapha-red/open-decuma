@@ -957,7 +957,7 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 &m,
                 "buchung.post",
                 json!({ "date": "2026-12-31", "text": "Steuerrückstellung 2026", "rows": [
-                    { "konto": aufwand, "page": "soll", "amount": betrag }, { "konto": rs, "page": "haben", "amount": betrag } ],
+                    { "konto": aufwand, "seite": "soll", "amount": betrag }, { "konto": rs, "seite": "haben", "amount": betrag } ],
                     "eigenbeleg": { "rationale": "Berechnungsblatt", "empfaenger": "Finanzamt", "zweck": "Rückstellung 2026" } }),
             )
             .await;
@@ -1453,7 +1453,7 @@ async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {
             m,
             "buchung.post",
             json!({ "date": "2026-06-30", "text": text, "rows": [
-                { "konto": "1800", "page": "soll", "amount": betrag }, { "konto": konto, "page": "haben", "amount": betrag } ],
+                { "konto": "1800", "seite": "soll", "amount": betrag }, { "konto": konto, "seite": "haben", "amount": betrag } ],
                 "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": text } }),
         )
         .await;
@@ -1622,7 +1622,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 &m,
                 "buchung.post",
                 json!({ "date": "2026-06-30", "text": text, "rows": [
-                    { "konto": k("1800", "1200"), "page": "soll", "amount": betrag }, { "konto": konto, "page": "haben", "amount": betrag } ],
+                    { "konto": k("1800", "1200"), "seite": "soll", "amount": betrag }, { "konto": konto, "seite": "haben", "amount": betrag } ],
                     "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster UG", "zweck": text } }),
             )
             .await;
@@ -1881,7 +1881,7 @@ async fn ug_ruecklage_und_ausschuettung() {
         .await;
     }
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Aufwand", "rows": [
-        { "konto": "6310", "page": "soll", "amount": "500.00" }, { "konto": "1800", "page": "haben", "amount": "500.00" } ],
+        { "konto": "6310", "seite": "soll", "amount": "500.00" }, { "konto": "1800", "seite": "haben", "amount": "500.00" } ],
         "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster", "zweck": "Miete" } })).await;
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
     assert!(

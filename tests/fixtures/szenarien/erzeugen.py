@@ -90,7 +90,7 @@ def eigen(zweck):
 
 
 def zeilen(*z):
-    return [{"konto": k, "page": "soll" if s == "s" else "haben", "amount": b} for k, s, b in z]
+    return [{"konto": k, "seite": "soll" if s == "s" else "haben", "amount": b} for k, s, b in z]
 
 
 # ---------------------------------------------------------------- (a) GmbH 2026 -> 2027
@@ -237,8 +237,8 @@ def gmbh():
                 b = g.beleg("Lichtmessgerät", zeit=tag(6))
                 g.belegdaten(b, tag(6), "Beispiel Messtechnik GmbH", "MT-311")
                 s("buchung.post", {"date": tag(6), "text": "Lichtmessgerät", "belege": [b], "case_id": b.replace("$b", "$v"), "leistungsdatum": tag(6),
-                                     "rows": [{"konto": "0690", "page": "soll", "amount": "12000.00", "steuerschluessel": "VST_19"},
-                                                {"konto": "1800", "page": "haben", "amount": "14280.00"}]},
+                                     "rows": [{"konto": "0690", "seite": "soll", "amount": "12000.00", "steuerschluessel": "VST_19"},
+                                                {"konto": "1800", "seite": "haben", "amount": "14280.00"}]},
                   merke={"maschine": "buchung_id"})
                 # Linear over 5 years from March: 12,000 / 5 x 10/12 = 2,000 in 2026 (§ 7 Abs. 1 Satz 1 and 4 EStG).
                 s("asset.create", {"buchung_id": "$maschine", "name": "Lichtmessgerät", "lieferung": tag(6),
@@ -249,8 +249,8 @@ def gmbh():
                 b = g.beleg("Arbeitstisch", zeit=tag(8))
                 g.belegdaten(b, tag(8), "Beispiel Möbel KG", "MB-48")
                 s("buchung.post", {"date": tag(8), "text": "Arbeitstisch (GWG)", "belege": [b], "case_id": b.replace("$b", "$v"), "leistungsdatum": tag(8),
-                                     "rows": [{"konto": "0670", "page": "soll", "amount": "650.00", "steuerschluessel": "VST_19"},
-                                                {"konto": "1800", "page": "haben", "amount": "773.50"}]},
+                                     "rows": [{"konto": "0670", "seite": "soll", "amount": "650.00", "steuerschluessel": "VST_19"},
+                                                {"konto": "1800", "seite": "haben", "amount": "773.50"}]},
                   merke={"gwg": "buchung_id"})
                 s("asset.create", {"buchung_id": "$gwg", "name": "Arbeitstisch", "lieferung": tag(8), "selbstaendig_nutzbar": True,
                                      "wahl_des_jahres": "sofortabzug"})

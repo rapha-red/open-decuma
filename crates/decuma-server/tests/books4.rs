@@ -1340,7 +1340,7 @@ async fn personengesellschaft_privatkonten() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|z| z["konto"] == "2100" && z["page"] == "soll"),
+            .any(|z| z["konto"] == "2100" && z["seite"] == "soll"),
         "{bu}"
     );
     i.ende().await;

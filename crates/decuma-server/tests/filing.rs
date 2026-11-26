@@ -624,8 +624,8 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     let alt = i.q(&t, &m, "buchung.get", json!({ "buchung_id": erste })).await;
     let neu = json!({ "date": "2026-04-02", "text": "AR-1 mit neuem Text", "leistungsdatum": "2026-03-10", "case_id": alt["case_id"],
         "belege": alt["belege"].as_array().unwrap().iter().map(|b| b["beleg_id"].clone()).collect::<Vec<_>>(),
-        "rows": [ { "konto": "1800", "page": "soll", "amount": "1190.00" },
-                    { "konto": "4400", "page": "haben", "amount": "1000.00", "steuerschluessel": "UST_19" } ] });
+        "rows": [ { "konto": "1800", "seite": "soll", "amount": "1190.00" },
+                    { "konto": "4400", "seite": "haben", "amount": "1000.00", "steuerschluessel": "UST_19" } ] });
     let (st, r) = i
         .cmd(
             &t,
@@ -1454,8 +1454,8 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
         json!({ "date": "2026-10-10", "text": "Cloud, nicht abziehbar", "leistungsdatum": "2026-10-10",
             "eigenbeleg": { "rationale": "Rechnung fehlt", "empfaenger": "Cloud Muster SARL", "zweck": "Cloud" },
             "rows": [
-                { "konto": "5923", "page": "soll", "amount": "333.33", "steuerschluessel": "RC_EU_19", "vorsteuer_abziehbar": false },
-                { "konto": "1800", "page": "haben", "amount": "333.33" } ] }),
+                { "konto": "5923", "seite": "soll", "amount": "333.33", "steuerschluessel": "RC_EU_19", "vorsteuer_abziehbar": false },
+                { "konto": "1800", "seite": "haben", "amount": "333.33" } ] }),
     )
     .await;
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-10" })).await;

@@ -737,14 +737,14 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     // ja-wechsel-017 nr 3: the Bankkonto alone against the Saldenvortrag is refused.
     let eb = json!({ "rationale": "Saldenliste der bisherigen Buchführung", "empfaenger": "Muster GmbH", "zweck": "Übernahme" });
     let (s, r) = i.cmd(&t, &m, "buchung.post", json!({ "date": "2026-10-31", "text": "Vortrag", "eigenbeleg": eb,
-        "rows": [{ "konto": a["konto"], "page": "soll", "amount": "5000.00" }, { "konto": "9000", "page": "haben", "amount": "5000.00" }] })).await;
+        "rows": [{ "konto": a["konto"], "seite": "soll", "amount": "5000.00" }, { "konto": "9000", "seite": "haben", "amount": "5000.00" }] })).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     assert!(r["detail"].as_str().unwrap().contains("Vortragskonto"), "{r}");
     // ja-wechsel-016 (shape): all balances at the cut-off date against 9000 in one Buchung are taken.
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-10-31", "text": "Übernahme der Salden", "eigenbeleg": eb, "rows": [
-        { "konto": a["konto"], "page": "soll", "amount": "5000.00" }, { "konto": "6300", "page": "soll", "amount": "20000.00" },
-        { "konto": "9000", "page": "haben", "amount": "25000.00" }, { "konto": "9000", "page": "soll", "amount": "25000.00" },
-        { "konto": "2900", "page": "haben", "amount": "25000.00" }] })).await;
+        { "konto": a["konto"], "seite": "soll", "amount": "5000.00" }, { "konto": "6300", "seite": "soll", "amount": "20000.00" },
+        { "konto": "9000", "seite": "haben", "amount": "25000.00" }, { "konto": "9000", "seite": "soll", "amount": "25000.00" },
+        { "konto": "2900", "seite": "haben", "amount": "25000.00" }] })).await;
     i.ok(
         &t,
         &m,

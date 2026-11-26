@@ -58,7 +58,6 @@ pub struct VorschauPayload {
     pub auswahl: Auswahl,
     /// The page of `faelle` (1 is the first).
     #[serde(default)]
-    #[serde(rename = "page")]
     pub seite: Option<usize>,
 }
 

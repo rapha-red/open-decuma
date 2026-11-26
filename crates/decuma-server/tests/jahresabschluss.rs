@@ -137,8 +137,8 @@ impl I {
             m,
             "buchung.post",
             json!({ "date": datum, "text": "Muster", "rows": [
-                { "konto": soll, "page": "soll", "amount": betrag },
-                { "konto": haben, "page": "haben", "amount": betrag }],
+                { "konto": soll, "seite": "soll", "amount": betrag },
+                { "konto": haben, "seite": "haben", "amount": betrag }],
                 "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Muster" } }),
         )
         .await
@@ -620,10 +620,10 @@ async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
             &m,
             "buchung.post",
             json!({ "date": "2026-01-01", "text": "Eröffnungswerte aus der Schlussbilanz 2025", "rows": [
-                { "konto": "1800", "page": "soll", "amount": "25000.00" },
-                { "konto": "9000", "page": "haben", "amount": "25000.00" },
-                { "konto": "9000", "page": "soll", "amount": "25000.00" },
-                { "konto": "2900", "page": "haben", "amount": "25000.00" }],
+                { "konto": "1800", "seite": "soll", "amount": "25000.00" },
+                { "konto": "9000", "seite": "haben", "amount": "25000.00" },
+                { "konto": "9000", "seite": "soll", "amount": "25000.00" },
+                { "konto": "2900", "seite": "haben", "amount": "25000.00" }],
                 "eigenbeleg": { "rationale": "Schlussbilanz 2025", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
         )
         .await;
@@ -661,10 +661,10 @@ async fn no_buchung_before_the_opening_values() {
             &m,
             "buchung.post",
             json!({ "date": "2026-07-01", "text": "Eröffnungswerte zum Umstieg", "rows": [
-                { "konto": "1800", "page": "soll", "amount": "25000.00" },
-                { "konto": "9000", "page": "haben", "amount": "25000.00" },
-                { "konto": "9000", "page": "soll", "amount": "25000.00" },
-                { "konto": "2900", "page": "haben", "amount": "25000.00" }],
+                { "konto": "1800", "seite": "soll", "amount": "25000.00" },
+                { "konto": "9000", "seite": "haben", "amount": "25000.00" },
+                { "konto": "9000", "seite": "soll", "amount": "25000.00" },
+                { "konto": "2900", "seite": "haben", "amount": "25000.00" }],
                 "eigenbeleg": { "rationale": "Saldenliste", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
         )
         .await;
@@ -1160,8 +1160,8 @@ async fn a_buchung_citing_a_beleg_books_its_vorgang() {
             &m,
             "buchung.post",
             json!({ "date": "2026-03-06", "text": "Messgerät", "belege": [b["beleg_id"]], "rows": [
-                { "konto": "0690", "page": "soll", "amount": "1000.00", "steuerschluessel": "VST_19" },
-                { "konto": "1800", "page": "haben", "amount": "1190.00" }] }),
+                { "konto": "0690", "seite": "soll", "amount": "1000.00", "steuerschluessel": "VST_19" },
+                { "konto": "1800", "seite": "haben", "amount": "1190.00" }] }),
         )
         .await;
     let zustand = || i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }));

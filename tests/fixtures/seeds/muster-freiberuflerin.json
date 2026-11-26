@@ -94,12 +94,12 @@
         "rows": [
           {
             "konto": "6310",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1500.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "1500.00"
           }
         ],
@@ -221,12 +221,12 @@
         "rows": [
           {
             "konto": "3820",
-            "page": "soll",
+            "seite": "soll",
             "amount": "2000.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "2000.00"
           }
         ],
@@ -248,12 +248,12 @@
         "rows": [
           {
             "konto": "1800",
-            "page": "soll",
+            "seite": "soll",
             "amount": "16660.00"
           },
           {
             "konto": "4400",
-            "page": "haben",
+            "seite": "haben",
             "amount": "14000.00",
             "steuerschluessel": "UST_19"
           }
@@ -319,13 +319,13 @@
         "rows": [
           {
             "konto": "0670",
-            "page": "soll",
+            "seite": "soll",
             "amount": "500.00",
             "steuerschluessel": "VST_19"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "595.00"
           }
         ],
@@ -359,12 +359,12 @@
         "rows": [
           {
             "konto": "6310",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1500.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "1500.00"
           }
         ],
@@ -428,13 +428,13 @@
         "rows": [
           {
             "konto": "0690",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1800.00",
             "steuerschluessel": "VST_19"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "2142.00"
           }
         ],
@@ -573,12 +573,12 @@
         "rows": [
           {
             "konto": "3820",
-            "page": "soll",
+            "seite": "soll",
             "amount": "2489.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "2489.00"
           }
         ],
@@ -600,12 +600,12 @@
         "rows": [
           {
             "konto": "1800",
-            "page": "soll",
+            "seite": "soll",
             "amount": "17850.00"
           },
           {
             "konto": "4400",
-            "page": "haben",
+            "seite": "haben",
             "amount": "15000.00",
             "steuerschluessel": "UST_19"
           }
@@ -679,12 +679,12 @@
         "rows": [
           {
             "konto": "6310",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1500.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "1500.00"
           }
         ],
@@ -806,12 +806,12 @@
         "rows": [
           {
             "konto": "3820",
-            "page": "soll",
+            "seite": "soll",
             "amount": "2242.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "2242.00"
           }
         ],
@@ -833,12 +833,12 @@
         "rows": [
           {
             "konto": "1800",
-            "page": "soll",
+            "seite": "soll",
             "amount": "17850.00"
           },
           {
             "konto": "4400",
-            "page": "haben",
+            "seite": "haben",
             "amount": "15000.00",
             "steuerschluessel": "UST_19"
           }
@@ -862,12 +862,12 @@
         "rows": [
           {
             "konto": "6310",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1500.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "1500.00"
           }
         ],
@@ -989,12 +989,12 @@
         "rows": [
           {
             "konto": "3820",
-            "page": "soll",
+            "seite": "soll",
             "amount": "2774.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "2774.00"
           }
         ],
@@ -1016,12 +1016,12 @@
         "rows": [
           {
             "konto": "1800",
-            "page": "soll",
+            "seite": "soll",
             "amount": "19040.00"
           },
           {
             "konto": "4400",
-            "page": "haben",
+            "seite": "haben",
             "amount": "16000.00",
             "steuerschluessel": "UST_19"
           }
@@ -1045,12 +1045,12 @@
         "rows": [
           {
             "konto": "1200",
-            "page": "soll",
+            "seite": "soll",
             "amount": "5950.00"
           },
           {
             "konto": "4400",
-            "page": "haben",
+            "seite": "haben",
             "amount": "5000.00",
             "steuerschluessel": "UST_19"
           }
@@ -1074,12 +1074,12 @@
         "rows": [
           {
             "konto": "3820",
-            "page": "soll",
+            "seite": "soll",
             "amount": "2964.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "2964.00"
           }
         ],

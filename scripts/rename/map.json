@@ -734,7 +734,6 @@
   "ruecknahme_id": "rollback_id",
   "schritt": "step",
   "schritte": "steps",
-  "seite": "page",
   "seiten": "pages",
   "serie_id": "recurring_invoice_id",
   "sitzung_id": "session_id",
@@ -867,7 +866,14 @@
   "Schritt",
   "Envelope"
  ],
- "scoped_fields": {},
+ "scoped_fields": {
+  "Liste": {
+   "seite": "page"
+  },
+  "Listenabfrage": {
+   "seite": "page"
+  }
+ },
  "single": {
   "suche": "search"
  },

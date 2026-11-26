@@ -176,7 +176,7 @@ impl Lauf {
                 .unwrap()
                 .iter()
                 .fold((Betrag::ZERO, Betrag::ZERO), |(s, h), z| {
-                    if z["page"] == "soll" {
+                    if z["seite"] == "soll" {
                         (s + b(&z["amount"]), h)
                     } else {
                         (s, h + b(&z["amount"]))
@@ -286,7 +286,7 @@ impl Lauf {
                     let eb = eb(bu);
                     for zz in bu["rows"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
                         let w = b(&zz["amount"]);
-                        let soll_seite = zz["page"] == "soll";
+                        let soll_seite = zz["seite"] == "soll";
                         if eroeffnung.is_none_or(|e| dat >= e) {
                             alle += if soll_seite { w } else { -w };
                         }

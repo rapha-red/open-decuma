@@ -1490,8 +1490,8 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
                     &m,
                     "buchung.post",
                     json!({ "date": "2026-12-05", "text": "Innenumsatz", "belege": [bel["beleg_id"]], "rows": [
-                    { "konto": "1800", "page": "soll", "amount": "100.00" },
-                    { "konto": "4100", "page": "haben", "amount": "100.00", "steuerschluessel": "NSTB_INLAND" } ] }),
+                    { "konto": "1800", "seite": "soll", "amount": "100.00" },
+                    { "konto": "4100", "seite": "haben", "amount": "100.00", "steuerschluessel": "NSTB_INLAND" } ] }),
                 )
                 .await;
             assert_eq!(s, 200, "{r}");

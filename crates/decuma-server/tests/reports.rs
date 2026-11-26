@@ -790,7 +790,7 @@ async fn without_a_balance_sheet_bilanz_and_guv_are_refused() {
         &m,
         "buchung.post",
         json!({ "betrieb_id": b1, "date": "2026-06-01", "text": "Rechnung", "rows": [
-            { "konto": "1200", "page": "soll", "amount": "100.00" }, { "konto": "9000", "page": "haben", "amount": "100.00" }],
+            { "konto": "1200", "seite": "soll", "amount": "100.00" }, { "konto": "9000", "seite": "haben", "amount": "100.00" }],
             "eigenbeleg": { "rationale": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
     )
     .await;
@@ -875,8 +875,8 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             &m3,
             "buchung.post",
             json!({ "date": "2026-06-01", "leistungsdatum": "2026-06-01", "text": "Rechnung", "rows": [
-            { "konto": "1400", "page": "soll", "amount": "119.00" },
-            { "konto": "8400", "page": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }],
+            { "konto": "1400", "seite": "soll", "amount": "119.00" },
+            { "konto": "8400", "seite": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }],
             "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Rechnung" } }),
         )
         .await;
@@ -944,8 +944,8 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
         .await;
     assert_eq!(s, 200, "the same is no change: {r}");
     let mut buchung = json!({ "date": "2026-06-02", "text": "Werbung", "rows": [
-        { "konto": "6600", "page": "soll", "amount": "50.00", "cost_center_id": ks },
-        { "konto": "1800", "page": "haben", "amount": "50.00" }],
+        { "konto": "6600", "seite": "soll", "amount": "50.00", "cost_center_id": ks },
+        { "konto": "1800", "seite": "haben", "amount": "50.00" }],
         "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Werbung" } });
     i.ok(&t, &m, "buchung.post", buchung.clone()).await;
     let (s, r) = i
@@ -1204,7 +1204,7 @@ async fn personenkonten_decide_their_side_each() {
         (422, Some("validation")),
         "a Debitor is aktiv: {r}"
     );
-    let zeilen = |a: &str, b: &str, betrag: &str| json!([{ "konto": a, "page": "soll", "amount": betrag }, { "konto": b, "page": "haben", "amount": betrag }]);
+    let zeilen = |a: &str, b: &str, betrag: &str| json!([{ "konto": a, "seite": "soll", "amount": betrag }, { "konto": b, "seite": "haben", "amount": betrag }]);
     for (a, b, betrag) in [
         ("10001", "4400", "500.00"),
         ("1800", "10002", "300.00"),

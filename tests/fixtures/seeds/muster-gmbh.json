@@ -154,12 +154,12 @@
         "rows": [
           {
             "konto": "1800",
-            "page": "soll",
+            "seite": "soll",
             "amount": "25000.00"
           },
           {
             "konto": "2900",
-            "page": "haben",
+            "seite": "haben",
             "amount": "25000.00"
           }
         ],
@@ -178,12 +178,12 @@
         "rows": [
           {
             "konto": "1600",
-            "page": "soll",
+            "seite": "soll",
             "amount": "200.00"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "200.00"
           }
         ],
@@ -742,13 +742,13 @@
         "rows": [
           {
             "konto": "5200",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1000.00",
             "steuerschluessel": "IGE_19"
           },
           {
             "konto": "3300",
-            "page": "haben",
+            "seite": "haben",
             "amount": "1000.00"
           }
         ],
@@ -798,13 +798,13 @@
         "rows": [
           {
             "konto": "5200",
-            "page": "soll",
+            "seite": "soll",
             "amount": "200.00",
             "steuerschluessel": "IGE_7"
           },
           {
             "konto": "3300",
-            "page": "haben",
+            "seite": "haben",
             "amount": "200.00"
           }
         ],
@@ -1101,13 +1101,13 @@
         "rows": [
           {
             "konto": "5200",
-            "page": "soll",
+            "seite": "soll",
             "amount": "300.00",
             "steuerschluessel": "IGE_FREI"
           },
           {
             "konto": "3300",
-            "page": "haben",
+            "seite": "haben",
             "amount": "300.00"
           }
         ],
@@ -1154,14 +1154,14 @@
         "rows": [
           {
             "konto": "5900",
-            "page": "soll",
+            "seite": "soll",
             "amount": "1000.00",
             "steuerschluessel": "RC_INLAND_SONST",
             "cost_center_id": "$ks"
           },
           {
             "konto": "3300",
-            "page": "haben",
+            "seite": "haben",
             "amount": "1000.00"
           }
         ],
@@ -1208,13 +1208,13 @@
         "rows": [
           {
             "konto": "0210",
-            "page": "soll",
+            "seite": "soll",
             "amount": "10000.00",
             "steuerschluessel": "RC_GRESTG"
           },
           {
             "konto": "1800",
-            "page": "haben",
+            "seite": "haben",
             "amount": "10000.00"
           }
         ],
@@ -1261,12 +1261,12 @@
         "rows": [
           {
             "konto": "1200",
-            "page": "soll",
+            "seite": "soll",
             "amount": "500.00"
           },
           {
             "konto": "4590",
-            "page": "haben",
+            "seite": "haben",
             "amount": "500.00",
             "steuerschluessel": "NSTB_INLAND"
           }
@@ -1314,13 +1314,13 @@
         "rows": [
           {
             "konto": "1433",
-            "page": "soll",
+            "seite": "soll",
             "amount": "190.00",
             "steuerschluessel": "EUST"
           },
           {
             "konto": "3300",
-            "page": "haben",
+            "seite": "haben",
             "amount": "190.00"
           }
         ],
