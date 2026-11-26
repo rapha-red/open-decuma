@@ -77,9 +77,7 @@ async fn alle(ctx: &mut Ctx, betrieb: Option<Uuid>) -> Result<Vec<WertabgabeZeil
     Ok(out)
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct WertabgabeListe;
 

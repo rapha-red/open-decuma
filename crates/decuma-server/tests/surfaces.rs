@@ -610,7 +610,11 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "account.",
         "the person's own Account: registration, sign-in data, password, second factor, legal texts, deletion",
     ),
-    ("sitzung.", "sessions are a person's sign-in; a program holds a key"),
+    ("session.", "sessions are a person's sign-in; a program holds a key"),
+    (
+        "access.flags",
+        "the flags as they apply to a signed-in person; a program reads the installation's (installation.flags)",
+    ),
     ("invitation.accept", "the invited person accepts for themselves"),
     ("invitation.get", "the invited person reads their invitation"),
     ("invitation.register", "the invited person registers"),
@@ -770,7 +774,7 @@ fn app_operations(known: &BTreeSet<&str>) -> BTreeSet<String> {
         for (k, _) in s.match_indices("/v1/") {
             let rest = &s[k + 4..];
             assert!(
-                ["commands/", "queries/", "dateien", "openapi.json", "${kind}/", "${K}/"]
+                ["commands/", "queries/", "files", "openapi.json", "${kind}/", "${K}/"]
                     .iter()
                     .any(|p| rest.starts_with(p)),
                 "{}: the app calls a route outside the registry: {}",
