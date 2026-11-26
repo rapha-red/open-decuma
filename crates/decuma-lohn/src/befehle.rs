@@ -120,7 +120,7 @@ pub async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
 }
 
 pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by angelegt_am, id")
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by haupt desc, angelegt_am, id")
         .fetch_all(ctx.db())
         .await?;
     match (id, ids.as_slice()) {

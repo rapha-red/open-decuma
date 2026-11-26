@@ -550,7 +550,7 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
     .collect();
     angaben.extend(dazu);
     let betriebe: Vec<(Uuid, Option<Uuid>, String)> =
-        sqlx::query_as("select id, person_id, bezeichnung from betrieb order by angelegt_am, id")
+        sqlx::query_as("select id, person_id, bezeichnung from betrieb order by haupt desc, angelegt_am, id")
             .fetch_all(ctx.db())
             .await?;
     let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant where mandant_id = $1")

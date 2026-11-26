@@ -119,6 +119,18 @@ function betriebSetzen(id: string | null) {
   aktiverBetrieb.id = id ?? ''
 }
 
+/** Reads the active Mandant in full (again after its master data changed) and picks the Betrieb
+ * of a Mandant with several: the remembered one, else the main one (the first). */
+export async function infoLaden() {
+  const i = await query('mandant.lesen', {})
+  if (app.mandant?.mandant_id !== i.mandant_id) return i
+  app.info = i
+  const ids = i.betriebe.map((b) => b.id)
+  const gemerkt = merken(`decuma.betrieb.${i.mandant_id}`)
+  betriebSetzen(ids.length < 2 ? null : ids.includes(gemerkt ?? '') ? gemerkt : ids[0])
+  return i
+}
+
 /** Switches the Betrieb of a Mandant with several; the screens are rebuilt with its books. */
 export function betriebWechseln(id: string) {
   if (!app.info?.betriebe.some((b) => b.id === id)) return
@@ -156,14 +168,7 @@ export function waehlen(m: MandantKurz | null) {
   app.info = null
   app.meiner = null
   betriebSetzen(null)
-  if (m)
-    query('mandant.lesen', {}).then((i) => {
-      if (app.mandant?.mandant_id !== i.mandant_id) return
-      app.info = i
-      const ids = i.betriebe.map((b) => b.id)
-      const gemerkt = merken(`decuma.betrieb.${i.mandant_id}`)
-      if (ids.length > 1) betriebSetzen(ids.includes(gemerkt ?? '') ? gemerkt : ids[0])
-    }, () => {})
+  if (m) infoLaden().catch(() => {})
   if (m) query('zugriff.meiner', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)

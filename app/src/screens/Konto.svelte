@@ -2,8 +2,7 @@
   // Konto with its groups as tabs (routes): Unternehmen (or Privat), Team, Automatisierung, Du.
   // A team member without "Verwalten" sees Du only; with it, Team stays the Inhaber's.
   import { reiter } from '../lib/reiter'
-  import { query } from '../lib/api'
-  import { app, verwaltet, inhaber } from '../lib/app.svelte'
+  import { app, verwaltet, inhaber, infoLaden } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { gruppe, type MandantInfo } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
@@ -18,7 +17,8 @@
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
   let error = $state<unknown>(null)
-  const neu = () => app.mandant && query('mandant.lesen', {}).then((i) => (info = i), (e) => (error = e))
+  // also the shell's copy: a Betrieb added here brings the Betrieb selector
+  const neu = () => app.mandant && infoLaden().then((i) => (info = i), (e) => (error = e))
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
   const extra = $derived(app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')))
