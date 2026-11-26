@@ -39,6 +39,7 @@ struct I {
     url: String,
     app: App,
     http: reqwest::Client,
+    bank: Arc<decuma_ports::bank::BankFake>,
 }
 
 async fn start() -> I {
@@ -52,7 +53,9 @@ async fn start() -> I {
         .unwrap();
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    let (app, bank) = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true)
+        .unwrap()
+        .mit_bank_fake();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -63,6 +66,7 @@ async fn start() -> I {
         url,
         app,
         http: reqwest::Client::new(),
+        bank,
     }
 }
 
@@ -1086,5 +1090,83 @@ async fn a_batch_entry_groups_its_items() {
         );
         assert_eq!(z["ende_zu_ende_referenz"], r);
     }
+    i.ende().await;
+}
+
+/// ADR 0051: the statement of the bank port goes the way of `bank_transaction.deliver` (kept as a
+/// Beleg, known lines skipped, continuity checked); a provider that fails or answers in another
+/// currency stores nothing.
+#[tokio::test]
+async fn the_bank_port_fetches_a_statement_into_the_import_path() {
+    use decuma_ports::bank::{BankAccountInfo, BankBalance, BankStatement, BankTransaction};
+    let i = start().await;
+    let (t, m) = i.gmbh("bankport@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let d = |s: &str| s.parse().unwrap();
+    let a = |s: &str| s.parse().unwrap();
+    let konto = |currency: &str| BankAccountInfo {
+        iban: iban(1),
+        name: Some("Geschäftskonto".into()),
+        currency: currency.into(),
+    };
+    let auszug = |currency: &str| BankStatement {
+        currency: currency.into(),
+        opening_balance: BankBalance {
+            date: d("2026-01-15"),
+            amount: a("10000.00"),
+        },
+        closing_balance: BankBalance {
+            date: d("2026-01-16"),
+            amount: a("10750.00"),
+        },
+        transactions: vec![
+            BankTransaction {
+                booking_date: d("2026-01-15"),
+                amount: a("800.00"),
+                name: Some("Beispiel AG".into()),
+                reference_text: Some("Rechnung 1".into()),
+                bank_reference: Some("R1".into()),
+                ..Default::default()
+            },
+            BankTransaction {
+                booking_date: d("2026-01-16"),
+                amount: a("-50.00"),
+                reference_text: Some("Kontoführung".into()),
+                bank_reference: Some("R2".into()),
+                ..Default::default()
+            },
+        ],
+    };
+    let p = json!({ "bank_account_id": k, "from": "2026-01-15", "to": "2026-01-16" });
+
+    // A provider without the account's statement: refused, nothing stored.
+    i.bank.set(konto("EUR"), None);
+    let (s, r) = i.cmd(&t, &m, "bank_transaction.fetch", p.clone()).await;
+    assert_eq!(s, 409, "{r}");
+    refused(&r, "conflict");
+    i.bank.set(konto("USD"), Some(auszug("USD")));
+    let (s, r) = i.cmd(&t, &m, "bank_transaction.fetch", p.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    refused(&r, "validation");
+    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), 0);
+
+    i.bank.set(konto("EUR"), Some(auszug("EUR")));
+    let konten = i.q(&t, &m, "bank_connection.accounts", json!({})).await;
+    assert_eq!(konten[0]["iban"], iban(1), "{konten}");
+    let r = i.ok(&t, &m, "bank_transaction.fetch", p.clone()).await;
+    assert_eq!(
+        (r["format"].as_str(), r["zeilen_neu"].as_u64(), &r["saldo"]["amount"]),
+        (Some("api"), Some(2), &json!("10750.00")),
+        "{r}"
+    );
+    let beleg = r["beleg_id"].clone();
+    let r = i.ok(&t, &m, "bank_transaction.fetch", p).await;
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
+        (Some(0), Some(2)),
+        "{r}"
+    );
+    assert_eq!(r["beleg_id"], beleg, "the same statement again reuses its Beleg");
+    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), 2);
     i.ende().await;
 }
