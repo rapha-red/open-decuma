@@ -170,10 +170,10 @@
       : f === 'vorauszahlung_anpassen'
         ? { steuerart: af.steuerart, year: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), rationale: af.begruendung }
         : f === 'bankverbindung'
-          ? { bankkonto_id: konto }
+          ? { bank_account_id: konto }
           : f === 'adresse'
             ? { postal_address: af.anschrift, event_on: af.ereignis_am, sitzverlegung: sitz }
-            : { betreff: af.betreff, text: af.text }
+            : { subject: af.betreff, text: af.text }
   const antragVorbereiten = (ev: SubmitEvent) => {
     ev.preventDefault()
     const f = FORM[id]
@@ -236,7 +236,7 @@
     ev.preventDefault()
     const p: Record<string, unknown> = { taetigkeit: fbf.taetigkeit }
     for (const k of ['umsatz_gruendungsjahr', 'umsatz_folgejahr', 'zahllast', 'lohnsteuer']) if (fbf[k]) p[k] = fbf[k].replace(/\./g, '').replace(',', '.')
-    if (fbf.arbeitnehmer) p.arbeitnehmer = Number(fbf.arbeitnehmer)
+    if (fbf.arbeitnehmer) p.employee = Number(fbf.arbeitnehmer)
     if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
     tun(async () => (fb = await command('formation.prepare_fragebogen', p as never)), t('toast.gespeichert'))
   }

@@ -356,7 +356,7 @@
             <span>{p.text}{#if app.profi && p.steuerschluessel}{' '}<span class="quiet mono" data-testid="pruefung-schluessel">{p.steuerschluessel}</span>{/if}{#if p.marker}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.marker}` as Key)}</span>{/if}
               {#if p.posten.length}<ul class="posten">{#each p.posten as x, k (k)}<li>{x}</li>{/each}</ul>{/if}
               {#if p.next_step}<span class="small schritt"><strong>{t('ja.p.naechster')}</strong> {p.next_step}</span>{/if}</span>
-            {#if p.stand !== 'geprueft' && ort(p.city) && !gesperrt}<a class="btn" href={ort(p.city)}>{t('ja.p.oeffnen')}</a>{/if}
+            {#if p.stand !== 'geprueft' && ort(p.route) && !gesperrt}<a class="btn" href={ort(p.route)}>{t('ja.p.oeffnen')}</a>{/if}
           </li>
         {/each}
       </ul>

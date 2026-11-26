@@ -1076,7 +1076,7 @@ pub struct Pruefung {
     #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// Where it is fixed (a route of the app).
-    #[serde(rename = "city")]
+    #[serde(rename = "route")]
     pub ort: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "marker")]

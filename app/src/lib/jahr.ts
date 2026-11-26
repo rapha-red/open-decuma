@@ -88,9 +88,9 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     meldung: r.meldung,
     zustand: r.state,
     berichtigung: r.berichtigung,
-    zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.schluessel, nr: z.nr, text: z.bezeichnung, wert: z.wert, herkunft: z.herkunft, formularzeile: z.formularzeile ?? null })),
-    rueckfragen: r.rueckfragen,
-    markierungen: r.markierungen,
+    zeilen: r.rows.map((z: Roh) => ({ schluessel: z.schluessel, nr: z.nr, text: z.name, wert: z.wert, herkunft: z.origin, formularzeile: z.formularzeile ?? null })),
+    rueckfragen: r.questions.map((q: Roh) => ({ schluessel: q.schluessel, frage: q.question, norm: q.norm })),
+    markierungen: r.markers.map((m: Roh) => ({ schluessel: m.schluessel, titel: m.title, norm: m.norm, ausloeser: m.trigger })),
     abschluss: r.abschluss,
     frist: r.frist,
     fristName: r.frist_bezeichnung,
@@ -102,7 +102,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     differenzen: [],
     zm: [],
     abgegeben: r.transmitted,
-    kontrollen: art === 'ebilanz' ? (r.bericht?.checks ?? []) : [],
+    kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
     warnungen: r.warnings ?? [],
   }
 }
@@ -121,7 +121,7 @@ export async function uebermitteln(art: Art, jahr: number): Promise<{ blatt: Bla
   const r = await run(`${NAMEN[art]}.transmit`, { year: jahr })
   const roh: Roh[] = r.eingabeblatt
   return {
-    blatt: roh.map((z) => (Array.isArray(z) ? { nr: z[0], name: z[1], wert: z[2] } : z)),
+    blatt: roh.map((z) => (Array.isArray(z) ? { nr: z[0], bezeichnung: z[1], wert: z[2] } : { nr: z.nr, bezeichnung: z.name, wert: z.wert, formularzeile: z.formularzeile })),
     warnungen: r.warnings ?? [],
   }
 }

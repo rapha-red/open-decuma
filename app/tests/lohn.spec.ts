@@ -95,7 +95,7 @@ test('Lohn: wechselt die Belegschaft im Quartal, wartet die Freigabe auf die Zah
     expect(a.status, JSON.stringify(a.body)).toBe(200)
   }
   for (const [monat, tag] of [['2026-01', '2026-01-30'], ['2026-02', '2026-02-27'], ['2026-03', '2026-03-30']]) {
-    expect((await api(page.request, 'commands', 'payroll_run.finalize', { monat, lohnzahlung: tag }, h)).status).toBe(200)
+    expect((await api(page.request, 'commands', 'payroll_run.finalize', { month: monat, lohnzahlung: tag }, h)).status).toBe(200)
   }
   await page.goto('/#/lohn/meldungen/lsta-2026-Q1')
   const r = page.getByTestId('kz86')

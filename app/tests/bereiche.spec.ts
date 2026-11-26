@@ -76,7 +76,7 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
   await page.reload()
   await expect(page.getByTestId('pruefung-schluessel').first()).toHaveText(/^[A-Z]+_[A-Z0-9_]+$/)
   const am = (await api(page.request, 'queries', 'closing.workbook', { year: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
-  const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
+  const texte = am.checks.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
   // every amount in English format with its currency: "EUR 1,379.10", never "1.379,10" or "5000.00"
   expect(texte).not.toMatch(/\d\.\d{3},\d{2}/)
   const betraege = [...texte.matchAll(/(EUR )?-?\d[\d,]*\.\d{2}\b/g)]
@@ -118,7 +118,7 @@ test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter n
   await page.goto('/#/belege/alle')
   await expect(page.getByTestId('beleg-zahlung').first()).toBeVisible()
 
-  await page.goto('/#/steuern/meldungen?f.kind=zm')
+  await page.goto('/#/steuern/meldungen?f.art=zm')
   await expect(page.locator('tr[data-testid^="zeile-zm-"]').first()).toBeVisible()
   await expect(page.locator('tr[data-testid^="zeile-ustva-"]')).toHaveCount(0)
 

@@ -34,7 +34,7 @@ const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.strin
 /** One Buchung through the capture of a Beleg: a sale or an expense at 19 percent. */
 async function buchen(page: Page, mandant: string, richtung: 'einnahme' | 'ausgabe', netto: string, tag: string) {
   const h = { 'Decuma-Mandant': mandant }
-  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { date: tag, richtung }, h)).body.eintraege
+  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { date: tag, direction: richtung }, h)).body.eintraege
   const kat = k.find((x) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))!
   const satz = Object.keys(kat.steuerschluessel).find((s) => Number(s) === 19)!
   const e = await einliefern(page.request, mandant, [pdf()], 'application/pdf')

@@ -53,8 +53,8 @@ const erfassen = async (page: Page, h: H, nr: string, netto: string, aussteller:
   return api(page.request, 'commands', 'buchung.record', {
     beleg_id: e.beleg_id,
     case_id: e.case_id,
-    bezahlt,
-    belegdaten: { belegart: 'rechnung', aussteller, belegdatum: '2026-02-02', leistungsdatum: '2026-02-02', rechnungsnummer: nr, rechnung_erhalten_am: '2026-02-02', rows: [{ kategorie, netto }] },
+    paid: bezahlt,
+    belegdaten: { belegart: 'rechnung', aussteller, belegdatum: '2026-02-02', leistungsdatum: '2026-02-02', rechnungsnummer: nr, rechnung_erhalten_am: '2026-02-02', rows: [{ category: kategorie, netto }] },
   }, h)
 }
 
@@ -67,7 +67,7 @@ async function liefern(page: Page, h: H, konto: string, zeilen: [string, string,
     bank_account_id: konto,
     anfangssaldo: { amount: start.toFixed(2), date: zeilen[0][0] },
     endsaldo: { amount: ende.toFixed(2), date: zeilen.at(-1)![0] },
-    umsaetze: zeilen.map(([buchungstag, betrag, name, verwendungszweck]) => ({ buchungstag, betrag, name, verwendungszweck })),
+    umsaetze: zeilen.map(([buchungstag, betrag, name, verwendungszweck]) => ({ buchungstag, amount: betrag, name, verwendungszweck })),
   }, h)
   ok(r)
   return r.body.umsatz_ids as string[]

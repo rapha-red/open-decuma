@@ -45,7 +45,7 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
     ['haushalt', 'Leg deinen Haushalt an.', 'Haushalt anlegen'],
     ['mehrere', 'Leg deinen Mandanten an.', 'Mandant anlegen'],
   ] as const) {
-    await api(page.request, 'commands', 'account.set_usage', { nutzung })
+    await api(page.request, 'commands', 'account.set_usage', { usage: nutzung })
     await page.goto('/#/konto/unternehmen')
     await page.reload()
     await expect(page.locator('.naechster')).toContainText(satz)

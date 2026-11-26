@@ -13,11 +13,11 @@ async function haushalt(page: Page) {
   const info = (await api(page.request, 'queries', 'mandant.get', {}, h)).body
   const [max, erika] = info.persons.map((p: { id: string }) => p.id)
   for (const [n, p] of [
-    ['tax_return.create', { jahr: 2025 }],
-    ['private.set_master_record', { art: 'ehe', werte: { verheiratet_am: '2010-06-01' } }],
-    ['private.set_master_record', { art: 'person', bezug: max, werte: { identifikationsnummer: 'IDNR-MUSTER-A' } }], // leakguard: allow
-    ['private.set_master_record', { art: 'person', bezug: erika, werte: { identifikationsnummer: 'IDNR-MUSTER-B' } }], // leakguard: allow
-    ['private.set_master_record', { art: 'kind', werte: { name: 'Kind Mustermann', monate: 12 } }],
+    ['tax_return.create', { year: 2025 }],
+    ['private.set_master_record', { kind: 'ehe', werte: { verheiratet_am: '2010-06-01' } }],
+    ['private.set_master_record', { kind: 'person', bezug: max, werte: { identifikationsnummer: 'IDNR-MUSTER-A' } }], // leakguard: allow
+    ['private.set_master_record', { kind: 'person', bezug: erika, werte: { identifikationsnummer: 'IDNR-MUSTER-B' } }], // leakguard: allow
+    ['private.set_master_record', { kind: 'kind', werte: { name: 'Kind Mustermann', monate: 12 } }],
   ] as const) expect((await api(page.request, 'commands', n, p, h)).status, n).toBe(200)
   await page.goto('/#/startseite')
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), m.body.mandant_id)

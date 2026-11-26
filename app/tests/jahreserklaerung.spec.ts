@@ -39,7 +39,7 @@ async function muster(page: Page) {
 /** Year-end 1 through the API: the purchase as Anlage, the asked amounts, the closing entries, aufstellen. */
 async function aufgestellt(page: Page, h: Record<string, string>) {
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  const jahr = { jahr: 2026 }
+  const jahr = { year: 2026 }
   const a = (await api(page.request, 'queries', 'asset.list', jahr, h)).body
   for (const k of a.offene_kaeufe) ok(await api(page.request, 'commands', 'asset.create', { buchung_id: k.buchung_id, name: 'Server', lieferung: '2026-07-01', years: 3, origin: 'eigene_schaetzung', rationale: 'Einsatz im Betrieb drei Jahre' }, h))
   for (const [s, w] of [['rueckstellung_abschlusskosten', { betrag: '1500.00' }], ['hebesatz', { prozent: '400' }], ['haftungsverhaeltnisse', { keine: true }], ['vorschuesse_geschaeftsfuehrer', { keine: true }]] as const)

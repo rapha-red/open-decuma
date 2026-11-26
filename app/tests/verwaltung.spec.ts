@@ -81,7 +81,7 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   const id = (bk.body as { bank_account_id: string }).bank_account_id
   ok(await api(page.request, 'commands', 'bank_transaction.deliver', { bank_account_id: id, anfangssaldo: { amount: '0.00', date: '2027-01-11' }, endsaldo: { amount: '-1234.00', date: '2027-01-11' }, umsaetze: [{ buchungstag: '2027-01-11', amount: '-1234.00', name: 'Finanzamt', verwendungszweck: 'Muster-Steuernummer USt 12/2026' }] }, h))
 
-  await page.goto('/#/steuern/verwaltung/zahlungen?f.state=alle')
+  await page.goto('/#/steuern/verwaltung/zahlungen?f.zustand=alle')
   const zeile = page.getByTestId('zahlung-ustva-2026-12')
   await zeile.getByRole('button', { name: 'Mit Bankumsatz abgleichen' }).click()
   await zeile.getByRole('button', { name: 'Mit Bankumsatz abgleichen' }).click()

@@ -42,7 +42,7 @@
   laden<{ business_partner_id: string; name: string }>('business_partner.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (partner = r.rows), () => {})
   async function partnerVon(): Promise<string | undefined> {
     if (partnerId !== NEU) return partnerId || undefined
-    const p = await command('business_partner.create', { rollen: ['lieferant'], name: f.aussteller.trim() } as never)
+    const p = await command('business_partner.create', { roles: ['lieferant'], name: f.aussteller.trim() } as never)
     partnerId = p.business_partner_id
     return partnerId
   }

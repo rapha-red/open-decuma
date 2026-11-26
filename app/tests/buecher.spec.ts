@@ -38,7 +38,7 @@ async function umsaetze(page: import('@playwright/test').Page, h: H, konto: stri
     bank_account_id: konto,
     anfangssaldo: { amount: '10000.00', date: zeilen[0][0] },
     endsaldo: { amount: ende.toFixed(2), date: zeilen.at(-1)![0] },
-    umsaetze: zeilen.map(([buchungstag, betrag, name]) => ({ buchungstag, betrag, name, verwendungszweck: 'Kontoführung' })),
+    umsaetze: zeilen.map(([buchungstag, betrag, name]) => ({ buchungstag, amount: betrag, name, verwendungszweck: 'Kontoführung' })),
   }, h)
   ok(r)
 }
