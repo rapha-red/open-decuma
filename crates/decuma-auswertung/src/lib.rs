@@ -2114,9 +2114,9 @@ impl Command for Liquiditaet {
         }
         for p in offen.into_iter().filter(|p| eigene.contains(&p.buchung_id)) {
             let v = serde_json::to_value(&p).map_err(internal)?;
-            let art = v["art"].as_str().unwrap_or_default().to_string();
-            let rest: Betrag = serde_json::from_value(v["rest"].clone()).map_err(internal)?;
-            let datum: NaiveDate = serde_json::from_value(v["datum"].clone()).map_err(internal)?;
+            let art = v["kind"].as_str().unwrap_or_default().to_string();
+            let rest: Betrag = serde_json::from_value(v["remainder"].clone()).map_err(internal)?;
+            let datum: NaiveDate = serde_json::from_value(v["date"].clone()).map_err(internal)?;
             posten.push(Zahlungsposten {
                 art,
                 datum: datum.max(start),

@@ -180,8 +180,8 @@ impl Geschaeftspartner {
     /// The row of the list: role and archive state as categorical columns.
     fn zeile(&self) -> Value {
         let mut v = serde_json::to_value(self).unwrap_or_default();
-        v["rolle"] = json!(self.rollen.iter().map(text_von).collect::<Vec<_>>());
-        v["archiviert"] = json!(if self.archiviert_am.is_some() { "ja" } else { "nein" });
+        v["role"] = json!(self.rollen.iter().map(text_von).collect::<Vec<_>>());
+        v["archived"] = json!(if self.archiviert_am.is_some() { "ja" } else { "nein" });
         v
     }
 }
@@ -1496,7 +1496,7 @@ impl Command for ProduktListe {
             .into_iter()
             .map(|p| {
                 let mut v = serde_json::to_value(&p).unwrap_or_default();
-                v["archiviert"] = json!(if p.archiviert_am.is_some() { "ja" } else { "nein" });
+                v["archived"] = json!(if p.archiviert_am.is_some() { "ja" } else { "nein" });
                 v
             })
             .collect();

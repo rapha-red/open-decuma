@@ -351,7 +351,10 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
     assert_eq!(r["zeilen_neu"], 2);
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!((r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()), (Some(0), Some(2)));
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
+        (Some(0), Some(2))
+    );
     assert_eq!(codes(&r), ["zeilen_bekannt"]);
     assert!(r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;

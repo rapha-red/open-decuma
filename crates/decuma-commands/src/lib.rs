@@ -1491,10 +1491,10 @@ async fn datei_anfuegen(
         _ => (csv.into_bytes(), "text/csv"),
     };
     use base64::Engine;
-    v["datei"] = serde_json::json!({
-        "dateiname": format!("{}.{format}", name.replace('.', "-")),
-        "medientyp": medientyp,
-        "inhalt": base64::engine::general_purpose::STANDARD.encode(bytes),
+    v["file"] = serde_json::json!({
+        "file_name": format!("{}.{format}", name.replace('.', "-")),
+        "media_type": medientyp,
+        "content": base64::engine::general_purpose::STANDARD.encode(bytes),
     });
     Ok(v)
 }
