@@ -44,7 +44,7 @@ test('paging, a file by its path', async () => {
 test('verifyWebhook', async () => {
   // t=1700000000 and the HMAC-SHA256 of "<t>.<body>" under the secret, computed with openssl.
   const body = '{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","type":"reading.usage","at":"2026-01-20T10:00:00Z","data":{"pages":3}}'
-  const kopf = 't=1700000000,v1=d3dce255bccbe67fb18c15621146ae58d854d91b4a822c6f9c7fd843819e2037'
+  const kopf = 't=1700000000,v1=2fb4e2122e83d6415456e33189b9f9cb80f798f3b97bab6c5f718e80bb1c035a'
   const e = await verifyWebhook('whsec_test', kopf, body, { now: 1700000100 })
   assert.deepEqual([e.type, e.data], ['reading.usage', { pages: 3 }])
   await assert.rejects(verifyWebhook('whsec_anders', kopf, body, { now: 1700000100 }), /mismatch/)
