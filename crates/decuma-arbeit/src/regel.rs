@@ -1318,7 +1318,7 @@ impl Engine {
                         system(),
                         event.target,
                         "rule.pause",
-                        json!({ "regel_id": r.regel_id, "schleife": true }),
+                        json!({ "rule_id": r.regel_id, "schleife": true }),
                         format!("Regel {}: Schleifengrenze {MAX_TIEFE} erreicht", r.regel_id),
                     ))
                     .await?;

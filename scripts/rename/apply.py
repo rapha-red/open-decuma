@@ -300,6 +300,8 @@ def edit(path, text):
         t = re.sub(r'(\["felder"\]\["[a-z_]+"\])\["state"\]', r'\1["zustand"]', t)
         # a read into stored Angabe values keeps the German key
         t = re.sub(r'(\["werte?"\])\["([a-z_]+)"\]', lambda m: m.group(1) + '["' + (RF.get(m.group(2)) or m.group(2)) + '"]', t)
+        # the context sent to a decision port is the port's own format (German keys)
+        t = re.sub(r'(kontext\[")([a-z_]+)("\])', lambda m: m.group(1) + (RF.get(m.group(2)) or m.group(2)) + m.group(3), t)
         # policy cells are keyed by actor kind, which stays German
         t = t.replace('["cells"]["rule"]', '["cells"]["regel"]')
         # an enum variant is a value, not a field: `grundlage: { vorjahr: ... }`

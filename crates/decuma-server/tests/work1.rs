@@ -928,8 +928,8 @@ async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats
     }
     assert_eq!(gefragt[0].kontext["aussteller"], "Energie Muster AG");
     assert_eq!(gefragt[0].kontext["text"], "Bürobedarf und Papier");
-    assert_eq!(gefragt[0].kontext["amount"], "119.00");
-    assert_eq!(gefragt[0].kontext["date"], "2026-04-01");
+    assert_eq!(gefragt[0].kontext["betrag"], "119.00");
+    assert_eq!(gefragt[0].kontext["datum"], "2026-04-01");
     let mut db = i.admin().await;
     let verbrauch: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'decision.usage'")
         .fetch_all(&mut db)
