@@ -22,7 +22,7 @@ fehler = 0
 for datei in sys.argv[1:]:
     try:
         _, buchungen, _ = g.read(open(datei, "rb").read())
-        summe = sum(Decimal(b["amount"]) for b in buchungen)
+        summe = sum(Decimal(b["betrag"]) for b in buchungen)
         print(f"OK {datei} {len(buchungen)} {summe:.2f}")
     except g.Refused as grund:
         fehler += 1
