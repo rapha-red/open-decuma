@@ -658,7 +658,7 @@ async fn a_duplicate_by_content_becomes_a_rueckfrage_under_both_settings() {
         "leistungsdatum": { "wert": "2026-02-01", "zustand": "gelesen" },
         "rechnungsnummer": { "wert": "B-7", "zustand": "gelesen" },
         "brutto": { "wert": "238.00", "zustand": "gelesen" },
-        "rows": [{ "category": { "wert": "beratung", "zustand": "gelesen" },
+        "zeilen": [{ "kategorie": { "wert": "beratung", "zustand": "gelesen" },
                      "netto": { "wert": "200.00", "zustand": "gelesen" },
                      "steuersatz": { "wert": "19", "zustand": "gelesen" } }] });
     for (n, setting) in [(0, "ablehnen"), (1, "zulassen")] {

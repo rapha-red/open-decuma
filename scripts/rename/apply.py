@@ -106,7 +106,7 @@ def protected_ranges(text):
                 break
             j += 1
         block = text[m.start():j]
-        if any(p in block for p in PROTECT):
+        if any(p in block for p in PROTECT) or '"zustand": "' in block:
             out.append((m.start(), j))
     return sorted(out)
 
