@@ -820,6 +820,17 @@ async fn bewirtung_and_the_invoice_check() {
         .q(&t, &m, "invoice_check.get", json!({ "beleg_id": bel["beleg_id"] }))
         .await;
     assert_eq!(p["kleinbetrag"], false, "{p}");
+    // re-eingang-026: the limit of the supply's day; 250 euro for a supply of 2024 too.
+    let alt = i.beleg(&t, &m, "BON-2024").await;
+    i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": alt["beleg_id"], "belegdaten": {
+        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Markt", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+        "leistung": "Büromaterial", "belegdatum": "2024-05-10", "leistungsdatum": "2024-05-10",
+        "rows": [{ "category": "buerobedarf", "brutto": "250.00", "steuersatz": "19" }] } }))
+        .await;
+    let p = i
+        .q(&t, &m, "invoice_check.get", json!({ "beleg_id": alt["beleg_id"] }))
+        .await;
+    assert_eq!(p["kleinbetrag"], true, "{p}");
     // The section Ausgaben lists both invoices with payment state and check.
     let l = i
         .q(&t, &m, "incoming_invoice.list", json!({ "sorting": "belegdatum" }))

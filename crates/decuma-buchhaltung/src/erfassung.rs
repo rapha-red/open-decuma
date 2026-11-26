@@ -1081,7 +1081,7 @@ pub(crate) async fn erfassen(
             .next("Book it without Vorsteuer (VST_KEINE), or ask the supplier for the invoice.")
             .next_de("Buche ohne Vorsteuer (VST_KEINE) oder fordere die Rechnung beim Lieferanten an."));
         }
-        let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, belegdatum).await?;
+        let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
         if let Some((en, de)) =
             crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe, grenze))
         {

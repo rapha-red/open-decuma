@@ -10,15 +10,31 @@ use serde::{Deserialize, Serialize};
 
 use crate::eingang::{Belegart, Felder};
 
-/// The limit of a small-amount invoice on day `tag` (rule data `grenze` `kleinbetragsrechnung`, § 33
-/// Satz 1 UStDV, "nicht übersteigt": the limit itself is one, a cent above is not).
+/// The limit when no version of the rule data covers the day: a supply before 1 January 2017,
+/// when the limit was lower and is not rule data (catalog re-eingang-026). No relief: every datum
+/// of § 14 Abs. 4 UStG is checked, never the 250 euro of later years.
+pub const KLEINBETRAG_OHNE_REGEL: Betrag = Betrag::ZERO;
+
+/// The limit of a small-amount invoice for a supply on day `tag` (rule data `grenze`
+/// `kleinbetragsrechnung`, § 33 Satz 1 UStDV, "nicht übersteigt": the limit itself is one, a cent
+/// above is not). The day of the supply decides, not the date of the invoice (BMF vom 15.11.2017;
+/// kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Rechtsgrundlagen").
 pub async fn kleinbetrag_grenze(ctx: &mut Ctx, tag: chrono::NaiveDate) -> Result<Betrag, Error> {
-    let v = crate::regeln::version(ctx, "grenze", "kleinbetragsrechnung", tag).await?;
+    let v = match crate::regeln::version(ctx, "grenze", "kleinbetragsrechnung", tag).await {
+        Ok(v) => v,
+        Err(e) if e.code == Code::Validation => return Ok(KLEINBETRAG_OHNE_REGEL),
+        Err(e) => return Err(e),
+    };
     v.inhalt
         .iter()
         .find(|e| e["schluessel"] == "gesamtbetrag")
         .and_then(|e| e["betrag"].as_str()?.parse().ok())
         .ok_or_else(|| crate::internal("grenze kleinbetragsrechnung gesamtbetrag"))
+}
+
+/// The day whose limit applies to Belegdaten `f`: the day of the supply, else the Belegdatum.
+pub fn pruef_tag(f: &Felder, heute: chrono::NaiveDate) -> chrono::NaiveDate {
+    f.leistungsdatum.as_ref().or(f.belegdatum.as_ref()).map_or(heute, |x| x.wert)
 }
 
 /// One requirement and whether the Belegdaten state it.
@@ -414,7 +430,7 @@ pub fn berichtigung_wirkt_zurueck(f: &Felder) -> bool {
 
 /// Marks a Beleg booked without Vorsteuer as waiting for the corrected invoice (Regel 2).
 pub(crate) async fn warten(ctx: &mut Ctx, beleg: Uuid, buchung: Uuid, f: &Felder, brutto: Betrag) -> Result<(), Error> {
-    let tag = f.belegdatum.as_ref().map_or(ctx.heute(), |x| x.wert);
+    let tag = pruef_tag(f, ctx.heute());
     let grenze = kleinbetrag_grenze(ctx, tag).await?;
     let fehlend: Vec<&str> = pruefen(f, brutto, grenze).fehlend().iter().map(|p| p.angabe).collect();
     let fehlend = if fehlend.is_empty() {
@@ -602,7 +618,7 @@ impl Command for Lesen {
             .map_err(crate::internal)?
             .ok_or_else(|| crate::not_found("Belegdaten", "Belegdaten zu diesem Beleg"))?;
         let brutto = brutto_der_felder(&f);
-        let tag = f.belegdatum.as_ref().map_or(ctx.heute(), |x| x.wert);
+        let tag = pruef_tag(&f, ctx.heute());
         let grenze = kleinbetrag_grenze(ctx, tag).await?;
         Ok(pruefen(&f, brutto, grenze))
     }
@@ -864,7 +880,8 @@ impl Command for EingangsrechnungListe {
             .collect();
         let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.4).collect();
         let geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
-        // ponytail: today's limit for every row; per Belegdatum once the limit ever changes.
+        // ponytail: today's limit for every row (250 euro for every supply since 2017); per row once
+        // the limit changes again.
         let grenze = kleinbetrag_grenze(ctx, ctx.heute()).await?;
         let mut zeilen = vec![];
         let zahlung = |posten: Option<&crate::zahlung::OffenerPosten>, buchung: Option<Uuid>| match posten {
