@@ -180,6 +180,13 @@ pub struct RechnungSchritt {
     pub text: String,
 }
 
+/// The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct RechnungBezug {
+    pub nummer: String,
+    pub rechnungsdatum: NaiveDate,
+}
+
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rechnung {
     pub rechnung_id: Uuid,
@@ -226,6 +233,9 @@ pub struct Rechnung {
     pub wirksam_am: Option<NaiveDate>,
     /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
     pub empfaenger_unternehmer: Option<bool>,
+    /// Storno, Korrektur, Berichtigung: number and date of the original, as the document names it
+    /// (in an e-invoice BT-25 and BT-26).
+    pub bezug: Option<RechnungBezug>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -944,12 +954,12 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     } else {
         vec![]
     };
+    // A Storno or Korrektur names the Rechnung it corrects (BG-3) from its original.
+    let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
     // What the e-invoice of the Entwurf would still need (refused on issuing otherwise).
     if r.ausgestellt_am.is_none() && format != EFormat::Pdf {
         let heute = ctx.heute();
-        // A Storno or Korrektur names the Rechnung it corrects (BG-3) from its original.
-        let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
-        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, bezug);
+        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, bezug.clone());
         let syntax = if format == EFormat::Zugferd {
             crate::erechnung::Syntax::Zugferd
         } else {
@@ -1031,6 +1041,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         grund: r.grund.clone(),
         wirksam_am: r.wirksam_am,
         empfaenger_unternehmer: r.empfaenger_unternehmer,
+        bezug: bezug.map(|(nummer, rechnungsdatum)| RechnungBezug { nummer, rechnungsdatum }),
         offen: s.offen,
         gezahlt: s.gezahlt,
         dateien,
