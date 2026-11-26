@@ -15,6 +15,7 @@
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
+  import { weitereAngaben } from '../lib/Zeilen.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
 
   let { karte }: { karte: Karte } = $props()
@@ -70,7 +71,7 @@
       const r = await command('buchung.erfassen', {
         beleg_id: e!.beleg_id,
         vorgang_id: e!.vorgang_id ?? undefined,
-        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
+        belegdaten: { ...weitereAngaben(gelesen), aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
         bezahlt,
       })
       nach = r

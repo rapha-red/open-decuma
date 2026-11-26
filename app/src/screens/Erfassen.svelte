@@ -21,7 +21,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, mitVorschlag, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
 
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
@@ -78,6 +78,7 @@
         vorgang_id: vorgangId,
         eigenbeleg: belegId ? undefined : { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
+          ...weitereAngaben(beleg?.belegdaten?.felder),
           aussteller: f.aussteller.trim() || undefined,
           belegdatum: f.belegdatum,
           leistungsdatum: f.leistungsdatum || undefined,

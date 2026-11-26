@@ -22,7 +22,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, mitVorschlag, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
@@ -141,10 +141,18 @@
     const alt = text((vorher.felder as Record<string, Feld<unknown> | undefined>)[k])
     return alt !== text(fe[k]) ? alt || '–' : null
   }
-  const zeilenAlt = $derived(vorher && JSON.stringify(vorher.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []) ? vorher.felder.zeilen ?? [] : null)
+  // An amount or rate of a line this record changed (its origin is this record of a person);
+  // a Kategorie added or an amount left to be derived is no correction of what was read.
+  const zeileGeaendert = $derived(
+    bd?.origin
+      ? Object.entries(bd.origin).some(([k, o]) => /^zeilen\.\d+\.(netto|steuersatz|steuer|brutto)$/.test(k) && o.source === 'person' && o.entered_at === bd.erfasst_am)
+      : JSON.stringify(vorher?.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []),
+  )
+  const zeilenAlt = $derived(vorher && zeileGeaendert ? vorher.felder.zeilen ?? [] : null)
 
   function eingabeDaten() {
     return {
+      ...weitereAngaben(bd?.felder),
       aussteller: f.aussteller.trim() || undefined,
       belegdatum: f.belegdatum || undefined,
       leistungsdatum: f.leistungsdatum || undefined,
