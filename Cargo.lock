@@ -750,6 +750,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "decuma-core",
+ "decuma-ports",
  "decuma-store",
  "hex",
  "ring",
@@ -900,10 +901,13 @@ dependencies = [
 name = "decuma-ports"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "lettre",
+ "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
 ]
 

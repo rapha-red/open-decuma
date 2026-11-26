@@ -136,6 +136,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Booking days of Bankumsätze set",
         "Buchungstage der Bankumsätze festgelegt",
     ),
+    ("bank_transaction.fetch", "Bank lines fetched", "Bankumsätze abgerufen"),
     (
         "bank_transaction.deliver",
         "Bank lines delivered",

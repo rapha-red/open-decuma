@@ -1,0 +1,131 @@
+//! The agent-runtime port wired to the command layer (ADR 0051): the [`Toolbox`] of one Agent on
+//! one Mandant over the [`Executor`], and the outbox consumer that hands a registered runtime the
+//! Events of the Mandanten. Every call is the Agent's: admitted, decided and logged exactly like
+//! one over REST or MCP. The open build registers no runtime.
+
+use std::sync::Arc;
+
+use decuma_core::Uuid;
+use decuma_ports::runtime::{AgentRuntime, Outcome, Refusal, RuntimeEvent, ToolCall, Toolbox, Verdict};
+use serde_json::{Value, json};
+
+use crate::outbox::{Consumer, Event};
+use crate::{Actor, BoxFuture, Call, Code, Error, Executor, Sprache, Target};
+
+fn refusal(e: Error) -> Refusal {
+    Refusal {
+        code: e.code.as_str().into(),
+        detail: e.detail(Sprache::En).into(),
+        next_step: Some(e.next_step(Sprache::En).to_string()).filter(|s| !s.is_empty()),
+    }
+}
+
+/// The tools of the Agent `agent` on `target`.
+pub struct AgentToolbox {
+    pub exec: Executor,
+    pub agent: Uuid,
+    pub target: Target,
+}
+
+impl AgentToolbox {
+    fn call(&self, name: &str, payload: Value, rationale: Option<String>, key: Option<String>) -> Call {
+        Call {
+            actor: Actor::Agent { id: self.agent },
+            session: None,
+            address: None,
+            sprache: Sprache::En,
+            target: self.target,
+            name: name.into(),
+            payload,
+            idempotency_key: key,
+            begruendung: rationale,
+        }
+    }
+}
+
+impl Toolbox for AgentToolbox {
+    fn tools(&self) -> BoxFuture<'_, Result<Vec<Value>, Refusal>> {
+        Box::pin(async move {
+            let v = self.exec.query(self.call("access.tools", json!({}), None, None)).await;
+            v.map(|v| v.as_array().cloned().unwrap_or_default()).map_err(refusal)
+        })
+    }
+    fn query<'a>(&'a self, name: &'a str, payload: Value) -> BoxFuture<'a, Result<Value, Refusal>> {
+        Box::pin(async move {
+            self.exec
+                .query(self.call(name, payload, None, None))
+                .await
+                .map_err(refusal)
+        })
+    }
+    fn check<'a>(&'a self, c: &'a ToolCall) -> BoxFuture<'a, Result<Verdict, Refusal>> {
+        Box::pin(async move {
+            let p = json!({ "command": c.command, "payload": c.payload, "rationale": c.rationale });
+            let r = self
+                .exec
+                .query(self.call("command.check", p, None, None))
+                .await
+                .map_err(refusal)?;
+            let why = || Refusal {
+                code: r["code"].as_str().unwrap_or_default().into(),
+                detail: r["detail"].as_str().unwrap_or_default().into(),
+                next_step: r["next_step"].as_str().map(String::from),
+            };
+            Ok(match r["result"].as_str() {
+                Some("ausfuehrbar") => Verdict::Executable,
+                Some("braucht_menschen") => Verdict::NeedsHuman(why()),
+                _ => Verdict::Refused(why()),
+            })
+        })
+    }
+    fn execute<'a>(&'a self, c: &'a ToolCall) -> BoxFuture<'a, Outcome> {
+        Box::pin(async move {
+            let call = self.call(
+                &c.command,
+                c.payload.clone(),
+                Some(c.rationale.clone()),
+                c.idempotency_key.clone(),
+            );
+            match self.exec.execute(call).await {
+                Ok(output) => Outcome::Executed { output },
+                Err(e) if e.code == Code::NeedsHuman => Outcome::NeedsHuman(refusal(e)),
+                Err(e) => Outcome::Refused(refusal(e)),
+            }
+        })
+    }
+}
+
+/// Hands every Event of a Mandant to a runtime, with the toolbox of its Agent there. Register it
+/// with the outbox [`crate::outbox::Dispatcher`]; delivery is at least once.
+pub struct RuntimeConsumer {
+    pub name: &'static str,
+    pub exec: Executor,
+    pub runtime: Arc<dyn AgentRuntime>,
+    pub agent: Uuid,
+}
+
+impl Consumer for RuntimeConsumer {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            let Target::Mandant(m) = event.target else {
+                return Ok(());
+            };
+            let e = RuntimeEvent {
+                mandant_id: m.0.to_string(),
+                id: event.id.to_string(),
+                event_type: event.event_type.clone(),
+                data: event.payload.clone(),
+                at: event.at,
+            };
+            let tools = AgentToolbox {
+                exec: self.exec.clone(),
+                agent: self.agent,
+                target: event.target,
+            };
+            self.runtime.on_event(&e, &tools).await
+        })
+    }
+}

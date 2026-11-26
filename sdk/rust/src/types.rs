@@ -1749,6 +1749,15 @@ pub struct Automatisierungsregel {
     pub trigger: String,
 }
 
+/// One account of the bank connection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BankConnectionAccount {
+    pub currency: String,
+    pub iban: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 /// The statement entry of a batch item: the bank's reference and the entry's total.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BankEintrag {
@@ -5212,6 +5221,15 @@ pub struct FieldOrigin {
     pub entered_by: serde_json::Value,
     /// person, port or struktur.
     pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Fetch {
+    pub bank_account_id: uuid::Uuid,
+    /// First booking day, inclusive.
+    pub first_day: chrono::NaiveDate,
+    /// Last booking day, inclusive.
+    pub last_day: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14018,6 +14036,8 @@ pub type BankTransactionDecideHeldBackPayload = VorgelegtEntscheidung;
 pub type BankTransactionDecideHeldBackOutput = VorgelegtEntschieden;
 pub type BankTransactionDeliverPayload = Lieferung;
 pub type BankTransactionDeliverOutput = Import;
+pub type BankTransactionFetchPayload = Fetch;
+pub type BankTransactionFetchOutput = Import;
 pub type BankTransactionProposeCategoryPayload = UmsatzPayload;
 pub type BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden;
 pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
@@ -14556,6 +14576,8 @@ pub type AutomationListPayload = AutomatikListePayload;
 pub type AutomationListOutput = Vec<Posten>;
 pub type BankAccountListPayload = Leer;
 pub type BankAccountListOutput = Bankkonten;
+pub type BankConnectionAccountsPayload = Leer;
+pub type BankConnectionAccountsOutput = Vec<BankConnectionAccount>;
 pub type BankProfileListPayload = Leer;
 pub type BankProfileListOutput = Vec<Bankprofil>;
 pub type BankTransactionGetPayload = UmsatzId;
@@ -15267,6 +15289,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.deliver", payload, opts).await
+    }
+    /// Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key.
+    pub async fn bank_transaction_fetch(
+        &self,
+        payload: &Fetch,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Import>, crate::Error> {
+        self.command("bank_transaction.fetch", payload, opts).await
     }
     /// Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).
     pub async fn bank_transaction_propose_category(
@@ -17375,6 +17405,10 @@ impl crate::Client {
     /// The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).
     pub async fn bank_account_list(&self, payload: &Leer) -> Result<Bankkonten, crate::Error> {
         self.query("bank_account.list", payload).await
+    }
+    /// List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch.
+    pub async fn bank_connection_accounts(&self, payload: &Leer) -> Result<Vec<BankConnectionAccount>, crate::Error> {
+        self.query("bank_connection.accounts", payload).await
     }
     /// The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
     pub async fn bank_profile_list(&self, payload: &Leer) -> Result<Vec<Bankprofil>, crate::Error> {

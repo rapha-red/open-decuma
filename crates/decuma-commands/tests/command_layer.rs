@@ -647,3 +647,86 @@ async fn an_agent_write_without_begruendung_is_refused() {
     );
     h.db.drop().await.unwrap();
 }
+
+/// Allows a booking below 1,000 and asks a human for a larger one.
+struct Grenze;
+impl Policy for Grenze {
+    fn admit<'a>(&'a self, d: &'a mut PgConnection, a: &'a Actor, t: Target) -> BoxFuture<'a, Result<Access, Error>> {
+        HumansOnly.admit(d, a, t)
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        p: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        let klein = p["amount"].as_str().and_then(|a| a.parse::<f64>().ok()) < Some(1000.0);
+        Box::pin(async move { Ok(if klein { Decision::Allow } else { Decision::AskHuman }) })
+    }
+}
+
+/// ADR 0051: a runtime handed an Event acts only as its Agent through the toolbox; the dry run
+/// says what executing does, the Freigaberichtlinie and the Begründung hold.
+#[tokio::test]
+async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent() {
+    use decuma_ports::runtime::{AgentRuntimeFake, Outcome, ToolCall, Verdict};
+    let mut h = setup(Arc::new(Grenze)).await;
+    let fake = Arc::new(AgentRuntimeFake::default());
+    let c = |amount: &str, rationale: &str| ToolCall {
+        command: "beispiel.buchen".into(),
+        payload: json!({ "amount": amount, "text": "Büromaterial" }),
+        rationale: rationale.into(),
+        idempotency_key: None,
+    };
+    fake.on(
+        "beispiel.gebucht",
+        vec![c("100.00", "Beleg 17"), c("5000.00", "Beleg 18"), c("100.00", " ")],
+    );
+    h.exec.execute(buchen(A, "10.00")).await.unwrap();
+    let consumer = decuma_commands::runtime::RuntimeConsumer {
+        name: "runtime",
+        exec: h.exec.clone(),
+        runtime: fake.clone(),
+        agent: Uuid::from_u128(0xa6),
+    };
+    Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), vec![Arc::new(consumer)])
+        .run_once()
+        .await
+        .unwrap();
+    let kinds: Vec<_> = fake
+        .done()
+        .into_iter()
+        .map(|(_, v, o)| {
+            let v = match v {
+                Verdict::Executable => "executable".to_string(),
+                Verdict::NeedsHuman(r) | Verdict::Refused(r) => r.code,
+            };
+            let o = match o {
+                Outcome::Executed { .. } => "executed".to_string(),
+                Outcome::NeedsHuman(r) | Outcome::Refused(r) => r.code,
+            };
+            (v, o)
+        })
+        .collect();
+    let k = |v: &str, o: &str| (v.to_string(), o.to_string());
+    assert_eq!(
+        kinds,
+        [
+            k("executable", "executed"),
+            k("needs_human", "needs_human"),
+            k("validation", "validation")
+        ]
+    );
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 2);
+    assert_eq!(
+        count(
+            &mut h,
+            "select count(*) from command_log where actor->>'kind' = 'agent' and begruendung = 'Beleg 17'"
+        )
+        .await,
+        1
+    );
+    h.db.drop().await.unwrap();
+}
