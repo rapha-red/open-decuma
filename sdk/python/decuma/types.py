@@ -558,6 +558,7 @@ class AnlegenPayload(TypedDict):
 class AnlegenPayload2(TypedDict):
     anzeigename: str
     betrieb: NotRequired[str | None]
+    haushalt: NotRequired[bool | None]
     kontenrahmen: NotRequired[str | None]
     mandantenart: Mandantenart
     personen: NotRequired[list[PersonNeu]]
@@ -2014,6 +2015,8 @@ class Einstellungen2(TypedDict):
 class EinstellungenAusgabe(TypedDict):
     besteuerungsart: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
+    gewinnermittlung: NotRequired[Gewinnermittlung | None]
+    gewinnermittlung_vorschlag: NotRequired[Gewinnermittlung | None]
     kleinunternehmer: NotRequired[bool | None]
     organkreis: str
     organkreis_ab: NotRequired[str | None]
@@ -4732,6 +4735,7 @@ class MandantInfo(TypedDict):
     bilanzbericht: bool
     finanzamt: NotRequired[str | None]
     gemeldet: bool
+    haushalt: NotRequired[bool | None]
     mandant_id: str
     mandantenart: Mandantenart
     ort: NotRequired[str | None]
@@ -10490,7 +10494,7 @@ class Methods:
         return self.query("stammdaten.verlauf", payload)
 
     def steuern_einstellungen(self, payload: Leer18 | None = None) -> EinstellungenAusgabe:
-        "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since."
+        "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since."
         return self.query("steuern.einstellungen", payload)
 
     def steuerschluessel_gueltig(self, payload: DatumPayload) -> Gueltig2:

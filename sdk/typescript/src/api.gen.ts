@@ -7341,7 +7341,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since. */
+        /** The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since. */
         post: operations["steuern.einstellungen"];
         delete?: never;
         options?: never;
@@ -8691,6 +8691,12 @@ export interface components {
              * @default null
              */
             betrieb?: string | null;
+            /**
+             * @description natürliche Person only: true for a household (it keeps the private shell when it adds a
+             *     Betrieb), false for a Selbstständige; left out, a household while it has no Betrieb.
+             * @default null
+             */
+            haushalt?: boolean | null;
             /**
              * @description The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
              * @default null
@@ -11093,6 +11099,9 @@ export interface components {
         EinstellungenAusgabe: {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
+            /** @description How the profit is determined today; null: not stated yet, asked with the proposal. */
+            gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
+            gewinnermittlung_vorschlag?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             /** @description offen, ja or nein. */
             organkreis: string;
@@ -15110,6 +15119,8 @@ export interface components {
             finanzamt?: string | null;
             /** @description A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung. */
             gemeldet: boolean;
+            /** @description natürliche Person: true for a household, false for a Selbstständige; null when not stated. */
+            haushalt?: boolean | null;
             /** Format: uuid */
             mandant_id: string;
             mandantenart: components["schemas"]["Mandantenart"];

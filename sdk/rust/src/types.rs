@@ -906,6 +906,10 @@ pub struct AnlegenPayload2 {
     /// juristische Person and Personengesellschaft: the name of the one Betrieb (default: the Mandant's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb: Option<String>,
+    /// natürliche Person only: true for a household (it keeps the private shell when it adds a
+    /// Betrieb), false for a Selbstständige; left out, a household while it has no Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haushalt: Option<bool>,
     /// The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kontenrahmen: Option<String>,
@@ -3409,6 +3413,11 @@ pub struct EinstellungenAusgabe {
     pub besteuerungsart: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt: Option<String>,
+    /// How the profit is determined today; null: not stated yet, asked with the proposal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gewinnermittlung: Option<Gewinnermittlung>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gewinnermittlung_vorschlag: Option<Gewinnermittlung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer: Option<bool>,
     /// offen, ja or nein.
@@ -7685,6 +7694,9 @@ pub struct MandantInfo {
     pub finanzamt: Option<String>,
     /// A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.
     pub gemeldet: bool,
+    /// natürliche Person: true for a household, false for a Selbstständige; null when not stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haushalt: Option<bool>,
     pub mandant_id: uuid::Uuid,
     pub mandantenart: Mandantenart,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16360,7 +16372,7 @@ impl crate::Client {
     pub async fn stammdaten_verlauf(&self, payload: &Leer16) -> Result<Vec<Verlaufseintrag>, crate::Error> {
         self.query("stammdaten.verlauf", payload).await
     }
-    /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
+    /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
     pub async fn steuern_einstellungen(&self, payload: &Leer18) -> Result<EinstellungenAusgabe, crate::Error> {
         self.query("steuern.einstellungen", payload).await
     }
