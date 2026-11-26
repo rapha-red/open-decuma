@@ -50,6 +50,6 @@ export const BUECHER = {
   'er.zahlung.offen': { de: 'Offen', en: 'Open' },
   'er.zahlung.teilweise': { de: 'Teilweise', en: 'In part' },
   'er.zahlung.bezahlt': { de: 'Bezahlt', en: 'Paid' },
-  'er.zahlung.ohne_posten': { de: 'Nicht gebucht', en: 'Not booked' },
+  'er.zahlung.ohne_posten': { de: 'Ohne Zahlung', en: 'No payment' },
   'er.kommen': { de: 'Eingangsrechnungen kommen über den', en: 'Bills arrive through the' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>

@@ -625,7 +625,7 @@ pub struct Eingangsrechnungszeile {
     pub belegdatum: Option<chrono::NaiveDate>,
     pub brutto: Option<Betrag>,
     pub waehrung: String,
-    /// offen, teilweise, bezahlt, ohne_posten.
+    /// offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).
     pub zahlung: String,
     pub rest: Option<Betrag>,
     pub posten_id: Option<Uuid>,
@@ -698,6 +698,8 @@ impl Command for EingangsrechnungListe {
             .filter(|k| k.richtung == "einnahme")
             .map(|k| k.schluessel)
             .collect();
+        let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.4).collect();
+        let geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
         let mut zeilen = vec![];
         for (vorgang, beleg, zustand, felder, buchung, rf, wartet) in rows {
             let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
@@ -718,8 +720,8 @@ impl Command for EingangsrechnungListe {
                 None => "nicht_geprueft",
             };
             let zahlung = match posten {
-                // Booked and paid at once (bank, bar, privat ausgelegt): no Posten.
-                None if buchung.is_some() => "bezahlt",
+                // Booked and paid at once (Bank, Kasse, privat ausgelegt): no Posten.
+                None if buchung.and_then(|b| geld.get(&b)).is_some_and(|g| g.2) => "bezahlt",
                 None => "ohne_posten",
                 Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
                 Some(p) if p.rest < p.betrag => "teilweise",

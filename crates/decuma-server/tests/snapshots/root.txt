@@ -470,7 +470,7 @@ Commands:
   jahr.festschreiben
           Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.
   jahr.saldenvortrag
-          The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
+          The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.
   jahresabschluss.aufstellen
           Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here.
   jahresabschluss.feststellung_vermerken

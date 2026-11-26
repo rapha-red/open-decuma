@@ -9301,7 +9301,7 @@
             ]
           },
           "zahlung": {
-            "description": "offen, teilweise, bezahlt, ohne_posten.",
+            "description": "offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).",
             "type": "string"
           },
           "zustand": {
@@ -66688,7 +66688,7 @@
             "cookie": []
           }
         ],
-        "summary": "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.",
+        "summary": "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.",
         "tags": [
           "jahr"
         ],

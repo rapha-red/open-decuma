@@ -6202,7 +6202,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked. */
+        /** The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked. */
         post: operations["jahr.saldenvortrag"];
         delete?: never;
         options?: never;
@@ -10843,7 +10843,7 @@ export interface components {
             waehrung: string;
             /** @description Booked without Vorsteuer, waiting for the corrected invoice: what is missing. */
             wartet_auf_berichtigung?: string | null;
-            /** @description offen, teilweise, bezahlt, ohne_posten. */
+            /** @description offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line). */
             zahlung: string;
             /** @description The state of the Vorgang. */
             zustand: string;

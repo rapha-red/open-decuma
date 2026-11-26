@@ -3156,7 +3156,7 @@ pub struct Eingangsrechnungszeile {
     /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wartet_auf_berichtigung: Option<String>,
-    /// offen, teilweise, bezahlt, ohne_posten.
+    /// offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).
     pub zahlung: String,
     /// The state of the Vorgang.
     pub zustand: String,
@@ -16087,7 +16087,7 @@ impl crate::Client {
     pub async fn installation_links(&self, payload: &Leer13) -> Result<Installation, crate::Error> {
         self.query("installation.links", payload).await
     }
-    /// The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
+    /// The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.
     pub async fn jahr_saldenvortrag(&self, payload: &JahrPayload) -> Result<VortragAusgabe, crate::Error> {
         self.query("jahr.saldenvortrag", payload).await
     }

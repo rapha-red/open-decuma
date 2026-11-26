@@ -1548,7 +1548,14 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     aus["belegdaten"]["zeilen"][0]["kategorie"] = json!("erloes_inland_19");
     i.ok(&t, &m, "buchung.erfassen", aus).await;
     let er = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
-    assert_eq!(er["gesamt"], 2, "{er}");
+    let mut zahlung: Vec<_> = er["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["zahlung"].as_str().unwrap())
+        .collect();
+    zahlung.sort();
+    assert_eq!(zahlung, ["bezahlt", "offen"], "{er}");
     let e = i.q(&t, &m, "eingang.liste", json!({})).await;
     let mut k: Vec<_> = e["zeilen"]
         .as_array()

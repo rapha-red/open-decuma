@@ -1624,33 +1624,12 @@ impl Command for BelegeListe {
         )
         .fetch_all(ctx.db())
         .await?;
-        // The money side of the Buchungen (Bank, Kasse, Forderungen, Verbindlichkeiten, Gesellschafter):
-        // the larger of its Soll and Haben is what the Beleg was about; the Posten say whether it is paid.
+        // The money side of the Buchungen: what the Beleg was about; the Posten say whether it is paid.
         let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.7.first().copied()).collect();
-        let mut geld: std::collections::HashMap<Uuid, (Betrag, Betrag, bool)> = Default::default();
+        let mut geld = Default::default();
         let mut posten = vec![];
         if !gebucht.is_empty() {
-            let zeilen: Vec<(Uuid, String, String, Betrag)> = sqlx::query_as(concat!(
-                "with rolle as (",
-                crate::zahlung::rollen!(),
-                ") select l.buchung_id, ro.rolle, l.seite, sum(l.betrag) from buchungszeile l
-                   join buchung x on x.id = l.buchung_id join rolle ro on ro.betrieb_id = x.betrieb_id and ro.konto = l.konto
-                   where l.buchung_id = any($1)
-                     and ro.rolle in ('bank', 'kasse', 'forderungen', 'verbindlichkeiten', 'gesellschafter', 'privateinlage')
-                   group by 1, 2, 3",
-            ))
-            .bind(&gebucht)
-            .fetch_all(ctx.db())
-            .await?;
-            for (b, rolle, seite, betrag) in zeilen {
-                let e = geld.entry(b).or_insert((Betrag::ZERO, Betrag::ZERO, false));
-                if seite == "soll" {
-                    e.0 += betrag
-                } else {
-                    e.1 += betrag
-                }
-                e.2 |= !matches!(rolle.as_str(), "forderungen" | "verbindlichkeiten");
-            }
+            geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
             posten = crate::zahlung::alle(ctx, NaiveDate::MAX, None).await?;
         }
         let zeilen = rows

@@ -10226,7 +10226,7 @@ class Methods:
         return self.query("installation.links", payload)
 
     def jahr_saldenvortrag(self, payload: JahrPayload) -> VortragAusgabe:
-        "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked."
+        "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked."
         return self.query("jahr.saldenvortrag", payload)
 
     def jahresabschluss_lesen(self, payload: LesenPayload) -> JahresabschlussAusgabe:
