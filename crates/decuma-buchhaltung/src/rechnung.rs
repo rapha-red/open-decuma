@@ -1921,6 +1921,7 @@ async fn buchen_mit_beleg(
         bewirtung: None,
         gesellschafter_id: None,
         erstattet: None,
+        prepaid_period: None,
     };
     crate::erfassung::erfassen(ctx, e, korrektur, None, None)
         .await?

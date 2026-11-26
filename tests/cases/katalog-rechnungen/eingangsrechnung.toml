@@ -148,3 +148,33 @@ quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „War
 norm = "§ 31 Abs. 5 UStDV; Abschnitt 15.2a Abs. 7 Satz 8 und 17 UStAE; § 14 Abs. 4 Satz 1 Nr. 8 UStG"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { leistungsdatum = "2026-02-12", rechnungsdatum = "2026-02-12", rechnung_erhalten = "2026-02-12", brutto = "1190.00", steuer = "nicht gesondert ausgewiesen", fehlt = "Steuersatz und Steuerbetrag" }, antwort_der_person = "auf berichtigte Rechnung warten", berichtigung = { aussteller = "derselbe Rechnungsaussteller", bezug = "Nummer der ursprünglichen Rechnung", berichtigte_angabe = "Steuersatz 19 Prozent, Steuerbetrag 190.00", zugang = "2026-05-05" } }
 erwartet = { rueckwirkung = false, vorsteuer = "190.00", zeitraum = "2026-05", kennzahl_66_im_februar = "keine", berichtigte_voranmeldung_februar = false }
+
+# The cases below from commit 5db4159625d7 of the knowledge base (day of the supply when the Beleg names none).
+
+[[fall]]
+id = "re-eingang-022"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummern 2 und 5)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG; Abschnitt 14.5 Abs. 16 Satz 2 bis 4 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnungen = [{ nr = 1, format = "PDF, sonstige Rechnung", rechnungsdatum = "2026-03-10", rechnung_erhalten = "2026-03-10", leistungszeitpunkt_auf_dem_beleg = "„Leistungsdatum entspricht Rechnungsdatum“", netto = "1000.00", steuer = "190.00" }, { nr = 2, format = "XRechnung, E-Rechnung", rechnungsdatum = "2026-03-10", rechnung_erhalten = "2026-03-10", leistungszeitpunkt_auf_dem_beleg = "nur als Freitext „Leistungsdatum entspricht Rechnungsdatum“, kein Datum im strukturierten Teil", netto = "1000.00", steuer = "190.00" }] }
+erwartet = { ergebnis = [{ nr = 1, leistungsdatum = "2026-03-10", herkunft = "laut Beleg", warnung = "keine", rueckfrage = false, vorsteuer = "190.00", kennzahl = "66", zeitraum = "2026-03" }, { nr = 2, warnung = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG: Zeitpunkt der Leistung", vorsteuer_selbsttaetig = false, weiter = "wie re-eingang-025" }] }
+
+[[fall]]
+id = "re-eingang-023"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummer 3)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG; § 31 Abs. 4 UStDV; Abschnitt 14.5 Abs. 16 Satz 9 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { format = "PDF, sonstige Rechnung", rechnungsdatum = "2026-04-02", rechnung_erhalten = "2026-04-02", leistungszeitpunkt_auf_dem_beleg = "„Leistungszeitraum: März 2026“", netto = "1000.00", steuer = "190.00", angaben = "sonst alle des § 14 Abs. 4 Satz 1 UStG" } }
+erwartet = { warnung = "keine", rueckfrage = false, leistungszeitraum = { von = "2026-03-01", bis = "2026-03-31" }, leistungsdatum_fuer_den_zeitraum = "2026-03-31", herkunft = "laut Beleg", vorsteuer = "190.00", kennzahl = "66", zeitraum = "2026-04", anmerkung_zeitraum = "Leistung im März, Rechnung erst am 02.04.2026: erstmals beide im April." }
+
+[[fall]]
+id = "re-eingang-024"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummer 4, Beispiel); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kleinbetragsrechnung und Fahrausweis“"
+norm = "§ 33 Satz 1 UStDV; § 35 Abs. 1 UStDV; § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 und 15.2a Abs. 1a Satz 8 bis 11 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, beleg = { art = "Kassenbon, Kleinbetragsrechnung", brutto = "59.50", steuersatz = "19", rechnungsdatum = "2026-05-15", eingang_in_decuma = "2026-05-15", leistungszeitpunkt_auf_dem_beleg = "keiner", mindestangaben = "alle des § 33 Satz 1 UStDV" } }
+erwartet = { warnung = "keine", rueckfrage = "Tag der Leistung", vorschlag = "2026-05-15", ohne_antwort = { vorsteuer_in_einer_voranmeldung = false }, mit_bestaetigung = { leistungsdatum = "2026-05-15", herkunft = "Vorschlag Belegdatum, von der Person bestätigt", vorsteuer = "9.50", kennzahl = "66", zeitraum = "2026-05" } }
+
+[[fall]]
+id = "re-eingang-025"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummer 5); kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Warten auf eine berichtigte Eingangsrechnung“ (Regel Nummer 1)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 und 15.2a Abs. 1a Satz 8 bis 11 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { format = "PDF, sonstige Rechnung", rechnungsdatum = "2026-06-30", rechnung_erhalten = "2026-07-02", leistungszeitpunkt_auf_dem_beleg = "keiner", netto = "1000.00", steuer = "190.00", angaben = "sonst alle des § 14 Abs. 4 Satz 1 UStG" }, antwort_der_person = "Vorsteuer trotz der fehlenden Angabe abziehen" }
+erwartet = { warnung = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG: Zeitpunkt der Leistung", warnung_bleibt = true, rueckfrage = "Tag der Leistung; der Vorschlag gilt nur, wenn die Leistung im Monat des Belegdatums erbracht wurde", vorschlag = "2026-06-30", ohne_antwort = { vorsteuer_in_einer_voranmeldung = false }, mit_bestaetigung = { leistungsdatum = "2026-06-30", vorsteuer = "190.00", kennzahl = "66", zeitraum = "2026-07" } }

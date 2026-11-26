@@ -25,7 +25,7 @@
     error = null
     try {
       const r = await command('rechnungsbesitz.bestaetigen', {
-        belege: belege.filter((b) => wahl[b.beleg_id]).map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.vorschlag })),
+        belege: belege.filter((b) => wahl[b.beleg_id]).map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.receipt_asked ? b.vorschlag : undefined, supply_date: b.supply_date_proposal ?? undefined })),
       })
       toast([t('besitz.bestaetigt'), ...r.belege.map((b) => b.naechster_schritt ?? '')].join(' ').trim())
       await laden()
@@ -48,7 +48,7 @@
           <label class="check">
             <input type="checkbox" bind:checked={wahl[b.beleg_id]} />
             <span>
-              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {datum(b.vorschlag)} · {t('besitz.zeitraum')} {zeitraumName(b.zeitraum)}
+              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {[b.receipt_asked ? t('besitz.eingang') : '', b.supply_date_proposal ? t('besitz.leistung') : ''].filter(Boolean).join(', ')} {datum(b.vorschlag)} · {t('besitz.zeitraum')} {zeitraumName(b.zeitraum)}
               {#if b.naechster_schritt}<br /><span class="quiet small">{b.naechster_schritt}</span>{/if}
             </span>
           </label>

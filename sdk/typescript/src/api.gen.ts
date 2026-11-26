@@ -3924,7 +3924,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
+        /** Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
         post: operations["rechnungsbesitz.bestaetigen"];
         delete?: never;
         options?: never;
@@ -7307,7 +7307,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen. */
+        /** The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with rechnungsbesitz.bestaetigen. */
         post: operations["rechnungsbesitz.offen"];
         delete?: never;
         options?: never;
@@ -9994,6 +9994,10 @@ export interface components {
             wert: components["schemas"]["Skonto"];
             zustand: components["schemas"]["Zustand"];
         };
+        Belegfeldboolean: {
+            wert: boolean;
+            zustand: components["schemas"]["Zustand"];
+        };
         Belegfeldstring: {
             wert: string;
             zustand: components["schemas"]["Zustand"];
@@ -10426,9 +10430,16 @@ export interface components {
             /**
              * Format: date
              * @description The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to
-             *     the Eingang in Decuma.
+             *     the Eingang in Decuma. Absent when only the day of the supply is confirmed.
+             * @default null
              */
-            rechnung_erhalten_am: string;
+            rechnung_erhalten_am?: string | null;
+            /**
+             * Format: date
+             * @description The day of the supply of a Beleg that names none: the proposal (Belegdatum) or another day.
+             * @default null
+             */
+            supply_date?: string | null;
         };
         BestaetigenPayload: {
             /** @description Every Beleg the person confirms, with its day. */
@@ -10442,7 +10453,9 @@ export interface components {
             beleg_id: string;
             naechster_schritt?: string | null;
             /** Format: date */
-            rechnung_erhalten_am: string;
+            rechnung_erhalten_am?: string | null;
+            /** Format: date */
+            supply_date?: string | null;
             /** @description The Belegdatum was confirmed as proposed. */
             vorschlag_bestaetigt: boolean;
             /** Format: date */
@@ -12021,6 +12034,12 @@ export interface components {
              * @default null
              */
             gesellschafter_id?: string | null;
+            /**
+             * @description Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
+             *     payment's or the supply's); asked when absent.
+             * @default null
+             */
+            prepaid_period?: components["schemas"]["PrepaidPeriod"] | null;
             /** @default null */
             text?: string | null;
             /**
@@ -12709,6 +12728,17 @@ export interface components {
             rechnungsnummer?: components["schemas"]["Belegfeldstring"] | null;
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
+            /**
+             * @description The Beleg states that the day of the supply is the invoice date ("Leistungsdatum entspricht
+             *     Rechnungsdatum"); on an invoice that is no E-Rechnung the reading sets the Leistungsdatum to
+             *     the Belegdatum.
+             */
+            supply_date_as_invoice_date?: components["schemas"]["Belegfeldboolean"] | null;
+            /**
+             * @description The time of the supply as the Beleg names it when it names only the calendar month
+             *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
+             */
+            supply_period?: components["schemas"]["Belegfeldstring"] | null;
             /** @description ISO 4217 code of the amounts; absent is EUR. */
             waehrung?: components["schemas"]["Belegfeldstring"] | null;
             zeilen?: components["schemas"]["ZeileFelder"][];
@@ -16589,7 +16619,15 @@ export interface components {
             leistungsdatum?: string | null;
             /** @description When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung. */
             naechster_schritt?: string | null;
+            /** @description The day of receipt decides the period and is asked (else only the day of the supply is). */
+            receipt_asked: boolean;
             rechnungsnummer?: string | null;
+            /**
+             * Format: date
+             * @description A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the
+             *     proposal for that day, valid only once confirmed (`supply_date`).
+             */
+            supply_date_proposal?: string | null;
             /**
              * Format: date
              * @description The proposal: the Belegdatum, valid only once confirmed.
@@ -16978,6 +17016,8 @@ export interface components {
             posten_id: string;
             rest: string | number;
         };
+        /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
+        PrepaidPeriod: "payment" | "supply";
         PrivatAngabePayload: {
             /** @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn. */
             art: string;

@@ -18,6 +18,10 @@ export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgeleg
 /** The refusal asks for the day the invoice was received: the instance names the field
  *  `rechnung_erhalten_am` in its text; the app then shows that field and nothing of its own. */
 // The refusal names the day of receipt: in German in plain words, in English by its field.
+/** The refusal asks for the day of the supply (the Beleg names none) with the Belegdatum as the proposal. */
+export const fragtLeistung = (e: unknown) => e instanceof Problem && /keinen Tag der Leistung|no day of the supply/.test(`${e.detail}`)
+/** The refusal asks for the period of a Beleg paid before its supply in a later month. */
+export const fragtVorab = (e: unknown) => e instanceof Problem && /vor der Leistung am|before the supply on/.test(`${e.detail}`)
 export const fragtErhalten = (e: unknown) => e instanceof Problem && /rechnung_erhalten_am|Rechnung erhalten am/.test(`${e.detail} ${e.next_step ?? ''}`)
 
 /** Cents of a decimal string ("119.00", "119,00", "1.234,56"); null when it is no amount. */

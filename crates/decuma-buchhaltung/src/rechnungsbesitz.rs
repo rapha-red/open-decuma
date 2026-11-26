@@ -18,7 +18,17 @@ use crate::{DE, actor_json, validation};
 /// The confirmed day of a Beleg, the newest confirmation counting.
 pub(crate) async fn bestaetigt(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<NaiveDate>, Error> {
     Ok(sqlx::query_scalar(
-        "select erhalten_am from rechnungsbesitz where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+        "select erhalten_am from rechnungsbesitz where beleg_id = $1 and erhalten_am is not null order by erfasst_am desc, id desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// The confirmed day of the supply of a Beleg that names none, the newest confirmation counting.
+pub(crate) async fn supply_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<NaiveDate>, Error> {
+    Ok(sqlx::query_scalar(
+        "select supply_date from rechnungsbesitz where beleg_id = $1 and supply_date is not null order by erfasst_am desc, id desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
@@ -92,6 +102,11 @@ pub struct Offener {
     pub zeitraum: String,
     /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
     pub naechster_schritt: Option<String>,
+    /// The day of receipt decides the period and is asked (else only the day of the supply is).
+    pub receipt_asked: bool,
+    /// A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the
+    /// proposal for that day, valid only once confirmed (`supply_date`).
+    pub supply_date_proposal: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -106,7 +121,7 @@ pub struct Offen;
 
 impl Command for Offen {
     const NAME: &'static str = "rechnungsbesitz.offen";
-    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.";
+    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with rechnungsbesitz.bestaetigen.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = OffeneListe;
@@ -128,10 +143,10 @@ impl Command for Offen {
             if crate::rechnungspruefung::keine_rechnung(f.belegart.as_ref().map(|x| x.wert)) {
                 continue;
             }
-            let Some(belegdatum) = f.belegdatum.map(|x| x.wert) else {
+            let Some(belegdatum) = f.belegdatum.as_ref().map(|x| x.wert) else {
                 continue;
             };
-            let leistung = f.leistungsdatum.map(|x| x.wert);
+            let leistung = f.leistungsdatum.as_ref().map(|x| x.wert);
             let eingang = ctx.zeitzone().tag(eingang);
             let tage = crate::regeln::Tage {
                 leistung: leistung.or(Some(belegdatum)),
@@ -139,8 +154,15 @@ impl Command for Offen {
                 erhalten: None,
                 eingang: Some(eingang),
             };
-            // The rule of the Vorsteuer keys: a question only where the bounds disagree.
-            if !crate::regeln::besitz_entscheidet(&tage) {
+            // The rule of the Vorsteuer keys: a question only where the bounds disagree; the day of
+            // the supply of a small Beleg that names none is asked in the same list.
+            let receipt_asked = crate::regeln::besitz_entscheidet(&tage);
+            let supply = (leistung.is_none()
+                && supply_confirmed(ctx, beleg_id).await?.is_none()
+                && !crate::supply_date::question(belegdatum, f.belegart.as_ref().map(|x| x.wert), f.brutto_gesamt())
+                    .only_same_month)
+                .then_some(belegdatum);
+            if !receipt_asked && supply.is_none() {
                 continue;
             }
             let tag = leistung.map_or(belegdatum, |l| l.max(belegdatum));
@@ -156,6 +178,8 @@ impl Command for Offen {
                 vorsteuer_tag: tag,
                 zeitraum,
                 naechster_schritt,
+                receipt_asked,
+                supply_date_proposal: supply,
             });
         }
         Ok(OffeneListe { belege })
@@ -167,8 +191,12 @@ impl Command for Offen {
 pub struct Besitz {
     pub beleg_id: Uuid,
     /// The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to
-    /// the Eingang in Decuma.
-    pub rechnung_erhalten_am: NaiveDate,
+    /// the Eingang in Decuma. Absent when only the day of the supply is confirmed.
+    #[serde(default)]
+    pub rechnung_erhalten_am: Option<NaiveDate>,
+    /// The day of the supply of a Beleg that names none: the proposal (Belegdatum) or another day.
+    #[serde(default)]
+    pub supply_date: Option<NaiveDate>,
     /// The Belegdatum, where no Belegdaten are recorded yet (a capture refused for the missing day).
     #[serde(default)]
     pub belegdatum: Option<NaiveDate>,
@@ -187,7 +215,8 @@ pub struct BestaetigenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bestaetigter {
     pub beleg_id: Uuid,
-    pub rechnung_erhalten_am: NaiveDate,
+    pub rechnung_erhalten_am: Option<NaiveDate>,
+    pub supply_date: Option<NaiveDate>,
     /// The Belegdatum was confirmed as proposed.
     pub vorschlag_bestaetigt: bool,
     pub vorsteuer_tag: NaiveDate,
@@ -205,7 +234,7 @@ pub struct Bestaetigen;
 
 impl Command for Bestaetigen {
     const NAME: &'static str = "rechnungsbesitz.bestaetigen";
-    const DESCRIPTION: &'static str = "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
+    const DESCRIPTION: &'static str = "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BestaetigenPayload;
     type Output = Bestaetigt;
@@ -221,7 +250,16 @@ impl Command for Bestaetigen {
             } else {
                 tage.rechnung = tage.rechnung.or(b.belegdatum);
             }
-            tage.leistung = tage.leistung.or(b.leistungsdatum);
+            tage.leistung = b.supply_date.or(tage.leistung).or(b.leistungsdatum);
+            if b.rechnung_erhalten_am.is_none() && b.supply_date.is_none() {
+                return Err(validation(
+                    format!("Beleg {}: give rechnung_erhalten_am or supply_date", b.beleg_id),
+                    format!(
+                        "Beleg {}: Gib den Tag des Rechnungseingangs oder den Tag der Leistung an.",
+                        b.beleg_id
+                    ),
+                ));
+            }
             let Some(belegdatum) = tage.rechnung else {
                 return Err(validation(
                     format!("Beleg {}: give the belegdatum; an Eigenbeleg is no invoice", b.beleg_id),
@@ -231,8 +269,10 @@ impl Command for Bestaetigen {
                     ),
                 ));
             };
-            let d = b.rechnung_erhalten_am;
-            if d < belegdatum || tage.eingang.is_some_and(|g| d > g) {
+            let erhalten = b.rechnung_erhalten_am;
+            if let Some(d) = erhalten
+                && (d < belegdatum || tage.eingang.is_some_and(|g| d > g))
+            {
                 let g = tage.eingang.map_or("-".into(), |g| DE.tag(g));
                 return Err(validation(
                     format!(
@@ -247,25 +287,33 @@ impl Command for Bestaetigen {
                     ),
                 ));
             }
+            let vorschlag = erhalten.is_none_or(|d| d == belegdatum) && b.supply_date.is_none_or(|d| d == belegdatum);
             sqlx::query(
-                "insert into rechnungsbesitz (mandant_id, id, beleg_id, erhalten_am, vorschlag, actor, erfasst_am)
-                 values ($1, $2, $3, $4, $5, $6, $7)",
+                "insert into rechnungsbesitz (mandant_id, id, beleg_id, erhalten_am, vorschlag, actor, erfasst_am, supply_date)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8)",
             )
             .bind(ctx.target.id())
             .bind(Uuid::new_v4())
             .bind(b.beleg_id)
-            .bind(d)
-            .bind(d == belegdatum)
+            .bind(erhalten)
+            .bind(vorschlag)
             .bind(actor_json(ctx)?)
             .bind(ctx.now)
+            .bind(b.supply_date)
             .execute(ctx.db())
             .await?;
+            // Without a day of receipt confirmed now: the one confirmed before, else the Belegdatum.
+            let d = match erhalten {
+                Some(d) => d,
+                None => bestaetigt(ctx, b.beleg_id).await?.unwrap_or(belegdatum),
+            };
             let tag = tage.leistung.map_or(d, |l| l.max(d));
             let (zeitraum, naechster_schritt) = zeitraum_und_schritt(ctx, tag).await?;
             belege.push(Bestaetigter {
                 beleg_id: b.beleg_id,
-                rechnung_erhalten_am: d,
-                vorschlag_bestaetigt: d == belegdatum,
+                rechnung_erhalten_am: erhalten,
+                supply_date: b.supply_date,
+                vorschlag_bestaetigt: vorschlag,
                 vorsteuer_tag: tag,
                 zeitraum,
                 naechster_schritt,

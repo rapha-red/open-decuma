@@ -6187,6 +6187,22 @@
         ],
         "type": "object"
       },
+      "Belegfeldboolean": {
+        "additionalProperties": false,
+        "properties": {
+          "wert": {
+            "type": "boolean"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
+          }
+        },
+        "required": [
+          "wert",
+          "zustand"
+        ],
+        "type": "object"
+      },
       "Belegfeldstring": {
         "additionalProperties": false,
         "properties": {
@@ -7338,14 +7354,26 @@
             ]
           },
           "rechnung_erhalten_am": {
-            "description": "The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to\nthe Eingang in Decuma.",
+            "default": null,
+            "description": "The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to\nthe Eingang in Decuma. Absent when only the day of the supply is confirmed.",
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supply_date": {
+            "default": null,
+            "description": "The day of the supply of a Beleg that names none: the proposal (Belegdatum) or another day.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "beleg_id",
-          "rechnung_erhalten_am"
+          "beleg_id"
         ],
         "type": "object"
       },
@@ -7393,7 +7421,17 @@
           },
           "rechnung_erhalten_am": {
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supply_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "vorschlag_bestaetigt": {
             "description": "The Belegdatum was confirmed as proposed.",
@@ -7409,7 +7447,6 @@
         },
         "required": [
           "beleg_id",
-          "rechnung_erhalten_am",
           "vorschlag_bestaetigt",
           "vorsteuer_tag",
           "zeitraum"
@@ -11930,6 +11967,18 @@
               "null"
             ]
           },
+          "prepaid_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepaidPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Paid before a supply in a later month: the period of the Vorsteuer the person chose (the\npayment's or the supply's); asked when absent."
+          },
           "text": {
             "default": null,
             "type": [
@@ -14402,6 +14451,28 @@
               }
             ],
             "description": "The agreed cash discount."
+          },
+          "supply_date_as_invoice_date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beleg states that the day of the supply is the invoice date (\"Leistungsdatum entspricht\nRechnungsdatum\"); on an invoice that is no E-Rechnung the reading sets the Leistungsdatum to\nthe Belegdatum."
+          },
+          "supply_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day."
           },
           "waehrung": {
             "anyOf": [
@@ -26385,7 +26456,19 @@
               "null"
             ]
           },
+          "receipt_asked": {
+            "description": "The day of receipt decides the period and is asked (else only the day of the supply is).",
+            "type": "boolean"
+          },
           "rechnungsnummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supply_date_proposal": {
+            "description": "A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the\nproposal for that day, valid only once confirmed (`supply_date`).",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -26412,7 +26495,8 @@
           "eingang",
           "vorschlag",
           "vorsteuer_tag",
-          "zeitraum"
+          "zeitraum",
+          "receipt_asked"
         ],
         "type": "object"
       },
@@ -27618,6 +27702,21 @@
           "rest"
         ],
         "type": "object"
+      },
+      "PrepaidPeriod": {
+        "description": "The period of the Vorsteuer of a Beleg paid before its supply in a later month.",
+        "oneOf": [
+          {
+            "const": "payment",
+            "description": "With payment and Beleg.",
+            "type": "string"
+          },
+          {
+            "const": "supply",
+            "description": "With the supply.",
+            "type": "string"
+          }
+        ]
       },
       "PrivatAngabePayload": {
         "additionalProperties": false,
@@ -57899,7 +57998,7 @@
             "cookie": []
           }
         ],
-        "summary": "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
+        "summary": "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
         "tags": [
           "rechnungsbesitz"
         ],
@@ -73699,7 +73798,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.",
+        "summary": "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with rechnungsbesitz.bestaetigen.",
         "tags": [
           "rechnungsbesitz"
         ],

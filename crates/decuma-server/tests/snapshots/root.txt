@@ -742,7 +742,7 @@ Commands:
   rechnungsangaben.setzen
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
   rechnungsbesitz.bestaetigen
-          Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma).
+          Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma).
   rechnungsbesitz.offen
           The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs.
   rechnungspruefung.lesen

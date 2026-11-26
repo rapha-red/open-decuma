@@ -2030,6 +2030,12 @@ pub struct BelegfeldSkonto {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Belegfeldboolean {
+    pub wert: bool,
+    pub zustand: Zustand,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Belegfeldstring {
     pub wert: String,
     pub zustand: Zustand,
@@ -2414,8 +2420,12 @@ pub struct Besitz {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
     /// The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to
-    /// the Eingang in Decuma.
-    pub rechnung_erhalten_am: chrono::NaiveDate,
+    /// the Eingang in Decuma. Absent when only the day of the supply is confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechnung_erhalten_am: Option<chrono::NaiveDate>,
+    /// The day of the supply of a Beleg that names none: the proposal (Belegdatum) or another day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_date: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2434,7 +2444,10 @@ pub struct Bestaetigter {
     pub beleg_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
-    pub rechnung_erhalten_am: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechnung_erhalten_am: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_date: Option<chrono::NaiveDate>,
     /// The Belegdatum was confirmed as proposed.
     pub vorschlag_bestaetigt: bool,
     pub vorsteuer_tag: chrono::NaiveDate,
@@ -4026,6 +4039,10 @@ pub struct Erfassung {
     /// der Betrag erstattet?" (false: Einlage; true is refused).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter_id: Option<uuid::Uuid>,
+    /// Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
+    /// payment's or the supply's); asked when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepaid_period: Option<PrepaidPeriod>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4782,6 +4799,15 @@ pub struct Felder {
     /// The agreed cash discount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skonto: Option<BelegfeldSkonto>,
+    /// The Beleg states that the day of the supply is the invoice date ("Leistungsdatum entspricht
+    /// Rechnungsdatum"); on an invoice that is no E-Rechnung the reading sets the Leistungsdatum to
+    /// the Belegdatum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_date_as_invoice_date: Option<Belegfeldboolean>,
+    /// The time of the supply as the Beleg names it when it names only the calendar month
+    /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_period: Option<Belegfeldstring>,
     /// ISO 4217 code of the amounts; absent is EUR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waehrung: Option<Belegfeldstring>,
@@ -8767,8 +8793,14 @@ pub struct Offener {
     /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
+    /// The day of receipt decides the period and is asked (else only the day of the supply is).
+    pub receipt_asked: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<String>,
+    /// A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the
+    /// proposal for that day, valid only once confirmed (`supply_date`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_date_proposal: Option<chrono::NaiveDate>,
     /// The proposal: the Belegdatum, valid only once confirmed.
     pub vorschlag: chrono::NaiveDate,
     /// The day the Vorsteuer counts on with the proposal (the later of Leistung and receipt).
@@ -9174,6 +9206,15 @@ pub struct PostenStand {
     pub betrag: rust_decimal::Decimal,
     pub posten_id: uuid::Uuid,
     pub rest: rust_decimal::Decimal,
+}
+
+/// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PrepaidPeriod {
+    #[serde(rename = "payment")]
+    Payment,
+    #[serde(rename = "supply")]
+    Supply,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15937,7 +15978,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Rechnungsangaben>, crate::Error> {
         self.command("rechnungsangaben.setzen", payload, opts).await
     }
-    /// Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
+    /// Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
     pub async fn rechnungsbesitz_bestaetigen(
         &self,
         payload: &BestaetigenPayload,
@@ -17047,7 +17088,7 @@ impl crate::Client {
     pub async fn rechnungsangaben_lesen(&self, payload: &BetriebPayload) -> Result<Rechnungsangaben, crate::Error> {
         self.query("rechnungsangaben.lesen", payload).await
     }
-    /// The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.
+    /// The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with rechnungsbesitz.bestaetigen.
     pub async fn rechnungsbesitz_offen(&self, payload: &Leer) -> Result<OffeneListe, crate::Error> {
         self.query("rechnungsbesitz.offen", payload).await
     }

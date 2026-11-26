@@ -131,8 +131,20 @@ impl BelegdatenEingabe {
                 })
                 .collect(),
             lohnsteuerbescheinigung: Default::default(),
+            supply_period: None,
+            supply_date_as_invoice_date: None,
         }
     }
+}
+
+/// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PrepaidPeriod {
+    /// With payment and Beleg.
+    Payment,
+    /// With the supply.
+    Supply,
 }
 
 /// "Wie bezahlt?": the counter-account of the Buchung.
@@ -181,6 +193,10 @@ pub struct Erfassung {
     pub gesellschafter_id: Option<Uuid>,
     #[serde(default)]
     pub erstattet: Option<bool>,
+    /// Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
+    /// payment's or the supply's); asked when absent.
+    #[serde(default)]
+    pub prepaid_period: Option<PrepaidPeriod>,
     /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
     /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
     /// berichtigte Rechnung" until eingangsrechnung.berichtigung_erhalten.
@@ -234,6 +250,12 @@ pub(crate) async fn erfassen(
             ));
         }
         _ => {}
+    }
+    // The day of the supply a person confirmed for this Beleg (rechnungsbesitz.bestaetigen).
+    if e.belegdaten.leistungsdatum.is_none()
+        && let Some(b) = e.beleg_id
+    {
+        e.belegdaten.leistungsdatum = crate::rechnungsbesitz::supply_confirmed(ctx, b).await?;
     }
     let mut d = e.belegdaten.clone();
     let belegdatum = d.belegdatum.ok_or_else(|| {
@@ -317,6 +339,7 @@ pub(crate) async fn erfassen(
         None
     };
     let heute = ctx.heute();
+    let bezahlt_sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
     let mut brutto_summe = Betrag::ZERO;
@@ -474,6 +497,38 @@ pub(crate) async fn erfassen(
             (true, false) | (false, true) => Seite::Soll,
             _ => Seite::Haben,
         };
+        // The day of the supply decides the period of the Vorsteuer: a Beleg that names none is
+        // asked with the Belegdatum as the proposal; one paid before a supply in a later month
+        // waits for the person's choice of the period (kb belegfunktion-und-aufbewahrung.md, "Tag
+        // der Leistung, wenn der Beleg keinen nennt", rules 4 to 6).
+        let mut leistung = meldetag_einnahme
+            .filter(|_| k.richtung != "ausgabe")
+            .or(z.leistungsdatum)
+            .or(tage.leistung);
+        if regel.meldezeitraum == "leistung_und_rechnung" {
+            match (leistung, tage.rechnung) {
+                (None, Some(r)) => {
+                    let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
+                    return Err(crate::supply_date::question(r, d.belegart, brutto).error(n, &regel.bezeichnung));
+                }
+                (Some(l), Some(r)) if bezahlt_sofort && crate::supply_date::prepaid_open(l, r) => {
+                    match e.prepaid_period {
+                        Some(PrepaidPeriod::Payment) => leistung = Some(r),
+                        Some(PrepaidPeriod::Supply) => {}
+                        None => {
+                            let (zr, zl) = (DE.monat(r), DE.monat(l));
+                            return Err(validation(
+                            format!("line {n}: paid on {r} before the supply on {l}; whether the Vorsteuer counts with the payment or with the supply is yours to decide"),
+                            format!("Zeile {n}: Bezahlt am {} vor der Leistung am {}; ob die Vorsteuer mit der Zahlung ({zr}) oder mit der Leistung ({zl}) zählt, entscheidest du.", DE.tag(r), DE.tag(l)),
+                        )
+                        .next("Choose prepaid_period: payment or supply.")
+                        .next_de(format!("Wähle den Zeitraum: Zahlung ({zr}) oder Leistung ({zl}).")));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         let a = journal::ableiten(
             &plan,
             &Basis {
@@ -486,13 +541,7 @@ pub(crate) async fn erfassen(
                 vorsteuer_abziehbar: abziehbar,
                 kostenstelle_id: z.kostenstelle_id,
             },
-            &Tage {
-                leistung: meldetag_einnahme
-                    .filter(|_| k.richtung != "ausgabe")
-                    .or(z.leistungsdatum)
-                    .or(tage.leistung),
-                ..tage
-            },
+            &Tage { leistung, ..tage },
         )?;
         teile.push(Teil {
             schluessel: key.clone(),

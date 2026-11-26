@@ -8,7 +8,7 @@ export const USTREST = {
   'erfassen.warten': { de: 'Auf die berichtigte Rechnung warten', en: 'Wait for the corrected invoice' },
   'erfassen.warten.l': { de: 'Gebucht ohne Vorsteuer. Wenn die berichtigte Rechnung da ist, trägst du ihren Eingang ein.', en: 'Booked without Vorsteuer. When the corrected invoice arrives, you enter its receipt.' },
   'besitz.titel': { de: 'Rechnungseingang bestätigen', en: 'Confirm the receipt of invoices' },
-  'besitz.zeile': { de: 'Bei diesen Belegen liegen Belegdatum und Eingang in Decuma in verschiedenen Monaten. Vorgeschlagen ist das Belegdatum; es gilt, wenn du bestätigst, dass die Rechnung an diesem Tag bei dir war.', en: 'For these Belege the invoice date and the Eingang in Decuma lie in different months. The invoice date is proposed; it counts once you confirm the invoice reached you on that day.' },
+  'besitz.zeile': { de: 'Bei diesen Belegen bestimmt ein Tag den Zeitraum der Vorsteuer, den nur du kennst: wann die Rechnung bei dir war, oder bei einem Kassenbon oder Fahrausweis ohne Leistungsdatum, wann die Leistung erbracht wurde. Vorgeschlagen ist das Belegdatum; es gilt, wenn du es bestätigst.', en: 'For these Belege a day only you know decides the period of the Vorsteuer: when the invoice reached you, or for a receipt or ticket without a day of the supply, when the supply was made. The invoice date is proposed; it counts once you confirm it.' },
   'besitz.zeitraum': { de: 'Zeitraum', en: 'Period' },
   'besitz.bestaetigen': { de: 'Auswahl bestätigen', en: 'Confirm the selection' },
   'besitz.bestaetigt': { de: 'Rechnungseingang bestätigt.', en: 'Receipt confirmed.' },

@@ -14,7 +14,7 @@
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { kategorien, fragtErhalten, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { kategorien, fragtErhalten, fragtLeistung, fragtVorab, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -31,6 +31,8 @@
   let liste = $state<Kategorie[]>([])
   const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false })
   let zeilen = $state<Zeile[]>([leereZeile()])
+  // Paid before a supply in a later month: the period the person chose, asked by the refusal.
+  let vorab = $state<'payment' | 'supply' | undefined>(undefined)
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
@@ -89,6 +91,7 @@
         erstattung: f.erstattung,
         bezahlt: f.bezahlt,
         auf_berichtigung_warten: f.warten || undefined,
+        prepaid_period: vorab,
       }
       if (umsatzId) {
         const z = await command('bankumsatz.zuordnen', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
@@ -146,6 +149,8 @@
         <label class="field"><span><Glosse text={t('beleg.feld.belegdatum')} imLink /></span><input type="date" bind:value={f.belegdatum} required /></label>
         <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
+      {#if !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
+      {#if fragtVorab(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
       {#if f.erhalten || fragtErhalten(error)}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>
         {#if !f.erhalten && f.belegdatum}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="erhalten-vorschlag" use:tip={t('erfassen.erhalten.vorschlag.tip')} onclick={() => (f.erhalten = f.belegdatum)}>{t('erfassen.erhalten.vorschlag')}</button></div>{/if}

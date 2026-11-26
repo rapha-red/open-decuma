@@ -36,6 +36,7 @@ pub mod regeln;
 pub mod serie;
 pub mod skonto;
 pub mod sperre;
+pub mod supply_date;
 pub mod waehrung;
 pub mod zahlung;
 

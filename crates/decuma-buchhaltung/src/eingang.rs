@@ -186,7 +186,7 @@ impl Command for DateiAblegen {
 
 // ---------- Belegdaten ----------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Zustand {
     Gelesen,
@@ -255,6 +255,15 @@ pub struct Felder {
     pub belegdatum: Option<Feld<NaiveDate>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<Feld<NaiveDate>>,
+    /// The time of the supply as the Beleg names it when it names only the calendar month
+    /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_period: Option<Feld<String>>,
+    /// The Beleg states that the day of the supply is the invoice date ("Leistungsdatum entspricht
+    /// Rechnungsdatum"); on an invoice that is no E-Rechnung the reading sets the Leistungsdatum to
+    /// the Belegdatum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_date_as_invoice_date: Option<Feld<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<Feld<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -867,6 +876,7 @@ pub(crate) async fn mit_port_lesen(
         return Ok(None);
     };
     ust_idnr_trennen(ctx, &mut felder).await?;
+    crate::supply_date::from_reading(&mut felder, false);
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
         let zustand = match vorschlag_aus(beleg, &felder) {
@@ -1062,6 +1072,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             bewirtung: None,
             gesellschafter_id: None,
             erstattet: None,
+            prepaid_period: None,
         },
     })
 }

@@ -1242,6 +1242,11 @@ class BelegfeldSkonto(TypedDict):
     zustand: Zustand
 
 
+class Belegfeldboolean(TypedDict):
+    wert: bool
+    zustand: Zustand
+
+
 class Belegfeldstring(TypedDict):
     wert: str
     zustand: Zustand
@@ -1469,7 +1474,8 @@ class Besitz(TypedDict):
     beleg_id: str
     belegdatum: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
-    rechnung_erhalten_am: str
+    rechnung_erhalten_am: NotRequired[str | None]
+    supply_date: NotRequired[str | None]
 
 
 class BestaetigenPayload(TypedDict):
@@ -1483,7 +1489,8 @@ class Bestaetigt(TypedDict):
 class Bestaetigter(TypedDict):
     beleg_id: str
     naechster_schritt: NotRequired[str | None]
-    rechnung_erhalten_am: str
+    rechnung_erhalten_am: NotRequired[str | None]
+    supply_date: NotRequired[str | None]
     vorschlag_bestaetigt: bool
     vorsteuer_tag: str
     zeitraum: str
@@ -2412,6 +2419,7 @@ class Erfassung(TypedDict):
     erstattung: NotRequired[bool]
     geschaeftspartner_id: NotRequired[str | None]
     gesellschafter_id: NotRequired[str | None]
+    prepaid_period: NotRequired[PrepaidPeriod | None]
     text: NotRequired[str | None]
     vorgang_id: NotRequired[str | None]
 
@@ -2920,6 +2928,8 @@ class Felder(TypedDict):
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     skonto: NotRequired[BelegfeldSkonto | None]
+    supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
+    supply_period: NotRequired[Belegfeldstring | None]
     waehrung: NotRequired[Belegfeldstring | None]
     zeilen: NotRequired[list[ZeileFelder]]
 
@@ -5366,7 +5376,9 @@ class Offener(TypedDict):
     eingang: str
     leistungsdatum: NotRequired[str | None]
     naechster_schritt: NotRequired[str | None]
+    receipt_asked: bool
     rechnungsnummer: NotRequired[str | None]
+    supply_date_proposal: NotRequired[str | None]
     vorschlag: str
     vorsteuer_tag: str
     zeitraum: str
@@ -8118,6 +8130,7 @@ OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
+PrepaidPeriod = Literal["payment", "supply"]
 ProduktArt = Literal["leistung", "lieferung"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
@@ -9975,7 +9988,7 @@ class Methods:
         return self.command("rechnungsangaben.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def rechnungsbesitz_bestaetigen(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bestaetigt:
-        "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
+        "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
         return self.command("rechnungsbesitz.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def rechtsform_setzen(self, payload: RechtsformPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechtsformGesetzt:
@@ -10763,7 +10776,7 @@ class Methods:
         return self.query("rechnungsangaben.lesen", payload)
 
     def rechnungsbesitz_offen(self, payload: Leer | None = None) -> OffeneListe:
-        "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen."
+        "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with rechnungsbesitz.bestaetigen."
         return self.query("rechnungsbesitz.offen", payload)
 
     def rechnungspruefung_lesen(self, payload: RechnungspruefungBelegPayload) -> RechnungspruefungErgebnis:
