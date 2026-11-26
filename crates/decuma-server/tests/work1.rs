@@ -1524,7 +1524,7 @@ async fn notifications_send_once_per_occasion_and_respect_the_preferences() {
         .await
         .unwrap();
     i.zustellen().await;
-    assert_eq!(frist(&i), 1);
+    assert_eq!(frist(&i), 1, "{:?}", i.post_an("note@example.com").iter().map(|n| n.betreff.clone()).collect::<Vec<_>>());
     // Redelivery of the Event: still one e-mail, one push.
     let mut db = i.admin().await;
     let ev: (i64, Uuid, String, Value, chrono::DateTime<chrono::Utc>) =
