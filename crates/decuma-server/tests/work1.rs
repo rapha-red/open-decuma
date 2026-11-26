@@ -1170,13 +1170,13 @@ impl I {
         &self,
         t: &str,
         m: &str,
-        konto: &str,
         tag: &str,
         betrag: &str,
         name: &str,
         zweck: &str,
     ) -> (Value, Value) {
         let l = self.q(t, m, "bankkonto.liste", json!({})).await;
+        let konto = &l["bankkonten"][0]["bankkonto_id"];
         let saldo: decuma_core::Betrag = l["bankkonten"][0]["saldo"]["betrag"].as_str().unwrap().parse().unwrap();
         let ende = saldo + betrag.parse::<decuma_core::Betrag>().unwrap();
         let r = self
@@ -1212,10 +1212,8 @@ impl I {
 async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     let i = start_entscheidung().await;
     let (t, m) = i.gmbh("bank-entscheidung@example.com").await;
-    let k = i
-        .ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" }))
+    i.ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" }))
         .await;
-    let konto = k["bankkonto_id"].as_str().unwrap();
     let mut a = antwort(&[("versicherung", 0.95)]);
     a.gruende = vec!["gegenpartei".into(), "frei formulierter Text".into(), "text".into()];
     i.entscheidung.danach(a);
@@ -1223,7 +1221,6 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
         .umsatz_allein(
             &t,
             &m,
-            konto,
             "2026-03-27",
             "-89.00",
             "Muster Versicherung AG",
@@ -1273,34 +1270,18 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     // A Kategorie that needs a Beleg: the Rückfrage as it is, without a proposal.
     i.entscheidung.danach(antwort(&[("telefon_internet", 0.97)]));
     let (_, v) = i
-        .umsatz_allein(
-            &t,
-            &m,
-            konto,
-            "2026-03-28",
-            "-59.50",
-            "Muster Telefon GmbH",
-            "Rechnung März",
-        )
+        .umsatz_allein(&t, &m, "2026-03-28", "-59.50", "Muster Telefon GmbH", "Rechnung März")
         .await;
     assert!(v["rueckfragen"][0]["vorschlag"].is_null(), "{v}");
     // Unsure: the Rückfrage as it is.
     i.entscheidung.danach(antwort(&[("beitraege", 0.3)]));
     let (_, v) = i
-        .umsatz_allein(
-            &t,
-            &m,
-            konto,
-            "2026-03-29",
-            "-120.00",
-            "Muster Verband e. V.",
-            "Jahresbeitrag",
-        )
+        .umsatz_allein(&t, &m, "2026-03-29", "-120.00", "Muster Verband e. V.", "Jahresbeitrag")
         .await;
     assert!(v["rueckfragen"][0]["vorschlag"].is_null(), "{v}");
     // A credit is not asked about.
     let (_, v) = i
-        .umsatz_allein(&t, &m, konto, "2026-03-30", "300.00", "Kunde Muster", "Zahlung")
+        .umsatz_allein(&t, &m, "2026-03-30", "300.00", "Kunde Muster", "Zahlung")
         .await;
     assert_eq!(v["rueckfragen"][0]["art"], "bankumsatz_ohne_beleg");
     assert_eq!(i.entscheidung.gefragt().len(), 3, "three debits, three decisions");
