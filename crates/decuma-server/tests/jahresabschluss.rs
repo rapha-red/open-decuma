@@ -354,6 +354,18 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         )
         .await;
     assert_eq!(f["vortrag"], ja["werte"]["jahresergebnis"], "carried forward in full");
+    // The file for the register (vw-offen-010): a Kleinst company whose previous year the books do
+    // not know is proposed Veröffentlichung; PDF while the XBRL file is not fully checked.
+    let v = i.q(&t, &m, "disclosure.proposal", json!({ "year": 2026 })).await;
+    assert_eq!(
+        (
+            v["format"].as_str(),
+            v["vorschlag"].as_str(),
+            v["feststellung_am"].as_str()
+        ),
+        (Some("pdf"), Some("veroeffentlichung"), Some("2027-02-15")),
+        "{v}"
+    );
     i.ok(&t, &m, "jahresabschluss.record_disclosure", off).await;
 
     // The lock: an API-Schlüssel under a policy that allows everything is refused.

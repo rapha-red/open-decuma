@@ -1873,6 +1873,34 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
         .await;
     assert!(warn_codes(&b).contains(&"verteilung_weicht_ab".into()), "{b}");
 
+    // the Stammkapital of the Gesellschaftsvertrag (vw-ges-001, -002): a GmbH below 25.000 Euro is
+    // refused; one that disagrees with the Nennbeträge warns and stops the split of a distribution
+    let vertrag =
+        |k: &str| json!({ "valid_from": "2026-01-01", "stammkapital": k, "geschaeftsfuehrer": ["Martin Muster"] });
+    let (s, e) = i.cmd(&t, &m, "gesellschaftsvertrag.record", vertrag("10000")).await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("30000")).await;
+    assert!(
+        warn_codes(&st).contains(&"stammkapital_weicht_ab".into()) && st["stammkapital_weicht_ab"] == true,
+        "{st}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "distribution.resolve",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": "10000.00" }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("25000")).await;
+    assert!(!warn_codes(&st).contains(&"stammkapital_weicht_ab".into()), "{st}");
+    // a share with cents is refused (§ 5 Abs. 2 GmbHG)
+    let (s, _) = i
+        .cmd(&t, &m, "gesellschafter.record", martin("12500.50", Some(&id)))
+        .await;
+    assert_eq!(s, 422);
+
     // the recipient of the Gewerbesteuer with a SEPA mandate: its rows are collected
     let r = i
         .ok(&t, &m, "tax_payment.set_recipient",
@@ -2805,6 +2833,31 @@ async fn ausschuettung_buchen_und_anmelden() {
     }
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3760" })).await;
     assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
+    // The Steuerbescheinigung of A as PDF (vw-aus-016): Kirchensteuer withheld needs the
+    // Religionsgemeinschaft; issued once, then locked (the same one again).
+    let mut aus =
+        json!({ "beschluss_id": b["id"], "gesellschafter": "A", "anschrift": "Beispielweg 2, 12345 Musterstadt" });
+    let (s, e) = i.cmd(&t, &m, "distribution.issue_certificate", aus.clone()).await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    aus["religionsgemeinschaft"] = json!("römisch-katholisch");
+    let c1 = i.ok(&t, &m, "distribution.issue_certificate", aus.clone()).await;
+    assert_eq!(
+        (c1["media_type"].as_str(), c1["daten"]["ergaenzend"].as_bool()),
+        (Some("application/pdf"), Some(false))
+    );
+    assert_eq!(
+        c1["daten"]["betraege"]["kapitalertragsteuer"],
+        d[0]["daten"]["kapitalertragsteuer"]
+    );
+    let c2 = i.ok(&t, &m, "distribution.issue_certificate", aus).await;
+    assert_eq!(
+        (c2["id"].clone(), c2["content"].clone()),
+        (c1["id"].clone(), c1["content"].clone())
+    );
+    let alle = i
+        .q(&t, &m, "distribution.certificates", json!({ "beschluss_id": b["id"] }))
+        .await;
+    assert_eq!(alle.as_array().unwrap().len(), 1);
 
     let a = i
         .q(

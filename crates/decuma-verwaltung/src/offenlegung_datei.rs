@@ -197,3 +197,91 @@ pub fn instanz(d: &Datei) -> String {
     let _ = writeln!(w, "</xbrli:xbrl>");
     x
 }
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VorschlagPayload {
+    #[serde(rename = "year")]
+    pub jahr: i32,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Vorschlag {
+    #[serde(rename = "year")]
+    pub jahr: i32,
+    pub feststellung_am: NaiveDate,
+    #[serde(flatten)]
+    pub umfang: Umfang,
+    /// pdf: the documents to upload. The XBRL file is not offered while it is not checked against
+    /// every rule of the platform.
+    pub format: String,
+    pub hinweis: String,
+    #[serde(rename = "next_step")]
+    pub naechster_schritt: String,
+}
+
+pub struct VorschlagLesen;
+
+impl decuma_commands::Command for VorschlagLesen {
+    const NAME: &'static str = "disclosure.proposal";
+    const DESCRIPTION: &'static str = "What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure.";
+    const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
+    type Payload = VorschlagPayload;
+    type Output = Vorschlag;
+    async fn handle(p: VorschlagPayload, ctx: &mut decuma_commands::Ctx) -> Result<Vorschlag, decuma_commands::Error> {
+        use decuma_abschluss::befehle::stand;
+        use decuma_abschluss::groesse::Klasse;
+        let s = stand(ctx, p.jahr).await?.ok_or_else(|| {
+            crate::validation(
+                "no Jahresabschluss for this year",
+                "Für dieses Jahr gibt es keinen Jahresabschluss.",
+            )
+        })?;
+        crate::offenlegung::offenlegung_pruefen(s.festgestellt_am.is_some())?;
+        let klasse = match s.groessenklasse {
+            Some(Klasse::Kleinst) => "kleinst",
+            Some(Klasse::Klein) => "klein",
+            _ => {
+                return Err(decuma_commands::Error::new(
+                    decuma_commands::Code::NotAllowed,
+                    "the disclosure of a medium-sized or large company is not covered",
+                )
+                .de("Die Offenlegung einer mittelgroßen oder großen Gesellschaft deckt Decuma nicht ab.")
+                .next("Prepare it outside Decuma and record the day with jahresabschluss.record_disclosure.")
+                .next_de("Außerhalb von Decuma vorbereiten und den Tag danach festhalten"));
+            }
+        };
+        let vorjahr = stand(ctx, p.jahr - 1).await?.and_then(|v| v.groessenklasse);
+        let beide = (klasse == "kleinst")
+            .then_some(())
+            .and(vorjahr.map(|v| v == Klasse::Kleinst));
+        let umfang = umfang(klasse, beide).ok_or_else(|| crate::validation("no size class", "Keine Größenklasse."))?;
+        let sp = ctx.sprache;
+        Ok(Vorschlag {
+            jahr: p.jahr,
+            feststellung_am: s.festgestellt_am.unwrap_or(s.stichtag),
+            format: "pdf".into(),
+            hinweis: sp
+                .pick(
+                    "Upload the documents as PDF; the platform converts them into its format for a fee.",
+                    "Lade die Unterlagen als PDF hoch; die Plattform wandelt sie gegen ein Entgelt in ihr Format um.",
+                )
+                .into(),
+            naechster_schritt: sp
+                .pick(
+                    if umfang.vorschlag == "hinterlegung" {
+                        "Export the Bilanz as PDF (jahresabschluss.get with format pdf), upload it on the Publikations-Plattform with your own access, choose Hinterlegen with the declaration on the size marks, then record the day."
+                    } else {
+                        "Export the documents as PDF (jahresabschluss.get with format pdf), upload them on the Publikations-Plattform with your own access, choose Veröffentlichen, then record the day."
+                    },
+                    if umfang.vorschlag == "hinterlegung" {
+                        "Bilanz als PDF ausgeben, mit deinem eigenen Zugang auf der Publikations-Plattform hochladen, Hinterlegen mit der Erklärung zu den Merkmalen wählen, dann den Tag festhalten"
+                    } else {
+                        "Unterlagen als PDF ausgeben, mit deinem eigenen Zugang auf der Publikations-Plattform hochladen, Veröffentlichen wählen, dann den Tag festhalten"
+                    },
+                )
+                .into(),
+            umfang,
+        })
+    }
+}

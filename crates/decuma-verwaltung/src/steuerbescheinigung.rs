@@ -202,8 +202,8 @@ pub fn muster_pruefen(ab: NaiveDate, zahlungstag: NaiveDate) -> Result<(), Error
         "the Steuerbescheinigung of income received before 2026 follows an earlier form that Decuma does not issue",
     )
     .de("Für Kapitalerträge, die vor 2026 zugeflossen sind, gilt ein früheres Muster der Steuerbescheinigung; Decuma stellt sie nicht aus.")
-    .next("Issue it with the form of the BMF letter of 23.05.2022, for instance through your Steuerberater; the amounts are in distribution.certificate_data.")
-    .next_de("Mit dem Muster des BMF-Schreibens vom 23.05.2022 ausstellen, etwa über deinen Steuerberater; die Beträge stehen in den Bescheinigungsdaten"))
+    .next("Issue it outside Decuma with the form of the BMF letter of 23.05.2022; the amounts are in distribution.certificate_data.")
+    .next_de("Außerhalb von Decuma mit dem Muster des BMF-Schreibens vom 23.05.2022 ausstellen; die Beträge stehen in den Bescheinigungsdaten"))
 }
 
 /// A correction of an issued Steuerbescheinigung (§ 45a Abs. 5 EStG, Rn. 6): the amounts too low
@@ -235,8 +235,8 @@ pub fn korrektur(ausgestellt: &Betraege, richtig: &Betraege) -> Result<Betraege,
         "this correction is a Berichtigung with a transmission to the Finanzamt (§ 45a Abs. 5 EStG, § 93c AO), which Decuma does not make",
     )
     .de("Diese Korrektur ist eine Berichtigung mit Datenübermittlung an das Betriebsstättenfinanzamt (§ 45a Abs. 5 EStG, § 93c AO); die macht Decuma nicht.")
-    .next("Have the Berichtigung issued and transmitted through a Steuerberater or ELSTER; the issued certificate stays locked here.")
-    .next_de("Berichtigung und Übermittlung über einen Steuerberater oder ELSTER veranlassen; die ausgestellte Bescheinigung bleibt hier gesperrt"))
+    .next("Issue the Berichtigung and transmit it outside Decuma, for instance over ELSTER; the issued certificate stays locked here.")
+    .next_de("Berichtigung außerhalb von Decuma ausstellen und übermitteln, etwa über ELSTER; die ausgestellte Bescheinigung bleibt hier gesperrt"))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

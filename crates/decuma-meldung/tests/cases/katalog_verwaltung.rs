@@ -1089,6 +1089,95 @@ fn winansi(b: u8) -> char {
     }
 }
 
+/// The file for the Unternehmensregister (vw-offen-010): parts and proposal by
+/// offenlegung_datei::umfang; the XBRL writer as a golden file, and with DECUMA_ORAKEL=1 Arelle with
+/// the HGB taxonomy 6.9 (scripts/orakel/offenlegung-pruefen.sh) must accept it. The product offers
+/// PDF while the platform's footnote rules are unchecked (kb protective default).
+fn offenlegung_datei(f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::offenlegung_datei as od;
+    let mut diff = vec![];
+    let namen = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect()
+    };
+    let gs = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
+    for (x, soll_) in gs.iter().zip(f["erwartet"]["datei"].as_array().ok_or("datei")?) {
+        let beide = s(x, &["groessenklasse_an_beiden_massgeblichen_stichtagen"]).map(|k| k == "kleinst");
+        let u = od::umfang(s(x, &["groessenklasse"]).unwrap_or_default(), beide).ok_or("umfang")?;
+        let mut soll_b = namen(&soll_["bestandteile"]);
+        // The catalog names the day of the Feststellung of its case.
+        for b in &mut soll_b {
+            if b.starts_with("Datum der Feststellung") {
+                *b = "Datum der Feststellung".into();
+            }
+        }
+        let vorschlag = match s(soll_, &["vorschlag"]) {
+            Some("Hinterlegen") => "hinterlegung",
+            _ => "veroeffentlichung",
+        };
+        if u.bestandteile != soll_b
+            || u.nicht_enthalten != namen(&soll_["nicht_enthalten"])
+            || u.vorschlag != vorschlag
+            || u.erklaerung_zu_den_merkmalen != soll_.get("erklaerung_zu_den_merkmalen").is_some()
+        {
+            diff.push(format!("nr {}: {u:?}", x["nr"]));
+        }
+    }
+    let bilanz: Vec<(String, Betrag, Option<Betrag>)> = [
+        ("bs.ass", "30000", "25000"),
+        ("bs.ass.currAss", "30000", "25000"),
+        ("bs.ass.currAss.cashEquiv", "30000", "25000"),
+        ("bs.eqLiab", "30000", "25000"),
+        ("bs.eqLiab.equity", "30000", "25000"),
+        ("bs.eqLiab.equity.subscribed", "25000", "25000"),
+        ("bs.eqLiab.equity.netIncome", "5000", "0"),
+    ]
+    .iter()
+    .map(|(n, a, v)| (n.to_string(), a.parse().unwrap(), Some(v.parse().unwrap())))
+    .collect();
+    for kleinst in [false, true] {
+        let tag = |x: &str| x.parse::<chrono::NaiveDate>().unwrap();
+        let xml = od::instanz(&od::Datei {
+            firma: "Muster GmbH",
+            sitz: "Musterstadt",
+            registergericht: "Amtsgericht Musterstadt",
+            registernummer: "HRB 1",
+            rechtsform: "GMBH",
+            kleinst,
+            beginn: tag("2026-01-01"),
+            ende: tag("2026-12-31"),
+            feststellung_am: tag("2027-06-14"),
+            bilanz: &bilanz,
+        });
+        for nie in ["is.", "appropriationProfits", "incomeUse"] {
+            if xml.contains(&format!("de-gaap-ci:{nie}")) {
+                diff.push(format!("{nie} in the file"));
+            }
+        }
+        let name = format!("offenlegung-{}-2026.xml", if kleinst { "kleinst" } else { "klein" });
+        crate::golden(&name, &xml)?;
+        if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
+            let dir = crate::wurzel().join("target/orakel");
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let p = dir.join(&name);
+            std::fs::write(&p, &xml).map_err(|e| e.to_string())?;
+            let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/offenlegung-pruefen.sh"))
+                .arg(&p)
+                .output()
+                .map_err(|e| e.to_string())?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            println!("offenlegung oracle: {}", text.lines().collect::<Vec<_>>().join(" | "));
+            if !text.lines().any(|l| l.starts_with("OK ")) {
+                diff.push(format!("{name}: {text}"));
+            }
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 /// Offenlegung, Ordnungsgeld, Transparenzregister (vw-offen-*).
 fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
     use decuma_verwaltung::offenlegung as o;
@@ -1306,6 +1395,7 @@ fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push("the resolution without a distribution was refused".into());
             }
         }
+        "vw-offen-010" => return offenlegung_datei(f),
         "vw-offen-009" => {
             let kapital = b(g, &["gezeichnetes_kapital"])?;
             for (x, soll_) in g["eigenkapital_laut_jahresbilanz"]

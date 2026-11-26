@@ -75,6 +75,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<ausschuettungen::Bescheinigungsdaten>(),
         entry::<steuerbescheinigung::Ausstellen>(),
         entry::<steuerbescheinigung::Liste>(),
+        entry::<offenlegung_datei::VorschlagLesen>(),
     ]
 }
 
