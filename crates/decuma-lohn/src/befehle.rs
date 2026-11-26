@@ -457,7 +457,16 @@ pub(crate) async fn staende(ctx: &mut Ctx, id: Uuid) -> Result<Vec<(NaiveDate, S
 pub(crate) fn minijob_entgelte(staende: &[(NaiveDate, Stand)]) -> Vec<(NaiveDate, Decimal)> {
     staende
         .iter()
-        .map(|(ab, s)| (*ab, if s.art == Art::Minijob { s.arbeitslohn } else { Decimal::ZERO }))
+        .map(|(ab, s)| {
+            (
+                *ab,
+                if s.art == Art::Minijob {
+                    s.arbeitslohn
+                } else {
+                    Decimal::ZERO
+                },
+            )
+        })
         .collect()
 }
 
@@ -488,7 +497,10 @@ async fn minijob_prognose(ctx: &mut Ctx, ab: NaiveDate, arbeitslohn: Decimal) ->
         return Ok(());
     }
     let (art, art_de) = if arbeitslohn <= w.d("midijob.obergrenze")? {
-        ("Angestellte with a pay in the Übergangsbereich (Midijob)", "Angestellte mit Entgelt im Übergangsbereich (Midijob)")
+        (
+            "Angestellte with a pay in the Übergangsbereich (Midijob)",
+            "Angestellte mit Entgelt im Übergangsbereich (Midijob)",
+        )
     } else {
         ("Angestellte", "Angestellte")
     };
@@ -941,9 +953,13 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
             if s.arbeitslohn > grenze {
                 return Err(Error::new(
                     Code::Validation,
-                    format!("{name}: a Minijob month above the Geringfügigkeitsgrenze is not settled in the product yet."),
+                    format!(
+                        "{name}: a Minijob month above the Geringfügigkeitsgrenze is not settled in the product yet."
+                    ),
                 )
-                .de(format!("{name}: Ein Minijob-Monat über der Geringfügigkeitsgrenze wird im Produkt noch nicht abgerechnet."))
+                .de(format!(
+                    "{name}: Ein Minijob-Monat über der Geringfügigkeitsgrenze wird im Produkt noch nicht abgerechnet."
+                ))
                 .next("Settle this month outside the product for now.")
                 .next_de("Diesen Monat vorerst außerhalb des Produkts abrechnen"));
             }

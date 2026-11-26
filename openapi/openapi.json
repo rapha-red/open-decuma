@@ -788,6 +788,17 @@
               "number"
             ]
           },
+          "uebergangsbereich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uebergangsbereich"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Midijob: the pay lies in the Übergangsbereich; the contributions rest on the reduced\nbeitragspflichtige Einnahmen (§ 20 Abs. 2a SGB IV). The Entgeltbescheinigung names it."
+          },
           "umlagen": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -8589,6 +8600,75 @@
           "vergleich",
           "konten"
         ],
+        "type": "object"
+      },
+      "Calendar": {
+        "properties": {
+          "fristen": {
+            "description": "By day: the same entries `fristen.liste` shows for payroll.",
+            "items": {
+              "$ref": "#/components/schemas/Frist"
+            },
+            "type": "array"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "fristen"
+        ],
+        "type": "object"
+      },
+      "CalendarPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "Checklist": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "ChecklistPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "ChecklistePayload": {
@@ -21135,6 +21215,19 @@
         ],
         "type": "object"
       },
+      "ListPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arbeitnehmer_id"
+        ],
+        "type": "object"
+      },
       "ListeAngebot": {
         "description": "One page of a list.",
         "properties": {
@@ -22411,9 +22504,22 @@
             "description": "The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.",
             "type": "boolean"
           },
+          "sofortmeldung": {
+            "default": false,
+            "description": "The Betrieb belongs to a branch with the duty of a Sofortmeldung (§ 28a Abs. 4 SGB IV).",
+            "type": "boolean"
+          },
           "u1_pflichtig": {
             "description": "The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).",
             "type": "boolean"
+          },
+          "uv_unternehmensnummer": {
+            "default": null,
+            "description": "The Unternehmensnummer of the Unfallversicherungsträger (UV-Jahresmeldung, Lohnnachweis).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -29760,6 +29866,93 @@
         ],
         "type": "object"
       },
+      "RecordPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lohnsteuer": {
+            "$ref": "#/components/schemas/LohnsteuerMerkmale",
+            "description": "The Lohnsteuerabzugsmerkmale as read."
+          },
+          "retrieved_on": {
+            "description": "The day the Merkmale were read in the official portal.",
+            "format": "date",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where they were read, for example \"Mein ELSTER, Arbeitgeberfunktionen\" or \"Bescheinigung für\nden Lohnsteuerabzug\".",
+            "type": "string"
+          },
+          "valid_from": {
+            "default": null,
+            "description": "The day the Merkmale apply from; default the day of the retrieval.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "arbeitnehmer_id",
+          "retrieved_on",
+          "source",
+          "lohnsteuer"
+        ],
+        "type": "object"
+      },
+      "RecordStepPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "step": {
+            "type": "string"
+          },
+          "value": {
+            "default": null,
+            "description": "The number the step yielded (Unternehmensnummer, Betriebsnummer) or, for the mandate,\n`minijob_zentrale`; it lands in the payroll settings.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "done"
+        ],
+        "type": "object"
+      },
+      "Recorded": {
+        "properties": {
+          "changed": {
+            "description": "The Merkmale differ from the state they apply to: a new state of the Arbeitnehmer from `valid_from`.",
+            "type": "boolean"
+          },
+          "retrieval_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "retrieval_id",
+          "changed"
+        ],
+        "type": "object"
+      },
       "Regel": {
         "additionalProperties": false,
         "properties": {
@@ -30240,6 +30433,53 @@
           "besteuerungsanteil_prozent",
           "steuerpflichtig",
           "vermerke"
+        ],
+        "type": "object"
+      },
+      "Retrieval": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "lohnsteuer": true,
+          "retrieval_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "retrieved_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "retrieval_id",
+          "retrieved_on",
+          "source",
+          "valid_from",
+          "lohnsteuer",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "Retrievals": {
+        "properties": {
+          "retrievals": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/Retrieval"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "retrievals"
         ],
         "type": "object"
       },
@@ -31929,6 +32169,14 @@
               "null"
             ]
           },
+          "gesellschafter": {
+            "default": null,
+            "description": "Geschäftsführer: holds shares of the GmbH (Gesellschafter-Geschäftsführer); a change of his\npay is flagged as a judgment topic unless this is false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "iban": {
             "default": null,
             "description": "Bank account of the person for the transfer file of the net wages.",
@@ -31951,6 +32199,15 @@
           "personengruppe": {
             "default": null,
             "description": "Personengruppenschlüssel of the reports to the Sozialversicherung, confirmed by the person;\nwithout it the reports propose 101 for confirmation (Minijob: from the run).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rv_exemption_received_on": {
+            "default": null,
+            "description": "Minijob: the day the application for the exemption from the pension insurance reached the\nemployer; the report of the exemption follows from it.",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -32035,6 +32292,56 @@
         "required": [
           "angebot_id",
           "zustand"
+        ],
+        "type": "object"
+      },
+      "Step": {
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "prepared": {
+            "type": "string"
+          },
+          "setting": {
+            "description": "The payroll setting the value lands in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "value": {
+            "description": "The value it yielded (a number), when recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "where": {
+            "type": "string"
+          },
+          "who": {
+            "description": "Always the person: the product does none of these steps.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "title",
+          "who",
+          "where",
+          "prepared",
+          "note",
+          "done"
         ],
         "type": "object"
       },
@@ -32721,6 +33028,10 @@
               "null"
             ]
           },
+          "norm": {
+            "description": "The norm of the report and its Frist.",
+            "type": "string"
+          },
           "rueckfrage": {
             "description": "What the person settles before typing: a proposed value to confirm, a value to enter.",
             "type": [
@@ -32752,6 +33063,7 @@
           "titel",
           "formular",
           "empfaenger",
+          "norm",
           "felder"
         ],
         "type": "object"
@@ -32893,13 +33205,29 @@
         "type": "object"
       },
       "SvMeldungsart": {
-        "enum": [
-          "beitragsnachweis",
-          "anmeldung",
-          "abmeldung",
-          "jahresmeldung"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "beitragsnachweis",
+              "anmeldung",
+              "abmeldung",
+              "jahresmeldung",
+              "sofortmeldung",
+              "uv_jahresmeldung"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "rv_exemption",
+            "description": "The exemption of a Minijob from the pension insurance.",
+            "type": "string"
+          },
+          {
+            "const": "lohnnachweis",
+            "description": "The Lohnnachweis to the Unfallversicherungsträger.",
+            "type": "string"
+          }
+        ]
       },
       "SvMerkmale": {
         "properties": {
@@ -33780,6 +34108,31 @@
           "typ",
           "beschreibung",
           "felder"
+        ],
+        "type": "object"
+      },
+      "Uebergangsbereich": {
+        "properties": {
+          "einnahme_arbeitnehmeranteil": {
+            "description": "Beitragspflichtige Einnahme of the employee's share (BE_AN).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einnahme_gesamtbeitrag": {
+            "description": "Beitragspflichtige Einnahme of the total contribution (BE).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "einnahme_gesamtbeitrag",
+          "einnahme_arbeitnehmeranteil"
         ],
         "type": "object"
       },
@@ -34832,6 +35185,44 @@
         "required": [
           "umstieg_id"
         ],
+        "type": "object"
+      },
+      "UnsupportedCase": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "`case` (refused when it occurs) or `kennzahl` (a Kennzahl of the Lohnsteuer-Anmeldung left empty).",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "text"
+        ],
+        "type": "object"
+      },
+      "UnsupportedCases": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedCase"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cases"
+        ],
+        "type": "object"
+      },
+      "UnsupportedPayload": {
+        "additionalProperties": false,
         "type": "object"
       },
       "UnterschriebenPayload": {
@@ -47682,6 +48073,86 @@
         }
       }
     },
+    "/v1/commands/elstam.record": {
+      "post": {
+        "operationId": "elstam.record",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RecordPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recorded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day of the retrieval and the source. Every retrieval stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).",
+        "tags": [
+          "elstam"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/email.empfangen": {
       "post": {
         "operationId": "email.empfangen",
@@ -55712,6 +56183,86 @@
         "summary": "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.",
         "tags": [
           "organkreis"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/payroll.record_checklist_step": {
+      "post": {
+        "operationId": "payroll.record_checklist_step",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RecordStepPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LohnOk"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the state of a step of the payroll checklist (done or open again) with the number it yielded; the number lands in the payroll settings (Unternehmensnummer of the Unfallversicherung, Betriebsnummer, mandate of the Minijob-Zentrale) from today.",
+        "tags": [
+          "payroll"
         ],
         "x-decuma": {
           "flag": null,
@@ -67538,6 +68089,86 @@
         }
       }
     },
+    "/v1/queries/elstam.list": {
+      "post": {
+        "operationId": "elstam.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ListPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retrievals"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.",
+        "tags": [
+          "elstam"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/email_empfang.lesen": {
       "post": {
         "operationId": "email_empfang.lesen",
@@ -72813,6 +73444,246 @@
         "summary": "One Offener Posten with its Buchung, Belege and payments.",
         "tags": [
           "offener_posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/payroll.calendar": {
+      "post": {
+        "operationId": "payroll.calendar",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/CalendarPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The payroll calendar of a year: per month the retrieval of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste.",
+        "tags": [
+          "payroll"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/payroll.checklist": {
+      "post": {
+        "operationId": "payroll.checklist",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ChecklistPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checklist"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The guided steps before the first report to the Sozialversicherung (Unfallversicherung, Betriebsnummer, registration in the SV-Meldeportal, Statusfeststellung of a Geschäftsführer, direct debit mandate): who does each, where, what the product prepared, and its recorded state.",
+        "tags": [
+          "payroll"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/payroll.unsupported_cases": {
+      "post": {
+        "operationId": "payroll.unsupported_cases",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UnsupportedPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedCases"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The payroll cases the product does not settle yet (each is refused where it occurs) and the Kennzahlen of the Lohnsteuer-Anmeldung that stay empty. Settle these outside the product.",
+        "tags": [
+          "payroll"
         ],
         "x-decuma": {
           "flag": null,

@@ -272,9 +272,15 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         if sv_pflicht && p.arbeitslohn <= grenze {
             return Err(Error::new(
                 Code::Validation,
-                format!("Person {}: a monthly pay up to the Geringfügigkeitsgrenze of {grenze} euro is a Minijob.", p.nr),
+                format!(
+                    "Person {}: a monthly pay up to the Geringfügigkeitsgrenze of {grenze} euro is a Minijob.",
+                    p.nr
+                ),
             )
-            .de(format!("Person {}: Ein Monatsentgelt bis zur Geringfügigkeitsgrenze von {grenze} Euro ist ein Minijob.", p.nr))
+            .de(format!(
+                "Person {}: Ein Monatsentgelt bis zur Geringfügigkeitsgrenze von {grenze} Euro ist ein Minijob.",
+                p.nr
+            ))
             .next("Change the kind of the Beschäftigung to Minijob.")
             .next_de("Art der Beschäftigung auf Minijob ändern"));
         }

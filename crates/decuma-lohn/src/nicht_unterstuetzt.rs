@@ -10,27 +10,103 @@ use serde_json::Value;
 
 /// (key, English, German).
 pub const FAELLE: &[(&str, &str, &str)] = &[
-    ("teilmonat", "Entry or exit inside a month", "Eintritt oder Austritt im Lauf eines Monats"),
-    ("sonstige_bezuege", "One-off payments and other sonstige Bezüge", "Einmalzahlungen und andere sonstige Bezüge"),
+    (
+        "teilmonat",
+        "Entry or exit inside a month",
+        "Eintritt oder Austritt im Lauf eines Monats",
+    ),
+    (
+        "sonstige_bezuege",
+        "One-off payments and other sonstige Bezüge",
+        "Einmalzahlungen und andere sonstige Bezüge",
+    ),
     ("sachbezuege", "Sachbezüge", "Sachbezüge"),
-    ("stundenlohn", "Hourly wages and a pay that changes from month to month", "Stundenlohn und von Monat zu Monat schwankendes Entgelt"),
+    (
+        "stundenlohn",
+        "Hourly wages and a pay that changes from month to month",
+        "Stundenlohn und von Monat zu Monat schwankendes Entgelt",
+    ),
     ("versorgungsbezuege", "Versorgungsbezüge", "Versorgungsbezüge"),
-    ("mehrere_beschaeftigungen", "Several employments of one person (also in the Übergangsbereich)", "Mehrere Beschäftigungen einer Person (auch im Übergangsbereich)"),
-    ("freiwillig_privat_versichert", "An Angestellte who is voluntarily or privately insured", "Eine freiwillig oder privat versicherte Angestellte"),
-    ("auszubildende", "Auszubildende, working students, Praktikanten", "Auszubildende, Werkstudenten, Praktikanten"),
-    ("rentner", "Pensioners (Altersrentner) and Altersteilzeit", "Altersrentner und Altersteilzeit"),
-    ("kurzfristig", "Kurzfristige Beschäftigung", "Kurzfristige Beschäftigung"),
-    ("privathaushalt", "A Minijob in a private household", "Minijob im Privathaushalt"),
-    ("minijob_ueberschreitung", "A Minijob month above the Geringfügigkeitsgrenze", "Ein Minijob-Monat über der Geringfügigkeitsgrenze"),
-    ("minijob_besteuerung", "A Minijob taxed by the Lohnsteuerabzugsmerkmale or at 20 percent, or a Pauschsteuer passed on to the employee", "Ein Minijob mit Besteuerung nach den Lohnsteuerabzugsmerkmalen oder mit 20 Prozent, oder eine auf den Arbeitnehmer abgewälzte Pauschsteuer"),
-    ("midijob_teilversichert", "A pay in the Übergangsbereich without every branch of insurance, in Sachsen, or with Beitragsabschläge for children", "Ein Entgelt im Übergangsbereich ohne alle Versicherungszweige, in Sachsen oder mit Beitragsabschlägen für Kinder"),
-    ("geschaeftsfuehrer_beschaeftigt", "The Umlagen of a Geschäftsführer who is a Beschäftigter", "Die Umlagen eines Geschäftsführers, der Beschäftigter ist"),
-    ("kirchensteuer_sonder", "Another denomination than ev and rk, a Kappung or a Mindestkirchensteuer", "Eine andere Konfession als ev und rk, eine Kappung oder eine Mindestkirchensteuer"),
-    ("lohnzahlung_ausserhalb", "A Lohnzahlung on a day outside the month it settles", "Eine Lohnzahlung an einem Tag außerhalb des abgerechneten Monats"),
-    ("korrektur_vorjahr", "A correction in a closed calendar year", "Eine Korrektur in einem abgeschlossenen Kalenderjahr"),
-    ("aag_erstattung", "The reimbursement application of the Umlagen (AAG)", "Der Erstattungsantrag nach dem Aufwendungsausgleichsgesetz"),
-    ("uebermittlung_sv", "Any transmission to the Sozialversicherung: the person types the prepared reports into the SV-Meldeportal", "Jede Übermittlung an die Sozialversicherung: die vorbereiteten Meldungen tippt die Person in das SV-Meldeportal"),
-    ("elstam_abruf", "The retrieval of the ELStAM by program: the person reads them in the official portal and records them", "Der Abruf der ELStAM per Programm: die Person liest sie im amtlichen Portal und trägt sie ein"),
+    (
+        "mehrere_beschaeftigungen",
+        "Several employments of one person (also in the Übergangsbereich)",
+        "Mehrere Beschäftigungen einer Person (auch im Übergangsbereich)",
+    ),
+    (
+        "freiwillig_privat_versichert",
+        "An Angestellte who is voluntarily or privately insured",
+        "Eine freiwillig oder privat versicherte Angestellte",
+    ),
+    (
+        "auszubildende",
+        "Auszubildende, working students, Praktikanten",
+        "Auszubildende, Werkstudenten, Praktikanten",
+    ),
+    (
+        "rentner",
+        "Pensioners (Altersrentner) and Altersteilzeit",
+        "Altersrentner und Altersteilzeit",
+    ),
+    (
+        "kurzfristig",
+        "Kurzfristige Beschäftigung",
+        "Kurzfristige Beschäftigung",
+    ),
+    (
+        "privathaushalt",
+        "A Minijob in a private household",
+        "Minijob im Privathaushalt",
+    ),
+    (
+        "minijob_ueberschreitung",
+        "A Minijob month above the Geringfügigkeitsgrenze",
+        "Ein Minijob-Monat über der Geringfügigkeitsgrenze",
+    ),
+    (
+        "minijob_besteuerung",
+        "A Minijob taxed by the Lohnsteuerabzugsmerkmale or at 20 percent, or a Pauschsteuer passed on to the employee",
+        "Ein Minijob mit Besteuerung nach den Lohnsteuerabzugsmerkmalen oder mit 20 Prozent, oder eine auf den Arbeitnehmer abgewälzte Pauschsteuer",
+    ),
+    (
+        "midijob_teilversichert",
+        "A pay in the Übergangsbereich without every branch of insurance, in Sachsen, or with Beitragsabschläge for children",
+        "Ein Entgelt im Übergangsbereich ohne alle Versicherungszweige, in Sachsen oder mit Beitragsabschlägen für Kinder",
+    ),
+    (
+        "geschaeftsfuehrer_beschaeftigt",
+        "The Umlagen of a Geschäftsführer who is a Beschäftigter",
+        "Die Umlagen eines Geschäftsführers, der Beschäftigter ist",
+    ),
+    (
+        "kirchensteuer_sonder",
+        "Another denomination than ev and rk, a Kappung or a Mindestkirchensteuer",
+        "Eine andere Konfession als ev und rk, eine Kappung oder eine Mindestkirchensteuer",
+    ),
+    (
+        "lohnzahlung_ausserhalb",
+        "A Lohnzahlung on a day outside the month it settles",
+        "Eine Lohnzahlung an einem Tag außerhalb des abgerechneten Monats",
+    ),
+    (
+        "korrektur_vorjahr",
+        "A correction in a closed calendar year",
+        "Eine Korrektur in einem abgeschlossenen Kalenderjahr",
+    ),
+    (
+        "aag_erstattung",
+        "The reimbursement application of the Umlagen (AAG)",
+        "Der Erstattungsantrag nach dem Aufwendungsausgleichsgesetz",
+    ),
+    (
+        "uebermittlung_sv",
+        "Any transmission to the Sozialversicherung: the person types the prepared reports into the SV-Meldeportal",
+        "Jede Übermittlung an die Sozialversicherung: die vorbereiteten Meldungen tippt die Person in das SV-Meldeportal",
+    ),
+    (
+        "elstam_abruf",
+        "The retrieval of the ELStAM by program: the person reads them in the official portal and records them",
+        "Der Abruf der ELStAM per Programm: die Person liest sie im amtlichen Portal und trägt sie ein",
+    ),
 ];
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -78,7 +154,9 @@ pub fn markdown(formular: &[Value]) -> String {
     for x in liste(formular, Sprache::De).iter().filter(|x| x.kind == "case") {
         s.push_str(&format!("| {} | {} |\n", x.key, x.text));
     }
-    s.push_str("\n## Lohnsteuer-Anmeldung 2026: Kennzahlen, die leer bleiben\n\n| Kennzahl | Zeile und Grund |\n|---|---|\n");
+    s.push_str(
+        "\n## Lohnsteuer-Anmeldung 2026: Kennzahlen, die leer bleiben\n\n| Kennzahl | Zeile und Grund |\n|---|---|\n",
+    );
     for x in liste(formular, Sprache::De).iter().filter(|x| x.kind == "kennzahl") {
         s.push_str(&format!("| {} | {} |\n", x.key, x.text));
     }
@@ -124,5 +202,9 @@ fn docs_sind_aus_der_liste_erzeugt() {
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::write(pfad, &md).unwrap();
     }
-    assert_eq!(std::fs::read_to_string(pfad).unwrap_or_default(), md, "UPDATE_SNAPSHOTS=1 rewrites docs/lohn-nicht-unterstuetzt.md");
+    assert_eq!(
+        std::fs::read_to_string(pfad).unwrap_or_default(),
+        md,
+        "UPDATE_SNAPSHOTS=1 rewrites docs/lohn-nicht-unterstuetzt.md"
+    );
 }

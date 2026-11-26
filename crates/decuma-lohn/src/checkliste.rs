@@ -13,47 +13,108 @@ use serde_json::Value;
 use crate::befehle::{Ok_, betrieb, internal};
 
 /// (key, title en/de, where en/de, prepared en/de, note en/de, settings field of its result).
-type Schritt = (&'static str, [&'static str; 2], [&'static str; 2], [&'static str; 2], [&'static str; 2], Option<&'static str>);
+type Schritt = (
+    &'static str,
+    [&'static str; 2],
+    [&'static str; 2],
+    [&'static str; 2],
+    [&'static str; 2],
+    Option<&'static str>,
+);
 
 const SCHRITTE: [Schritt; 5] = [
     (
         "unfallversicherung",
-        ["Unternehmensnummer and access data of the Unfallversicherung", "Unternehmensnummer und Zugangsdaten der Unfallversicherung"],
-        ["your Unfallversicherungsträger (Berufsgenossenschaft or Unfallkasse)", "dein Unfallversicherungsträger (Berufsgenossenschaft oder Unfallkasse)"],
-        ["keeps the number for the UV-Jahresmeldung and the Lohnnachweis", "legt die Nummer für UV-Jahresmeldung und Lohnnachweis ab"],
-        ["Members receive Betriebsnummer of the Träger, Unternehmensnummer and PIN in writing after admission; the Betriebsnummer needs the Unternehmensnummer first.", "Mitglieder erhalten Betriebsnummer des Trägers, Unternehmensnummer und PIN schriftlich nach der Aufnahme; die Betriebsnummer setzt die Unternehmensnummer voraus."],
+        [
+            "Unternehmensnummer and access data of the Unfallversicherung",
+            "Unternehmensnummer und Zugangsdaten der Unfallversicherung",
+        ],
+        [
+            "your Unfallversicherungsträger (Berufsgenossenschaft or Unfallkasse)",
+            "dein Unfallversicherungsträger (Berufsgenossenschaft oder Unfallkasse)",
+        ],
+        [
+            "keeps the number for the UV-Jahresmeldung and the Lohnnachweis",
+            "legt die Nummer für UV-Jahresmeldung und Lohnnachweis ab",
+        ],
+        [
+            "Members receive Betriebsnummer of the Träger, Unternehmensnummer and PIN in writing after admission; the Betriebsnummer needs the Unternehmensnummer first.",
+            "Mitglieder erhalten Betriebsnummer des Trägers, Unternehmensnummer und PIN schriftlich nach der Aufnahme; die Betriebsnummer setzt die Unternehmensnummer voraus.",
+        ],
         Some("uv_unternehmensnummer"),
     ),
     (
         "betriebsnummer",
         ["Apply for the Betriebsnummer", "Betriebsnummer beantragen"],
-        ["online application of the Betriebsnummern-Service of the Bundesagentur für Arbeit", "Online-Antrag beim Betriebsnummern-Service der Bundesagentur für Arbeit"],
-        ["lists the company data the application asks for", "listet die Firmendaten, die der Antrag abfragt"],
-        ["Needed from the first employee on, Minijob included; eight digits, assigned automatically (§ 18i SGB IV).", "Nötig ab dem ersten Beschäftigten, auch für Minijobs; acht Ziffern, automatisch vergeben (§ 18i SGB IV)."],
+        [
+            "online application of the Betriebsnummern-Service of the Bundesagentur für Arbeit",
+            "Online-Antrag beim Betriebsnummern-Service der Bundesagentur für Arbeit",
+        ],
+        [
+            "lists the company data the application asks for",
+            "listet die Firmendaten, die der Antrag abfragt",
+        ],
+        [
+            "Needed from the first employee on, Minijob included; eight digits, assigned automatically (§ 18i SGB IV).",
+            "Nötig ab dem ersten Beschäftigten, auch für Minijobs; acht Ziffern, automatisch vergeben (§ 18i SGB IV).",
+        ],
         Some("betriebsnummer"),
     ),
     (
         "sv_meldeportal",
         ["Register for the SV-Meldeportal", "Im SV-Meldeportal registrieren"],
-        ["Mein Unternehmenskonto (ELSTER-Organisationszertifikat), then the SV-Meldeportal", "Mein Unternehmenskonto (ELSTER-Organisationszertifikat), dann das SV-Meldeportal"],
-        ["prepares every report as a sheet to type in", "bereitet jede Meldung als Blatt zum Abtippen vor"],
-        ["Registration needs the ELSTER-Organisationszertifikat and the Betriebsnummer and ends with a release code sent by post; plan for the lead time. Fee for one Betriebsnummer: 36 euro net for 36 months. The portal may be filled by hand only.", "Die Registrierung braucht das ELSTER-Organisationszertifikat und die Betriebsnummer und endet mit einem Freischaltcode per Post; plane die Vorlaufzeit ein. Nutzungsentgelt für eine Betriebsnummer: 36 Euro netto für 36 Monate. Das Portal darf nur von Hand befüllt werden."],
+        [
+            "Mein Unternehmenskonto (ELSTER-Organisationszertifikat), then the SV-Meldeportal",
+            "Mein Unternehmenskonto (ELSTER-Organisationszertifikat), dann das SV-Meldeportal",
+        ],
+        [
+            "prepares every report as a sheet to type in",
+            "bereitet jede Meldung als Blatt zum Abtippen vor",
+        ],
+        [
+            "Registration needs the ELSTER-Organisationszertifikat and the Betriebsnummer and ends with a release code sent by post; plan for the lead time. Fee for one Betriebsnummer: 36 euro net for 36 months. The portal may be filled by hand only.",
+            "Die Registrierung braucht das ELSTER-Organisationszertifikat und die Betriebsnummer und endet mit einem Freischaltcode per Post; plane die Vorlaufzeit ein. Nutzungsentgelt für eine Betriebsnummer: 36 Euro netto für 36 Monate. Das Portal darf nur von Hand befüllt werden.",
+        ],
         None,
     ),
     (
         "statusfeststellung",
-        ["Statusfeststellung of the Geschäftsführer", "Statusfeststellung des Geschäftsführers"],
-        ["Deutsche Rentenversicherung, Clearingstelle (§ 7a SGB IV)", "Deutsche Rentenversicherung, Clearingstelle (§ 7a SGB IV)"],
-        ["keeps the status with its source on the person", "führt den Status mit seiner Quelle an der Person"],
-        ["The Bescheid settles whether the Geschäftsführer is a Beschäftigter; until then the status rests on your own statement.", "Der Bescheid klärt, ob der Geschäftsführer Beschäftigter ist; bis dahin beruht der Status auf deiner eigenen Angabe."],
+        [
+            "Statusfeststellung of the Geschäftsführer",
+            "Statusfeststellung des Geschäftsführers",
+        ],
+        [
+            "Deutsche Rentenversicherung, Clearingstelle (§ 7a SGB IV)",
+            "Deutsche Rentenversicherung, Clearingstelle (§ 7a SGB IV)",
+        ],
+        [
+            "keeps the status with its source on the person",
+            "führt den Status mit seiner Quelle an der Person",
+        ],
+        [
+            "The Bescheid settles whether the Geschäftsführer is a Beschäftigter; until then the status rests on your own statement.",
+            "Der Bescheid klärt, ob der Geschäftsführer Beschäftigter ist; bis dahin beruht der Status auf deiner eigenen Angabe.",
+        ],
         None,
     ),
     (
         "lastschriftmandat",
-        ["Direct debit mandate for the contributions", "Lastschriftmandat für die Beiträge"],
-        ["your Einzugsstelle (Krankenkasse or Minijob-Zentrale)", "deine Einzugsstelle (Krankenkasse oder Minijob-Zentrale)"],
-        ["leaves the contributions out of the transfer file once the mandate is recorded", "lässt die Beiträge aus der Überweisungsdatei, sobald das Mandat vermerkt ist"],
-        ["Record a Krankenkasse's mandate with the Krankenkasse; the answer minijob_zentrale records the mandate of the Minijob-Zentrale in the settings.", "Das Mandat einer Krankenkasse trägst du bei der Krankenkasse ein; die Antwort minijob_zentrale vermerkt das Mandat der Minijob-Zentrale in den Einstellungen."],
+        [
+            "Direct debit mandate for the contributions",
+            "Lastschriftmandat für die Beiträge",
+        ],
+        [
+            "your Einzugsstelle (Krankenkasse or Minijob-Zentrale)",
+            "deine Einzugsstelle (Krankenkasse oder Minijob-Zentrale)",
+        ],
+        [
+            "leaves the contributions out of the transfer file once the mandate is recorded",
+            "lässt die Beiträge aus der Überweisungsdatei, sobald das Mandat vermerkt ist",
+        ],
+        [
+            "Record a Krankenkasse's mandate with the Krankenkasse; the answer minijob_zentrale records the mandate of the Minijob-Zentrale in the settings.",
+            "Das Mandat einer Krankenkasse trägst du bei der Krankenkasse ein; die Antwort minijob_zentrale vermerkt das Mandat der Minijob-Zentrale in den Einstellungen.",
+        ],
         Some("minijob_lastschriftmandat"),
     ),
 ];
@@ -160,8 +221,11 @@ impl Command for RecordStep {
     async fn handle(p: RecordStepPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let Some((_, _, _, _, _, setting)) = SCHRITTE.iter().find(|s| s.0 == p.step) else {
-            return Err(Error::new(Code::Validation, format!("{} is no step of the payroll checklist", p.step))
-                .de(format!("{} ist kein Schritt der Lohn-Checkliste.", p.step)));
+            return Err(Error::new(
+                Code::Validation,
+                format!("{} is no step of the payroll checklist", p.step),
+            )
+            .de(format!("{} ist kein Schritt der Lohn-Checkliste.", p.step)));
         };
         let wert = p.value.as_deref().map(str::trim).filter(|v| !v.is_empty());
         if let (Some(feld), Some(w), true) = (setting, wert, p.done) {
@@ -207,14 +271,20 @@ async fn einstellung_setzen(ctx: &mut Ctx, b: Uuid, feld: &str, wert: Value) -> 
     .fetch_optional(ctx.db())
     .await?;
     let Some((ab, mut daten)) = r else {
-        return Err(Error::new(Code::Validation, "the payroll settings of the Betrieb are missing")
-            .de("Die Lohneinstellungen des Betriebs fehlen.")
-            .next("Set them with lohn.einstellungen_setzen (Land, Umlage U1), then record the step.")
-            .next_de("Lohneinstellungen setzen (Land, Umlage U1), dann den Schritt vermerken"));
+        return Err(
+            Error::new(Code::Validation, "the payroll settings of the Betrieb are missing")
+                .de("Die Lohneinstellungen des Betriebs fehlen.")
+                .next("Set them with lohn.einstellungen_setzen (Land, Umlage U1), then record the step.")
+                .next_de("Lohneinstellungen setzen (Land, Umlage U1), dann den Schritt vermerken"),
+        );
     };
     daten[feld] = wert;
     let heute = ctx.heute();
-    let neu_ab = if ab >= heute { ab.succ_opt().unwrap_or(ab) } else { heute };
+    let neu_ab = if ab >= heute {
+        ab.succ_opt().unwrap_or(ab)
+    } else {
+        heute
+    };
     sqlx::query("insert into lohn_einstellung (mandant_id, betrieb_id, gueltig_ab, daten, angelegt_am) values ($1, $2, $3, $4, $5)")
         .bind(ctx.target.id())
         .bind(b)

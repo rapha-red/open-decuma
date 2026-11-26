@@ -8,7 +8,7 @@
   import Refusal from '../../lib/Refusal.svelte'
   import Warnungen from '../../lib/Warnungen.svelte'
 
-  let { id, lohnsteuer, geaendert }: { id: string; lohnsteuer: Schemas['Merkmale']; geaendert: () => void } = $props()
+  let { id, lohnsteuer, geaendert }: { id: string; lohnsteuer: Schemas['LohnsteuerMerkmale']; geaendert: () => void } = $props()
   let verlauf = $state<QueryResult<'elstam.list'>['retrievals']>([])
   let fehler = $state<unknown>(null)
   let warnungen = $state<{ code: string; text: string }[]>([])

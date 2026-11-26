@@ -210,12 +210,18 @@ pub fn midijob_umlagen(w: &Werte, u: &sv::Umlagen, be: Decimal) -> Result<(Decim
 /// states by their first day, ordered; the state at a month's end holds for the month.
 // ponytail: the Zeitjahr is taken as the twelve months ending with the month settled; the kb does
 // not define it further (question filed), the result only warns and holds the run.
-pub fn ueberschreitungen(entgelte: &[(chrono::NaiveDate, Decimal)], monat: chrono::NaiveDate, grenze: Decimal) -> (u32, bool) {
+pub fn ueberschreitungen(
+    entgelte: &[(chrono::NaiveDate, Decimal)],
+    monat: chrono::NaiveDate,
+    grenze: Decimal,
+) -> (u32, bool) {
     let (mut n, mut zu_hoch) = (0, false);
     for k in 0..12 {
         let m = monat - chrono::Months::new(k);
         let ende = (m + chrono::Months::new(1)).pred_opt().unwrap();
-        let Some((_, x)) = entgelte.iter().rev().find(|(ab, _)| *ab <= ende) else { continue };
+        let Some((_, x)) = entgelte.iter().rev().find(|(ab, _)| *ab <= ende) else {
+            continue;
+        };
         if *x > grenze {
             n += 1;
             zu_hoch |= *x > grenze * Decimal::TWO;

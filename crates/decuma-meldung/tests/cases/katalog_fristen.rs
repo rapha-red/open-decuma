@@ -271,9 +271,11 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "Jahresmeldung" | "Anmeldung zur Sozialversicherung" | "Lohnnachweis zur Unfallversicherung" => {
             use decuma_lohn::jahresende::{SvArt, personenmeldungen, uv_frist};
             let ist = match regel {
-                "Lohnnachweis zur Unfallversicherung" => uv_frist(g.get("jahr").and_then(Value::as_i64).ok_or("jahr")? as i32),
+                "Lohnnachweis zur Unfallversicherung" => {
+                    uv_frist(g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32)
+                }
                 "Jahresmeldung" => {
-                    let jahr = g.get("jahr").and_then(Value::as_i64).ok_or("jahr")? as i32;
+                    let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
                     let beginn = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
                     personenmeldungen(jahr, beginn - chrono::Days::new(1), None, true)
                         .into_iter()

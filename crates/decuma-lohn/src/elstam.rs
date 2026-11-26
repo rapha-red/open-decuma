@@ -46,12 +46,15 @@ impl Command for Record {
     async fn handle(p: RecordPayload, ctx: &mut Ctx) -> Result<Recorded, Error> {
         lohnsteuer::pruefen(&p.lohnsteuer)?;
         if p.source.trim().is_empty() {
-            return Err(Error::new(Code::Validation, "source names where the Merkmale were read")
-                .de("source nennt, wo die Merkmale abgerufen wurden."));
+            return Err(
+                Error::new(Code::Validation, "source names where the Merkmale were read")
+                    .de("source nennt, wo die Merkmale abgerufen wurden."),
+            );
         }
         if p.retrieved_on > ctx.heute() {
-            return Err(Error::new(Code::Validation, "the retrieval lies in the future")
-                .de("Der Abruf liegt in der Zukunft."));
+            return Err(
+                Error::new(Code::Validation, "the retrieval lies in the future").de("Der Abruf liegt in der Zukunft.")
+            );
         }
         let ab = p.valid_from.unwrap_or(p.retrieved_on);
         let staende = crate::befehle::staende(ctx, p.arbeitnehmer_id).await?;
@@ -118,8 +121,7 @@ pub struct List;
 
 impl Command for List {
     const NAME: &'static str = "elstam.list";
-    const DESCRIPTION: &'static str =
-        "The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.";
+    const DESCRIPTION: &'static str = "The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.";
     const KIND: Kind = Kind::Query;
     type Payload = ListPayload;
     type Output = Retrievals;
@@ -134,14 +136,16 @@ impl Command for List {
         Ok(Retrievals {
             retrievals: rows
                 .into_iter()
-                .map(|(retrieval_id, retrieved_on, source, valid_from, lohnsteuer, changed)| Retrieval {
-                    retrieval_id,
-                    retrieved_on,
-                    source,
-                    valid_from,
-                    lohnsteuer,
-                    changed,
-                })
+                .map(
+                    |(retrieval_id, retrieved_on, source, valid_from, lohnsteuer, changed)| Retrieval {
+                        retrieval_id,
+                        retrieved_on,
+                        source,
+                        valid_from,
+                        lohnsteuer,
+                        changed,
+                    },
+                )
                 .collect(),
         })
     }
@@ -149,10 +153,11 @@ impl Command for List {
 
 /// The day of the last retrieval of a person: the newest recorded one, or the day of the state.
 pub(crate) async fn zuletzt(ctx: &mut Ctx, id: Uuid, stand: &Stand) -> Result<NaiveDate, Error> {
-    let d: Option<NaiveDate> = sqlx::query_scalar("select max(abgerufen_am) from elstam_abruf where arbeitnehmer_id = $1")
-        .bind(id)
-        .fetch_one(ctx.db())
-        .await?;
+    let d: Option<NaiveDate> =
+        sqlx::query_scalar("select max(abgerufen_am) from elstam_abruf where arbeitnehmer_id = $1")
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
     Ok(d.map_or(stand.elstam_abgerufen_am, |d| d.max(stand.elstam_abgerufen_am)))
 }
 

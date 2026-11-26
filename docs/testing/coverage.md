@@ -900,7 +900,7 @@ coverage: 914/942 items, allowlist 6, no rule yet 22
 | `lohn.lohnsteuer_anmeldung.grenze_monat` | § 41a Abs. 2 Satz 2 EStG | lohn-lsta-001, lohn-lsta-002, lohn-lsta-003, lohn-lsta-004, lohn-lsta-005, lohn-lsta-006, lohn-lsta-007, lohn-lsta-008, lohn-lsta-009 |
 | `lohn.midijob.faktor_f` | § 20 Abs. 2a SGB IV; Deutsche Rentenversicherung, Faktor F 2026 | lohn-midi-001, lohn-midi-002, lohn-midi-003, lohn-midi-004, lohn-midi-005, lohn-midi-006 |
 | `lohn.midijob.obergrenze` | § 20 Abs. 2 SGB IV | lohn-konten-002, lohn-lstb-001, lohn-lstb-002, lohn-midi-001, lohn-midi-002, lohn-midi-003, lohn-midi-004, lohn-midi-005, lohn-midi-006, lohn-muster-001, lohn-muster-002 |
-| `lohn.minijob.geringfuegigkeitsgrenze` | § 8 Abs. 1a SGB IV; § 1 MiLoV 5 | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004, lohn-mini-005, lohn-midi-001, lohn-midi-002, lohn-midi-003, lohn-midi-004, lohn-midi-005, lohn-midi-006 |
+| `lohn.minijob.geringfuegigkeitsgrenze` | § 8 Abs. 1a SGB IV; § 1 MiLoV 5 | lohn-konten-002, lohn-lstb-001, lohn-lstb-002, lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004, lohn-mini-005, lohn-midi-001, lohn-midi-002, lohn-midi-003, lohn-midi-004, lohn-midi-005, lohn-midi-006, lohn-muster-001, lohn-muster-002 |
 | `lohn.minijob.kv_pauschal` | § 249b Satz 1 SGB V | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004 |
 | `lohn.minijob.pauschsteuer` | § 40a Abs. 2 EStG | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004, lohn-mini-005 |
 | `lohn.minijob.personengruppe` | Gemeinsames Rundschreiben Meldeverfahren, Anlage 2 | lohn-mini-001, lohn-mini-002, lohn-mini-003, lohn-mini-004, lohn-mini-005 |

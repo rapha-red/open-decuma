@@ -1755,6 +1755,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/elstam.record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day of the retrieval and the source. Every retrieval stays in the history; changed Merkmale become a new state from their day (refused inside a settled month). */
+        post: operations["elstam.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/email.empfangen": {
         parameters: {
             query?: never;
@@ -3449,6 +3466,23 @@ export interface paths {
         put?: never;
         /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
         post: operations["organkreis.beantworten"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payroll.record_checklist_step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the state of a step of the payroll checklist (done or open again) with the number it yielded; the number lands in the payroll settings (Unternehmensnummer of the Unfallversicherung, Betriebsnummer, mandate of the Minijob-Zentrale) from today. */
+        post: operations["payroll.record_checklist_step"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5971,6 +6005,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/elstam.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from. */
+        post: operations["elstam.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/email_empfang.lesen": {
         parameters: {
             query?: never;
@@ -7104,6 +7155,57 @@ export interface paths {
         put?: never;
         /** One Offener Posten with its Buchung, Belege and payments. */
         post: operations["offener_posten.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/payroll.calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payroll calendar of a year: per month the retrieval of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste. */
+        post: operations["payroll.calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/payroll.checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The guided steps before the first report to the Sozialversicherung (Unfallversicherung, Betriebsnummer, registration in the SV-Meldeportal, Statusfeststellung of a Geschäftsführer, direct debit mandate): who does each, where, what the product prepared, and its recorded state. */
+        post: operations["payroll.checklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/payroll.unsupported_cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payroll cases the product does not settle yet (each is refused where it occurs) and the Kennzahlen of the Lohnsteuer-Anmeldung that stay empty. Settle these outside the product. */
+        post: operations["payroll.unsupported_cases"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8246,6 +8348,11 @@ export interface components {
             nr: number;
             pap: components["schemas"]["Ausgabe"];
             solidaritaetszuschlag: string | number;
+            /**
+             * @description Midijob: the pay lies in the Übergangsbereich; the contributions rest on the reduced
+             *     beitragspflichtige Einnahmen (§ 20 Abs. 2a SGB IV). The Entgeltbescheinigung names it.
+             */
+            uebergangsbereich?: components["schemas"]["Uebergangsbereich"] | null;
             umlagen: string | number;
         };
         AbschlussAngabePayload: {
@@ -10743,6 +10850,31 @@ export interface components {
             vergleich: string | number;
             wert: string | number;
             zeile: string;
+        };
+        Calendar: {
+            /** @description By day: the same entries `fristen.liste` shows for payroll. */
+            fristen: components["schemas"]["Frist"][];
+            /** Format: int32 */
+            jahr: number;
+        };
+        CalendarPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: int32 */
+            jahr: number;
+        };
+        Checklist: {
+            steps: components["schemas"]["Step"][];
+        };
+        ChecklistPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
         };
         ChecklistePayload: {
             punkt: string;
@@ -14789,6 +14921,10 @@ export interface components {
             wochen: components["schemas"]["Woche"][];
             zeitraum: components["schemas"]["AuswertungZeitraum"];
         };
+        ListPayload: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+        };
         /** @description One page of a list. */
         ListeAngebot: {
             /**
@@ -15297,8 +15433,18 @@ export interface components {
              * @default false
              */
             minijob_lastschriftmandat?: boolean;
+            /**
+             * @description The Betrieb belongs to a branch with the duty of a Sofortmeldung (§ 28a Abs. 4 SGB IV).
+             * @default false
+             */
+            sofortmeldung?: boolean;
             /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
             u1_pflichtig: boolean;
+            /**
+             * @description The Unternehmensnummer of the Unfallversicherungsträger (UV-Jahresmeldung, Lohnnachweis).
+             * @default null
+             */
+            uv_unternehmensnummer?: string | null;
         };
         LohnKorrigiert: {
             /** Format: uuid */
@@ -17613,6 +17759,49 @@ export interface components {
             /** @description The version the person read (from `account.lesen` `rechtstexte_offen`). */
             version: string;
         };
+        RecordPayload: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** @description The Lohnsteuerabzugsmerkmale as read. */
+            lohnsteuer: components["schemas"]["LohnsteuerMerkmale"];
+            /**
+             * Format: date
+             * @description The day the Merkmale were read in the official portal.
+             */
+            retrieved_on: string;
+            /**
+             * @description Where they were read, for example "Mein ELSTER, Arbeitgeberfunktionen" or "Bescheinigung für
+             *     den Lohnsteuerabzug".
+             */
+            source: string;
+            /**
+             * Format: date
+             * @description The day the Merkmale apply from; default the day of the retrieval.
+             * @default null
+             */
+            valid_from?: string | null;
+        };
+        RecordStepPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            done: boolean;
+            step: string;
+            /**
+             * @description The number the step yielded (Unternehmensnummer, Betriebsnummer) or, for the mandate,
+             *     `minijob_zentrale`; it lands in the payroll settings.
+             * @default null
+             */
+            value?: string | null;
+        };
+        Recorded: {
+            /** @description The Merkmale differ from the state they apply to: a new state of the Arbeitnehmer from `valid_from`. */
+            changed: boolean;
+            /** Format: uuid */
+            retrieval_id: string;
+        };
         Regel: {
             /**
              * Format: uuid
@@ -17744,6 +17933,21 @@ export interface components {
             steuerfreier_teil?: string | number | null;
             steuerpflichtig: string | number;
             vermerke: components["schemas"]["Offen"][];
+        };
+        Retrieval: {
+            changed: boolean;
+            lohnsteuer: unknown;
+            /** Format: uuid */
+            retrieval_id: string;
+            /** Format: date */
+            retrieved_on: string;
+            source: string;
+            /** Format: date */
+            valid_from: string;
+        };
+        Retrievals: {
+            /** @description Newest first. */
+            retrievals: components["schemas"]["Retrieval"][];
         };
         RichtlinieSetzenPayload: {
             /**
@@ -18312,6 +18516,12 @@ export interface components {
              */
             geburtsdatum?: string | null;
             /**
+             * @description Geschäftsführer: holds shares of the GmbH (Gesellschafter-Geschäftsführer); a change of his
+             *     pay is flagged as a judgment topic unless this is false.
+             * @default null
+             */
+            gesellschafter?: boolean | null;
+            /**
              * @description Bank account of the person for the transfer file of the net wages.
              * @default null
              */
@@ -18328,6 +18538,13 @@ export interface components {
              * @default null
              */
             personengruppe?: string | null;
+            /**
+             * Format: date
+             * @description Minijob: the day the application for the exemption from the pension insurance reached the
+             *     employer; the report of the exemption follows from it.
+             * @default null
+             */
+            rv_exemption_received_on?: string | null;
             /**
              * @description For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
              * @default null
@@ -18359,6 +18576,20 @@ export interface components {
             /** Format: uuid */
             angebot_id: string;
             zustand: components["schemas"]["AngebotZustand"];
+        };
+        Step: {
+            done: boolean;
+            note: string;
+            prepared: string;
+            /** @description The payroll setting the value lands in. */
+            setting?: string | null;
+            step: string;
+            title: string;
+            /** @description The value it yielded (a number), when recorded. */
+            value?: string | null;
+            where: string;
+            /** @description Always the person: the product does none of these steps. */
+            who: string;
         };
         Steuer: {
             /** @description Positive: to pay; negative: refund. */
@@ -18585,6 +18816,8 @@ export interface components {
             formular: string;
             /** Format: date */
             frist?: string | null;
+            /** @description The norm of the report and its Frist. */
+            norm: string;
             /** @description What the person settles before typing: a proposed value to confirm, a value to enter. */
             rueckfrage?: string | null;
             /**
@@ -18645,8 +18878,7 @@ export interface components {
             jahr: number;
             meldungen: components["schemas"]["SvMeldung"][];
         };
-        /** @enum {string} */
-        SvMeldungsart: "beitragsnachweis" | "anmeldung" | "abmeldung" | "jahresmeldung";
+        SvMeldungsart: ("beitragsnachweis" | "anmeldung" | "abmeldung" | "jahresmeldung" | "sofortmeldung" | "uv_jahresmeldung") | "rv_exemption" | "lohnnachweis";
         SvMerkmale: {
             arbeitslosenversicherung: boolean;
             /**
@@ -18957,6 +19189,12 @@ export interface components {
             beschreibung: string;
             felder: components["schemas"]["EreignisseFeld"][];
             typ: string;
+        };
+        Uebergangsbereich: {
+            /** @description Beitragspflichtige Einnahme of the employee's share (BE_AN). */
+            einnahme_arbeitnehmeranteil: string | number;
+            /** @description Beitragspflichtige Einnahme of the total contribution (BE). */
+            einnahme_gesamtbeitrag: string | number;
         };
         UebermittelnPayload: {
             meldung: string;
@@ -19298,6 +19536,16 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        UnsupportedCase: {
+            key: string;
+            /** @description `case` (refused when it occurs) or `kennzahl` (a Kennzahl of the Lohnsteuer-Anmeldung left empty). */
+            kind: string;
+            text: string;
+        };
+        UnsupportedCases: {
+            cases: components["schemas"]["UnsupportedCase"][];
+        };
+        UnsupportedPayload: Record<string, never>;
         UnterschriebenPayload: {
             /**
              * Format: date
@@ -24942,6 +25190,46 @@ export interface operations {
             };
         };
     };
+    "elstam.record": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RecordPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recorded"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email.empfangen": {
         parameters: {
             query?: never;
@@ -28938,6 +29226,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgankreisAntwort"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payroll.record_checklist_step": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RecordStepPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnOk"];
                 };
             };
             /** @description Problem */
@@ -34852,6 +35180,46 @@ export interface operations {
             };
         };
     };
+    "elstam.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ListPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retrievals"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email_empfang.lesen": {
         parameters: {
             query?: never;
@@ -37489,6 +37857,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OffenerPosten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payroll.calendar": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["CalendarPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payroll.checklist": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ChecklistPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checklist"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payroll.unsupported_cases": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["UnsupportedPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsupportedCases"];
                 };
             };
             /** @description Problem */

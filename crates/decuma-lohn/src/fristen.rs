@@ -36,7 +36,11 @@ fn eintrag(
     let heute = ctx.heute();
     Frist {
         meldungsart: art.into(),
-        zeitraum: fristen::ZeitraumInfo { von, bis, kennung: titel },
+        zeitraum: fristen::ZeitraumInfo {
+            von,
+            bis,
+            kennung: titel,
+        },
         dauerfristverlaengerung: false,
         abgabe_bis,
         zahlung_bis,
@@ -44,7 +48,11 @@ fn eintrag(
         verschoben: vec![],
         feiertagspruefung: fristen::Feiertagspruefung::VerschiebungNichtAngewandt,
         hinweis: String::new(),
-        lage: if erledigt { Lage::Erledigt } else { fristen::lage_am(heute, abgabe_bis) },
+        lage: if erledigt {
+            Lage::Erledigt
+        } else {
+            fristen::lage_am(heute, abgabe_bis)
+        },
         tage: (abgabe_bis - heute).num_days(),
         folge: None,
         folge_ohne_zahllast: None,
@@ -186,7 +194,9 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
     let mut perioden: BTreeMap<String, (NaiveDate, NaiveDate)> = BTreeMap::new();
     let mut land = None;
     for m in &monate_mit_lohn {
-        let Some(e) = crate::zahlung::einstellungen(ctx, b, monatsende(*m)).await? else { continue };
+        let Some(e) = crate::zahlung::einstellungen(ctx, b, monatsende(*m)).await? else {
+            continue;
+        };
         let Some(art) = e.anmeldungszeitraum else { continue };
         land = serde_json::from_value(Value::String(e.land.clone())).ok();
         let (von, n, kennung) = match art {
@@ -201,7 +211,8 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
         perioden.insert(kennung, (von, monatsende(von + Months::new(n - 1))));
     }
     for (kennung, (von, bis)) in perioden {
-        let Ok(mut f) = fristen::frist_mit_land(ctx, crate::anmeldung::MELDUNGSART, fristen::Zeitraum { von, bis }, land).await
+        let Ok(mut f) =
+            fristen::frist_mit_land(ctx, crate::anmeldung::MELDUNGSART, fristen::Zeitraum { von, bis }, land).await
         else {
             continue;
         };

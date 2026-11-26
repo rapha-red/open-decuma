@@ -510,7 +510,10 @@ pub fn abschnitte(staende: &[(NaiveDate, Stand)]) -> Vec<Abschnitt> {
         }
         let minijob = s.art == crate::monat::Art::Minijob;
         let gruppe = if minijob {
-            crate::minijob::beitragsgruppe(s.sv.krankenversicherung != crate::sv::Krankenversicherung::Privat, s.von_rv_befreit)
+            crate::minijob::beitragsgruppe(
+                s.sv.krankenversicherung != crate::sv::Krankenversicherung::Privat,
+                s.von_rv_befreit,
+            )
         } else {
             crate::sv::beitragsgruppe(&s.sv)
         };
@@ -557,16 +560,20 @@ pub fn abschnitte(staende: &[(NaiveDate, Stand)]) -> Vec<Abschnitt> {
 }
 
 /// The names of the Einzugsstellen of the segments (None: the Minijob-Zentrale).
-async fn kassennamen(ctx: &mut Ctx, teile: &[Abschnitt]) -> Result<std::collections::HashMap<Option<Uuid>, String>, Error> {
+async fn kassennamen(
+    ctx: &mut Ctx,
+    teile: &[Abschnitt],
+) -> Result<std::collections::HashMap<Option<Uuid>, String>, Error> {
     let mut out = std::collections::HashMap::new();
     out.insert(None, "Minijob-Zentrale".to_string());
     for t in teile {
         if let Some(k) = t.einzugsstelle {
-            let n: Option<String> =
-                sqlx::query_scalar("select name from krankenkasse where id = $1 order by gueltig_ab desc, angelegt_am desc limit 1")
-                    .bind(k)
-                    .fetch_optional(ctx.db())
-                    .await?;
+            let n: Option<String> = sqlx::query_scalar(
+                "select name from krankenkasse where id = $1 order by gueltig_ab desc, angelegt_am desc limit 1",
+            )
+            .bind(k)
+            .fetch_optional(ctx.db())
+            .await?;
             out.insert(Some(k), n.unwrap_or_default());
         }
     }
@@ -656,11 +663,12 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
     // Personengruppe or across the Geringfügigkeitsgrenze, for everyone with a duty to report
     // (§ 28a SGB IV, §§ 6, 8, 10, 12 DEÜV); a Geschäftsführer without Sozialversicherungspflicht
     // yields none.
-    let personen: Vec<(Uuid, i32, String)> =
-        sqlx::query_as("select id, personalnummer, name from arbeitnehmer where betrieb_id = $1 order by personalnummer")
-            .bind(b)
-            .fetch_all(ctx.db())
-            .await?;
+    let personen: Vec<(Uuid, i32, String)> = sqlx::query_as(
+        "select id, personalnummer, name from arbeitnehmer where betrieb_id = $1 order by personalnummer",
+    )
+    .bind(b)
+    .fetch_all(ctx.db())
+    .await?;
     let sp = ctx.sprache;
     let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
     let dez = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap();
@@ -694,7 +702,10 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                 feld("Versicherungsnummer", portal.clone()),
                 feld("Geburtsdatum", s.geburtsdatum.map(tag)),
                 feld("Betriebsnummer des Beschäftigungsbetriebs", bnr.clone()),
-                feld("Einzugsstelle", Some(kassen.get(&t.einzugsstelle).cloned().unwrap_or_default())),
+                feld(
+                    "Einzugsstelle",
+                    Some(kassen.get(&t.einzugsstelle).cloned().unwrap_or_default()),
+                ),
                 SvFeld {
                     feld: "Personengruppe".into(),
                     wert: Some(t.personengruppe.clone().unwrap_or_else(|| "101".into())),
@@ -713,7 +724,13 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
             // pension insurance (capped by the run; a Minijob's pay when pension contributions were
             // paid on it; in the Übergangsbereich the reduced Einnahme).
             let mut gruppe = None;
-            let (mut rv, mut kv, mut pv, mut av, mut rente) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
+            let (mut rv, mut kv, mut pv, mut av, mut rente) = (
+                Decimal::ZERO,
+                Decimal::ZERO,
+                Decimal::ZERO,
+                Decimal::ZERO,
+                Decimal::ZERO,
+            );
             let (mut midi, mut voll) = (0, 0);
             let mut dezember = false;
             for (m, e, _) in &laeufe {
@@ -771,10 +788,22 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                 let (grund, frist, norm) = match wechsel {
                     None => (Some(pm.grund), Some(pm.frist), pm.norm()),
                     Some(Wechsel::Geringfuegigkeit) => {
-                        let tag_wechsel = if pm.art == SvArt::Abmeldung { pm.bis.map(|b| b + Days::new(1)) } else { Some(pm.von) };
-                        (None, tag_wechsel.map(sechs_wochen), "§ 28a Abs. 1 Nr. 18 SGB IV, § 8 Abs. 3 DEÜV")
+                        let tag_wechsel = if pm.art == SvArt::Abmeldung {
+                            pm.bis.map(|b| b + Days::new(1))
+                        } else {
+                            Some(pm.von)
+                        };
+                        (
+                            None,
+                            tag_wechsel.map(sechs_wochen),
+                            "§ 28a Abs. 1 Nr. 18 SGB IV, § 8 Abs. 3 DEÜV",
+                        )
                     }
-                    Some(w) => (w.grund(pm.art == SvArt::Anmeldung), None, "§ 28a Abs. 1 SGB IV, § 12 Abs. 1 DEÜV"),
+                    Some(w) => (
+                        w.grund(pm.art == SvArt::Anmeldung),
+                        None,
+                        "§ 28a Abs. 1 SGB IV, § 12 Abs. 1 DEÜV",
+                    ),
                 };
                 let mut f = kopf(grund, t, &gruppe);
                 let mut fragen: Vec<&str> = vec![];
@@ -795,7 +824,10 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                         if i == 0 {
                             (format!("an-{id}"), format!("Anmeldung {name}"))
                         } else {
-                            (format!("an-{id}-{}", pm.von), format!("Anmeldung {name} ab {}", tag(pm.von)))
+                            (
+                                format!("an-{id}-{}", pm.von),
+                                format!("Anmeldung {name} ab {}", tag(pm.von)),
+                            )
                         }
                     }
                     art => {
@@ -810,8 +842,14 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                         ));
                         if midi > 0 {
                             // Gemeinsames Rundschreiben Meldeverfahren, 1.1.6 (kb minijob-und-midijob.md).
-                            f.push(feld("Kennzeichen Midijob", Some(if voll == 0 { "1" } else { "2" }.into())));
-                            f.push(feld("Entgelt Rentenberechnung", Some(entgelt_melden(rente).to_string())));
+                            f.push(feld(
+                                "Kennzeichen Midijob",
+                                Some(if voll == 0 { "1" } else { "2" }.into()),
+                            ));
+                            f.push(feld(
+                                "Entgelt Rentenberechnung",
+                                Some(entgelt_melden(rente).to_string()),
+                            ));
                         }
                         if meldung_entgelt(rv).is_none() {
                             for (z, x) in [
@@ -874,10 +912,13 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                     feld("Betriebsnummer des Arbeitgebers", bnr.clone()),
                     feld("Tag der Beschäftigungsaufnahme", Some(tag(teile[0].von))),
                 ],
-                rueckfrage: Some(sp.pick(
-                    "Without a Versicherungsnummer the report names the day and place of birth and the address.",
-                    "Ohne Versicherungsnummer nennt die Meldung Tag und Ort der Geburt und die Anschrift.",
-                ).into()),
+                rueckfrage: Some(
+                    sp.pick(
+                        "Without a Versicherungsnummer the report names the day and place of birth and the address.",
+                        "Ohne Versicherungsnummer nennt die Meldung Tag und Ort der Geburt und die Anschrift.",
+                    )
+                    .into(),
+                ),
                 vermerk: None,
             });
         }
