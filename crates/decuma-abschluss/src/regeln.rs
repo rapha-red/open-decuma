@@ -41,9 +41,11 @@ pub struct Konten {
 /// A kind of Rückstellung the Kontenrahmen provides.
 #[derive(Clone, Debug, serde::Deserialize)]
 pub struct RueckstellungArt {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub rueckstellung: String,
     pub aufwand: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 
@@ -66,7 +68,7 @@ pub struct Regeln {
 
 impl Regeln {
     fn eintrag(&self, s: &str) -> Option<&Value> {
-        self.eintraege.iter().find(|e| e["schluessel"] == s)
+        self.eintraege.iter().find(|e| e["key"] == s)
     }
     /// Months after the Stichtag of a Frist entry (aufstellung, feststellung_klein, ...).
     pub fn monate(&self, s: &str) -> Option<u32> {
@@ -76,8 +78,8 @@ impl Regeln {
     pub fn aufbewahrung(&self, s: &str) -> Option<(Option<i32>, String, String)> {
         let e = self.eintrag(&format!("aufbewahrung_{s}"))?;
         Some((
-            e["jahre"].as_i64().map(|j| j as i32),
-            e["beginn"].as_str()?.to_string(),
+            e["years"].as_i64().map(|j| j as i32),
+            e["start"].as_str()?.to_string(),
             e["norm"].as_str().unwrap_or_default().to_string(),
         ))
     }
@@ -96,13 +98,13 @@ impl Regeln {
         let wert = |s: &str| {
             jahresabschluss
                 .iter()
-                .find(|e| e["schluessel"] == s)
+                .find(|e| e["key"] == s)
                 .and_then(|e| e["wert"].as_str())
                 .ok_or(format!("abschluss jahresabschluss {s}"))
         };
         let konten = jahresabschluss
             .iter()
-            .find(|e| e["schluessel"] == "konten")
+            .find(|e| e["key"] == "konten")
             .ok_or("abschluss jahresabschluss konten")?;
         Ok(Regeln {
             jahr,
@@ -118,7 +120,7 @@ impl Regeln {
             rueckstellungen: jahresabschluss
                 .iter()
                 .filter(|e| {
-                    e["schluessel"]
+                    e["key"]
                         .as_str()
                         .is_some_and(|s| s.starts_with("rueckstellung_"))
                 })

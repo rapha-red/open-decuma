@@ -37,7 +37,7 @@ macro_rules! sample {
 sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
-/// Administration: a Command without a Freigabeklasse (like stammdaten.setzen, bankkonto.anlegen).
+/// Administration: a Command without a Freigabeklasse (like master_data.set, bank_account.create).
 struct Verwalten;
 impl Command for Verwalten {
     const NAME: &'static str = "beispiel.verwalten";
@@ -126,7 +126,7 @@ impl I {
                 .send()
         };
         assert!(
-            anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
+            anon("account.register", json!({ "email": email, "password": PASSWORT }))
                 .await
                 .unwrap()
                 .status()
@@ -136,13 +136,13 @@ impl I {
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         let t = link.split("token=").nth(1).unwrap();
         assert!(
-            anon("account.email_bestaetigen", json!({ "token": t }))
+            anon("account.confirm_email", json!({ "token": t }))
                 .await
                 .unwrap()
                 .status()
                 .is_success()
         );
-        let r: Value = anon("sitzung.anmelden", json!({ "email": email, "passwort": PASSWORT }))
+        let r: Value = anon("session.sign_in", json!({ "email": email, "password": PASSWORT }))
             .await
             .unwrap()
             .json()
@@ -154,10 +154,10 @@ impl I {
         let (s, r) = self
             .cmd(
                 "commands",
-                "mandant.anlegen",
+                "mandant.create",
                 session,
                 None,
-                json!({ "anzeigename": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                json!({ "display_name": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -172,10 +172,10 @@ impl I {
         let (s, r) = self
             .cmd(
                 "commands",
-                "api_schluessel.anlegen",
+                "api_key.create",
                 session,
                 Some(mandant),
-                json!({ "bezeichnung": "Skript", "freigabeklassen": klassen }),
+                json!({ "name": "Skript", "approval_classes": klassen }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -323,16 +323,16 @@ async fn mcp_over_http_with_an_api_schluessel() {
     // Tools follow the key; human-only and second-factor Commands are never tools.
     let tools = i.tools(&ka).await;
     assert!(
-        tools.contains(&"mandant_lesen".into()) && tools.contains(&"beispiel_buchen".into()),
+        tools.contains(&"mandant_get".into()) && tools.contains(&"beispiel_buchen".into()),
         "{tools:?}"
     );
-    for nie in ["beispiel_freigeben", "api_schluessel_anlegen", "oauth_zustimmen"] {
+    for nie in ["beispiel_freigeben", "api_key_create", "oauth_consent"] {
         assert!(!tools.contains(&nie.to_string()), "{nie}");
     }
 
     // A read query; a write without Begründung refused; with it, logged with the key as Actor.
-    let r = i.tool(&ka, "mandant_lesen", json!({ "payload": {} })).await;
-    assert_eq!(r["structuredContent"]["result"]["anzeigename"], "A GmbH", "{r}");
+    let r = i.tool(&ka, "mandant_get", json!({ "payload": {} })).await;
+    assert_eq!(r["structuredContent"]["result"]["display_name"], "A GmbH", "{r}");
     let r = i.tool(&ka, "beispiel_buchen", json!({ "payload": {} })).await;
     assert_eq!(
         (r["isError"].as_bool(), r["structuredContent"]["code"].as_str()),
@@ -342,7 +342,7 @@ async fn mcp_over_http_with_an_api_schluessel() {
         .tool(
             &ka,
             "beispiel_buchen",
-            json!({ "payload": {}, "begruendung": "Test der Schnittstelle" }),
+            json!({ "payload": {}, "rationale": "Test der Schnittstelle" }),
         )
         .await;
     assert_eq!(r["isError"], false, "{r}");
@@ -364,12 +364,12 @@ async fn mcp_over_http_with_an_api_schluessel() {
     for (tool, payload) in [
         ("beispiel_freigeben", json!({})),
         (
-            "api_schluessel_anlegen",
-            json!({ "bezeichnung": "x", "freigabeklassen": [] }),
+            "api_key_create",
+            json!({ "name": "x", "approval_classes": [] }),
         ),
     ] {
         let r = i
-            .tool(&ka, tool, json!({ "payload": payload, "begruendung": "Versuch" }))
+            .tool(&ka, tool, json!({ "payload": payload, "rationale": "Versuch" }))
             .await;
         assert_eq!(r["structuredContent"]["code"], "needs_human", "{tool}: {r}");
         assert!(r["structuredContent"]["next_step"].is_string());
@@ -383,19 +383,19 @@ async fn mcp_over_http_with_an_api_schluessel() {
         .header("decuma-mandant", &mb);
     r = r.header("mcp-protocol-version", "2025-06-18");
     let r: Value = r
-        .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "mandant_lesen", "arguments": { "payload": {} } } }))
+        .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "mandant_get", "arguments": { "payload": {} } } }))
         .send()
         .await
         .unwrap()
         .json()
         .await
         .unwrap();
-    assert_eq!(r["result"]["structuredContent"]["result"]["anzeigename"], "A GmbH");
+    assert_eq!(r["result"]["structuredContent"]["result"]["display_name"], "A GmbH");
     let teile: Vec<&str> = ka.splitn(4, '.').collect();
     let gemischt = format!("dk.{mb}.{}.{}", teile[2], teile[3]);
     assert_eq!(i.rpc(Some(&gemischt), "tools/list", json!({}), true).await.0, 401);
     assert_eq!(
-        i.tool(&kb, "mandant_lesen", json!({ "payload": {} })).await["structuredContent"]["result"]["anzeigename"],
+        i.tool(&kb, "mandant_get", json!({ "payload": {} })).await["structuredContent"]["result"]["display_name"],
         "B GmbH"
     );
     i.db.drop().await.unwrap();
@@ -462,7 +462,7 @@ impl I {
         assert!(loc.starts_with(&format!("{}/#/verbinden?", self.url)), "{loc}");
         let anfrage: Value = serde_json::to_value(query_of(&loc)).unwrap();
         let (s, info) = self
-            .cmd("queries", "oauth.anfrage", session, None, anfrage.clone())
+            .cmd("queries", "oauth.request", session, None, anfrage.clone())
             .await;
         assert_eq!(s, 200, "{info}");
         assert_eq!(
@@ -474,10 +474,10 @@ impl I {
         let (s, r) = self
             .cmd(
                 "commands",
-                "oauth.zustimmen",
+                "oauth.consent",
                 session,
                 Some(mandant),
-                json!({ "anfrage": anfrage, "freigabeklassen": klassen }),
+                json!({ "anfrage": anfrage, "approval_classes": klassen }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -597,10 +597,10 @@ async fn oauth_connects_an_app_for_one_mandant() {
     let (s, r) = i
         .cmd(
             "commands",
-            "oauth.zustimmen",
+            "oauth.consent",
             &sa,
             Some(&ma),
-            json!({ "anfrage": anfrage, "freigabeklassen": [] }),
+            json!({ "anfrage": anfrage, "approval_classes": [] }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
@@ -609,10 +609,10 @@ async fn oauth_connects_an_app_for_one_mandant() {
     let (s, _) = i
         .cmd(
             "commands",
-            "sitzung.anmelden",
+            "session.sign_in",
             "-",
             None,
-            json!({ "email": "a@example.com", "passwort": PASSWORT }),
+            json!({ "email": "a@example.com", "password": PASSWORT }),
         )
         .await;
     assert_ne!(s, 200);
@@ -623,23 +623,23 @@ async fn oauth_connects_an_app_for_one_mandant() {
     let access = t["access_token"].as_str().unwrap().to_string();
     let tools = i.tools(&access).await;
     assert!(
-        tools.contains(&"mandant_lesen".into()) && !tools.contains(&"beispiel_buchen".into()),
+        tools.contains(&"mandant_get".into()) && !tools.contains(&"beispiel_buchen".into()),
         "{tools:?}"
     );
     assert_eq!(
-        i.tool(&access, "mandant_lesen", json!({ "payload": {} })).await["structuredContent"]["result"]["anzeigename"],
+        i.tool(&access, "mandant_get", json!({ "payload": {} })).await["structuredContent"]["result"]["display_name"],
         "A GmbH"
     );
     let r = i
         .tool(
             &access,
             "beispiel_buchen",
-            json!({ "payload": {}, "begruendung": "Versuch" }),
+            json!({ "payload": {}, "rationale": "Versuch" }),
         )
         .await;
     assert_eq!(r["isError"], true, "{r}");
     assert_ne!(r["structuredContent"]["code"], "validation");
-    assert_eq!(i.cmd("queries", "mandant.lesen", &access, None, json!({})).await.0, 401);
+    assert_eq!(i.cmd("queries", "mandant.get", &access, None, json!({})).await.0, 401);
     let teile: Vec<&str> = access.splitn(4, '.').collect();
     assert_eq!(
         i.rpc(
@@ -654,9 +654,9 @@ async fn oauth_connects_an_app_for_one_mandant() {
     );
     // The connection is a key of the person, visible and revocable under Schnittstellen.
     let (_, keys) = i
-        .cmd("queries", "api_schluessel.liste", &sa, Some(&ma), json!({}))
+        .cmd("queries", "api_key.list", &sa, Some(&ma), json!({}))
         .await;
-    assert_eq!(keys["zeilen"][0]["app"].as_str(), Some(client.as_str()), "{keys}");
+    assert_eq!(keys["rows"][0]["app"].as_str(), Some(client.as_str()), "{keys}");
 
     // Refresh rotates; a refresh token used twice ends the connection.
     let refresh = t["refresh_token"].as_str().unwrap().to_string();
@@ -687,7 +687,7 @@ async fn oauth_connects_an_app_for_one_mandant() {
         .tool(
             &access,
             "beispiel_buchen",
-            json!({ "payload": {}, "begruendung": "Beleg gebucht" }),
+            json!({ "payload": {}, "rationale": "Beleg gebucht" }),
         )
         .await;
     assert_eq!(r["isError"], false, "{r}");
@@ -695,7 +695,7 @@ async fn oauth_connects_an_app_for_one_mandant() {
         .tool(
             &access,
             "beispiel_freigeben",
-            json!({ "payload": {}, "begruendung": "Versuch" }),
+            json!({ "payload": {}, "rationale": "Versuch" }),
         )
         .await;
     assert_eq!(r["structuredContent"]["code"], "needs_human");
@@ -784,7 +784,7 @@ async fn audit_read_only_app_runs_no_command() {
     let sa = i.account("a@example.com").await;
     let ma = i.gmbh(&sa, "A GmbH").await;
     i.zweiter_faktor(&sa).await;
-    let args = json!({ "payload": {}, "begruendung": "Stammdaten ergänzt" });
+    let args = json!({ "payload": {}, "rationale": "Stammdaten ergänzt" });
     let lesen = i.verbinden(&client, &sa, &ma, json!([])).await;
     let r = i
         .tool(
@@ -896,7 +896,7 @@ async fn audit_metadata_documents_fail_generically_and_are_kept() {
             .map(|(k, v)| (k.to_string(), v.into()))
             .collect(),
     );
-    let (s, info) = i.cmd("queries", "oauth.anfrage", &sa, None, anfrage).await;
+    let (s, info) = i.cmd("queries", "oauth.request", &sa, None, anfrage).await;
     assert_eq!((s, info["client_host"].as_str()), (200, Some("127.0.0.1")), "{info}");
     assert_eq!(abrufe.load(std::sync::atomic::Ordering::SeqCst), 1);
     i.clock.set(i.clock.now() + chrono::Duration::minutes(11));

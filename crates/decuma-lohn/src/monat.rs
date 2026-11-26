@@ -68,6 +68,7 @@ pub struct Zeile {
     pub nr: u32,
     pub soll: bool,
     pub funktion: Funktion,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     pub text: String,
 }
@@ -85,11 +86,13 @@ pub enum Art {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Person {
     pub nr: u32,
+    #[serde(rename = "kind")]
     pub art: Art,
     pub arbeitslohn: Decimal,
     pub lohnsteuer: Merkmale,
     pub sv: sv::Merkmale,
     #[serde(default)]
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// Einzugsstelle (Krankenkasse) and its Umlagen; None without contributions.
     #[serde(default)]

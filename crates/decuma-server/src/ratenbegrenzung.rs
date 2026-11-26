@@ -52,11 +52,11 @@ impl Klasse {
 
     fn env(self) -> &'static str {
         match self {
-            Klasse::Anmeldung => "DECUMA_RATE_ANMELDUNG",
-            Klasse::Registrierung => "DECUMA_RATE_REGISTRIERUNG",
+            Klasse::Anmeldung => "DECUMA_RATE_SIGN_IN",
+            Klasse::Registrierung => "DECUMA_RATE_REGISTRATION",
             Klasse::Reset => "DECUMA_RATE_RESET",
             Klasse::Mail => "DECUMA_RATE_MAIL",
-            Klasse::Kontakt => "DECUMA_RATE_KONTAKT",
+            Klasse::Kontakt => "DECUMA_RATE_CONTACT",
             Klasse::Api => "DECUMA_RATE_API",
             Klasse::Oauth => "DECUMA_RATE_OAUTH",
         }
@@ -203,10 +203,10 @@ impl Begrenzer {
         let mut v = vec![];
         if let Some(name) = pfad.strip_prefix("/v1/commands/") {
             let k = match name {
-                "sitzung.anmelden" | "account.passwort_mit_wiederherstellungscode" => Some(Klasse::Anmeldung),
-                "account.registrieren" => Some(Klasse::Registrierung),
-                "account.passwort_vergessen" | "account.passwort_zuruecksetzen" => Some(Klasse::Reset),
-                "account.email_bestaetigung_anfordern" | "zugriff.einladen" | "rechnung.senden" | "mahnung.senden" => {
+                "session.sign_in" | "account.reset_password_with_recovery_code" => Some(Klasse::Anmeldung),
+                "account.register" => Some(Klasse::Registrierung),
+                "account.forgot_password" | "account.reset_password" => Some(Klasse::Reset),
+                "account.request_email_confirmation" | "access.invite" | "invoice.send" | "dunning_notice.send" => {
                     Some(Klasse::Mail)
                 }
                 n if n.starts_with("kontakt.") || n.starts_with("done_for_you.") => Some(Klasse::Kontakt),

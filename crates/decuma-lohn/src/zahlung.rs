@@ -131,7 +131,7 @@ pub fn weg(
                 tag.as_deref().unwrap_or("laut Veröffentlichung der Kasse"),
                 zweck.map(|z| format!(", Verwendungszweck „{z}“")).unwrap_or_default()
             ))
-            .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.anlegen).")
+            .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.create).")
             .next_de("Bankverbindung aus der Veröffentlichung der Kasse eintragen oder das Lastschriftmandat vermerken"))
         }
     }
@@ -141,16 +141,20 @@ pub fn weg(
 #[schemars(rename = "LohnBezahlt")]
 pub struct Bezahlt {
     pub lohn_zahlung_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     pub buchung_id: Uuid,
     /// The Bankumsatz linked to the payment Buchung.
+    #[serde(rename = "bank_transaction_id")]
     pub bankumsatz_id: Option<Uuid>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnZahlungKandidat")]
 pub struct Kandidat {
+    #[serde(rename = "bank_transaction_id")]
     pub bankumsatz_id: Uuid,
     pub buchungstag: NaiveDate,
 }
@@ -160,13 +164,18 @@ pub struct Kandidat {
 pub struct Posten {
     /// Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
     /// `beitraege-<Einzugsstelle>`.
+    #[serde(rename = "key")]
     pub schluessel: String,
+    #[serde(rename = "group")]
     pub gruppe: Gruppe,
     pub empfaenger: String,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     /// None when the day cannot be computed (`regel` says why).
+    #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
     /// The rule behind the day, in words with its norm.
+    #[serde(rename = "rule")]
     pub regel: String,
     /// The account the transfer goes to, when known.
     pub iban: Option<String>,
@@ -175,15 +184,19 @@ pub struct Posten {
     /// Collected by mandate on the due day: no transfer; open until the debit is matched.
     pub lastschrift: bool,
     /// Why no transfer can be created for this item, with the next step.
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     /// The one open Bankumsatz that pays this item (same amount, outgoing), to match.
+    #[serde(rename = "candidate")]
     pub kandidat: Option<Kandidat>,
+    #[serde(rename = "paid")]
     pub bezahlt: Option<Bezahlt>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnZahlungen")]
 pub struct Zahlungen {
+    #[serde(rename = "month")]
     pub monat: String,
     /// False while the month is not settled: nothing is owed yet.
     pub abgerechnet: bool,
@@ -541,7 +554,7 @@ pub async fn offene_posten(ctx: &mut Ctx, b: Uuid, bis: NaiveDate) -> Result<Vec
 pub struct ZahlungenLesen;
 
 impl Command for ZahlungenLesen {
-    const NAME: &'static str = "lohn.zahlungen";
+    const NAME: &'static str = "payroll.payments";
     const DESCRIPTION: &'static str = "What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.";
     const KIND: Kind = Kind::Query;
     type Payload = MonatPayload;
@@ -566,17 +579,21 @@ pub struct VermerkenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// YYYY-MM
+    #[serde(rename = "month")]
     pub monat: String,
-    /// The `schluessel` of the item (lohn.zahlungen).
+    /// The `schluessel` of the item (payroll.payments).
     pub posten: String,
     /// The day of the payment (value date); never assumed. Without it, `bankumsatz_id` gives it.
     #[serde(default)]
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     /// The Bankumsatz that pays the item (a transfer or the debit of a mandate): the payment is
     /// posted on its booking day from its Bankkonto and linked to it, like an Offener Posten.
     #[serde(default)]
+    #[serde(rename = "bank_transaction_id")]
     pub bankumsatz_id: Option<Uuid>,
 }
 
@@ -595,7 +612,7 @@ async fn finden(ctx: &mut Ctx, b: Uuid, monat: &str, schluessel: &str) -> Result
                 "{} ist nicht abgerechnet; es ist noch nichts zu zahlen.",
                 Sprache::De.monat(m)
             ))
-            .next("Settle the month first (lohnlauf.abrechnen).")
+            .next("Settle the month first (payroll_run.finalize).")
             .next_de("Zuerst den Monat abrechnen")
     })?;
     let p = alle.into_iter().find(|p| p.schluessel == schluessel).ok_or_else(|| {
@@ -608,7 +625,7 @@ async fn finden(ctx: &mut Ctx, b: Uuid, monat: &str, schluessel: &str) -> Result
 pub struct ZahlungVermerken;
 
 impl Command for ZahlungVermerken {
-    const NAME: &'static str = "lohn.zahlung_vermerken";
+    const NAME: &'static str = "payroll.record_payment";
     const DESCRIPTION: &'static str = "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VermerkenPayload;
@@ -619,7 +636,7 @@ impl Command for ZahlungVermerken {
         if x.bezahlt.is_some() {
             return Err(Error::new(Code::Conflict, "this item is recorded as paid already")
                 .de("Diese Zahlung ist schon vermerkt.")
-                .next("Take the recorded payment back first (lohn.zahlung_zuruecknehmen).")
+                .next("Take the recorded payment back first (payroll.roll_back_payment).")
                 .next_de("Zuerst die vermerkte Zahlung zurücknehmen"));
         }
         let umsatz = match p.bankumsatz_id {
@@ -631,7 +648,7 @@ impl Command for ZahlungVermerken {
                     .ok_or_else(|| {
                         Error::new(Code::Conflict, "this Bankumsatz is linked already or does not exist")
                             .de("Dieser Bankumsatz ist schon zugeordnet oder existiert nicht.")
-                            .next("Undo the link first (bankumsatz.loesen).")
+                            .next("Undo the link first (bank_transaction.unassign).")
                             .next_de("Zuordnung lösen")
                     })?,
             ),
@@ -730,7 +747,7 @@ impl Command for ZahlungVermerken {
                 ("", "")
             };
             ctx.warn(
-                "zahlung_nach_faelligkeit",
+                "payment_after_due_date",
                 &format!("The payment of {} lies after its due day {f}.{en}", x.empfaenger),
                 &format!(
                     "Die Zahlung an {} liegt nach dem Fälligkeitstag {}.{de}",
@@ -762,9 +779,9 @@ pub struct ZahlungZurueckgenommen {
 pub struct ZahlungZuruecknehmen;
 
 impl Command for ZahlungZuruecknehmen {
-    const NAME: &'static str = "lohn.zahlung_zuruecknehmen";
+    const NAME: &'static str = "payroll.roll_back_payment";
     const DESCRIPTION: &'static str =
-        "Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.";
+        "Take back a payment recorded with payroll.record_payment: Storno of its Buchung; the item is open again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuruecknehmenPayload;
     type Output = ZahlungZurueckgenommen;
@@ -787,13 +804,16 @@ pub struct DateiPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// YYYY-MM
+    #[serde(rename = "month")]
     pub monat: String,
+    #[serde(rename = "group")]
     pub gruppe: Gruppe,
     /// The requested execution day.
     pub ausfuehrung: NaiveDate,
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
-    /// Another purpose per item (`schluessel` of lohn.zahlungen) instead of the proposed one.
+    /// Another purpose per item (`schluessel` of payroll.payments) instead of the proposed one.
     #[serde(default)]
     pub verwendungszwecke: std::collections::BTreeMap<String, String>,
 }
@@ -801,22 +821,30 @@ pub struct DateiPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnNichtUeberwiesen")]
 pub struct NichtErzeugt {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub empfaenger: String,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
+    #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
     pub verwendungszweck: Option<String>,
     /// Why, with the next step.
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnZahlungsdatei")]
 pub struct Zahlungsdatei {
+    #[serde(rename = "file_name")]
     pub dateiname: String,
     /// ISO 20022 pain.001.001.09, UTF-8.
+    #[serde(rename = "content")]
     pub inhalt: String,
+    #[serde(rename = "count")]
     pub anzahl: usize,
+    #[serde(rename = "total")]
     pub summe: Decimal,
     /// Contributions of an Einzugsstelle without account and without mandate: not in the file.
     pub nicht_erzeugt: Vec<NichtErzeugt>,
@@ -829,7 +857,7 @@ fn fehlt(en: String, de: String, next_de: &str) -> Error {
 pub struct DateiLesen;
 
 impl Command for DateiLesen {
-    const NAME: &'static str = "lohn.zahlungsdatei";
+    const NAME: &'static str = "payroll.payment_file";
     const DESCRIPTION: &'static str = "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.";
     const KIND: Kind = Kind::Query;
     type Payload = DateiPayload;
@@ -938,7 +966,7 @@ impl Command for DateiLesen {
             return Err(match nicht_erzeugt.first() {
                 Some(n) if p.gruppe == Gruppe::Beitraege => Error::new(Code::Validation, n.grund.clone())
                     .de(n.grund.clone())
-                    .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.anlegen).")
+                    .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.create).")
                     .next_de("Bankverbindung aus der Veröffentlichung der Kasse eintragen oder das Lastschriftmandat vermerken"),
                 Some(n) => Error::new(Code::Validation, n.grund.clone()).de(n.grund.clone()),
                 None if lastschrift > 0 => Error::new(
@@ -966,7 +994,7 @@ impl Command for DateiLesen {
         })?;
         if !nicht_erzeugt.is_empty() {
             ctx.warn(
-                "ueberweisung_nicht_erzeugt",
+                "bank_transfer_not_generated",
                 &format!("{} item(s) are not in the file; see nicht_erzeugt.", nicht_erzeugt.len()),
                 &format!(
                     "{} Zahlung(en) sind nicht in der Datei; Betrag, Fälligkeit und Verwendungszweck stehen in der Liste.",

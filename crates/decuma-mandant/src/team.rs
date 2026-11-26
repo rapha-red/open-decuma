@@ -152,16 +152,20 @@ async fn zuletzt_aktiv(ctx: &mut Ctx, account: Uuid) -> Result<Option<DateTime<U
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zugriff {
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
     pub account_id: Uuid,
     pub name: String,
     pub email: String,
+    #[serde(rename = "permissions")]
     pub rechte: Rechte,
     pub nur_lesen: bool,
+    #[serde(rename = "kind")]
     pub art: Zugriffsart,
     /// The self-declared Beruf of a Berater.
     pub beruf: Option<Beruf>,
     /// erteilt or widerrufen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub erteilt_am: DateTime<Utc>,
     pub widerrufen_am: Option<DateTime<Utc>>,
@@ -214,7 +218,7 @@ async fn erteilter(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
     if z.zustand != "erteilt" {
         return Err(Error::new(Code::Conflict, "this Zugriff was revoked")
             .de("Dieser Zugriff wurde entzogen.")
-            .next("Invite the person again (zugriff.einladen).")
+            .next("Invite the person again (access.invite).")
             .next_de("Lade die Person neu ein."));
     }
     Ok(z)
@@ -224,15 +228,19 @@ async fn erteilter(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
 pub struct Teamzeile {
     pub id: Uuid,
     /// inhaber, teammitglied, berater or einladung.
+    #[serde(rename = "kind")]
     pub art: String,
     /// The self-declared Beruf of a Berater, also on an invitation of one.
     pub beruf: Option<Beruf>,
     pub name: String,
     pub email: String,
+    #[serde(rename = "permissions_text")]
     pub rechte_text: String,
+    #[serde(rename = "permissions")]
     pub rechte: Option<Rechte>,
     pub nur_lesen: bool,
     /// erteilt, widerrufen; for an invitation offen or abgelaufen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub zuletzt_aktiv: Option<DateTime<Utc>>,
     pub laeuft_ab_am: Option<DateTime<Utc>>,
@@ -241,7 +249,7 @@ pub struct Teamzeile {
 const TEAM_SPALTEN: Spalten = Spalten {
     text: &["name", "email"],
     datum: None,
-    kategorien: &["art", "zustand"],
+    kategorien: &["kind", "state"],
     sortierbar: &["name", "zuletzt_aktiv"],
     csv: None,
 };
@@ -252,7 +260,7 @@ pub use decuma_commands::chain::Leer;
 pub struct TeamListe;
 
 impl Command for TeamListe {
-    const NAME: &'static str = "team.liste";
+    const NAME: &'static str = "team.list";
     const DESCRIPTION: &'static str =
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.";
     const KIND: Kind = Kind::Query;
@@ -340,6 +348,7 @@ impl Command for TeamListe {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ZugriffId {
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
 }
 
@@ -350,6 +359,7 @@ pub struct VerlaufEintrag {
     pub command: String,
     /// What the Command did, in words (a person never reads the Command name).
     pub satz: String,
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
 }
 
@@ -358,13 +368,14 @@ pub struct ZugriffDetail {
     #[serde(flatten)]
     pub zugriff: Zugriff,
     /// What the person did in the Mandant (newest first, at most 100).
+    #[serde(rename = "history")]
     pub verlauf: Vec<VerlaufEintrag>,
 }
 
 pub struct ZugriffLesen;
 
 impl Command for ZugriffLesen {
-    const NAME: &'static str = "zugriff.lesen";
+    const NAME: &'static str = "access.get";
     const DESCRIPTION: &'static str = "One Zugriff with its rights and what the person did in the Mandant.";
     const KIND: Kind = Kind::Query;
     type Payload = ZugriffId;
@@ -397,14 +408,16 @@ impl Command for ZugriffLesen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RechtePayload {
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
+    #[serde(rename = "permissions")]
     pub rechte: Rechte,
 }
 
 pub struct RechteSetzen;
 
 impl Command for RechteSetzen {
-    const NAME: &'static str = "zugriff.rechte_setzen";
+    const NAME: &'static str = "access.set_permissions";
     const DESCRIPTION: &'static str = "Change the capabilities of a Zugriff; they apply from the next request.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
@@ -422,7 +435,7 @@ impl Command for RechteSetzen {
             .await?;
         if p.rechte.freigabe && !z.rechte.freigabe {
             ctx.warn(
-                "recht_freigabe_erteilt",
+                "release_permission_granted",
                 "This person may now release Meldungen, which are then transmitted; the Freigabe binds the Mandant.",
                 "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet dich.",
             );
@@ -434,6 +447,7 @@ impl Command for RechteSetzen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NurLesenPayload {
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
     pub nur_lesen: bool,
 }
@@ -441,7 +455,7 @@ pub struct NurLesenPayload {
 pub struct NurLesen;
 
 impl Command for NurLesen {
-    const NAME: &'static str = "zugriff.nur_lesen";
+    const NAME: &'static str = "access.set_read_only";
     const DESCRIPTION: &'static str =
         "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -461,7 +475,9 @@ impl Command for NurLesen {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Entzogen {
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     pub schluessel_widerrufen: u64,
 }
@@ -469,7 +485,7 @@ pub struct Entzogen {
 pub struct Entziehen;
 
 impl Command for Entziehen {
-    const NAME: &'static str = "zugriff.entziehen";
+    const NAME: &'static str = "access.revoke";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -513,6 +529,7 @@ pub struct Uebertragen {
     /// The new Inhaber.
     pub account_id: Uuid,
     /// The Zugriff of the former Inhaber: Verwalten, Sieht Lohn, no Freigabe.
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
 }
 
@@ -522,7 +539,7 @@ pub struct Uebertragen {
 pub struct InhaberschaftUebertragen;
 
 impl Command for InhaberschaftUebertragen {
-    const NAME: &'static str = "inhaberschaft.uebertragen";
+    const NAME: &'static str = "ownership.transfer";
     const DESCRIPTION: &'static str = "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
@@ -609,10 +626,12 @@ fn nur_teammitglied() -> Error {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Meiner {
     /// inhaber, teammitglied or berater.
+    #[serde(rename = "kind")]
     pub art: String,
     pub beruf: Option<Beruf>,
     pub mandant_anzeigename: String,
     /// The capabilities in effect (all for the Inhaber).
+    #[serde(rename = "permissions")]
     pub rechte: Rechte,
     pub freigabe_erlaubt: bool,
 }
@@ -621,7 +640,7 @@ pub struct Meiner {
 pub struct ZugriffMeiner;
 
 impl Command for ZugriffMeiner {
-    const NAME: &'static str = "zugriff.meiner";
+    const NAME: &'static str = "access.mine";
     const DESCRIPTION: &'static str =
         "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.";
     const KIND: Kind = Kind::Query;
@@ -669,7 +688,7 @@ pub struct BerufPayload {
 pub struct BerufAendern;
 
 impl Command for BerufAendern {
-    const NAME: &'static str = "zugriff.beruf_aendern";
+    const NAME: &'static str = "access.update_profession";
     const DESCRIPTION: &'static str = "As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.";
     const FUER_TEAM: bool = true;
     type Payload = BerufPayload;
@@ -699,12 +718,14 @@ pub struct AnfragePayload {
     /// The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`).
     pub meldung: String,
     #[serde(default)]
+    #[serde(rename = "note")]
     pub notiz: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Angefragt {
     pub meldung: String,
+    #[serde(rename = "requested_at")]
     pub angefragt_am: DateTime<Utc>,
 }
 
@@ -713,7 +734,7 @@ pub struct Angefragt {
 pub struct FreigabeAnfragen;
 
 impl Command for FreigabeAnfragen {
-    const NAME: &'static str = "freigabe.anfragen";
+    const NAME: &'static str = "release.request";
     const DESCRIPTION: &'static str =
         "Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else.";
     const FUER_TEAM: bool = true;
@@ -739,7 +760,7 @@ impl Command for FreigabeAnfragen {
                         "Eine Meldung {} gibt es bei diesem Mandanten nicht.",
                         p.meldung
                     ))
-                    .next("Open the Meldung from the list of Meldungen (meldung.liste).")
+                    .next("Open the Meldung from the list of Meldungen (filing.list).")
                     .next_de("Öffne die Meldung aus der Liste der Meldungen."),
             );
         }
@@ -749,8 +770,8 @@ impl Command for FreigabeAnfragen {
                 .fetch_optional(ctx.db())
                 .await?;
         ctx.emit(
-            "freigabe.angefragt",
-            json!({ "meldung": p.meldung, "account_id": account, "name": name, "notiz": p.notiz }),
+            "release.requested",
+            json!({ "meldung": p.meldung, "account_id": account, "name": name, "note": p.notiz }),
         );
         Ok(Angefragt {
             meldung: p.meldung,
@@ -767,21 +788,25 @@ pub struct EinladenPayload {
     pub email: String,
     /// Default: everything but the Freigabe.
     #[serde(default)]
+    #[serde(rename = "permissions")]
     pub rechte: Option<Rechte>,
     /// teammitglied (default) or berater: a Berater works with the same switches, never with the
     /// Freigabe, and can record a Prüfvermerk.
     #[serde(default)]
+    #[serde(rename = "kind")]
     pub art: Zugriffsart,
     /// The Beruf of a Berater as the person states it; required for a Berater.
     #[serde(default)]
     pub beruf: Option<Beruf>,
     /// How long the link works, 1 to 30 days (default 7).
     #[serde(default)]
+    #[serde(rename = "valid_days")]
     pub gueltig_tage: Option<i64>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingeladen {
+    #[serde(rename = "invitation_id")]
     pub einladung_id: Uuid,
     /// The link of the invitation, shown once ("Link kopieren"); kept out of the Command-Log.
     pub link: String,
@@ -849,6 +874,7 @@ async fn link_erzeugen(ctx: &mut Ctx, id: Uuid) -> Result<String, Error> {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Link {
+    #[serde(rename = "invitation_id")]
     pub einladung_id: Uuid,
     pub link: String,
 }
@@ -858,7 +884,7 @@ pub struct Link {
 pub struct LinkLesen;
 
 impl Command for LinkLesen {
-    const NAME: &'static str = "einladung.link";
+    const NAME: &'static str = "invitation.link";
     const DESCRIPTION: &'static str =
         "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -875,7 +901,7 @@ impl Command for LinkLesen {
         if bis <= ctx.now {
             return Err(Error::new(Code::Conflict, "the invitation has expired")
                 .de("Die Einladung ist abgelaufen.")
-                .next("Send the invitation again (einladung.erneut_senden).")
+                .next("Send the invitation again (invitation.send_again).")
                 .next_de("Sende die Einladung erneut."));
         }
         Ok(Link {
@@ -905,7 +931,7 @@ async fn inhaber_name(ctx: &mut Ctx) -> Result<(String, String), Error> {
 pub struct Einladen;
 
 impl Command for Einladen {
-    const NAME: &'static str = "zugriff.einladen";
+    const NAME: &'static str = "access.invite";
     const DESCRIPTION: &'static str = "Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
@@ -956,7 +982,7 @@ impl Command for Einladen {
                 "this address has a Zugriff or an open invitation already",
             )
             .de("Diese Adresse hat schon einen Zugriff oder eine offene Einladung.")
-            .next("Send the open invitation again (einladung.erneut_senden) or change the Zugriff.")
+            .next("Send the open invitation again (invitation.send_again) or change the Zugriff.")
             .next_de("Sende die offene Einladung erneut oder ändere den Zugriff."));
         }
         obergrenze_pruefen(ctx).await?;
@@ -980,7 +1006,7 @@ impl Command for Einladen {
         .await?;
         if p.art == Zugriffsart::Berater {
             ctx.warn(
-                "berater_verantwortung",
+                "advisor_responsibility",
                 "A Berater works here for you. Whether they are entitled to do this work for others is their own responsibility.",
                 "Ein Berater arbeitet hier für dich. Ob er diese Arbeit für andere übernehmen darf, verantwortet er selbst.",
             );
@@ -999,6 +1025,7 @@ impl Command for Einladen {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EinladungId {
+    #[serde(rename = "invitation_id")]
     pub einladung_id: Uuid,
 }
 
@@ -1014,7 +1041,7 @@ async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Erro
         Some((email, bis, None, None)) => Ok((email, bis)),
         Some(_) => Err(Error::new(Code::Conflict, "this invitation was accepted or withdrawn")
             .de("Diese Einladung wurde angenommen oder zurückgezogen.")
-            .next("Invite the person again (zugriff.einladen).")
+            .next("Invite the person again (access.invite).")
             .next_de("Lade die Person neu ein.")),
     }
 }
@@ -1022,14 +1049,16 @@ async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Erro
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "TeamZurueckgezogen")]
 pub struct Zurueckgezogen {
+    #[serde(rename = "invitation_id")]
     pub einladung_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
 pub struct Zurueckziehen;
 
 impl Command for Zurueckziehen {
-    const NAME: &'static str = "einladung.zurueckziehen";
+    const NAME: &'static str = "invitation.withdraw";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Withdraw an open invitation; its link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -1053,7 +1082,7 @@ impl Command for Zurueckziehen {
 pub struct ErneutSenden;
 
 impl Command for ErneutSenden {
-    const NAME: &'static str = "einladung.erneut_senden";
+    const NAME: &'static str = "invitation.send_again";
     const DESCRIPTION: &'static str =
         "Send an open invitation again with a new link and expiry; the earlier link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -1098,7 +1127,7 @@ pub struct TokenPayload {
 pub struct AnnehmenPayload {
     pub token: String,
     /// For the invitation of a Berater: the Beruf the person confirms (the Inhaber's choice is a
-    /// prefill only; einladung.lesen shows it). Required for a Berater, refused otherwise.
+    /// prefill only; invitation.get shows it). Required for a Berater, refused otherwise.
     #[serde(default)]
     pub beruf: Option<Beruf>,
 }
@@ -1170,12 +1199,15 @@ async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EinladungInfo {
     /// offen, abgelaufen, angenommen or zurueckgezogen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub mandant_anzeigename: String,
     pub eingeladen_von: String,
     /// The invited address, prefilled and fixed in sign-in and registration.
     pub email: String,
+    #[serde(rename = "permissions")]
     pub rechte: Rechte,
+    #[serde(rename = "kind")]
     pub art: Zugriffsart,
     pub beruf: Option<Beruf>,
     pub laeuft_ab_am: DateTime<Utc>,
@@ -1186,7 +1218,7 @@ pub struct EinladungInfo {
 pub struct EinladungLesen;
 
 impl Command for EinladungLesen {
-    const NAME: &'static str = "einladung.lesen";
+    const NAME: &'static str = "invitation.get";
     const DESCRIPTION: &'static str = "Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
@@ -1215,13 +1247,14 @@ impl Command for EinladungLesen {
 #[schemars(rename = "TeamAngenommen")]
 pub struct Angenommen {
     pub mandant_id: MandantId,
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
 }
 
 pub struct Annehmen;
 
 impl Command for Annehmen {
-    const NAME: &'static str = "einladung.annehmen";
+    const NAME: &'static str = "invitation.accept";
     const DESCRIPTION: &'static str = "Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["token"];
@@ -1286,7 +1319,7 @@ async fn annehmen(
             return Err(
                 Error::new(Code::Validation, "a Berater confirms the Beruf when accepting")
                     .de("Als Berater bestätigst du beim Annehmen deinen Beruf.")
-                    .next("Add beruf: the prefill of einladung.lesen or your own.")
+                    .next("Add beruf: the prefill of invitation.get or your own.")
                     .next_de("Wähle deinen Beruf und bestätige ihn."),
             );
         }
@@ -1346,8 +1379,8 @@ async fn annehmen(
     let result = serde_json::to_value(&out).map_err(internal)?;
     ctx.log_in(
         Target::Mandant(g.mandant),
-        "einladung.annehmen",
-        &json!({ "einladung_id": g.id }),
+        "invitation.accept",
+        &json!({ "invitation_id": g.id }),
         &result,
     )
     .await?;
@@ -1366,13 +1399,15 @@ async fn annehmen(
 #[serde(deny_unknown_fields)]
 pub struct RegistrierenPayload {
     pub token: String,
+    #[serde(rename = "password")]
     pub passwort: String,
-    /// For the invitation of a Berater: the Beruf the person confirms, as in einladung.annehmen.
+    /// For the invitation of a Berater: the Beruf the person confirms, as in invitation.accept.
     #[serde(default)]
     pub beruf: Option<Beruf>,
     #[serde(default)]
+    #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
-    /// As in account.registrieren: the terms and the privacy notice, where configured.
+    /// As in account.register: the terms and the privacy notice, where configured.
     #[serde(default)]
     pub rechtstexte_angenommen: bool,
 }
@@ -1381,6 +1416,7 @@ pub struct RegistrierenPayload {
 pub struct Registriert {
     pub account_id: AccountId,
     pub mandant_id: MandantId,
+    #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
     /// Always true: the invitation link proved the address (D-257).
     pub email_bestaetigt: bool,
@@ -1391,11 +1427,11 @@ pub struct Registriert {
 pub struct EinladungRegistrieren;
 
 impl Command for EinladungRegistrieren {
-    const NAME: &'static str = "einladung.registrieren";
+    const NAME: &'static str = "invitation.register";
     const DESCRIPTION: &'static str = "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["token", "passwort"];
+    const SECRET: &'static [&'static str] = &["token", "password"];
     type Payload = RegistrierenPayload;
     type Output = Registriert;
     async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<Registriert, Error> {
@@ -1410,7 +1446,7 @@ impl Command for EinladungRegistrieren {
         if taken {
             return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
                 .de("Mit dieser E-Mail-Adresse gibt es schon einen Account.")
-                .next("Sign in with it and accept the invitation (einladung.annehmen).")
+                .next("Sign in with it and accept the invitation (invitation.accept).")
                 .next_de("Melde dich damit an und nimm die Einladung an."));
         }
         let account = AccountId::new();
@@ -1437,7 +1473,7 @@ impl Command for EinladungRegistrieren {
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
-        ctx.emit("account.registriert", json!({ "account_id": account }));
+        ctx.emit("account.registered", json!({ "account_id": account }));
         // The Mandant's log entry names the new person.
         ctx.actor = Actor::Human { account_id: account };
         let a = annehmen(ctx, account, &email, p.anzeigename, g, p.beruf).await?;

@@ -42,6 +42,7 @@ struct KFall {
     erwartet_status: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
+    #[serde(rename = "reason")]
     grund: Option<String>,
     #[serde(default)]
     erwartet_ablehnung: Option<bool>,
@@ -52,6 +53,7 @@ struct KFall {
 struct KGegeben {
     mandant: Mandant,
     #[serde(default)]
+    #[serde(rename = "cases")]
     vorgaenge: Vec<Vorgang>,
     #[serde(default)]
     nur_arithmetik: bool,
@@ -59,6 +61,7 @@ struct KGegeben {
     #[serde(default)]
     eingaben: Vec<toml::Value>,
     #[serde(default)]
+    #[serde(rename = "transmitted")]
     uebermittelt: Option<EinOderViele<Uebermittelt>>,
     /// A Buchung that was wrong from the start, reversed later (kb berichtigte-voranmeldung-und-153-ao.md,
     /// "Fehlerhafte Buchung in einem übermittelten Zeitraum").
@@ -90,6 +93,7 @@ struct KGegeben {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Mandant {
+    #[serde(rename = "kind")]
     art: String,
     besteuerung: String,
     #[serde(default)]
@@ -126,6 +130,7 @@ struct Vorgang {
     nr: u32,
     #[serde(default)]
     gegenpartei: Option<String>,
+    #[serde(rename = "direction")]
     richtung: String,
     #[serde(default)]
     behandlung: Option<String>,
@@ -160,11 +165,13 @@ struct Vorgang {
     #[serde(default)]
     anlagevermoegen: bool,
     #[serde(default)]
+    #[serde(rename = "payments")]
     zahlungen: Vec<KZahlung>,
     #[serde(default)]
     vorsteuerabzug: Option<String>,
     /// Mixed use: the assignment of an asset to the business (no input of the product).
     #[serde(default)]
+    #[serde(rename = "assignment")]
     zuordnung: Option<String>,
     #[serde(default)]
     zu_vorgang: Option<u32>,
@@ -173,12 +180,14 @@ struct Vorgang {
     #[serde(default)]
     vereinbart_am: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "posted_at")]
     gebucht_am: Option<NaiveDate>,
     #[serde(default)]
     erkannt_am: Option<NaiveDate>,
     #[serde(default)]
     betrag_fremdwaehrung: Option<String>,
     #[serde(default)]
+    #[serde(rename = "exchange_rate")]
     kurs: Option<String>,
     #[serde(default)]
     anzahlung: bool,
@@ -189,6 +198,7 @@ struct Vorgang {
     /// Kleinunternehmer cases: the amount of a Rechnung and the Skonto deducted at payment.
     #[serde(default)]
     #[allow(dead_code)]
+    #[serde(rename = "amount")]
     betrag: Option<Betrag>,
     #[serde(default)]
     #[allow(dead_code)]
@@ -222,19 +232,23 @@ struct Vorgang {
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct KZahlung {
+    #[serde(rename = "date")]
     datum: NaiveDate,
     #[serde(alias = "betrag")]
     brutto: Betrag,
     /// A refund to the customer (Kleinunternehmer cases).
     #[serde(default)]
     #[allow(dead_code)]
+    #[serde(rename = "kind")]
     art: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Auszahlung {
+    #[serde(rename = "date")]
     datum: NaiveDate,
+    #[serde(rename = "amount")]
     betrag: Betrag,
 }
 
@@ -258,6 +272,7 @@ impl<T> EinOderViele<T> {
 #[serde(deny_unknown_fields)]
 struct Fehlbuchung {
     zu_vorgang: u32,
+    #[serde(rename = "posted_at")]
     gebucht_am: NaiveDate,
     gebucht_als: String,
     #[serde(default)]
@@ -274,14 +289,18 @@ struct Fehlbuchung {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Jahreserklaerung {
+    #[serde(rename = "year")]
     jahr: String,
+    #[serde(rename = "transmitted_on")]
     uebermittelt_am: NaiveDate,
 }
 
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Uebermittelt {
+    #[serde(rename = "period")]
     zeitraum: String,
+    #[serde(rename = "transmitted_on")]
     uebermittelt_am: NaiveDate,
     kennzahlen: BTreeMap<String, String>,
 }
@@ -289,6 +308,7 @@ struct Uebermittelt {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Eingetragen {
+    #[serde(rename = "period")]
     zeitraum: String,
     kennzahlen: BTreeMap<String, Betrag>,
 }
@@ -303,19 +323,23 @@ struct Svz {
     #[serde(default)]
     angemeldet_am: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "paid")]
     gezahlt: Option<bool>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Periode {
+    #[serde(rename = "period")]
     zeitraum: String,
     #[allow(dead_code)]
+    #[serde(rename = "cases")]
     vorgaenge: Vec<u32>,
     #[serde(default)]
     kennzahlen: Vec<Kz>,
     #[serde(default)]
     #[allow(dead_code)]
+    #[serde(rename = "result")]
     ergebnis: Option<String>,
     #[serde(default)]
     abgabe: Option<bool>,
@@ -341,15 +365,18 @@ struct Kz {
     #[serde(default)]
     exakt: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "date")]
     datum: Option<String>,
     #[serde(default)]
     status: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
+    #[serde(rename = "reason")]
     grund: Option<String>,
     /// For an open field: true, the engine must ask (block the period); false, open but harmless,
     /// the field is not compared.
     #[serde(default)]
+    #[serde(rename = "question")]
     rueckfrage: Option<bool>,
 }
 
@@ -357,6 +384,7 @@ struct Kz {
 #[serde(deny_unknown_fields)]
 struct Abweichungen {
     #[serde(default)]
+    #[serde(rename = "deviation")]
     abweichung: Vec<Abweichung>,
 }
 
@@ -559,8 +587,8 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         // A change of the base (§ 17 UStG) of an earlier line as the product books it for a Skonto or
         // a Forderungsausfall: a line with the same key on the day of the change (Books 4).
-        // Only the changes the product books are expressed: a Skonto (zahlung.erfassen and
-        // bankumsatz.zuordnen with differenz skonto) and a Forderungsausfall (forderung.ausbuchen
+        // Only the changes the product books are expressed: a Skonto (payment.record and
+        // bank_transaction.assign with differenz skonto) and a Forderungsausfall (receivable.write_off
         // and the later payment). A refund or a credit note is no such event yet.
         const SKONTO_ODER_AUSFALL: [&str; 5] = [
             "ustva-kor-skonto-001",
@@ -569,7 +597,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             "ustva-vst-008",
             "ustva-rund-006",
         ];
-        // The write-off for uncollectability (forderung.ausbuchen, verbindlichkeit.ausbuchen) marks
+        // The write-off for uncollectability (receivable.write_off, payable.write_off) marks
         // its lines for Kennzahl 50 and 37; the later payment does not.
         const UNEINBRINGLICH: [&str; 2] = ["ustva-kor-uneinbringlich-001", "ustva-kor-uneinbringlich-003"];
         if let (true, Some(zu), Some(am), Some("Änderung der Bemessungsgrundlage (§ 17 UStG)")) = (
@@ -727,7 +755,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             ..Default::default()
         });
     }
-    // A Buchung wrong from the start, reversed by buchung.stornieren (journal::storno: the Storno
+    // A Buchung wrong from the start, reversed by buchung.storno (journal::storno: the Storno
     // keeps the deciding day of each line); the right Buchung of the Vorgang stays as given.
     for f in &k.gegeben.fehlbuchungen {
         let v = k
@@ -828,7 +856,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
     Ok(g)
 }
 
-/// The period of the deduction as the person enters it (sondervorauszahlung.erfassen:
+/// The period of the deduction as the person enters it (sondervorauszahlung.record:
 /// December, or the last period with Dauerfristverlängerung, here also the month of closure).
 fn abzug_in(k: &KFall) -> Option<(String, Betrag)> {
     let s = k.gegeben.sondervorauszahlung.as_ref()?;
@@ -884,7 +912,7 @@ fn variante(r: &Regeln, erwartet: &BTreeMap<String, toml::Value>) -> Option<(Str
     let liste = if name == "zeitraum" {
         wert
     } else {
-        wert.get("zeitraum")?.clone()
+        wert.get("period")?.clone()
     };
     Some((name, liste.try_into().expect("zeitraum entries")))
 }
@@ -1057,7 +1085,7 @@ fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_command
     g.storno_dem_rechnungsempfaenger_zugegangen_am?;
     let z = g.zustimmung_des_finanzamts.as_ref().and_then(|v| {
         let zeitraum = ustva::zeitraum(v.get("berichtigungszeitraum")?.as_str()?).ok()?;
-        let betrag: Betrag = v.get("betrag")?.as_str()?.parse().ok()?;
+        let betrag: Betrag = v.get("amount")?.as_str()?.parse().ok()?;
         Some((zeitraum.von, betrag))
     });
     Some(decuma_buchhaltung::rechnung::zustimmung_pruefen(z))
@@ -1172,9 +1200,9 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         .and_then(|v| v.as_array())
         .ok_or("gesamtumsatz")?;
     for e in erwartet {
-        let jahr = e.get("jahr").and_then(|x| x.as_integer()).ok_or("jahr")? as i32;
+        let jahr = e.get("year").and_then(|x| x.as_integer()).ok_or("jahr")? as i32;
         let betrag: Betrag = e
-            .get("betrag")
+            .get("amount")
             .and_then(|x| x.as_str())
             .ok_or("betrag")?
             .parse()

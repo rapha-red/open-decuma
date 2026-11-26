@@ -19,6 +19,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Geprueft {
     /// The Rückfrage raised now, if the stated period disagrees with the rule and none was asked
     /// for that year yet.
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
 }
 
@@ -26,7 +27,7 @@ pub struct Geprueft {
 pub struct Pruefen;
 
 impl Command for Pruefen {
-    const NAME: &'static str = "voranmeldungszeitraum.pruefen";
+    const NAME: &'static str = "voranmeldungszeitraum.check";
     const DESCRIPTION: &'static str = "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.";
     type Payload = Leer;
     type Output = Geprueft;
@@ -65,7 +66,7 @@ impl Command for Pruefen {
                 continue;
             };
             let schon: bool = sqlx::query_scalar(
-                "select exists(select 1 from rueckfrage where art = $1 and (bezug->>'jahr')::int = $2)",
+                "select exists(select 1 from rueckfrage where art = $1 and (bezug->>'year')::int = $2)",
             )
             .bind(ART)
             .bind(jahr)
@@ -78,7 +79,7 @@ impl Command for Pruefen {
                 ctx,
                 ART,
                 &["finanzamt_vierteljaehrlich", "wird_geaendert"],
-                json!({ "jahr": jahr, "frage_en": en, "frage_de": de }),
+                json!({ "year": jahr, "frage_en": en, "frage_de": de }),
             )
             .await?;
             return Ok(Geprueft { rueckfrage_id: id });

@@ -92,11 +92,11 @@ pub struct Regeldaten {
 
 pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
     let d = |v: &serde_json::Value, k: &str| v[k].as_str()?.parse::<NaiveDate>().ok();
-    let typ = |t: &'static str| e.iter().filter(move |x| x["typ"] == t);
+    let typ = |t: &'static str| e.iter().filter(move |x| x["type"] == t);
     let mut versionen = vec![];
     for x in typ("version") {
         versionen.push(Version {
-            kennung: x["schluessel"].as_str()?.into(),
+            kennung: x["key"].as_str()?.into(),
             regel_beginn_nach: d(x, "regel_beginn_nach")?,
             auch_beginn_nach: d(x, "auch_beginn_nach")?,
             letztmalig_ende_vor: d(x, "letztmalig_ende_vor")?,
@@ -116,22 +116,22 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
     let mut positionen = vec![];
     for x in typ("position") {
         positionen.push(Position {
-            name: x["schluessel"].as_str()?.into(),
+            name: x["key"].as_str()?.into(),
             eltern: x["eltern"].as_str().map(Into::into),
             gewicht: x["gewicht"].as_i64().unwrap_or(1) as i32,
-            soll: x["seite"] == "soll",
+            soll: x["page"] == "soll",
             mussfeld: x["mussfeld"].as_bool() == Some(true),
             auffang: x["auffang"].as_bool() == Some(true),
             stichtag: x["stichtag"].as_bool() == Some(true),
         });
     }
     let vorzeichen =
-        match typ("parameter").find(|x| x["schluessel"] == "vorzeichen_kontennachweis")?["wert"].as_str()? {
+        match typ("parameter").find(|x| x["key"] == "vorzeichen_kontennachweis")?["wert"].as_str()? {
             "buchfuehrung" => Vorzeichen::Buchfuehrung,
             _ => Vorzeichen::Position,
         };
     let param = |k: &str| {
-        typ("parameter").find(|x| x["schluessel"] == k)?["wert"]
+        typ("parameter").find(|x| x["key"] == k)?["wert"]
             .as_str()
             .map(String::from)
     };
@@ -180,6 +180,7 @@ fn trifft(z: &Zuordnung, s: &Saldo) -> bool {
 pub struct Nachweis {
     pub position: String,
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub saldo: Betrag,
 }

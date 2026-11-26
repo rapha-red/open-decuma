@@ -3,9 +3,9 @@
   // The capture form (`#/eingang/neu`): Belegdaten typed with the document beside the fields, one
   // line per tax rate, "Das ist eine Erstattung" and "Wie bezahlt?". Without a document the
   // product writes an Eigenbeleg with the Begründung. "Passt, buchen" books through
-  // `buchung.erfassen`; the toast offers "Rückgängig" (a Storno) for 10 seconds. With `umsatz` (from
+  // `buchung.record`; the toast offers "Rückgängig" (a Storno) for 10 seconds. With `umsatz` (from
   // the Abgleich) the Beleg is paid by that Bankumsatz: "Wie bezahlt?" is the Bankkonto and the
-  // capture goes through `bankumsatz.zuordnen`, which links it.
+  // capture goes through `bank_transaction.assign`, which links it.
   import { command, query, type Warnung } from '../lib/api'
   import { zaehlen } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
@@ -39,15 +39,15 @@
   const NEU = 'neu'
   let partner = $state<{ geschaeftspartner_id: string; name: string }[]>([])
   let partnerId = $state('')
-  laden<{ geschaeftspartner_id: string; name: string }>('geschaeftspartner.liste', { filter: { archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (partner = r.rows), () => {})
+  laden<{ geschaeftspartner_id: string; name: string }>('business_partner.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (partner = r.rows), () => {})
   async function partnerVon(): Promise<string | undefined> {
     if (partnerId !== NEU) return partnerId || undefined
-    const p = await command('geschaeftspartner.anlegen', { rollen: ['lieferant'], name: f.aussteller.trim() } as never)
+    const p = await command('business_partner.create', { rollen: ['lieferant'], name: f.aussteller.trim() } as never)
     partnerId = p.geschaeftspartner_id
     return partnerId
   }
 
-  if (belegId) query('beleg.lesen', { beleg_id: belegId }).then((b) => (beleg = b), (e) => (error = e))
+  if (belegId) query('beleg.get', { beleg_id: belegId }).then((b) => (beleg = b), (e) => (error = e))
   $effect(() => {
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), (e) => (error = e))
   })
@@ -76,13 +76,13 @@
         auf_berichtigung_warten: f.warten || undefined,
       }
       if (umsatzId) {
-        const z = await command('bankumsatz.zuordnen', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
+        const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
         zaehlen()
         toast([t('abgleich.zugeordnet'), ...(z.warnungen ?? []).map((w) => w.text)].join(' '))
         go(schliessen.slice(1))
         return
       }
-      const r = await command('buchung.erfassen', erfassung)
+      const r = await command('buchung.record', erfassung)
       zaehlen()
       const id = r.buchung_id
       if (!id) {
@@ -93,7 +93,7 @@
       // The warnings of the Command come with the confirmation, as they arrived.
       toast([t('toast.gebucht'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '), async () => {
         try {
-          await command('buchung.stornieren', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
+          await command('buchung.storno', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
           zaehlen()
           toast(t('toast.rueckgaengig.ok'))
         } catch (err) {

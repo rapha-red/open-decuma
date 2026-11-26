@@ -49,15 +49,16 @@ pub use decuma_commands::chain::Leer;
 pub struct EingangNeu {
     pub url: String,
     /// The secret, shown once: `Authorization: Bearer <geheimnis>`.
+    #[serde(rename = "secret")]
     pub geheimnis: String,
 }
 
 pub struct WebhookAnlegen;
 
 impl Command for WebhookAnlegen {
-    const NAME: &'static str = "eingang_webhook.anlegen";
+    const NAME: &'static str = "inbox_webhook.create";
     const DESCRIPTION: &'static str = "Create or rotate the inbound webhook of the Mandant; the secret is shown once.";
-    const SECRET: &'static [&'static str] = &["geheimnis"];
+    const SECRET: &'static [&'static str] = &["secret"];
     type Payload = Leer;
     type Output = EingangNeu;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<EingangNeu, Error> {
@@ -73,7 +74,7 @@ impl Command for WebhookAnlegen {
         .execute(ctx.db())
         .await?;
         Ok(EingangNeu {
-            url: format!("{}/v1/eingang/{}", basis(ctx), ctx.target.id()),
+            url: format!("{}/v1/inbox/{}", basis(ctx), ctx.target.id()),
             geheimnis: g,
         })
     }
@@ -82,21 +83,25 @@ impl Command for WebhookAnlegen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Fehlversuch {
     pub at: DateTime<Utc>,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EingangInfo {
     pub url: String,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "rotated_at")]
     pub rotiert_am: Option<DateTime<Utc>>,
+    #[serde(rename = "failed_attempts")]
     pub fehlversuche: Vec<Fehlversuch>,
 }
 
 pub struct WebhookLesen;
 
 impl Command for WebhookLesen {
-    const NAME: &'static str = "eingang_webhook.lesen";
+    const NAME: &'static str = "inbox_webhook.get";
     const DESCRIPTION: &'static str =
         "The inbound webhook of the Mandant (without its secret) and the last refused requests.";
     const KIND: Kind = Kind::Query;
@@ -111,12 +116,12 @@ impl Command for WebhookLesen {
             return Ok(None);
         };
         let f: Vec<(DateTime<Utc>, String)> = sqlx::query_as(
-            "select at, message from command_attempt where command = 'eingang.webhook_einliefern' order by at desc limit 20",
+            "select at, message from command_attempt where command = 'inbox.deliver_webhook' order by at desc limit 20",
         )
         .fetch_all(ctx.db())
         .await?;
         Ok(Some(EingangInfo {
-            url: format!("{}/v1/eingang/{}", basis(ctx), ctx.target.id()),
+            url: format!("{}/v1/inbox/{}", basis(ctx), ctx.target.id()),
             erstellt_am,
             rotiert_am,
             fehlversuche: f.into_iter().map(|(at, grund)| Fehlversuch { at, grund }).collect(),
@@ -127,8 +132,10 @@ impl Command for WebhookLesen {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WebhookPayload {
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     /// The body, base64; kept out of the Command-Log.
+    #[serde(rename = "content")]
     pub inhalt: String,
     /// SHA-256 of the body, hex: the same key with another body is an idempotency conflict.
     pub sha256: String,
@@ -140,15 +147,18 @@ struct Strukturiert {
     #[serde(default)]
     beleg: Option<BelegdatenEingabe>,
     #[serde(default)]
+    #[serde(rename = "bank_transactions")]
     bankumsaetze: Option<Value>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "WebhookEingeliefert")]
 pub struct Eingeliefert {
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Option<Uuid>,
     pub beleg_ids: Vec<Uuid>,
-    /// The result of bankumsaetze.einliefern for a delivery of Bankumsätze.
+    /// The result of bank_transaction.deliver for a delivery of Bankumsätze.
+    #[serde(rename = "bank_transactions")]
     pub bankumsaetze: Option<Value>,
 }
 
@@ -159,16 +169,16 @@ fn ungueltig(en: &str, de: &str) -> Error {
         .next_de("Schick ein Dokument mit seinem Content-Type oder JSON {beleg: ...} oder {bankumsaetze: ...}.")
 }
 
-/// What the route `POST /v1/eingang/{mandant_id}` runs after the secret matched.
+/// What the route `POST /v1/inbox/{mandant_id}` runs after the secret matched.
 pub struct WebhookEinliefern;
 
 impl Command for WebhookEinliefern {
-    const NAME: &'static str = "eingang.webhook_einliefern";
+    const NAME: &'static str = "inbox.deliver_webhook";
     const DESCRIPTION: &'static str =
         "A request of the inbound webhook becomes an Einlieferung (the route of the installation only).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
-    const SECRET: &'static [&'static str] = &["inhalt"];
+    const SECRET: &'static [&'static str] = &["content"];
     type Payload = WebhookPayload;
     type Output = Eingeliefert;
     async fn handle(p: WebhookPayload, ctx: &mut Ctx) -> Result<Eingeliefert, Error> {
@@ -190,10 +200,10 @@ impl Command for WebhookEinliefern {
                 )
             })?;
             if let Some(b) = s.bankumsaetze {
-                let r = ctx.ausfuehren("bankumsaetze.einliefern", b, None).await?;
+                let r = ctx.ausfuehren("bank_transaction.deliver", b, None).await?;
                 return Ok(Eingeliefert {
                     einlieferung_id: r
-                        .get("einlieferung_id")
+                        .get("delivery_id")
                         .and_then(Value::as_str)
                         .and_then(|x| x.parse().ok()),
                     beleg_ids: vec![],
@@ -247,12 +257,12 @@ fn falsches_geheimnis() -> Error {
         "the secret of the inbound webhook does not match",
     )
     .de("Das Geheimnis des Eingangs-Webhooks passt nicht.")
-    .next("Send the current secret as Authorization: Bearer <geheimnis>; rotate it with eingang_webhook.anlegen.")
+    .next("Send the current secret as Authorization: Bearer <geheimnis>; rotate it with inbox_webhook.create.")
     .next_de("Schick das aktuelle Geheimnis als Authorization: Bearer <geheimnis>.")
 }
 
-/// `POST /v1/eingang/{mandant_id}`: checks the secret (a wrong one is recorded as an attempt,
-/// without body or secret), then runs `eingang.webhook_einliefern` with the request's key.
+/// `POST /v1/inbox/{mandant_id}`: checks the secret (a wrong one is recorded as an attempt,
+/// without body or secret), then runs `inbox.deliver_webhook` with the request's key.
 pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: Bytes) -> Response {
     let sprache = decuma_api::accept_language(headers).unwrap_or_default();
     let Ok(m) = mandant.parse::<Uuid>() else {
@@ -295,8 +305,8 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
             let jetzt = exec.clock.now();
             sqlx::query(
                 "insert into command_attempt (id, mandant_id, at, actor, command, payload, begruendung, code, message)
-                 select $1, $2, $3, $4, 'eingang.webhook_einliefern', '{}', $5, 'not_authenticated', 'falsches Geheimnis'
-                 where not exists (select 1 from command_attempt where command = 'eingang.webhook_einliefern'
+                 select $1, $2, $3, $4, 'inbox.deliver_webhook', '{}', $5, 'not_authenticated', 'falsches Geheimnis'
+                 where not exists (select 1 from command_attempt where command = 'inbox.deliver_webhook'
                    and code = 'not_authenticated' and begruendung = $5 and at > $3 - interval '1 hour')",
             )
             .bind(Uuid::new_v4())
@@ -337,8 +347,8 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
         target,
         name: WebhookEinliefern::NAME.into(),
         payload: json!({
-            "medientyp": medientyp,
-            "inhalt": base64::engine::general_purpose::STANDARD.encode(&body),
+            "media_type": medientyp,
+            "content": base64::engine::general_purpose::STANDARD.encode(&body),
             "sha256": hex::encode(sha256(&body)),
         }),
         idempotency_key: Some(key.to_string()),
@@ -399,22 +409,32 @@ pub struct EmailNachricht {
     pub nachricht_id: Uuid,
     pub message_id: String,
     pub von: String,
+    #[serde(rename = "subject")]
     pub betreff: Option<String>,
+    #[serde(rename = "received_at")]
     pub empfangen_am: DateTime<Utc>,
     /// angenommen or abgelehnt.
+    #[serde(rename = "result")]
     pub ergebnis: String,
     /// absender_nicht_erlaubt, ohne_anhang or zu_gross.
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Option<Uuid>,
     pub beleg_ids: Vec<Uuid>,
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
+    #[serde(rename = "warnings")]
     pub warnungen: Vec<decuma_commands::Warnung>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EmailEinstellungen {
+    #[serde(rename = "address")]
     pub adresse: Option<String>,
+    #[serde(rename = "sender")]
     pub absender: Vec<String>,
+    #[serde(rename = "messages")]
     pub nachrichten: Vec<EmailNachricht>,
     /// For a self-hosted installation: what the domain entry needs.
     pub betreiber_hinweis: String,
@@ -446,9 +466,9 @@ fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
         beleg_ids,
         rueckfrage_id,
     ) = r;
-    let warnungen = if grund.as_deref() == Some("absender_nicht_erlaubt") {
+    let warnungen = if grund.as_deref() == Some("sender_not_allowed") {
         vec![decuma_commands::Warnung {
-            code: "absender_nicht_erlaubt".into(),
+            code: "sender_not_allowed".into(),
             text: s
                 .pick(
                     &format!("{von} is not on the list of accepted senders."),
@@ -480,7 +500,7 @@ const N_SQL: &str =
 pub struct EmailLesen;
 
 impl Command for EmailLesen {
-    const NAME: &'static str = "email_empfang.lesen";
+    const NAME: &'static str = "email_inbound.get";
     const DESCRIPTION: &'static str =
         "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.";
     const KIND: Kind = Kind::Query;
@@ -507,8 +527,8 @@ impl Command for EmailLesen {
             nachrichten: rows.into_iter().map(|r| nachricht(r, s)).collect(),
             betreiber_hinweis: s
                 .pick(
-                    "The receiving domain needs an MX record pointing to this host, and the host must accept connections on port 25 (DECUMA_EMAIL_EMPFANG, DECUMA_EMAIL_DOMAIN).",
-                    "Die Empfangsdomain braucht einen MX-Eintrag auf diesen Host, und der Host muss Verbindungen auf Port 25 annehmen (DECUMA_EMAIL_EMPFANG, DECUMA_EMAIL_DOMAIN).",
+                    "The receiving domain needs an MX record pointing to this host, and the host must accept connections on port 25 (DECUMA_EMAIL_INBOUND, DECUMA_EMAIL_DOMAIN).",
+                    "Die Empfangsdomain braucht einen MX-Eintrag auf diesen Host, und der Host muss Verbindungen auf Port 25 annehmen (DECUMA_EMAIL_INBOUND, DECUMA_EMAIL_DOMAIN).",
                 )
                 .into(),
         })
@@ -525,6 +545,7 @@ pub struct AdressePayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Adresse {
+    #[serde(rename = "address")]
     pub adresse: String,
 }
 
@@ -551,7 +572,7 @@ fn kurz(s: &str) -> String {
 pub struct AdresseAnlegen;
 
 impl Command for AdresseAnlegen {
-    const NAME: &'static str = "email_empfang.adresse_anlegen";
+    const NAME: &'static str = "email_inbound.create_address";
     const DESCRIPTION: &'static str = "Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.";
     type Payload = AdressePayload;
     type Output = Adresse;
@@ -560,8 +581,8 @@ impl Command for AdresseAnlegen {
         let Some(domain) = empfang(ctx).and_then(|e| e.domain) else {
             return Err(Error::new(Code::Conflict, "this installation receives no e-mail")
                 .de("Diese Installation empfängt keine E-Mails.")
-                .next("The operator sets DECUMA_EMAIL_DOMAIN and DECUMA_EMAIL_EMPFANG.")
-                .next_de("Der Betreiber setzt DECUMA_EMAIL_DOMAIN und DECUMA_EMAIL_EMPFANG."));
+                .next("The operator sets DECUMA_EMAIL_DOMAIN and DECUMA_EMAIL_INBOUND.")
+                .next_de("Der Betreiber setzt DECUMA_EMAIL_DOMAIN und DECUMA_EMAIL_INBOUND."));
         };
         let name = match p.name {
             Some(n) => n,
@@ -605,13 +626,14 @@ impl Command for AdresseAnlegen {
 #[serde(deny_unknown_fields)]
 pub struct AbsenderPayload {
     /// Addresses or `@domain`; empty means everyone.
+    #[serde(rename = "sender")]
     pub absender: Vec<String>,
 }
 
 pub struct AbsenderSetzen;
 
 impl Command for AbsenderSetzen {
-    const NAME: &'static str = "email_empfang.absender_setzen";
+    const NAME: &'static str = "email_inbound.set_sender";
     const DESCRIPTION: &'static str =
         "Set the senders whose mail the address accepts (addresses or @domain); empty means everyone.";
     type Payload = AbsenderPayload;
@@ -632,7 +654,7 @@ impl Command for AbsenderSetzen {
         if n == 0 {
             return Err(Error::new(Code::Conflict, "the Mandant has no e-mail address yet")
                 .de("Für den Eingang gibt es noch keine E-Mail-Adresse.")
-                .next("Create it first (email_empfang.adresse_anlegen).")
+                .next("Create it first (email_inbound.create_address).")
                 .next_de("Lege sie zuerst an."));
         }
         Ok(AbsenderPayload { absender: a })
@@ -664,6 +686,7 @@ pub struct EmpfangenPayload {
     pub von: String,
     /// The raw message, base64; kept out of the Command-Log (empty when refused before DATA).
     #[serde(default)]
+    #[serde(rename = "message")]
     pub nachricht: String,
     /// The receiver stopped reading at the limit.
     #[serde(default)]
@@ -673,9 +696,13 @@ pub struct EmpfangenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Empfangen {
     /// angenommen, abgelehnt or bekannt (the same Message-ID was accepted before).
+    #[serde(rename = "result")]
     pub ergebnis: String,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
+    #[serde(rename = "message_id")]
     pub nachricht_id: Option<Uuid>,
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Option<Uuid>,
     pub beleg_ids: Vec<Uuid>,
 }
@@ -684,10 +711,10 @@ pub struct Empfangen {
 pub struct EmailEmpfangen;
 
 impl Command for EmailEmpfangen {
-    const NAME: &'static str = "email.empfangen";
+    const NAME: &'static str = "email.receive";
     const DESCRIPTION: &'static str = "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const SECRET: &'static [&'static str] = &["nachricht"];
+    const SECRET: &'static [&'static str] = &["message"];
     type Payload = EmpfangenPayload;
     type Output = Empfangen;
     async fn handle(p: EmpfangenPayload, ctx: &mut Ctx) -> Result<Empfangen, Error> {
@@ -734,7 +761,7 @@ impl Command for EmailEmpfangen {
             .collect();
         let link = anhaenge.is_empty() && mime::hat_link(&m.text);
         let grund = if !erlaubt(&absender, &von) {
-            Some("absender_nicht_erlaubt")
+            Some("sender_not_allowed")
         } else if p.zu_gross {
             Some("zu_gross")
         } else if anhaenge.is_empty() && !link {
@@ -758,9 +785,9 @@ impl Command for EmailEmpfangen {
             .bind(g)
             .execute(ctx.db())
             .await?;
-            if g == "absender_nicht_erlaubt" {
+            if g == "sender_not_allowed" {
                 ctx.warn(
-                    "absender_nicht_erlaubt",
+                    "sender_not_allowed",
                     &format!("{von} is not on the list of accepted senders."),
                     &format!("{von} steht nicht in der Liste der erlaubten Absender."),
                 );
@@ -791,7 +818,7 @@ impl Command for EmailEmpfangen {
                     "frage_de": "Die E-Mail enthält die Rechnung nur als Link: Beleg herunterladen und hochladen.",
                     "frage_en": "The e-mail holds the invoice only as a link: download the Beleg and upload it.",
                     "zeile": format!("E-Mail von {von}"),
-                    "einlieferung_id": einlieferung,
+                    "delivery_id": einlieferung,
                 }),
             )
             .await?
@@ -857,7 +884,7 @@ pub async fn zustellen(
         payload: json!({
             "an": lokal,
             "von": von,
-            "nachricht": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
+            "message": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
             "zu_gross": zu_gross,
         }),
         idempotency_key: None,

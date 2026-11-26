@@ -239,7 +239,7 @@ pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
             "this Mandant has no Betrieb and therefore no Journal; nothing is booked here",
         )
         .de("Hier gibt es keinen Betrieb und damit kein Journal; hier wird nichts gebucht.")
-        .next("Collect and download Belege (beleg.einliefern, belege.liste); book in a Mandant with a Betrieb.")
+        .next("Collect and download Belege (beleg.deliver, beleg.list); book in a Mandant with a Betrieb.")
         .next_de("Lege Belege ab und lade sie herunter; gebucht wird, sobald ein Betrieb angelegt ist.")),
         (Some(i), all) if all.contains(&i) => Ok(i),
         (Some(_), _) => Err(not_found("Betrieb", "Diesen Betrieb")),

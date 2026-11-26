@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""English public names (ADR 0048): applies scripts/rename/map.json to a checkout.
+
+    python3 scripts/rename/apply.py [root]
+
+Idempotent. Rewrites only the public surface: dotted Command/query/event names, MCP tool names,
+env vars, warning codes, a few literals, and JSON field names (serde rename on derived Rust
+types plus key positions in JSON literals, Value access and SQL jsonb operators). Rust
+identifiers, DB tables and columns and German texts stay as they are. Generated files
+(openapi.json, SDK types, app client) are regenerated afterwards, not rewritten here.
+"""
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
+M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'map.json')))
+SKIP_DIRS = {'.git', 'target', 'node_modules', 'dist', 'test-results', 'adr', 'rename'}
+SKIP_FILES = {'openapi.json', 'api.gen.ts', 'types.py', 'types.rs', 'package-lock.json', 'Cargo.lock'}
+EXT = ('.rs', '.ts', '.svelte', '.py', '.md', '.toml', '.json', '.sql', '.sh', '.yaml', '.yml', '.html', '.txt', '.snap')
+TEXTLIKE = ('Dockerfile', '.env.example')
+
+
+def files():
+    for d, dirs, fs in os.walk(ROOT):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
+        for f in fs:
+            if f in SKIP_FILES:
+                continue
+            if f.endswith(EXT) or f in TEXTLIKE or f.startswith('compose'):
+                yield os.path.join(d, f)
+
+
+def alt(keys):
+    return '|'.join(re.escape(k) for k in sorted(keys, key=len, reverse=True))
+
+
+DOTTED = M['dotted']
+RE_DOTTED = re.compile(r'(?<![A-Za-z0-9_.])(' + alt(DOTTED) + r')(?![A-Za-z0-9_]|\.[a-z])')
+TABLES = set()
+for _d, _x, _fs in os.walk(os.path.join(ROOT, 'crates/decuma-store/migrations')):
+    for _f in _fs:
+        TABLES |= set(re.findall(r'create table (?:if not exists )?([a-z_]+)', open(os.path.join(_d, _f)).read()))
+UNDER = {k.replace('.', '_'): v.replace('.', '_') for k, v in DOTTED.items()
+         if k not in M['events'] and k.replace('.', '_') not in TABLES}
+RE_UNDER_Q = re.compile(r'(["\'`])(' + alt(UNDER) + r')\1')
+RE_UNDER_BARE = re.compile(r'(?<![A-Za-z0-9_])(' + alt(UNDER) + r')(?=\()')
+RE_ENV = re.compile(r'(?<![A-Za-z0-9_])(' + alt(M['env']) + r')(?![A-Za-z0-9_])')
+WARN = M['warnings']
+RE_WARN_Q = re.compile(r'(["`])(' + alt(WARN) + r')\1')
+SINGLE = M['single']
+F = M['fields']
+FK = alt(F)
+FD = {k.replace('_', '-'): v.replace('_', '-') for k, v in F.items()}
+RE_FLAG = re.compile(r'(?<![A-Za-z0-9-])--(' + alt(FD) + r')(?![A-Za-z0-9-])')
+RE_SORT = re.compile(r'''((?:"sortierung"|"sorting"|sortierung|sorting|sort)\s*:\s*["'`]-?)(''' + FK + r''')(?=["'`])''')
+RE_FILTER = re.compile(r'filter:\s*\{[^{}]*\}')
+RE_KEY = [
+    re.compile(r'"(' + FK + r')"(\s*:)(?!:)'),               # json! / dict / object literal key
+    re.compile(r'(?<=[A-Za-z0-9_)\]])\[\s*"(' + FK + r')"\s*\]'),  # v["key"] (index, not an array literal)
+    re.compile(r'(\.(?:get|get_mut|remove|contains_key|insert|entry|pointer|take)\(\s*"/?)(' + FK + r')"'),
+    re.compile(r"(->>?\s*')(" + FK + r")'"),                  # SQL jsonb ->> 'key'
+    re.compile(r"(#>>?\s*'\{)(" + FK + r")([,}])"),
+]
+
+
+NO_KEYS = {'crates/decuma-commands/src/chain.rs', 'crates/decuma-server/src/export.rs', 'scripts/verify_chain.py',
+           'scripts/verify_export.py', 'scripts/verify_meldungsstand.py', 'crates/decuma-store/src/isolation.rs'}
+PROTECT = ('"meldungsart"', 'FORMAT_VERSION')
+
+
+def protected_ranges(text):
+    """json!(...) blocks of hashed formats (Meldungsstand, Command-Log entry) keep their keys."""
+    out = []
+    for m in re.finditer(r'json!\(', text):
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            depth += {'(': 1, ')': -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        block = text[m.start():j]
+        if any(p in block for p in PROTECT):
+            out.append((m.start(), j))
+    return out
+
+
+def key_sub(text):
+    rs = protected_ranges(text)
+    if not rs:
+        return key_sub_plain(text)
+    parts, last = [], 0
+    for a, b in rs:
+        parts.append(key_sub_plain(text[last:a]))
+        parts.append(text[a:b])
+        last = b
+    parts.append(key_sub_plain(text[last:]))
+    return ''.join(parts)
+
+
+def key_sub_plain(text):
+    text = RE_KEY[0].sub(lambda m: '"' + F[m.group(1)] + '"' + m.group(2), text)
+    text = RE_KEY[1].sub(lambda m: m.group(0).replace('"' + m.group(1) + '"', '"' + F[m.group(1)] + '"'), text)
+    text = RE_KEY[2].sub(lambda m: m.group(1) + F[m.group(2)] + '"', text)
+    text = RE_KEY[3].sub(lambda m: m.group(1) + F[m.group(2)] + "'", text)
+    text = RE_KEY[4].sub(lambda m: m.group(1) + F[m.group(2)] + m.group(3), text)
+    return text
+
+
+# --- serde rename on derived Rust types -------------------------------------------------------
+RE_FIELD = re.compile(r'^(\s*)(pub(?:\([^)]*\))?\s+)?(r#)?([a-z_][a-z0-9_]*)\s*:(?!:)')
+RE_ITEM = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(struct|enum)\s+([A-Za-z0-9_]+)')
+report = []
+
+
+def serde_rename(path, text):
+    lines = text.split('\n')
+    out = []
+    derived = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        s = line.strip()
+        if s.startswith('#[derive(') and re.search(r'\b(Serialize|Deserialize)\b', s):
+            derived = True
+        m = RE_ITEM.match(line)
+        if m and derived and line.rstrip().endswith('{'):
+            derived = False
+            name = m.group(2)
+            scoped = M['scoped_fields'].get(name, {})
+            # rename an internally tagged enum's tag
+            j = len(out) - 1
+            while j >= 0 and out[j].strip().startswith(('#[', '///', '//')):
+                t = re.search(r'tag = "([a-z_]+)"', out[j])
+                if t and t.group(1) in F:
+                    out[j] = out[j].replace(f'tag = "{t.group(1)}"', f'tag = "{F[t.group(1)]}"')
+                j -= 1
+            out.append(line)
+            depth, k, existing = 1, i + 1, set()
+            while k < len(lines) and depth > 0:
+                fm = RE_FIELD.match(lines[k])
+                if fm and depth == (1 if m.group(1) == 'struct' else 2):
+                    existing.add(fm.group(4))
+                depth += lines[k].count('{') - lines[k].count('}')
+                k += 1
+            depth, i, attrs, seen = 1, i + 1, [], {}
+            body = []
+            while i < len(lines) and depth > 0:
+                ln = lines[i]
+                st = ln.strip()
+                fm = RE_FIELD.match(ln)
+                target = depth == 1 if m.group(1) == 'struct' else depth == 2
+                if fm and target and not st.startswith(('//', '#')):
+                    f = fm.group(4)
+                    new = scoped.get(f) or F.get(f)
+                    a = ' '.join(attrs)
+                    final = new or f
+                    if re.search(r'serde\([^)]*\b(rename|flatten|skip)\b(?!_)', a):
+                        new = None
+                        final = f
+                    if new and (new in seen.values() or new in existing):
+                        report.append(f'{path}: {name}.{f} -> {new} collides; kept')
+                        new = None
+                    if new:
+                        body.append(f'{fm.group(1)}#[serde(rename = "{new}")]')
+                    if not new and f in seen.values():
+                        report.append(f'{path}: {name}.{f} collides with a renamed field')
+                    seen[f] = new or f
+                    attrs = []
+                elif st.startswith('#['):
+                    attrs.append(st)
+                elif st and not st.startswith('//'):
+                    attrs = []
+                if m.group(1) == 'enum' and depth == 1 and re.match(r'^\s*[A-Z][A-Za-z0-9]*\s*\{', ln):
+                    seen = {}
+                body.append(ln)
+                depth += ln.count('{') - ln.count('}')
+                i += 1
+            out.extend(body)
+            continue
+        if m or (s and not s.startswith(('#', '//'))):
+            derived = False
+        out.append(line)
+        i += 1
+    return '\n'.join(out)
+
+
+RE_QF = re.compile(r'"(' + FK + r')"')
+
+
+def quoted_all(text):
+    """Every quoted field name in SECRET lists, FREIGABE_ORT placeholders and Spalten blocks."""
+    text = re.sub(r'const SECRET[^\n]*', lambda m: RE_QF.sub(lambda q: '"' + F[q.group(1)] + '"', m.group(0)), text)
+    text = re.sub(r'FREIGABE_ORT[^\n]*', lambda m: re.sub(r'\{(' + FK + r')\}', lambda q: '{' + F[q.group(1)] + '}', m.group(0)), text)
+    out, last = [], 0
+    for m in re.finditer(r'Spalten \{', text):
+        if m.start() < last:
+            continue
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            depth += {'{': 1, '}': -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        out.append(text[last:m.start()])
+        out.append(RE_QF.sub(lambda q: '"' + F[q.group(1)] + '"', text[m.start():j]))
+        last = j
+    out.append(text[last:])
+    return ''.join(out)
+
+
+def edit(path, text):
+    rel = os.path.relpath(path, ROOT)
+    t = RE_DOTTED.sub(lambda m: DOTTED[m.group(1)], text)
+    if ('/tests/' in rel and not rel.startswith('app/')) or rel.startswith(('sdk/', 'docs/sdk', 'crates/decuma-mcp/')):
+        t = RE_UNDER_Q.sub(lambda m: m.group(1) + UNDER[m.group(2)] + m.group(1), t)
+    if rel.startswith(('sdk/', 'docs/sdk')) or rel.endswith('.py'):
+        t = RE_UNDER_BARE.sub(lambda m: UNDER[m.group(1)], t)
+    t = RE_ENV.sub(lambda m: M['env'][m.group(1)], t)
+    for a, b in M['literal'].items():
+        t = re.sub(re.escape(a) + r'(?![a-z])', b, t)
+    for a, b in SINGLE.items():
+        t = t.replace(f'queries/{a}', f'queries/{b}').replace(f"query('{a}'", f"query('{b}'")
+        if rel.endswith('.rs'):
+            t = t.replace(f'"{a}"', f'"{b}"')
+        if rel.endswith('.md'):
+            t = t.replace(f'`{a}`', f'`{b}`')
+    if rel.endswith(('.rs', '.md', '.py', '.ts')) and not rel.startswith('deploy/'):
+        t = RE_FLAG.sub(lambda m: '--' + FD[m.group(1)], t)
+    t = RE_SORT.sub(lambda m: m.group(1) + F[m.group(2)], t)
+    if rel.endswith(('.ts', '.svelte')):
+        t = RE_FILTER.sub(lambda m: re.sub(r'(?<![A-Za-z0-9_.])(' + FK + r')(\s*:)', lambda q: F[q.group(1)] + q.group(2), m.group(0)), t)
+    if rel.endswith(('.rs', '.ts', '.svelte', '.py', '.md')):
+        t = RE_WARN_Q.sub(lambda m: m.group(1) + WARN[m.group(2)] + m.group(1), t)
+    if rel not in NO_KEYS and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith('tests/')) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
+        t = key_sub(t)
+    if rel.endswith('.rs') and rel not in NO_KEYS:
+        t = quoted_all(t)
+    if rel.endswith('.rs') and not rel.startswith('sdk/'):
+        t = serde_rename(rel, t)
+    return t
+
+
+changed = 0
+for p in files():
+    try:
+        text = open(p, encoding='utf-8').read()
+    except (UnicodeDecodeError, OSError):
+        continue
+    new = edit(p, text)
+    if new != text:
+        open(p, 'w', encoding='utf-8').write(new)
+        changed += 1
+print(f'apply.py: {changed} files changed')
+for r in report:
+    print(r)

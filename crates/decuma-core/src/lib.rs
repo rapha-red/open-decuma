@@ -162,7 +162,7 @@ impl Rechtsform {
     }
 
     /// The Rechtsformen that can be chosen today (D-154): GmbH, UG, GbR, PartG. The others stay on
-    /// the list for later and are refused at creation and in `rechtsform.setzen`.
+    /// the list for later and are refused at creation and in `legal_form.set`.
     pub fn angeboten(self) -> bool {
         matches!(
             self,

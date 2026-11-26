@@ -27,7 +27,7 @@
     e.preventDefault()
     fehler = null
     try {
-      const r = await command('sv_meldung.vermerken', { jahr, schluessel: m.schluessel, am })
+      const r = await command('sv_meldung.record', { jahr, schluessel: m.schluessel, am })
       warnungen = r.warnungen ?? []
       toast(t('lohn.sv.vermerkt'))
       geaendert()
@@ -38,7 +38,7 @@
   async function zuruecknehmen() {
     fehler = null
     try {
-      await command('sv_meldung.zuruecknehmen', { vermerk_id: m.vermerk!.vermerk_id })
+      await command('sv_meldung.roll_back', { vermerk_id: m.vermerk!.vermerk_id })
       geaendert()
     } catch (x) {
       fehler = x

@@ -14,7 +14,7 @@ pub fn abgabe(
     beraten: bool,
     kalender: Option<(&Kalender, Land)>,
 ) -> Option<(NaiveDate, bool)> {
-    let e = |s: &str, k: &str| eintraege.iter().find(|e| e["schluessel"] == s)?[k].as_u64();
+    let e = |s: &str, k: &str| eintraege.iter().find(|e| e["key"] == s)?[k].as_u64();
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
     let roh = if beraten {
         let j = jahr + e("beraten", "februar_des_jahres_nach_ablauf")? as i32;
@@ -38,7 +38,7 @@ mod tests {
     use super::*;
 
     fn regeln() -> Vec<Value> {
-        serde_json::from_str(r#"[{"schluessel":"regelfrist","monate_nach_ablauf":7},{"schluessel":"beraten","februar_des_jahres_nach_ablauf":2}]"#).unwrap()
+        serde_json::from_str(r#"[{"key":"regelfrist","monate_nach_ablauf":7},{"key":"beraten","februar_des_jahres_nach_ablauf":2}]"#).unwrap()
     }
 
     #[test]

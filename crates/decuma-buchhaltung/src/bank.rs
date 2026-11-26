@@ -62,6 +62,7 @@ fn iban(s: &str) -> Result<String, Error> {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bankkonto {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     pub betrieb_id: Uuid,
     pub name: String,
@@ -72,17 +73,19 @@ pub struct Bankkonto {
     pub anfangssaldo: Betrag,
     pub eroeffnet_am: NaiveDate,
     /// The mapping profile remembered for CSV files.
+    #[serde(rename = "profile_id")]
     pub profil_id: Option<Uuid>,
     pub geschlossen_am: Option<NaiveDate>,
     /// After the last Bankumsatz held (its booking day), else the opening balance.
     pub saldo: Saldo,
-    /// Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
-    /// is entered (bankimport.saldo_pruefen).
+    /// Imports without a balance check (warning `balance_not_checked`) until their closing balance
+    /// is entered (bank_import.check_balance).
     pub saldo_nicht_geprueft: Vec<OffeneSaldenpruefung>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct OffeneSaldenpruefung {
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     pub von: Option<NaiveDate>,
     pub bis: Option<NaiveDate>,
@@ -112,12 +115,12 @@ pub(crate) async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Erro
     voll(ctx, r).await
 }
 
-/// The lines of open Rückfragen `buchungstag_fehlt` of a Bankkonto: they count in its balance and
+/// The lines of open Rückfragen `posting_date_missing` of a Bankkonto: they count in its balance and
 /// in the continuity checks at once, on the day of their statement's closing balance; only their
 /// booking day and Buchung wait.
 async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error> {
     let bezuege: Vec<serde_json::Value> = sqlx::query_scalar(
-        "select bezug from rueckfrage where art in ('buchungstag_fehlt', 'anfangsdatum_fehlt') and zustand = 'offen' and bezug->>'bankkonto_id' = $1",
+        "select bezug from rueckfrage where art in ('buchungstag_fehlt', 'anfangsdatum_fehlt') and zustand = 'offen' and bezug->>'bank_account_id' = $1",
     )
     .bind(bankkonto.to_string())
     .fetch_all(ctx.db())
@@ -128,7 +131,7 @@ async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error>
             .as_str()
             .and_then(|x| x.parse().ok())
             .ok_or_else(|| internal("bezug without bis"))?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
         out.extend(zeilen.into_iter().map(|z| Gehalten {
             buchungstag: bis,
             betrag: z.betrag,
@@ -150,7 +153,7 @@ async fn voll(
             .await?;
     let warten = wartend(ctx, id).await?;
     let offen: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
-        "select (e->>'einlieferung_id')::uuid, (e->>'von')::date, (e->>'bis')::date
+        "select (e->>'delivery_id')::uuid, (e->>'von')::date, (e->>'bis')::date
          from bankkonto, jsonb_array_elements(saldo_offen) e where id = $1",
     )
     .bind(id)
@@ -191,8 +194,8 @@ async fn konto_pruefen(ctx: &mut Ctx, betrieb: Uuid, konto: &str, tag: NaiveDate
             format!("Konto {konto} is no Konto of kind aktiv in the Kontenplan"),
             format!("Konto {konto} ist kein aktives Konto des Kontenplans."),
         )
-        .next("Name the Konto of the bank balance (Guthaben bei Kreditinstituten, kontenplan.lesen).")
-        .next_de("Nenne das Konto des Bankguthabens (Guthaben bei Kreditinstituten, kontenplan.lesen)."));
+        .next("Name the Konto of the bank balance (Guthaben bei Kreditinstituten, chart_of_accounts.get).")
+        .next_de("Nenne das Konto des Bankguthabens (Guthaben bei Kreditinstituten, chart_of_accounts.get)."));
     }
     Ok(())
 }
@@ -238,7 +241,7 @@ pub struct BankkontoNeu {
 pub struct BankkontoAnlegen;
 
 impl Command for BankkontoAnlegen {
-    const NAME: &'static str = "bankkonto.anlegen";
+    const NAME: &'static str = "bank_account.create";
     const DESCRIPTION: &'static str = "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto.";
     type Payload = BankkontoNeu;
     type Output = Bankkonto;
@@ -311,7 +314,7 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
     if !differenz.is_zero() {
         let (de, en) = (Sprache::De, Sprache::En);
         ctx.warn(
-            "anfangssaldo_nicht_gebucht",
+            "opening_balance_not_posted",
             &format!(
                 "The opening balance {} is not booked: Konto {konto} stands at {} before {}, {} apart from the bank. Until the opening values of the books are taken over, the Konto differs from the bank balance by this amount.",
                 en.eur(anfangssaldo), en.eur(gebucht), en.tag(eroeffnet_am), en.eur(differenz)
@@ -335,10 +338,10 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
                 "anfangssaldo",
                 &["konto_neu", "jahr_ab_beginn", "salden_uebernehmen"],
                 serde_json::json!({
-                    "bankkonto_id": id, "konto": konto, "differenz": differenz,
+                    "bank_account_id": id, "konto": konto, "difference": differenz,
                     "frage_de": format!("Wie beginnen die Bücher für Konto {konto}? Der Anfangssaldo {} am {} ist nicht gebucht.", de.eur(anfangssaldo), de.tag(eroeffnet_am)),
                     "frage_en": format!("How do the books start for Konto {konto}? The opening balance {} on {} is not booked.", en.eur(anfangssaldo), en.tag(eroeffnet_am)),
-                    "zeile": format!("Anfangssaldo Konto {konto}"), "betrag": differenz,
+                    "zeile": format!("Anfangssaldo Konto {konto}"), "amount": differenz,
                 }),
             )
             .await?;
@@ -355,7 +358,7 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
     if !andere.is_empty() {
         let namen = andere.join(", ");
         ctx.warn(
-            "konto_geteilt",
+            "konto_shared",
             &format!("Konto {konto} is also the Konto of the Bankkonto {namen}. Its balance can therefore no longer be compared with one statement. If you like: create an own Konto for each Bankkonto and assign it to this Bankkonto."),
             &format!("Konto {konto} ist auch das Konto des Bankkontos {namen}. Sein Saldo lässt sich deshalb nicht mehr mit einem einzelnen Kontoauszug vergleichen. Wenn du möchtest: eigenes Konto je Bankkonto anlegen und diesem Bankkonto zuordnen."),
         );
@@ -372,6 +375,7 @@ async fn bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<bool, Error> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BankkontoAenderung {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     #[serde(default)]
     pub name: Option<String>,
@@ -380,6 +384,7 @@ pub struct BankkontoAenderung {
     #[serde(default)]
     pub konto: Option<String>,
     #[serde(default)]
+    #[serde(rename = "profile_id")]
     pub profil_id: Option<Uuid>,
     /// Only while no Bankumsatz exists.
     #[serde(default)]
@@ -392,7 +397,7 @@ pub struct BankkontoAenderung {
 pub struct BankkontoAendern;
 
 impl Command for BankkontoAendern {
-    const NAME: &'static str = "bankkonto.aendern";
+    const NAME: &'static str = "bank_account.update";
     const DESCRIPTION: &'static str = "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.";
     type Payload = BankkontoAenderung;
     type Output = Bankkonto;
@@ -450,6 +455,7 @@ impl Command for BankkontoAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Schliessung {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     pub geschlossen_am: NaiveDate,
 }
@@ -457,7 +463,7 @@ pub struct Schliessung {
 pub struct BankkontoSchliessen;
 
 impl Command for BankkontoSchliessen {
-    const NAME: &'static str = "bankkonto.schliessen";
+    const NAME: &'static str = "bank_account.close";
     const DESCRIPTION: &'static str =
         "Close a Bankkonto from a day on: lines booked after it are refused from then on.";
     type Payload = Schliessung;
@@ -491,6 +497,7 @@ pub struct Weg {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bankkonten {
+    #[serde(rename = "bank_accounts")]
     pub bankkonten: Vec<Bankkonto>,
     /// The ways bank data arrives in this build; nothing else is offered.
     pub wege: Vec<Weg>,
@@ -499,7 +506,7 @@ pub struct Bankkonten {
 pub struct BankkontoListe;
 
 impl Command for BankkontoListe {
-    const NAME: &'static str = "bankkonto.liste";
+    const NAME: &'static str = "bank_account.list";
     const DESCRIPTION: &'static str = "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -544,10 +551,13 @@ impl Command for BankkontoListe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bankprofil {
+    #[serde(rename = "profile_id")]
     pub profil_id: Uuid,
     pub name: String,
     /// The example profile shipped with the build; copied, never changed.
+    #[serde(rename = "example")]
     pub beispiel: bool,
+    #[serde(rename = "profile")]
     pub profil: Profil,
 }
 
@@ -576,7 +586,7 @@ async fn profil(ctx: &mut Ctx, id: Uuid) -> Result<Bankprofil, Error> {
 pub struct BankprofilListe;
 
 impl Command for BankprofilListe {
-    const NAME: &'static str = "bankprofil.liste";
+    const NAME: &'static str = "bank_profile.list";
     const DESCRIPTION: &'static str =
         "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.";
     const KIND: Kind = Kind::Query;
@@ -599,13 +609,14 @@ impl Command for BankprofilListe {
 #[serde(deny_unknown_fields)]
 pub struct ProfilNeu {
     pub name: String,
+    #[serde(rename = "profile")]
     pub profil: Profil,
 }
 
 pub struct BankprofilAnlegen;
 
 impl Command for BankprofilAnlegen {
-    const NAME: &'static str = "bankprofil.anlegen";
+    const NAME: &'static str = "bank_profile.create";
     const DESCRIPTION: &'static str = "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.";
     type Payload = ProfilNeu;
     type Output = Bankprofil;
@@ -628,17 +639,19 @@ impl Command for BankprofilAnlegen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfilAenderung {
+    #[serde(rename = "profile_id")]
     pub profil_id: Uuid,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
+    #[serde(rename = "profile")]
     pub profil: Option<Profil>,
 }
 
 pub struct BankprofilAendern;
 
 impl Command for BankprofilAendern {
-    const NAME: &'static str = "bankprofil.aendern";
+    const NAME: &'static str = "bank_profile.update";
     const DESCRIPTION: &'static str =
         "Change a mapping profile of the Mandant; the example profile is copied, never changed.";
     type Payload = ProfilAenderung;
@@ -650,7 +663,7 @@ impl Command for BankprofilAendern {
                 "the example profile is not changed",
                 "Das Beispielprofil wird nicht geändert.",
             )
-            .next("Copy it (bankprofil.anlegen with its data) and change the copy.")
+            .next("Copy it (bank_profile.create with its data) and change the copy.")
             .next_de("Kopiere es in ein neues Profil und ändere die Kopie."));
         }
         profil(ctx, p.profil_id).await?;
@@ -672,8 +685,10 @@ impl Command for BankprofilAendern {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Import {
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     pub beleg_id: Uuid,
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     /// camt.053.001.08, mt940, csv or api.
     pub format: String,
@@ -681,7 +696,7 @@ pub struct Import {
     pub zeilen_bekannt: usize,
     /// Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
     pub zeilen_vorgelegt: usize,
-    /// As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`).
+    /// As the file states it; none for a file without balances (Rückfrage `balance_not_checked`).
     pub anfangssaldo: Option<Saldo>,
     /// As the file states it.
     pub endsaldo: Option<Saldo>,
@@ -689,6 +704,7 @@ pub struct Import {
     pub saldo: Saldo,
     pub umsatz_ids: Vec<Uuid>,
     /// The Rückfragen the import opened.
+    #[serde(rename = "question_ids")]
     pub rueckfrage_ids: Vec<Uuid>,
 }
 
@@ -895,7 +911,7 @@ pub fn einordnen(
                 DE.tag(s.ende.datum)
             ),
         )
-        .next(format!("Compare the Bankumsätze from {erster} to {letzter} with the statement (bankumsatz.liste)."))
+        .next(format!("Compare the Bankumsätze from {erster} to {letzter} with the statement (bank_transaction.list)."))
         .next_de(format!("Vergleiche die Bankumsätze vom {erster_de} bis {letzter_de} mit dem Kontoauszug unter Bank.")));
     }
     Ok(Einordnung {
@@ -940,6 +956,7 @@ pub struct VorgelegteZeile {
     /// None: the file names none (the value date is a hint only).
     pub buchungstag: Option<NaiveDate>,
     pub valuta: Option<NaiveDate>,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub name: Option<String>,
     pub iban: Option<String>,
@@ -1012,7 +1029,7 @@ async fn umsatz_einfuegen(
     Ok(id)
 }
 
-/// One Rückfrage `buchungstag_fehlt` for the undated lines of a statement from `von` to `bis`;
+/// One Rückfrage `posting_date_missing` for the undated lines of a statement from `von` to `bis`;
 /// they count in the balance at once (`wartend`).
 async fn buchungstag_rueckfrage(
     ctx: &mut Ctx,
@@ -1023,7 +1040,7 @@ async fn buchungstag_rueckfrage(
     bis: NaiveDate,
 ) -> Result<Uuid, Error> {
     let n = zeilen.len();
-    bezug["zeilen"] = serde_json::json!(zeilen);
+    bezug["rows"] = serde_json::json!(zeilen);
     bezug["von"] = serde_json::json!(von);
     bezug["bis"] = serde_json::json!(bis);
     bezug["zeile"] = serde_json::json!(format!("{n} Umsätze ohne Buchungstag, {}", k.name));
@@ -1036,16 +1053,16 @@ async fn buchungstag_rueckfrage(
         "{n} lines of this file name no booking day; the statement covers {von} to {bis}. On which day is each booked? The value date is shown as a hint; they count in the balance already and are booked after your answer."
     ));
     let v = crate::eingang::vorgang_anlegen(ctx, k.betrieb_id).await?;
-    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "buchungstag_fehlt", &[], bezug).await?;
+    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "posting_date_missing", &[], bezug).await?;
     ctx.warn(
-        "buchungstag_fehlt",
-        &format!("{n} lines name no booking day: they count in the balance, their booking day and Buchung wait for you (bankumsaetze.buchungstag_festlegen)."),
+        "posting_date_missing",
+        &format!("{n} lines name no booking day: they count in the balance, their booking day and Buchung wait for you (bank_transaction.set_posting_date)."),
         &format!("{n} Umsätze nennen keinen Buchungstag: Sie zählen im Kontostand, ihr Buchungstag und ihre Buchung warten auf dich, in der Rückfrage im Eingang."),
     );
     Ok(id)
 }
 
-/// One Rückfrage `anfangsdatum_fehlt` for an MT940 statement whose opening balance has no date:
+/// One Rückfrage `start_date_missing` for an MT940 statement whose opening balance has no date:
 /// every line waits for it and counts in the balance at once.
 async fn anfangsdatum_rueckfrage(
     ctx: &mut Ctx,
@@ -1055,7 +1072,7 @@ async fn anfangsdatum_rueckfrage(
     bis: NaiveDate,
 ) -> Result<Uuid, Error> {
     let n = zeilen.len();
-    bezug["zeilen"] = serde_json::json!(zeilen);
+    bezug["rows"] = serde_json::json!(zeilen);
     bezug["bis"] = serde_json::json!(bis);
     bezug["zeile"] = serde_json::json!(format!("Datum des Anfangssaldos fehlt, {}", k.name));
     bezug["frage_de"] = serde_json::json!(format!(
@@ -1066,10 +1083,10 @@ async fn anfangsdatum_rueckfrage(
         "The date of the opening balance is missing (000000). From which day does this statement run? The closing balance is dated {bis}. The {n} lines count in the balance already and are booked after your answer."
     ));
     let v = crate::eingang::vorgang_anlegen(ctx, k.betrieb_id).await?;
-    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "anfangsdatum_fehlt", &[], bezug).await?;
+    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "start_date_missing", &[], bezug).await?;
     ctx.warn(
-        "anfangsdatum_fehlt",
-        "The opening balance names no date: the lines count in the balance, their booking days wait for the day the statement runs from (bankimport.anfangsdatum_festlegen).",
+        "start_date_missing",
+        "The opening balance names no date: the lines count in the balance, their booking days wait for the day the statement runs from (bank_import.set_start_date).",
         "Der Anfangssaldo nennt kein Datum: Die Umsätze zählen im Kontostand, ihre Buchungstage warten auf den Tag, ab dem der Auszug läuft; beantworte die Rückfrage im Eingang.",
     );
     Ok(id)
@@ -1108,7 +1125,7 @@ async fn einspielen(
                 DE.tag(k.eroeffnet_am)
             ),
         )
-        .next("Set the opening balance of the Bankkonto to an earlier day (bankkonto.aendern, while it has no lines), or import from that day on.")
+        .next("Set the opening balance of the Bankkonto to an earlier day (bank_account.update, while it has no lines), or import from that day on.")
         .next_de("Setze den Anfangssaldo des Bankkontos auf einen früheren Tag (solange es keine Umsätze hat) oder importiere ab diesem Tag."));
     }
     if let (Some(zu), Some(z)) = (
@@ -1196,8 +1213,8 @@ async fn einspielen(
     crate::abgleich::nach_import(ctx, &neu).await?;
     if !neu.is_empty() {
         ctx.emit(
-            "bankumsaetze.eingegangen",
-            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": neu.len() }),
+            "bank_transaction.received",
+            serde_json::json!({ "bank_account_id": k.bankkonto_id, "count": neu.len() }),
         );
     }
     let mut rueckfrage_ids = vec![];
@@ -1212,7 +1229,7 @@ async fn einspielen(
                 "bankumsaetze_vorgelegt",
                 &[],
                 serde_json::json!({
-                    "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg, "zeilen": zeilen,
+                    "bank_account_id": k.bankkonto_id, "delivery_id": einlieferung, "beleg_id": beleg, "rows": zeilen,
                     "zeile": format!("{vorgelegt} {} zur Entscheidung, {}", if vorgelegt == 1 { "Umsatz" } else { "Umsätze" }, k.name),
                     "frage_de": if vorgelegt == 1 {
                         format!("Ein Umsatz dieser Datei gleicht einem schon eingelesenen Umsatz von {}. Ist es eine neue Zahlung? Bis zu deiner Entscheidung wird er weder gebucht noch gezählt.", k.name)
@@ -1225,8 +1242,8 @@ async fn einspielen(
             .await?,
         );
         ctx.warn(
-            "zeilen_vorgelegt",
-            &format!("{vorgelegt} lines equal lines read already and wait for your decision (bankumsaetze.vorgelegt_entscheiden)."),
+            "rows_presented",
+            &format!("{vorgelegt} lines equal lines read already and wait for your decision (bank_transaction.decide_held_back)."),
             &if vorgelegt == 1 {
                 "Ein Umsatz gleicht einem schon eingelesenen und wartet auf deine Entscheidung in der Rückfrage im Eingang.".to_string()
             } else {
@@ -1239,7 +1256,7 @@ async fn einspielen(
         let s = a.salden.expect("an undated line comes with balances");
         let zeilen = vorlegen(&a, &einordnung.datum_offen);
         let bezug =
-            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg });
+            serde_json::json!({ "bank_account_id": k.bankkonto_id, "delivery_id": einlieferung, "beleg_id": beleg });
         if a.anfangsdatum_fehlt {
             rueckfrage_ids.push(anfangsdatum_rueckfrage(ctx, k, bezug, zeilen, s.ende.datum).await?);
         } else {
@@ -1249,7 +1266,7 @@ async fn einspielen(
     }
     if a.salden.is_none() {
         let eintrag = serde_json::json!([{
-            "einlieferung_id": einlieferung,
+            "delivery_id": einlieferung,
             "von": a.zeilen.iter().map(|z| z.buchungstag).min(),
             "bis": a.zeilen.iter().map(|z| z.buchungstag).max(),
         }]);
@@ -1260,15 +1277,15 @@ async fn einspielen(
             .execute(ctx.db())
             .await?;
         ctx.warn(
-            "saldo_nicht_geprueft",
-            "The file names no balance: its lines are read without a balance check. Enter the closing balance of the statement to complete the check (bankimport.saldo_pruefen).",
+            "balance_not_checked",
+            "The file names no balance: its lines are read without a balance check. Enter the closing balance of the statement to complete the check (bank_import.check_balance).",
             "Die Datei nennt keinen Saldo: Die Umsätze daraus sind ohne Saldenprobe eingelesen. Trag den Schlusssaldo des Kontoauszugs ein, damit die Prüfung abgeschlossen wird.",
         );
     }
     let bekannt_n = a.zeilen.len() - neu.len() - vorgelegt - offen;
     if bekannt_n > 0 {
         ctx.warn(
-            "zeilen_bekannt",
+            "rows_known",
             &format!(
                 "{bekannt_n} of {} lines were there already and are skipped.",
                 a.zeilen.len()
@@ -1298,12 +1315,15 @@ async fn einspielen(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DateiImport {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     /// The file, base64. Not written to the Command-Log.
     #[schemars(extend("contentEncoding" = "base64"))]
+    #[serde(rename = "content")]
     pub inhalt: String,
     /// For a CSV file; remembered on the Bankkonto when the import succeeds.
     #[serde(default)]
+    #[serde(rename = "profile_id")]
     pub profil_id: Option<Uuid>,
     /// The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
     #[serde(default)]
@@ -1321,11 +1341,11 @@ pub struct DateiImport {
 pub struct BankdateiImportieren;
 
 impl Command for BankdateiImportieren {
-    const NAME: &'static str = "bankdatei.importieren";
+    const NAME: &'static str = "bank_file.import";
     const DESCRIPTION: &'static str = "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
-    const SECRET: &'static [&'static str] = &["inhalt"];
+    const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiImport;
     type Output = Import;
     async fn handle(p: DateiImport, ctx: &mut Ctx) -> Result<Import, Error> {
@@ -1377,7 +1397,7 @@ impl Command for BankdateiImportieren {
                 .execute(ctx.db())
                 .await?;
             ctx.warn(
-                "ueberschriften_uebernommen",
+                "headings_adopted",
                 "The headings of this file are saved in the mapping profile.",
                 "Die Überschriften dieser Datei sind im Zuordnungsprofil gespeichert.",
             );
@@ -1417,6 +1437,7 @@ pub struct UmsatzEingabe {
     #[serde(default)]
     pub valuta: Option<NaiveDate>,
     /// Credit positive, debit negative.
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     #[serde(default)]
     pub name: Option<String>,
@@ -1434,6 +1455,7 @@ pub struct UmsatzEingabe {
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Lieferung {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     pub anfangssaldo: Saldo,
     pub endsaldo: Saldo,
@@ -1443,7 +1465,7 @@ pub struct Lieferung {
 pub struct BankumsaetzeEinliefern;
 
 impl Command for BankumsaetzeEinliefern {
-    const NAME: &'static str = "bankumsaetze.einliefern";
+    const NAME: &'static str = "bank_transaction.deliver";
     const DESCRIPTION: &'static str = "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1528,8 +1550,10 @@ fn uuid_aus(b: &serde_json::Value, k: &str) -> Result<Uuid, Error> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaldoPruefung {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
-    /// The import without balances (`saldo_nicht_geprueft` of the Bankkonto).
+    /// The import without balances (`balance_not_checked` of the Bankkonto).
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     /// The closing balance the bank statement states for the file's last booking day.
     pub endsaldo: Betrag,
@@ -1538,7 +1562,7 @@ pub struct SaldoPruefung {
 pub struct BankimportSaldoPruefen;
 
 impl Command for BankimportSaldoPruefen {
-    const NAME: &'static str = "bankimport.saldo_pruefen";
+    const NAME: &'static str = "bank_import.check_balance";
     const DESCRIPTION: &'static str = "Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = SaldoPruefung;
@@ -1579,12 +1603,12 @@ impl Command for BankimportSaldoPruefen {
                     DE.eur(d)
                 ),
             )
-            .next(format!("Compare the Bankumsätze up to {tag} with the statement (bankumsatz.liste): a line is missing or too many."))
+            .next(format!("Compare the Bankumsätze up to {tag} with the statement (bank_transaction.list): a line is missing or too many."))
             .next_de(format!("Vergleiche die Bankumsätze bis zum {tag_de} mit dem Kontoauszug: ein Umsatz fehlt oder ist zu viel.")));
         }
         sqlx::query(
             "update bankkonto set saldo_offen = coalesce((select jsonb_agg(e) from jsonb_array_elements(saldo_offen) e
-               where e->>'einlieferung_id' <> $2), '[]'), geaendert_am = $3 where id = $1",
+               where e->>'delivery_id' <> $2), '[]'), geaendert_am = $3 where id = $1",
         )
         .bind(k.bankkonto_id)
         .bind(p.einlieferung_id.to_string())
@@ -1606,24 +1630,26 @@ pub struct Datierung {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BuchungstagFestlegung {
-    /// The Rückfrage `buchungstag_fehlt` of the import.
+    /// The Rückfrage `posting_date_missing` of the import.
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// One booking day per line of the Rückfrage.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Datierung>,
 }
 
 pub struct BankumsaetzeBuchungstagFestlegen;
 
 impl Command for BankumsaetzeBuchungstagFestlegen {
-    const NAME: &'static str = "bankumsaetze.buchungstag_festlegen";
+    const NAME: &'static str = "bank_transaction.set_posting_date";
     const DESCRIPTION: &'static str = "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchungstagFestlegung;
     type Output = VorgelegtEntschieden;
     async fn handle(p: BuchungstagFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
-        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "buchungstag_fehlt").await?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
+        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "posting_date_missing").await?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
         jede_einmal(&zeilen, p.zeilen.iter().map(|z| z.nr))?;
         let tag = |k: &str| b[k].as_str().and_then(|x| x.parse::<NaiveDate>().ok());
         let (von, bis) = (tag("von"), tag("bis"));
@@ -1665,24 +1691,26 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnfangsdatumFestlegung {
-    /// The Rückfrage `anfangsdatum_fehlt` of the import.
+    /// The Rückfrage `start_date_missing` of the import.
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// The day of the opening balance: the statement runs from the day after it.
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
 pub struct BankimportAnfangsdatumFestlegen;
 
 impl Command for BankimportAnfangsdatumFestlegen {
-    const NAME: &'static str = "bankimport.anfangsdatum_festlegen";
+    const NAME: &'static str = "bank_import.set_start_date";
     const DESCRIPTION: &'static str = "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnfangsdatumFestlegung;
     type Output = VorgelegtEntschieden;
     async fn handle(p: AnfangsdatumFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
-        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "anfangsdatum_fehlt").await?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
+        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "start_date_missing").await?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
         let bis: NaiveDate = b["bis"]
             .as_str()
             .and_then(|x| x.parse().ok())
@@ -1719,7 +1747,7 @@ impl Command for BankimportAnfangsdatumFestlegen {
         nach_entscheidung(ctx, &b, &neu).await?;
         let mut rueckfrage_ids = vec![];
         if !warten.is_empty() {
-            let bezug = serde_json::json!({ "bankkonto_id": b["bankkonto_id"], "einlieferung_id": b["einlieferung_id"], "beleg_id": b["beleg_id"] });
+            let bezug = serde_json::json!({ "bank_account_id": b["bank_account_id"], "delivery_id": b["delivery_id"], "beleg_id": b["beleg_id"] });
             let von = p.datum.succ_opt().unwrap_or(p.datum);
             rueckfrage_ids.push(buchungstag_rueckfrage(ctx, &k, bezug, warten, von, bis).await?);
         }
@@ -1779,8 +1807,8 @@ async fn nach_entscheidung(ctx: &mut Ctx, b: &serde_json::Value, neu: &[Uuid]) -
     crate::abgleich::nach_import(ctx, neu).await?;
     if !neu.is_empty() {
         ctx.emit(
-            "bankumsaetze.eingegangen",
-            serde_json::json!({ "bankkonto_id": b["bankkonto_id"], "anzahl": neu.len() }),
+            "bank_transaction.received",
+            serde_json::json!({ "bank_account_id": b["bank_account_id"], "count": neu.len() }),
         );
     }
     Ok(())
@@ -1798,23 +1826,27 @@ pub struct ZeileEntscheidung {
 #[serde(deny_unknown_fields)]
 pub struct VorgelegtEntscheidung {
     /// The Rückfrage `bankumsaetze_vorgelegt` of the import.
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// One answer per line of the Rückfrage.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileEntscheidung>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct VorgelegtEntschieden {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     pub umsatz_ids: Vec<Uuid>,
     /// Further Rückfragen the answer opened (lines still without booking day).
+    #[serde(rename = "question_ids")]
     pub rueckfrage_ids: Vec<Uuid>,
 }
 
 pub struct BankumsaetzeVorgelegtEntscheiden;
 
 impl Command for BankumsaetzeVorgelegtEntscheiden {
-    const NAME: &'static str = "bankumsaetze.vorgelegt_entscheiden";
+    const NAME: &'static str = "bank_transaction.decide_held_back";
     const DESCRIPTION: &'static str = "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VorgelegtEntscheidung;
@@ -1822,7 +1854,7 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
     async fn handle(p: VorgelegtEntscheidung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "bankumsaetze_vorgelegt").await?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
         jede_einmal(&zeilen, p.zeilen.iter().map(|z| z.nr))?;
         let mut neu = vec![];
         for e in p.zeilen.iter().filter(|e| e.uebernehmen) {
@@ -1859,17 +1891,21 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
 #[schemars(rename = "BankEintrag")]
 pub struct Eintrag {
     pub bankreferenz: Option<String>,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Bankumsatz {
     /// For an item of a batch entry: the entry it belongs to (its items show as one entry).
+    #[serde(rename = "entry")]
     pub eintrag: Option<Eintrag>,
     /// The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).
     pub ende_zu_ende_referenz: Option<String>,
     pub umsatz_id: Uuid,
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     pub beleg_id: Uuid,
     /// The line's place in its file.
@@ -1877,6 +1913,7 @@ pub struct Bankumsatz {
     pub buchungstag: NaiveDate,
     pub valuta: Option<NaiveDate>,
     /// Credit positive, debit negative.
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// Of the other side.
     pub name: Option<String>,
@@ -1889,12 +1926,12 @@ pub struct Bankumsatz {
 pub(crate) const UMSAETZE: Spalten = Spalten {
     text: &["name", "verwendungszweck", "iban"],
     datum: Some("buchungstag"),
-    kategorien: &["bankkonto_id", "zustand"],
-    sortierbar: &["buchungstag", "betrag", "position"],
+    kategorien: &["bank_account_id", "state"],
+    sortierbar: &["buchungstag", "amount", "position"],
     csv: Some(&[
         "buchungstag",
         "valuta",
-        "betrag",
+        "amount",
         "name",
         "iban",
         "verwendungszweck",

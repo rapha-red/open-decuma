@@ -9,7 +9,7 @@
   const id = seg()[1]
   let blatt = $state<Eingabeblatt | null>(null)
   let error = $state<unknown>(null)
-  lesen<Eingabeblatt>('meldung.eingabeblatt', { meldung: id }).then((b) => (blatt = b), (e) => (error = e))
+  lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }).then((b) => (blatt = b), (e) => (error = e))
 </script>
 
 <main class="druck">

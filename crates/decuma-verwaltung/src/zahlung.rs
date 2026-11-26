@@ -18,7 +18,7 @@ impl Werte {
         Self(eintraege.as_array().cloned().unwrap_or_default())
     }
     fn eintrag(&self, k: &str) -> Option<&Value> {
-        self.0.iter().find(|e| e["schluessel"] == k)
+        self.0.iter().find(|e| e["key"] == k)
     }
     pub fn betrag(&self, k: &str) -> Betrag {
         self.eintrag(k)
@@ -31,13 +31,13 @@ impl Werte {
         let e = self.eintrag(k);
         (
             e.and_then(|e| e["norm"].as_str()).unwrap_or_default().into(),
-            e.and_then(|e| e["quelle"]["url"].as_str()).unwrap_or_default().into(),
+            e.and_then(|e| e["source"]["url"].as_str()).unwrap_or_default().into(),
         )
     }
     /// The day an entry was read at its source.
     pub fn abgerufen(&self, k: &str) -> Option<String> {
         self.eintrag(k)
-            .and_then(|e| e["quelle"]["abgerufen_am"].as_str().map(String::from))
+            .and_then(|e| e["source"]["abgerufen_am"].as_str().map(String::from))
     }
     pub fn text_opt(&self, k: &str) -> Option<String> {
         self.eintrag(k).and_then(|e| e["wert"].as_str()).map(String::from)

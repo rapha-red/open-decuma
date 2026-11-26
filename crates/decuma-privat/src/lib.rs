@@ -101,7 +101,7 @@ pub(crate) async fn erklaerung_da(ctx: &mut Ctx, jahr: i32) -> Result<(), Error>
             format!("there is no Erklärung for {jahr}"),
             format!("Für {jahr} ist keine Erklärung angelegt."),
         )
-        .next("Create it first (erklaerung.anlegen).")
+        .next("Create it first (tax_return.create).")
         .next_de("Erst die Erklärung anlegen"));
     }
     Ok(())
@@ -127,6 +127,7 @@ pub(crate) async fn parameter(ctx: &mut Ctx, jahr: i32) -> Result<Parameter, Err
 #[serde(deny_unknown_fields)]
 pub struct PersonStamm {
     #[serde(default)]
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// männlich, weiblich, divers: decides Person A on the form together with the names.
     #[serde(default)]
@@ -147,10 +148,12 @@ pub struct PersonStamm {
 pub struct KindStamm {
     pub name: String,
     #[serde(default)]
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     #[serde(default)]
     pub identifikationsnummer: Option<String>,
     #[serde(default = "zwoelf")]
+    #[serde(rename = "months")]
     pub monate: i64,
     #[serde(default = "wahr")]
     pub zu_beiden: bool,
@@ -170,6 +173,7 @@ fn wahr() -> bool {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MietobjektStamm {
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     #[serde(default)]
     pub lage: Option<String>,
@@ -204,9 +208,11 @@ pub enum RentenArt {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenteStamm {
+    #[serde(rename = "kind")]
     pub art: RentenArt,
     #[serde(default)]
     pub traeger: Option<String>,
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
     #[serde(default)]
     pub steuerfreier_teil: Option<Decimal>,
@@ -276,6 +282,7 @@ pub struct VorsorgeAngabe {
 #[serde(deny_unknown_fields)]
 pub struct AufwandAngabe {
     pub art: AufwandArt,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     #[serde(default = "gemeinsam")]
     pub getragen: Traeger,
@@ -464,6 +471,7 @@ pub struct PersonInfo {
 #[schemars(rename = "EstSatz")]
 pub struct Satz {
     pub id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
     pub bezug: Option<Uuid>,
     pub werte: Value,
@@ -472,9 +480,11 @@ pub struct Satz {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct AngabeInfo {
     pub id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
     pub bezug: Option<Uuid>,
     pub werte: Value,
+    #[serde(rename = "origin")]
     pub herkunft: String,
     pub beleg_ids: Vec<Uuid>,
 }
@@ -814,8 +824,8 @@ pub(crate) async fn est_frist(
 ) -> Result<Option<decuma_mandant::fristen::Frist>, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?;
     let (norm, url): (Option<String>, Option<String>) = sqlx::query_as(
-        "select e->>'norm', e->'quelle'->>'url' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
-         where r.art = 'einkommensteuer' and r.kennung = 'veranlagung' and e->>'schluessel' = 'veranlagung'
+        "select e->>'norm', e->'source'->>'url' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+         where r.art = 'einkommensteuer' and r.kennung = 'veranlagung' and e->>'key' = 'veranlagung'
          and r.gueltig_ab <= $1 and (r.gueltig_bis is null or r.gueltig_bis >= $1) order by r.gueltig_ab desc limit 1",
     )
     .bind(tag)
@@ -848,7 +858,7 @@ pub(crate) async fn est_frist(
     .map(Some)
 }
 
-/// `fristen.liste` of a household: the Frist of the Einkommensteuererklärung of `jahr`, when the
+/// `frist.list` of a household: the Frist of the Einkommensteuererklärung of `jahr`, when the
 /// Mandant is a natürliche Person with an Erklärung of that year.
 pub fn weitere_fristen(
     ctx: &mut Ctx,

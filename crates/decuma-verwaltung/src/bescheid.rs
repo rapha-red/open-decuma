@@ -107,9 +107,11 @@ pub fn ein_monat_nach(tag: NaiveDate, o: &Orte) -> NaiveDate {
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BescheidZeile")]
 pub struct Zeile {
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub erklaert: Betrag,
     pub bescheid: Betrag,
+    #[serde(rename = "deviation")]
     pub abweichung: Betrag,
 }
 

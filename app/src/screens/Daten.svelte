@@ -31,7 +31,7 @@
     busy = true
     error = null
     try {
-      link = await command('mandant.exportieren', {})
+      link = await command('mandant.export', {})
       exportiert.set(info.mandant_id, heute())
       heuteExportiert = true
       toast(t('daten.export.bereit'))
@@ -55,18 +55,18 @@
     }
   }
 
-  // The exports for the Berater and the tax audit, each a Command (datev.exportieren,
-  // verfahrensdokumentation.exportieren, pruefung.exportieren); the files arrive in the result.
+  // The exports for the Berater and the tax audit, each a Command (datev.export,
+  // verfahrensdokumentation.export, check.export); the files arrive in the result.
   const jahr = heute().slice(0, 4)
   const zr = $state({ von: `${jahr}-01-01`, bis: heute(), berater: '', mandant: '', eroeffnung: false })
   let warnungen = $state<Warnung[]>([])
-  async function laden_(name: 'datev.exportieren' | 'verfahrensdokumentation.exportieren' | 'pruefung.exportieren') {
+  async function laden_(name: 'datev.export' | 'verfahrensdokumentation.export' | 'check.export') {
     busy = true
     error = null
     try {
-      if (name === 'datev.exportieren' && zr.berater && zr.mandant)
-        await command('betrieb.datev_setzen', { beraternummer: Number(zr.berater), mandantennummer: Number(zr.mandant) })
-      const p = name === 'verfahrensdokumentation.exportieren' ? {} : name === 'datev.exportieren' ? { von: zr.von, bis: zr.bis, eroeffnung: zr.eroeffnung } : { von: zr.von, bis: zr.bis }
+      if (name === 'datev.export' && zr.berater && zr.mandant)
+        await command('betrieb.set_datev', { beraternummer: Number(zr.berater), mandantennummer: Number(zr.mandant) })
+      const p = name === 'verfahrensdokumentation.export' ? {} : name === 'datev.export' ? { von: zr.von, bis: zr.bis, eroeffnung: zr.eroeffnung } : { von: zr.von, bis: zr.bis }
       const r = (await command(name, p as never)) as { dateien: { dateiname: string; medientyp: string; inhalt: string }[]; warnungen?: Warnung[] }
       warnungen = r.warnungen ?? []
       for (const d of r.dateien) speichern(new Blob([Uint8Array.from(atob(d.inhalt), (c) => c.charCodeAt(0))], { type: d.medientyp }), d.dateiname)
@@ -79,7 +79,7 @@
   }
 
   async function mandantLoeschen(passwort: string) {
-    const r: { warnungen?: Warnung[] } = await command('mandant.loeschen', { passwort })
+    const r: { warnungen?: Warnung[] } = await command('mandant.delete', { passwort })
     await laden()
     // The warnings of the Command (kein_export) come with the confirmation, as they arrived.
     toast([t('daten.mandant.geloescht', { name: info.anzeigename }), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
@@ -118,13 +118,13 @@
       <label class="field"><span>{t('daten.datev.mandant')}</span><input class="input" inputmode="numeric" bind:value={zr.mandant} /></label>
     </div>
     <label class="check" title={t('daten.eroeffnung.tip')}><input type="checkbox" bind:checked={zr.eroeffnung} /> <span>{t('daten.eroeffnung')}</span></label>
-    <p><button type="button" class="btn" disabled={busy} onclick={() => laden_('datev.exportieren')}>{t('daten.datev.aktion')}</button></p>
+    <p><button type="button" class="btn" disabled={busy} onclick={() => laden_('datev.export')}>{t('daten.datev.aktion')}</button></p>
     <h4>{t('daten.pr')}</h4>
     <p class="quiet">{t('daten.pr.text')}</p>
-    <p><button type="button" class="btn" disabled={busy} onclick={() => laden_('pruefung.exportieren')}>{t('daten.pr.aktion')}</button></p>
+    <p><button type="button" class="btn" disabled={busy} onclick={() => laden_('check.export')}>{t('daten.pr.aktion')}</button></p>
     <h4>{t('daten.vd')}</h4>
     <p class="quiet">{t('daten.vd.text')}</p>
-    <p><button type="button" class="btn" disabled={busy} onclick={() => laden_('verfahrensdokumentation.exportieren')}>{t('daten.vd.aktion')}</button></p>
+    <p><button type="button" class="btn" disabled={busy} onclick={() => laden_('verfahrensdokumentation.export')}>{t('daten.vd.aktion')}</button></p>
     <Warnungen {warnungen} />
   </section>
   {#if inhaber()}

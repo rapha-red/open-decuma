@@ -66,7 +66,7 @@ export const darfFreigeben = () => !app.meiner || app.meiner.art === 'inhaber' |
 /** The Kanzlei exists for a person who is Berater of at least one Mandant (D-282). */
 export const kanzleiDa = () => app.kanzlei.some((z) => z.art === 'berater')
 export async function kanzleiLaden() {
-  app.kanzlei = await query('kanzlei.liste', {}).catch(() => [])
+  app.kanzlei = await query('advisor_firm.list', {}).catch(() => [])
 }
 
 /** A Mandant "Privat" (a household, natürliche Person) collects Belege, prepares its
@@ -111,8 +111,8 @@ function remembered(): string | null {
 /** Loads the Account and its Mandanten; throws the refusal when there is no session. */
 export async function laden() {
   const [account, mandanten] = await Promise.all([
-    query('account.lesen', {}),
-    liste<MandantKurz>('mandant.liste', { pro: 500 }).then((l) => l.rows),
+    query('account.get', {}),
+    liste<MandantKurz>('mandant.list', { pro: 500 }).then((l) => l.rows),
     heuteLaden(),
   ])
   app.account = account
@@ -133,8 +133,8 @@ export function waehlen(m: MandantKurz | null) {
   mandantHeader.id = m?.mandant_id ?? ''
   app.info = null
   app.meiner = null
-  if (m) query('mandant.lesen', {}).then((i) => app.mandant?.mandant_id === i.mandant_id && (app.info = i), () => {})
-  if (m) query('zugriff.meiner', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
+  if (m) query('mandant.get', {}).then((i) => app.mandant?.mandant_id === i.mandant_id && (app.info = i), () => {})
+  if (m) query('access.mine', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)
   } catch {
@@ -169,13 +169,13 @@ export const zaehler = $state({ eingang: 0, erledigen: 0, rueckfrage: false, glo
 /** The count on the bell: unread notifications of the caller. */
 export async function glocke() {
   if (!app.mandant) return
-  const z = await query('benachrichtigung.zaehler', {}).catch(() => null)
+  const z = await query('notification.count', {}).catch(() => null)
   if (z) zaehler.glocke = z.ungelesen
 }
 
 export async function zaehlen() {
   if (!app.mandant || privat()) return
-  const z = await query('eingang.zaehler', {}).catch(() => null)
+  const z = await query('inbox.count', {}).catch(() => null)
   if (!z) return
   zaehler.eingang = z.offen
   zaehler.erledigen = z.offen

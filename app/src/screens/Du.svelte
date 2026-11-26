@@ -26,8 +26,8 @@
     e.preventDefault()
     error = null
     try {
-      if (payload.nutzung) await command('account.nutzung_setzen', { nutzung: payload.nutzung })
-      else await command('account.daten_setzen', payload)
+      if (payload.nutzung) await command('account.set_usage', { nutzung: payload.nutzung })
+      else await command('account.set_data', payload)
       if (app.account) Object.assign(app.account, payload)
       if (payload.sprache) setLang(payload.sprache)
       toast(t('toast.gespeichert'))
@@ -39,13 +39,13 @@
 
   let loeschFrage = $state(false)
   async function accountLoeschen(passwort: string) {
-    await command('account.loeschen', { passwort })
+    await command('account.delete', { passwort })
     abgemeldet()
     go('/anmelden')
   }
 
   async function abmelden() {
-    await command('sitzung.abmelden', {}).catch(() => {})
+    await command('session.sign_out', {}).catch(() => {})
     abgemeldet()
     go('/anmelden')
   }

@@ -1,7 +1,7 @@
 -- Migration 1 (#126): switching from another program. An Umstieg holds the DATEV-Format files
 -- (stored unchanged in the Belegablage, by hash), the balances of the old program and the answers
 -- of the Mandant until it is applied in one step; `buchungen` are what it posted, reversed as a
--- whole by umstieg.zuruecknehmen.
+-- whole by migration.roll_back.
 create table umstieg (
   mandant_id uuid not null references mandant,
   id uuid primary key,

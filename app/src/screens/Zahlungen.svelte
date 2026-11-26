@@ -21,7 +21,7 @@
 
   const s = $derived(seg())
   let konten = $state<Bankkonto[]>([])
-  query('bankkonto.liste', {}).then((r) => (konten = r.bankkonten), () => {})
+  query('bank_account.list', {}).then((r) => (konten = r.bankkonten), () => {})
   const cols = $derived<Col<Umsatzzeile>[]>([
     { key: 'name', label: t('zahlungen.wer'), main: true, value: (u) => u.name || u.verwendungszweck },
     { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.buchungstag) },
@@ -37,7 +37,7 @@
   let offene = $state(0)
   let aelteste = $state<string | null>(null)
   function zaehleOffene() {
-    alle<Umsatzzeile>('bankumsatz.liste', { filter: { zustand: ['offen', 'rueckfrage'] }, seite: 1, pro: 1 }).then((p) => ((offene = p.gefiltert), (aelteste = p.rows[0]?.umsatz_id ?? null)), () => {})
+    alle<Umsatzzeile>('bank_transaction.list', { filter: { state: ['offen', 'rueckfrage'] }, seite: 1, pro: 1 }).then((p) => ((offene = p.gefiltert), (aelteste = p.rows[0]?.umsatz_id ?? null)), () => {})
   }
   // Newest first like the other lists; the banner works from the oldest.
   let sortiert = false
@@ -47,7 +47,7 @@
     if (!route.query.sort) untrack(() => setQuery({ sort: '-buchungstag' }))
   })
   function zaehlePassende() {
-    query('bankumsatz.liste', { filter: { zustand: ['offen'] }, pro_seite: 500 }).then((r) => (passend = (r as unknown as { zeilen: Umsatzzeile[] }).zeilen.filter((u) => u.passt).length), () => {})
+    query('bank_transaction.list', { filter: { state: ['offen'] }, pro_seite: 500 }).then((r) => (passend = (r as unknown as { zeilen: Umsatzzeile[] }).zeilen.filter((u) => u.passt).length), () => {})
   }
   $effect(() => {
     // Back from the Abgleich: the list shows what changed there.
@@ -61,7 +61,7 @@
   async function allePassenden() {
     error = null
     try {
-      const r = await command('bankumsaetze.passende_zuordnen', {})
+      const r = await command('bank_transaction.assign_matching', {})
       toast(t('zahlungen.passende.ok', { n: r.anzahl }))
       zaehlen()
       reload++
@@ -88,7 +88,7 @@
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
   <Refusal {error} />
-  <Table label={t('zahlungen.titel')} columns={cols} liste="bankumsatz.liste" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.einlieferung_id}|${u.eintrag.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bankreferenz ?? '', betrag: geld(u.eintrag.betrag), datum: datum(u.buchungstag) }) } : null)}>
+  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.einlieferung_id}|${u.eintrag.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bankreferenz ?? '', betrag: geld(u.eintrag.betrag), datum: datum(u.buchungstag) }) } : null)}>
     {#snippet cell(u, c)}
       {#if c.key === 'name'}<a href={offen_(u.umsatz_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.verwendungszweck}</span>{/if}
       {:else if c.key === 'betrag'}<span class="betrag">{c.value(u)}</span>

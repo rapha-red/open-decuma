@@ -50,4 +50,4 @@ export async function heuteLaden() {
   if (h.heute) instanzHeute = h.heute
 }
 /** Per filing what is missing in the master data, and the one next step. */
-export const bereitschaft = (): Promise<Bereitschaft[]> => query('mandant.bereitschaft', {})
+export const bereitschaft = (): Promise<Bereitschaft[]> => query('mandant.readiness', {})

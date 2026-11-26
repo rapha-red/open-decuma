@@ -39,8 +39,8 @@ if not code:
 
 email, passwort = "erika.muster@example.com", "Muster-Passwort-2026!"  # leakguard: allow (throwaway instance)
 d = Decuma(url)
-d.account_registrieren({"email": email, "passwort": passwort, "einrichtungscode": code.group(1)})
-d.token = d.sitzung_anmelden({"email": email, "passwort": passwort})["token"]
-account = d.account_lesen()
+d.account_register({"email": email, "password": passwort, "einrichtungscode": code.group(1)})
+d.token = d.session_sign_in({"email": email, "password": passwort})["token"]
+account = d.account_get()
 assert account["email"] == email and account["email_bestaetigt"], account
-print(f"first Account through the Einrichtungslink, signed in, account.lesen: {account['account_id']}")
+print(f"first Account through the Einrichtungslink, signed in, account.get: {account['account_id']}")

@@ -25,6 +25,7 @@ struct Gegeben {
 #[serde(deny_unknown_fields)]
 struct Erwartet {
     /// The warning codes, in the order the watch gives them.
+    #[serde(rename = "warnings")]
     warnungen: Vec<String>,
 }
 
@@ -37,14 +38,14 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     if let Some(v) = g.gesamtumsatz_vorjahr {
         gedeckt.insert("grenze.kleinunternehmer.vorjahr".into());
         if lage(v, r.grenzen.vorjahr, None).is_some() {
-            warnungen.push("kleinunternehmer_vorjahr".to_string());
+            warnungen.push("kleinunternehmer_prior_year".to_string());
         }
     }
     let (grenze, art) = r.grenzen.des_jahres(g.gruendungsjahr);
     gedeckt.insert(format!("grenze.kleinunternehmer.{art}"));
     match lage(g.gesamtumsatz, grenze, Some(prozent)) {
-        Some(Lage::Ueberschritten) => warnungen.push("kleinunternehmer_grenze_ueberschritten".into()),
-        Some(Lage::Nah) => warnungen.push("kleinunternehmer_grenze_nah".into()),
+        Some(Lage::Ueberschritten) => warnungen.push("kleinunternehmer_limit_exceeded".into()),
+        Some(Lage::Nah) => warnungen.push("kleinunternehmer_limit_near".into()),
         None => {}
     }
     if warnungen != e.warnungen {

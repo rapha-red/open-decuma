@@ -22,7 +22,7 @@
   async function antworten(antwort: 'ja' | 'nein') {
     error = null
     try {
-      await ausfuehren('organkreis.beantworten', antwort === 'ja' ? { antwort, ab, ...(bis ? { bis } : {}) } : { antwort })
+      await ausfuehren('organkreis.answer', antwort === 'ja' ? { antwort, ab, ...(bis ? { bis } : {}) } : { antwort })
       if (antwort === 'nein') toast(t('organ.nein.toast'))
       nochmal = false
       ja = false

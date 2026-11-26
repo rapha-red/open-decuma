@@ -174,7 +174,7 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let w = &r.lohn;
     let mut diff = vec![];
     let e = f.get("erwartet").ok_or("erwartet")?;
-    if let Some(liste) = g.get("zeitraeume").and_then(Value::as_array) {
+    if let Some(liste) = g.get("periods").and_then(Value::as_array) {
         let soll: Vec<i64> = e
             .get("sozialversicherungstage")
             .and_then(Value::as_array)
@@ -204,7 +204,7 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
         return ergebnis(diff);
     }
     let a = g.get("abrechnung").ok_or("abrechnung")?;
-    let mut m = sv_merkmale(g.get("arbeitnehmer").ok_or("arbeitnehmer")?);
+    let mut m = sv_merkmale(g.get("employee").ok_or("arbeitnehmer")?);
     let (u, sachsen) = umlagen(g.get("arbeitgeber"));
     m.sachsen = sachsen;
     if let Some(ez) = dz(a, "einmalzahlung") {
@@ -389,7 +389,7 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
     let mut diff = vec![];
     if id.starts_with("lohn-mini") {
         let ag = g.get("arbeitgeber").ok_or("arbeitgeber")?;
-        let an = g.get("arbeitnehmer").ok_or("arbeitnehmer")?;
+        let an = g.get("employee").ok_or("arbeitnehmer")?;
         let a = g.get("abrechnung").ok_or("abrechnung")?;
         let ae = dz(a, "arbeitsentgelt").ok_or("arbeitsentgelt")?;
         let m = minijob::minijob(
@@ -479,11 +479,11 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         }
         return ergebnis(diff);
     }
-    if let Some(liste) = g.get("monate").and_then(Value::as_array) {
+    if let Some(liste) = g.get("months").and_then(Value::as_array) {
         let (u, _) = umlagen(g.get("arbeitgeber"));
         for (mo, soll) in liste
             .iter()
-            .zip(e.get("monate").and_then(Value::as_array).ok_or("monate")?)
+            .zip(e.get("months").and_then(Value::as_array).ok_or("monate")?)
         {
             let ae = dz(mo, "arbeitsentgelt").unwrap();
             let (be, _, _) = minijob::uebergangsbereich(w, ae, false).map_err(|x| x.message)?;
@@ -510,7 +510,7 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
     let a = g.get("abrechnung").ok_or("abrechnung")?;
     let ae = dz(a, "arbeitsentgelt").ok_or("arbeitsentgelt")?;
     let an = g
-        .get("arbeitnehmer")
+        .get("employee")
         .cloned()
         .unwrap_or(Value::Table(Default::default()));
     let azubi = b(&an, "zur_berufsausbildung_beschaeftigt");
@@ -592,7 +592,7 @@ fn buchungen_vergleich(diff: &mut Vec<String>, soll: &[Value], ist: &[(u32, bool
 fn muster_personen(g: &Value) -> Vec<Person> {
     let ag = g.get("arbeitgeber").unwrap();
     let (u, _) = umlagen(Some(ag));
-    g.get("arbeitnehmer")
+    g.get("employee")
         .and_then(Value::as_array)
         .unwrap()
         .iter()
@@ -768,7 +768,7 @@ fn muster_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String>
     {
         diff.push(format!("termine: engine {} / {lsta}", t.faellig));
     }
-    let summen = e.get("summen").ok_or("summen")?;
+    let summen = e.get("totals").ok_or("summen")?;
     let su = |f: fn(&monat::Abrechnung) -> Decimal| m.abrechnungen.iter().map(f).sum::<Decimal>();
     vergleich(&mut diff, summen, "bruttoloehne", su(|a| a.brutto));
     vergleich(&mut diff, summen, "nettoloehne", su(|a| a.nettolohn));
@@ -821,7 +821,7 @@ pub fn lsta_frist(r: &Regeln, zeitraum: &str) -> Result<NaiveDate, String> {
 fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let w = &r.lohn;
     let an = g
-        .get("arbeitnehmer")
+        .get("employee")
         .cloned()
         .unwrap_or(Value::Table(Default::default()));
     let abgelehnt = |res: Result<(), decuma_commands::Error>| match res {
@@ -848,7 +848,7 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
         "lohn-offen-005" => {
             let e = f.get("erwartet").ok_or("erwartet")?;
             let mut diff = vec![];
-            for (p, soll) in g["arbeitnehmer"]
+            for (p, soll) in g["employee"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -1021,7 +1021,7 @@ pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, Strin
     let lauf = match s(g, "art") {
         Some("monat") => {
             let personen: Vec<Person> = g
-                .get("personen")
+                .get("persons")
                 .ok_or("personen")?
                 .clone()
                 .try_into()
@@ -1211,7 +1211,7 @@ fn lstav_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
     use std::collections::BTreeSet;
     let mut diff = vec![];
     let e = f.get("erwartet");
-    if let Some(zeilen) = e.and_then(|e| e.get("zeilen")).and_then(Value::as_array) {
+    if let Some(zeilen) = e.and_then(|e| e.get("rows")).and_then(Value::as_array) {
         let def = r
             .roh
             .iter()
@@ -1220,7 +1220,7 @@ fn lstav_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
         let eintraege = def.2.as_array().cloned().unwrap_or_default();
         for z in zeilen {
             let kz = s(z, "kz").unwrap_or_default();
-            let Some(eintrag) = eintraege.iter().find(|x| x["schluessel"] == kz) else {
+            let Some(eintrag) = eintraege.iter().find(|x| x["key"] == kz) else {
                 diff.push(format!("Kennzahl {kz}: not in the Formulardefinition"));
                 continue;
             };
@@ -1231,14 +1231,14 @@ fn lstav_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
                     eintrag["zeile"]
                 ));
             }
-            if eintrag["bezeichnung"].as_str() != s(z, "inhalt") {
-                diff.push(format!("Kennzahl {kz}: bezeichnung {}", eintrag["bezeichnung"]));
+            if eintrag["name"].as_str() != s(z, "inhalt") {
+                diff.push(format!("Kennzahl {kz}: bezeichnung {}", eintrag["name"]));
             }
         }
         return ergebnis(diff);
     }
     let personen = g
-        .get("arbeitnehmer")
+        .get("employee")
         .and_then(Value::as_array)
         .ok_or(format!("{id}: arbeitnehmer"))?;
     let von = tag(&format!(
@@ -1287,7 +1287,7 @@ fn lstav_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
 /// the pure functions of `decuma_lohn::zahlung`; the due days through the Fristen of the product.
 fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     use decuma_lohn::zahlung::{self as z, Einzugsstelle, Kreis, Weg};
-    let jahr = g.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
+    let jahr = g.get("year").and_then(Value::as_integer).unwrap_or(2026) as i32;
     let w = lohn_werte(jahr).ok_or("rule data of the year")?;
     let leer = Value::Table(Default::default());
     let ag = g.get("arbeitgeber").unwrap_or(&leer);
@@ -1327,7 +1327,7 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
                 ),
             ];
             for (soll, (wer, konto, zweck, betrag, faellig)) in
-                f["erwartet"]["zahlungen"].as_array().unwrap().iter().zip(ist)
+                f["erwartet"]["payments"].as_array().unwrap().iter().zip(ist)
             {
                 if s(soll, "empfaenger") != Some(&wer)
                     || !konto
@@ -1351,7 +1351,7 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
                 .as_array()
                 .unwrap()
                 .iter()
-                .zip(f["erwartet"]["ergebnis"].as_array().unwrap())
+                .zip(f["erwartet"]["result"].as_array().unwrap())
             {
                 let kreise: Vec<&str> = v["an_minijob_zentrale"]
                     .as_array()
@@ -1360,7 +1360,7 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
                     .filter_map(Value::as_str)
                     .collect();
                 let beide = kreise.len() == 2;
-                for (k, soll_z) in kreise.iter().zip(soll["zahlungen"].as_array().unwrap()) {
+                for (k, soll_z) in kreise.iter().zip(soll["payments"].as_array().unwrap()) {
                     let (kreis, betrag) = match *k {
                         "Minijob" => (Kreis::Minijob, dz(v, "betrag_minijob").unwrap()),
                         _ => (Kreis::Knappschaft, dz(v, "betrag_knappschaft").unwrap()),
@@ -1488,9 +1488,9 @@ fn lstb_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
 /// `entgelt_melden` (§ 5 Abs. 4 DEÜV).
 fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     use decuma_lohn::jahresende::{SvArt, entgelt_melden, personenmeldungen};
-    let jahr = g.get("jahr").and_then(Value::as_integer).unwrap() as i32;
+    let jahr = g.get("year").and_then(Value::as_integer).unwrap() as i32;
     let leer = Value::Table(Default::default());
-    let an = g.get("arbeitnehmer").unwrap_or(&leer);
+    let an = g.get("employee").unwrap_or(&leer);
     let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
     let beginn = s(an, "beginn").map(tag).unwrap_or(jan);
     let ende = s(an, "ende").map(tag);
@@ -1567,7 +1567,7 @@ fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
             .as_array()
             .unwrap()
             .iter()
-            .zip(e["ergebnis"].as_array().unwrap())
+            .zip(e["result"].as_array().unwrap())
         {
             vergleich(
                 &mut diff,

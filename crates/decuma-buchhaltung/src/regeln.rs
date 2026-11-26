@@ -30,7 +30,9 @@ pub struct Quelle {
 #[schemars(rename = "RegelnVersion")]
 pub struct Version {
     pub kennung: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
+    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     /// Internal (ADR 0039): kept, never serialised.
@@ -67,7 +69,7 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
                 "Für den {} gilt kein Regelwerk {art} {kennung}.",
                 crate::DE.tag(datum)
             ))
-            .next("Choose a date inside the range of the loaded rule data (regelwerk.versionen).")
+            .next("Choose a date inside the range of the loaded rule data (rule_data.versions).")
             .next_de("Wähle ein Datum, für das Regeln geladen sind.")
     })?;
     Ok(Version {
@@ -95,8 +97,10 @@ pub(crate) async fn version_ab(ctx: &mut Ctx, art: &str, kennung: &str, ab: Naiv
 pub struct KontoRegel {
     #[serde(rename = "schluessel")]
     pub nummer: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub klasse: u8,
+    #[serde(rename = "kind")]
     pub art: String,
     pub posten: String,
     /// The key of the Gliederung position the Konto is anchored to.
@@ -112,6 +116,7 @@ pub struct KontoRegel {
     /// The function code asks the Kontenplan for (forderungen, verbindlichkeiten, bank, kasse,
     /// gesellschafter, privateinlage); at most one Konto per role.
     #[serde(default)]
+    #[serde(rename = "role")]
     pub rolle: Option<String>,
     /// Another Kontenrahmen: the SKR04 Konto of the same content. Steuerschlüssel and Kategorien
     /// name their Konten in SKR04.
@@ -126,6 +131,7 @@ pub struct KontoRegel {
     #[serde(default)]
     pub eigenkapital: Option<String>,
     #[serde(default)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -133,16 +139,20 @@ pub struct KontoRegel {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PositionRegel {
+    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub eltern: Option<String>,
+    #[serde(rename = "level")]
     pub ebene: u8,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub norm: String,
     #[serde(default)]
     pub bereiche: BTreeMap<String, Vec<String>>,
     /// A line the statute computes; no Konto.
     #[serde(default)]
+    #[serde(rename = "total")]
     pub summe: bool,
     #[serde(default)]
     pub kleinst: Option<String>,
@@ -158,6 +168,7 @@ pub struct PositionRegel {
     #[serde(default)]
     pub personenkonten_gegenseite: Option<String>,
     #[serde(default, skip_serializing)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -191,9 +202,12 @@ pub fn position_der_nummer<'a>(g: &'a [PositionRegel], kennung: &str, nummer: &s
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SchluesselRegel {
+    #[serde(rename = "key")]
     pub schluessel: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// ausgang or eingang.
+    #[serde(rename = "direction")]
     pub richtung: String,
     /// Percent; none: no tax.
     #[serde(default)]
@@ -231,8 +245,10 @@ pub struct SchluesselRegel {
     pub erklaerung_auch_kleinunternehmer: bool,
     pub norm: String,
     #[serde(default)]
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -263,9 +279,11 @@ impl SchluesselRegel {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KategorieRegel {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub satz: String,
     /// ausgabe or einnahme.
+    #[serde(rename = "direction")]
     pub richtung: String,
     pub konto: String,
     /// Rate ("19", "7", "0" without tax) to Steuerschlüssel.
@@ -276,6 +294,7 @@ pub struct KategorieRegel {
     pub nachfrage: Option<String>,
     /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
     #[serde(default)]
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<String>,
     /// A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
     /// a tax-free payment service books like a bank fee).
@@ -286,6 +305,7 @@ pub struct KategorieRegel {
     #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -496,6 +516,7 @@ pub struct Steuerschluessel {
     #[serde(flatten)]
     pub regel: SchluesselRegel,
     pub vorsteuer: bool,
+    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }
@@ -504,6 +525,7 @@ pub struct Steuerschluessel {
 pub struct Kategorie {
     #[serde(flatten)]
     pub regel: KategorieRegel,
+    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }
@@ -512,6 +534,7 @@ pub struct Kategorie {
 #[schemars(rename = "Gueltig{T}")]
 pub struct Gueltig<T> {
     pub version: Version,
+    #[serde(rename = "entries")]
     pub eintraege: Vec<T>,
 }
 
@@ -524,6 +547,7 @@ fn quelle(eigene: &Option<Quelle>, v: &Version) -> (String, NaiveDate) {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DatumPayload {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -531,7 +555,7 @@ pub struct DatumPayload {
 pub struct SteuerschluesselGueltig;
 
 impl Command for SteuerschluesselGueltig {
-    const NAME: &'static str = "steuerschluessel.gueltig";
+    const NAME: &'static str = "steuerschluessel.valid";
     const DESCRIPTION: &'static str =
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.";
     const KIND: Kind = Kind::Query;
@@ -560,9 +584,11 @@ impl Command for SteuerschluesselGueltig {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KategorienPayload {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// ausgabe or einnahme; none: both.
     #[serde(default)]
+    #[serde(rename = "direction")]
     pub richtung: Option<String>,
 }
 
@@ -570,7 +596,7 @@ pub struct KategorienPayload {
 pub struct KategorieListe;
 
 impl Command for KategorieListe {
-    const NAME: &'static str = "kategorie.liste";
+    const NAME: &'static str = "category.list";
     const DESCRIPTION: &'static str = "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;

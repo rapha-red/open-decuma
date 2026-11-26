@@ -25,7 +25,7 @@ pub fn regeln(eintraege: &[Value]) -> Vec<Land> {
         .iter()
         .filter_map(|e| {
             Some(Land {
-                kennung: e["schluessel"].as_str()?.into(),
+                kennung: e["key"].as_str()?.into(),
                 vorsatz: e["vorsatz"].as_str()?.into(),
                 schreibweisen: [e["schreibweise"].as_str(), e["auch"].as_str()]
                     .into_iter()

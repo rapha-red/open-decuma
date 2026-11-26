@@ -21,7 +21,7 @@ def versionen(texte):
             d = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
             continue  # regelwerk-pruefen reports it
-        out[(d.get("art"), d.get("kennung"), str(d.get("gueltig_ab")))] = (name, d)
+        out[(d.get("kind"), d.get("kennung"), str(d.get("valid_from")))] = (name, d)
     return out
 
 

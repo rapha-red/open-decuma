@@ -92,7 +92,7 @@ fn svz(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
     };
-    let lesarten: Vec<&Value> = match g.get("vorjahr") {
+    let lesarten: Vec<&Value> = match g.get("prior_year") {
         Some(Value::Array(a)) => a.iter().collect(),
         Some(v) => vec![v],
         None => return Err("no previous year".into()),
@@ -128,7 +128,7 @@ fn svz_neu(r: &Regeln, f: &Value) -> Result<(), String> {
         if s(e, &["kz38"]).map(|x| x.parse::<Betrag>().ok()) != Some(Some(svz.kz38)) {
             diff.push(format!("kz38 {} expected {:?}", svz.kz38, s(e, &["kz38"])));
         }
-        if let Some(m) = e.get("monate").and_then(Value::as_integer)
+        if let Some(m) = e.get("months").and_then(Value::as_integer)
             && svz.monate != Some(m as u32)
         {
             diff.push(format!("monate {:?} expected {m}", svz.monate));
@@ -174,7 +174,7 @@ fn svz_neu(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("unternehmer")?
                 .iter()
-                .zip(e.and_then(|e| e["ergebnis"].as_array()).ok_or("ergebnis")?)
+                .zip(e.and_then(|e| e["result"].as_array()).ok_or("ergebnis")?)
             {
                 let monatlich = s(u, &["jahr"]) == Some("Kalendermonat");
                 let ist = dauerfrist::mit_sondervorauszahlung(monatlich).then(|| {
@@ -259,7 +259,7 @@ fn svz_im_jahr(r: &Regeln, f: &Value) -> Result<(), String> {
             .find(|(z, _)| z.kennung() == gewaehlt)
             .ok_or("gueltig_ab")?;
         let angenommen = bis >= am;
-        let soll = match e.get("ergebnis").and_then(Value::as_array) {
+        let soll = match e.get("result").and_then(Value::as_array) {
             Some(a) => a.get(n).cloned().unwrap_or(Value::Table(Default::default())),
             None => e.clone(),
         };
@@ -416,7 +416,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("jahressteuern")?
                 .iter()
-                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                .zip(e["result"].as_array().ok_or("ergebnis")?)
             {
                 let betrag = b(x, &["betrag"])?;
                 let ist = if s(x, &["steuer"]) == Some("Gewerbesteuer") {
@@ -435,7 +435,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 None => (b(va, &["betrag"])?, d(va, "gesetzlich_faellig").ok_or("faellig")?),
             };
             let eingang = d(va, "eingang");
-            let zahl = &g["zahlung"];
+            let zahl = &g["payment"];
             let gezahlt = z::tag_der_zahlung(&w, weg(zahl), faellig, datum(zahl).ok_or("datum")?);
             let x = z::saeumniszuschlag(&w, betrag, faellig, eingang, gezahlt, weg(zahl), nw);
             if let Some(t) = d(&e, "ende_der_schonfrist")
@@ -475,11 +475,11 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
             let betrag = b(st, &["betrag"])?;
             let faellig = d(st, "faellig").ok_or("faellig")?;
             let zahlungen = g
-                .get("zahlungen")
+                .get("payments")
                 .or(g.get("gutschriften"))
                 .and_then(Value::as_array)
                 .ok_or("zahlungen")?;
-            for (zahl, soll_) in zahlungen.iter().zip(e["ergebnis"].as_array().ok_or("ergebnis")?) {
+            for (zahl, soll_) in zahlungen.iter().zip(e["result"].as_array().ok_or("ergebnis")?) {
                 let gezahlt = z::tag_der_zahlung(&w, weg(zahl), faellig, datum(zahl).ok_or("datum")?);
                 let x = z::saeumniszuschlag(&w, betrag, faellig, None, gezahlt, weg(zahl), nw);
                 soll(soll_, "saeumniszuschlag", x.saeumniszuschlag, &mut diff);
@@ -503,8 +503,8 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             soll(&e, "abgerundeter_betrag", x.abgerundet, &mut diff);
             soll(&e, "je_monat", x.je_monat, &mut diff);
-            for m in e.get("monate").and_then(Value::as_array).into_iter().flatten() {
-                let n = m["monat"].as_integer().unwrap_or(0) as u32;
+            for m in e.get("months").and_then(Value::as_array).into_iter().flatten() {
+                let n = m["month"].as_integer().unwrap_or(0) as u32;
                 if d(m, "von") != Some(z::monatsbeginn(faellig, n))
                     || d(m, "bis") != Some(z::monatsbeginn(faellig, n + 1) - chrono::Days::new(1))
                 {
@@ -541,7 +541,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
             let faelle: Vec<(chrono::NaiveDate, Value)> = match g.get("bekanntgaben").and_then(Value::as_array) {
                 Some(a) => a
                     .iter()
-                    .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                    .zip(e["result"].as_array().ok_or("ergebnis")?)
                     .map(|(x, y)| (d(x, "datum").unwrap(), y.clone()))
                     .collect(),
                 None => vec![(d(g, "bekanntgabe_des_bescheids").ok_or("bekanntgabe")?, e.clone())],
@@ -564,7 +564,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "vw-zahl-013" => {
             for x in e["zinslaufbeginn"].as_array().ok_or("zinslaufbeginn")? {
-                let jahr = x["jahr"].as_integer().unwrap_or(0) as i32;
+                let jahr = x["year"].as_integer().unwrap_or(0) as i32;
                 if z::zinslaufbeginn(&w, jahr) != d(x, "datum") {
                     diff.push(format!("{jahr}: {:?}", z::zinslaufbeginn(&w, jahr)));
                 }
@@ -576,7 +576,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("erklaerungen")?
                 .iter()
-                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                .zip(e["result"].as_array().ok_or("ergebnis")?)
             {
                 match z::verspaetungszuschlag(
                     &w,
@@ -598,7 +598,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("antraege")?
                 .iter()
-                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                .zip(e["result"].as_array().ok_or("ergebnis")?)
             {
                 let ist = z::stundbar(s(x, &["steuer"]).unwrap_or_default());
                 if ist != soll_["stundbar"].as_bool() {
@@ -797,7 +797,7 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
                     .as_array()
                     .ok_or("gesellschafter")?
                     .iter()
-                    .zip(e[var]["rechnungen"].as_array().ok_or("rechnungen")?)
+                    .zip(e[var]["invoices"].as_array().ok_or("rechnungen")?)
                 {
                     let ab = a::abzug(
                         &w,
@@ -817,7 +817,7 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("gesellschafter")?
                 .iter()
-                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                .zip(e["result"].as_array().ok_or("ergebnis")?)
             {
                 // Nullwert, a confession known without a Merkmal, a Merkmal of another year: none applies.
                 let merk = match s(x, &["lage"]) {
@@ -884,7 +884,7 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             let x = a::bescheinigungsdaten(beschluss, auszahlung, 2026, &ab, d(g, "abfuehrung_am"))
                 .map_err(|e| e.message)?;
-            let i = &e["inhalt"];
+            let i = &e["content"];
             if d(e, "ausstellbar_ab") != Some(x.ausstellbar_ab)
                 || d(i, "beschluss_vom") != Some(x.beschluss_vom)
                 || d(i, "zahlungstag") != Some(x.zahlungstag)
@@ -949,7 +949,7 @@ fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
                 Some(a) => a
                     .iter()
                     .cloned()
-                    .zip(e["ergebnis"].as_array().ok_or("ergebnis")?.iter().cloned())
+                    .zip(e["result"].as_array().ok_or("ergebnis")?.iter().cloned())
                     .collect(),
                 None => vec![(g.clone(), e.clone())],
             };
@@ -1005,7 +1005,7 @@ fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
                     .map(|a| Ok((s(a, &["person"]).unwrap_or_default().to_string(), b(a, &["prozent"])?)))
                     .collect::<Result<_, String>>()?;
                 let ist = o::wirtschaftlich_berechtigte(&w, &anteile);
-                let soll_p: Vec<&str> = soll_["personen"]
+                let soll_p: Vec<&str> = soll_["persons"]
                     .as_array()
                     .ok_or("personen")?
                     .iter()
@@ -1072,7 +1072,7 @@ pub fn frist_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("moeglicher_spaeterer_tag {:?}", x.moeglicher_spaeterer_tag));
             }
             if s(e, &["kennzeichnung"]).is_some_and(|k| k.starts_with("Annahme")) != x.aufgabedatum_angenommen {
-                diff.push("aufgabedatum_angenommen".into());
+                diff.push("mailing_date_accepted".into());
             }
         }
         "Einspruchsfrist, Steueranmeldung" => cmp(
@@ -1119,7 +1119,7 @@ fn bescheid(f: &Value) -> Result<(), String> {
         "vw-bescheid-001" | "vw-bescheid-002" => {
             let (er, bes) = (&g["erklaert"], &g["bescheid"]);
             let z = bs::vergleich(&|k| wert(er, k), &|k| wert(bes, k));
-            let soll_z = e["abweichungen"].as_array().ok_or("abweichungen")?;
+            let soll_z = e["deviations"].as_array().ok_or("abweichungen")?;
             if z.len() != soll_z.len() {
                 diff.push(format!("{} lines differ, expected {}", z.len(), soll_z.len()));
             }
@@ -1163,7 +1163,7 @@ fn bescheid(f: &Value) -> Result<(), String> {
             );
             let abschluss_eigen = kst - bank;
             let abschluss_bes = b(bes, &["abschlusszahlung_koerperschaftsteuer"])?;
-            let soll_z = e["abweichungen"].as_array().ok_or("abweichungen")?;
+            let soll_z = e["deviations"].as_array().ok_or("abweichungen")?;
             if z.len() != 1
                 || wert(&soll_z[0], "differenz") != Some(z[0].abweichung)
                 || wert(&soll_z[1], "differenz") != Some(abschluss_bes - abschluss_eigen)
@@ -1202,7 +1202,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 ..Default::default()
             };
             let k = p::kalender(&w, 2027, &fakten);
-            for soll_ in e["eintraege"].as_array().ok_or("eintraege")? {
+            for soll_ in e["entries"].as_array().ok_or("eintraege")? {
                 let name = s(soll_, &["pflicht"]).unwrap_or_default();
                 let Some(x) = k.iter().find(|x| x.pflicht == name) else {
                     diff.push(format!("no entry {name}"));
@@ -1213,7 +1213,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                     Some(_) => d(soll_, "datum") == x.datum,
                     None => d(soll_, "bis").is_none_or(|b| Some(b) == x.datum),
                 };
-                if soll_["eintrag"].as_bool() != Some(x.eintrag)
+                if soll_["entry"].as_bool() != Some(x.eintrag)
                     || !datum_ok
                     || d(soll_, "von").is_some_and(|v| Some(v) != x.von)
                 {
@@ -1226,7 +1226,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("werte")?
                 .iter()
-                .zip(e["ausloeser"].as_array().ok_or("ausloeser")?)
+                .zip(e["trigger"].as_array().ok_or("ausloeser")?)
             {
                 let betrag = b(x, &["betrag"])?;
                 let gr = s(x, &["groesse"]).unwrap_or_default();
@@ -1277,7 +1277,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .ok_or("entgelte")?
                 .iter()
-                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                .zip(e["result"].as_array().ok_or("ergebnis")?)
             {
                 let k = p::ksa(&w, 2026, b(x, &["betrag"])?).map_err(|e| e.message)?;
                 soll(soll_, "abgabe_2026", k.abgabe, &mut diff);
@@ -1397,7 +1397,7 @@ fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
     let mut diff = vec![];
     let ergebnis = |nr: i64| {
         f.get("erwartet")
-            .and_then(|e| e["ergebnis"].as_array())
+            .and_then(|e| e["result"].as_array())
             .and_then(|a| a.iter().find(|x| x["nr"].as_integer() == Some(nr)))
     };
     for x in eingaben {
@@ -1463,7 +1463,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let mut f = f.clone();
             let g = f.get_mut("gegeben").and_then(Value::as_table_mut).ok_or("gegeben")?;
             g.insert("mandant".into(), toml::toml! { zeitraumart = "Kalendermonat" }.into());
-            g.insert("vorjahr".into(), toml::toml! { summe_kz83 = "33000.00" }.into());
+            g.insert("prior_year".into(), toml::toml! { summe_kz83 = "33000.00" }.into());
             svz_im_jahr(r, &f)
         }
         "vw-gruend-002" => gruendung(f),

@@ -21,7 +21,7 @@
   let kontoId = $state('')
   let profilId = $state('')
   let error = $state<unknown>(null)
-  Promise.all([query('bankkonto.liste', {}), query('bankprofil.liste', {})]).then(
+  Promise.all([query('bank_account.list', {}), query('bank_profile.list', {})]).then(
     ([k, p]) => {
       konten = k.bankkonten.filter((x) => !x.geschlossen_am)
       profile = p
@@ -76,7 +76,7 @@
     if (error) schluessel = crypto.randomUUID()
     error = null
     try {
-      ergebnis = await command('bankdatei.importieren', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
+      ergebnis = await command('bank_file.import', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
       zaehlen()
     } catch (e) {
       error = e

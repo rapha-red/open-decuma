@@ -422,7 +422,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         // The limit applies to the cost without deductible Vorsteuer (§ 9b Abs. 1 EStG).
         "ja-anlage-009" | "ja-anlage-010" => {
             let e = e.ok_or("erwartet")?;
-            let re = &g["rechnung"];
+            let re = &g["invoice"];
             let ak = verzeichnis::anschaffungskosten(
                 b(re, "netto").ok_or("netto")?,
                 b(re, "steuer").ok_or("steuer")?,
@@ -589,7 +589,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 x => Err(format!("engine {x:?}, expected no useful life")),
             };
         }
-        // A changed useful life after Abschreibung is posted is refused (anlage.nutzungsdauer_aendern);
+        // A changed useful life after Abschreibung is posted is refused (asset.update_useful_life);
         // the kb has no rule for it. Checked by the Command: crates/decuma-server/tests/jahresabschluss.rs.
         "ja-anlage-024" | "ja-wechsel-004" | "ja-wechsel-007" | "ja-wechsel-009" | "ja-wechsel-010"
         | "ja-wechsel-011" | "ja-wechsel-012" | "ja-wechsel-013" | "ja-wechsel-014" => {
@@ -846,7 +846,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let mit = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, true);
             let d = &e["darstellung_des_sofortabzugs"];
             if s(d, "vorgabe") != Some("ohne Abgang")
-                || d.get("rueckfrage").and_then(Value::as_bool) != Some(false)
+                || d.get("question").and_then(Value::as_bool) != Some(false)
                 || (sp.anschaffungskosten_ende, sp.abschreibungen_ende) != (Betrag::from(6000), Betrag::from(2700))
                 || (mit.anschaffungskosten_ende, mit.abschreibungen_ende, mit.buchwert_ende)
                     != (Betrag::from(5400), Betrag::from(2100), sp.buchwert_ende)
@@ -955,8 +955,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let klein = j
                 .eintraege
                 .iter()
-                .find(|x| x["schluessel"] == "rechnungsabgrenzung_kleinbetrag")
-                .unwrap()["betrag"]
+                .find(|x| x["key"] == "rechnungsabgrenzung_kleinbetrag")
+                .unwrap()["amount"]
                 .as_str()
                 .unwrap()
                 .parse::<Betrag>()
@@ -1190,7 +1190,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         // A difference is named and never booked away: the check is "offen" with the amount.
         "ja-abschluss-012" => {
-            let k = &g["bankkonto"];
+            let k = &g["bank_account"];
             let d = b(k, "buchsaldo").unwrap() - b(k, "auszugssaldo_zum_stichtag").unwrap();
             return if ablehnung && d == Betrag::from(150) {
                 Ok(())
@@ -1266,7 +1266,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {basis} {rl}"));
             }
             if id == "ja-abschluss-024" || id == "ja-abschluss-048" {
-                let u = j.eintraege.iter().find(|x| x["schluessel"] == "ug_ruecklage").unwrap();
+                let u = j.eintraege.iter().find(|x| x["key"] == "ug_ruecklage").unwrap();
                 let k = |f: &str| u[f].as_str().unwrap().to_string();
                 let gv = b(g, "gewinnvortrag").unwrap();
                 let vv = b(g, "verlustvortrag").unwrap();
@@ -1759,7 +1759,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             } else {
                 let e = e.ok_or("erwartet")?;
                 if s(e, "art") == Some("gefragt") {
-                    let v = &e["vorschlag"];
+                    let v = &e["proposal"];
                     if vk.is_some() || vg.is_some() || !keine_rueckstellung(&rechne(vk, vg)) {
                         diff.push("computed before the confirmation".into());
                     }
@@ -2064,7 +2064,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         // Starting during the year (Migration 1): the Rückfrage of the Bankkonto and Weg C.
         "ja-wechsel-015" => {
             let a = &g["auszug"];
-            let differenz = b(a, "anfangssaldo").unwrap() - b(&g["bankkonto"], "buchsaldo_vor_import").unwrap();
+            let differenz = b(a, "anfangssaldo").unwrap() - b(&g["bank_account"], "buchsaldo_vor_import").unwrap();
             let tag: chrono::NaiveDate = s(a, "von").unwrap().parse().unwrap();
             let bilanz = s(&g["mandant"], "gewinnermittlung") == Some("Bilanz");
             if decuma_buchhaltung::bank::anfangssaldo_frage(differenz, tag, bilanz).map(|x| x.len()) != Some(3) {
@@ -2124,7 +2124,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 .as_array()
                 .unwrap()
                 .iter()
-                .zip(e["ergebnis"].as_array().unwrap())
+                .zip(e["result"].as_array().unwrap())
             {
                 let nr = x["nr"].as_integer().unwrap_or_default();
                 let ist = match nr {
@@ -2309,7 +2309,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         .iter()
                         .find(|y| i(y, "nr") == i(x, "nr"))
                         .ok_or("eingabe")?;
-                    // The close without a Buchung needs its reason (vorgang.ohne_buchung_erledigen).
+                    // The close without a Buchung needs its reason (case.resolve_without_buchung).
                     let angenommen =
                         s(&eingabe["abschluss_ohne_buchung"], "grund").is_some_and(|g| !g.trim().is_empty());
                     if x.get("abschluss_angenommen").and_then(Value::as_bool) != Some(angenommen)
@@ -2333,7 +2333,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
-        // The final payment of a previous year against its Rückstellung, as steuerzahlung.vermerken
+        // The final payment of a previous year against its Rückstellung, as tax_payment.record
         // books it (decuma_verwaltung::zahlungsplan::abschlusszahlung), on SKR04 and SKR03.
         "ja-abschluss-041" | "ja-abschluss-042" | "ja-abschluss-043" => {
             let e = e.ok_or("erwartet")?;
@@ -2973,7 +2973,7 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let wahl = g.get("wahl_des_jahres").ok_or("wahl")?;
             let mut pools = vec![];
             for z in g.get("zugaenge").and_then(Value::as_array).ok_or("zugaenge")? {
-                let jahr = z.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
+                let jahr = z.get("year").and_then(Value::as_integer).ok_or("jahr")? as i32;
                 let netto = b(z, "anschaffungskosten").ok_or("anschaffungskosten")?;
                 let w = s(wahl, &jahr.to_string()).and_then(crate::ausgaben::wahl);
                 if anlage::einordnen(netto, w, &grenzen) != Ok(Behandlung::Sammelposten) {
@@ -2997,7 +2997,7 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
             for a in e.get("aufloesung").and_then(Value::as_array).ok_or("aufloesung")? {
-                let jahr = a.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
+                let jahr = a.get("year").and_then(Value::as_integer).ok_or("jahr")? as i32;
                 let mut summe = Betrag::ZERO;
                 for (bildung, netto) in &pools {
                     let x = anlage::aufloesung(*netto, *bildung, jahr, grenzen.rundung);
@@ -3083,7 +3083,7 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             let jahr = |y: i32| anlage::aufloesung(netto, 2026, y, grenzen.rundung);
             for a in e.get("aufloesung").and_then(Value::as_array).into_iter().flatten() {
-                let y = a.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
+                let y = a.get("year").and_then(Value::as_integer).ok_or("jahr")? as i32;
                 if b(a, "betrag") != Some(jahr(y)) {
                     diff.push(format!("{y}: engine {}", jahr(y)));
                 }
@@ -3093,7 +3093,7 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             {
                 diff.push("fifth per year".into());
             }
-            if let Some(jahre) = e.get("jahre").and_then(Value::as_array) {
+            if let Some(jahre) = e.get("years").and_then(Value::as_array) {
                 let ist: Vec<i64> = (2026..2032).filter(|y| !jahr(*y).is_zero()).map(i64::from).collect();
                 if jahre.iter().filter_map(Value::as_integer).collect::<Vec<_>>() != ist {
                     diff.push(format!("years {ist:?}"));
@@ -3112,7 +3112,7 @@ fn konto<'a>(r: &'a Regeln, kennung: &str, nr: &str) -> Option<&'a serde_json::V
         .2
         .as_array()?
         .iter()
-        .find(|e| e["schluessel"] == nr)
+        .find(|e| e["key"] == nr)
 }
 
 /// The SKR03 Konto the rule data map to an SKR04 Konto.
@@ -3124,7 +3124,7 @@ pub fn skr03(r: &Regeln, skr04: &str) -> Option<String> {
         .as_array()?
         .iter()
         .find(|e| e["skr04"] == skr04)
-        .and_then(|e| e["schluessel"].as_str())
+        .and_then(|e| e["key"].as_str())
         .map(str::to_string)
 }
 
@@ -3316,7 +3316,7 @@ pub fn frist_fall(f: &Value) -> Option<Result<(), String>> {
             let nicht = j
                 .eintraege
                 .iter()
-                .find(|x| x["schluessel"] == "offenlegung")
+                .find(|x| x["key"] == "offenlegung")
                 .is_some_and(|x| x["verschiebung"] == false);
             if k != "ohne Wochenendverschiebung gerechnet" || !nicht {
                 diff.borrow_mut().push(format!("mark {k}"));

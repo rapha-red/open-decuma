@@ -15,7 +15,7 @@ KATALOGE = {
     "fristen": "katalog-fristen",
     "offene-posten": "katalog-offene-posten",
     "lohn": "katalog-lohn",
-    "rechnungen": "katalog-rechnungen",
+    "invoices": "katalog-rechnungen",
     "kategorien": "katalog/kategorien",
     "jahresabschluss": "katalog-jahresabschluss",
     "verwaltung": "katalog-verwaltung",
@@ -49,10 +49,10 @@ def ohne_prosa(v, prosa=PROSA):
 def kategorie_fall(f):
     f = ohne_prosa(f, PROSA_KATEGORIEN)
     if "bezeichnung" in f:
-        f["bezeichnung"] = {k: x for k, x in f["bezeichnung"].items() if k in ("urteil", "vorschlag")}
+        f["name"] = {k: x for k, x in f["name"].items() if k in ("urteil", "vorschlag")}
     for kz in f.get("erwartet", {}).get("kennzahlen", []):
         if "bedingung" in kz:
-            kz["bedingung"] = "ja"
+            kz["condition"] = "ja"
     return f
 
 

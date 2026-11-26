@@ -85,9 +85,9 @@ export class Decuma {
     return new Decuma(env.DECUMA_URL ?? 'http://127.0.0.1:8080', { token: env.DECUMA_API_KEY, ...opts })
   }
 
-  /** Signs a person in (`sitzung.anmelden`) and keeps the session token; `code` is the second factor. */
+  /** Signs a person in (`session.sign_in`) and keeps the session token; `code` is the second factor. */
   async anmelden(email: string, passwort: string, code?: string): Promise<this> {
-    this.token = (await this.command('sitzung.anmelden', { email, passwort, ...(code ? { code } : {}) })).token
+    this.token = (await this.command('session.sign_in', { email, passwort, ...(code ? { code } : {}) })).token
     return this
   }
 
@@ -151,9 +151,9 @@ export class Decuma {
     }
   }
 
-  /** Stores one file unchanged in the Belegablage (bytes: `new Blob([bytes])`); returns `hash` (SHA-256) for beleg.einliefern. */
+  /** Stores one file unchanged in the Belegablage (bytes: `new Blob([bytes])`); returns `hash` (SHA-256) for beleg.deliver. */
   async hochladen(inhalt: Blob, medientyp: string): Promise<{ hash: string; groesse: number; medientyp: string }> {
-    return (await this.send('POST', '/v1/dateien', inhalt, { 'Content-Type': medientyp })).json()
+    return (await this.send('POST', '/v1/files', inhalt, { 'Content-Type': medientyp })).json()
   }
 
   /** `hochladen` for a file on disk (Node); the media type follows the extension unless given. */
@@ -166,7 +166,7 @@ export class Decuma {
 
   /** A file of the instance (an export) by the reference a Command returned. */
   async datei(ref: string): Promise<Blob> {
-    return (await this.send('GET', `/v1/dateien/${ref}`)).blob()
+    return (await this.send('GET', `/v1/files/${ref}`)).blob()
   }
 }
 

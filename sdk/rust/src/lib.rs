@@ -8,13 +8,13 @@
 //! use decuma_sdk::{Client, types};
 //! let anon = Client::new("http://127.0.0.1:8080");
 //! let s = anon
-//!     .sitzung_anmelden(
+//!     .session_sign_in(
 //!         &types::AnmeldenPayload { email: "erika.muster@example.com".into(), passwort: "...".into(), code: None },
 //!         &Default::default(),
 //!     )
 //!     .await?;
 //! let client = anon.token(s.wert.token);
-//! let mandanten = client.mandant_liste(&Default::default()).await?;
+//! let mandanten = client.mandant_list(&Default::default()).await?;
 //! # Ok(()) }
 //! ```
 //!
@@ -160,7 +160,7 @@ impl Client {
         }
     }
 
-    /// Signs a person in (`sitzung.anmelden`) and returns the client with the session token;
+    /// Signs a person in (`session.sign_in`) and returns the client with the session token;
     /// `code` is the second factor.
     pub async fn anmelden(self, email: &str, passwort: &str, code: Option<&str>) -> Result<Self, Error> {
         let payload = types::AnmeldenPayload {
@@ -168,7 +168,7 @@ impl Client {
             passwort: passwort.into(),
             code: code.map(Into::into),
         };
-        let sitzung = self.sitzung_anmelden(&payload, &Opts::default()).await?;
+        let sitzung = self.session_sign_in(&payload, &Opts::default()).await?;
         Ok(self.token(sitzung.wert.token))
     }
 
@@ -235,7 +235,7 @@ impl Client {
     ) -> Result<Ergebnis<R>, Error> {
         let mut body = json!({ "payload": payload });
         if let Some(b) = &opts.begruendung {
-            body["begruendung"] = json!(b);
+            body["rationale"] = json!(b);
         }
         let mut r = self
             .request(reqwest::Method::POST, &format!("/v1/commands/{name}"))
@@ -263,14 +263,14 @@ impl Client {
             gesamt: usize,
         }
         let mut q = serde_json::to_value(abfrage).expect("a Listenabfrage is JSON");
-        q["pro_seite"] = q
-            .get("pro_seite")
+        q["per_page"] = q
+            .get("per_page")
             .filter(|v| !v.is_null())
             .cloned()
             .unwrap_or(json!(500));
         let mut alle = Vec::new();
         for seite in 1.. {
-            q["seite"] = json!(seite);
+            q["page"] = json!(seite);
             let s: Seite<R> = self.query(name, &q).await?;
             let leer = s.zeilen.is_empty();
             alle.extend(s.zeilen);
@@ -313,10 +313,10 @@ impl Client {
         }
     }
 
-    /// Stores one file unchanged in the Belegablage; returns its SHA-256 (`hash`) for beleg.einliefern.
+    /// Stores one file unchanged in the Belegablage; returns its SHA-256 (`hash`) for beleg.deliver.
     pub async fn hochladen(&self, inhalt: Vec<u8>, medientyp: &str) -> Result<Hochgeladen, Error> {
         let r = self
-            .request(reqwest::Method::POST, "/v1/dateien")
+            .request(reqwest::Method::POST, "/v1/files")
             .header("Content-Type", medientyp)
             .body(inhalt);
         Ok(Self::send(r).await?.json().await?)
@@ -324,7 +324,7 @@ impl Client {
 
     /// A file of the instance (an export) by the reference a Command returned.
     pub async fn datei(&self, reference: &str) -> Result<Vec<u8>, Error> {
-        let r = self.request(reqwest::Method::GET, &format!("/v1/dateien/{reference}"));
+        let r = self.request(reqwest::Method::GET, &format!("/v1/files/{reference}"));
         Ok(Self::send(r).await?.bytes().await?.to_vec())
     }
 }

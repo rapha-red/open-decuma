@@ -57,8 +57,8 @@ impl Default for Einstellungen {
 }
 
 impl Einstellungen {
-    /// `DECUMA_PUBLIC_URL` (the address the links in mail point to), `DECUMA_BESTAETIGUNG_MINUTEN`
-    /// (default 1440), `DECUMA_RESET_MINUTEN` (default 60), `DECUMA_LINK_AGB`,
+    /// `DECUMA_PUBLIC_URL` (the address the links in mail point to), `DECUMA_CONFIRMATION_MINUTES`
+    /// (default 1440), `DECUMA_RESET_MINUTES` (default 60), `DECUMA_LINK_AGB`,
     /// `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM`, `DECUMA_LINK_AVV`, and the versions of the
     /// texts to accept (`rechtstexte::aus_umgebung`).
     pub fn from_env() -> Result<Self, String> {
@@ -74,8 +74,8 @@ impl Einstellungen {
         };
         let e = Self {
             basis: OnceLock::new(),
-            bestaetigung_gueltig: minuten("DECUMA_BESTAETIGUNG_MINUTEN", 24 * 60)?,
-            reset_gueltig: minuten("DECUMA_RESET_MINUTEN", 60)?,
+            bestaetigung_gueltig: minuten("DECUMA_CONFIRMATION_MINUTES", 24 * 60)?,
+            reset_gueltig: minuten("DECUMA_RESET_MINUTES", 60)?,
             links: Links {
                 agb: var("DECUMA_LINK_AGB"),
                 datenschutz: var("DECUMA_LINK_DATENSCHUTZ"),
@@ -310,7 +310,7 @@ pub struct TokenPayload {
 pub struct BestaetigungAnfordern;
 
 impl Command for BestaetigungAnfordern {
-    const NAME: &'static str = "account.email_bestaetigung_anfordern";
+    const NAME: &'static str = "account.request_email_confirmation";
     const DESCRIPTION: &'static str =
         "Send a new confirmation link to the address. Answers the same whether the address has an Account or not.";
     const SCOPE: Scope = Scope::Account;
@@ -332,7 +332,7 @@ impl Command for BestaetigungAnfordern {
 pub struct Bestaetigen;
 
 impl Command for Bestaetigen {
-    const NAME: &'static str = "account.email_bestaetigen";
+    const NAME: &'static str = "account.confirm_email";
     const DESCRIPTION: &'static str = "Confirm the e-mail address with the token of the confirmation link.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
@@ -358,7 +358,7 @@ pub(crate) async fn bestaetigt_setzen(ctx: &mut Ctx, account: AccountId) -> Resu
 pub struct PasswortVergessen;
 
 impl Command for PasswortVergessen {
-    const NAME: &'static str = "account.passwort_vergessen";
+    const NAME: &'static str = "account.forgot_password";
     const DESCRIPTION: &'static str =
         "Send a link to set a new password. Answers the same whether the address has an Account or not.";
     const SCOPE: Scope = Scope::Account;
@@ -378,18 +378,19 @@ impl Command for PasswortVergessen {
 pub struct ZuruecksetzenPayload {
     /// The token from the link.
     pub token: String,
+    #[serde(rename = "new_password")]
     pub neues_passwort: String,
 }
 
 pub struct PasswortZuruecksetzen;
 
 impl Command for PasswortZuruecksetzen {
-    const NAME: &'static str = "account.passwort_zuruecksetzen";
+    const NAME: &'static str = "account.reset_password";
     const DESCRIPTION: &'static str =
         "Set a new password with the token of the reset link; ends every session of the Account.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["token", "neues_passwort"];
+    const SECRET: &'static [&'static str] = &["token", "new_password"];
     type Payload = ZuruecksetzenPayload;
     type Output = Ok_;
     async fn handle(p: ZuruecksetzenPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
@@ -417,7 +418,7 @@ pub use decuma_commands::chain::Leer;
 pub struct BestaetigtMarkieren;
 
 impl Command for BestaetigtMarkieren {
-    const NAME: &'static str = "account.email_bestaetigt_markieren";
+    const NAME: &'static str = "account.mark_email_confirmed";
     const DESCRIPTION: &'static str =
         "Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs).";
     const SCOPE: Scope = Scope::Account;
@@ -430,7 +431,7 @@ impl Command for BestaetigtMarkieren {
                 "only the installation itself marks an address as confirmed",
             )
             .de("Nur die Installation selbst kann eine Adresse als bestätigt markieren.")
-            .next("Confirm the address with the link (account.email_bestaetigung_anfordern).")
+            .next("Confirm the address with the link (account.request_email_confirmation).")
             .next_de("E-Mail-Adresse bestätigen; Link erneut senden"));
         }
         let account = AccountId(ctx.target.id());

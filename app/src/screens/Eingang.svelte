@@ -54,9 +54,9 @@
     let fragen = 0
     try {
       for (const id of wahl) {
-        const v = await query('vorgang.lesen', { vorgang_id: id })
+        const v = await query('case.get', { vorgang_id: id })
         if (!v.vorschlag) continue
-        const r = await command('buchung.erfassen', { ...v.vorschlag.erfassung, vorgang_id: id })
+        const r = await command('buchung.record', { ...v.vorschlag.erfassung, vorgang_id: id })
         if (r.buchung_id) n++
         else fragen++
       }
@@ -83,12 +83,12 @@
   let dubletten = $state<'ablehnen' | 'zulassen' | null>(null)
   let error = $state<unknown>(null)
   $effect(() => {
-    if (s[1] === 'einstellungen') query('eingang.einstellungen', {}).then((r) => (dubletten = r.dubletten), (e) => (error = e))
+    if (s[1] === 'einstellungen') query('inbox.settings', {}).then((r) => (dubletten = r.dubletten), (e) => (error = e))
   })
   async function setzen(v: 'ablehnen' | 'zulassen') {
     error = null
     try {
-      dubletten = (await command('eingang.einstellungen_setzen', { dubletten: v })).dubletten
+      dubletten = (await command('inbox.set_settings', { dubletten: v })).dubletten
       toast(t('toast.gespeichert'))
     } catch (e) {
       error = e
@@ -100,7 +100,7 @@
   <div class="page-head">
     <h1>{t('nav.eingang')}</h1>
     <div class="actions">
-      <a class="btn" href="#/eingang/einstellungen">{t('eingang.einstellungen')}</a>
+      <a class="btn" href="#/eingang/einstellungen">{t('inbox.settings')}</a>
       <a class="btn" href={dorthin('/eingang/import')}>{t('import.titel')}</a>
       <a class="btn primary" href="#/startseite/scannen"><Icon name="hochladen" size={18} />{t('eingang.hochladen')}</a>
     </div>
@@ -120,7 +120,7 @@
     </div>
   {/if}
   <Refusal error={bulkFehler} />
-  <Table label={t('nav.eingang')} columns={cols} liste="eingang.liste" csv="eingang.csv" {reload} onpage={(p) => ((anzahl = p.gesamt), (zeilen = p.rows), (wahl = wahl.filter((id) => p.rows.some((r) => r.vorgang_id === id))))}>
+  <Table label={t('nav.eingang')} columns={cols} liste="inbox.list" csv="eingang.csv" {reload} onpage={(p) => ((anzahl = p.gesamt), (zeilen = p.rows), (wahl = wahl.filter((id) => p.rows.some((r) => r.vorgang_id === id))))}>
     {#snippet cell(z, c)}
       {#if c.key === 'zeile'}{#if z.zustand === 'vorgeschlagen'}<input class="wahl" type="checkbox" aria-label={t('eingang.bulk.eine', { was: z.zeile })} bind:group={wahl} value={z.vorgang_id} />{/if}<a href={offen(z.vorgang_id)}>{z.zeile}</a>
       {:else if c.key === 'betrag'}<span class="betrag">{c.value(z)}</span>
@@ -134,7 +134,7 @@
 </section>
 
 {#if s[1] === 'einstellungen'}
-  <Sheet title={t('eingang.einstellungen')} close="#/eingang" trail={[[t('nav.eingang'), '#/eingang']]}>
+  <Sheet title={t('inbox.settings')} close="#/eingang" trail={[[t('nav.eingang'), '#/eingang']]}>
     <fieldset class="choice">
       <legend>{t('dubletten.frage')}</legend>
       {#each ['ablehnen', 'zulassen'] as const as d (d)}

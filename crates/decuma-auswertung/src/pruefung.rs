@@ -1,10 +1,10 @@
 //! Migration 1 (#126): the two artefacts for a tax audit (kb accounting/gobd-verfahrensdokumentation.md,
 //! sections "Verfahrensdokumentation" and "Datenzugriff").
 //!
-//! - `verfahrensdokumentation.exportieren`: the part of the Verfahrensdokumentation the product
+//! - `verfahrensdokumentation.export`: the part of the Verfahrensdokumentation the product
 //!   vouches for, each statement with the test of the repository that proves it and the version of
 //!   the software, and the operator's part as a template; a flat OpenDocument text (.fodt).
-//! - `pruefung.exportieren`: the data for the Datenüberlassung of a period, unverdichtet: Journal
+//! - `check.export`: the data for the Datenüberlassung of a period, unverdichtet: Journal
 //!   (Buchungen and their lines), Konten, Geschäftspartner, Rechnungen, the Belege as a list with
 //!   their hashes, and a description of every table and column (kb: the voluntary index.xml
 //!   standard is not available, its DTD only on request; IDEA reads CSV with a structure
@@ -146,6 +146,7 @@ pub use decuma_commands::chain::Leer;
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "PruefungDateien")]
 pub struct Dateien {
+    #[serde(rename = "files")]
     pub dateien: Vec<Datei>,
 }
 
@@ -161,7 +162,7 @@ fn datei(name: &str, medientyp: &str, inhalt: &[u8]) -> Datei {
 pub struct VerfahrensdokumentationExportieren;
 
 impl Command for VerfahrensdokumentationExportieren {
-    const NAME: &'static str = "verfahrensdokumentation.exportieren";
+    const NAME: &'static str = "verfahrensdokumentation.export";
     const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template.";
     type Payload = Leer;
@@ -224,12 +225,12 @@ async fn tabelle(
         typen.push(("verkehr_soll".into(), "numeric".into()));
         typen.push(("verkehr_haben".into(), "numeric".into()));
         for r in &mut rows {
-            let seite = if r["seite"] == "soll" {
+            let seite = if r["page"] == "soll" {
                 Seite::Soll
             } else {
                 Seite::Haben
             };
-            let betrag: Betrag = r["betrag"].to_string().trim_matches('"').parse().unwrap_or_default();
+            let betrag: Betrag = r["amount"].to_string().trim_matches('"').parse().unwrap_or_default();
             let (so, ha) = journal::verkehr(seite, betrag, r["generalumkehr"] == Value::Bool(true));
             r["verkehr_soll"] = Value::String(format!("{so:.2}"));
             r["verkehr_haben"] = Value::String(format!("{ha:.2}"));
@@ -258,7 +259,7 @@ async fn tabelle(
 pub struct PruefungExportieren;
 
 impl Command for PruefungExportieren {
-    const NAME: &'static str = "pruefung.exportieren";
+    const NAME: &'static str = "check.export";
     const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.";
     type Payload = PruefungPayload;
@@ -281,7 +282,7 @@ impl Command for PruefungExportieren {
             ),
             (
                 "beleg",
-                "Belege der Buchungen (die Dateien selbst: belege.zip_exportieren)",
+                "Belege der Buchungen (die Dateien selbst: beleg.export_zip)",
                 format!("select distinct on (y.nummer) to_jsonb(y) - 'mandant_id' from beleg y join buchung_beleg x on x.beleg_id = y.id join buchung b on b.id = x.buchung_id where {im} order by y.nummer"),
             ),
             ("konto_eigen", "eigene Konten des Betriebs (die übrigen nennt der Kontenrahmen)", "select to_jsonb(k) - 'mandant_id' from konto_eigen k where k.betrieb_id = $3 and $1 <= $2 order by k.nummer".into()),

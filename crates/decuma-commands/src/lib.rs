@@ -178,8 +178,8 @@ impl Code {
                 "Korrigiere die Eingabe, wie das Detail sagt; das Schema steht im OpenAPI-Dokument und in --help.",
             ),
             Code::NotAuthenticated => (
-                "Sign in (decuma login, or sitzung.anmelden) or give an API-Schlüssel as bearer token (DECUMA_API_KEY).",
-                "Melde dich an (decuma login oder sitzung.anmelden) oder gib einen API-Schlüssel als Bearer-Token an (DECUMA_API_KEY).",
+                "Sign in (decuma login, or session.sign_in) or give an API-Schlüssel as bearer token (DECUMA_API_KEY).",
+                "Melde dich an (decuma login oder session.sign_in) oder gib einen API-Schlüssel als Bearer-Token an (DECUMA_API_KEY).",
             ),
             Code::NotAllowed => (
                 "This Actor may not do this. Ask the Inhaber of the Mandant to do it or to widen your access.",
@@ -190,7 +190,7 @@ impl Code {
                 "Nichts wurde ausgeführt. Bitte einen Menschen, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
             ),
             Code::SecondFactorRequired => (
-                "Nothing was executed. Set up the second factor (account.zweiter_faktor.einrichten, then account.zweiter_faktor.bestaetigen; in the app: Konto > Du > Sicherheit), then repeat this.",
+                "Nothing was executed. Set up the second factor (account.second_factor.set_up, then account.second_factor.confirm; in the app: Konto > Du > Sicherheit), then repeat this.",
                 "Nichts wurde ausgeführt. Richte den zweiten Faktor ein (in der App: Konto > Du > Sicherheit) und wiederhole das dann.",
             ),
             Code::UnknownCommand => (
@@ -513,11 +513,11 @@ impl From<sqlx::Error> for Error {
 /// The Account queries an API-Schlüssel may run, for the person who created it: the Kanzlei view
 /// (D-282 (5)), which then answers for the key's own Mandant only (I-01). Every other Account
 /// Command or query needs a session.
-pub const KONTO_MIT_SCHLUESSEL: &[&str] = &["kanzlei.liste"];
+pub const KONTO_MIT_SCHLUESSEL: &[&str] = &["advisor_firm.list"];
 
 /// A Command or query. Implement it on a unit struct and register it with [`entry`].
 pub trait Command: Send + Sync + 'static {
-    /// Stable name, `bereich.verb` (for example `buchung.korrigieren`).
+    /// Stable name, `bereich.verb` (for example `buchung.correct`).
     const NAME: &'static str;
     const DESCRIPTION: &'static str;
     const KIND: Kind = Kind::Command;
@@ -908,7 +908,7 @@ impl Ctx {
             )
             .de("Das kann nicht innerhalb eines anderen Befehls laufen."));
         }
-        // A confirmation (bestaetigung.annehmen) or a repeated Regel run is the person's call too.
+        // A confirmation (confirmation.accept) or a repeated Regel run is the person's call too.
         if entry.zweiter_faktor
             && let Actor::Human { account_id } = self.actor
             && self.session.is_some()
@@ -1217,7 +1217,7 @@ impl Executor {
                 )
                 .de("Das braucht die Bestätigung eines Menschen.")
                 .next(format!(
-                    "A person confirms the pending confirmation {id} (bestaetigung.annehmen)."
+                    "A person confirms the pending confirmation {id} (confirmation.accept)."
                 ))
                 .next_de(format!(
                     "Ein Mensch bestätigt die offene Bestätigung {id} unter Zu erledigen."
@@ -1401,9 +1401,9 @@ impl Executor {
     }
 }
 
-/// The most rows an export may hold (`DECUMA_EXPORT_MAX_ZEILEN`, default 20000).
+/// The most rows an export may hold (`DECUMA_EXPORT_MAX_ROWS`, default 20000).
 fn export_max() -> usize {
-    std::env::var("DECUMA_EXPORT_MAX_ZEILEN")
+    std::env::var("DECUMA_EXPORT_MAX_ROWS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(20_000)
@@ -1435,7 +1435,7 @@ async fn datei_anfuegen(
             rows.len() - 1,
             export_max()
         ))
-        .next("Narrow the period, or use the full export (mandant.exportieren).")
+        .next("Narrow the period, or use the full export (mandant.export).")
         .next_de("Zeitraum verkleinern oder den vollständigen Export verwenden"));
     }
     let mandant: Option<String> = match ctx.target {
@@ -1449,7 +1449,7 @@ async fn datei_anfuegen(
     };
     let tag = |x: &Option<Value>| x.as_ref().and_then(Value::as_str).map(str::to_string);
     let zeitraum = match (tag(&von), tag(&bis)) {
-        (None, None) => v.get("zeitraum").map(|z| {
+        (None, None) => v.get("period").map(|z| {
             (
                 z["von"].as_str().map(str::to_string),
                 z["bis"].as_str().map(str::to_string),
@@ -1489,17 +1489,17 @@ async fn datei_anfuegen(
         _ => (csv.into_bytes(), "text/csv"),
     };
     use base64::Engine;
-    v["datei"] = serde_json::json!({
-        "dateiname": format!("{}.{format}", name.replace('.', "-")),
-        "medientyp": medientyp,
-        "inhalt": base64::engine::general_purpose::STANDARD.encode(bytes),
+    v["file"] = serde_json::json!({
+        "file_name": format!("{}.{format}", name.replace('.', "-")),
+        "media_type": medientyp,
+        "content": base64::engine::general_purpose::STANDARD.encode(bytes),
     });
     Ok(v)
 }
 
 /// Steps 3 and 4 of execution for a Command: validate, the mark "human Inhaber only", the second
 /// factor, the Freigaberichtlinie, and the Begründung an Agent owes for every write. Shared by
-/// [`Executor::execute`] and the dry run `befehl.pruefen`, so both always answer alike.
+/// [`Executor::execute`] and the dry run `command.check`, so both always answer alike.
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
     pool: &PgPool,
@@ -1605,7 +1605,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
             ),
         )
         .de("Das braucht den Inhaber oder eine Person mit dem Recht zur Freigabe.")
-        .next(format!("Ask the Inhaber for the Freigabe (freigabe.anfragen){wo}."))
+        .next(format!("Ask the Inhaber for the Freigabe (release.request){wo}."))
         .next_de(format!("Freigabe anfragen{wo}"));
     }
     // The Freigabe of a filing by an API-Schlüssel, a Regel or the Agent: a human must do it,
@@ -1649,7 +1649,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
 }
 
 /// Puts the warnings into the result: as the field `warnungen` of an object result, or around any
-/// other result as `{"result": ..., "warnungen": [...]}`. Without warnings the result is unchanged.
+/// other result as `{"result": ..., "warnings": [...]}`. Without warnings the result is unchanged.
 fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     if warnungen.is_empty() {
         return out;
@@ -1657,26 +1657,26 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     let w = serde_json::to_value(warnungen).expect("warnings serialise");
     match out {
         Value::Object(mut map) => {
-            map.insert("warnungen".into(), w);
+            map.insert("warnings".into(), w);
             Value::Object(map)
         }
-        other => serde_json::json!({ "result": other, "warnungen": w }),
+        other => serde_json::json!({ "result": other, "warnings": w }),
     }
 }
 
-/// The first result of a repeated idempotency key, with the warning `dublette` that this request
+/// The first result of a repeated idempotency key, with the warning `duplicate` that this request
 /// arrived before (unless the first result carries one already): a caller that delivers the same
 /// file again under the same key learns that it is a duplicate.
 fn wiederholt(result: Value, sprache: Sprache) -> Value {
-    let hat = result["warnungen"]
+    let hat = result["warnings"]
         .as_array()
-        .is_some_and(|w| w.iter().any(|w| w["code"] == "dublette"));
+        .is_some_and(|w| w.iter().any(|w| w["code"] == "duplicate"));
     if hat {
         return result;
     }
-    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnungen"].clone()).unwrap_or_default();
+    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnings"].clone()).unwrap_or_default();
     warnungen.push(Warnung {
-        code: "dublette".into(),
+        code: "duplicate".into(),
         text: sprache
             .pick(
                 "This request arrived before under the same idempotency key: this is the result of the first one, nothing was done again.",
@@ -1686,7 +1686,7 @@ fn wiederholt(result: Value, sprache: Sprache) -> Value {
     });
     let mut out = result;
     if let Value::Object(map) = &mut out {
-        map.remove("warnungen");
+        map.remove("warnings");
     }
     with_warnings(out, warnungen)
 }

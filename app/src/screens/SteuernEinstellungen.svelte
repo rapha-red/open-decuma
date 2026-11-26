@@ -26,7 +26,7 @@
   let error = $state<unknown>(null)
   async function laden() {
     try {
-      const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('steuern.einstellungen', {}), query('stammdaten.gueltig', { datum: heute() }), query('stammdaten.verlauf', {}).catch(() => null)])
+      const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { datum: heute() }), query('master_data.history', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
       const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]
@@ -50,7 +50,7 @@
     busy = true
     error = null
     try {
-      await command('stammdaten.ab_setzen', p as Parameters<typeof command<'stammdaten.ab_setzen'>>[1])
+      await command('master_data.set_from', p as Parameters<typeof command<'master_data.set_from'>>[1])
       toast(t('toast.gespeichert'))
       await laden()
       return true
@@ -69,7 +69,7 @@
     ev.preventDefault()
     error = null
     try {
-      await ausfuehren('sondervorauszahlung.erfassen', { jahr: Number(svz.jahr), betrag: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
+      await ausfuehren('sondervorauszahlung.record', { jahr: Number(svz.jahr), betrag: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
       toast(t('toast.gespeichert'))
       svzAuf = false
       await laden()

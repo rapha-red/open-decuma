@@ -261,7 +261,7 @@ async fn bvv_rechnen(
         .await?;
     let ausschuettung: Betrag = rows
         .iter()
-        .filter_map(|a| a["betrag"].as_str()?.parse::<Betrag>().ok())
+        .filter_map(|a| a["amount"].as_str()?.parse::<Betrag>().ok())
         .sum();
     // Contributions: credits of the year on the Konten of the subscribed capital and the capital
     // reserve, except the Buchungen against a Vortragskonto (opening values).
@@ -465,15 +465,15 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     b.wartet = None;
     let w = |k: &str| e.lauf.werte.get(k).copied().unwrap_or_default();
     let pruefungen = vec![
-        json!({ "pruefung": "aktiva_gleich_passiva", "ok": w("bs.ass") == w("bs.eqLiab") }),
+        json!({ "check": "aktiva_gleich_passiva", "ok": w("bs.ass") == w("bs.eqLiab") }),
         if e.lauf.bilanzgewinn {
-            json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("incomeUse.gainLoss.netIncome")
+            json!({ "check": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("incomeUse.gainLoss.netIncome")
                 && w(eb::EV_BILANZGEWINN) == w(eb::BILANZGEWINN) })
         } else {
-            json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("bs.eqLiab.equity.netIncome") })
+            json!({ "check": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("bs.eqLiab.equity.netIncome") })
         },
-        json!({ "pruefung": "bilanzsumme_gleich_jahresabschluss", "ok": w("bs.ass") == e.bilanzsumme }),
-        json!({ "pruefung": "jahresergebnis_gleich_jahresabschluss", "ok": w("is.netIncome") == e.jahresergebnis }),
+        json!({ "check": "bilanzsumme_gleich_jahresabschluss", "ok": w("bs.ass") == e.bilanzsumme }),
+        json!({ "check": "jahresergebnis_gleich_jahresabschluss", "ok": w("is.netIncome") == e.jahresergebnis }),
     ];
     if pruefungen.iter().any(|p| p["ok"] == false) {
         b.nicht_unterstuetzt = Some(conflict(
@@ -556,7 +556,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     }
     b.zusatz = json!({ "taxonomie": e.taxonomie, "kontennachweis": e.lauf.kontennachweis });
     b.bericht = json!({
-        "taxonomie": { "vorschlag": e.taxonomie, "zulaessig": e.zulaessig },
+        "taxonomie": { "proposal": e.taxonomie, "zulaessig": e.zulaessig },
         "kontennachweis": e.lauf.kontennachweis,
         "kontennachweis_hinweis": tx(sp, "These labels of your Konten reach the Finanzamt.", "Diese Bezeichnungen deiner Konten erreichen das Finanzamt."),
         "nil": e.lauf.nil,
@@ -564,7 +564,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         "anlagenspiegel": e.anlagen,
         "auffang_konten": e.lauf.auffang_konten,
         "auffang_anteil": e.lauf.auffang_anteil,
-        "pruefungen": pruefungen,
+        "checks": pruefungen,
     });
     Ok(b)
 }
@@ -573,12 +573,14 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
 #[schemars(rename = "EbilanzDateiPayload")]
 #[serde(deny_unknown_fields)]
 pub struct DateiPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 #[derive(serde::Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EbilanzDatei")]
 pub struct Datei {
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
@@ -588,8 +590,8 @@ pub struct Datei {
 pub struct DateiLesen;
 
 impl decuma_commands::Command for DateiLesen {
-    const NAME: &'static str = "ebilanz.datei";
-    const DESCRIPTION: &'static str = "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.";
+    const NAME: &'static str = "ebilanz.file";
+    const DESCRIPTION: &'static str = "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.record_external.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = DateiPayload;
     type Output = Datei;
@@ -606,8 +608,8 @@ impl decuma_commands::Command for DateiLesen {
             return Err(conflict(
                 format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(", ")),
                 format!("Für die E-Bilanz {} sind noch Fragen offen: {}.", p.jahr, k.join(", ")),
-                "Answer the questions with meldung.angabe_setzen, then ask for the file again.",
-                "Die Fragen mit meldung.angabe_setzen beantworten, danach die Datei erneut anfordern",
+                "Answer the questions with filing.set_input, then ask for the file again.",
+                "Die Fragen mit filing.set_input beantworten, danach die Datei erneut anfordern",
             ));
         }
         let e = rechnen(ctx, p.jahr).await?.ok_or_else(|| wartet(p.jahr))?;
@@ -667,7 +669,7 @@ impl decuma_commands::Command for DateiLesen {
                 return Err(conflict(
                     format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),
                     f.text(),
-                    "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (stammdaten.ab_setzen finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
+                    "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (master_data.set_from finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
                     "Stammdaten vervollständigen: Steuernummer wie auf dem Bescheid mit dem Bundesland des Finanzamts, bei einem Bescheid ohne Finanzamt die Bundesfinanzamtsnummer, oder die 13-stellige Steuernummer",
                 ));
             }

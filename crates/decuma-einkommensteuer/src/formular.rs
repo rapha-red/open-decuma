@@ -16,6 +16,7 @@ use crate::veranlagung::{AufwandArt, Einkunftsart, Ergebnis, Haushalt, Rente, Tr
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Formularwert {
     /// Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`.
+    #[serde(rename = "key")]
     pub schluessel: String,
     /// Hauptvordruck, N, Vorsorgeaufwand, Sonderausgaben, Kind, Außergewöhnliche Belastungen,
     /// Haushaltsnahe Aufwendungen, V, R, S, G.
@@ -25,10 +26,12 @@ pub struct Formularwert {
     pub objekt: Option<usize>,
     pub zeile: Option<u32>,
     /// The official wording of the line, or the heading of the section where no line is documented.
+    #[serde(rename = "name")]
     pub bezeichnung: &'static str,
     /// As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text.
     pub wert: String,
     /// kb document the line is read from.
+    #[serde(rename = "source")]
     pub quelle: &'static str,
 }
 

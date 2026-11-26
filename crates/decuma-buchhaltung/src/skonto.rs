@@ -19,6 +19,7 @@ use crate::{DE, betrieb, validation};
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Skonto {
+    #[serde(rename = "percent")]
     pub prozent: Betrag,
     #[serde(default)]
     pub tage: Option<i64>,
@@ -217,7 +218,7 @@ pub(crate) async fn pruefen_und_zeilen(
 }
 
 /// A difference that is the Skonto of the terms but paid after their period: warns
-/// `skonto_ausserhalb_der_frist` and books nothing as Skonto. True when it warned.
+/// `cash_discount_outside_frist` and books nothing as Skonto. True when it warned.
 pub(crate) async fn ausserhalb(
     ctx: &mut Ctx,
     p: &OffenerPosten,
@@ -226,7 +227,7 @@ pub(crate) async fn ausserhalb(
 ) -> Result<bool, Error> {
     if let Some((abzug, false)) = im_rahmen(ctx, p, betrag, tag).await? {
         ctx.warn(
-            "skonto_ausserhalb_der_frist",
+            "cash_discount_outside_frist",
             &format!("The difference of {abzug} is the Skonto of the Beleg, but paid on {tag}, after its period; the rest stays open."),
             &format!("Die Differenz von {} ist das Skonto des Belegs, aber am {} bezahlt, nach der Frist; der Rest bleibt offen.", DE.eur(abzug), DE.tag(tag)),
         );

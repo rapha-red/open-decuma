@@ -7,9 +7,9 @@ Umsatzsteuer-Umrechnungskurse <Jahr>" (a path or its URL; semicolon-separated, I
 with every listed currency and month, the BMF-Schreiben of each month (the footnotes of the
 overview), the source URL and the retrieval date. Run by hand when a month is published; it
 prints the months that are new against the newest file of the same year. Rates of a month without
-a file stay the Rückfrage `kurs_fehlt`, answered with the official rate typed in (kurs.erfassen).
+a file stay the Rückfrage `kurs_fehlt`, answered with the official rate typed in (exchange_rate.record).
 
-    python3 scripts/bmf-kurse.py <file.csv | URL> [--quelle URL] [--abgerufen YYYY-MM-DD]
+    python3 scripts/bmf-kurse.py <file.csv | URL> [--source URL] [--abgerufen YYYY-MM-DD]
 
 The rate of a month is published on the first working day of the following month; until then
 the month has no rate (the previous month's rate only with the Finanzamt's permission). A URL of
@@ -110,7 +110,7 @@ def main(argv):
     ziel = pathlib.Path(__file__).resolve().parent.parent / "regelwerk"
     i = 1
     while i < len(argv):
-        if argv[i] == "--quelle":
+        if argv[i] == "--source":
             quelle, i = argv[i + 1], i + 2
         elif argv[i] == "--abgerufen":
             abgerufen, i = argv[i + 1], i + 2
@@ -119,7 +119,7 @@ def main(argv):
         else:
             raise SystemExit(f"unknown option {argv[i]}")
     if quelle is None:
-        raise SystemExit("give --quelle <URL of the publication> for a local file")
+        raise SystemExit("give --source <URL of the publication> for a local file")
     pfad = arg
     if arg.startswith("https://"):
         pfad, _ = urllib.request.urlretrieve(arg)

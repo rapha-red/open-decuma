@@ -39,7 +39,7 @@
   let kunden = $state<Partner[]>([])
   const form = $derived(id === 'hochladen' || id === 'neu')
   $effect(() => {
-    if (form && !kunden.length) liste<Partner>('geschaeftspartner.liste', { filter: { rolle: ['kunde'], archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+    if (form && !kunden.length) liste<Partner>('business_partner.list', { filter: { role: ['kunde'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   })
   const f = $state({ kunde_id: '', nummer: '', bezeichnung: '', datum: heute(), netto: '', steuersatz: '19', gueltig_bis: '' })
   let input = $state<HTMLInputElement>()
@@ -61,7 +61,7 @@
     error = null
     const c = cent(f.netto)
     try {
-      const a = await command('angebot.anlegen', {
+      const a = await command('quote.create', {
         kunde_id: f.kunde_id,
         datum: f.datum,
         netto: c === null ? f.netto : dezimal(c),
@@ -86,7 +86,7 @@
   $effect(() => {
     if (!id || form) return
     error = null
-    query('angebot.lesen', { angebot_id: id }).then(
+    query('quote.get', { angebot_id: id }).then(
       (x) => (a = x),
       (e) => (error = e),
     )
@@ -94,7 +94,7 @@
   async function status(zustand: (typeof STATUS)[number]) {
     error = null
     try {
-      a = await command('angebot.status_setzen', { angebot_id: a!.angebot_id, zustand })
+      a = await command('quote.set_status', { angebot_id: a!.angebot_id, zustand })
     } catch (e) {
       error = e
     }
@@ -102,7 +102,7 @@
   async function umwandeln() {
     error = null
     try {
-      const r = await command('angebot.in_rechnung_umwandeln', { angebot_id: a!.angebot_id })
+      const r = await command('quote.convert_to_invoice', { angebot_id: a!.angebot_id })
       toast(t('an.umgewandelt'))
       go(`/einnahmen/rechnungen/${r.rechnung_id}`)
     } catch (e) {
@@ -111,7 +111,7 @@
   }
 </script>
 
-<Table label={t('ein.tab.angebote')} columns={cols} liste="angebot.liste" csv="angebote.csv" {reload}>
+<Table label={t('ein.tab.angebote')} columns={cols} liste="quote.list" csv="angebote.csv" {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'nummer'}<a href={`#${basis}/${r.angebot_id}`}><strong>{c.value(r)}</strong></a>
     {:else if c.key === 'netto'}<span class="betrag">{c.value(r)}</span>

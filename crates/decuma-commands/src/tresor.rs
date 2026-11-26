@@ -1,4 +1,4 @@
-//! Secrets at rest (ADR 0030): webhook signing secrets are stored encrypted with the instance key `DECUMA_GEHEIMNIS_SCHLUESSEL` (AES-256-GCM,
+//! Secrets at rest (ADR 0030): webhook signing secrets are stored encrypted with the instance key `DECUMA_SECRET_KEY` (AES-256-GCM,
 //! the Mandant, kind and id as associated data, so a value cannot be moved to another row) in the
 //! Mandant table `geheimnis`, which the Mandant export leaves out.
 
@@ -9,7 +9,7 @@ use sqlx::PgConnection;
 
 use crate::{Code, Ctx, Error};
 
-pub const VAR: &str = "DECUMA_GEHEIMNIS_SCHLUESSEL";
+pub const VAR: &str = "DECUMA_SECRET_KEY";
 
 /// The instance key; absent when the installation has none (the features that need it refuse).
 #[derive(Clone)]

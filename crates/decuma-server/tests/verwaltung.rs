@@ -78,16 +78,16 @@ impl I {
     }
     async fn account(&self, email: &str) -> String {
         self.post(
-            "/v1/commands/account.registrieren",
+            "/v1/commands/account.register",
             None,
             None,
-            json!({ "email": email, "passwort": PASSWORT }),
+            json!({ "email": email, "password": PASSWORT }),
         )
         .await;
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         self.post(
-            "/v1/commands/account.email_bestaetigen",
+            "/v1/commands/account.confirm_email",
             None,
             None,
             json!({ "token": link.split("token=").nth(1).unwrap() }),
@@ -95,10 +95,10 @@ impl I {
         .await;
         let (_, r) = self
             .post(
-                "/v1/commands/sitzung.anmelden",
+                "/v1/commands/session.sign_in",
                 None,
                 None,
-                json!({ "email": email, "passwort": PASSWORT }),
+                json!({ "email": email, "password": PASSWORT }),
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
@@ -119,29 +119,29 @@ impl I {
         let t = self.account(email).await;
         let (_, r) = self
             .post(
-                "/v1/commands/mandant.anlegen",
+                "/v1/commands/mandant.create",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": rechtsform, "kontenrahmen": kontenrahmen }),
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": rechtsform, "kontenrahmen": kontenrahmen }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
         self.ok(
             &t,
             &m,
-            "stammdaten.setzen",
+            "master_data.set",
             json!({ "steuernummer": "Muster-Steuernummer" }),
         )
         .await;
         self.ok(
             &t,
             &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": vaz,
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": vaz,
                     "kleinunternehmer": false, "finanzamt_land": "NW" }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
             .await;
         (t, m)
     }
@@ -151,8 +151,8 @@ impl I {
             .ok(
                 t,
                 m,
-                "api_schluessel.anlegen",
-                json!({ "bezeichnung": "Agent", "freigabeklassen": klassen }),
+                "api_key.create",
+                json!({ "name": "Agent", "approval_classes": klassen }),
             )
             .await;
         k["token"].as_str().unwrap().to_string()
@@ -168,7 +168,7 @@ fn kz<'a>(m: &'a Value, k: &str) -> &'a Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["schluessel"] == k)
+        .find(|w| w["key"] == k)
         .unwrap()
 }
 
@@ -183,8 +183,8 @@ async fn voranmeldungen_2026(i: &I, t: &str, m: &str) {
         i.ok(
             t,
             m,
-            "meldung.extern_erfassen",
-            json!({ "meldung": format!("ustva-2026-{:02}", n + 1), "uebermittelt_am": "2027-01-11",
+            "filing.record_external",
+            json!({ "meldung": format!("ustva-2026-{:02}", n + 1), "transmitted_on": "2027-01-11",
                     "transferticket": format!("et-{n}"), "werte": { "83": w } }),
         )
         .await;
@@ -205,22 +205,22 @@ async fn dauerfristverlaengerung_als_meldung() {
         .cmd(
             &t,
             &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true }),
+            "master_data.set_from",
+            json!({ "valid_from": "2027-01-01", "dauerfristverlaengerung": true }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     voranmeldungen_2026(&i, &t, &m).await;
     let d = i
-        .q(&t, &m, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .q(&t, &m, "dauerfristverlaengerung.get", json!({ "year": 2027 }))
         .await;
     assert_eq!(
         (
-            d["art"].as_str(),
+            d["kind"].as_str(),
             d["sondervorauszahlung"]["bemessungsgrundlage"].as_str(),
             d["sondervorauszahlung"]["kz38"].as_str(),
             d["bis"].as_str(),
-            d["zustand"].as_str()
+            d["state"].as_str()
         ),
         (
             Some("monatlich"),
@@ -231,35 +231,35 @@ async fn dauerfristverlaengerung_als_meldung() {
         ),
         "{d}"
     );
-    let frei = json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true });
+    let frei = json!({ "year": 2027, "hash": d["stand_hash"], "checked": true });
 
     // Not by an API-Schlüssel, whatever its classes.
     let k = i.schluessel(&t, &m, json!(["filing", "ledger_write"])).await;
-    let (s, r) = i.cmd(&k, &m, "dauerfristverlaengerung.freigeben", frei.clone()).await;
+    let (s, r) = i.cmd(&k, &m, "dauerfristverlaengerung.release", frei.clone()).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
 
-    i.ok(&t, &m, "dauerfristverlaengerung.freigeben", frei.clone()).await;
+    i.ok(&t, &m, "dauerfristverlaengerung.release", frei.clone()).await;
     let u = i
-        .ok(&t, &m, "dauerfristverlaengerung.uebermitteln", json!({ "jahr": 2027 }))
+        .ok(&t, &m, "dauerfristverlaengerung.transmit", json!({ "year": 2027 }))
         .await;
     assert!(u["eingabeblatt"].to_string().contains("3220"), "{u}");
     let v = i
         .ok(
             &t,
             &m,
-            "dauerfristverlaengerung.als_uebermittelt_vermerken",
-            json!({ "jahr": 2027, "transferticket": "et-dfv-2027" }),
+            "dauerfristverlaengerung.mark_as_transmitted",
+            json!({ "year": 2027, "transferticket": "et-dfv-2027" }),
         )
         .await;
     assert_eq!(
         (
-            v["gilt_ab"].as_str(),
+            v["valid_from"].as_str(),
             v["sondervorauszahlung"].as_str(),
-            v["zahlung_bis"].as_str()
+            v["payment_until"].as_str()
         ),
         (Some("2027-01-01"), Some("3220"), Some("2027-02-10"))
     );
-    let (s, r) = i.cmd(&t, &m, "dauerfristverlaengerung.freigeben", frei).await;
+    let (s, r) = i.cmd(&t, &m, "dauerfristverlaengerung.release", frei).await;
     assert_eq!(
         (s, r["code"].as_str()),
         (409, Some("conflict")),
@@ -267,7 +267,7 @@ async fn dauerfristverlaengerung_als_meldung() {
     );
 
     // kb "Schritt 3": January 2027 due 10.03.2027, February 12.04.2027.
-    let f = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
     let ab: Vec<&str> = f["fristen"].as_array().unwrap()[..2]
         .iter()
         .map(|f| f["abgabe_bis"].as_str().unwrap())
@@ -293,17 +293,17 @@ async fn dauerfristverlaengerung_als_meldung() {
         1
     );
     let dez = i
-        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2027-12" }))
+        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2027-12" }))
         .await;
     assert_eq!(kz(&dez, "39")["gemeldet"], "3220.00");
 
     // Quarterly: the Antrag without Kennzahl 38.
     let (t2, m2) = i.gmbh("quartal@example.com", "quartal").await;
     let q = i
-        .q(&t2, &m2, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .q(&t2, &m2, "dauerfristverlaengerung.get", json!({ "year": 2027 }))
         .await;
     assert_eq!(
-        (q["art"].as_str(), q["sondervorauszahlung"].is_null(), q["bis"].as_str()),
+        (q["kind"].as_str(), q["sondervorauszahlung"].is_null(), q["bis"].as_str()),
         (Some("vierteljaehrlich"), true, Some("2027-04-12")),
         "{q}"
     );
@@ -314,25 +314,25 @@ async fn dauerfristverlaengerung_als_meldung() {
     let (t3, m3) = i.gmbh("spaet@example.com", "monat").await;
     voranmeldungen_2026(&i, &t3, &m3).await;
     let d = i
-        .q(&t3, &m3, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .q(&t3, &m3, "dauerfristverlaengerung.get", json!({ "year": 2027 }))
         .await;
     assert_eq!(
         (
-            d["gilt_ab"].as_str(),
+            d["valid_from"].as_str(),
             d["bis"].as_str(),
             d["sondervorauszahlung"]["kz38"].as_str()
         ),
         (Some("2027-02-01"), Some("2027-03-10"), Some("3220")),
         "{d}"
     );
-    let jan = json!({ "jahr": 2027, "eingaben": { "ab": "2027-01-01" } });
-    let dj = i.q(&t3, &m3, "dauerfristverlaengerung.lesen", jan).await;
+    let jan = json!({ "year": 2027, "eingaben": { "ab": "2027-01-01" } });
+    let dj = i.q(&t3, &m3, "dauerfristverlaengerung.get", jan).await;
     let (s, r) = i
         .cmd(
             &t3,
             &m3,
-            "dauerfristverlaengerung.freigeben",
-            json!({ "jahr": 2027, "eingaben": { "ab": "2027-01-01" }, "hash": dj["stand_hash"], "geprueft": true }),
+            "dauerfristverlaengerung.release",
+            json!({ "year": 2027, "eingaben": { "ab": "2027-01-01" }, "hash": dj["stand_hash"], "checked": true }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -340,27 +340,27 @@ async fn dauerfristverlaengerung_als_meldung() {
     i.ok(
         &t3,
         &m3,
-        "dauerfristverlaengerung.freigeben",
-        json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true }),
+        "dauerfristverlaengerung.release",
+        json!({ "year": 2027, "hash": d["stand_hash"], "checked": true }),
     )
     .await;
     i.ok(
         &t3,
         &m3,
-        "dauerfristverlaengerung.uebermitteln",
-        json!({ "jahr": 2027 }),
+        "dauerfristverlaengerung.transmit",
+        json!({ "year": 2027 }),
     )
     .await;
     let v = i
         .ok(
             &t3,
             &m3,
-            "dauerfristverlaengerung.als_uebermittelt_vermerken",
-            json!({ "jahr": 2027, "transferticket": "et-dfv-feb" }),
+            "dauerfristverlaengerung.mark_as_transmitted",
+            json!({ "year": 2027, "transferticket": "et-dfv-feb" }),
         )
         .await;
-    assert_eq!(v["gilt_ab"], "2027-02-01");
-    let f = i.q(&t3, &m3, "fristen.liste", json!({ "jahr": 2027 })).await;
+    assert_eq!(v["valid_from"], "2027-02-01");
+    let f = i.q(&t3, &m3, "frist.list", json!({ "year": 2027 })).await;
     let ab: Vec<&str> = f["fristen"].as_array().unwrap()[..2]
         .iter()
         .map(|f| f["abgabe_bis"].as_str().unwrap())
@@ -387,13 +387,13 @@ async fn einreichung_braucht_freigabe() {
         .ok(
             &k,
             &m,
-            "einreichung.vorbereiten",
-            json!({ "art": "antrag", "formular": "fristverlaengerung",
-                    "inhalt": { "felder": [["Steuerart", "Körperschaftsteuer"], ["Jahr", "2026"]], "text": "Entwurf" } }),
+            "submission.prepare",
+            json!({ "kind": "antrag", "formular": "fristverlaengerung",
+                    "content": { "felder": [["Steuerart", "Körperschaftsteuer"], ["Jahr", "2026"]], "text": "Entwurf" } }),
         )
         .await;
     let id = e["id"].clone();
-    assert_eq!(e["zustand"], "vorbereitet");
+    assert_eq!(e["state"], "vorbereitet");
     let eingereicht = json!({ "id": id, "am": "2027-01-20", "referenz": "et-antrag" });
     // More attachments than the portal takes is refused before the person meets the limit there
     // (kb verwaltung/antraege-ueber-elster.md: at most 20).
@@ -402,14 +402,14 @@ async fn einreichung_braucht_freigabe() {
         .cmd(
             &k,
             &m,
-            "einreichung.aendern",
-            json!({ "id": id, "inhalt": { "text": "Entwurf", "anlagen": anlagen } }),
+            "submission.update",
+            json!({ "id": id, "content": { "text": "Entwurf", "anlagen": anlagen } }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     assert!(r["detail"].as_str().unwrap().contains("20"), "{r}");
     let (s, r) = i
-        .cmd(&t, &m, "einreichung.als_eingereicht_vermerken", eingereicht.clone())
+        .cmd(&t, &m, "submission.mark_as_submitted", eingereicht.clone())
         .await;
     assert_eq!(
         (s, r["code"].as_str()),
@@ -417,16 +417,16 @@ async fn einreichung_braucht_freigabe() {
         "before the Freigabe: {r}"
     );
 
-    let frei = |h: &Value| json!({ "id": id, "hash": h, "geprueft": true });
-    let (s, r) = i.cmd(&k, &m, "einreichung.freigeben", frei(&e["hash"])).await;
+    let frei = |h: &Value| json!({ "id": id, "hash": h, "checked": true });
+    let (s, r) = i.cmd(&k, &m, "submission.release", frei(&e["hash"])).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "row closed: {r}");
 
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "freigaberichtlinie.zelle_setzen",
-            json!({ "freigabeklasse": "einreichung", "spalte": "regel", "entscheidung": "darf_allein" }),
+            "approval_policy.set_cell",
+            json!({ "approval_class": "einreichung", "column": "regel", "entscheidung": "darf_allein" }),
         )
         .await;
     assert_eq!(
@@ -437,66 +437,66 @@ async fn einreichung_braucht_freigabe() {
     i.ok(
         &t,
         &m,
-        "freigaberichtlinie.zelle_setzen",
-        json!({ "freigabeklasse": "einreichung", "spalte": "api_schluessel", "entscheidung": "darf_allein" }),
+        "approval_policy.set_cell",
+        json!({ "approval_class": "einreichung", "column": "api_schluessel", "entscheidung": "darf_allein" }),
     )
     .await;
-    i.ok(&k, &m, "einreichung.freigeben", frei(&e["hash"])).await;
+    i.ok(&k, &m, "submission.release", frei(&e["hash"])).await;
 
     // A change voids it; released again, filed, the answer recorded.
     let e2 = i
         .ok(
             &k,
             &m,
-            "einreichung.aendern",
-            json!({ "id": id, "inhalt": { "text": "Begründung" } }),
+            "submission.update",
+            json!({ "id": id, "content": { "text": "Begründung" } }),
         )
         .await;
-    assert_eq!(e2["zustand"], "vorbereitet");
+    assert_eq!(e2["state"], "vorbereitet");
     let (s, _) = i
-        .cmd(&k, &m, "einreichung.als_eingereicht_vermerken", eingereicht.clone())
+        .cmd(&k, &m, "submission.mark_as_submitted", eingereicht.clone())
         .await;
     assert_eq!(s, 409);
-    i.ok(&k, &m, "einreichung.freigeben", frei(&e2["hash"])).await;
-    let r = i.ok(&k, &m, "einreichung.als_eingereicht_vermerken", eingereicht).await;
+    i.ok(&k, &m, "submission.release", frei(&e2["hash"])).await;
+    let r = i.ok(&k, &m, "submission.mark_as_submitted", eingereicht).await;
     assert_eq!(
-        (r["zustand"].as_str(), r["referenz"].as_str()),
+        (r["state"].as_str(), r["referenz"].as_str()),
         (Some("eingereicht"), Some("et-antrag"))
     );
     let r = i
         .ok(
             &t,
             &m,
-            "einreichung.antwort_erfassen",
-            json!({ "id": id, "ergebnis": "bewilligt", "am": "2027-01-20" }),
+            "submission.record_answer",
+            json!({ "id": id, "result": "bewilligt", "am": "2027-01-20" }),
         )
         .await;
-    assert_eq!(r["zustand"], "bewilligt");
+    assert_eq!(r["state"], "bewilligt");
 
     // The row Einreichung never covers the Dauerfristverlängerung.
     let d = i
-        .q(&t, &m, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .q(&t, &m, "dauerfristverlaengerung.get", json!({ "year": 2027 }))
         .await;
     let (s, r) = i
         .cmd(
             &k,
             &m,
-            "dauerfristverlaengerung.freigeben",
-            json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true }),
+            "dauerfristverlaengerung.release",
+            json!({ "year": 2027, "hash": d["stand_hash"], "checked": true }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
-    let tab = i.q(&t, &m, "freigaberichtlinie.tabelle", json!({})).await;
-    let zeile = tab["zeilen"]
+    let tab = i.q(&t, &m, "approval_policy.table", json!({})).await;
+    let zeile = tab["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["freigabeklasse"] == "einreichung")
+        .find(|z| z["approval_class"] == "einreichung")
         .unwrap();
     assert_eq!(
         (
-            zeile["zellen"]["api_schluessel"]["entscheidung"].as_str(),
-            zeile["zellen"]["regel"]["fest"].as_bool()
+            zeile["cells"]["api_schluessel"]["entscheidung"].as_str(),
+            zeile["cells"]["rule"]["fest"].as_bool()
         ),
         (Some("darf_allein"), Some(true))
     );
@@ -504,7 +504,7 @@ async fn einreichung_braucht_freigabe() {
 }
 
 fn warn_codes(r: &Value) -> Vec<String> {
-    r["warnungen"]
+    r["warnings"]
         .as_array()
         .into_iter()
         .flatten()
@@ -525,14 +525,14 @@ async fn bescheid_vergleich_und_einspruch() {
         .ok(
             &t,
             &m,
-            "bescheid.erfassen",
-            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2026, "art": "jahresbescheid", "datum": "2027-03-01",
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-03-01",
                 "bekanntgabeweg": "post", "angaben": {
-                    "zeilen": { "zu_versteuerndes_einkommen": "62120.00", "koerperschaftsteuer": "9318.00", "solidaritaetszuschlag": "512.49",
+                    "rows": { "zu_versteuerndes_einkommen": "62120.00", "koerperschaftsteuer": "9318.00", "solidaritaetszuschlag": "512.49",
                                 "angerechnete_vorauszahlungen_koerperschaftsteuer": "4000.00", "abschlusszahlung_koerperschaftsteuer": "5318.00" },
                     "erklaert": { "zu_versteuerndes_einkommen": "60120.00", "koerperschaftsteuer": "9018.00", "solidaritaetszuschlag": "495.99",
                                   "vorauszahlungen_koerperschaftsteuer": "4000.00" },
-                    "neue_vorauszahlungen": [{ "termin": "2027-06-10", "betrag": "2254.00" }],
+                    "neue_vorauszahlungen": [{ "termin": "2027-06-10", "amount": "2254.00" }],
                     "verbunden": ["Feststellung des verbleibenden Verlustvortrags"],
                     "erlaeuterungen": "Aufwendungen von 2.000,00 nicht als Betriebsausgaben anerkannt" } }),
         )
@@ -541,12 +541,12 @@ async fn bescheid_vergleich_und_einspruch() {
         (b["einspruchsfrist"]["bekanntgabe"].as_str(), b["frist_bis"].as_str()),
         (Some("2027-03-05"), Some("2027-04-05"))
     );
-    assert!(warn_codes(&b).contains(&"aufgabedatum_angenommen".into()), "{b}");
-    let abw: Vec<(&str, &str)> = b["abweichungen"]
+    assert!(warn_codes(&b).contains(&"mailing_date_accepted".into()), "{b}");
+    let abw: Vec<(&str, &str)> = b["deviations"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| (z["bezeichnung"].as_str().unwrap(), z["abweichung"].as_str().unwrap()))
+        .map(|z| (z["name"].as_str().unwrap(), z["deviation"].as_str().unwrap()))
         .collect();
     assert_eq!(
         abw,
@@ -563,18 +563,18 @@ async fn bescheid_vergleich_und_einspruch() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|z| z["abweichung"].as_str().is_some_and(|a| a.parse::<f64>() == Ok(0.0))),
+                .any(|z| z["deviation"].as_str().is_some_and(|a| a.parse::<f64>() == Ok(0.0))),
         "{b}"
     );
-    let zahl: Vec<(&str, &str, &str)> = b["zahlungen"]
+    let zahl: Vec<(&str, &str, &str)> = b["payments"]
         .as_array()
         .unwrap()
         .iter()
         .map(|z| {
             (
-                z["bezeichnung"].as_str().unwrap(),
-                z["betrag"].as_str().unwrap(),
-                z["faellig"].as_str().unwrap(),
+                z["name"].as_str().unwrap(),
+                z["amount"].as_str().unwrap(),
+                z["due"].as_str().unwrap(),
             )
         })
         .collect();
@@ -595,11 +595,11 @@ async fn bescheid_vergleich_und_einspruch() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
+        frist(&i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await),
         ["2027-04-05"]
     );
     // the Einspruchsfrist names its Bescheid, so the app links the single Bescheid
-    let liste = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let liste = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
     let ef = liste["fristen"]
         .as_array()
         .unwrap()
@@ -609,17 +609,17 @@ async fn bescheid_vergleich_und_einspruch() {
     assert_eq!(ef["bescheid_id"], b["id"], "{liste}");
 
     let e = i
-        .ok(&t, &m, "einspruch.vorbereiten", json!({ "bescheid_id": b["id"] }))
+        .ok(&t, &m, "einspruch.prepare", json!({ "bescheid_id": b["id"] }))
         .await;
     let ein = &e["einreichung"];
     assert!(
-        ein["inhalt"]["text"]
+        ein["content"]["text"]
             .as_str()
             .unwrap()
             .starts_with("Hiermit lege ich Einspruch ein gegen den Körperschaftsteuerbescheid 2026 vom 01.03.2027"),
         "{e}"
     );
-    let leer: Vec<&str> = ein["inhalt"]["felder"]
+    let leer: Vec<&str> = ein["content"]["felder"]
         .as_array()
         .unwrap()
         .iter()
@@ -627,21 +627,21 @@ async fn bescheid_vergleich_und_einspruch() {
         .map(|f| f[0].as_str().unwrap())
         .collect();
     assert_eq!(leer, ["Umfang", "Begründung", "Beweismittel"]);
-    assert!(e["hinweis"].as_str().unwrap().contains("schiebt die Zahlung nicht auf"));
+    assert!(e["notice"].as_str().unwrap().contains("schiebt die Zahlung nicht auf"));
     let k = i.schluessel(&t, &m, json!(["einreichung"])).await;
-    let mut felder = ein["inhalt"]["felder"].clone();
+    let mut felder = ein["content"]["felder"].clone();
     felder[3][1] = json!("Die Aufwendungen sind Betriebsausgaben.");
     let e2 = i
         .ok(
             &k,
             &m,
-            "einreichung.aendern",
-            json!({ "id": ein["id"], "inhalt": { "felder": felder, "text": ein["inhalt"]["text"] } }),
+            "submission.update",
+            json!({ "id": ein["id"], "content": { "felder": felder, "text": ein["content"]["text"] } }),
         )
         .await;
     // the text to copy carries what the person filled in, whatever text came with the change
     assert!(
-        e2["inhalt"]["text"]
+        e2["content"]["text"]
             .as_str()
             .unwrap()
             .contains("Begründung: Die Aufwendungen sind Betriebsausgaben."),
@@ -650,33 +650,33 @@ async fn bescheid_vergleich_und_einspruch() {
     i.ok(
         &t,
         &m,
-        "einreichung.freigeben",
-        json!({ "id": ein["id"], "hash": e2["hash"], "geprueft": true }),
+        "submission.release",
+        json!({ "id": ein["id"], "hash": e2["hash"], "checked": true }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "einreichung.als_eingereicht_vermerken",
+        "submission.mark_as_submitted",
         json!({ "id": ein["id"], "am": "2027-03-10", "referenz": "et-einspruch" }),
     )
     .await;
     assert!(
-        frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await).is_empty(),
+        frist(&i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await).is_empty(),
         "filed: the Frist ends"
     );
-    let r = i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
-    assert!(warn_codes(&r).contains(&"abweichungen_offen".into()), "{r}");
+    let r = i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    assert!(warn_codes(&r).contains(&"deviations_open".into()), "{r}");
 
-    let gem = json!({ "steuerart": "gewerbesteuer", "jahr": 2026, "art": "gemeinde", "datum": "2027-03-02", "bekanntgabeweg": "post" });
-    let (s, r) = i.cmd(&t, &m, "bescheid.erfassen", gem.clone()).await;
+    let gem = json!({ "steuerart": "gewerbesteuer", "year": 2026, "kind": "gemeinde", "date": "2027-03-02", "bekanntgabeweg": "post" });
+    let (s, r) = i.cmd(&t, &m, "bescheid.record", gem.clone()).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let mut gem = gem;
     gem["angaben"] = json!({ "rechtsbehelf": "Widerspruch", "rechtsbehelf_bis": "2027-04-06" });
-    let g = i.ok(&t, &m, "bescheid.erfassen", gem).await;
+    let g = i.ok(&t, &m, "bescheid.record", gem).await;
     assert!(g["einspruchsfrist"].is_null());
     assert_eq!(
-        frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
+        frist(&i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await),
         ["2027-04-06"]
     );
     i.ende().await;
@@ -694,26 +694,26 @@ async fn steuerzahlungen_plan() {
         .ok(
             &t,
             &m,
-            "bankkonto.anlegen",
+            "bank_account.create",
             json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 3), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
         )
-        .await["bankkonto_id"]
+        .await["bank_account_id"]
         .clone();
     i.ok(
         &t,
         &m,
-        "meldung.extern_erfassen",
-        json!({ "meldung": "ustva-2026-12", "uebermittelt_am": "2027-01-08", "transferticket": "et-12", "werte": { "83": "3492.00" } }),
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-12", "transmitted_on": "2027-01-08", "transferticket": "et-12", "werte": { "83": "3492.00" } }),
     )
     .await;
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
-    let z = p["zeilen"].as_array().unwrap();
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    let z = p["rows"].as_array().unwrap();
     let tage: Vec<(&str, &str, &str)> = z
         .iter()
         .map(|z| {
             (
-                z["bezeichnung"].as_str().unwrap(),
-                z["faellig"].as_str().unwrap(),
+                z["name"].as_str().unwrap(),
+                z["due"].as_str().unwrap(),
                 z["empfaenger"].as_str().unwrap(),
             )
         })
@@ -724,41 +724,41 @@ async fn steuerzahlungen_plan() {
         "{tage:?}"
     );
     assert!(tage.contains(&("Gewerbesteuer-Vorauszahlung III", "2027-08-16", "Gemeinde")));
-    assert_eq!(p["ohne_betrag"], 8, "no Vorauszahlungsbescheid yet");
+    assert_eq!(p["without_amount"], 8, "no Vorauszahlungsbescheid yet");
     let b = i
         .ok(
             &t,
             &m,
-            "bescheid.erfassen",
-            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2027, "art": "vorauszahlungsbescheid", "datum": "2027-01-20",
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20",
                     "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": [
-                        { "termin": "2027-03-10", "betrag": "2254.00" }, { "termin": "2027-06-10", "betrag": "2254.00" } ] } }),
+                        { "termin": "2027-03-10", "amount": "2254.00" }, { "termin": "2027-06-10", "amount": "2254.00" } ] } }),
         )
         .await;
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
-    assert_eq!(p["ohne_betrag"], 8, "an unconfirmed Bescheid changes nothing");
-    i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
-    assert_eq!(p["ohne_betrag"], 6);
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    assert_eq!(p["without_amount"], 8, "an unconfirmed Bescheid changes nothing");
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    assert_eq!(p["without_amount"], 6);
     let v = i
         .ok(
             &t,
             &m,
-            "steuerzahlung.vermerken",
-            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-20", "bankkonto_id": bk }),
+            "tax_payment.record",
+            json!({ "year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-20", "bank_account_id": bk }),
         )
         .await;
     assert_eq!(
-        (v["zeile"]["zustand"].as_str(), v["saeumniszuschlag"].as_str()),
+        (v["zeile"]["state"].as_str(), v["saeumniszuschlag"].as_str()),
         (Some("bezahlt"), Some("34.50"))
     );
-    assert!(warn_codes(&v).contains(&"zahlung_nach_schonfrist".into()));
+    assert!(warn_codes(&v).contains(&"payment_after_schonfrist".into()));
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "steuerzahlung.vermerken",
-            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-20" }),
+            "tax_payment.record",
+            json!({ "year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-20" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -778,33 +778,33 @@ async fn steuerzahlung_bucht_einmal() {
         .ok(
             &t,
             &m,
-            "bankkonto.anlegen",
+            "bank_account.create",
             json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
         )
-        .await["bankkonto_id"]
+        .await["bank_account_id"]
         .clone();
     i.ok(
         &t,
         &m,
-        "meldung.extern_erfassen",
-        json!({ "meldung": "ustva-2026-12", "uebermittelt_am": "2027-01-08", "transferticket": "et-12", "werte": { "83": "3492.00" } }),
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-12", "transmitted_on": "2027-01-08", "transferticket": "et-12", "werte": { "83": "3492.00" } }),
     )
     .await;
     let b = i
         .ok(
             &t,
             &m,
-            "bescheid.erfassen",
-            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2027, "art": "vorauszahlungsbescheid", "datum": "2027-01-20",
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20",
                     "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": [
-                        { "termin": "2027-03-10", "betrag": "2254.00", "solidaritaetszuschlag": "123.97" } ] } }),
+                        { "termin": "2027-03-10", "amount": "2254.00", "solidaritaetszuschlag": "123.97" } ] } }),
         )
         .await;
-    i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
-    let anzahl = |j: Value| j["gesamt"].as_u64().unwrap();
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    let anzahl = |j: Value| j["total"].as_u64().unwrap();
     let einliefern = |von: &str, bis: &str, betrag: &str, tag: &str, vwz: &str| {
-        json!({ "bankkonto_id": bk, "anfangssaldo": { "betrag": von, "datum": tag }, "endsaldo": { "betrag": bis, "datum": tag },
-                "umsaetze": [{ "buchungstag": tag, "betrag": betrag, "name": "Finanzamt", "verwendungszweck": vwz }] })
+        json!({ "bank_account_id": bk, "anfangssaldo": { "amount": von, "date": tag }, "endsaldo": { "amount": bis, "date": tag },
+                "umsaetze": [{ "buchungstag": tag, "amount": betrag, "name": "Finanzamt", "verwendungszweck": vwz }] })
     };
 
     // Order A: recorded as paid from the Bankkonto, one Buchung "3820 an Bank".
@@ -812,20 +812,20 @@ async fn steuerzahlung_bucht_einmal() {
         .ok(
             &t,
             &m,
-            "steuerzahlung.vermerken",
-            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-11", "bankkonto_id": bk }),
+            "tax_payment.record",
+            json!({ "year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-11", "bank_account_id": bk }),
         )
         .await;
     assert!(v["zeile"]["buchung_id"].is_string(), "{v}");
     assert_eq!(
-        i.q(&t, &m, "konto.blatt", json!({ "konto": "3820" })).await["endsaldo"],
+        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3820" })).await["endsaldo"],
         "3492.00"
     );
-    assert_eq!(anzahl(i.q(&t, &m, "journal.liste", json!({})).await), 1);
+    assert_eq!(anzahl(i.q(&t, &m, "journal.list", json!({})).await), 1);
     i.ok(
         &t,
         &m,
-        "bankumsaetze.einliefern",
+        "bank_transaction.deliver",
         einliefern(
             "0.00",
             "-3492.00",
@@ -835,33 +835,33 @@ async fn steuerzahlung_bucht_einmal() {
         ),
     )
     .await;
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
     let zeile = |p: &Value, k: &str| {
-        p["zeilen"]
+        p["rows"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|z| z["schluessel"] == k)
+            .find(|z| z["key"] == k)
             .unwrap()
             .clone()
     };
-    let u1 = zeile(&p, "ustva-2026-12")["kandidat"].clone();
+    let u1 = zeile(&p, "ustva-2026-12")["candidate"].clone();
     assert!(u1.is_string(), "the Bankumsatz is offered: {p}");
     assert!(
-        zeile(&p, "ustva-2026-12")["kandidat_datum"].is_string(),
+        zeile(&p, "ustva-2026-12")["candidate_date"].is_string(),
         "with its day: {p}"
     );
     let a = i
         .ok(
             &t,
             &m,
-            "steuerzahlung.abgleichen",
-            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
+            "tax_payment.reconcile",
+            json!({ "year": 2027, "key": "ustva-2026-12", "umsatz_id": u1 }),
         )
         .await;
-    assert_eq!(a["zeile"]["bankumsatz_id"], u1);
+    assert_eq!(a["zeile"]["bank_transaction_id"], u1);
     assert_eq!(
-        anzahl(i.q(&t, &m, "journal.liste", json!({})).await),
+        anzahl(i.q(&t, &m, "journal.list", json!({})).await),
         1,
         "no second Buchung"
     );
@@ -869,8 +869,8 @@ async fn steuerzahlung_bucht_einmal() {
         .cmd(
             &t,
             &m,
-            "steuerzahlung.abgleichen",
-            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
+            "tax_payment.reconcile",
+            json!({ "year": 2027, "key": "ustva-2026-12", "umsatz_id": u1 }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -879,7 +879,7 @@ async fn steuerzahlung_bucht_einmal() {
     i.ok(
         &t,
         &m,
-        "bankumsaetze.einliefern",
+        "bank_transaction.deliver",
         einliefern(
             "-3492.00",
             "-5869.97",
@@ -889,48 +889,48 @@ async fn steuerzahlung_bucht_einmal() {
         ),
     )
     .await;
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
     let z = zeile(&p, "vz-koerperschaftsteuer-2027-1");
     assert_eq!(
-        (z["betrag"].as_str(), z["solidaritaetszuschlag"].as_str()),
+        (z["amount"].as_str(), z["solidaritaetszuschlag"].as_str()),
         (Some("2377.97"), Some("123.97"))
     );
-    let u2 = z["kandidat"].clone();
+    let u2 = z["candidate"].clone();
     assert!(u2.is_string(), "{z}");
     let a = i
         .ok(
             &t,
             &m,
-            "steuerzahlung.abgleichen",
-            json!({ "jahr": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "umsatz_id": u2, "gezahlt_am": "2027-03-10" }),
+            "tax_payment.reconcile",
+            json!({ "year": 2027, "key": "vz-koerperschaftsteuer-2027-1", "umsatz_id": u2, "paid_on": "2027-03-10" }),
         )
         .await;
     assert_eq!(
-        (a["zeile"]["zustand"].as_str(), &a["zeile"]["bankumsatz_id"]),
+        (a["zeile"]["state"].as_str(), &a["zeile"]["bank_transaction_id"]),
         (Some("bezahlt"), &u2)
     );
     for (k, saldo) in [("7600", "2254.00"), ("7608", "123.97")] {
         assert_eq!(
-            i.q(&t, &m, "konto.blatt", json!({ "konto": k })).await["endsaldo"],
+            i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": k })).await["endsaldo"],
             saldo
         );
     }
-    assert_eq!(anzahl(i.q(&t, &m, "journal.liste", json!({})).await), 2);
-    let l = i.q(&t, &m, "bankumsatz.liste", json!({})).await;
+    assert_eq!(anzahl(i.q(&t, &m, "journal.list", json!({})).await), 2);
+    let l = i.q(&t, &m, "bank_transaction.list", json!({})).await;
     assert!(
-        l["zeilen"]
+        l["rows"]
             .as_array()
             .unwrap()
             .iter()
-            .all(|u| u["zustand"] == "zugeordnet"),
+            .all(|u| u["state"] == "zugeordnet"),
         "{l}"
     );
     let (s, _) = i
         .cmd(
             &t,
             &m,
-            "steuerzahlung.vermerken",
-            json!({ "jahr": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "gezahlt_am": "2027-03-10", "bankkonto_id": bk }),
+            "tax_payment.record",
+            json!({ "year": 2027, "key": "vz-koerperschaftsteuer-2027-1", "paid_on": "2027-03-10", "bank_account_id": bk }),
         )
         .await;
     assert_eq!(s, 409, "settled once");
@@ -953,10 +953,10 @@ async fn abschlusszahlung_gegen_rueckstellung() {
             .ok(
                 &t,
                 &m,
-                "bankkonto.anlegen",
+                "bank_account.create",
                 json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 9), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
             )
-            .await["bankkonto_id"]
+            .await["bank_account_id"]
             .clone();
         let k = |a: &'static str, b: &'static str| if kr == "skr04" { a } else { b };
         for (aufwand, rs, betrag) in [
@@ -967,10 +967,10 @@ async fn abschlusszahlung_gegen_rueckstellung() {
             i.ok(
                 &t,
                 &m,
-                "buchung.buchen",
-                json!({ "datum": "2026-12-31", "text": "Steuerrückstellung 2026", "zeilen": [
-                    { "konto": aufwand, "seite": "soll", "betrag": betrag }, { "konto": rs, "seite": "haben", "betrag": betrag } ],
-                    "eigenbeleg": { "begruendung": "Berechnungsblatt", "empfaenger": "Finanzamt", "zweck": "Rückstellung 2026" } }),
+                "buchung.post",
+                json!({ "date": "2026-12-31", "text": "Steuerrückstellung 2026", "rows": [
+                    { "konto": aufwand, "page": "soll", "amount": betrag }, { "konto": rs, "page": "haben", "amount": betrag } ],
+                    "eigenbeleg": { "rationale": "Berechnungsblatt", "empfaenger": "Finanzamt", "zweck": "Rückstellung 2026" } }),
             )
             .await;
         }
@@ -991,37 +991,37 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 .ok(
                     &t,
                     &m,
-                    "bescheid.erfassen",
-                    json!({ "steuerart": steuerart, "jahr": 2026, "art": "jahresbescheid", "datum": "2027-08-20", "bekanntgabeweg": "post",
-                            "angaben": { "zeilen": zeilen } }),
+                    "bescheid.record",
+                    json!({ "steuerart": steuerart, "year": 2026, "kind": "jahresbescheid", "date": "2027-08-20", "bekanntgabeweg": "post",
+                            "angaben": { "rows": zeilen } }),
                 )
                 .await;
-            i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+            i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
             ids.push(b["id"].as_str().unwrap().to_string());
         }
-        let zahle = |b: &str, n: u8| json!({ "jahr": 2027, "schluessel": format!("bescheid-{b}-{n}"), "gezahlt_am": "2027-09-15", "bankkonto_id": bk });
-        let blatt = |konto: &'static str| i.q(&t, &m, "konto.blatt", json!({ "konto": konto }));
-        i.ok(&t, &m, "steuerzahlung.vermerken", zahle(&ids[0], 0)).await;
-        i.ok(&t, &m, "steuerzahlung.vermerken", zahle(&ids[1], 0)).await;
+        let zahle = |b: &str, n: u8| json!({ "year": 2027, "key": format!("bescheid-{b}-{n}"), "paid_on": "2027-09-15", "bank_account_id": bk });
+        let blatt = |konto: &'static str| i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": konto }));
+        i.ok(&t, &m, "tax_payment.record", zahle(&ids[0], 0)).await;
+        i.ok(&t, &m, "tax_payment.record", zahle(&ids[1], 0)).await;
         assert_eq!(blatt(k("3040", "0963")).await["endsaldo"], "0.00");
         assert_eq!(blatt(k("3035", "0956")).await["endsaldo"], "0.00");
         assert_eq!(blatt(k("7643", "2283")).await["endsaldo"], "-212.00", "043");
         if kr == "skr04" {
-            i.ok(&t, &m, "steuerzahlung.vermerken", zahle(&ids[0], 1)).await;
+            i.ok(&t, &m, "tax_payment.record", zahle(&ids[0], 1)).await;
             assert_eq!(blatt("7603").await["endsaldo"], "300.00", "042");
             assert_eq!(blatt("7609").await["endsaldo"], "16.50", "042");
             assert_eq!(blatt("3020").await["endsaldo"], "0.00");
             continue;
         }
         // SKR03: the Solidaritätszuschlag 250,00 below its Rückstellung 275,99 is asked.
-        let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", zahle(&ids[0], 1)).await;
+        let (s, r) = i.cmd(&t, &m, "tax_payment.record", zahle(&ids[0], 1)).await;
         assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
         assert!(r["detail"].as_str().unwrap().contains("25,99 €"), "{r}");
         let mut von_hand = zahle(&ids[0], 1);
         von_hand["konto"] = json!("0955");
-        let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", von_hand.clone()).await;
+        let (s, r) = i.cmd(&t, &m, "tax_payment.record", von_hand.clone()).await;
         assert_eq!((s, r["next_step"].as_str()), (422, Some("Begründung angeben")), "{r}");
-        von_hand["begruendung"] = json!("Rest von 25,99 von Hand aufgelöst");
+        von_hand["rationale"] = json!("Rest von 25,99 von Hand aufgelöst");
         let e = i
             .app
             .exec
@@ -1031,7 +1031,7 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 address: None,
                 sprache: Default::default(),
                 target: Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
-                name: "steuerzahlung.vermerken".into(),
+                name: "tax_payment.record".into(),
                 payload: von_hand.clone(),
                 idempotency_key: None,
                 begruendung: None,
@@ -1042,10 +1042,10 @@ async fn abschlusszahlung_gegen_rueckstellung() {
             e.code == decuma_commands::Code::NotAllowed && e.message.contains("Regel never"),
             "a Regel never chooses the Konto: {e:?}"
         );
-        let v = i.ok(&t, &m, "steuerzahlung.vermerken", von_hand).await;
-        let j = i.q(&t, &m, "journal.liste", json!({ "text": "Konto von Hand" })).await;
-        assert_eq!(j["gesamt"], 1, "the Begründung is kept in the Buchung: {j}");
-        assert_eq!(v["zeile"]["jahr"], 2026);
+        let v = i.ok(&t, &m, "tax_payment.record", von_hand).await;
+        let j = i.q(&t, &m, "journal.list", json!({ "text": "Konto von Hand" })).await;
+        assert_eq!(j["total"], 1, "the Begründung is kept in the Buchung: {j}");
+        assert_eq!(v["zeile"]["year"], 2026);
         let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
             .await
             .unwrap();
@@ -1057,21 +1057,21 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 .unwrap();
         assert_eq!(rec, ("bescheid".into(), "solidaritaetszuschlag".into(), 2026));
         // The year-end check of 2027 finds the recorded final payment and the rest on 0955.
-        let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2027 })).await;
+        let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2027 })).await;
         assert!(
-            w["pruefungen"]
+            w["checks"]
                 .to_string()
                 .contains("Abschlusszahlung 250,00 Euro gebucht, Saldo noch 25,99 Euro"),
             "{}",
-            w["pruefungen"]
+            w["checks"]
         );
     }
     i.ende().await;
 }
 
-/// fristen.liste of 2027 without the Voranmeldungen: (meldungsart, abgabe_bis).
+/// frist.list of 2027 without the Voranmeldungen: (meldungsart, abgabe_bis).
 async fn fristen_ohne_va(i: &I, t: &str, m: &str) -> Vec<(String, String)> {
-    let f = i.q(t, m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let f = i.q(t, m, "frist.list", json!({ "year": 2027 })).await;
     f["fristen"]
         .as_array()
         .unwrap()
@@ -1086,7 +1086,7 @@ async fn fristen_ohne_va(i: &I, t: &str, m: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Feststellung, Offenlegung and the further duties in fristen.liste (kb verwaltung/offenlegung-feststellung-
+/// Feststellung, Offenlegung and the further duties in frist.list (kb verwaltung/offenlegung-feststellung-
 /// transparenzregister.md, "Folgen für die Software"; vw-kal-003 Lohnnachweis 16.02.; vw-offen-003 the Ordnungsgeld
 /// 2.500 to 25.000). Feststellung and Offenlegung come from the year-end (its single record; before a stored size
 /// class the earlier eight months); a passed Offenlegung names the Ordnungsgeld. A duty set aside needs a reason,
@@ -1098,7 +1098,7 @@ async fn offenlegung_und_kalender() {
     i.ok(
         &t,
         &m,
-        "pflichten.angaben_setzen",
+        "obligation.set_inputs",
         json!({ "versicherte_beschaeftigte_vorjahr": true }),
     )
     .await;
@@ -1111,9 +1111,9 @@ async fn offenlegung_und_kalender() {
         assert!(l.contains(&(x.0.into(), x.1.into())), "{x:?} in {l:?}");
     }
     assert!(!l.iter().any(|x| x.0 == "rundfunkbeitrag"), "no Betriebsstätte: {l:?}");
-    let k = i.q(&t, &m, "pflichten.kalender", json!({ "jahr": 2027 })).await;
+    let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2027 })).await;
     let e = |k: &Value, id: &str| {
-        k["eintraege"]
+        k["entries"]
             .as_array()
             .unwrap()
             .iter()
@@ -1127,8 +1127,8 @@ async fn offenlegung_und_kalender() {
         .cmd(
             &t,
             &m,
-            "pflicht.zuruecklegen",
-            json!({ "pflicht": "lohnnachweis", "grund": " " }),
+            "obligation.set_aside",
+            json!({ "pflicht": "lohnnachweis", "reason": " " }),
         )
         .await;
     assert_eq!(s, 422);
@@ -1136,20 +1136,20 @@ async fn offenlegung_und_kalender() {
         .ok(
             &t,
             &m,
-            "pflicht.zuruecklegen",
-            json!({ "pflicht": "lohnnachweis", "grund": "Keine Beschäftigten mehr" }),
+            "obligation.set_aside",
+            json!({ "pflicht": "lohnnachweis", "reason": "Keine Beschäftigten mehr" }),
         )
         .await;
     assert_eq!(e(&k, "lohnnachweis")["zurueckgelegt"], "Keine Beschäftigten mehr");
     assert!(!fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "lohnnachweis"));
-    i.ok(&t, &m, "pflicht.aufnehmen", json!({ "pflicht": "lohnnachweis" }))
+    i.ok(&t, &m, "obligation.restore", json!({ "pflicht": "lohnnachweis" }))
         .await;
     assert!(fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "lohnnachweis"));
 
     // A session ends within the year; an API-Schlüssel reads on.
     let k = i.schluessel(&t, &m, json!([])).await;
     i.clock.set("2028-01-05T09:00:00Z".parse().unwrap());
-    let f = i.q(&k, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let f = i.q(&k, &m, "frist.list", json!({ "year": 2027 })).await;
     let o = f["fristen"]
         .as_array()
         .unwrap()
@@ -1166,7 +1166,7 @@ async fn offenlegung_und_kalender() {
 }
 
 fn feld<'a>(e: &'a Value, name: &str) -> &'a str {
-    e["einreichung"]["inhalt"]["felder"]
+    e["einreichung"]["content"]["felder"]
         .as_array()
         .unwrap()
         .iter()
@@ -1188,31 +1188,31 @@ async fn antraege_als_einreichungen() {
         .ok(
             &t,
             &m,
-            "bankkonto.anlegen",
+            "bank_account.create",
             json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 11), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
         )
-        .await["bankkonto_id"]
+        .await["bank_account_id"]
         .clone();
     let vz: Vec<Value> = ["03-10", "06-10", "09-10", "12-10"]
         .iter()
-        .map(|d| json!({ "termin": format!("2027-{d}"), "betrag": "2254.00", "solidaritaetszuschlag": "123.97" }))
+        .map(|d| json!({ "termin": format!("2027-{d}"), "amount": "2254.00", "solidaritaetszuschlag": "123.97" }))
         .collect();
     let b = i
         .ok(
             &t,
             &m,
-            "bescheid.erfassen",
-            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2027, "art": "vorauszahlungsbescheid", "datum": "2027-01-20",
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20",
                     "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": vz } }),
         )
         .await;
-    i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
     for (n, d) in [(1, "2027-03-10"), (2, "2027-06-10")] {
         i.ok(
             &t,
             &m,
-            "steuerzahlung.vermerken",
-            json!({ "jahr": 2027, "schluessel": format!("vz-koerperschaftsteuer-2027-{n}"), "gezahlt_am": d, "bankkonto_id": bk }),
+            "tax_payment.record",
+            json!({ "year": 2027, "key": format!("vz-koerperschaftsteuer-2027-{n}"), "paid_on": d, "bank_account_id": bk }),
         )
         .await;
     }
@@ -1220,9 +1220,9 @@ async fn antraege_als_einreichungen() {
         .ok(
             &t,
             &m,
-            "antrag.vorbereiten",
-            json!({ "formular": "vorauszahlung_anpassen", "steuerart": "koerperschaftsteuer", "jahr": 2027, "einkommen": "30000.00",
-                    "begruendung": "Halbjahresergebnis aus der Buchführung" }),
+            "antrag.prepare",
+            json!({ "formular": "vorauszahlung_anpassen", "steuerart": "koerperschaftsteuer", "year": 2027, "einkommen": "30000.00",
+                    "rationale": "Halbjahresergebnis aus der Buchführung" }),
         )
         .await;
     assert_eq!(a["formularname"], "Antrag auf Anpassung von Vorauszahlungen");
@@ -1239,26 +1239,26 @@ async fn antraege_als_einreichungen() {
             "0,00 € (Solidaritätszuschlag 0,00 €)"
         );
     }
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
-    let z3 = p["zeilen"]
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    let z3 = p["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["schluessel"] == "vz-koerperschaftsteuer-2027-3")
+        .find(|z| z["key"] == "vz-koerperschaftsteuer-2027-3")
         .unwrap();
-    assert_eq!(z3["betrag"], "2377.97", "the old amount stays due");
+    assert_eq!(z3["amount"], "2377.97", "the old amount stays due");
 
     let bv = i
         .ok(
             &t,
             &m,
-            "antrag.vorbereiten",
-            json!({ "formular": "bankverbindung", "bankkonto_id": bk }),
+            "antrag.prepare",
+            json!({ "formular": "bankverbindung", "bank_account_id": bk }),
         )
         .await;
     assert_eq!(feld(&bv, "IBAN"), format!("DE00{:018}", 11));
     assert!(
-        bv["hinweise"][0]
+        bv["notices"][0]
             .as_str()
             .unwrap()
             .contains("kein SEPA-Lastschriftmandat")
@@ -1268,8 +1268,8 @@ async fn antraege_als_einreichungen() {
         .ok(
             &t,
             &m,
-            "antrag.vorbereiten",
-            json!({ "formular": "adresse", "anschrift": "Musterweg 1, 12345 Musterstadt", "ereignis_am": "2027-07-01", "sitzverlegung": true }),
+            "antrag.prepare",
+            json!({ "formular": "adresse", "postal_address": "Musterweg 1, 12345 Musterstadt", "event_on": "2027-07-01", "sitzverlegung": true }),
         )
         .await;
     // 01.08.2027 is a Sunday.
@@ -1279,18 +1279,18 @@ async fn antraege_als_einreichungen() {
             .contains(&("adresse".into(), "2027-08-02".into()))
     );
     let id = ad["einreichung"]["id"].clone();
-    let e = i.q(&t, &m, "einreichung.lesen", json!({ "id": id })).await;
+    let e = i.q(&t, &m, "submission.get", json!({ "id": id })).await;
     i.ok(
         &t,
         &m,
-        "einreichung.freigeben",
-        json!({ "id": id, "hash": e["hash"], "geprueft": true }),
+        "submission.release",
+        json!({ "id": id, "hash": e["hash"], "checked": true }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "einreichung.als_eingereicht_vermerken",
+        "submission.mark_as_submitted",
         json!({ "id": id, "am": "2027-07-14", "referenz": "et-adresse" }),
     )
     .await;
@@ -1300,7 +1300,7 @@ async fn antraege_als_einreichungen() {
         .cmd(
             &t,
             &m,
-            "antrag.vorbereiten",
+            "antrag.prepare",
             json!({ "formular": "fristverlaengerung", "steuerart": "umsatzsteuer", "jahr": 2027, "bis": "2027-09-30",
                     "meldungsart": "umsatzsteuer_voranmeldung", "kennung": "2027-08" }),
         )
@@ -1312,16 +1312,16 @@ async fn antraege_als_einreichungen() {
         .ok(
             &k,
             &m,
-            "antrag.vorbereiten",
-            json!({ "formular": "sonstige_nachricht", "betreff": "Rückfrage", "text": "Bitte um Rückruf." }),
+            "antrag.prepare",
+            json!({ "formular": "sonstige_nachricht", "subject": "Rückfrage", "text": "Bitte um Rückruf." }),
         )
         .await;
     let (s, r) = i
         .cmd(
             &k,
             &m,
-            "einreichung.freigeben",
-            json!({ "id": n["einreichung"]["id"], "hash": n["einreichung"]["hash"], "geprueft": true }),
+            "submission.release",
+            json!({ "id": n["einreichung"]["id"], "hash": n["einreichung"]["hash"], "checked": true }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
@@ -1329,7 +1329,7 @@ async fn antraege_als_einreichungen() {
 }
 
 async fn est_frist(i: &I, t: &str, m: &str) -> Value {
-    let f = i.q(t, m, "fristen.liste", json!({ "jahr": 2025 })).await;
+    let f = i.q(t, m, "frist.list", json!({ "year": 2025 })).await;
     f["fristen"]
         .as_array()
         .unwrap()
@@ -1348,10 +1348,10 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
     let vars = decuma_server::seed(&i.app, "muster-haushalt").await.unwrap();
     let (_, r) = i
         .post(
-            "/v1/commands/sitzung.anmelden",
+            "/v1/commands/session.sign_in",
             None,
             None,
-            json!({ "email": "max.mustermann@example.com", "passwort": "muster-passwort-2026" }),
+            json!({ "email": "max.mustermann@example.com", "password": "muster-passwort-2026" }),
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
@@ -1365,7 +1365,7 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
         .ok(
             &t,
             m,
-            "antrag.vorbereiten",
+            "antrag.prepare",
             json!({ "formular": "fristverlaengerung", "steuerart": "einkommensteuer", "jahr": 2025, "bis": "2026-09-30",
                     "meldungsart": "einkommensteuer", "kennung": vorher["zeitraum"]["kennung"] }),
         )
@@ -1374,14 +1374,14 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
     i.ok(
         &t,
         m,
-        "einreichung.freigeben",
-        json!({ "id": id, "hash": a["einreichung"]["hash"], "geprueft": true }),
+        "submission.release",
+        json!({ "id": id, "hash": a["einreichung"]["hash"], "checked": true }),
     )
     .await;
     i.ok(
         &t,
         m,
-        "einreichung.als_eingereicht_vermerken",
+        "submission.mark_as_submitted",
         json!({ "id": id, "am": "2026-06-01", "referenz": "et-frist" }),
     )
     .await;
@@ -1393,8 +1393,8 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
     i.ok(
         &t,
         m,
-        "einreichung.antwort_erfassen",
-        json!({ "id": id, "ergebnis": "bewilligt", "am": "2026-06-01", "gewaehrter_tag": "2026-09-30" }),
+        "submission.record_answer",
+        json!({ "id": id, "result": "bewilligt", "am": "2026-06-01", "gewaehrter_tag": "2026-09-30" }),
     )
     .await;
     let nachher = est_frist(&i, &t, m).await;
@@ -1414,18 +1414,18 @@ async fn gruendung_checkliste() {
     let i = start("2027-01-05T09:00:00Z").await;
     let (t, m) = i.gmbh("gruendung@example.com", "monat").await;
     assert_eq!(
-        i.q(&t, &m, "gruendung.checkliste", json!({})).await["in_gruendung"],
+        i.q(&t, &m, "formation.checklist", json!({})).await["in_gruendung"],
         false
     );
     let c = i
         .ok(
             &t,
             &m,
-            "gruendung.beginnen",
-            json!({ "beurkundung": "2027-01-04", "eintragung": "2027-01-25", "beginn": "2027-02-01" }),
+            "formation.start",
+            json!({ "beurkundung": "2027-01-04", "eintragung": "2027-01-25", "start": "2027-02-01" }),
         )
         .await;
-    let bis: Vec<(&str, Option<&str>)> = c["schritte"]
+    let bis: Vec<(&str, Option<&str>)> = c["steps"]
         .as_array()
         .unwrap()
         .iter()
@@ -1445,9 +1445,9 @@ async fn gruendung_checkliste() {
         assert!(bis.contains(&(a, Some(d))), "{a} {d} in {bis:?}");
     }
     // the calendar and the Fristen read the same table and must not trip over the Gründung entry
-    i.q(&t, &m, "pflichten.kalender", json!({ "jahr": 2027 })).await;
-    i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
-    let c = i.ok(&t, &m, "gruendung.abschliessen", json!({})).await;
+    i.q(&t, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let c = i.ok(&t, &m, "formation.complete", json!({})).await;
     assert_eq!(c["in_gruendung"], false);
     i.ende().await;
 }
@@ -1463,10 +1463,10 @@ async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {
         i.ok(
             t,
             m,
-            "buchung.buchen",
-            json!({ "datum": "2026-06-30", "text": text, "zeilen": [
-                { "konto": "1800", "seite": "soll", "betrag": betrag }, { "konto": konto, "seite": "haben", "betrag": betrag } ],
-                "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster GmbH", "zweck": text } }),
+            "buchung.post",
+            json!({ "date": "2026-06-30", "text": text, "rows": [
+                { "konto": "1800", "page": "soll", "amount": betrag }, { "konto": konto, "page": "haben", "amount": betrag } ],
+                "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": text } }),
         )
         .await;
     }
@@ -1476,7 +1476,7 @@ async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {
 /// verwaltung/gewinnausschuettung-gmbh.md, "Anwendung": Stammkapital 25.000,00, Gewinnvortrag 10.000,00,
 /// Jahresüberschuss 42.194,01, verfügbar 52.194,01; vw-aus-001, -003): one cent above is refused and nothing is
 /// written; the deadline 30.11.2027 of a small company; without a day of payment the day after counts; the text of
-/// the kb template; ausschuettung.buchen is refused before the signed document and cites it in every Buchung.
+/// the kb template; distribution.post is refused before the signed document and cites it in every Buchung.
 #[tokio::test]
 async fn ausschuettung_rahmen_und_beschluss() {
     let i = start("2027-06-14T09:00:00Z").await;
@@ -1485,37 +1485,37 @@ async fn ausschuettung_rahmen_und_beschluss() {
         .ok(
             &t,
             &m,
-            "bankkonto.anlegen",
+            "bank_account.create",
             json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 5), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
         )
         .await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
     // Before the size class is known, the earlier day of a larger company (§ 42a Abs. 2: eight months).
     let r = i
-        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .q(&t, &m, "distribution.available", json!({ "geschaeftsjahr": 2026 }))
         .await;
     assert_eq!(r["frist_des_beschlusses"], "2027-08-31", "{r}");
     for (k, w) in [
-        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("arbeitnehmer", json!({ "count": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
     ] {
         i.ok(
             &t,
             &m,
-            "abschluss.angabe",
-            json!({ "jahr": 2026, "schluessel": k, "wert": w }),
+            "closing.set_input",
+            json!({ "year": 2026, "key": k, "wert": w }),
         )
         .await;
     }
     let r = i
-        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .q(&t, &m, "distribution.available", json!({ "geschaeftsjahr": 2026 }))
         .await;
     assert_eq!(
         (
             r["jahresueberschuss"].as_str(),
             r["gewinnvortrag"].as_str(),
-            r["verfuegbar"].as_str(),
+            r["available"].as_str(),
             r["eigenkapital"].as_str(),
             r["stammkapital"].as_str(),
             r["frist_des_beschlusses"].as_str()
@@ -1532,22 +1532,22 @@ async fn ausschuettung_rahmen_und_beschluss() {
     );
     assert!(r["festgestellt_am"].is_null(), "figures of the books as they stand");
     let beschluss = |betrag: &str| {
-        json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "betrag": betrag,
+        json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": betrag,
                 "gesellschafter": [{ "name": "Martin Muster", "anteil_prozent": "100" }] })
     };
     let mut vorab = beschluss("1000.00");
     vorab["beschluss_am"] = json!("2026-10-01");
-    let (s, e) = i.cmd(&t, &m, "ausschuettung.beschliessen", vorab).await;
+    let (s, e) = i.cmd(&t, &m, "distribution.resolve", vorab).await;
     assert_eq!(
         e["code"], "not_allowed",
         "an advance distribution is not supported: {s} {e}"
     );
     assert!(e["next_step"].is_string());
-    let (s, e) = i.cmd(&t, &m, "ausschuettung.beschliessen", beschluss("52194.02")).await;
+    let (s, e) = i.cmd(&t, &m, "distribution.resolve", beschluss("52194.02")).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
-    let b = i.ok(&t, &m, "ausschuettung.beschliessen", beschluss("40000.00")).await;
+    let b = i.ok(&t, &m, "distribution.resolve", beschluss("40000.00")).await;
     assert_eq!(b["zufluss"], "2027-06-15", "the day after the resolution");
-    assert!(warn_codes(&b).contains(&"zufluss_tag_nach_beschluss".into()));
+    assert!(warn_codes(&b).contains(&"zufluss_day_after_resolution".into()));
     let text = b["text"].as_str().unwrap();
     for teil in [
         "Der alleinige Gesellschafter Martin Muster beschließt unter Verzicht auf alle Formen und Fristen der Einberufung",
@@ -1556,12 +1556,12 @@ async fn ausschuettung_rahmen_und_beschluss() {
     ] {
         assert!(text.contains(teil), "{teil} in {text}");
     }
-    let buchen = json!({ "beschluss_id": b["id"], "bankkonto_id": bk["bankkonto_id"] });
-    let (s, e) = i.cmd(&t, &m, "ausschuettung.buchen", buchen.clone()).await;
+    let buchen = json!({ "beschluss_id": b["id"], "bank_account_id": bk["bank_account_id"] });
+    let (s, e) = i.cmd(&t, &m, "distribution.post", buchen.clone()).await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
     let d: Value = i
         .http
-        .post(format!("{}/v1/dateien", i.url))
+        .post(format!("{}/v1/files", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .header("content-type", "application/pdf")
@@ -1572,18 +1572,18 @@ async fn ausschuettung_rahmen_und_beschluss() {
         .json()
         .await
         .unwrap();
-    let beleg_id = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await["beleg_id"]
+    let beleg_id = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await["beleg_id"]
         .as_str()
         .unwrap()
         .to_string();
     i.ok(
         &t,
         &m,
-        "ausschuettung.unterschrieben",
+        "distribution.record_signed",
         json!({ "id": b["id"], "am": "2027-06-14", "beleg_id": beleg_id }),
     )
     .await;
-    let g = i.ok(&t, &m, "ausschuettung.buchen", buchen.clone()).await;
+    let g = i.ok(&t, &m, "distribution.post", buchen.clone()).await;
     assert_eq!(
         (
             g["abfluss_bank"].as_str(),
@@ -1593,23 +1593,23 @@ async fn ausschuettung_rahmen_und_beschluss() {
         "{g}"
     );
     for id in g["buchungen"].as_array().unwrap() {
-        let j = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": id })).await;
+        let j = i.q(&t, &m, "buchung.get", json!({ "buchung_id": id })).await;
         assert!(
             j.to_string().contains(&beleg_id),
             "every Buchung cites the resolution: {j}"
         );
     }
-    let (s, _) = i.cmd(&t, &m, "ausschuettung.buchen", buchen).await;
+    let (s, _) = i.cmd(&t, &m, "distribution.post", buchen).await;
     assert_eq!(s, 409, "booked once");
     i.ende().await;
 }
 
 fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
-    v["vorschlaege"]
+    v["proposals"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["schluessel"] == s)
+        .find(|x| x["key"] == s)
         .unwrap_or(&Value::Null)
 }
 
@@ -1632,30 +1632,30 @@ async fn ug_ruecklage_und_ausschuettung() {
             i.ok(
                 &t,
                 &m,
-                "buchung.buchen",
-                json!({ "datum": "2026-06-30", "text": text, "zeilen": [
-                    { "konto": k("1800", "1200"), "seite": "soll", "betrag": betrag }, { "konto": konto, "seite": "haben", "betrag": betrag } ],
-                    "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster UG", "zweck": text } }),
+                "buchung.post",
+                json!({ "date": "2026-06-30", "text": text, "rows": [
+                    { "konto": k("1800", "1200"), "page": "soll", "amount": betrag }, { "konto": konto, "page": "haben", "amount": betrag } ],
+                    "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster UG", "zweck": text } }),
             )
             .await;
         }
         for (s, w) in [
-            ("arbeitnehmer", json!({ "anzahl": "0" })),
+            ("arbeitnehmer", json!({ "count": "0" })),
             ("vorjahr", json!({ "neugruendung": true })),
             ("holding", json!({ "nur_beteiligungen": false })),
-            ("hebesatz", json!({ "prozent": "400" })),
+            ("hebesatz", json!({ "percent": "400" })),
         ] {
             i.ok(
                 &t,
                 &m,
-                "abschluss.angabe",
-                json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+                "closing.set_input",
+                json!({ "year": 2026, "key": s, "wert": w }),
             )
             .await;
         }
         let (s, e) = i
             .post(
-                "/v1/queries/ausschuettung.rahmen",
+                "/v1/queries/distribution.available",
                 Some(&t),
                 Some(&m),
                 json!({ "geschaeftsjahr": 2026 }),
@@ -1668,22 +1668,22 @@ async fn ug_ruecklage_und_ausschuettung() {
         );
         assert!(e["next_step"].as_str().unwrap().contains("Abschlussbuchungen"), "{e}");
         // Everything the year asks except the reserve: declined or posted; the taxes last.
-        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
-        for x in w["vorschlaege"].as_array().unwrap() {
-            if x["zustand"] == "frage"
-                && x["art"] == "gefragt"
+        let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
+        for x in w["proposals"].as_array().unwrap() {
+            if x["state"] == "frage"
+                && x["kind"] == "gefragt"
                 && x["eingabe"].is_string()
-                && !x["schluessel"].as_str().unwrap().ends_with("steuer")
-                && x["schluessel"] != "solidaritaetszuschlag"
+                && !x["key"].as_str().unwrap().ends_with("steuer")
+                && x["key"] != "solidaritaetszuschlag"
             {
-                i.ok(&t, &m, "abschluss.angabe", json!({ "jahr": 2026, "schluessel": format!("verzicht_{}", x["schluessel"].as_str().unwrap()), "wert": { "verzicht": true } })).await;
+                i.ok(&t, &m, "closing.set_input", json!({ "year": 2026, "key": format!("verzicht_{}", x["key"].as_str().unwrap()), "wert": { "verzicht": true } })).await;
             }
         }
-        i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 }))
             .await;
-        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
         assert_eq!(
-            vorschlag(&w, "ug_ruecklage")["zeilen"],
+            vorschlag(&w, "ug_ruecklage")["rows"],
             json!([]),
             "announced, not computed, before the taxes: {w}"
         );
@@ -1691,8 +1691,8 @@ async fn ug_ruecklage_und_ausschuettung() {
             .cmd(
                 &t,
                 &m,
-                "abschlussbuchung.uebernehmen",
-                json!({ "jahr": 2026, "schluessel": "ug_ruecklage" }),
+                "abschlussbuchung.adopt",
+                json!({ "year": 2026, "key": "ug_ruecklage" }),
             )
             .await;
         assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
@@ -1701,8 +1701,8 @@ async fn ug_ruecklage_und_ausschuettung() {
             .cmd(
                 &t,
                 &m,
-                "abschluss.angabe",
-                json!({ "jahr": 2026, "schluessel": "verzicht_ug_ruecklage", "wert": { "verzicht": true } }),
+                "closing.set_input",
+                json!({ "year": 2026, "key": "verzicht_ug_ruecklage", "wert": { "verzicht": true } }),
             )
             .await;
         assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
@@ -1710,35 +1710,35 @@ async fn ug_ruecklage_und_ausschuettung() {
             i.ok(
                 &t,
                 &m,
-                "abschlussbuchung.uebernehmen",
-                json!({ "jahr": 2026, "schluessel": st }),
+                "abschlussbuchung.adopt",
+                json!({ "year": 2026, "key": st }),
             )
             .await;
         }
         // The reserve: a quarter of the Jahresüberschuss after the taxes, the Vortrag rebooked in full.
-        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
         let (einst, rueck, vor, nach) = (
             k("7765", "2496"),
             k("2930", "0846"),
             k("2970", "0860"),
             k("7700", "2860"),
         );
-        let rl = &vorschlag(&w, "ug_ruecklage")["zeilen"];
+        let rl = &vorschlag(&w, "ug_ruecklage")["rows"];
         assert_eq!(
             (
                 rl[0]["konto"].as_str(),
-                rl[0]["seite"].as_str(),
+                rl[0]["page"].as_str(),
                 rl[1]["konto"].as_str(),
-                rl[1]["seite"].as_str()
+                rl[1]["page"].as_str()
             ),
             (Some(einst), Some("soll"), Some(rueck), Some("haben")),
             "{w}"
         );
-        let gv = &vorschlag(&w, "ug_gewinnvortrag")["zeilen"];
+        let gv = &vorschlag(&w, "ug_gewinnvortrag")["rows"];
         assert_eq!(
             (
                 gv[0]["konto"].as_str(),
-                gv[0]["betrag"].as_str(),
+                gv[0]["amount"].as_str(),
                 gv[1]["konto"].as_str()
             ),
             (Some(vor), Some("10000.00"), Some(nach)),
@@ -1746,7 +1746,7 @@ async fn ug_ruecklage_und_ausschuettung() {
         );
         let (s, e) = i
             .post(
-                "/v1/queries/ausschuettung.rahmen",
+                "/v1/queries/distribution.available",
                 Some(&t),
                 Some(&m),
                 json!({ "geschaeftsjahr": 2026 }),
@@ -1757,19 +1757,19 @@ async fn ug_ruecklage_und_ausschuettung() {
             (409, Some("conflict")),
             "refused until the reserve is posted: {e}"
         );
-        i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 }))
             .await;
-        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
         assert_eq!(
             (
-                vorschlag(&w, "ug_ruecklage")["zustand"].as_str(),
-                vorschlag(&w, "ug_gewinnvortrag")["zustand"].as_str()
+                vorschlag(&w, "ug_ruecklage")["state"].as_str(),
+                vorschlag(&w, "ug_gewinnvortrag")["state"].as_str()
             ),
             (Some("gebucht"), Some("gebucht")),
             "{w}"
         );
         let r = i
-            .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+            .q(&t, &m, "distribution.available", json!({ "geschaeftsjahr": 2026 }))
             .await;
         let b = |k: &str| r[k].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
         let (jue, ruecklage) = (b("jahresueberschuss"), b("einstellung_gesetzliche_ruecklage"));
@@ -1798,20 +1798,20 @@ async fn ug_ruecklage_und_ausschuettung() {
             i.ok(
                 &t,
                 &m,
-                "abschluss.angabe",
-                json!({ "jahr": 2026, "schluessel": k, "wert": w }),
+                "closing.set_input",
+                json!({ "year": 2026, "key": k, "wert": w }),
             )
             .await;
         }
-        i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        i.ok(&t, &m, "jahresabschluss.prepare", json!({ "year": 2026 }))
             .await;
-        let eb = i.q(&t, &m, "ebilanz.lesen", json!({ "jahr": 2026 })).await;
+        let eb = i.q(&t, &m, "ebilanz.get", json!({ "year": 2026 })).await;
         let zeile = |k: &str| {
-            eb["zeilen"]
+            eb["rows"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|z| z["schluessel"] == k)
+                .find(|z| z["key"] == k)
                 .map(|z| z["wert"].clone())
         };
         assert!(eb["nicht_unterstuetzt"].is_null(), "{eb}");
@@ -1827,14 +1827,14 @@ async fn ug_ruecklage_und_ausschuettung() {
         );
         // What a GmbH could distribute, a UG cannot: the quarter stays.
         let beschluss = |betrag: String| {
-            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "betrag": betrag,
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": betrag,
             "gesellschafter": [{ "name": "Martin Muster", "anteil_prozent": "100" }] })
         };
         let (s, e) = i
             .cmd(
                 &t,
                 &m,
-                "ausschuettung.beschliessen",
+                "distribution.resolve",
                 beschluss((jue + b("gewinnvortrag")).to_string()),
             )
             .await;
@@ -1843,12 +1843,12 @@ async fn ug_ruecklage_und_ausschuettung() {
             .ok(
                 &t,
                 &m,
-                "ausschuettung.beschliessen",
+                "distribution.resolve",
                 beschluss(b("verfuegbar").to_string()),
             )
             .await;
         assert_eq!(
-            ok["betrag"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap(),
+            ok["amount"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap(),
             b("verfuegbar")
         );
         // The Bilanz: Bilanzgewinn in place of A.IV and A.V, the reserve in A.III.1.
@@ -1856,7 +1856,7 @@ async fn ug_ruecklage_und_ausschuettung() {
             .q(
                 &t,
                 &m,
-                "bericht.bilanz",
+                "report.balance_sheet",
                 json!({ "bis": "2026-12-31", "form": "gross" }),
             )
             .await;
@@ -1865,12 +1865,12 @@ async fn ug_ruecklage_und_ausschuettung() {
             passiva.contains("passiva.A.VI") && !passiva.contains("passiva.A.IV") && !passiva.contains("passiva.A.V\""),
             "{passiva}"
         );
-        assert_eq!(bil["geprueft"], true, "{bil}");
+        assert_eq!(bil["checked"], true, "{bil}");
         // The Saldenvortrag: the Bilanzgewinn opens on the Gewinnvortrag Konto, the reserve on its own; the
         // Konten of the transfer open with nothing.
-        let sv = i.q(&t, &m, "jahr.saldenvortrag", json!({ "jahr": 2026 })).await;
+        let sv = i.q(&t, &m, "year.balance_carryforward", json!({ "year": 2026 })).await;
         let saldo = |konto: &str| {
-            sv["zeilen"]
+            sv["rows"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -1888,34 +1888,34 @@ async fn ug_ruecklage_und_ausschuettung() {
     let (t, m) = i.gesellschaft("ug0@example.com", "monat", "skr04", "ug").await;
     buecher(&i, &t, &m, "10000.00", "0.01").await;
     for (s, w) in [
-        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("arbeitnehmer", json!({ "count": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
     ] {
         i.ok(
             &t,
             &m,
-            "abschluss.angabe",
-            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+            "closing.set_input",
+            json!({ "year": 2026, "key": s, "wert": w }),
         )
         .await;
     }
-    i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-07-01", "text": "Aufwand", "zeilen": [
-        { "konto": "6310", "seite": "soll", "betrag": "500.00" }, { "konto": "1800", "seite": "haben", "betrag": "500.00" } ],
-        "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster", "zweck": "Miete" } })).await;
-    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Aufwand", "rows": [
+        { "konto": "6310", "page": "soll", "amount": "500.00" }, { "konto": "1800", "page": "haben", "amount": "500.00" } ],
+        "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster", "zweck": "Miete" } })).await;
+    let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
     assert!(
         vorschlag(&w, "ug_ruecklage").is_null() && vorschlag(&w, "ug_gewinnvortrag").is_null(),
         "a loss: no reserve, no entry: {w}"
     );
     let r = i
-        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .q(&t, &m, "distribution.available", json!({ "geschaeftsjahr": 2026 }))
         .await;
     assert_eq!(
         (
             r["einstellung_gesetzliche_ruecklage"].as_str(),
             r["gewinnvortrag"].as_str(),
-            r["verfuegbar"].as_str()
+            r["available"].as_str()
         ),
         (Some("0"), Some("10000.00"), Some("9500.01")),
         "{r}"
@@ -1933,24 +1933,24 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
     let (t, m) = i.gesellschaft("ugsv@example.com", "monat", "skr04", "ug").await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
     for (s, w) in [
-        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("arbeitnehmer", json!({ "count": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
-        ("hebesatz", json!({ "prozent": "400" })),
+        ("hebesatz", json!({ "percent": "400" })),
     ] {
         i.ok(
             &t,
             &m,
-            "abschluss.angabe",
-            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+            "closing.set_input",
+            json!({ "year": 2026, "key": s, "wert": w }),
         )
         .await;
     }
-    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
-    for x in w["vorschlaege"].as_array().unwrap() {
-        let k = x["schluessel"].as_str().unwrap();
-        if x["zustand"] == "frage"
-            && x["art"] == "gefragt"
+    let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
+    for x in w["proposals"].as_array().unwrap() {
+        let k = x["key"].as_str().unwrap();
+        if x["state"] == "frage"
+            && x["kind"] == "gefragt"
             && x["eingabe"].is_string()
             && !k.ends_with("steuer")
             && k != "solidaritaetszuschlag"
@@ -1958,30 +1958,30 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
             i.ok(
                 &t,
                 &m,
-                "abschluss.angabe",
-                json!({ "jahr": 2026, "schluessel": format!("verzicht_{k}"), "wert": { "verzicht": true } }),
+                "closing.set_input",
+                json!({ "year": 2026, "key": format!("verzicht_{k}"), "wert": { "verzicht": true } }),
             )
             .await;
         }
     }
-    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+    i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 }))
         .await;
     for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
         i.ok(
             &t,
             &m,
-            "abschlussbuchung.uebernehmen",
-            json!({ "jahr": 2026, "schluessel": st }),
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "key": st }),
         )
         .await;
     }
-    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+    i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 }))
         .await;
-    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+    i.ok(&t, &m, "jahresabschluss.prepare", json!({ "year": 2026 }))
         .await;
-    i.ok(&t, &m, "jahr.festschreiben", json!({ "jahr": 2026 })).await;
+    i.ok(&t, &m, "year.festschreiben", json!({ "year": 2026 })).await;
 
-    let bilanz = |bis: &str| i.q(&t, &m, "bericht.bilanz", json!({ "bis": bis, "ohne_vergleich": true }));
+    let bilanz = |bis: &str| i.q(&t, &m, "report.balance_sheet", json!({ "bis": bis, "ohne_vergleich": true }));
     let (zu, auf) = (bilanz("2026-12-31").await, bilanz("2027-01-01").await);
     // Every Konto line of the passiva side by number, every Konto of the aktiva side: the same amounts.
     fn konten(b: &Value, seite: &str) -> std::collections::BTreeMap<String, String> {
@@ -2007,8 +2007,8 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
         (betrag(&auf["summe_aktiva"]), betrag(&auf["summe_passiva"])),
         "{auf}"
     );
-    assert_eq!(zu["geprueft"], true);
-    assert_eq!(auf["geprueft"], true, "{auf}");
+    assert_eq!(zu["checked"], true);
+    assert_eq!(auf["checked"], true, "{auf}");
     assert_eq!(konten(&zu, "aktiva"), konten(&auf, "aktiva"));
     let ek = |b: &Value| {
         betrag(
@@ -2060,13 +2060,13 @@ async fn ausschuettung_buchen_und_anmelden() {
         .ok(
             &t,
             &m,
-            "bankkonto.anlegen",
+            "bank_account.create",
             json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "0.00", "eroeffnet_am": "2027-01-01" }),
         )
         .await;
     let d: Value = i
         .http
-        .post(format!("{}/v1/dateien", i.url))
+        .post(format!("{}/v1/files", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .header("content-type", "application/pdf")
@@ -2077,22 +2077,22 @@ async fn ausschuettung_buchen_und_anmelden() {
         .json()
         .await
         .unwrap();
-    let beleg = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let beleg = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     buecher(&i, &t, &m, "10000.00", "100000.00").await;
     let b = i
         .ok(
             &t,
             &m,
-            "ausschuettung.beschliessen",
-            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "betrag": "80000.00", "gesellschafter": [
-                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "jahr": 2027 } },
-                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "jahr": 2027 } } ] }),
+            "distribution.resolve",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "amount": "80000.00", "gesellschafter": [
+                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "year": 2027 } },
+                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "year": 2027 } } ] }),
         )
         .await;
     i.ok(
         &t,
         &m,
-        "ausschuettung.unterschrieben",
+        "distribution.record_signed",
         json!({ "id": b["id"], "am": "2027-06-14", "beleg_id": beleg["beleg_id"] }),
     )
     .await;
@@ -2100,7 +2100,7 @@ async fn ausschuettung_buchen_und_anmelden() {
     let bsch = json!({ "beschluss_id": b["id"] });
     let (s, e) = i
         .post(
-            "/v1/queries/ausschuettung.bescheinigungsdaten",
+            "/v1/queries/distribution.certificate_data",
             Some(t.as_str()),
             Some(m.as_str()),
             bsch.clone(),
@@ -2111,8 +2111,8 @@ async fn ausschuettung_buchen_und_anmelden() {
         .ok(
             &t,
             &m,
-            "ausschuettung.buchen",
-            json!({ "beschluss_id": b["id"], "bankkonto_id": bk["bankkonto_id"] }),
+            "distribution.post",
+            json!({ "beschluss_id": b["id"], "bank_account_id": bk["bank_account_id"] }),
         )
         .await;
     assert_eq!(
@@ -2124,8 +2124,8 @@ async fn ausschuettung_buchen_und_anmelden() {
         (Some("0.00"), Some("0.87"), Some("19583"))
     );
     assert_eq!(r["buchungen"].as_array().unwrap().len(), 4);
-    assert!(warn_codes(&r).contains(&"rundungsrest_einbehaltung".into()));
-    let d = i.q(&t, &m, "ausschuettung.bescheinigungsdaten", bsch).await;
+    assert!(warn_codes(&r).contains(&"rounding_remainder_withholding".into()));
+    let d = i.q(&t, &m, "distribution.certificate_data", bsch).await;
     assert_eq!(
         (d[0]["gesellschafter"].as_str(), d[0]["daten"]["zahlungstag"].as_str()),
         (Some("A"), Some("2027-06-30")),
@@ -2136,14 +2136,14 @@ async fn ausschuettung_buchen_und_anmelden() {
         assert_eq!(d[n]["daten"]["kapitalertragsteuer"], g["kapitalertragsteuer"], "{d}");
         assert_eq!(d[n]["daten"]["kirchensteuer"], g["kirchensteuer"], "{d}");
     }
-    let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "3760" })).await;
+    let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3760" })).await;
     assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
 
     let a = i
         .q(
             &t,
             &m,
-            "kapitalertragsteuer_anmeldung.lesen",
+            "kapitalertragsteuer_anmeldung.get",
             json!({ "zufluss": "2027-06-30" }),
         )
         .await;
@@ -2155,18 +2155,18 @@ async fn ausschuettung_buchen_und_anmelden() {
         ),
         (Some("19583"), Some("80000.00"), Some("2027-06-30"))
     );
-    let frei = json!({ "zufluss": "2027-06-30", "hash": a["stand_hash"], "geprueft": true });
+    let frei = json!({ "zufluss": "2027-06-30", "hash": a["stand_hash"], "checked": true });
     let k = i.schluessel(&t, &m, json!(["filing", "einreichung"])).await;
     let (s, x) = i
-        .cmd(&k, &m, "kapitalertragsteuer_anmeldung.freigeben", frei.clone())
+        .cmd(&k, &m, "kapitalertragsteuer_anmeldung.release", frei.clone())
         .await;
     assert_eq!((s, x["code"].as_str()), (403, Some("needs_human")), "{x}");
-    i.ok(&t, &m, "kapitalertragsteuer_anmeldung.freigeben", frei.clone())
+    i.ok(&t, &m, "kapitalertragsteuer_anmeldung.release", frei.clone())
         .await;
     i.ok(
         &t,
         &m,
-        "kapitalertragsteuer_anmeldung.uebermitteln",
+        "kapitalertragsteuer_anmeldung.transmit",
         json!({ "zufluss": "2027-06-30" }),
     )
     .await;
@@ -2174,23 +2174,23 @@ async fn ausschuettung_buchen_und_anmelden() {
         .ok(
             &t,
             &m,
-            "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken",
+            "kapitalertragsteuer_anmeldung.mark_as_transmitted",
             json!({ "zufluss": "2027-06-30", "transferticket": "et-kapest" }),
         )
         .await;
-    assert_eq!(v["zustand"], "uebermittelt");
-    let (s, _) = i.cmd(&t, &m, "kapitalertragsteuer_anmeldung.freigeben", frei).await;
+    assert_eq!(v["state"], "uebermittelt");
+    let (s, _) = i.cmd(&t, &m, "kapitalertragsteuer_anmeldung.release", frei).await;
     assert_eq!(s, 409, "locked");
-    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
-    let z = p["zeilen"]
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    let z = p["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["schluessel"] == "kapest-2027-06-30")
+        .find(|z| z["key"] == "kapest-2027-06-30")
         .unwrap();
     // 19.583 + 1.077,10 SolZ + 1.664,51 KiSt.
     assert_eq!(
-        (z["faellig"].as_str(), z["betrag"].as_str()),
+        (z["due"].as_str(), z["amount"].as_str()),
         (Some("2027-06-30"), Some("22324.61")),
         "{z}"
     );

@@ -238,7 +238,7 @@ pub(crate) fn zeitraum(v: &Verlauf, meldung: &str) -> Result<Zeitraum, Error> {
             format!("{meldung} is not a Meldung of this Mandant: names are ustva-<year>-<mm> or ustva-<year>-Q<n>, by the Voranmeldungszeitraum of the master data"),
             "Für diesen Zeitraum gibt es keine Voranmeldung: er passt nicht zum Voranmeldungszeitraum in den Stammdaten.",
         )
-        .next("List the Meldungen (meldung.liste); the Voranmeldungszeitraum is set in Steuern > Einstellungen.")
+        .next("List the Meldungen (filing.list); the Voranmeldungszeitraum is set in Steuern > Einstellungen.")
         .next_de("Öffne die Voranmeldung unter Steuern > Meldungen; den Voranmeldungszeitraum stellst du unter Steuern > Einstellungen ein.")
     };
     let jahr: i32 = meldung
@@ -459,7 +459,7 @@ pub(crate) async fn berechnen(
     );
     let mut ergebnis = ergebnis;
     let ueber: Vec<(NaiveDate, String)> = sqlx::query_as(
-        "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+        "select u.buchungstag, r.bezug->>'amount' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
          where r.art = 'ueberzahlung' and r.zustand = 'offen' and coalesce((r.bezug->>'sperrt')::boolean, true)
            and u.buchungstag between $1 and $2",
     )
@@ -477,7 +477,7 @@ pub(crate) async fn berechnen(
         // The Leistungsdatum of the crossing turnover, stored with the answer of the Rückfrage.
         let leistung: Option<String> = sqlx::query_scalar(
             "select bezug->>'leistungsdatum' from rueckfrage where art = 'kleinunternehmer_grenze'
-               and antwort = 'regelbesteuerung' and bezug->>'datum' = $1 limit 1",
+               and antwort = 'regelbesteuerung' and bezug->>'date' = $1 limit 1",
         )
         .bind(w.to_string())
         .fetch_optional(ctx.db())
@@ -584,10 +584,14 @@ pub struct Uebermittlung {
     pub uebermittlung_id: Uuid,
     pub weg: String,
     /// begonnen, angenommen or abgelehnt.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "started_at")]
     pub begonnen_am: chrono::DateTime<chrono::Utc>,
     pub transferticket: Option<String>,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
@@ -636,6 +640,7 @@ async fn abzug(ctx: &mut Ctx, meldung: &str) -> Result<Option<Betrag>, Error> {
 #[derive(Clone, Default, Serialize, schemars::JsonSchema)]
 pub struct OrgankreisStand {
     /// offen (not answered), ja or nein.
+    #[serde(rename = "answer")]
     pub antwort: String,
     /// "ja" from this day; null: from the beginning.
     pub ab: Option<NaiveDate>,
@@ -719,7 +724,7 @@ impl Stand {
         } else if self.freigabe_zustand == Some("gueltig") {
             "freigegeben"
         } else if !self.gesendet.is_empty() {
-            "berichtigung_noetig"
+            "amendment_needed"
         } else if self.organkreis == "ja" {
             "entfaellt"
         } else {
@@ -763,8 +768,10 @@ pub(crate) async fn zeitraum_der_meldung(ctx: &mut Ctx, v: &Verlauf, meldung: &s
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kurz {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// entwurf, freigegeben, uebermittelt, berichtigung_noetig or entfaellt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub zahllast: Betrag,
 }
@@ -896,7 +903,9 @@ pub fn meldet(kleinunternehmer: bool, z: &Zeitraum, zeilen: &[Zeile], keys: &[re
 /// they arrived) in the period; the effect on Kennzahl 83 where Belegdaten with Kategorien exist.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerVorgang {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
     pub zeile: String,
     pub belegdatum: Option<NaiveDate>,
@@ -961,6 +970,7 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
 pub struct OffenerBankumsatz {
     pub umsatz_id: Uuid,
     pub buchungstag: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub zeile: String,
 }
@@ -1002,7 +1012,7 @@ pub(crate) async fn offene_bankumsaetze(
 }
 
 async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirkung>, Error> {
-    let Some(zeilen) = f["zeilen"].as_array().filter(|z| !z.is_empty()) else {
+    let Some(zeilen) = f["rows"].as_array().filter(|z| !z.is_empty()) else {
         return Ok(None);
     };
     let Ok((_, kategorien)) = regeln::kategorien(ctx, tag).await else {
@@ -1014,7 +1024,7 @@ async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirk
     let dec = |v: &Value| v["wert"].as_str().and_then(|s| s.parse::<Betrag>().ok());
     let mut summe = Betrag::ZERO;
     for z in zeilen {
-        let Some(k) = z["kategorie"]["wert"]
+        let Some(k) = z["category"]["wert"]
             .as_str()
             .and_then(|k| kategorien.iter().find(|x| x.schluessel == k))
         else {

@@ -39,7 +39,7 @@
   async function umschalten(s: Serie) {
     error = null
     try {
-      const n = s.zustand === 'pausiert' ? await command('serie.fortsetzen', { serie_id: s.serie_id }) : await command('serie.pausieren', { serie_id: s.serie_id })
+      const n = s.zustand === 'pausiert' ? await command('recurring_invoice.resume', { serie_id: s.serie_id }) : await command('recurring_invoice.pause', { serie_id: s.serie_id })
       toast(t(n.zustand === 'pausiert' ? 'se.pausiert' : 'se.fortgesetzt'))
       reload++
       if (serie?.serie_id === s.serie_id) serie = n
@@ -53,8 +53,8 @@
   let produkte = $state<Produkt[]>([])
   $effect(() => {
     if (id !== 'neu' || kunden.length) return
-    liste<Partner>('geschaeftspartner.liste', { filter: { rolle: ['kunde'], archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
-    liste<Produkt>('produkt.liste', { filter: { archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (produkte = r.rows), () => {})
+    liste<Partner>('business_partner.list', { filter: { role: ['kunde'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+    liste<Produkt>('product.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (produkte = r.rows), () => {})
   })
   const f = $state({ kunde_id: '', zeilen: [{ produkt_id: '', menge: '1' }], intervall: 'monat' as (typeof INTERVALLE)[number], erster_lauf: heute(), ohneEnde: true, letzter_tag: '', ausstellen: false, senden: false })
   let busy = $state(false)
@@ -63,7 +63,7 @@
     busy = true
     error = null
     try {
-      const s = await command('serie.anlegen', {
+      const s = await command('recurring_invoice.create', {
         kunde_id: f.kunde_id,
         positionen: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ produkt_id: z.produkt_id, menge: z.menge || '1' })),
         intervall: f.intervall,
@@ -86,7 +86,7 @@
   $effect(() => {
     if (!id || id === 'neu') return
     error = null
-    query('serie.lesen', { serie_id: id }).then(
+    query('recurring_invoice.get', { serie_id: id }).then(
       (s) => (serie = s),
       (e) => (error = e),
     )
@@ -94,7 +94,7 @@
 </script>
 
 <Refusal {error} />
-<Table label={t('ein.tab.wiederkehrend')} columns={cols} liste="serie.liste" {reload}>
+<Table label={t('ein.tab.wiederkehrend')} columns={cols} liste="recurring_invoice.list" {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'kunde'}<a href={`#${basis}/${r.serie_id}`}>{r.kunde}</a>
     {:else if c.key === 'betrag'}<span class="betrag">{c.value(r)}</span>

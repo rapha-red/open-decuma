@@ -13,9 +13,10 @@ use crate::rechnung::Absender;
 use crate::regeln::steuer_aus_netto;
 use crate::validation;
 
-/// Identifiers of the formats from the rule data (art `e_rechnung`).
+/// Identifiers of the formats from the rule data (art `e_invoice`).
 #[derive(Clone, Debug, Deserialize)]
 pub struct Format {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub kennung: String,
     #[serde(default)]
@@ -36,10 +37,13 @@ pub enum Syntax {
 pub struct Kaeufer {
     pub name: String,
     #[serde(default)]
+    #[serde(rename = "street")]
     pub strasse: Option<String>,
     #[serde(default)]
+    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
     #[serde(default)]
+    #[serde(rename = "city")]
     pub ort: Option<String>,
     pub land: String,
     #[serde(default)]
@@ -53,6 +57,7 @@ pub struct Kaeufer {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Zeile {
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub menge: Betrag,
     pub einheit: String,
@@ -65,16 +70,21 @@ pub struct Zeile {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Beleg {
     /// BT-3: 380 Rechnung, 384 Storno or Korrektur (kb 4.4), 381 Gutschrift.
+    #[serde(rename = "type")]
     pub typ: String,
+    #[serde(rename = "number")]
     pub nummer: String,
     pub rechnungsdatum: NaiveDate,
+    #[serde(rename = "due_on")]
     pub faellig_am: NaiveDate,
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
     pub leistungszeitraum: Option<(NaiveDate, NaiveDate)>,
+    #[serde(rename = "sender")]
     pub absender: Absender,
     pub kaeufer: Kaeufer,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
     /// BG-3: the Rechnung a 384 refers to (number, date).
     #[serde(default)]

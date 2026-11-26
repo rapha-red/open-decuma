@@ -1,4 +1,4 @@
-"""Verify the export of a Mandant (mandant.exportieren) from the ZIP alone, without the product code.
+"""Verify the export of a Mandant (mandant.export) from the ZIP alone, without the product code.
 
 Usage: python3 scripts/verify_export.py <export.zip>
 Checks that every file is listed in manifest.json with its SHA-256 and size, that no file is

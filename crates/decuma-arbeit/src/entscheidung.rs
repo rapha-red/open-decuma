@@ -1,5 +1,5 @@
 //! The decision port for the Kategorie of a read Beleg (ADR 0045): a consumer of the outbox that,
-//! after the Regeln had their turn on `vorgang.bereit`, asks `vorgang.kategorie_vorschlagen`. A
+//! after the Regeln had their turn on `case.ready`, asks `case.propose_category`. A
 //! Kontierungsregel that acted on the Event (it booked, asked for a confirmation, or was refused)
 //! decides; then the port is not asked. It is registered only when the installation has a decision
 //! port, so without one nothing changes.
@@ -15,10 +15,10 @@ pub struct Entscheider {
 
 impl Entscheider {
     async fn verarbeiten(&self, event: &Event) -> Result<(), Error> {
-        let (Target::Mandant(_), "vorgang.bereit") = (event.target, event.event_type.as_str()) else {
+        let (Target::Mandant(_), "case.ready") = (event.target, event.event_type.as_str()) else {
             return Ok(());
         };
-        let Some(vorgang) = event.payload["vorgang_id"]
+        let Some(vorgang) = event.payload["case_id"]
             .as_str()
             .and_then(|s| s.parse::<Uuid>().ok())
         else {
@@ -49,8 +49,8 @@ impl Entscheider {
                 address: None,
                 sprache: Sprache::De,
                 target: event.target,
-                name: "vorgang.kategorie_vorschlagen".into(),
-                payload: json!({ "vorgang_id": vorgang }),
+                name: "case.propose_category".into(),
+                payload: json!({ "case_id": vorgang }),
                 idempotency_key: None,
                 begruendung: Some(format!("Ereignis {}", event.id)),
             })

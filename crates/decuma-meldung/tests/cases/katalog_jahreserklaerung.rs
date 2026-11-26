@@ -48,11 +48,11 @@ fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
         alle.iter()
             .map(|d| toml::from_str::<toml::Table>(&d.text).unwrap())
             .find(|t| {
-                t.get("art").and_then(Value::as_str) == Some("abschluss")
+                t.get("kind").and_then(Value::as_str) == Some("abschluss")
                     && t.get("kennung").and_then(Value::as_str) == Some(kennung)
-                    && t.get("gueltig_ab").map(|x| x.to_string()) == Some(ab.to_string())
+                    && t.get("valid_from").map(|x| x.to_string()) == Some(ab.to_string())
             })?
-            .get("gueltig_bis")
+            .get("valid_until")
             .map(|x| x.to_string().parse().unwrap())
     };
     decuma_regelwerk::inhalte(&alle)
@@ -74,7 +74,7 @@ fn regeln(jahr: i32) -> Option<Regeln> {
 /// The person's answers as the kb's examples assume them: no loss carried forward, no carry-back
 /// question.
 fn kst_basis(g: &Value) -> Eingaben {
-    let gb = g.get("gebucht").cloned().unwrap_or(Value::Table(Default::default()));
+    let gb = g.get("posted").cloned().unwrap_or(Value::Table(Default::default()));
     let vz = g
         .get("vorauszahlungen")
         .cloned()
@@ -128,7 +128,7 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
     let g = f.get("gegeben").ok_or("gegeben")?;
     let leer = Value::Table(Default::default());
     let e = f.get("erwartet").unwrap_or(&leer);
-    let jahr = g.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
+    let jahr = g.get("year").and_then(Value::as_integer).unwrap_or(2026) as i32;
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar") || f.get("erwartet_ablehnung").is_some();
     let Some(r) = regeln(jahr) else {
         // A year without the rule data of its scheme is refused for that Meldungsart.
@@ -505,7 +505,7 @@ fn gegeben(buchungen: &[(&str, Betrag, Option<Betrag>, String)], ist: bool, svz:
     let b: Vec<serde_json::Value> = buchungen
         .iter()
         .map(|(k, n, st, t)| {
-            let mut x = serde_json::json!({ "schluessel": k, "netto": n.to_string(), "tag": t });
+            let mut x = serde_json::json!({ "key": k, "netto": n.to_string(), "tag": t });
             if let Some(st) = st {
                 x["steuer"] = st.to_string().into();
             }
@@ -513,7 +513,7 @@ fn gegeben(buchungen: &[(&str, Betrag, Option<Betrag>, String)], ist: bool, svz:
         })
         .collect();
     serde_json::from_value(serde_json::json!({
-        "zeitraum": "2026-12",
+        "period": "2026-12",
         "besteuerungsart": if ist { "ist" } else { "soll" },
         "sondervorauszahlung": svz.map(|x| x.to_string()),
         "buchung": b,
@@ -677,7 +677,7 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 alle.extend(bu);
             }
             let j = jahr_rechnen(r, &d, &gegeben(&alle, false, None), Betrag::ZERO, false);
-            let jw = &e["jahr"];
+            let jw = &e["year"];
             for (k, feld) in [
                 ("kz81", "177"),
                 ("steuer_zeile_13", "z24.steuer"),
@@ -1123,7 +1123,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let r = abschluss("euer", 2026).ok_or("abschluss euer")?;
             let wert = |typ: &str, k: &str, feld: &str| {
                 r.iter()
-                    .find(|x| x["typ"] == typ && (k.is_empty() || x["konto"] == k))
+                    .find(|x| x["type"] == typ && (k.is_empty() || x["konto"] == k))
                     .and_then(|x| x[feld].as_u64())
             };
             for (typ, k, feld, soll) in [
@@ -1153,7 +1153,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             gleich(&mut diff, e, "probe_umsatzsteuer_effekt", erg.umsatzsteuer_effekt);
         }
         "ja-euer-002" => {
-            let erg = freiberuflerin(&basis["gegeben"], g.get("zahlung"));
+            let erg = freiberuflerin(&basis["gegeben"], g.get("payment"));
             gleich(&mut diff, e, "zeile_59", z0(&erg, 59));
             gleich(&mut diff, e, "zeile_98", z0(&erg, 98));
             if !erg.zehn_tage.iter().any(|(_, _, j)| *j == 2026) {
@@ -1164,13 +1164,13 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             for (z, soll) in arr(g, "zahlungen").iter().zip(arr(e, "jahr_der_betriebsausgabe")) {
                 let p = zahlung_fa(z);
                 let (j, _) = eu::jahr(p.gezahlt, p.wiederkehrend);
-                if Some(j as i64) != soll.get("jahr").and_then(Value::as_integer) {
+                if Some(j as i64) != soll.get("year").and_then(Value::as_integer) {
                     diff.push(format!("{:?}: engine {j}", s(z, "voranmeldung")));
                 }
             }
         }
         "ja-euer-004" => {
-            let z = &g["zahlung"];
+            let z = &g["payment"];
             let ab = eu::abfluss_lastschrift(
                 tag(z, "faellig").unwrap(),
                 tag(z, "abgegeben").unwrap(),
@@ -1192,7 +1192,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             }
         }
         "ja-euer-005" | "ja-euer-006" | "ja-euer-007" => {
-            let z = &g["zahlung"];
+            let z = &g["payment"];
             let t = s(z, "beschreibung").unwrap();
             let w = t.contains("regelmäßig wiederkehrend").then(|| Wiederkehrend {
                 faellig: tag(z, "faellig").unwrap(),
@@ -1204,7 +1204,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             }
         }
         "ja-euer-008" => {
-            let r = &g["rechnung"];
+            let r = &g["invoice"];
             let p = [einzel(
                 15,
                 b(r, "netto").unwrap(),
@@ -1241,7 +1241,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             gleich(&mut diff, av, "zeile_63", x.zeile_63);
             gleich(&mut diff, e, "euer_zeile_34", x.zeile_63);
             gleich(&mut diff, e, "anfangswert_2027", y.gruppen["offen"].buchwert_beginn);
-            if s(&e["gruppe"], "status") != Some("nicht_berechenbar") || x.gruppen.keys().any(|k| k != "offen") {
+            if s(&e["group"], "status") != Some("nicht_berechenbar") || x.gruppen.keys().any(|k| k != "offen") {
                 diff.push("group".into());
             }
         }
@@ -1300,7 +1300,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             }
         }
         "ja-euer-013" => {
-            let r = &g["rechnung"];
+            let r = &g["invoice"];
             let p: Vec<Posten> = arr(g, "zahlungseingaenge")
                 .iter()
                 .map(|z| {
@@ -1396,7 +1396,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 .find(|v| v.0 == Art::Grenze && v.1 == "buchfuehrungspflicht")
                 .and_then(|v| eu::Grenzen141::aus(v.3.as_array()?))
                 .ok_or("rule data grenze buchfuehrungspflicht")?;
-            let jahr = g["jahr"].as_integer().unwrap() as i32;
+            let jahr = g["year"].as_integer().unwrap() as i32;
             let betriebe: Vec<Value> = match g.get("betriebe") {
                 Some(x) => x.as_array().unwrap().clone(),
                 None => {
@@ -1481,9 +1481,9 @@ fn ebilanz_regeln() -> (
     let d = |v: &serde_json::Value, k: &str| v[k].as_str().unwrap().parse::<NaiveDate>().unwrap();
     let versionen = e
         .iter()
-        .filter(|x| x["typ"] == "version")
+        .filter(|x| x["type"] == "version")
         .map(|x| Version {
-            kennung: x["schluessel"].as_str().unwrap().into(),
+            kennung: x["key"].as_str().unwrap().into(),
             regel_beginn_nach: d(x, "regel_beginn_nach"),
             auch_beginn_nach: d(x, "auch_beginn_nach"),
             letztmalig_ende_vor: d(x, "letztmalig_ende_vor"),
@@ -3019,8 +3019,8 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         abschluss("ebilanz", 2026)
             .unwrap_or_default()
             .iter()
-            .filter(|x| x["typ"] == typ)
-            .map(|x| &*Box::leak(format!("abschluss.ebilanz.{}", x["schluessel"].as_str().unwrap()).into_boxed_str()))
+            .filter(|x| x["type"] == typ)
+            .map(|x| &*Box::leak(format!("abschluss.ebilanz.{}", x["key"].as_str().unwrap()).into_boxed_str()))
             .collect()
     };
     match id {

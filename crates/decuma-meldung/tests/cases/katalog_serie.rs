@@ -62,7 +62,7 @@ fn mit_vorsteuer(r: &Regeln, kategorie: &str) -> Result<bool, String> {
         .ok_or("kategorie dienstleistung")?;
     let e = v
         .as_array()
-        .and_then(|a| a.iter().find(|e| e["schluessel"] == key))
+        .and_then(|a| a.iter().find(|e| e["key"] == key))
         .ok_or(format!("Kategorie {key}"))?;
     Ok(e["steuerschluessel"]
         .as_object()
@@ -225,7 +225,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         _r: r,
     };
     let mut schritte = BTreeMap::new();
-    for e in g.get("ereignisse").and_then(Value::as_array).into_iter().flatten() {
+    for e in g.get("events").and_then(Value::as_array).into_iter().flatten() {
         let nr = e.get("nr").and_then(Value::as_integer).ok_or("nr")?;
         let art = s(e, "art").unwrap_or_default();
         let datum = tag(e, "datum").ok_or("datum")?;

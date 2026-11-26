@@ -18,7 +18,9 @@ pub const FORMATE: &str = "camt.053.001.08, MT940, CSV mit Zuordnungsprofil";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Saldo {
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -191,6 +193,7 @@ pub struct Spalten {
     pub buchungstag: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valuta: Option<usize>,
+    #[serde(rename = "amount")]
     pub betrag: usize,
     /// The balance after the line; without it the import cannot check the balances of the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -206,7 +209,7 @@ pub struct Spalten {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "art", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Vorzeichen {
     /// The amount carries its sign (`-200,00` is a debit).
     ImBetrag,
@@ -252,6 +255,7 @@ pub struct Profil {
     pub dezimaltrenner: char,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tausendertrenner: Option<char>,
+    #[serde(rename = "columns")]
     pub spalten: Spalten,
     pub vorzeichen: Vorzeichen,
 }
@@ -732,7 +736,7 @@ fn fremdwaehrung(c: &str) -> Error {
         format!("the file has amounts in {c}; only EUR accounts are read in this version"),
         format!("Die Datei enthält Beträge in {c}; eingelesen werden in dieser Version nur Konten in EUR."),
     )
-    .next("Record the payments of this account by hand (zahlung.erfassen) at the euro amount of the bank's statement; a Beleg in a foreign currency is converted with the BMF monthly rate when it is captured.")
+    .next("Record the payments of this account by hand (payment.record) at the euro amount of the bank's statement; a Beleg in a foreign currency is converted with the BMF monthly rate when it is captured.")
     .next_de("Erfasse die Zahlungen dieses Kontos von Hand mit dem Euro-Betrag laut Abrechnung der Bank; ein Beleg in fremder Währung wird bei der Erfassung mit dem Monatskurs des BMF umgerechnet.")
 }
 
@@ -1303,7 +1307,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             format!("the mapping profile names no headings; this file has {k:?} in line {}", p.kopfzeilen),
             format!("Das Zuordnungsprofil nennt keine Überschriften; diese Datei hat in Zeile {} {k:?}.", p.kopfzeilen),
         )
-        .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bankprofil.aendern).")
+        .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bank_profile.update).")
         .next_de("Prüfe die Überschriften und bestätige sie: importiere erneut und übernimm die Überschriften dieser Datei ins Profil; oder trage sie im Profil ein."));
     }
     if let Some(u) = &p.ueberschriften {

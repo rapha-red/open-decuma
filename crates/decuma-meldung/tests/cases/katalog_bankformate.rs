@@ -62,9 +62,9 @@ fn profil(p: &Value) -> Result<Profil, String> {
         "datumsformat": s(p, "datumsformat"),
         "dezimaltrenner": s(p, "dezimalzeichen"),
         "tausendertrenner": zeichen(p, "tausenderzeichen"),
-        "spalten": { "buchungstag": spalte("Buchungstag"), "valuta": spalte("Valuta"), "betrag": spalte("Betrag"),
+        "columns": { "buchungstag": spalte("Buchungstag"), "valuta": spalte("Valuta"), "amount": spalte("Betrag"),
                      "saldo": spalte("Saldo"), "name": spalte("Gegenpartei"), "verwendungszweck": spalte("Verwendungszweck") },
-        "vorzeichen": { "art": "im_betrag" },
+        "vorzeichen": { "kind": "im_betrag" },
     });
     serde_json::from_value(j).map_err(|e| format!("profile: {e}"))
 }
@@ -154,7 +154,7 @@ fn auszug_kopf(a: &Auszug, e: &Value) -> Result<(), String> {
     soll(
         "nummer",
         a.nummer.map(i64::from),
-        e.get("nummer").and_then(Value::as_integer),
+        e.get("number").and_then(Value::as_integer),
     )?;
     let sa = a.salden.ok_or("no balances")?;
     soll(
@@ -208,7 +208,7 @@ fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
 /// A CSV file without balances with the closing balance the person states: accepted when the
 /// balance before the file plus its lines gives it, else refused naming the balance before it.
 fn angaben(g: &Value, e: &Value, format: &str) -> Result<(), String> {
-    let pr = g.get("profil").map(profil).transpose()?;
+    let pr = g.get("profile").map(profil).transpose()?;
     let lies = || -> Result<Auszug, String> {
         bankformat::ein_auszug(
             bankformat::lesen(&bytes(format, s(g, "datei").unwrap_or_default()), pr.as_ref(), None)
@@ -262,7 +262,7 @@ fn anfangsdatum(g: &Value, e: &Value, format: &str) -> Result<(), String> {
     soll(
         "Rückfragen",
         i64::from(a.anfangsdatum_fehlt),
-        e.get("rueckfragen").and_then(Value::as_integer).unwrap_or(0),
+        e.get("questions").and_then(Value::as_integer).unwrap_or(0),
     )?;
     let k = e.get("auszug").ok_or("auszug")?;
     auszug_kopf(&a, k)?;
@@ -282,7 +282,7 @@ fn anfangsdatum(g: &Value, e: &Value, format: &str) -> Result<(), String> {
         bestand,
         betrag(s(e, "bankbestand_veraendert_um").unwrap_or("0")),
     )?;
-    let tag: chrono::NaiveDate = s(g.get("antwort").ok_or("antwort")?, "datum_anfangssaldo")
+    let tag: chrono::NaiveDate = s(g.get("answer").ok_or("antwort")?, "datum_anfangssaldo")
         .and_then(|x| x.parse().ok())
         .ok_or("datum_anfangssaldo")?;
     for z in &mut a.zeilen {
@@ -365,7 +365,7 @@ fn nacheinander(g: &Value, e: &Value, format: &str) -> Result<(), String> {
     let mut gehalten: Vec<bank::Gehalten> = vec![];
     let mut summe = Betrag::ZERO;
     for (x, soll_) in liste(g, "dateien").iter().zip(liste(e, "nach_datei")) {
-        let pr = g.get("profil").map(profil).transpose()?;
+        let pr = g.get("profile").map(profil).transpose()?;
         let a = bankformat::ein_auszug(
             bankformat::lesen(&bytes(format, s(x, "datei").unwrap_or_default()), pr.as_ref(), None)
                 .map_err(|e| format!("refused: {}", e.message))?,
@@ -458,8 +458,8 @@ fn feldfall(format: &str, feld: &str, g: &Value, e: &Value) -> Result<(), String
                 .and_then(|f| f.lesen(inhalt))
                 .map(|t| t.to_string())),
             ("CSV", "Betrag mit Kennzeichenspalte") => {
-                let p = g.get("profil").ok_or("profil")?;
-                let r = p.get("richtung").ok_or("richtung")?;
+                let p = g.get("profile").ok_or("profil")?;
+                let r = p.get("direction").ok_or("richtung")?;
                 let v = Vorzeichen::Kennzeichen {
                     spalte: 1,
                     soll: s(r, "belastung").unwrap_or_default().into(),
@@ -529,13 +529,13 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
         return versionen(g, e.ok_or("erwartet")?);
     }
     let dateien: Vec<(&str, Option<&Value>)> = match s(g, "datei") {
-        Some(d) => vec![(d, g.get("profil"))],
+        Some(d) => vec![(d, g.get("profile"))],
         None => liste(g, "dateien")
             .iter()
             .map(|x| {
                 (
                     s(x, "datei").unwrap_or_default(),
-                    x.get("profil").or_else(|| g.get("profil")),
+                    x.get("profile").or_else(|| g.get("profile")),
                 )
             })
             .collect(),
@@ -574,7 +574,7 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
     if e.get("auszugsposten").is_some() {
         return sammler(g, e, format);
     }
-    if g.get("antwort").is_some() {
+    if g.get("answer").is_some() {
         return anfangsdatum(g, e, format);
     }
     if let Some(erg) = e.get("ergebnisse").and_then(Value::as_array) {
@@ -827,12 +827,12 @@ mod pain001 {
                     x.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),
                     true,
                 )?;
-                let gr = &e["gruppe"];
+                let gr = &e["group"];
                 soll(
                     "group",
                     x.contains(&format!(
                         "<NbOfTxs>{}</NbOfTxs><CtrlSum>{}</CtrlSum><InitgPty>",
-                        gr["anzahl"].as_integer().unwrap(),
+                        gr["count"].as_integer().unwrap(),
                         s(gr, "kontrollsumme").unwrap()
                     )),
                     true,
@@ -842,7 +842,7 @@ mod pain001 {
                 for (b, sm) in bloecke.iter().zip(liste(e, "sammler")) {
                     let kopf = format!(
                         "<NbOfTxs>{}</NbOfTxs><CtrlSum>{}</CtrlSum><PmtTpInf><SvcLvl><Cd>{}</Cd></SvcLvl></PmtTpInf><ReqdExctnDt><Dt>{}</Dt>",
-                        sm["anzahl"].as_integer().unwrap(),
+                        sm["count"].as_integer().unwrap(),
                         s(sm, "kontrollsumme").unwrap(),
                         s(sm, "dienstleistung").unwrap(),
                         s(sm, "ausfuehrung").unwrap()

@@ -29,6 +29,7 @@ pub fn kz133(ist: bool) -> Betrag {
 #[schemars(rename = "UstDifferenz")]
 pub struct Differenz {
     /// `2026-09`, `2026-Q4` or `2026`.
+    #[serde(rename = "period")]
     pub zeitraum: String,
     /// The field of the Voranmeldung (`66`, `z13.steuer`) or `zm`, `steuerkonten`.
     pub feld: String,
@@ -36,6 +37,7 @@ pub struct Differenz {
     pub gemeldet: Betrag,
     /// From the books today.
     pub buecher: Betrag,
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
 }
 

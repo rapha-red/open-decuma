@@ -1,4 +1,4 @@
-//! `steuerzahlungen.plan` (Verwaltung 1, block 3): one row per payment, computed on every read,
+//! `tax_payment.plan` (Verwaltung 1, block 3): one row per payment, computed on every read,
 //! stored nowhere: the transmitted Voranmeldungen with a payable result, the Sondervorauszahlung,
 //! the Vorauszahlungen on their statutory days with the amounts of the last confirmed Bescheid,
 //! and the Abschlusszahlungen of confirmed Bescheide. kb verwaltung/steuerzahlungen-und-vorauszahlungen.md.
@@ -18,35 +18,47 @@ use crate::{conflict, internal, validation};
 #[schemars(rename = "ZahlungsplanZeile")]
 pub struct Zeile {
     /// Stable key of the row, to record it as paid.
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub steuerart: String,
     /// The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// meldung, sondervorauszahlung, vorauszahlung or bescheid.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub gesetzlicher_tag: Option<NaiveDate>,
     /// After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
+    #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
     /// Finanzamt or Gemeinde.
     pub empfaenger: String,
     /// None until a Vorauszahlungsbescheid is recorded and confirmed.
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// Steuernummer, Steuerart and period, as every transfer needs them.
     pub verwendungszweck: String,
     /// The Solidaritätszuschlag in `betrag`, shown apart.
     pub solidaritaetszuschlag: Option<Betrag>,
     /// offen or bezahlt.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "paid_on")]
     pub gezahlt_am: Option<NaiveDate>,
     /// The payment Buchung of a paid row.
     pub buchung_id: Option<Uuid>,
     /// The Bankumsatz linked to that Buchung.
+    #[serde(rename = "bank_transaction_id")]
     pub bankumsatz_id: Option<Uuid>,
-    /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
+    /// An open Bankumsatz with the amount and the Steuernummer in its text: `tax_payment.reconcile`.
+    #[serde(rename = "candidate")]
     pub kandidat: Option<Uuid>,
     /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    #[serde(rename = "candidate_date")]
     pub kandidat_datum: Option<NaiveDate>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
 }
 
@@ -54,14 +66,18 @@ pub struct Zeile {
 #[schemars(rename = "ZahlungsplanJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Plan {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
     /// Statutory days without amounts: the Vorauszahlungsbescheid is missing.
+    #[serde(rename = "without_amount")]
     pub ohne_betrag: usize,
 }
 
@@ -242,7 +258,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             .map(|(_, v)| v);
         let soli: Option<Betrag> = v.and_then(|v| v["solidaritaetszuschlag"].as_str()?.parse().ok());
         let betrag = v
-            .and_then(|v| v["betrag"].as_str()?.parse::<Betrag>().ok())
+            .and_then(|v| v["amount"].as_str()?.parse::<Betrag>().ok())
             .map(|b| b + soli.unwrap_or_default());
         let mut z = zeile(
             format!("vz-{steuerart}-{jahr}-{n}"),
@@ -378,7 +394,7 @@ pub async fn offen_summe(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
 pub struct PlanLesen;
 
 impl Command for PlanLesen {
-    const NAME: &'static str = "steuerzahlungen.plan";
+    const NAME: &'static str = "tax_payment.plan";
     const DESCRIPTION: &'static str = "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -392,19 +408,24 @@ impl Command for PlanLesen {
 #[schemars(rename = "ZahlungsplanVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// `schluessel` of the row.
+    #[serde(rename = "key")]
     pub schluessel: String,
     /// The day the payment counts as made (the credit at the Finanzamt).
+    #[serde(rename = "paid_on")]
     pub gezahlt_am: NaiveDate,
     /// The Bankkonto it was paid from: the payment Buchung "<Steuerkonto> an Bank" is posted.
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     /// The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.
     #[serde(default)]
     pub beleg_id: Option<Uuid>,
     /// The imported Bankumsatz it was paid with: the Buchung is posted for it and linked.
     #[serde(default)]
+    #[serde(rename = "bank_transaction_id")]
     pub bankumsatz_id: Option<Uuid>,
     /// A Buchung of the payment made by hand: linked, never booked twice.
     #[serde(default)]
@@ -415,6 +436,7 @@ pub struct VermerkenPayload {
     pub konto: Option<String>,
     /// Why the payment goes on `konto`; kept with the Buchung.
     #[serde(default)]
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
 }
 
@@ -693,7 +715,7 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
         }
         Some(b)
     } else if z.art == "anmeldung" {
-        // The withheld taxes of a distribution: ausschuettung.buchen posted their payment.
+        // The withheld taxes of a distribution: distribution.post posted their payment.
         sqlx::query_scalar(
             "select buchungen[4] from ausschuettung where zufluss::text = $1 order by erfasst_am limit 1",
         )
@@ -709,7 +731,7 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
                 conflict(
                     "this Bankumsatz is linked already",
                     "Dieser Bankumsatz ist schon zugeordnet.",
-                    "Undo the link first (bankumsatz.loesen).",
+                    "Undo the link first (bank_transaction.unassign).",
                     "Zuordnung lösen",
                 )
             })?;
@@ -792,7 +814,7 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
                 s.angefangene_monate
             );
             ctx.warn(
-                "zahlung_nach_schonfrist",
+                "payment_after_schonfrist",
                 &format!(
                     "Credited after the Schonfrist: expect a Säumniszuschlag of {}.",
                     s.saeumniszuschlag
@@ -812,7 +834,7 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "steuerzahlung.vermerken";
+    const NAME: &'static str = "tax_payment.record";
     const DESCRIPTION: &'static str = "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VermerkenPayload;
@@ -825,22 +847,26 @@ impl Command for Vermerken {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AbgleichenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub umsatz_id: Uuid,
     /// For a row not recorded as paid yet: the day of the credit at the Finanzamt.
     #[serde(default)]
+    #[serde(rename = "paid_on")]
     pub gezahlt_am: Option<NaiveDate>,
     #[serde(default)]
     pub konto: Option<String>,
     #[serde(default)]
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
 }
 
 pub struct Abgleichen;
 
 impl Command for Abgleichen {
-    const NAME: &'static str = "steuerzahlung.abgleichen";
+    const NAME: &'static str = "tax_payment.reconcile";
     const DESCRIPTION: &'static str = "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AbgleichenPayload;
@@ -874,7 +900,7 @@ impl Command for Abgleichen {
             return Err(conflict(
                 "a Bankumsatz is linked to this payment already",
                 "Dieser Zahlung ist schon ein Bankumsatz zugeordnet.",
-                "Undo that link first (bankumsatz.loesen).",
+                "Undo that link first (bank_transaction.unassign).",
                 "Zuordnung lösen",
             ));
         }

@@ -96,10 +96,10 @@ pub(crate) async fn fuer_bar(ctx: &mut Ctx, konto: Option<&str>) -> Result<Kasse
             "\"bar\" needs a Kasse; this Mandant has none",
             "„Bar“ braucht eine Kasse; hier gibt es keine.",
         )
-        .next("Add a Kasse with its opening balance (kasse.anlegen), then record cash in its Kassenbuch.")
+        .next("Add a Kasse with its opening balance (cash_box.create), then record cash in its Kassenbuch.")
         .next_de("Lege eine Kasse mit ihrem Anfangsbestand an und erfasse Bargeld dann in ihrem Kassenbuch.")),
         _ => Err(validation(
-            "this Mandant has several Kassen; record cash with kassenbuch.eintragen and its kasse_id",
+            "this Mandant has several Kassen; record cash with cash_book.enter and its kasse_id",
             "Es gibt mehrere Kassen; erfasse Bargeld im Kassenbuch der passenden Kasse.",
         )),
     }
@@ -197,7 +197,7 @@ pub(crate) async fn eintragen(
     }
     if geschaeftstage(datum, ctx.heute()) > 1 {
         ctx.warn(
-            "kasse_spaet_erfasst",
+            "cash_box_recorded_late",
             &format!("The cash event of {datum} is recorded more than one business day later; cash receipts and payments are recorded daily (§ 146 Abs. 1 Satz 2 AO)."),
             &format!("Der Barvorgang vom {} wird mehr als einen Geschäftstag später erfasst; Kasseneinnahmen und Kassenausgaben sind täglich festzuhalten (§ 146 Abs. 1 Satz 2 AO).", DE.tag(datum)),
         );
@@ -274,11 +274,11 @@ pub struct KasseNeu {
     pub eroeffnet_am: NaiveDate,
 }
 
-/// `kasse.anlegen`: the Kassenbuch exists only once the Mandant adds a Kasse.
+/// `cash_box.create`: the Kassenbuch exists only once the Mandant adds a Kasse.
 pub struct KasseAnlegen;
 
 impl Command for KasseAnlegen {
-    const NAME: &'static str = "kasse.anlegen";
+    const NAME: &'static str = "cash_box.create";
     const DESCRIPTION: &'static str =
         "Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -320,7 +320,7 @@ impl Command for KasseAnlegen {
         .map_err(|e| match e.as_database_error().and_then(|d| d.code()).as_deref() {
             Some("23505") => Error::new(Code::Conflict, "a Kasse with this Konto exists")
                 .de("Eine Kasse mit diesem Konto gibt es schon.")
-                .next("Give the new Kasse an own Konto (konto.anlegen).")
+                .next("Give the new Kasse an own Konto (konto.create).")
                 .next_de("Gib der neuen Kasse ein eigenes Konto."),
             _ => e.into(),
         })?;
@@ -330,11 +330,11 @@ impl Command for KasseAnlegen {
 
 pub use decuma_commands::chain::Leer;
 
-/// `kasse.liste`.
+/// `cash_box.list`.
 pub struct KasseListe;
 
 impl Command for KasseListe {
-    const NAME: &'static str = "kasse.liste";
+    const NAME: &'static str = "cash_box.list";
     const DESCRIPTION: &'static str = "The Kassen of the Mandant with opening balance and current balance.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -360,11 +360,14 @@ pub struct Summe {
 #[serde(deny_unknown_fields)]
 pub struct EintragNeu {
     pub kasse_id: Uuid,
+    #[serde(rename = "kind")]
     pub art: Art,
     /// The day of the cash event.
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// Amount (positive) for Privateinlage, Privatentnahme and Geldtransit.
     #[serde(default)]
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     #[serde(default)]
     pub text: Option<String>,
@@ -390,14 +393,18 @@ pub struct EintragNeu {
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Tagesabschluss {
+    #[serde(rename = "number")]
     pub nummer: String,
     pub beleg_id: Uuid,
+    #[serde(rename = "totals")]
     pub summen: Vec<Summe>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingetragen {
+    #[serde(rename = "entry_id")]
     pub eintrag_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub buchung_id: Uuid,
     pub bestand: Betrag,
@@ -410,11 +417,11 @@ async fn juristisch(ctx: &mut Ctx) -> Result<bool, Error> {
     Ok(art == "juristische_person")
 }
 
-/// `kassenbuch.eintragen`.
+/// `cash_book.enter`.
 pub struct Eintragen;
 
 impl Command for Eintragen {
-    const NAME: &'static str = "kassenbuch.eintragen";
+    const NAME: &'static str = "cash_book.enter";
     const DESCRIPTION: &'static str = "Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -514,7 +521,7 @@ impl Command for Eintragen {
                         "a Kapitalgesellschaft has no private sphere: no Privateinlage or Privatentnahme",
                         "Eine Kapitalgesellschaft hat keine Privatsphäre: keine Privateinlage und keine Privatentnahme.",
                     )
-                    .next("That depends on your case. Decuma does not decide it. Book money between Gesellschafter and company by hand (buchung.buchen).")
+                    .next("That depends on your case. Decuma does not decide it. Book money between Gesellschafter and company by hand (buchung.post).")
                     .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche Geld zwischen Gesellschafter und Gesellschaft von Hand."));
                 }
                 let betrag = positiv()?;
@@ -570,8 +577,8 @@ impl Command for Eintragen {
             }
             Art::Kassendifferenz | Art::Storno => {
                 return Err(validation(
-                    "a Kassendifferenz comes from kassensturz.erfassen, a Storno from kassenbuch.stornieren",
-                    "Eine Kassendifferenz kommt aus kassensturz.erfassen, ein Storno aus kassenbuch.stornieren.",
+                    "a Kassendifferenz comes from cash_count.record, a Storno from cash_book.storno",
+                    "Eine Kassendifferenz kommt aus cash_count.record, ein Storno aus cash_book.storno.",
                 ));
             }
         };
@@ -627,15 +634,16 @@ async fn buchen(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EintragId {
+    #[serde(rename = "entry_id")]
     pub eintrag_id: Uuid,
 }
 
-/// `kassenbuch.stornieren`: an entry is never changed; it is reversed by a Storno entry that names
+/// `cash_book.storno`: an entry is never changed; it is reversed by a Storno entry that names
 /// it, and the correct entry is recorded anew.
 pub struct Stornieren;
 
 impl Command for Stornieren {
-    const NAME: &'static str = "kassenbuch.stornieren";
+    const NAME: &'static str = "cash_book.storno";
     const DESCRIPTION: &'static str = "Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -690,6 +698,7 @@ impl Command for Stornieren {
 #[serde(deny_unknown_fields)]
 pub struct Sturz {
     pub kasse_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// The counted cash.
     pub gezaehlt: Betrag,
@@ -703,17 +712,19 @@ pub struct Kassensturz {
     pub sollbestand: Betrag,
     pub gezaehlt: Betrag,
     /// Counted minus Soll: below zero a Fehlbetrag, above zero an Überschuss.
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
+    #[serde(rename = "entry")]
     pub eintrag: Option<Eingetragen>,
 }
 
-/// `kassensturz.erfassen`: the counted balance against the book on a day; the difference is
+/// `cash_count.record`: the counted balance against the book on a day; the difference is
 /// proposed, and with `buchen` recorded as a Kassendifferenz with an Eigenbeleg (Fehlbetrag as
 /// expense on 6300, Überschuss as income on 4830).
 pub struct KassensturzErfassen;
 
 impl Command for KassensturzErfassen {
-    const NAME: &'static str = "kassensturz.erfassen";
+    const NAME: &'static str = "cash_count.record";
     const DESCRIPTION: &'static str = "Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -806,13 +817,19 @@ pub struct BuchPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KasseEintrag")]
 pub struct Eintrag {
+    #[serde(rename = "entry_id")]
     pub eintrag_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "recorded_at")]
     pub erfasst_am: DateTime<Utc>,
     /// More than one business day between the event and its recording (shown, never prevented).
     pub spaet: bool,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub bestand: Betrag,
     pub text: String,
@@ -825,6 +842,7 @@ pub struct Eintrag {
 pub struct Kassenbuch {
     pub kasse: Kasse,
     pub anfangsbestand: Betrag,
+    #[serde(rename = "entries")]
     pub eintraege: Vec<Eintrag>,
     pub endbestand: Betrag,
 }
@@ -842,11 +860,11 @@ type EintragRow = (
     Option<Uuid>,
 );
 
-/// `kassenbuch.lesen`: every entry in the order of days and numbers with the running balance.
+/// `cash_book.get`: every entry in the order of days and numbers with the running balance.
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "kassenbuch.lesen";
+    const NAME: &'static str = "cash_book.get";
     const DESCRIPTION: &'static str = "The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.";
     const KIND: Kind = Kind::Query;
     type Payload = BuchPayload;

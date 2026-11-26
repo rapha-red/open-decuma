@@ -128,8 +128,8 @@ export async function uebermitteln(art: Art, jahr: number): Promise<{ blatt: Bla
 export const vermerken = (art: Art, jahr: number, transferticket: string) => run(`${NAMEN[art]}.als_uebermittelt_vermerken`, { jahr, transferticket })
 export const extern = (art: Art, jahr: number, transferticket: string, uebermittelt_am: string) => run(`${NAMEN[art]}.extern_erfassen`, { jahr, transferticket, uebermittelt_am })
 export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknown, grund: string) =>
-  run('meldung.angabe_setzen', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], jahr, zeile, wert, grund })
-/** What `meldung.angabe_setzen` takes as true or false instead of an amount. */
+  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], jahr, zeile, wert, grund })
+/** What `filing.set_input` takes as true or false instead of an amount. */
 export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'investitionsabzug', 'steuerfrei']
 
 /** Line 8 of the Anlage EÜR is the code of the Einkunftsart (2 Gewerbebetrieb, 3 selbständige Arbeit), no amount. */

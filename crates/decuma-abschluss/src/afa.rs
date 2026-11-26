@@ -57,6 +57,7 @@ pub struct Linear {
     pub anschaffungskosten: Betrag,
     /// The day of delivery decides, not the day of the invoice or the payment (R 7.4 Abs. 1 EStR).
     pub lieferung: NaiveDate,
+    #[serde(rename = "years")]
     pub jahre: u32,
     /// Only with a useful life of one year (Computerhardware and Software): the whole amount in the
     /// year of delivery, which the letter of 22.02.2022 tolerates (Rz. 1.4). Off by default.
@@ -67,6 +68,7 @@ pub struct Linear {
 /// One year of the AfA-Plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct PlanJahr {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub afa: Betrag,
     /// At the Stichtag of the year.
@@ -165,10 +167,14 @@ pub fn bis_abgang(a: &Linear, wj_monat: u32, r: Rundung, abgang: NaiveDate, z: Z
 /// A useful life proposed by the rule data `abschluss` `nutzungsdauer`.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Vorschlag {
+    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
+    #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
+    #[serde(rename = "years")]
     pub jahre: u32,
+    #[serde(rename = "origin")]
     pub herkunft: String,
     pub fundstelle: String,
     #[serde(default)]

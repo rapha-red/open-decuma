@@ -35,13 +35,13 @@
 
   async function laden() {
     try {
-      a = await query('bankumsatz.lesen', { umsatz_id: umsatzId })
+      a = await query('bank_transaction.get', { umsatz_id: umsatzId })
       // The one candidate that fits is preselected; the person still confirms it.
       wahl = a.passt ? a.kandidaten.filter((k) => k.passt).map(schluessel) : []
       if (Number(a.offen) !== 0 && !a.rueckfrage) {
         const art = Number(a.umsatz.betrag) > 0 ? 'forderung' : 'verbindlichkeit'
-        liste<Posten>('offene_posten.liste', { filter: { art, zustand: 'offen' }, sort: 'datum', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.kandidaten.some((k) => k.posten_id === x.posten_id))), () => {})
-        liste<Schemas['Belegzeile']>('belege.liste', { filter: { status: 'ohne_buchung' }, sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
+        liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.kandidaten.some((k) => k.posten_id === x.posten_id))), () => {})
+        liste<Schemas['Belegzeile']>('beleg.list', { filter: { status: 'ohne_buchung' }, sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
       }
     } catch (e) {
       error = e
@@ -72,14 +72,14 @@
     warnungen = []
     try {
       const [art, id] = wahl[0].split(':')
-      const p: Parameters<typeof command<'bankumsatz.zuordnen'>>[1] =
+      const p: Parameters<typeof command<'bank_transaction.assign'>>[1] =
         art === 'fixkosten' ? { umsatz_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
-      const r = await command('bankumsatz.zuordnen', p, { idempotencyKey: crypto.randomUUID() })
+      const r = await command('bank_transaction.assign', p, { idempotencyKey: crypto.randomUUID() })
       // Rest erlassen: the payment leaves the rest open, then the rest is waived for good. A
       // refused waiver leaves the payment linked and the rest open; its refusal is shown.
       let erlass: unknown = null
       if (diff > 0 && differenz === 'rest_erlassen') {
-        await command('posten.rest_erlassen', { posten_id: posten[0], datum: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
+        await command('open_item.write_off_remainder', { posten_id: posten[0], datum: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
       }
       toast(t('abgleich.zugeordnet'))
       zaehlen()
@@ -96,7 +96,7 @@
   let loesenFrage = $state(false)
   let begruendung = $state('')
   async function loesen() {
-    const r = await command('bankumsatz.loesen', { umsatz_id: umsatzId }, { begruendung: begruendung.trim(), idempotencyKey: crypto.randomUUID() })
+    const r = await command('bank_transaction.unassign', { umsatz_id: umsatzId }, { begruendung: begruendung.trim(), idempotencyKey: crypto.randomUUID() })
     toast(t('abgleich.geloest'))
     zaehlen()
     begruendung = ''
@@ -104,7 +104,7 @@
     warnungen = r.warnungen ?? []
   }
 
-  // The Rückfrage of a Bankumsatz without candidate: typed answers through bankumsatz.klaeren.
+  // The Rückfrage of a Bankumsatz without candidate: typed answers through bank_transaction.clarify.
   let antwort = $state<'kein_beleg' | 'privat' | null>(null)
   let kats = $state<Kategorie[]>([])
   const eb = $state({ kategorie: '', satz: '', empfaenger: '', zweck: '', begruendung: '' })
@@ -120,7 +120,7 @@
     busy = true
     error = null
     try {
-      const r = await command('bankumsatz.klaeren', {
+      const r = await command('bank_transaction.clarify', {
         umsatz_id: umsatzId,
         antwort: code as 'beleg_folgt',
         kategorie: code === 'kein_beleg' ? eb.kategorie : undefined,

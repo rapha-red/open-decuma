@@ -139,8 +139,10 @@ pub struct FixkostenEingabe {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// The Geschäftspartner with the role lieferant.
+    #[serde(rename = "supplier_id")]
     pub lieferant_id: Uuid,
-    /// An expense Kategorie (kategorie.liste): its Konto and Steuerschlüssel.
+    /// An expense Kategorie (category.list): its Konto and Steuerschlüssel.
+    #[serde(rename = "category")]
     pub kategorie: String,
     pub brutto: Betrag,
     /// Entgelt and tax amount, only as the contract shows them separately (§ 14 Abs. 4 Satz 1
@@ -159,6 +161,7 @@ pub struct FixkostenEingabe {
     pub erster_termin: NaiveDate,
     /// The last day of the contract; none for an open-ended one.
     #[serde(default)]
+    #[serde(rename = "end")]
     pub ende: Option<NaiveDate>,
     /// The contract, the Beleg of the whole series.
     pub vertrag_beleg_id: Uuid,
@@ -238,19 +241,25 @@ pub struct FixLauf {
     pub termin: NaiveDate,
     pub brutto: Betrag,
     /// erwartet or erfuellt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub buchung_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Fixkosten {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
     pub betrieb_id: Uuid,
+    #[serde(rename = "supplier_id")]
     pub lieferant_id: Uuid,
+    #[serde(rename = "supplier")]
     pub lieferant: String,
+    #[serde(rename = "category")]
     pub kategorie: String,
     pub intervall: Intervall,
     pub erster_termin: NaiveDate,
+    #[serde(rename = "end")]
     pub ende: Option<NaiveDate>,
     pub vertrag_beleg_id: Uuid,
     pub vertragsdatum: NaiveDate,
@@ -268,8 +277,10 @@ pub struct Fixkosten {
     pub steuer: Option<Betrag>,
     pub steuersatz: Option<Betrag>,
     /// aktiv, pausiert or beendet.
+    #[serde(rename = "state")]
     pub zustand: String,
     /// Why the series is paused (`downgrade`), else null.
+    #[serde(rename = "paused_by")]
     pub pausiert_durch: Option<String>,
     pub naechster_termin: Option<NaiveDate>,
     pub naechste_termine: Vec<NaiveDate>,
@@ -475,7 +486,7 @@ async fn kategorie(ctx: &mut Ctx, key: &str, tag: NaiveDate) -> Result<(Kategori
                 format!("{key} is no expense Kategorie"),
                 format!("{key} ist keine Kategorie für Ausgaben."),
             )
-            .next("Choose one of kategorie.liste with richtung ausgabe.")
+            .next("Choose one of category.list with richtung ausgabe.")
             .next_de("Wähle eine Kategorie für Ausgaben aus der Liste.")
         })?;
     let vorsteuer = k.steuerschluessel.values().any(|s| s != "VST_KEINE");
@@ -630,7 +641,7 @@ async fn angaben_rueckfrage(ctx: &mut Ctx, f: &Fixkosten) -> Result<(), Error> {
                 liste.join("; ")
             );
             ctx.warn(
-                "vertrag_angabe_fehlt",
+                "contract_input_missing",
                 &format!(
                     "The contract with {} lacks: {}. No Vorsteuer is taken from it and no rate is booked on its own until a document supplies it.",
                     f.lieferant,
@@ -645,7 +656,7 @@ async fn angaben_rueckfrage(ctx: &mut Ctx, f: &Fixkosten) -> Result<(), Error> {
                 "fixkosten_angabe_fehlt",
                 &["ergaenzt"],
                 serde_json::json!({
-                    "fixkosten_id": f.fixkosten_id.to_string(),
+                    "recurring_expense_id": f.fixkosten_id.to_string(),
                     "fehlt": fehlt.iter().map(|p| p.code).collect::<Vec<_>>(),
                     "zeile": format!("Vertrag {}: Angaben fehlen", f.lieferant),
                     "frage_de": de,
@@ -662,7 +673,7 @@ async fn angaben_rueckfrage(ctx: &mut Ctx, f: &Fixkosten) -> Result<(), Error> {
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "fixkosten.anlegen";
+    const NAME: &'static str = "recurring_expense.create";
     const DESCRIPTION: &'static str = "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FixkostenEingabe;
@@ -734,6 +745,7 @@ impl Command for Anlegen {
 #[schemars(rename = "FixkostenAendernPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
     /// The new amount of a rate; absent when only the answer `zeitraum_je_rate` is given.
     #[serde(default)]
@@ -762,7 +774,7 @@ pub struct AendernPayload {
 pub struct Aendern;
 
 impl Command for Aendern {
-    const NAME: &'static str = "fixkosten.aendern";
+    const NAME: &'static str = "recurring_expense.update";
     const DESCRIPTION: &'static str = "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AendernPayload;
@@ -847,6 +859,7 @@ pub(crate) async fn aendern(ctx: &mut Ctx, p: AendernPayload) -> Result<Fixkoste
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ErgaenzenPayload {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
     /// The document that supplies the statements (a letter with the Steuernummer, a Nachtrag).
     pub beleg_id: Uuid,
@@ -857,7 +870,7 @@ pub struct ErgaenzenPayload {
 pub struct AngabenErgaenzen;
 
 impl Command for AngabenErgaenzen {
-    const NAME: &'static str = "fixkosten.angaben_ergaenzen";
+    const NAME: &'static str = "recurring_expense.supplement_inputs";
     const DESCRIPTION: &'static str = "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ErgaenzenPayload;
@@ -896,15 +909,17 @@ impl Command for AngabenErgaenzen {
 #[schemars(rename = "FixkostenBeendenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct BeendenPayload {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
     /// The last day of the contract.
+    #[serde(rename = "end")]
     pub ende: NaiveDate,
 }
 
 pub struct Beenden;
 
 impl Command for Beenden {
-    const NAME: &'static str = "fixkosten.beenden";
+    const NAME: &'static str = "recurring_expense.end";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -942,13 +957,14 @@ impl Command for Beenden {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FixkostenId {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
 }
 
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "fixkosten.lesen";
+    const NAME: &'static str = "recurring_expense.get";
     const DESCRIPTION: &'static str = "One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far.";
     const KIND: Kind = Kind::Query;
     type Payload = FixkostenId;
@@ -959,9 +975,9 @@ impl Command for Lesen {
 }
 
 const SPALTEN: Spalten = Spalten {
-    text: &["lieferant", "kategorie"],
+    text: &["supplier", "category"],
     datum: None,
-    kategorien: &["zustand", "intervall", "kategorie"],
+    kategorien: &["state", "intervall", "category"],
     sortierbar: &["naechster_termin", "brutto"],
     csv: None,
 };
@@ -969,7 +985,7 @@ const SPALTEN: Spalten = Spalten {
 pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
-    const NAME: &'static str = "fixkosten.liste";
+    const NAME: &'static str = "recurring_expense.list";
     const DESCRIPTION: &'static str = "The recurring expenses (Fixkosten) with their next date and amount.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -982,6 +998,7 @@ impl Command for ListeAbfrage {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct FaelligerTermin {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
     pub termin: NaiveDate,
 }
@@ -1064,6 +1081,7 @@ pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
 #[schemars(rename = "FixkostenAusfuehrenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AusfuehrenPayload {
+    #[serde(rename = "recurring_expense_id")]
     pub fixkosten_id: Uuid,
     pub termin: NaiveDate,
 }
@@ -1071,7 +1089,7 @@ pub struct AusfuehrenPayload {
 pub struct Ausfuehren;
 
 impl Command for Ausfuehren {
-    const NAME: &'static str = "fixkosten.ausfuehren";
+    const NAME: &'static str = "recurring_expense.execute";
     const DESCRIPTION: &'static str = "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AusfuehrenPayload;
@@ -1175,7 +1193,7 @@ pub(crate) async fn buchen(
             "this expected expense is completed already; nothing is booked twice",
             "Diese erwartete Ausgabe ist schon erfüllt; nichts wird doppelt gebucht.",
         )
-        .next("Add a further Beleg to its Buchung with fixkosten.beleg_zuordnen.")
+        .next("Add a further Beleg to its Buchung with recurring_expense.assign_beleg.")
         .next_de("Ordne einen weiteren Beleg ihrer Buchung zu."));
     }
     let s = f.stand(l.termin).clone();
@@ -1187,7 +1205,7 @@ pub(crate) async fn buchen(
                 s.rate.brutto
             ),
         )
-        .next("Answer the Rückfrage \"Betrag weicht vom Vertrag ab\" (fixkosten.abweichung_klaeren): Nachtrag, one-off deviation, or not part of the series.")
+        .next("Answer the Rückfrage \"Betrag weicht vom Vertrag ab\" (recurring_expense.clarify_deviation): Nachtrag, one-off deviation, or not part of the series.")
         .next_de("Beantworte die Rückfrage „Betrag weicht vom Vertrag ab“: Nachtrag liegt vor, einmalige Abweichung oder gehört nicht zur Serie."));
     }
     let (k, _) = kategorie(ctx, &f.kategorie, l.termin).await?;
@@ -1197,7 +1215,7 @@ pub(crate) async fn buchen(
             "the contract lacks a statement the Vorsteuer needs; the rate is not booked with or without Vorsteuer on its own",
             "Dem Vertrag fehlt eine Angabe für die Vorsteuer; die Rate wird nicht von selbst gebucht, weder mit noch ohne Vorsteuer.",
         )
-        .next("Answer the Rückfrage fixkosten_angabe_fehlt: record the document that supplies it (fixkosten.angaben_ergaenzen, or fixkosten.aendern with the Nachtrag).")
+        .next("Answer the Rückfrage fixkosten_angabe_fehlt: record the document that supplies it (recurring_expense.supplement_inputs, or recurring_expense.update with the Nachtrag).")
         .next_de("Beantworte die Rückfrage zu den fehlenden Angaben: erfasse das Dokument, das sie nachreicht."));
     }
     let brutto = zahlung.map_or(s.rate.brutto, |z| z.0);
@@ -1337,8 +1355,10 @@ pub struct NachtragEingabe {
 #[schemars(rename = "FixkostenKlaerenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct KlaerenPayload {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// nachtrag (with `nachtrag`), einmalig, gehoert_nicht_dazu.
+    #[serde(rename = "answer")]
     pub antwort: String,
     #[serde(default)]
     pub nachtrag: Option<NachtragEingabe>,
@@ -1347,7 +1367,9 @@ pub struct KlaerenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "FixkostenGeklaert")]
 pub struct Geklaert {
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
+    #[serde(rename = "answer")]
     pub antwort: String,
     /// The Buchung of the rate the payment completed; none for gehoert_nicht_dazu.
     pub buchung_id: Option<Uuid>,
@@ -1356,7 +1378,7 @@ pub struct Geklaert {
 pub struct AbweichungKlaeren;
 
 impl Command for AbweichungKlaeren {
-    const NAME: &'static str = "fixkosten.abweichung_klaeren";
+    const NAME: &'static str = "recurring_expense.clarify_deviation";
     const DESCRIPTION: &'static str = "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KlaerenPayload;
@@ -1397,7 +1419,7 @@ impl Command for AbweichungKlaeren {
                 })?;
                 let (f, _) = lauf(ctx, lauf_id).await?;
                 let termin = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").termin;
-                let bezahlt: Betrag = bezug["betrag"]
+                let bezahlt: Betrag = bezug["amount"]
                     .as_str()
                     .and_then(|s| s.parse().ok())
                     .unwrap_or_default();
@@ -1470,7 +1492,7 @@ pub struct Erfuellt {
 pub struct BelegZuordnen;
 
 impl Command for BelegZuordnen {
-    const NAME: &'static str = "fixkosten.beleg_zuordnen";
+    const NAME: &'static str = "recurring_expense.assign_beleg";
     const DESCRIPTION: &'static str = "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BelegPayload;
@@ -1526,7 +1548,7 @@ pub struct LaufId {
 pub struct BezugBestaetigen;
 
 impl Command for BezugBestaetigen {
-    const NAME: &'static str = "fixkosten.bezug_bestaetigen";
+    const NAME: &'static str = "recurring_expense.confirm_received";
     const DESCRIPTION: &'static str = "Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = LaufId;
@@ -1539,7 +1561,7 @@ impl Command for BezugBestaetigen {
                 "it is not answered yet whether the contract names the period of each rate; the Vorsteuer of an unpaid rate waits",
                 "Noch nicht beantwortet ist, ob der Vertrag für jede Rate den Zeitraum nennt; die Vorsteuer einer unbezahlten Rate wartet.",
             )
-            .next("Answer zeitraum_je_rate with fixkosten.aendern.")
+            .next("Answer zeitraum_je_rate with recurring_expense.update.")
             .next_de("Beantworte bei der wiederkehrenden Ausgabe: Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?"));
         }
         if f.zeitraum_je_rate == Some(false) {
@@ -1547,7 +1569,7 @@ impl Command for BezugBestaetigen {
                 "the contract does not name the period of each rate; the invoice is complete only with the payment document or the Beleg of the month",
                 "Der Vertrag nennt den Zeitraum der einzelnen Rate nicht; vollständig ist die Rechnung erst mit dem Zahlungsbeleg oder dem Beleg des Monats.",
             )
-            .next("Link the payment when it comes (bankumsatz.zuordnen), or the Beleg of the month (fixkosten.beleg_zuordnen).")
+            .next("Link the payment when it comes (bank_transaction.assign), or the Beleg of the month (recurring_expense.assign_beleg).")
             .next_de("Ordne die Zahlung zu, wenn sie kommt, oder den Beleg des Monats."));
         }
         let heute = ctx.heute();

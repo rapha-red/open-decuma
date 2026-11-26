@@ -114,7 +114,7 @@ pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jah
     let wert = |s: &str, f: &str| {
         g.inhalt
             .iter()
-            .find(|e| e["schluessel"] == s)
+            .find(|e| e["key"] == s)
             .and_then(|e| e[f].as_str())
             .map(str::to_string)
     };
@@ -143,6 +143,7 @@ pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jah
 #[schemars(rename = "AbschlussJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -155,8 +156,11 @@ pub struct AnlageZeile {
     pub buchung_id: Uuid,
     #[serde(flatten)]
     pub anlage: Anlage,
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
+    #[serde(rename = "origin")]
     pub herkunft: Option<Herkunft>,
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
     pub erloes: Option<Betrag>,
     /// The AfA-Plan: year, amount, book value, state (gebucht, vorgeschlagen, geplant).
@@ -165,9 +169,11 @@ pub struct AnlageZeile {
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct PlanZeile {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub afa: Betrag,
     pub buchwert: Betrag,
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
@@ -284,15 +290,19 @@ fn plan_von(a: &Anlage, j: &Jahr, gebucht: &[i32]) -> Vec<PlanZeile> {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct OffenerKauf {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     pub konto: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Verzeichnis {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub anlagen: Vec<AnlageZeile>,
     /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).
@@ -305,7 +315,7 @@ pub struct Verzeichnis {
 pub struct AnlageListe;
 
 impl Command for AnlageListe {
-    const NAME: &'static str = "anlage.liste";
+    const NAME: &'static str = "asset.list";
     const DESCRIPTION: &'static str = "The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -330,7 +340,7 @@ async fn wahl(ctx: &mut Ctx, j: &Jahr) -> Result<Option<Wahl>, Error> {
 }
 
 /// The setting of the Mandant whether a GWG written off at once also shows as an Abgang in the
-/// Anlagenspiegel of its year (`stammdaten.ab_setzen gwg_als_abgang`), for both Anlagenspiegel, the
+/// Anlagenspiegel of its year (`master_data.set_from gwg_als_abgang`), for both Anlagenspiegel, the
 /// one of § 284 Abs. 3 HGB and the one of the E-Bilanz; default no (kb anlagenverzeichnis-und-afa.md).
 pub async fn gwg_als_abgang(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<bool, Error> {
     let v: Option<Value> = sqlx::query_scalar(
@@ -419,11 +429,13 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
 pub struct AnlageNeu {
     /// The Buchung of the purchase: cost, Konto and Beleg come from it.
     pub buchung_id: Uuid,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.
     pub lieferung: NaiveDate,
     /// computerhardware, software, pkw, ... (the proposals of the rule data), or none.
     #[serde(default)]
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG): the person's answer, asked up to the pool limit.
     #[serde(default)]
@@ -433,10 +445,13 @@ pub struct AnlageNeu {
     pub wahl_des_jahres: Option<String>,
     /// The useful life when it deviates from the proposal or none exists (with herkunft and reason).
     #[serde(default)]
+    #[serde(rename = "years")]
     pub jahre: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "origin")]
     pub herkunft: Option<Herkunft>,
     #[serde(default)]
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
     /// Computerhardware and Software with one year: the whole amount in the first year.
     #[serde(default)]
@@ -448,7 +463,9 @@ pub struct AnlageAngelegt {
     pub anlage_id: Uuid,
     pub behandlung: String,
     pub anschaffungskosten: Betrag,
+    #[serde(rename = "years")]
     pub jahre: Option<u32>,
+    #[serde(rename = "origin")]
     pub herkunft: Option<Herkunft>,
 }
 
@@ -489,7 +506,7 @@ fn frage_fehler(ctx: &Ctx, f: Frage, j: &Jahr) -> Error {
 pub struct AnlageAnlegen;
 
 impl Command for AnlageAnlegen {
-    const NAME: &'static str = "anlage.anlegen";
+    const NAME: &'static str = "asset.create";
     const DESCRIPTION: &'static str = "Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnlageNeu;
@@ -503,7 +520,7 @@ impl Command for AnlageAnlegen {
         .await?;
         let Some(gueltig) = zeile else {
             return Err(err(Code::NotFound, "no such Buchung", "Diese Buchung gibt es nicht.")
-                .next("Create the entry from the Buchung of the purchase (anlage.liste, offene_kaeufe).")
+                .next("Create the entry from the Buchung of the purchase (asset.list, offene_kaeufe).")
                 .next_de("Eintrag aus der Buchung des Kaufs anlegen"));
         };
         let jahr = sperre::wj_jahr(p.lieferung, sperre::wj_monat(ctx, p.lieferung).await?);
@@ -528,7 +545,7 @@ impl Command for AnlageAnlegen {
                 "this Buchung has no line on a Konto of the Anlagevermögen; an Anlage is created only from the Buchung of its purchase",
                 "Diese Buchung hat keine Zeile auf einem Konto des Anlagevermögens; eine Anlage entsteht nur aus der Buchung ihres Kaufs.",
             )
-            .next("Choose a purchase from offene_kaeufe of anlage.liste.")
+            .next("Choose a purchase from offene_kaeufe of asset.list.")
             .next_de("Wähle einen Kauf aus der Liste der Käufe ohne Eintrag"));
         };
         let da: bool = sqlx::query_scalar("select exists(select 1 from anlage where buchung_id = $1)")
@@ -601,7 +618,7 @@ impl Command for AnlageAnlegen {
             let (n, h, weicht) = verzeichnis::nutzungsdauer(v, eingabe).map_err(|f| frage_fehler(ctx, f, &j))?;
             if weicht {
                 ctx.warn(
-                    "nutzungsdauer_weicht_ab",
+                    "useful_life_differs",
                     &format!("The useful life of {n} years differs from the proposal; the reason is kept."),
                     &format!(
                         "Die Nutzungsdauer von {n} Jahren weicht vom Vorschlag ab; die Begründung wird aufbewahrt."
@@ -669,15 +686,18 @@ async fn eine_anlage(ctx: &mut Ctx, id: Uuid) -> Result<(AnlageZeile, Jahr), Err
 #[serde(deny_unknown_fields)]
 pub struct NutzungsdauerAendern {
     pub anlage_id: Uuid,
+    #[serde(rename = "years")]
     pub jahre: u32,
+    #[serde(rename = "origin")]
     pub herkunft: Herkunft,
+    #[serde(rename = "rationale")]
     pub begruendung: String,
 }
 
 pub struct AnlageNutzungsdauerAendern;
 
 impl Command for AnlageNutzungsdauerAendern {
-    const NAME: &'static str = "anlage.nutzungsdauer_aendern";
+    const NAME: &'static str = "asset.update_useful_life";
     const DESCRIPTION: &'static str = "Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = NutzungsdauerAendern;
@@ -731,6 +751,7 @@ impl Command for AnlageNutzungsdauerAendern {
 #[serde(deny_unknown_fields)]
 pub struct AbgangPayload {
     pub anlage_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// Proceeds without Umsatzsteuer.
     pub erloes: Betrag,
@@ -744,13 +765,14 @@ pub struct AbgangPayload {
 pub struct AbgangErgebnis {
     #[serde(flatten)]
     pub abgang: verzeichnis::Abgang,
+    #[serde(rename = "recorded")]
     pub erfasst: bool,
 }
 
 pub struct AnlageAbgangErfassen;
 
 impl Command for AnlageAbgangErfassen {
-    const NAME: &'static str = "anlage.abgang_erfassen";
+    const NAME: &'static str = "asset.record_disposal";
     const DESCRIPTION: &'static str = "Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AbgangPayload;
@@ -826,7 +848,7 @@ impl Command for AnlageAbgangErfassen {
         .execute(ctx.db())
         .await?;
         ctx.warn(
-            "abgang_von_hand_buchen",
+            "post_disposal_manually",
             "Book the Abgang itself by hand (proceeds, remaining book value, Umsatzsteuer); the workbook shows it until then.",
             "Buche den Abgang selbst von Hand (Erlös, Restbuchwert, Umsatzsteuer); die Arbeitsmappe zeigt ihn bis dahin.",
         );
@@ -843,13 +865,15 @@ impl Command for AnlageAbgangErfassen {
 #[schemars(rename = "AbschlussAngabePayload")]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
     /// remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
     /// rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
-    /// year takes the posted amount first, forderung.ausbuchen).
+    /// year takes the posted amount first, receivable.write_off).
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub wert: Value,
 }
@@ -863,7 +887,7 @@ pub struct Erfasst {
 pub struct AbschlussAngabe;
 
 impl Command for AbschlussAngabe {
-    const NAME: &'static str = "abschluss.angabe";
+    const NAME: &'static str = "closing.set_input";
     const DESCRIPTION: &'static str = "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngabePayload;
@@ -910,7 +934,7 @@ impl Command for AbschlussAngabe {
             ));
         }
         if p.schluessel == "hebesatz"
-            && let Some(h) = p.wert["prozent"].as_str().and_then(|x| x.parse::<Betrag>().ok())
+            && let Some(h) = p.wert["percent"].as_str().and_then(|x| x.parse::<Betrag>().ok())
             && let Err(min) = steuern::hebesatz_pruefen(h, &j.r.saetze)
         {
             return Err(err(
@@ -928,7 +952,7 @@ impl Command for AbschlussAngabe {
             .next_de("Hebesatz der Gemeinde für das Jahr angeben"));
         }
         if p.schluessel.starts_with("verlustvortrag_")
-            && !p.wert["betrag"]
+            && !p.wert["amount"]
                 .as_str()
                 .and_then(|x| x.parse::<Betrag>().ok())
                 .is_some_and(|b| b >= Betrag::ZERO)
@@ -966,10 +990,14 @@ impl Command for AbschlussAngabe {
 #[serde(deny_unknown_fields)]
 pub struct DarlehenNeu {
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub zins_prozent: Betrag,
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
+    #[serde(rename = "end")]
     pub ende: NaiveDate,
     /// The lender is a Gesellschafter (§ 42 Abs. 3 GmbHG).
     pub gesellschafter: bool,
@@ -978,7 +1006,7 @@ pub struct DarlehenNeu {
 pub struct DarlehenAnlegen;
 
 impl Command for DarlehenAnlegen {
-    const NAME: &'static str = "darlehen.anlegen";
+    const NAME: &'static str = "loan.create";
     const DESCRIPTION: &'static str = "Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = DarlehenNeu;
@@ -1019,18 +1047,23 @@ impl Command for DarlehenAnlegen {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbschlussPruefung")]
 pub struct Pruefung {
+    #[serde(rename = "key")]
     pub schluessel: String,
     /// geprueft, hinweis or offen.
     pub stand: String,
     pub text: String,
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// Where it is fixed (a route of the app).
+    #[serde(rename = "city")]
     pub ort: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "marker")]
     pub markierung: Option<Markierung>,
     /// The differing items, one sentence each (tolerance zero; a check never books).
     pub posten: Vec<String>,
     /// What the person does next; none when the check passes.
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
 }
 
@@ -1050,7 +1083,7 @@ async fn basis(ctx: &mut Ctx, j: &Jahr) -> Result<Basis, Error> {
 
 /// The checks before the close (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 1 and 8):
 /// tolerance zero, each lists its differing items with the next step and blocks nothing by itself;
-/// only `jahr.festschreiben` asks for a confirmation with a reason while one is open.
+/// only `year.festschreiben` asks for a confirmation with a reason while one is open.
 async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>, Error> {
     let mut out = vec![];
     let neu = |ctx: &Ctx,
@@ -1321,7 +1354,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     // Tax provisions with a final payment in the year whose balance is not zero: the rest is
     // neither paid nor released.
     // The final payment is the Buchung of a recorded steuerzahlung of art bescheid and this
-    // Steuerart (steuerzahlung.vermerken).
+    // Steuerart (tax_payment.record).
     // ponytail: a debit on the provision Konto against a Bankkonto without any steuerzahlung record
     // (booked by hand or in the Abgleich) counts as a final payment too; a recorded payment of
     // another art never does.
@@ -1399,7 +1432,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     {
         let mut p = neu(
             ctx,
-            "soll_saldo_gesellschafter",
+            "debit_balance_gesellschafter",
             false,
             true,
             format!(
@@ -1415,7 +1448,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         p.markierung = Some(Markierung::SollSaldoGesellschafter);
         p.naechster_schritt = Some(tx(
             ctx,
-            "Record a loan with its terms (darlehen.anlegen), or leave the balance as it is.",
+            "Record a loan with its terms (loan.create), or leave the balance as it is.",
             "Erfasse ein Darlehen mit seinen Bedingungen oder lass den Saldo, wie er ist.",
         ));
         out.push(p);
@@ -1574,7 +1607,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         .bind(j.stichtag.year())
         .fetch_optional(ctx.db())
         .await?;
-        // The payments steuerzahlung.vermerken linked to their Voranmeldung, on the Vorauszahlungen
+        // The payments tax_payment.record linked to their Voranmeldung, on the Vorauszahlungen
         // by the Stichtag.
         let erfasst: Vec<(String, Betrag)> = sqlx::query_as(
             "select z.schluessel, sum(l.betrag) from steuerzahlung z join buchung b on b.id = z.buchung_id
@@ -1768,7 +1801,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 p.naechster_schritt = Some(if offen.iter().any(|o| o.auf_umsatzsteuerkonto) {
                     tx(
                         ctx,
-                        "Move the tax of the unpaid Rechnungen to „Umsatzsteuer nicht fällig“ (umsatzsteuer.nicht_faellig_umbuchen), then clarify what is left.",
+                        "Move the tax of the unpaid Rechnungen to „Umsatzsteuer nicht fällig“ (umsatzsteuer.reclassify_not_due), then clarify what is left.",
                         "Buche die Steuer der unbezahlten Rechnungen auf „Umsatzsteuer nicht fällig“ um und kläre, was danach bleibt.",
                     )
                 } else {
@@ -1844,33 +1877,44 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbschlussVorschlag")]
 pub struct Vorschlag {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub nr: u32,
+    #[serde(rename = "kind")]
     pub art: Art,
+    #[serde(rename = "title")]
     pub titel: String,
+    #[serde(rename = "invoice")]
     pub rechnung: Vec<String>,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<BZeile>,
     pub norm: String,
     /// What the person still has to give (none when the entry can be posted).
     pub eingabe: Option<String>,
-    /// The Angabe that answers `eingabe`, when it is one of abschluss.angabe.
+    /// The Angabe that answers `eingabe`, when it is one of closing.set_input.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "question")]
     pub frage: Option<Angabefrage>,
+    #[serde(rename = "markers")]
     pub markierungen: Vec<Markierung>,
     pub vorlaeufig: bool,
     /// vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "difference")]
     pub differenz: Option<Betrag>,
 }
 
-/// The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's
+/// The key and field of closing.set_input that answer an entry, and a proposal from the previous year's
 /// return computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Angabefrage {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub feld: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<Betrag>,
 }
 
@@ -2037,8 +2081,8 @@ pub async fn vorschlaege(
     let klein: Betrag =
         j.r.eintraege
             .iter()
-            .find(|e| e["schluessel"] == "rechnungsabgrenzung_kleinbetrag")
-            .and_then(|e| e["betrag"].as_str())
+            .find(|e| e["key"] == "rechnungsabgrenzung_kleinbetrag")
+            .and_then(|e| e["amount"].as_str())
             .and_then(|x| x.parse().ok())
             .unwrap_or_default();
     for (s, w) in raps {
@@ -2092,7 +2136,7 @@ pub async fn vorschlaege(
         )];
         match angabe(ctx, j, &art.schluessel)
             .await?
-            .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+            .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
         {
             Some(n) if n > Betrag::ZERO => {
                 x.zeilen = buchungen::aufwand_an(&j.k(&art.aufwand)?, &j.k(&art.rueckstellung)?, n)
@@ -2125,7 +2169,7 @@ pub async fn vorschlaege(
     // before the receivable is uncollectable.
     if let Some(n) = angabe(ctx, j, "einzelwertberichtigung")
         .await?
-        .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+        .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
         .filter(|n| *n > Betrag::ZERO)
     {
         let mut x = neu(
@@ -2195,7 +2239,7 @@ pub async fn vorschlaege(
             ));
             if let Some(n) = angabe(ctx, j, &s)
                 .await?
-                .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+                .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
             {
                 x.zeilen = buchungen::aufwand_an(&j.k(&j.r.konten.zinsaufwand_darlehen)?, &konto, n);
                 x.eingabe = None;
@@ -2306,7 +2350,7 @@ pub async fn vorschlaege(
     };
     let hebesatz = angabe(ctx, j, "hebesatz")
         .await?
-        .and_then(|w| w["prozent"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+        .and_then(|w| w["percent"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
     // The loss carried forward of the last Feststellungsbescheid (kb koerperschaftsteuer-erklaerung.md,
     // R 7.1 Nr. 41; gewerbesteuer-erklaerung.md, Rechenweg Nr. 5): asked, never assumed 0, except in
     // the year the company was founded (no earlier year has a loss).
@@ -2348,7 +2392,7 @@ pub async fn vorschlaege(
             None if s == "gewerbesteuer" && erg.gewerbesteuer.is_some() => {
                 x.eingabe = Some(tx(
                     ctx,
-                    "the Hebesatz of the Gemeinde for the year (abschluss.angabe hebesatz)",
+                    "the Hebesatz of the Gemeinde for the year (closing.set_input hebesatz)",
                     "der Hebesatz der Gemeinde für das Jahr",
                 ));
                 x.frage = Some(Angabefrage {
@@ -2397,7 +2441,7 @@ pub async fn vorschlaege(
                 x.eingabe = Some(tx(
                     ctx,
                     format!(
-                        "{en} in the last Feststellungsbescheid, 0 if none was issued (abschluss.angabe {schluessel}){}",
+                        "{en} in the last Feststellungsbescheid, 0 if none was issued (closing.set_input {schluessel}){}",
                         aus_buechern.0
                     ),
                     format!(
@@ -2519,7 +2563,7 @@ async fn verlustvortraege(ctx: &mut Ctx, j: &Jahr) -> Result<(Option<Betrag>, Op
     {
         let bescheid = angabe(ctx, j, s)
             .await?
-            .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+            .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
         v[i] = steuern::vortrag(g, bescheid, None).0;
     }
     Ok((v[0], v[1]))
@@ -2549,7 +2593,7 @@ fn ug_vorschlaege(
     let u =
         j.r.eintraege
             .iter()
-            .find(|e| e["schluessel"] == "ug_ruecklage")
+            .find(|e| e["key"] == "ug_ruecklage")
             .ok_or_else(|| internal("rule data: ug_ruecklage"))?;
     let kk =
         |f: &str| -> Result<String, Error> { j.k(u[f].as_str().ok_or_else(|| internal(format!("rule data: {f}")))?) };
@@ -2598,7 +2642,7 @@ fn ug_vorschlaege(
         (Some((stichtag, beginn)), None) if fertig => Some(tx(
             ctx,
             format!(
-                "The Verlustvortrag vor Verwendung was {} at the beginning of the year and is {} on the Stichtag: a Buchung other than the Saldenvortrag moved it. Read by the Stichtag the Einstellung is {}, read by the beginning of the year (the Ausgleich as an Entnahme of the year) {}. Which reading applies? (abschluss.angabe ug_verlustvortrag, lesart stichtag or jahresbeginn)",
+                "The Verlustvortrag vor Verwendung was {} at the beginning of the year and is {} on the Stichtag: a Buchung other than the Saldenvortrag moved it. Read by the Stichtag the Einstellung is {}, read by the beginning of the year (the Ausgleich as an Entnahme of the year) {}. Which reading applies? (closing.set_input ug_verlustvortrag, lesart stichtag or jahresbeginn)",
                 euro(vv_beginn),
                 euro(vv),
                 euro(*stichtag),
@@ -2716,15 +2760,18 @@ fn salden_vorjahr(b: &Basis, konto: &str) -> Betrag {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorschlaege {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "proposals")]
     pub vorschlaege: Vec<Vorschlag>,
+    #[serde(rename = "checks")]
     pub pruefungen: Vec<Pruefung>,
 }
 
 pub struct AbschlussVorschlaege;
 
 impl Command for AbschlussVorschlaege {
-    const NAME: &'static str = "abschluss.vorschlaege";
+    const NAME: &'static str = "closing.proposals";
     const DESCRIPTION: &'static str = "The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -2745,15 +2792,18 @@ impl Command for AbschlussVorschlaege {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UebernehmenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// One entry, or none for every computed one in order ("Alle übernehmen").
     #[serde(default)]
+    #[serde(rename = "key")]
     pub schluessel: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbschlussUebernommen")]
 pub struct Uebernommen {
+    #[serde(rename = "posted")]
     pub gebucht: Vec<(String, Uuid)>,
 }
 
@@ -2825,7 +2875,7 @@ async fn posten(ctx: &mut Ctx, j: &Jahr, x: &Vorschlag, ersetzt: Option<Uuid>) -
             vorgang: None,
             storno_von: None,
             korrektur_von: None,
-            erfassung: Some(json!({ "abschlussbuchung": x.schluessel, "jahr": j.jahr })),
+            erfassung: Some(json!({ "abschlussbuchung": x.schluessel, "year": j.jahr })),
         },
     )
     .await?;
@@ -2854,7 +2904,7 @@ const UG: [&str; 2] = ["ug_gewinnvortrag", "ug_ruecklage"];
 pub struct AbschlussbuchungUebernehmen;
 
 impl Command for AbschlussbuchungUebernehmen {
-    const NAME: &'static str = "abschlussbuchung.uebernehmen";
+    const NAME: &'static str = "abschlussbuchung.adopt";
     const DESCRIPTION: &'static str = "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = UebernehmenPayload;
@@ -2887,7 +2937,7 @@ impl Command for AbschlussbuchungUebernehmen {
                     "the reserve follows the other closing entries: post or decline them first, the Steuerrückstellungen included",
                     "Die Rücklage kommt nach den übrigen Abschlussbuchungen: Buche oder verwirf sie zuerst, auch die Steuerrückstellungen.",
                 )
-                .next("Post the other entries (abschlussbuchung.uebernehmen), then this one.")
+                .next("Post the other entries (abschlussbuchung.adopt), then this one.")
                 .next_de("Erst die anderen Abschlussbuchungen buchen, dann diese"));
             }
             if x.zeilen.is_empty() || x.zustand == "frage" {
@@ -2902,7 +2952,7 @@ impl Command for AbschlussbuchungUebernehmen {
                         x.eingabe.clone().unwrap_or_default()
                     ),
                 )
-                .next("Give it with abschluss.angabe.")
+                .next("Give it with closing.set_input.")
                 .next_de("Angabe in der Arbeitsmappe machen"));
             }
             if x.zustand == "ueberholt" {
@@ -2911,7 +2961,7 @@ impl Command for AbschlussbuchungUebernehmen {
                     "this entry is posted with another amount; adjust it",
                     "Diese Abschlussbuchung ist mit einem anderen Betrag gebucht; passe sie an.",
                 )
-                .next("abschlussbuchung.anpassen posts Storno and replacement.")
+                .next("abschlussbuchung.adjust posts Storno and replacement.")
                 .next_de("Abschlussbuchung anpassen"));
             }
             if STEUERN.contains(&x.schluessel.as_str())
@@ -2927,7 +2977,7 @@ impl Command for AbschlussbuchungUebernehmen {
                     "the Steuerrückstellungen come last: post or decline every other entry first",
                     "Die Steuerrückstellungen kommen zuletzt: Buche oder verwirf zuerst alle anderen Abschlussbuchungen.",
                 )
-                .next("Post the other entries (abschlussbuchung.uebernehmen) or decline them (abschluss.angabe verzicht_<schluessel>).")
+                .next("Post the other entries (abschlussbuchung.adopt) or decline them (closing.set_input verzicht_<schluessel>).")
                 .next_de("Andere Abschlussbuchungen zuerst buchen oder verwerfen"));
             }
             let id = posten(ctx, &j, &x, None).await?;
@@ -2943,14 +2993,16 @@ impl Command for AbschlussbuchungUebernehmen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnpassenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "key")]
     pub schluessel: String,
 }
 
 pub struct AbschlussbuchungAnpassen;
 
 impl Command for AbschlussbuchungAnpassen {
-    const NAME: &'static str = "abschlussbuchung.anpassen";
+    const NAME: &'static str = "abschlussbuchung.adjust";
     const DESCRIPTION: &'static str = "A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnpassenPayload;
@@ -2998,7 +3050,7 @@ impl Command for AbschlussbuchungAnpassen {
         }
         if STEUERN.contains(&p.schluessel.as_str()) {
             ctx.warn(
-                "rueckstellung_weicht_ab",
+                "provision_differs",
                 "The posted Steuerrückstellung differed from its recomputed value; it is replaced.",
                 "Die gebuchte Steuerrückstellung wich vom neu gerechneten Wert ab; sie ist ersetzt.",
             );
@@ -3015,9 +3067,11 @@ impl Command for AbschlussbuchungAnpassen {
 pub struct Groessenklasse {
     pub klasse: Option<Klasse>,
     pub merkmale: Merkmale,
+    #[serde(rename = "prior_year")]
     pub vorjahr: Option<Merkmale>,
     pub ueberschritten: Option<Klasse>,
     /// Rückfragen that decide the class (employees, the previous year, a holding).
+    #[serde(rename = "questions")]
     pub fragen: Vec<String>,
 }
 
@@ -3025,7 +3079,7 @@ async fn groessenklasse(ctx: &mut Ctx, j: &Jahr, aktiva: Betrag, umsatz: Betrag)
     let mut fragen = vec![];
     let an = angabe(ctx, j, "arbeitnehmer")
         .await?
-        .and_then(|w| w["anzahl"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+        .and_then(|w| w["count"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
     if an.is_none() {
         fragen.push(tx(ctx, "How many employees on average in the year (a quarter of those on 31.3., 30.6., 30.9. and 31.12., without apprentices)?", "Wie viele Arbeitnehmer im Jahresdurchschnitt (ein Viertel der am 31.3., 30.6., 30.9. und 31.12. Beschäftigten, ohne Auszubildende)?"));
     }
@@ -3074,7 +3128,7 @@ async fn groessenklasse(ctx: &mut Ctx, j: &Jahr, aktiva: Betrag, umsatz: Betrag)
     }
     if klasse == Some(Klasse::Kleinst) {
         match angabe(ctx, j, "holding").await?.map(|w| (w["nur_beteiligungen"].as_bool(), w["klasse"].as_str().map(str::to_string))) {
-            None | Some((None, _)) => fragen.push(tx(ctx, "Is the only purpose of the company to hold participations without managing them? Then it may not be a Kleinstkapitalgesellschaft (§ 267a Abs. 3 Nr. 3 HGB). That depends on your case; Decuma does not decide it. Answer the question (abschluss.angabe holding).", "Ist der einzige Zweck der Gesellschaft, Beteiligungen zu halten, ohne in deren Verwaltung einzugreifen? Dann ist sie womöglich keine Kleinstkapitalgesellschaft (§ 267a Abs. 3 Nr. 3 HGB). Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Beantworte die Frage zur Holding.")),
+            None | Some((None, _)) => fragen.push(tx(ctx, "Is the only purpose of the company to hold participations without managing them? Then it may not be a Kleinstkapitalgesellschaft (§ 267a Abs. 3 Nr. 3 HGB). That depends on your case; Decuma does not decide it. Answer the question (closing.set_input holding).", "Ist der einzige Zweck der Gesellschaft, Beteiligungen zu halten, ohne in deren Verwaltung einzugreifen? Dann ist sie womöglich keine Kleinstkapitalgesellschaft (§ 267a Abs. 3 Nr. 3 HGB). Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Beantworte die Frage zur Holding.")),
             Some((Some(true), Some(k))) if k == "klein" => klasse = Some(Klasse::Klein),
             Some((Some(true), Some(_))) | Some((Some(false), _)) => {}
             Some((Some(true), None)) => fragen.push(tx(ctx, "Whether the holding exclusion applies depends on your case; Decuma does not decide it. Give klasse klein or kleinst.", "Ob der Ausschluss für Holdings greift, hängt von deinem Fall ab. Decuma entscheidet das nicht. Gib die Größenklasse klein oder kleinst an.")),
@@ -3091,9 +3145,11 @@ async fn groessenklasse(ctx: &mut Ctx, j: &Jahr, aktiva: Betrag, umsatz: Betrag)
 
 #[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Werte {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub stichtag: NaiveDate,
     pub form: String,
+    #[serde(rename = "company_name")]
     pub firma: String,
     pub aktiva: Value,
     pub passiva: Value,
@@ -3105,6 +3161,7 @@ pub struct Werte {
     pub groessenklasse: Groessenklasse,
     pub anlagenspiegel: Vec<Spiegelzeile>,
     pub summenproben: Value,
+    #[serde(rename = "preview")]
     pub vorschau: bool,
 }
 
@@ -3276,9 +3333,11 @@ pub async fn werte(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LesenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// With the closing entries not yet posted (labelled as such; never aufgestellt).
     #[serde(default)]
+    #[serde(rename = "preview")]
     pub vorschau: bool,
     /// The fuller form (klein) for a Kleinstkapitalgesellschaft.
     #[serde(default)]
@@ -3292,18 +3351,22 @@ pub struct Gespeichert {
     pub jahresabschluss_id: Uuid,
     pub version: i32,
     pub hash: String,
+    #[serde(rename = "last_number")]
     pub letzte_nummer: i64,
     pub aufgestellt_am: chrono::DateTime<chrono::Utc>,
     /// A later Buchung dated in the year made it out of date.
+    #[serde(rename = "superseded")]
     pub ueberholt: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct JahresabschlussAusgabe {
     pub werte: Werte,
+    #[serde(rename = "saved")]
     pub gespeichert: Option<Gespeichert>,
     pub csv: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "file")]
     pub datei: Option<decuma_commands::export::Datei>,
 }
 
@@ -3345,7 +3408,7 @@ fn zeilen_csv(k: &Value, seite: &str, out: &mut Vec<Vec<String>>) {
         out.push(vec![
             seite.into(),
             n["position"].as_str().unwrap_or_default().into(),
-            n["bezeichnung"].as_str().unwrap_or_default().into(),
+            n["name"].as_str().unwrap_or_default().into(),
             n["wert"].as_str().unwrap_or_default().into(),
             n["vergleich"].as_str().unwrap_or_default().into(),
         ]);
@@ -3356,7 +3419,7 @@ fn zeilen_csv(k: &Value, seite: &str, out: &mut Vec<Vec<String>>) {
 pub struct JahresabschlussLesen;
 
 impl Command for JahresabschlussLesen {
-    const NAME: &'static str = "jahresabschluss.lesen";
+    const NAME: &'static str = "jahresabschluss.get";
     const DESCRIPTION: &'static str = "Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.";
     const KIND: Kind = Kind::Query;
     type Payload = LesenPayload;
@@ -3396,7 +3459,7 @@ impl Command for JahresabschlussLesen {
 pub struct JahresabschlussAufstellen;
 
 impl Command for JahresabschlussAufstellen {
-    const NAME: &'static str = "jahresabschluss.aufstellen";
+    const NAME: &'static str = "jahresabschluss.prepare";
     const DESCRIPTION: &'static str = "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = JahrPayload;
@@ -3464,7 +3527,7 @@ impl Command for JahresabschlussAufstellen {
             .and_then(|x| x.parse::<Betrag>().ok())
             && d < Betrag::ZERO
         {
-            ctx.warn("soll_saldo_gesellschafter", "A Gesellschafter owes the company: shown as a receivable. Whether it is a hidden distribution depends on your case; Decuma does not decide it. Record a loan with its terms, or leave it as it is.", "Ein Gesellschafter schuldet der Gesellschaft: als Forderung gezeigt. Ob es eine verdeckte Gewinnausschüttung ist, hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse ein Darlehen mit seinen Bedingungen oder lass es, wie es ist.");
+            ctx.warn("debit_balance_gesellschafter", "A Gesellschafter owes the company: shown as a receivable. Whether it is a hidden distribution depends on your case; Decuma does not decide it. Record a loan with its terms, or leave it as it is.", "Ein Gesellschafter schuldet der Gesellschaft: als Forderung gezeigt. Ob es eine verdeckte Gewinnausschüttung ist, hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse ein Darlehen mit seinen Bedingungen oder lass es, wie es ist.");
         }
         let h = hash(&w)?;
         let nr: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) from buchung where betrieb_id = $1")
@@ -3519,7 +3582,7 @@ async fn frist_warnen(ctx: &mut Ctx, j: &Jahr, klasse: Option<Klasse>, schritt: 
     };
     if ctx.heute() > frist {
         ctx.warn(
-            "frist_abgelaufen",
+            "frist_expired",
             &format!("Recorded after its date {frist}."),
             &format!("Erfasst nach der Frist vom {}.", frist.format("%d.%m.%Y")),
         );
@@ -3545,6 +3608,7 @@ async fn letzter(ctx: &mut Ctx, j: &Jahr) -> Result<(Gespeichert, Werte), Error>
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FeststellungPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// The hash of the stored Jahresabschluss the resolution refers to.
     pub hash: String,
@@ -3573,7 +3637,7 @@ pub struct Festgestellt {
 pub struct FeststellungVermerken;
 
 impl Command for FeststellungVermerken {
-    const NAME: &'static str = "jahresabschluss.feststellung_vermerken";
+    const NAME: &'static str = "jahresabschluss.record_feststellung";
     const DESCRIPTION: &'static str = "Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FeststellungPayload;
@@ -3699,7 +3763,7 @@ impl Command for FeststellungVermerken {
             None
         };
         if x.ausschuettung > Betrag::ZERO {
-            ctx.warn("ausschuettung_pruefen", "A distribution: whether capital maintenance (§ 30 GmbHG) allows it depends on your case; Decuma does not decide it. The distribution and its withholding tax are booked in the administration of the company.", "Eine Ausschüttung: Ob die Kapitalerhaltung (§ 30 GmbHG) sie zulässt, hängt von deinem Fall ab. Decuma entscheidet das nicht. Gebucht werden sie und die Kapitalertragsteuer in der Verwaltung der Gesellschaft.");
+            ctx.warn("distribution_check", "A distribution: whether capital maintenance (§ 30 GmbHG) allows it depends on your case; Decuma does not decide it. The distribution and its withholding tax are booked in the administration of the company.", "Eine Ausschüttung: Ob die Kapitalerhaltung (§ 30 GmbHG) sie zulässt, hängt von deinem Fall ab. Decuma entscheidet das nicht. Gebucht werden sie und die Kapitalertragsteuer in der Verwaltung der Gesellschaft.");
         }
         let id = Uuid::new_v4();
         sqlx::query(
@@ -3730,6 +3794,7 @@ impl Command for FeststellungVermerken {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OffenlegungPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// hinterlegung (Kleinstkapitalgesellschaft only) or veroeffentlichung.
     pub weg: String,
@@ -3742,7 +3807,7 @@ pub struct OffenlegungPayload {
 pub struct OffenlegungVermerken;
 
 impl Command for OffenlegungVermerken {
-    const NAME: &'static str = "jahresabschluss.offenlegung_vermerken";
+    const NAME: &'static str = "jahresabschluss.record_disclosure";
     const DESCRIPTION: &'static str = "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = OffenlegungPayload;
@@ -3805,6 +3870,7 @@ impl Command for OffenlegungVermerken {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct VortragAusgabe {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// The opening day of the next Wirtschaftsjahr.
     pub eroeffnung: NaiveDate,
@@ -3837,7 +3903,7 @@ async fn vortrag_rechnen(ctx: &mut Ctx, j: &Jahr) -> Result<vortrag::Saldenvortr
 pub struct JahrSaldenvortrag;
 
 impl Command for JahrSaldenvortrag {
-    const NAME: &'static str = "jahr.saldenvortrag";
+    const NAME: &'static str = "year.balance_carryforward";
     const DESCRIPTION: &'static str = "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -3955,7 +4021,9 @@ fn nur_mensch(ctx: &Ctx, name: &str, jahr: i32) -> Result<(), Error> {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Gesperrt {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "last_number")]
     pub letzte_nummer: i64,
     pub jahresabschluss_hash: String,
     pub saldenvortrag_buchung: Option<Uuid>,
@@ -3965,18 +4033,21 @@ pub struct Gesperrt {
     /// The checks that were open when the person closed the year with confirmation; stored with
     /// the lock, as are the person, the time and the reason.
     pub offene_pruefungen: Vec<Pruefung>,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FestschreibenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// The person closes the year although a check is open (needs `grund`); without an open
     /// check nothing is asked.
     #[serde(default)]
     pub bestaetigt: bool,
     #[serde(default)]
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
@@ -4072,7 +4143,7 @@ async fn sperren(
         .fetch_one(ctx.db())
         .await?;
     if !fest {
-        ctx.warn("feststellung_offen", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made.", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
+        ctx.warn("feststellung_open", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made.", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
     }
     Ok(Gesperrt {
         jahr: j.jahr,
@@ -4089,7 +4160,7 @@ async fn sperren(
 pub struct JahrFestschreiben;
 
 impl Command for JahrFestschreiben {
-    const NAME: &'static str = "jahr.festschreiben";
+    const NAME: &'static str = "year.festschreiben";
     const DESCRIPTION: &'static str = "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FestschreibenPayload;
@@ -4108,7 +4179,7 @@ impl Command for JahrFestschreiben {
             Lage::Berichtigung(_) => {
                 return Err(err(
                     Code::Conflict,
-                    "the year is under Berichtigung: close it with jahr.berichtigung_abschliessen",
+                    "the year is under Berichtigung: close it with year.complete_amendment",
                     "Das Jahr wird berichtigt: Schließe die Berichtigung ab.",
                 ));
             }
@@ -4121,14 +4192,16 @@ impl Command for JahrFestschreiben {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BerichtigungPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 pub struct JahrBerichtigungBeginnen;
 
 impl Command for JahrBerichtigungBeginnen {
-    const NAME: &'static str = "jahr.berichtigung_beginnen";
+    const NAME: &'static str = "year.start_amendment";
     const DESCRIPTION: &'static str = "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BerichtigungPayload;
@@ -4176,7 +4249,7 @@ impl Command for JahrBerichtigungBeginnen {
             .fetch_one(ctx.db())
             .await?;
         if festgestellt {
-            ctx.warn("feststellung_aendern", "The Jahresabschluss of this year is festgestellt: a changed one needs a new resolution of the Gesellschafter, and the change is offengelegt too (§ 325 Abs. 1b HGB). Record the new resolution and the Offenlegung when they are made.", "Der Jahresabschluss dieses Jahres ist festgestellt: Ein geänderter braucht einen neuen Beschluss der Gesellschafter, und auch die Änderung wird offengelegt (§ 325 Abs. 1b HGB). Vermerke den neuen Beschluss und die Offenlegung, wenn sie erfolgt sind.");
+            ctx.warn("feststellung_update", "The Jahresabschluss of this year is festgestellt: a changed one needs a new resolution of the Gesellschafter, and the change is offengelegt too (§ 325 Abs. 1b HGB). Record the new resolution and the Offenlegung when they are made.", "Der Jahresabschluss dieses Jahres ist festgestellt: Ein geänderter braucht einen neuen Beschluss der Gesellschafter, und auch die Änderung wird offengelegt (§ 325 Abs. 1b HGB). Vermerke den neuen Beschluss und die Offenlegung, wenn sie erfolgt sind.");
         }
         Ok(Erfasst { id })
     }
@@ -4185,9 +4258,9 @@ impl Command for JahrBerichtigungBeginnen {
 pub struct JahrBerichtigungAbschliessen;
 
 impl Command for JahrBerichtigungAbschliessen {
-    const NAME: &'static str = "jahr.berichtigung_abschliessen";
+    const NAME: &'static str = "year.complete_amendment";
     const ANHALTEN: bool = true;
-    const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben.";
+    const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for year.festschreiben.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FestschreibenPayload;
     type Output = Gesperrt;
@@ -4203,7 +4276,7 @@ impl Command for JahrBerichtigungAbschliessen {
         };
         let mut g = sperren(ctx, &j, Some(id), &p).await?;
         if !g.berichtigung_noetig.is_empty() {
-            ctx.warn("berichtigung_noetig", "The Meldungen of the year rest on changed books: an incorrect return must be corrected without delay (§ 153 Abs. 1 AO).", "Die Meldungen des Jahres beruhen auf geänderten Büchern: Eine unrichtige Erklärung ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO).");
+            ctx.warn("amendment_needed", "The Meldungen of the year rest on changed books: an incorrect return must be corrected without delay (§ 153 Abs. 1 AO).", "Die Meldungen des Jahres beruhen auf geänderten Büchern: Eine unrichtige Erklärung ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO).");
         }
         g.berichtigung_noetig.sort();
         Ok(g)
@@ -4216,20 +4289,28 @@ impl Command for JahrBerichtigungAbschliessen {
 #[schemars(rename = "AbschlussSchritt")]
 pub struct Schritt {
     /// vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel.
+    #[serde(rename = "step")]
     pub schritt: String,
     /// erledigt, offen, blockiert.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub text: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Arbeitsmappe {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
     pub stichtag: NaiveDate,
+    #[serde(rename = "steps")]
     pub schritte: Vec<Schritt>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
+    #[serde(rename = "checks")]
     pub pruefungen: Vec<Pruefung>,
+    #[serde(rename = "proposals")]
     pub vorschlaege: Vec<Vorschlag>,
     pub groessenklasse: Groessenklasse,
     pub termine: Option<fristen::Termine>,
@@ -4248,14 +4329,16 @@ pub struct Arbeitsmappe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AbschlussBestaetigung {
+    #[serde(rename = "reason")]
     pub grund: String,
+    #[serde(rename = "checks")]
     pub pruefungen: Vec<String>,
 }
 
 pub struct AbschlussArbeitsmappe;
 
 impl Command for AbschlussArbeitsmappe {
-    const NAME: &'static str = "abschluss.arbeitsmappe";
+    const NAME: &'static str = "closing.workbook";
     const DESCRIPTION: &'static str = "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -4425,10 +4508,11 @@ pub fn linear(a: &Anlage) -> Option<Linear> {
 
 // ---------- read by the Verwaltung ----------
 
-/// What the Verwaltung reads of the year-end of a year (its Fristen in `fristen.liste`, the
+/// What the Verwaltung reads of the year-end of a year (its Fristen in `frist.list`, the
 /// calendar, the Ausschüttung): the single record of Feststellung and Offenlegung is here.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Stand {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub stichtag: NaiveDate,
     /// Of the stored Jahresabschluss; none before it is aufgestellt.

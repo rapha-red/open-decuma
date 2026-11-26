@@ -24,7 +24,9 @@ pub struct Quelle {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Auswahl {
+    #[serde(rename = "key")]
     pub schluessel: Vec<String>,
+    #[serde(rename = "role")]
     pub rolle: String,
     pub plus: String,
     /// Only lines of a change of the base because the Entgelt became uncollectable (§ 17 Abs. 2
@@ -36,18 +38,22 @@ pub struct Auswahl {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Feld {
+    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub kennzahl: Option<String>,
     pub zeile: u32,
     /// bemessungsgrundlage, steuer, vorsteuer, summe, angabe.
+    #[serde(rename = "kind")]
     pub art: String,
     /// euro (full euros), cent, angabe.
     pub einheit: String,
     pub label: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub fundstelle: String,
     #[serde(default)]
+    #[serde(rename = "selection")]
     pub auswahl: Vec<Auswahl>,
     /// A tax computed from the Bemessungsgrundlage of this field.
     #[serde(default)]
@@ -70,26 +76,32 @@ pub struct Feld {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voranmeldung: Option<String>,
     #[serde(default)]
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Parameter {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub wert: String,
     pub verifiziert: bool,
     pub fundstelle: String,
+    #[serde(rename = "notice")]
     pub hinweis: String,
     #[serde(default, skip_serializing)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PruefRegel {
+    #[serde(rename = "key")]
     pub schluessel: String,
     /// vorzeichen (not negative), pflicht (always filled), paar (a Bemessungsgrundlage and its
     /// tax, entered together) or rueckfrage (a line of one of `steuerschluessel` in the period
@@ -101,6 +113,7 @@ pub struct PruefRegel {
     pub steuerschluessel: Vec<String>,
     pub fundstelle: String,
     #[serde(default)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -108,18 +121,22 @@ pub struct PruefRegel {
 #[serde(deny_unknown_fields)]
 pub struct VordruckKz {
     pub kennzahl: String,
+    #[serde(rename = "rows")]
     pub zeilen: String,
     #[serde(default)]
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Vordruck {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub fundstelle: String,
     pub kennzahlen: Vec<VordruckKz>,
     #[serde(default)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -128,6 +145,7 @@ pub struct Vordruck {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Datei {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub format: String,
     pub bestaetigt: bool,
@@ -135,11 +153,12 @@ pub struct Datei {
     pub max_zeilen: Option<usize>,
     pub norm: String,
     #[serde(default)]
+    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "typ", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
 enum Eintrag {
     Parameter(Parameter),
@@ -166,7 +185,7 @@ impl Definition {
     pub fn aus_eintraegen(kennung: &str, gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
         let (mut parameter, mut felder, mut pruefungen, mut vordruck, mut datei) = (vec![], vec![], vec![], None, None);
         for v in inhalt {
-            match serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["schluessel"]))? {
+            match serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["key"]))? {
                 Eintrag::Parameter(p) => parameter.push(p),
                 Eintrag::Feld(f) => felder.push(f),
                 Eintrag::Pruefung(p) => pruefungen.push(p),
@@ -256,15 +275,20 @@ impl Definition {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Zeile {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     /// The Buchung date (never decides the period).
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     pub pos: i32,
     pub konto: String,
+    #[serde(rename = "page")]
     pub seite: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub steuerschluessel: Option<String>,
+    #[serde(rename = "role")]
     pub rolle: Option<String>,
     pub meldedatum: Option<NaiveDate>,
     pub betrieb_id: Uuid,
@@ -409,6 +433,7 @@ pub struct Svz {
     pub kz38: Betrag,
     /// The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year.
     pub bemessungsgrundlage: Option<Betrag>,
+    #[serde(rename = "months")]
     pub monate: Option<u32>,
     /// The average month of an estimate (Abs. 3).
     pub durchschnitt_je_monat: Option<Betrag>,

@@ -1,13 +1,13 @@
 {
- "beschreibung": "Year-end seed: the synthetic Muster GmbH, founded 2026, its first Wirtschaftsjahr ready to close (run with --clock 2027-02-15T10:00:00Z). Stammkapital, a loan of the Gesellschafter with its record, three purchases on Konten of the Anlagevermögen (a Notebook and a Bürostuhl with their entries, a Server still without one), revenue and rent per quarter, the answers on employees, previous year and holding. Hebesatz and the Rückstellungen stay open for the person. Round amounts, Eigenbelege; obviously synthetic, never real data.",
- "zeit": "2027-02-01T09:00:00Z",
- "schritte": [
+ "description": "Year-end seed: the synthetic Muster GmbH, founded 2026, its first Wirtschaftsjahr ready to close (run with --clock 2027-02-15T10:00:00Z). Stammkapital, a loan of the Gesellschafter with its record, three purchases on Konten of the Anlagevermögen (a Notebook and a Bürostuhl with their entries, a Server still without one), revenue and rent per quarter, the answers on employees, previous year and holding. Hebesatz and the Rückstellungen stay open for the person. Round amounts, Eigenbelege; obviously synthetic, never real data.",
+ "time": "2027-02-01T09:00:00Z",
+ "steps": [
   {
-   "command": "account.registrieren",
+   "command": "account.register",
    "payload": {
     "email": "erika.muster@example.com",
-    "passwort": "muster-passwort-2026",
-    "anzeigename": "Erika Muster"
+    "password": "muster-passwort-2026",
+    "display_name": "Erika Muster"
    },
    "merke": {
     "account": "account_id"
@@ -16,14 +16,14 @@
   {
    "als": "system",
    "konto": "account",
-   "command": "account.email_bestaetigt_markieren",
+   "command": "account.mark_email_confirmed",
    "payload": {}
   },
   {
    "als": "account",
-   "command": "mandant.anlegen",
+   "command": "mandant.create",
    "payload": {
-    "anzeigename": "Muster GmbH",
+    "display_name": "Muster GmbH",
     "mandantenart": "juristische_person",
     "rechtsform": "gmbh"
    },
@@ -34,7 +34,7 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "stammdaten.setzen",
+   "command": "master_data.set",
    "payload": {
     "finanzamt": "Finanzamt Musterstadt",
     "registergericht": "Amtsgericht Musterstadt",
@@ -45,9 +45,9 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "stammdaten.ab_setzen",
+   "command": "master_data.set_from",
    "payload": {
-    "gueltig_ab": "2026-01-01",
+    "valid_from": "2026-01-01",
     "besteuerungsart": "soll",
     "voranmeldungszeitraum": "monat",
     "kleinunternehmer": false,
@@ -58,24 +58,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-01-02",
+    "date": "2026-01-02",
     "text": "Einzahlung Stammkapital",
-    "zeilen": [
+    "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
-      "betrag": "25000.00"
+      "page": "soll",
+      "amount": "25000.00"
      },
      {
       "konto": "2900",
-      "seite": "haben",
-      "betrag": "25000.00"
+      "page": "haben",
+      "amount": "25000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Einzahlung Stammkapital"
     }
@@ -84,24 +84,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-01-02",
+    "date": "2026-01-02",
     "text": "Darlehen des Gesellschafters",
-    "zeilen": [
+    "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
-      "betrag": "20000.00"
+      "page": "soll",
+      "amount": "20000.00"
      },
      {
       "konto": "3640",
-      "seite": "haben",
-      "betrag": "20000.00"
+      "page": "haben",
+      "amount": "20000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Darlehen des Gesellschafters"
     }
@@ -110,38 +110,38 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "darlehen.anlegen",
+   "command": "loan.create",
    "payload": {
     "konto": "3640",
-    "bezeichnung": "Darlehen des Gesellschafters",
-    "betrag": "20000.00",
+    "name": "Darlehen des Gesellschafters",
+    "amount": "20000.00",
     "zins_prozent": "3",
-    "beginn": "2026-01-01",
-    "ende": "2030-12-31",
+    "start": "2026-01-01",
+    "end": "2030-12-31",
     "gesellschafter": true
    }
   },
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-01-15",
+    "date": "2026-01-15",
     "text": "Notebook",
-    "zeilen": [
+    "rows": [
      {
       "konto": "0690",
-      "seite": "soll",
-      "betrag": "2400.00"
+      "page": "soll",
+      "amount": "2400.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "2400.00"
+      "page": "haben",
+      "amount": "2400.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Notebook"
     }
@@ -153,38 +153,38 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "anlage.anlegen",
+   "command": "asset.create",
    "payload": {
     "buchung_id": "$notebook",
-    "bezeichnung": "Notebook",
+    "name": "Notebook",
     "lieferung": "2026-01-15",
-    "kategorie": "computerhardware",
-    "jahre": 3,
-    "herkunft": "eigene_schaetzung",
-    "begruendung": "Einsatzdauer im Betrieb erfahrungsgemäß drei Jahre"
+    "category": "computerhardware",
+    "years": 3,
+    "origin": "eigene_schaetzung",
+    "rationale": "Einsatzdauer im Betrieb erfahrungsgemäß drei Jahre"
    }
   },
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-03-02",
+    "date": "2026-03-02",
     "text": "Bürostuhl",
-    "zeilen": [
+    "rows": [
      {
       "konto": "0670",
-      "seite": "soll",
-      "betrag": "600.00"
+      "page": "soll",
+      "amount": "600.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "600.00"
+      "page": "haben",
+      "amount": "600.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Bürostuhl"
     }
@@ -196,10 +196,10 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "anlage.anlegen",
+   "command": "asset.create",
    "payload": {
     "buchung_id": "$stuhl",
-    "bezeichnung": "Bürostuhl",
+    "name": "Bürostuhl",
     "lieferung": "2026-03-02",
     "selbstaendig_nutzbar": true,
     "wahl_des_jahres": "sofortabzug"
@@ -208,24 +208,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-07-01",
+    "date": "2026-07-01",
     "text": "Server",
-    "zeilen": [
+    "rows": [
      {
       "konto": "0690",
-      "seite": "soll",
-      "betrag": "3000.00"
+      "page": "soll",
+      "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "3000.00"
+      "page": "haben",
+      "amount": "3000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Server"
     }
@@ -234,24 +234,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-03-31",
+    "date": "2026-03-31",
     "text": "Beratungsleistungen des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
-      "betrag": "30000.00"
+      "page": "soll",
+      "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
-      "betrag": "30000.00"
+      "page": "haben",
+      "amount": "30000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Beratungsleistungen des Quartals"
     }
@@ -260,24 +260,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-06-30",
+    "date": "2026-06-30",
     "text": "Beratungsleistungen des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
-      "betrag": "30000.00"
+      "page": "soll",
+      "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
-      "betrag": "30000.00"
+      "page": "haben",
+      "amount": "30000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Beratungsleistungen des Quartals"
     }
@@ -286,24 +286,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-09-30",
+    "date": "2026-09-30",
     "text": "Beratungsleistungen des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
-      "betrag": "30000.00"
+      "page": "soll",
+      "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
-      "betrag": "30000.00"
+      "page": "haben",
+      "amount": "30000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Beratungsleistungen des Quartals"
     }
@@ -312,24 +312,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-12-15",
+    "date": "2026-12-15",
     "text": "Beratungsleistungen des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
-      "betrag": "30000.00"
+      "page": "soll",
+      "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
-      "betrag": "30000.00"
+      "page": "haben",
+      "amount": "30000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Beratungsleistungen des Quartals"
     }
@@ -338,24 +338,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-01-05",
+    "date": "2026-01-05",
     "text": "Büromiete des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
-      "betrag": "3000.00"
+      "page": "soll",
+      "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "3000.00"
+      "page": "haben",
+      "amount": "3000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Büromiete des Quartals"
     }
@@ -364,24 +364,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-04-01",
+    "date": "2026-04-01",
     "text": "Büromiete des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
-      "betrag": "3000.00"
+      "page": "soll",
+      "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "3000.00"
+      "page": "haben",
+      "amount": "3000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Büromiete des Quartals"
     }
@@ -390,24 +390,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-07-01",
+    "date": "2026-07-01",
     "text": "Büromiete des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
-      "betrag": "3000.00"
+      "page": "soll",
+      "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "3000.00"
+      "page": "haben",
+      "amount": "3000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Büromiete des Quartals"
     }
@@ -416,24 +416,24 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "buchung.buchen",
+   "command": "buchung.post",
    "payload": {
-    "datum": "2026-10-01",
+    "date": "2026-10-01",
     "text": "Büromiete des Quartals",
-    "zeilen": [
+    "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
-      "betrag": "3000.00"
+      "page": "soll",
+      "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
-      "betrag": "3000.00"
+      "page": "haben",
+      "amount": "3000.00"
      }
     ],
     "eigenbeleg": {
-     "begruendung": "Synthetischer Beleg des Beispiels",
+     "rationale": "Synthetischer Beleg des Beispiels",
      "empfaenger": "Muster GmbH",
      "zweck": "Büromiete des Quartals"
     }
@@ -442,22 +442,22 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "abschluss.angabe",
+   "command": "closing.set_input",
    "payload": {
-    "jahr": 2026,
-    "schluessel": "arbeitnehmer",
+    "year": 2026,
+    "key": "arbeitnehmer",
     "wert": {
-     "anzahl": "0"
+     "count": "0"
     }
    }
   },
   {
    "als": "account",
    "auf": "mandant",
-   "command": "abschluss.angabe",
+   "command": "closing.set_input",
    "payload": {
-    "jahr": 2026,
-    "schluessel": "vorjahr",
+    "year": 2026,
+    "key": "vorjahr",
     "wert": {
      "neugruendung": true
     }
@@ -466,10 +466,10 @@
   {
    "als": "account",
    "auf": "mandant",
-   "command": "abschluss.angabe",
+   "command": "closing.set_input",
    "payload": {
-    "jahr": 2026,
-    "schluessel": "holding",
+    "year": 2026,
+    "key": "holding",
     "wert": {
      "nur_beteiligungen": false
     }

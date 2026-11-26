@@ -54,11 +54,11 @@
     try {
       const seiten = []
       for (const f of files) seiten.push((await hochladen(f)).hash)
-      const r = await command('beleg.einliefern', { seiten, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+      const r = await command('beleg.deliver', { seiten, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
       const a = z && angabe(z)
       if (a) await setze(a.art, a.bezug ?? null, {}, a.art === 'aufwand' ? (a.werte as { art: string }).art : undefined, r.beleg_id)
       else await laden()
-      if (est.e?.hinweis_lesung) await tun(() => command('hinweis.aus_beleg', { jahr: JAHR, beleg_id: r.beleg_id }))
+      if (est.e?.hinweis_lesung) await tun(() => command('notice.create_from_beleg', { jahr: JAHR, beleg_id: r.beleg_id }))
     } catch (x) {
       est.error = x
     } finally {
@@ -75,7 +75,7 @@
     const a = angabe(b)
     if (!a) return
     const werte = { ...(a.werte as object), ...Object.fromEntries(b.gelesen.map((g) => [g.feld, String(g.wert)])) }
-    tun(() => command('angabe.setzen', { jahr: JAHR, id: a.id, art: a.art, ...(a.bezug ? { bezug: a.bezug } : {}), werte, herkunft: 'beleg', beleg_ids: a.beleg_ids }))
+    tun(() => command('input.set', { jahr: JAHR, id: a.id, art: a.art, ...(a.bezug ? { bezug: a.bezug } : {}), werte, herkunft: 'beleg', beleg_ids: a.beleg_ids }))
   }
   const label = (g: B['gelesen'][number]) => (g.nummer ? t(`es.f.lsb.nr${g.nummer.split(',')[0]}` as Key) + (g.nummer.includes(',') ? ` (Nr. ${g.nummer})` : '') : t('eb.g.betrag'))
 </script>
@@ -141,7 +141,7 @@
         <p class="note">{t('eb.os')}</p>
       {/if}
       {#each wartend as h (h.id)}
-        <p class="note"><strong>{h.titel}</strong> · {Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}<br /><button type="button" class="btn" onclick={() => tun(() => command('hinweis.uebernehmen', { id: h.id! }))}>{t('es.h.ja')}</button> <button type="button" class="btn" onclick={() => tun(() => command('hinweis.beiseite', { jahr: JAHR, id: h.id! }))}>{t('es.h.nein')}</button></p>
+        <p class="note"><strong>{h.titel}</strong> · {Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}<br /><button type="button" class="btn" onclick={() => tun(() => command('notice.adopt', { id: h.id! }))}>{t('es.h.ja')}</button> <button type="button" class="btn" onclick={() => tun(() => command('notice.dismiss', { jahr: JAHR, id: h.id! }))}>{t('es.h.nein')}</button></p>
       {/each}
       <dl class="facts">
         <div class="fact"><dt>{t('eb.art')}</dt><dd>{t(`eb.art.${gezeigt.belegart}` as Key)}</dd></div>

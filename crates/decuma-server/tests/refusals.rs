@@ -113,12 +113,13 @@ fn serde_refusals_get_a_german_sentence_generically() {
     #[serde(deny_unknown_fields)]
     #[allow(dead_code)]
     struct P {
+        #[serde(rename = "amount")]
         betrag: decuma_core::Betrag,
     }
     for v in [
         serde_json::json!({}),
-        serde_json::json!({ "betrag": "abc" }),
-        serde_json::json!({ "betrag": "1", "x": 1 }),
+        serde_json::json!({ "amount": "abc" }),
+        serde_json::json!({ "amount": "1", "x": 1 }),
     ] {
         let e = decuma_commands::aus_serde(serde_json::from_value::<P>(v).unwrap_err());
         let de = e.detail(decuma_commands::Sprache::De);

@@ -332,6 +332,7 @@ pub struct AnfrageInfo {
     /// Only a program on this computer receives the answer (loopback): any local program could.
     pub nur_lokal: bool,
     /// The Freigabeklassen the app asks for; reading is always included.
+    #[serde(rename = "requested")]
     pub angefragt: Vec<Freigabeklasse>,
     /// Where the browser goes when the person declines.
     pub ablehnen: String,
@@ -341,7 +342,7 @@ pub struct AnfrageInfo {
 pub struct Ansehen;
 
 impl Command for Ansehen {
-    const NAME: &'static str = "oauth.anfrage";
+    const NAME: &'static str = "oauth.request";
     const DESCRIPTION: &'static str =
         "Check an app's request to connect over OAuth and say who asks for what (the consent screen).";
     const KIND: Kind = Kind::Query;
@@ -372,6 +373,7 @@ impl Command for Ansehen {
 pub struct ZustimmenPayload {
     pub anfrage: Anfrage,
     /// What the app may do on its own on this Mandant; reading is always included.
+    #[serde(rename = "approval_classes")]
     pub freigabeklassen: Vec<Freigabeklasse>,
 }
 
@@ -386,7 +388,7 @@ pub struct Weiterleitung {
 pub struct Zustimmen;
 
 impl Command for Zustimmen {
-    const NAME: &'static str = "oauth.zustimmen";
+    const NAME: &'static str = "oauth.consent";
     const DESCRIPTION: &'static str = "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.";
     const FUER_TEAM: bool = true;
     const ZWEITER_FAKTOR: bool = true;

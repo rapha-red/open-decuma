@@ -49,7 +49,9 @@ pub enum Markierung {
 pub struct Zeile {
     pub konto: String,
     /// "soll" or "haben".
+    #[serde(rename = "page")]
     pub seite: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 

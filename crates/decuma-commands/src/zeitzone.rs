@@ -5,7 +5,7 @@
 
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 
-/// The time zone of the installation (`DECUMA_ZEITZONE`, default Europe/Berlin), as a service.
+/// The time zone of the installation (`DECUMA_TIME_ZONE`, default Europe/Berlin), as a service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Zeitzone(pub chrono_tz::Tz);
 
@@ -16,9 +16,9 @@ impl Default for Zeitzone {
 }
 
 impl Zeitzone {
-    /// From `DECUMA_ZEITZONE` (an IANA name); an unknown name is an error that stops the start.
+    /// From `DECUMA_TIME_ZONE` (an IANA name); an unknown name is an error that stops the start.
     pub fn from_env() -> Result<Self, String> {
-        match std::env::var("DECUMA_ZEITZONE").ok().filter(|v| !v.trim().is_empty()) {
+        match std::env::var("DECUMA_TIME_ZONE").ok().filter(|v| !v.trim().is_empty()) {
             None => Ok(Self::default()),
             Some(name) => Self::parse(&name),
         }
@@ -27,7 +27,7 @@ impl Zeitzone {
         name.trim()
             .parse()
             .map(Self)
-            .map_err(|_| format!("DECUMA_ZEITZONE: {name:?} is no IANA time zone name (for example Europe/Berlin)"))
+            .map_err(|_| format!("DECUMA_TIME_ZONE: {name:?} is no IANA time zone name (for example Europe/Berlin)"))
     }
     /// The calendar day of an instant in this zone.
     pub fn tag(self, at: DateTime<Utc>) -> NaiveDate {

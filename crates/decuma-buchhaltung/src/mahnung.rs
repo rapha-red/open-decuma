@@ -23,6 +23,7 @@ use crate::{actor_json, internal, json, not_found, validation};
 pub struct Stufe {
     /// Days after the due date.
     pub tage: i32,
+    #[serde(rename = "subject")]
     pub betreff: String,
     pub text: String,
     /// The Mandant's own amount; the law names none, so there is no default.
@@ -36,6 +37,7 @@ pub struct MahnEinstellungen {
     pub stufen: Vec<Stufe>,
     pub verzugszinsen: bool,
     #[serde(default)]
+    #[serde(rename = "sender_email")]
     pub absender_email: Option<String>,
     pub vor_dem_senden_bestaetigen: bool,
     pub automatisch_erstellen: bool,
@@ -109,13 +111,16 @@ pub(crate) async fn einstellungen(ctx: &mut Ctx) -> Result<MahnEinstellungen, Er
 pub struct HinweisNorm {
     pub text: String,
     pub norm: String,
+    #[serde(rename = "source_url")]
     pub quelle_url: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Basiszins {
     pub satz: Betrag,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
+    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }
@@ -131,10 +136,13 @@ pub struct Mahnwesen {
     #[serde(flatten)]
     pub einstellungen: MahnEinstellungen,
     pub platzhalter: Vec<String>,
+    #[serde(rename = "examples")]
     pub beispiele: Beispiele,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<HinweisNorm>,
     pub basiszins: Option<Basiszins>,
     /// Why the automatic drafts are paused (`downgrade`), else null; the settings above stay.
+    #[serde(rename = "paused_by")]
     pub pausiert_durch: Option<String>,
 }
 
@@ -193,7 +201,7 @@ async fn mahnwesen(ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
 pub struct EinstellungenLesen;
 
 impl Command for EinstellungenLesen {
-    const NAME: &'static str = "mahnwesen.einstellungen";
+    const NAME: &'static str = "dunning.settings";
     const DESCRIPTION: &'static str = "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -206,7 +214,7 @@ impl Command for EinstellungenLesen {
 pub struct Einstellen;
 
 impl Command for Einstellen {
-    const NAME: &'static str = "mahnwesen.einstellen";
+    const NAME: &'static str = "dunning.configure";
     const DESCRIPTION: &'static str = "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MahnEinstellungen;
@@ -246,7 +254,7 @@ impl Command for Einstellen {
         // its own cost is incurred before Verzug and is no Verzugsschaden (§ 280 Abs. 2 BGB).
         if e.stufen[0].gebuehr.is_some_and(|g| g > Betrag::ZERO) {
             ctx.warn(
-                "gebuehr_vor_verzug",
+                "fee_before_arrears",
                 "The first level carries a fee: Verzug begins with this Mahnung, so its cost is no damage from Verzug (§ 280 Abs. 2, § 286 Abs. 1 BGB).",
                 "Die erste Stufe hat eine Gebühr: der Verzug beginnt erst mit dieser Mahnung, ihre Kosten sind daher kein Verzugsschaden (§ 280 Abs. 2, § 286 Abs. 1 BGB).",
             );
@@ -271,7 +279,7 @@ impl Command for Einstellen {
 pub struct Ausschalten;
 
 impl Command for Ausschalten {
-    const NAME: &'static str = "mahnwesen.ausschalten";
+    const NAME: &'static str = "dunning.disable";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str =
         "Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay.";
@@ -318,6 +326,7 @@ impl Zinsdaten {
 
 #[derive(Deserialize)]
 pub struct ZinsEintrag {
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub satz: Betrag,
 }
@@ -361,6 +370,7 @@ pub struct Abschnitt {
     pub aufschlag: Betrag,
     pub satz: Option<Betrag>,
     pub grundlage: Betrag,
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
 }
 
@@ -370,7 +380,9 @@ const ZINS_HINWEIS: &str = "Zinsberechnung: erster Zinstag der Tag nach dem Erei
 /// One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Anrechnung {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "payment")]
     pub zahlung: Betrag,
     pub kosten: Betrag,
     pub zinsen: Betrag,
@@ -380,9 +392,11 @@ pub struct Anrechnung {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Zinsaufstellung {
     /// None when a section has no Basiszinssatz in the rule data.
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     pub ab: Option<NaiveDate>,
     pub abschnitte: Vec<Abschnitt>,
+    #[serde(rename = "notice")]
     pub hinweis: String,
     /// The payments in Verzug as allocated (a proposal; § 366 Abs. 1 BGB: a payment the payer
     /// assigned to this Rechnung).
@@ -401,6 +415,7 @@ pub struct Zinsaufstellung {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Verzugslage {
+    #[serde(rename = "due")]
     pub faellig: NaiveDate,
     /// The due date was agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB).
     #[serde(default)]
@@ -567,20 +582,30 @@ fn keine_zinsen(hinweis: &str) -> Zinsaufstellung {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Mahnung {
     pub mahnung_id: Uuid,
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
+    #[serde(rename = "level")]
     pub stufe: i32,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "subject")]
     pub betreff: String,
     pub text: String,
     pub offen: Betrag,
     pub gebuehr: Betrag,
     pub gebuehren_bisher: Betrag,
     pub zinsen: Zinsaufstellung,
+    #[serde(rename = "total")]
     pub summe: Betrag,
+    #[serde(rename = "file")]
     pub datei: RechnungDatei,
+    #[serde(rename = "dispatch")]
     pub zustellung: Option<Zustellung>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
+    #[serde(rename = "created_by")]
     pub erstellt_von: Value,
+    #[serde(rename = "sent_on")]
     pub gesendet_am: Option<NaiveDate>,
 }
 
@@ -643,12 +668,15 @@ async fn mahnungen(ctx: &mut Ctx, rechnung: Option<Uuid>) -> Result<Vec<Mahnung>
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct NaechsteStufe {
+    #[serde(rename = "level")]
     pub stufe: i32,
+    #[serde(rename = "due_from")]
     pub faellig_ab: NaiveDate,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Aussetzung {
+    #[serde(rename = "reason")]
     pub grund: String,
     pub am: chrono::DateTime<chrono::Utc>,
     pub von: Value,
@@ -665,6 +693,7 @@ pub struct Verzug {
     /// The first day of Verzug and interest.
     pub ab: NaiveDate,
     /// kalendertermin, dreissig_tage or mahnung (§ 286 Abs. 2 Nr. 1, Abs. 3, Abs. 1 BGB).
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
@@ -676,17 +705,23 @@ pub struct Mahnfall {
     pub pauschale: Option<Betrag>,
     /// Costs still open after the allocation (fees, the lump sum where claimed as costs).
     pub kosten_offen: Betrag,
+    #[serde(rename = "invoice")]
     pub rechnung: Rechnungszeile,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "level")]
     pub stufe: i32,
+    #[serde(rename = "next_level")]
     pub naechste_stufe: Option<NaechsteStufe>,
     pub offen: Betrag,
     pub gebuehren: Betrag,
     pub zinsen: Zinsaufstellung,
+    #[serde(rename = "draft")]
     pub entwurf: Option<Mahnung>,
     pub mahnungen: Vec<Mahnung>,
     pub aussetzung: Option<Aussetzung>,
     pub bankdaten: Bankdaten,
+    #[serde(rename = "question")]
     pub rueckfrage: Option<crate::eingang::Rueckfrage>,
     #[serde(skip)]
     roh: Option<Box<Roh>>,
@@ -854,7 +889,7 @@ async fn zahlungen_des_postens(ctx: &mut Ctx, posten: Option<Uuid>) -> Result<Ve
 
 async fn offene_rueckfrage(ctx: &mut Ctx, rechnung: Uuid) -> Result<Option<crate::eingang::Rueckfrage>, Error> {
     let id: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "select id, vorgang_id from rueckfrage where art = 'zahlung_vor_mahnung' and zustand = 'offen' and bezug->>'rechnung_id' = $1",
+        "select id, vorgang_id from rueckfrage where art = 'zahlung_vor_mahnung' and zustand = 'offen' and bezug->>'invoice_id' = $1",
     )
     .bind(rechnung.to_string())
     .fetch_optional(ctx.db())
@@ -875,13 +910,14 @@ pub(crate) async fn fall(ctx: &mut Ctx, rechnung: Uuid) -> Result<Mahnfall, Erro
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MahnfallId {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
 }
 
 pub struct FallLesen;
 
 impl Command for FallLesen {
-    const NAME: &'static str = "mahnfall.lesen";
+    const NAME: &'static str = "dunning_case.get";
     const DESCRIPTION: &'static str = "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.";
     const KIND: Kind = Kind::Query;
     type Payload = MahnfallId;
@@ -895,19 +931,28 @@ impl Command for FallLesen {
 pub struct MahnSchritt {
     pub code: String,
     pub text: String,
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Mahnzeile {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
+    #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "customer")]
     pub kunde: String,
+    #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
     pub tage_ueberfaellig: i64,
+    #[serde(rename = "level")]
     pub stufe: String,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: MahnSchritt,
     pub offen: Betrag,
     pub gebuehren: Betrag,
@@ -974,17 +1019,17 @@ fn zeile(f: &Mahnfall, heute: NaiveDate, en: bool) -> Mahnzeile {
 }
 
 const MAHNLISTE: Spalten = Spalten {
-    text: &["nummer", "kunde"],
-    datum: Some("faellig_am"),
-    kategorien: &["stufe", "kunde_id", "zustand"],
-    sortierbar: &["faellig_am", "tage_ueberfaellig", "offen"],
+    text: &["number", "customer"],
+    datum: Some("due_on"),
+    kategorien: &["level", "customer_id", "state"],
+    sortierbar: &["due_on", "tage_ueberfaellig", "offen"],
     csv: Some(&[
-        "nummer",
-        "kunde",
-        "faellig_am",
+        "number",
+        "customer",
+        "due_on",
         "tage_ueberfaellig",
-        "stufe",
-        "zustand",
+        "level",
+        "state",
         "offen",
         "gebuehren",
         "zinsen",
@@ -995,16 +1040,18 @@ const MAHNLISTE: Spalten = Spalten {
 pub struct MahnListe {
     #[serde(flatten)]
     pub liste: Liste<Mahnzeile>,
+    #[serde(rename = "total_open")]
     pub summe_offen: Betrag,
     pub summe_gebuehren: Betrag,
     pub summe_zinsen: Betrag,
+    #[serde(rename = "total")]
     pub summe: Betrag,
 }
 
 pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
-    const NAME: &'static str = "mahnung.liste";
+    const NAME: &'static str = "dunning_notice.list";
     const DESCRIPTION: &'static str = "Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -1055,7 +1102,7 @@ async fn passende_zahlung(ctx: &mut Ctx, f: &Mahnfall) -> Result<Option<(Uuid, B
            and not exists (select 1 from zuordnung z where z.umsatz_id = u.id
              and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = z.id))
            and not exists (select 1 from rueckfrage r where r.art = 'zahlung_vor_mahnung' and r.antwort = 'gehoert_nicht_dazu'
-             and r.bezug->>'rechnung_id' = $1 and r.bezug->>'umsatz_id' = u.id::text)
+             and r.bezug->>'invoice_id' = $1 and r.bezug->>'umsatz_id' = u.id::text)
          order by u.buchungstag, u.id",
     )
     .bind(f.rechnung.rechnung_id.to_string())
@@ -1133,12 +1180,12 @@ async fn zahlung_pruefen(ctx: &mut Ctx, f: &Mahnfall) -> Result<(), Error> {
     .bind(json!(["gehoert_dazu", "gehoert_nicht_dazu"]))
     .bind(ctx.now)
     .bind(json!({
-        "rechnung_id": f.rechnung.rechnung_id.to_string(),
+        "invoice_id": f.rechnung.rechnung_id.to_string(),
         "umsatz_id": umsatz.to_string(),
         "frage_de": format!("Gehört dieser Zahlungseingang zur Rechnung {nummer}?"),
         "frage_en": format!("Does this payment belong to Rechnung {nummer}?"),
         "zeile": format!("{name}, {} EUR am {}", betrag_text(betrag), datum_text(tag)),
-        "betrag": betrag.to_string(),
+        "amount": betrag.to_string(),
     }))
     .execute(&mut *tx)
     .await?;
@@ -1202,7 +1249,7 @@ pub(crate) async fn erstellen(ctx: &mut Ctx, rechnung_id: Uuid) -> Result<Mahnun
     if f.bankdaten.alt {
         let d = f.bankdaten.stand.map(datum_text).unwrap_or_else(|| "keine".into());
         ctx.warn(
-            "bankdaten_alt",
+            "bank_details_old",
             &format!("the last bank data is from {d}, before the due date; a payment may be missing"),
             &format!("Die letzten Bankdaten sind vom {d}, vor der Fälligkeit; eine Zahlung könnte fehlen."),
         );
@@ -1328,7 +1375,7 @@ async fn eine(ctx: &mut Ctx, id: Uuid) -> Result<Mahnung, Error> {
 pub struct Erstellen;
 
 impl Command for Erstellen {
-    const NAME: &'static str = "mahnung.erstellen";
+    const NAME: &'static str = "dunning_notice.create";
     const DESCRIPTION: &'static str = "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MahnfallId;
@@ -1425,7 +1472,7 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: MahnungSenden) -> Result<Mahnung, E
 pub struct Senden;
 
 impl Command for Senden {
-    const NAME: &'static str = "mahnung.senden";
+    const NAME: &'static str = "dunning_notice.send";
     const DESCRIPTION: &'static str = "Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::ExternalCommunication);
     const FREIGABE_ORT: Option<&'static str> = Some("#/einnahmen/mahnungen");
@@ -1440,6 +1487,7 @@ impl Command for Senden {
 #[serde(deny_unknown_fields)]
 pub struct MahnungMarkieren {
     pub mahnung_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub weg: AndererWeg,
 }
@@ -1447,7 +1495,7 @@ pub struct MahnungMarkieren {
 pub struct AlsGesendetMarkieren;
 
 impl Command for AlsGesendetMarkieren {
-    const NAME: &'static str = "mahnung.als_gesendet_markieren";
+    const NAME: &'static str = "dunning_notice.mark_as_sent";
     const DESCRIPTION: &'static str = "Mark a Mahnung as sent outside the product, with day and way.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MahnungMarkieren;
@@ -1482,7 +1530,7 @@ pub struct MahnungId {
 pub struct Verwerfen;
 
 impl Command for Verwerfen {
-    const NAME: &'static str = "mahnung.verwerfen";
+    const NAME: &'static str = "dunning_notice.discard";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Drop the draft of a Mahnung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -1508,15 +1556,17 @@ impl Command for Verwerfen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AussetzenPayload {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     #[serde(default)]
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
 pub struct Aussetzen;
 
 impl Command for Aussetzen {
-    const NAME: &'static str = "mahnfall.aussetzen";
+    const NAME: &'static str = "dunning_case.suspend";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Suspend the Mahnung case of a Rechnung, with a required reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -1553,7 +1603,7 @@ impl Command for Aussetzen {
 pub struct Fortsetzen;
 
 impl Command for Fortsetzen {
-    const NAME: &'static str = "mahnfall.fortsetzen";
+    const NAME: &'static str = "dunning_case.resume";
     const DESCRIPTION: &'static str = "Resume a suspended Mahnung case.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MahnfallId;

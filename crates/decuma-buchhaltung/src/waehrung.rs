@@ -13,7 +13,9 @@ use crate::{actor_json, internal, validation};
 #[derive(Deserialize)]
 struct KursRegel {
     waehrung: String,
+    #[serde(rename = "month")]
     monat: String,
+    #[serde(rename = "exchange_rate")]
     kurs: Betrag,
     fundstelle: String,
 }
@@ -23,12 +25,16 @@ struct KursRegel {
 pub struct Kurs {
     pub waehrung: String,
     /// YYYY-MM.
+    #[serde(rename = "month")]
     pub monat: String,
     /// Units of the currency per euro.
+    #[serde(rename = "exchange_rate")]
     pub kurs: Betrag,
     /// regelwerk or person.
+    #[serde(rename = "source")]
     pub quelle: String,
     pub fundstelle: String,
+    #[serde(rename = "source_url")]
     pub quelle_url: Option<String>,
     pub veroeffentlicht_am: Option<NaiveDate>,
 }
@@ -136,7 +142,7 @@ pub(crate) async fn eintragen(ctx: &mut Ctx, buchung: Uuid, k: &Kurs, betraege: 
 
 type UmrechnungRow = (String, NaiveDate, Betrag, String, String, Option<String>, Value);
 
-/// The conversion of a Buchung, for vorgang.lesen.
+/// The conversion of a Buchung, for case.get.
 pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<Value>, Error> {
     let row: Option<UmrechnungRow> = sqlx::query_as(
         "select waehrung, monat, kurs, quelle, fundstelle, quelle_url, betraege from umrechnung where buchung_id = $1",
@@ -145,8 +151,8 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
     .fetch_optional(ctx.db())
     .await?;
     Ok(row.map(|(w, m, k, q, f, u, b)| {
-        json!({ "waehrung": w, "monat": monat_text(m), "kurs": k.normalize().to_string(), "quelle": q,
-                "fundstelle": f, "quelle_url": u, "betraege": b })
+        json!({ "waehrung": w, "month": monat_text(m), "exchange_rate": k.normalize().to_string(), "source": q,
+                "fundstelle": f, "source_url": u, "betraege": b })
     }))
 }
 
@@ -155,30 +161,35 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
 pub struct KursEingabe {
     pub waehrung: String,
     /// YYYY-MM.
+    #[serde(rename = "month")]
     pub monat: String,
     /// Units of the currency per euro, as the official publication states it.
+    #[serde(rename = "exchange_rate")]
     pub kurs: Betrag,
     pub veroeffentlicht_am: NaiveDate,
     /// Title or reference of the publication.
     pub fundstelle: String,
     /// The Rückfrage `kurs_fehlt` whose Vorschlag is booked with this rate.
     #[serde(default)]
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KursErfasst {
     pub waehrung: String,
+    #[serde(rename = "month")]
     pub monat: String,
+    #[serde(rename = "exchange_rate")]
     pub kurs: Betrag,
     pub buchung_id: Option<Uuid>,
 }
 
-/// `kurs.erfassen`: a monthly rate entered by a person from the official publication.
+/// `exchange_rate.record`: a monthly rate entered by a person from the official publication.
 pub struct KursErfassen;
 
 impl Command for KursErfassen {
-    const NAME: &'static str = "kurs.erfassen";
+    const NAME: &'static str = "exchange_rate.record";
     const DESCRIPTION: &'static str = "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KursEingabe;
@@ -223,8 +234,8 @@ impl Command for KursErfassen {
                 k.kurs.to_string().replace('.', ","),
                 k.fundstelle
             ))
-            .next("Use the rate that is there (kurs.liste).")
-            .next_de("Nimm den vorhandenen Kurs (kurs.liste)."));
+            .next("Use the rate that is there (exchange_rate.list).")
+            .next_de("Nimm den vorhandenen Kurs (exchange_rate.list)."));
         }
         sqlx::query(
             "insert into kurs_eingabe (mandant_id, id, waehrung, monat, kurs, veroeffentlicht_am, fundstelle, erfasst_am, actor)
@@ -261,11 +272,11 @@ pub struct KursListePayload {
     pub waehrung: Option<String>,
 }
 
-/// `kurs.liste`: the rates of the rule data and those entered by a person.
+/// `exchange_rate.list`: the rates of the rule data and those entered by a person.
 pub struct KursListe;
 
 impl Command for KursListe {
-    const NAME: &'static str = "kurs.liste";
+    const NAME: &'static str = "exchange_rate.list";
     const DESCRIPTION: &'static str =
         "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.";
     const KIND: Kind = Kind::Query;

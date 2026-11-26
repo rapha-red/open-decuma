@@ -29,15 +29,15 @@ const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.strin
 async function zmMandant(page: Page) {
   const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-10-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
-  ok(await api(page.request, 'commands', 'rechnungsangaben.setzen', { absender: { strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt', email: 'rechnung@example.com' } }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-10-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set', { absender: { strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt', email: 'rechnung@example.com' } }, h))
   for (const [land, id, tag, netto] of [['FR', FR, '2026-10-15', '9100.00'], ['FR', FR, '2026-12-01', '3300.00'], ['NL', NL, '2026-11-05', '16600.00']]) {
-    const k = await api(page.request, 'commands', 'geschaeftspartner.anlegen', { rollen: ['kunde'], name: `Kunde ${land} ${tag}`, strasse: 'Beispielweg 2', plz: '54321', ort: 'Beispielstadt', land, sitz: 'eu', kundenart: 'unternehmer', ust_idnr: id, email_rechnung: 'buchhaltung@example.com' }, h)
+    const k = await api(page.request, 'commands', 'business_partner.create', { rollen: ['kunde'], name: `Kunde ${land} ${tag}`, strasse: 'Beispielweg 2', plz: '54321', ort: 'Beispielstadt', land, sitz: 'eu', kundenart: 'unternehmer', ust_idnr: id, email_rechnung: 'buchhaltung@example.com' }, h)
     ok(k)
-    const e = await api(page.request, 'commands', 'rechnung.entwurf_anlegen', { kunde_id: k.body.geschaeftspartner_id, leistungsdatum: tag, positionen: [{ bezeichnung: 'Beratung', menge: '1', einheit: 'Stunde', preis_netto: netto, kategorie: 'erloes_eu_unternehmer' }] }, h)
+    const e = await api(page.request, 'commands', 'invoice.create_draft', { kunde_id: k.body.geschaeftspartner_id, leistungsdatum: tag, positionen: [{ bezeichnung: 'Beratung', menge: '1', einheit: 'Stunde', preis_netto: netto, kategorie: 'erloes_eu_unternehmer' }] }, h)
     ok(e)
-    ok(await api(page.request, 'commands', 'rechnung.ausstellen', { rechnung_id: e.body.rechnung_id }, h))
+    ok(await api(page.request, 'commands', 'invoice.issue', { rechnung_id: e.body.rechnung_id }, h))
   }
   return h
 }

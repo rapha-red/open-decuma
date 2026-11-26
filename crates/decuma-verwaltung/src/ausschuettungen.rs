@@ -1,5 +1,5 @@
 //! The Gewinnausschüttung in the Journal and its Kapitalertragsteuer-Anmeldung (Verwaltung 1,
-//! block 6). `ausschuettung.buchen` posts the Buchungen of the kb table (the resolution on its
+//! block 6). `distribution.post` posts the Buchungen of the kb table (the resolution on its
 //! day; withholding, payout and payment to the Finanzamt on the day of receipt) on the Konten of
 //! an open distribution (SKR04 2970, 3519, 3760; SKR03 0860, 0755, 1746). The rest of the
 //! full-euro rounding of the day stays on the Konto of the withheld taxes. The Anmeldung is a
@@ -27,6 +27,7 @@ pub struct Kirchensteuermerkmal {
     /// 8 or 9 (percent), as the Bundeszentralamt für Steuern returned it.
     pub satz: Betrag,
     /// The year it holds for.
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -47,10 +48,11 @@ pub struct Gesellschafter {
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BuchenPayload {
-    /// The signed Gesellschafterbeschluss (ausschuettung.beschliessen): amount, payees, days and
+    /// The signed Gesellschafterbeschluss (distribution.resolve): amount, payees, days and
     /// the Beleg every Buchung cites.
     pub beschluss_id: Uuid,
     /// The Bankkonto that pays out and pays the Finanzamt.
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
 }
 
@@ -59,8 +61,10 @@ pub struct BuchenPayload {
 struct Eingaben {
     beschluss_am: NaiveDate,
     auszahlungstag: Option<NaiveDate>,
+    #[serde(rename = "amount")]
     betrag: Betrag,
     gesellschafter: Vec<Gesellschafter>,
+    #[serde(rename = "bank_account_id")]
     bankkonto_id: Uuid,
     beleg_id: Uuid,
     beschluss_id: Uuid,
@@ -78,6 +82,7 @@ pub struct Gebucht {
     pub verbindlichkeit_gesellschafter_danach: Betrag,
     pub abfluss_bank: Betrag,
     pub rest_einbehaltung: Betrag,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -137,7 +142,7 @@ async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<crate::zahlung::Werte, E
 pub struct Buchen;
 
 impl Command for Buchen {
-    const NAME: &'static str = "ausschuettung.buchen";
+    const NAME: &'static str = "distribution.post";
     const DESCRIPTION: &'static str = "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchenPayload;
@@ -156,7 +161,7 @@ impl Command for Buchen {
             return Err(conflict(
                 "the resolution is not signed yet; the signed document is the Beleg of the Buchungen",
                 "Der Beschluss ist noch nicht unterschrieben; das unterschriebene Dokument ist der Beleg der Buchungen.",
-                "Sign the resolution and upload it (ausschuettung.unterschrieben).",
+                "Sign the resolution and upload it (distribution.record_signed).",
                 "Beschluss unterschreiben und hochladen",
             ));
         };
@@ -302,7 +307,7 @@ impl Command for Buchen {
                 sp.eur(rest)
             );
             ctx.warn(
-                "rundungsrest_einbehaltung",
+                "rounding_remainder_withholding",
                 &format!("{rest} stays on the Konto of the withheld taxes: it comes from the statutory rounding to full euros."),
                 &de,
             );
@@ -348,7 +353,7 @@ async fn stand(ctx: &mut Ctx, zufluss: NaiveDate) -> Result<Stand, Error> {
         return Err(conflict(
             "no distribution is posted for this day; the Anmeldung is computed from its Buchungen",
             "Für diesen Tag ist keine Ausschüttung gebucht; die Anmeldung entsteht aus ihren Buchungen.",
-            "Post the distribution first (ausschuettung.buchen).",
+            "Post the distribution first (distribution.post).",
             "erst buchen",
         ));
     }
@@ -400,6 +405,7 @@ pub struct Anmeldung {
     /// Labels to values; the lines of the official form beyond these follow from the portal.
     pub werte: Value,
     /// entwurf, freigegeben or uebermittelt.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub stand_hash: String,
     /// A copy of the resolution goes with the Anmeldung.
@@ -434,7 +440,7 @@ pub struct ZuflussPayload {
 pub struct AnmeldungLesen;
 
 impl Command for AnmeldungLesen {
-    const NAME: &'static str = "kapitalertragsteuer_anmeldung.lesen";
+    const NAME: &'static str = "kapitalertragsteuer_anmeldung.get";
     const DESCRIPTION: &'static str = "The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.";
     const KIND: Kind = Kind::Query;
     type Payload = ZuflussPayload;
@@ -450,6 +456,7 @@ impl Command for AnmeldungLesen {
 pub struct FreigebenPayload {
     pub zufluss: NaiveDate,
     pub hash: String,
+    #[serde(rename = "checked")]
     pub geprueft: bool,
 }
 
@@ -465,7 +472,7 @@ fn schon() -> Error {
 pub struct AnmeldungFreigeben;
 
 impl Command for AnmeldungFreigeben {
-    const NAME: &'static str = "kapitalertragsteuer_anmeldung.freigeben";
+    const NAME: &'static str = "kapitalertragsteuer_anmeldung.release";
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
@@ -508,7 +515,7 @@ impl Command for AnmeldungFreigeben {
 pub struct AnmeldungUebermitteln;
 
 impl Command for AnmeldungUebermitteln {
-    const NAME: &'static str = "kapitalertragsteuer_anmeldung.uebermitteln";
+    const NAME: &'static str = "kapitalertragsteuer_anmeldung.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ZuflussPayload;
@@ -551,7 +558,7 @@ pub struct VermerkenPayload {
 pub struct AnmeldungVermerken;
 
 impl Command for AnmeldungVermerken {
-    const NAME: &'static str = "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken";
+    const NAME: &'static str = "kapitalertragsteuer_anmeldung.mark_as_transmitted";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str =
         "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.";
@@ -582,6 +589,7 @@ impl Command for AnmeldungVermerken {
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub zufluss: NaiveDate,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
 }
@@ -589,7 +597,7 @@ pub struct ExternPayload {
 pub struct AnmeldungExtern;
 
 impl Command for AnmeldungExtern {
-    const NAME: &'static str = "kapitalertragsteuer_anmeldung.extern_erfassen";
+    const NAME: &'static str = "kapitalertragsteuer_anmeldung.record_external";
     const DESCRIPTION: &'static str = "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
@@ -656,8 +664,8 @@ pub struct Bescheinigung {
 pub struct Bescheinigungsdaten;
 
 impl Command for Bescheinigungsdaten {
-    const NAME: &'static str = "ausschuettung.bescheinigungsdaten";
-    const DESCRIPTION: &'static str = "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.";
+    const NAME: &'static str = "distribution.certificate_data";
+    const DESCRIPTION: &'static str = "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (distribution.post). The document itself is not built.";
     const KIND: Kind = Kind::Query;
     type Payload = BescheinigungPayload;
     type Output = Vec<Bescheinigung>;
@@ -670,7 +678,7 @@ impl Command for Bescheinigungsdaten {
             Error::new(Code::NotFound, "no such Gesellschafterbeschluss")
                 .de("Diesen Gesellschafterbeschluss gibt es nicht.")
         })?;
-        // The payment to the Finanzamt is the fourth Buchung of ausschuettung.buchen.
+        // The payment to the Finanzamt is the fourth Buchung of distribution.post.
         let row: Option<(NaiveDate, NaiveDate, Value, Value, Option<NaiveDate>)> = sqlx::query_as(
             "select a.beschluss_am, a.zufluss, a.angaben, a.tag, (select b.datum from buchung b where b.id = a.buchungen[4])
                from ausschuettung a where a.beschluss_id = $1 order by a.erfasst_am limit 1",
@@ -682,7 +690,7 @@ impl Command for Bescheinigungsdaten {
             return Err(conflict(
                 "the Steuerbescheinigung follows the payout and the payment of the withheld tax",
                 "Die Steuerbescheinigung folgt erst auf die Auszahlung und die Zahlung der einbehaltenen Steuer.",
-                "Post the distribution first (ausschuettung.buchen).",
+                "Post the distribution first (distribution.post).",
                 "erst buchen",
             ));
         };

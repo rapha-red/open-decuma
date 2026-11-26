@@ -43,7 +43,7 @@ fn wurzel() -> PathBuf {
 fn parameter(jahr: i32) -> Parameter {
     let pfad = wurzel().join(format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"));
     let t: toml::Table = std::fs::read_to_string(&pfad).unwrap().parse().unwrap();
-    let inhalt = serde_json::to_value(&t["eintrag"]).unwrap();
+    let inhalt = serde_json::to_value(&t["entry"]).unwrap();
     Parameter::aus_inhalt(jahr, &inhalt)
 }
 
@@ -241,7 +241,7 @@ fn rechnung_werte(ist: &mut Ist, r: &Rechnung) {
         };
         ist.set(
             "guenstigerpruefung",
-            json!({"steuer_a": gp.steuer_a.to_string(), "steuer_b": gp.steuer_b.to_string(), "entlastung": gp.entlastung.to_string(), "kindergeldanspruch": gp.kindergeld.to_string(), "ergebnis": ergebnis}),
+            json!({"steuer_a": gp.steuer_a.to_string(), "steuer_b": gp.steuer_b.to_string(), "entlastung": gp.entlastung.to_string(), "kindergeldanspruch": gp.kindergeld.to_string(), "result": ergebnis}),
         )
         .set("ergebnis_guenstigerpruefung", ergebnis)
         .d("steuer_a", gp.steuer_a)
@@ -262,7 +262,7 @@ fn beispiel(c: &Value, alle: &BTreeMap<String, Value>) -> R {
         Haushalt {
             jahr: 2025,
             personen: vec![Person {
-                geburtsdatum: Some(datum(&g(c, "person")["geburtsdatum"])),
+                geburtsdatum: Some(datum(&g(c, "person")["date_of_birth"])),
                 renten: vec![
                     Rente::Basis(Basisrente {
                         beginn: datum(&gr["rentenbeginn"]),
@@ -555,10 +555,10 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     .iter()
                     .map(|x| {
                         (
-                            x["vorname"].as_str().unwrap_or(""),
-                            x["nachname"].as_str().unwrap_or(""),
+                            x["first_name"].as_str().unwrap_or(""),
+                            x["last_name"].as_str().unwrap_or(""),
                             x["geschlecht"].as_str(),
-                            x["geburtsdatum"].as_str().and_then(|d| d.parse().ok()),
+                            x["date_of_birth"].as_str().and_then(|d| d.parse().ok()),
                         )
                     })
                     .collect();
@@ -585,7 +585,7 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     h.personen[0].lohn.push(Lohnsteuerbescheinigung {
                         bruttoarbeitslohn: Decimal::new(20_000, 0),
                         von: l["zeitraum_von"].as_str().and_then(|d| d.parse().ok()),
-                        bis: l["zeitraum_bis"].as_str().and_then(|d| d.parse().ok()),
+                        bis: l["period_until"].as_str().and_then(|d| d.parse().ok()),
                         steuerklasse: l["steuerklasse"].as_str().map(String::from),
                         zusammengerechnet: zusammen,
                         ..Default::default()
@@ -723,7 +723,7 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     if hat(ek) {
                         let gp = e(ab::guenstigerpruefung(&p, gd(c, ek), fb, kg, false))?;
                         ist.set(k, json!({"steuer_a": gp.steuer_a.to_string(), "steuer_b": gp.steuer_b.to_string(), "entlastung": gp.entlastung.to_string(), "halbes_kindergeld": gp.kindergeld.to_string(),
-                            "ergebnis": if gp.freibetraege_abgezogen { "Freibeträge" } else { "Kindergeld" }, "zu_versteuerndes_einkommen": gp.zve(gd(c, ek)).to_string(),
+                            "result": if gp.freibetraege_abgezogen { "Freibeträge" } else { "Kindergeld" }, "zu_versteuerndes_einkommen": gp.zve(gd(c, ek)).to_string(),
                             "tarifliche_einkommensteuer": gp.tarifliche().to_string(), "hinzurechnung_kindergeld": gp.hinzurechnung().to_string()}));
                     }
                 }
@@ -993,7 +993,7 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                     .zeilen
                     .iter()
                     .filter(|(n, _)| **n != 86)
-                    .map(|(n, b)| json!({"zeile": n, "betrag": b.to_string()}))
+                    .map(|(n, b)| json!({"zeile": n, "amount": b.to_string()}))
                     .collect();
                 ist.set("zeilen", zeilen)
                     .d("zurechnung_person_a", v.zurechnung[0])
@@ -1044,7 +1044,7 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                         netto: dz(&m["netto"]),
                         brutto: m.get("brutto").map(dz),
                         nicht_mitzuzaehlen: m
-                            .get("art")
+                            .get("kind")
                             .is_some_and(|a| a.as_str().unwrap_or("").contains("jährlich")),
                     })
                     .collect();
@@ -1172,8 +1172,8 @@ fn rentner_mit(c: &Value) -> Haushalt {
     };
     let mut h = einfacher_haushalt(jahr(c), vec![]);
     for x in g(c, "einkuenfte").as_array().unwrap() {
-        let b = dz(&x["betrag"]);
-        match x["art"].as_str().unwrap_or("") {
+        let b = dz(&x["amount"]);
+        match x["kind"].as_str().unwrap_or("") {
             a if a.starts_with("Leibrenten") => person.renten.push(Rente::Basis(Basisrente {
                 beginn: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
                 jahresbetrag: b + Decimal::new(102, 0),
@@ -1364,8 +1364,8 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
         } else {
             let mut h = einfacher_haushalt(j, vec![Person::default()]);
             for x in g(c, "einkuenfte").as_array().unwrap() {
-                let b = dz(&x["betrag"]);
-                match x["art"].as_str().unwrap_or("") {
+                let b = dz(&x["amount"]);
+                match x["kind"].as_str().unwrap_or("") {
                     "nichtselbständige Arbeit" => {
                         h.personen[0].lohn = lohn(b + Decimal::new(1230, 0));
                     }
@@ -1799,7 +1799,7 @@ fn main() {
             .parse()
             .unwrap();
     let bekannt: BTreeMap<String, String> = abw
-        .get("abweichung")
+        .get("deviation")
         .and_then(|a| a.as_array())
         .into_iter()
         .flatten()

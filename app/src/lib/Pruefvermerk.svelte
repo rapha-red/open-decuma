@@ -8,7 +8,7 @@
   let { meldung }: { meldung: string } = $props()
   let pv = $state<Schemas['Pruefvermerk'] | null>(null)
   $effect(() => {
-    query('pruefvermerk.liste', { meldung }).then((l) => (pv = l[0] ?? null), () => (pv = null))
+    query('pruefvermerk.list', { meldung }).then((l) => (pv = l[0] ?? null), () => (pv = null))
   })
 </script>
 

@@ -75,12 +75,14 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
 pub struct AngabePayload {
     /// koerperschaftsteuererklaerung, gewerbesteuererklaerung or ebilanz.
     pub meldungsart: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub zeile: String,
     /// An amount as a decimal string, true or false, or for `beteiligungen` a list of
     /// { dividende, quote_kalenderjahr, quote_erhebungszeitraum, erwerb_im_jahr, kapitalertragsteuer,
     /// solidaritaetszuschlag, bescheinigung }.
     pub wert: Value,
+    #[serde(rename = "reason")]
     pub grund: String,
     /// The document it comes from (an assessment notice, a tax certificate).
     #[serde(default)]
@@ -95,7 +97,7 @@ pub struct AngabeGesetzt {
 pub struct AngabeSetzen;
 
 impl Command for AngabeSetzen {
-    const NAME: &'static str = "meldung.angabe_setzen";
+    const NAME: &'static str = "filing.set_input";
     const DESCRIPTION: &'static str = "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.";
     type Payload = AngabePayload;
     type Output = AngabeGesetzt;
@@ -221,13 +223,16 @@ fn beteiligungen(a: &BTreeMap<String, Value>) -> Vec<Beteiligung> {
 #[schemars(rename = "ErtragJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Ertragsteuern {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// wartet_auf_jahresabschluss or berechnet.
+    #[serde(rename = "state")]
     pub zustand: String,
     /// How the returns hang together, in three lines.
     pub zusammenhang: Vec<String>,
@@ -238,6 +243,7 @@ pub struct Ertragsteuern {
     pub vergleich_jahresabschluss: Option<(Betrag, Betrag)>,
     /// The forms the returns need, with the case each is needed in.
     pub vordrucke: Vec<(String, String)>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -263,7 +269,7 @@ async fn salden(
 pub struct ErtragsteuernLesen;
 
 impl Command for ErtragsteuernLesen {
-    const NAME: &'static str = "ertragsteuern.lesen";
+    const NAME: &'static str = "ertragsteuer.get";
     const DESCRIPTION: &'static str = "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -384,7 +390,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
         .await?;
         if spaeter {
             ctx.warn(
-                "jahresabschluss_ueberholt",
+                "jahresabschluss_superseded",
                 "A Buchung after the Aufstellung changed the year; the returns rest on the stored Jahresabschluss.",
                 "Eine Buchung nach der Aufstellung hat das Jahr geändert; die Erklärungen beruhen auf dem gespeicherten Jahresabschluss.",
             );
@@ -430,7 +436,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             h.and_then(|v| {
                 v.as_str()
                     .or(v["hebesatz"].as_str())
-                    .or(v["prozent"].as_str())
+                    .or(v["percent"].as_str())
                     .map(str::to_owned)
             })
                 .and_then(|x| x.parse().ok())
@@ -448,7 +454,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             .bind(s)
             .fetch_optional(ctx.db())
             .await?;
-            vortrag[i] = w.and_then(|w| w["betrag"].as_str()?.parse::<Betrag>().ok());
+            vortrag[i] = w.and_then(|w| w["amount"].as_str()?.parse::<Betrag>().ok());
         }
         // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter in
         // their label, and every Buchung of the year with a Geschäftspartner who is Gesellschafter,
@@ -581,7 +587,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
         let naechster_schritt = match kst.rueckfragen.first().or(gew.rueckfragen.first()) {
             Some(q) => tx(
                 sp,
-                format!("Answer the question {} (meldung.angabe_setzen).", q.schluessel),
+                format!("Answer the question {} (filing.set_input).", q.schluessel),
                 format!("Offene Angabe {} beantworten", q.schluessel),
             ),
             None => tx(

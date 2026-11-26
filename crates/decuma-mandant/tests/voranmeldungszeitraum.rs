@@ -31,7 +31,7 @@ fn vorschlag_per_case_file() {
     for f in faelle("vorschlag.toml") {
         let name = f["name"].as_str().unwrap();
         let (v, en, de) = vorschlag(
-            f["jahr"].as_integer().unwrap() as i32,
+            f["year"].as_integer().unwrap() as i32,
             datum(&f, "beginn"),
             betrag(&f, "steuer").unwrap(),
         );
@@ -53,11 +53,11 @@ fn abweichung_per_case_file() {
     for f in faelle("abweichung.toml") {
         let name = f["name"].as_str().unwrap();
         let r = abweichung(
-            f["jahr"].as_integer().unwrap() as i32,
+            f["year"].as_integer().unwrap() as i32,
             vaz(f["angegeben"].as_str().unwrap()),
             datum(&f, "beginn"),
             betrag(&f, "steuer_vorjahr"),
         );
-        assert_eq!(r.is_some(), f["rueckfrage"].as_bool().unwrap(), "{name}");
+        assert_eq!(r.is_some(), f["question"].as_bool().unwrap(), "{name}");
     }
 }

@@ -29,7 +29,7 @@ use crate::{Verlauf, conflict, internal, validation};
 fn nicht_gefunden() -> Error {
     Error::new(Code::NotFound, "no such Umstieg")
         .de("Diesen Umstieg gibt es nicht.")
-        .next("List the Umstiege with umstieg.liste.")
+        .next("List the Umstiege with migration.list.")
         .next_de("Sieh in der Liste der Umstiege nach.")
 }
 
@@ -47,14 +47,17 @@ pub enum Art {
 pub struct DateiEintrag {
     pub name: String,
     pub hash: String,
+    #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MeldungAntwort {
     /// extern_abgegeben or nicht_abgegeben.
+    #[serde(rename = "answer")]
     pub antwort: String,
     #[serde(default)]
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
     #[serde(default)]
     pub transferticket: Option<String>,
@@ -65,7 +68,9 @@ pub struct MeldungAntwort {
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct KontoAntwort {
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 
@@ -121,7 +126,7 @@ async fn offen(ctx: &mut Ctx, id: Uuid) -> Result<Row, Error> {
                 "Dieser Umstieg ist {}; er wird nicht mehr geändert.",
                 zustand_de(&r.zustand)
             ),
-            "Take it back (umstieg.zuruecknehmen) or start a new Umstieg.",
+            "Take it back (migration.roll_back) or start a new Umstieg.",
             "Nimm ihn zurück oder beginne einen neuen Umstieg.",
         ));
     }
@@ -184,9 +189,11 @@ pub async fn vor_dem_stichtag(ctx: &mut Ctx, bis: NaiveDate) -> Result<(), Error
 pub struct AnlegenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "kind")]
     pub art: Art,
     /// The first day Decuma keeps the books: the start of the Wirtschaftsjahr, or the day after
     /// the end of a Voranmeldungszeitraum (the cut).
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
 }
 
@@ -201,7 +208,7 @@ pub struct Angelegt {
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "umstieg.anlegen";
+    const NAME: &'static str = "migration.create";
     const DESCRIPTION: &'static str = "Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnlegenPayload;
@@ -281,6 +288,7 @@ pub struct DateiPayload {
     pub name: String,
     /// The DATEV-Format file (Buchungsstapel), base64. Not written to the Command-Log.
     #[schemars(extend("contentEncoding" = "base64"))]
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
@@ -288,6 +296,7 @@ pub struct DateiPayload {
 pub struct DateiAufgenommen {
     pub umstieg_id: Uuid,
     pub hash: String,
+    #[serde(rename = "rows")]
     pub zeilen: usize,
     pub von: NaiveDate,
     pub bis: NaiveDate,
@@ -298,10 +307,10 @@ pub struct DateiAufgenommen {
 pub struct DateiHinzufuegen;
 
 impl Command for DateiHinzufuegen {
-    const NAME: &'static str = "umstieg.datei_hinzufuegen";
+    const NAME: &'static str = "migration.add_file";
     const DESCRIPTION: &'static str = "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const SECRET: &'static [&'static str] = &["inhalt"];
+    const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiPayload;
     type Output = DateiAufgenommen;
     async fn handle(p: DateiPayload, ctx: &mut Ctx) -> Result<DateiAufgenommen, Error> {
@@ -382,7 +391,7 @@ pub struct DateiEntfernenPayload {
 pub struct DateiEntfernen;
 
 impl Command for DateiEntfernen {
-    const NAME: &'static str = "umstieg.datei_entfernen";
+    const NAME: &'static str = "migration.remove_file";
     const DESCRIPTION: &'static str =
         "Take a file out of an Umstieg that is not applied yet; the stored file itself stays.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -413,6 +422,7 @@ pub struct SaldenPayload {
     /// stichtag: the Summen- und Saldenliste of the old program at the last day of its books, the
     /// comparison of the balance check; eroeffnung: the opening values at the start of the
     /// Wirtschaftsjahr when the files carry none (one Buchung against the Vortragskonto).
+    #[serde(rename = "kind")]
     pub art: String,
     pub salden: Vec<Saldo>,
 }
@@ -426,7 +436,7 @@ pub struct SaldenGesetzt {
 pub struct SaldenSetzen;
 
 impl Command for SaldenSetzen {
-    const NAME: &'static str = "umstieg.salden_setzen";
+    const NAME: &'static str = "migration.set_balances";
     const DESCRIPTION: &'static str = "Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = SaldenPayload;
@@ -560,7 +570,7 @@ pub struct Zugeordnet {
 pub struct Zuordnen;
 
 impl Command for Zuordnen {
-    const NAME: &'static str = "umstieg.zuordnen";
+    const NAME: &'static str = "migration.assign";
     const DESCRIPTION: &'static str = "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuordnenPayload;
@@ -600,14 +610,16 @@ pub struct KontoPayload {
     /// An account of the files that the Kontenrahmen does not know.
     pub konto: String,
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 
 pub struct KontoFestlegen;
 
 impl Command for KontoFestlegen {
-    const NAME: &'static str = "umstieg.konto_festlegen";
+    const NAME: &'static str = "migration.set_konto";
     const DESCRIPTION: &'static str = "Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KontoPayload;
@@ -635,6 +647,7 @@ impl Command for KontoFestlegen {
 pub struct ZeilePayload {
     pub umstieg_id: Uuid,
     /// The file name and the line number as the analysis shows them.
+    #[serde(rename = "file")]
     pub datei: String,
     pub zeile: usize,
     /// For a line with a tax key and two Sachkonten: the one that bears the net amount.
@@ -649,7 +662,7 @@ pub struct ZeilePayload {
 pub struct ZeileBeantworten;
 
 impl Command for ZeileBeantworten {
-    const NAME: &'static str = "umstieg.zeile_beantworten";
+    const NAME: &'static str = "migration.answer_row";
     const DESCRIPTION: &'static str = "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZeilePayload;
@@ -675,13 +688,14 @@ pub struct DifferenzPayload {
     pub umstieg_id: Uuid,
     pub konto: String,
     /// Why the difference is right; it stays in the Command-Log.
+    #[serde(rename = "rationale")]
     pub begruendung: String,
 }
 
 pub struct DifferenzAkzeptieren;
 
 impl Command for DifferenzAkzeptieren {
-    const NAME: &'static str = "umstieg.differenz_akzeptieren";
+    const NAME: &'static str = "migration.accept_difference";
     const DESCRIPTION: &'static str = "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = DifferenzPayload;
@@ -712,8 +726,10 @@ pub struct MeldungPayload {
     pub meldung: String,
     /// extern_abgegeben (then uebermittelt_am, transferticket and werte as transmitted) or
     /// nicht_abgegeben (the period stays open and is filed from Decuma).
+    #[serde(rename = "answer")]
     pub antwort: String,
     #[serde(default)]
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
     #[serde(default)]
     pub transferticket: Option<String>,
@@ -724,7 +740,7 @@ pub struct MeldungPayload {
 pub struct MeldungBeantworten;
 
 impl Command for MeldungBeantworten {
-    const NAME: &'static str = "umstieg.meldung_beantworten";
+    const NAME: &'static str = "migration.answer_filing";
     const DESCRIPTION: &'static str = "Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MeldungPayload;
@@ -818,13 +834,14 @@ pub struct ChecklistePayload {
     pub umstieg_id: Uuid,
     pub punkt: String,
     /// erledigt or spaeter.
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
 pub struct ChecklisteSetzen;
 
 impl Command for ChecklisteSetzen {
-    const NAME: &'static str = "umstieg.checkliste_setzen";
+    const NAME: &'static str = "migration.set_checklist";
     const DESCRIPTION: &'static str = "Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ChecklistePayload;
@@ -859,6 +876,7 @@ pub struct DateiInfo {
     pub kennzeichen: String,
     pub von: NaiveDate,
     pub bis: NaiveDate,
+    #[serde(rename = "rows")]
     pub zeilen: usize,
     pub sachkontenrahmen: Option<String>,
     pub festschreibung_laut_datei: bool,
@@ -870,12 +888,16 @@ pub struct Rueckfrage {
     /// bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
     /// meaning, used without a key: automatic function in the old program?), konto (an account the
     /// Kontenrahmen does not know), zeile (a line: net account or tax).
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "key")]
     pub schluessel: String,
+    #[serde(rename = "file")]
     pub datei: Option<String>,
     pub zeile: Option<usize>,
     pub text: String,
     /// Lines it concerns.
+    #[serde(rename = "rows")]
     pub zeilen: usize,
 }
 
@@ -883,23 +905,29 @@ pub struct Rueckfrage {
 // The OpenAPI name: `Problem` is the refusal of RFC 9457.
 #[schemars(rename = "UmstiegProblem")]
 pub struct Problem {
+    #[serde(rename = "file")]
     pub datei: String,
     pub zeile: Option<usize>,
     pub text: String,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct SaldoZeile {
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
     /// The balance of the old program (Summen- und Saldenliste).
     pub alt: Option<Betrag>,
     /// The balance after the import.
     pub neu: Betrag,
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
     /// gleich, akzeptiert or offen.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
 }
 
@@ -913,6 +941,7 @@ pub struct MeldungZeile {
     pub vorsteuer: Betrag,
     /// extern_abgegeben, nicht_abgegeben, bereits_erfasst (recorded or transmitted before) or
     /// none (unanswered).
+    #[serde(rename = "answer")]
     pub antwort: Option<String>,
 }
 
@@ -920,8 +949,10 @@ pub struct MeldungZeile {
 #[schemars(rename = "UmstiegBestaetigung")]
 pub struct Bestaetigung {
     /// The BU-Schlüssel or the account.
+    #[serde(rename = "key")]
     pub schluessel: String,
     pub gemerkt: String,
+    #[serde(rename = "table")]
     pub tabelle: String,
 }
 
@@ -931,23 +962,30 @@ pub struct Punkt {
     pub text: String,
     pub link: String,
     /// offen, erledigt or spaeter.
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Analyse {
     pub umstieg_id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
     pub stichtag: NaiveDate,
     /// offen, angewendet or zurueckgenommen.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "files")]
     pub dateien: Vec<DateiInfo>,
     pub buchungen: usize,
     pub kontenrahmen: String,
     /// Own Konten created when applying.
     pub neue_konten: Vec<String>,
+    #[serde(rename = "questions")]
     pub rueckfragen: Vec<Rueckfrage>,
+    #[serde(rename = "problems")]
     pub probleme: Vec<Problem>,
     pub salden: Vec<SaldoZeile>,
     pub offene_differenzen: usize,
@@ -959,10 +997,12 @@ pub struct Analyse {
     /// Remembered answers that differ from the table of the year: they stay in force and are
     /// listed for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).
     pub zur_bestaetigung: Vec<Bestaetigung>,
+    #[serde(rename = "checklist")]
     pub checkliste: Vec<Punkt>,
     /// Nothing is open: the Umstieg can be applied.
+    #[serde(rename = "ready")]
     pub bereit: bool,
-    /// Over the state of the analysis; umstieg.anwenden carries it.
+    /// Over the state of the analysis; migration.apply carries it.
     pub analyse_hash: String,
 }
 
@@ -1121,7 +1161,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
             && *h != kr
         {
             ctx.warn(
-                "kontenrahmen_weicht_ab",
+                "kontenrahmen_differs",
                 &format!("{name} names Kontenrahmen {h}; the Betrieb keeps SKR{kr}. Nothing is converted."),
                 &format!("{name} nennt den Kontenrahmen {h}; der Betrieb führt SKR{kr}. Umgerechnet wird nichts."),
             );
@@ -1132,7 +1172,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     for w in folge.windows(2) {
         if w[1].0 <= w[0].1 {
             ctx.warn(
-                "stapel_ueberschneiden_sich",
+                "batches_overlap",
                 &format!(
                     "two batches overlap ({} to {} and {} to {}); check for Buchungen read twice",
                     w[0].0, w[0].1, w[1].0, w[1].1
@@ -1147,7 +1187,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
             );
         } else if w[1].0 > w[0].1.succ_opt().unwrap_or(w[0].1) {
             ctx.warn(
-                "luecke_zwischen_stapeln",
+                "gap_between_batches",
                 &format!(
                     "no batch covers {} to {}",
                     w[0].1.succ_opt().unwrap_or(w[0].1),
@@ -1396,7 +1436,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
             // the Vortragskonto is the counter account of a complete opening, never of one Konto).
             if eroeffnet {
                 eb.0.extend(zeilen);
-                eb.1.push(json!({ "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1 }));
+                eb.1.push(json!({ "file": name, "zeile": z.nr, "belegfeld1": z.belegfeld1 }));
                 eb.2 = eb.2.min(z.datum);
                 continue;
             }
@@ -1404,7 +1444,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                 datum: z.datum,
                 text: if z.text.is_empty() { format!("Übernahme {name} Zeile {}", z.nr) } else { z.text.clone() },
                 zeilen,
-                herkunft: json!({ "umstieg_id": r.id, "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr, "bu": z.bu }),
+                herkunft: json!({ "umstieg_id": r.id, "file": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr, "bu": z.bu }),
             });
         }
     }
@@ -1469,7 +1509,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     if let Some(e) = &eroeffnung {
         if e.buchungen > 0 && !e.vollstaendig {
             ctx.warn(
-                "eroeffnung_unvollstaendig",
+                "opening_incomplete",
                 &format!("the Vortragskonten do not cancel out (balance {}): the opening is incomplete; no balancing Buchung is made", e.summe),
                 &format!("Die Vortragskonten heben sich nicht auf (Saldo {}): Die Eröffnung ist unvollständig; es wird keine Ausgleichsbuchung erzeugt.", sp.eur(e.summe)),
             );
@@ -1489,7 +1529,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                     .into(),
                 naechster_schritt: sp
                     .pick(
-                        "Give the opening values at the start of the Wirtschaftsjahr (umstieg.salden_setzen, art eroeffnung) from the closing balance of the previous year.",
+                        "Give the opening values at the start of the Wirtschaftsjahr (migration.set_balances, art eroeffnung) from the closing balance of the previous year.",
                         "Gib die Eröffnungswerte zum Beginn des Wirtschaftsjahrs aus der Schlussbilanz des Vorjahrs an.",
                     )
                     .into(),
@@ -1639,11 +1679,11 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     // The hash covers what applying depends on, not the checklist.
     let mut h = serde_json::to_value(&analyse).map_err(internal)?;
     if let Some(o) = h.as_object_mut() {
-        o.remove("checkliste");
-        o.remove("zustand");
+        o.remove("checklist");
+        o.remove("state");
     }
     h["antworten_meldungen"] = json!(antworten_m);
-    h["zuordnung"] = json!(zu);
+    h["assignment"] = json!(zu);
     analyse.analyse_hash = hex::encode(Sha256::digest(h.to_string().as_bytes()));
     Ok(Stand {
         analyse,
@@ -1663,8 +1703,8 @@ pub struct IdPayload {
 pub struct AnalyseLesen;
 
 impl Command for AnalyseLesen {
-    const NAME: &'static str = "umstieg.analyse";
-    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for umstieg.anwenden.";
+    const NAME: &'static str = "migration.analysis";
+    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
     type Output = Analyse;
@@ -1677,9 +1717,13 @@ impl Command for AnalyseLesen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct UmstiegKurz {
     pub umstieg_id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "files")]
     pub dateien: usize,
 }
 
@@ -1688,7 +1732,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "umstieg.liste";
+    const NAME: &'static str = "migration.list";
     const DESCRIPTION: &'static str = "The Umstiege of the Mandant, newest first.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -1717,7 +1761,7 @@ impl Command for Liste {
 #[serde(deny_unknown_fields)]
 pub struct AnwendenPayload {
     pub umstieg_id: Uuid,
-    /// The analyse_hash of umstieg.analyse that the person looked at.
+    /// The analyse_hash of migration.analysis that the person looked at.
     pub analyse_hash: String,
 }
 
@@ -1733,7 +1777,7 @@ pub struct Angewendet {
 pub struct Anwenden;
 
 impl Command for Anwenden {
-    const NAME: &'static str = "umstieg.anwenden";
+    const NAME: &'static str = "migration.apply";
     const DESCRIPTION: &'static str = "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.";
     // Marked like the Freigabe: a person of the Mandant with the Freigabe capability, never a
     // program, whatever the Freigaberichtlinie says.
@@ -1791,7 +1835,7 @@ impl Command for Anwenden {
                     "Für den Zeitraum {} fehlt die Antwort, ob die Voranmeldung abgegeben wurde.",
                     m.meldung
                 ),
-                "Answer every period before the cut (umstieg.meldung_beantworten).",
+                "Answer every period before the cut (migration.answer_filing).",
                 "Beantworte jeden Zeitraum vor dem Stichtag.",
             ));
         }
@@ -1805,8 +1849,8 @@ impl Command for Anwenden {
         }
         for (k, art, bez) in &s.konten_neu {
             ctx.ausfuehren(
-                "konto.anlegen",
-                json!({ "betrieb_id": r.betrieb_id, "nummer": k, "art": art, "bezeichnung": bez }),
+                "konto.create",
+                json!({ "betrieb_id": r.betrieb_id, "number": k, "kind": art, "name": bez }),
                 None,
             )
             .await?;
@@ -1883,8 +1927,8 @@ impl Command for Anwenden {
             .collect();
         for (meldung, m) in antworten.iter().filter(|(k, _)| erfassen.contains(k.as_str())) {
             ctx.ausfuehren(
-                    "meldung.extern_erfassen",
-                    json!({ "meldung": meldung, "uebermittelt_am": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
+                    "filing.record_external",
+                    json!({ "meldung": meldung, "transmitted_on": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
                     None,
                 )
                 .await?;
@@ -1898,7 +1942,7 @@ impl Command for Anwenden {
             .execute(ctx.db())
             .await?;
         ctx.emit(
-            "umstieg.angewendet",
+            "migration.applied",
             json!({ "umstieg_id": r.id, "buchungen": ids.len() }),
         );
         Ok(Angewendet {
@@ -1927,7 +1971,7 @@ pub struct Zurueckgenommen {
 pub struct Zuruecknehmen;
 
 impl Command for Zuruecknehmen {
-    const NAME: &'static str = "umstieg.zuruecknehmen";
+    const NAME: &'static str = "migration.roll_back";
     const DESCRIPTION: &'static str = "Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Sammelkorrektur);
     type Payload = ZuruecknehmenPayload;
@@ -2012,7 +2056,7 @@ pub struct DatevNummern {
 pub struct DatevNummernSetzen;
 
 impl Command for DatevNummernSetzen {
-    const NAME: &'static str = "betrieb.datev_setzen";
+    const NAME: &'static str = "betrieb.set_datev";
     const DESCRIPTION: &'static str =
         "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -2057,6 +2101,7 @@ pub struct DatevExportPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct DatevExport {
+    #[serde(rename = "files")]
     pub dateien: Vec<decuma_commands::export::Datei>,
     pub buchungen: usize,
 }
@@ -2152,7 +2197,7 @@ fn bruttozeilen(z: &[ExportZeile], vortrag: &BTreeSet<String>) -> Option<Vec<Bru
 pub struct DatevExportieren;
 
 impl Command for DatevExportieren {
-    const NAME: &'static str = "datev.exportieren";
+    const NAME: &'static str = "datev.export";
     const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.";
     type Payload = DatevExportPayload;
@@ -2213,7 +2258,7 @@ impl Command for DatevExportieren {
                 .erfassung
                 .as_ref()
                 .and_then(|e| {
-                    e["umstieg"]["herkunft"]["belegfeld1"]
+                    e["umstieg"]["origin"]["belegfeld1"]
                         .as_str()
                         .or(e["umstieg"]["belegfeld1"].as_str())
                         .map(String::from)
@@ -2271,7 +2316,7 @@ impl Command for DatevExportieren {
         .await?;
         if offene > 0 {
             ctx.warn(
-                "export_enthaelt_offene_vorgaenge",
+                "export_has_open_cases",
                 &format!("{offene} Vorgänge in the Eingang are not booked yet; the export holds only what is booked."),
                 &format!("{offene} Vorgänge im Eingang sind noch nicht gebucht; der Export enthält nur Gebuchtes."),
             );
@@ -2296,7 +2341,7 @@ impl Command for DatevExportieren {
         let gekuerzt: Vec<String> = dateien.iter().flat_map(|d| d.gekuerzt.clone()).collect();
         if !gekuerzt.is_empty() {
             ctx.warn(
-                "buchungstext_gekuerzt",
+                "posting_text_truncated",
                 &format!("the Buchungstext of {} is cut to 60 characters", gekuerzt.join(", ")),
                 &format!(
                     "Der Buchungstext von {} ist auf 60 Zeichen gekürzt.",

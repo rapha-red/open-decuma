@@ -1,7 +1,7 @@
 //! The calendar of further duties (Verwaltung 1, block 5) with its answers and "betrifft mich
 //! nicht", and the Fristen of Feststellung and Offenlegung (block 7) read from the year-end, which
-//! holds their single record (`jahresabschluss.feststellung_vermerken`, `..offenlegung_vermerken`),
-//! with the Ordnungsgeld that follows a missed Offenlegung. All bring their days into `fristen.liste`.
+//! holds their single record (`jahresabschluss.record_feststellung`, `..offenlegung_vermerken`),
+//! with the Ordnungsgeld that follows a missed Offenlegung. All bring their days into `frist.list`.
 //! kb verwaltung/offenlegung-feststellung-transparenzregister.md, kb verwaltung/weitere-pflichten-kalender.md.
 
 use chrono::{Datelike, NaiveDate};
@@ -90,7 +90,9 @@ pub struct KalenderEintrag {
     pub id: String,
     pub pflicht: String,
     pub von: Option<NaiveDate>,
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     /// The facts of the Mandant call for it.
     pub trifft_zu: bool,
@@ -103,7 +105,9 @@ pub struct KalenderEintrag {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Kalender {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "entries")]
     pub eintraege: Vec<KalenderEintrag>,
     /// The answers the calendar reads.
     pub angaben: AngabenPayload,
@@ -247,7 +251,7 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
 pub struct KalenderLesen;
 
 impl Command for KalenderLesen {
-    const NAME: &'static str = "pflichten.kalender";
+    const NAME: &'static str = "obligation.calendar";
     const DESCRIPTION: &'static str = "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.";
     const KIND: Kind = Kind::Query;
     type Payload = KalenderPayload;
@@ -260,6 +264,7 @@ impl Command for KalenderLesen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KalenderPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -283,7 +288,7 @@ pub struct AngabenPayload {
 pub struct AngabenSetzen;
 
 impl Command for AngabenSetzen {
-    const NAME: &'static str = "pflichten.angaben_setzen";
+    const NAME: &'static str = "obligation.set_inputs";
     const DESCRIPTION: &'static str = "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngabenPayload;
@@ -315,13 +320,14 @@ impl Command for AngabenSetzen {
 pub struct ZuruecklegenPayload {
     /// `id` of the entry.
     pub pflicht: String,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 pub struct Zuruecklegen;
 
 impl Command for Zuruecklegen {
-    const NAME: &'static str = "pflicht.zuruecklegen";
+    const NAME: &'static str = "obligation.set_aside";
     const DESCRIPTION: &'static str = "Sets a duty of the calendar aside (\"betrifft mich nicht\") with a required reason; it stays visible and can be taken up again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuruecklegenPayload;
@@ -355,7 +361,7 @@ pub struct AufnehmenPayload {
 pub struct Aufnehmen;
 
 impl Command for Aufnehmen {
-    const NAME: &'static str = "pflicht.aufnehmen";
+    const NAME: &'static str = "obligation.restore";
     const DESCRIPTION: &'static str = "Takes a duty set aside up again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AufnehmenPayload;
@@ -367,7 +373,7 @@ impl Command for Aufnehmen {
     }
 }
 
-// ---------- into fristen.liste ----------
+// ---------- into frist.list ----------
 
 fn frist(
     ctx: &Ctx,
@@ -401,7 +407,7 @@ fn frist(
     }
 }
 
-/// The Fristen of this block in `fristen.liste`: Feststellung and Offenlegung until recorded (a
+/// The Fristen of this block in `frist.list`: Feststellung and Offenlegung until recorded (a
 /// Kapitalgesellschaft), and every duty of the calendar that applies and is not set aside.
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
     let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;

@@ -1,5 +1,5 @@
 # Where a stated Voranmeldungszeitraum and the rule disagree: one Rückfrage, the stated period stays
-# until the person changes it (voranmeldungszeitraum.pruefen). kb as in vorschlag.toml.
+# until the person changes it (voranmeldungszeitraum.check). kb as in vorschlag.toml.
 
 [[fall]]
 name = "Gründung 2026, für 2027 vierteljährlich angegeben"

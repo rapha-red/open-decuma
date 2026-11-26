@@ -67,7 +67,7 @@ impl Art {
             Art::Bwa => "bwa",
             Art::Lohn => "lohn",
             Art::Zins => "zins",
-            Art::ERechnung => "e_rechnung",
+            Art::ERechnung => "e_invoice",
             Art::Ustid => "ustid",
             Art::Einkommensteuer => "einkommensteuer",
             Art::Kurs => "kurs",
@@ -91,6 +91,7 @@ impl TryFrom<String> for Art {
 #[serde(deny_unknown_fields)]
 pub struct Verifikation {
     /// The primary source was checked against the content.
+    #[serde(rename = "source")]
     pub quelle: bool,
     /// A second, independent derivation agrees.
     pub zweite_ableitung: bool,
@@ -137,14 +138,19 @@ pub fn verzeichnis(dir: &std::path::Path) -> anyhow::Result<Vec<Datei>> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Kopf {
+    #[serde(rename = "kind")]
     art: Art,
     kennung: String,
+    #[serde(rename = "valid_from")]
     gueltig_ab: Option<toml::value::Datetime>,
+    #[serde(rename = "valid_until")]
     gueltig_bis: Option<toml::value::Datetime>,
     #[serde(default)]
+    #[serde(rename = "source")]
     quelle: QuelleRoh,
     verifikation: Verifikation,
     #[serde(default)]
+    #[serde(rename = "entry")]
     eintrag: Vec<toml::Table>,
 }
 
@@ -218,12 +224,12 @@ fn version(d: &Datei, out: &mut Vec<String>) -> Option<Version> {
         out.push(format!("{n}: no retrieval date ([quelle] abgerufen_am)"));
     }
     for (i, e) in kopf.eintrag.iter().enumerate() {
-        let Some(schluessel) = e.get("schluessel").and_then(|s| s.as_str()) else {
+        let Some(schluessel) = e.get("key").and_then(|s| s.as_str()) else {
             out.push(format!("{n}: entry {} has no schluessel", i + 1));
             continue;
         };
         // An entry's own source replaces the file's as a whole.
-        let (url, am) = match e.get("quelle") {
+        let (url, am) = match e.get("source") {
             None => (quelle_url.clone(), abgerufen_am),
             Some(q) => match q.clone().try_into::<QuelleRoh>() {
                 Ok(q) => (
@@ -265,9 +271,9 @@ fn version(d: &Datei, out: &mut Vec<String>) -> Option<Version> {
     };
     // The whole version counts: content, range end, source and Verifikationsstatus.
     let canonical = serde_jcs::to_vec(&json!({
-        "art": v.art, "kennung": v.kennung, "gueltig_ab": v.gueltig_ab, "gueltig_bis": v.gueltig_bis,
-        "quelle_url": v.quelle_url, "abgerufen_am": v.abgerufen_am, "verifikation": v.verifikation,
-        "inhalt": v.inhalt,
+        "kind": v.art, "kennung": v.kennung, "valid_from": v.gueltig_ab, "valid_until": v.gueltig_bis,
+        "source_url": v.quelle_url, "abgerufen_am": v.abgerufen_am, "verifikation": v.verifikation,
+        "content": v.inhalt,
     }))
     .expect("canonical JSON");
     v.hash = Sha256::digest(&canonical).to_vec();
@@ -314,13 +320,13 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
         .iter()
         .filter(|v| v.art == Art::Gliederung)
         .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
-        .filter_map(|e| Some((e["schluessel"].as_str()?, e)))
+        .filter_map(|e| Some((e["key"].as_str()?, e)))
         .collect();
     for g in versionen.iter().filter(|v| v.art == Art::Gliederung) {
         // (kennung, from, to, position) of every range.
         let mut r: Vec<(&str, &str, &str, &str)> = vec![];
         for e in g.inhalt.as_array().into_iter().flatten() {
-            let pos = e["schluessel"].as_str().unwrap_or_default();
+            let pos = e["key"].as_str().unwrap_or_default();
             for (kennung, bs) in e["bereiche"].as_object().into_iter().flatten() {
                 for b in bs.as_array().into_iter().flatten() {
                     let b = b.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
@@ -352,15 +358,15 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
     for v in versionen.iter().filter(|v| v.art == Art::Kontenrahmen) {
         let mut rollen: BTreeMap<&str, &str> = BTreeMap::new();
         for k in v.inhalt.as_array().into_iter().flatten() {
-            let nr = k["schluessel"].as_str().unwrap_or_default();
-            if let Some(r) = k["rolle"].as_str()
+            let nr = k["key"].as_str().unwrap_or_default();
+            if let Some(r) = k["role"].as_str()
                 && let Some(erst) = rollen.insert(r, nr)
             {
                 out.push(format!("{}: role {r} names {erst} and {nr}", v.datei));
             }
         }
         for k in v.inhalt.as_array().into_iter().flatten() {
-            let nr = k["schluessel"].as_str().unwrap_or_default();
+            let nr = k["key"].as_str().unwrap_or_default();
             let Some(pos) = k["position"].as_str() else {
                 out.push(format!("{}: Konto {nr} has no position", v.datei));
                 continue;
@@ -442,7 +448,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
                 "{}: the Regelwerk version {} {} valid from {} is already loaded with other content. \
                  A loaded version never changes; a correction is a new version with its own gueltig_ab.\n\
                  FIX: an installation that loaded a pre-release version: back up, then run `decuma migrate` \
-                 once with DECUMA_REGELWERK_ERSETZEN=1 (docs/self-hosting.md, Upgrade). It replaces the \
+                 once with DECUMA_RULE_DATA_REPLACE=1 (docs/self-hosting.md, Upgrade). It replaces the \
                  version only while no Meldung was released (Freigabe) since it was loaded.",
                 v.datei,
                 v.art.as_str(),
@@ -455,7 +461,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     Ok(neu)
 }
 
-/// The operator switch DECUMA_REGELWERK_ERSETZEN=1 of `decuma migrate` (ADR 0016): replaces every
+/// The operator switch DECUMA_RULE_DATA_REPLACE=1 of `decuma migrate` (ADR 0016): replaces every
 /// built-in version whose content changed since it was loaded (rule data of 2026 edited in place
 /// before the release), as the schema owner. Refused for a version loaded before a Freigabe of a
 /// Meldung: what was released may rest on it. Returns the versions replaced.
@@ -542,11 +548,15 @@ pub async fn ersetzen(owner: &PgPool, files: &[Datei], now: DateTime<Utc>) -> an
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct VersionInfo {
     #[sqlx(try_from = "String")]
+    #[serde(rename = "kind")]
     pub art: Art,
     pub kennung: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     /// Inclusive; none means open-ended.
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<NaiveDate>,
+    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     #[sqlx(json)]
@@ -554,6 +564,7 @@ pub struct VersionInfo {
     #[serde(skip_serializing)]
     #[schemars(skip)]
     pub verifikation: Verifikation,
+    #[serde(rename = "loaded_at")]
     pub geladen_am: DateTime<Utc>,
 }
 
@@ -564,6 +575,7 @@ pub struct GueltigeVersion {
     pub version: VersionInfo,
     /// The entries, each with its `schluessel`; internal fields removed (ADR 0039).
     #[serde(serialize_with = "ohne_interne")]
+    #[serde(rename = "content")]
     pub inhalt: Value,
 }
 
@@ -589,8 +601,10 @@ const SPALTEN: &str =
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GueltigPayload {
+    #[serde(rename = "kind")]
     pub art: Art,
     pub kennung: String,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -598,7 +612,7 @@ pub struct GueltigPayload {
 pub struct Gueltig;
 
 impl Command for Gueltig {
-    const NAME: &'static str = "regelwerk.gueltig";
+    const NAME: &'static str = "rule_data.valid";
     const DESCRIPTION: &'static str = "The version of a rule set valid on a date, with its content and source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
@@ -634,6 +648,7 @@ impl Command for Gueltig {
 #[serde(deny_unknown_fields)]
 pub struct VersionenPayload {
     #[serde(default)]
+    #[serde(rename = "kind")]
     pub art: Option<Art>,
     #[serde(default)]
     pub kennung: Option<String>,
@@ -643,7 +658,7 @@ pub struct VersionenPayload {
 pub struct Versionen;
 
 impl Command for Versionen {
-    const NAME: &'static str = "regelwerk.versionen";
+    const NAME: &'static str = "rule_data.versions";
     const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with their source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;

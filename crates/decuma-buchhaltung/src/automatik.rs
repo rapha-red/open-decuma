@@ -9,6 +9,7 @@ use serde::Serialize;
 /// What would have run while paused: the due day and what it concerns (an event, a Rechnung).
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Ausgelassen {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub bezug: Option<Uuid>,
 }
@@ -17,6 +18,7 @@ pub struct Ausgelassen {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Posten {
     /// regel, serie, fixkosten or mahnwesen.
+    #[serde(rename = "kind")]
     pub art: String,
     pub id: Option<Uuid>,
     pub name: String,

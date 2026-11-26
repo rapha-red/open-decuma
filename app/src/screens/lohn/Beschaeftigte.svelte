@@ -25,7 +25,7 @@
   let geladen = $state(false)
   async function laden() {
     try {
-      const [a, k] = await Promise.all([query('arbeitnehmer.liste', {}), query('krankenkasse.liste', {})])
+      const [a, k] = await Promise.all([query('employee.list', {}), query('krankenkasse.list', {})])
       liste = a.arbeitnehmer
       kassen = k.krankenkassen
     } catch (e) {
@@ -74,7 +74,7 @@
     fehler = null
     const gf = f.art === 'geschaeftsfuehrer'
     try {
-      const r = await command('arbeitnehmer.anlegen', {
+      const r = await command('employee.create', {
         name: f.name.trim(),
         gueltig_ab: f.beginn,
         stand: {
@@ -125,7 +125,7 @@
     const ab = new Date(ende + 'T00:00:00Z')
     ab.setUTCDate(ab.getUTCDate() + 1)
     try {
-      await command('arbeitnehmer.aendern', { arbeitnehmer_id: person.arbeitnehmer_id, gueltig_ab: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), ende } })
+      await command('employee.update', { arbeitnehmer_id: person.arbeitnehmer_id, gueltig_ab: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), ende } })
       toast(t('lohn.p.austritt.ok', { datum: datum(ende) }))
       await laden()
     } catch (x) {
@@ -143,7 +143,7 @@
     e.preventDefault()
     kkFehler = null
     try {
-      await command('krankenkasse.anlegen', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
+      await command('krankenkasse.create', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
       toast(t('lohn.kk.angelegt'))
       kk = kkLeer()
       await laden()
@@ -237,7 +237,7 @@
           <label class="check"><input type="radio" name="besch" value="nein" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.nein')}</span></label>
           <label class="check"><input type="radio" name="besch" value="ja" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.ja')}</span></label>
           <p>{t('lohn.gf.herkunft')}</p>
-          <label class="check"><input type="radio" name="herkunft" value="eigene_angabe" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
+          <label class="check"><input type="radio" name="herkunft" value="own_input" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
           <label class="check"><input type="radio" name="herkunft" value="bescheid" bind:group={f.herkunft} required /> <span>{t('lohn.gf.bescheid')}</span></label>
         </fieldset>
       {/if}

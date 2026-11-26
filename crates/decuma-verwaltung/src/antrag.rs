@@ -3,7 +3,7 @@
 //! Vorauszahlungen, Änderung der Bankverbindung, Änderung der Adresse, Sonstige Nachricht. Each is
 //! an Einreichung prepared from the master data with the form name of the catalogue (rule data
 //! `verwaltung antraege`), released and filed with the Commands of the Einreichung. Effect only on
-//! "bewilligt": a granted Fristverlängerung moves exactly the Frist it names in `fristen.liste`;
+//! "bewilligt": a granted Fristverlängerung moves exactly the Frist it names in `frist.list`;
 //! an Anpassung changes nothing until the new Vorauszahlungsbescheid is confirmed.
 
 use chrono::{Datelike, Months, NaiveDate};
@@ -44,35 +44,41 @@ pub enum Antrag {
     /// Antrag auf Fristverlängerung for a Steuererklärung (§ 109 Abs. 1 AO).
     Fristverlaengerung {
         steuerart: String,
+        #[serde(rename = "year")]
         jahr: i32,
         /// The day wished.
         bis: NaiveDate,
-        /// The Frist of `fristen.liste` it is for (meldungsart and the kennung of its period); a
+        /// The Frist of `frist.list` it is for (meldungsart and the kennung of its period); a
         /// granted day moves exactly that one.
         #[serde(default)]
         meldungsart: Option<String>,
         #[serde(default)]
         kennung: Option<String>,
         #[serde(default)]
+        #[serde(rename = "rationale")]
         begruendung: String,
     },
     /// Antrag auf Anpassung von Vorauszahlungen: the expected income or tax of the year.
     VorauszahlungAnpassen {
         /// koerperschaftsteuer or gewerbesteuer.
         steuerart: String,
+        #[serde(rename = "year")]
         jahr: i32,
         #[serde(default)]
         einkommen: Option<Betrag>,
         #[serde(default)]
         steuer: Option<Betrag>,
         #[serde(default)]
+        #[serde(rename = "rationale")]
         begruendung: String,
     },
     /// Änderung der Bankverbindung: IBAN and account holder of a Bankkonto.
     Bankverbindung { bankkonto_id: Uuid },
     /// Änderung der Adresse, with the day of the event (a change of seat or management, § 137 AO).
     Adresse {
+        #[serde(rename = "postal_address")]
         anschrift: String,
+        #[serde(rename = "event_on")]
         ereignis_am: NaiveDate,
         #[serde(default)]
         sitzverlegung: bool,
@@ -100,6 +106,7 @@ pub struct Vorbereitet {
     pub formularname: String,
     pub abgerufen_am: String,
     /// What the person should know: what the form does not do, what to check.
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -141,13 +148,13 @@ async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
         .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     let v: Option<Value> = sqlx::query_scalar(
         "select e from regelwerk_version r, jsonb_array_elements(r.inhalt) e
-          where r.art = 'abschluss' and e->>'schluessel' = 'koerperschaftsteuer' and r.gueltig_ab <= $1
+          where r.art = 'abschluss' and e->>'key' = 'koerperschaftsteuer' and r.gueltig_ab <= $1
           order by r.gueltig_ab desc limit 1",
     )
     .bind(tag)
     .fetch_optional(ctx.db())
     .await?;
-    v.and_then(|e| e["prozent"].as_str()?.parse().ok()).ok_or_else(|| {
+    v.and_then(|e| e["percent"].as_str()?.parse().ok()).ok_or_else(|| {
         validation(
             "no rate of the Körperschaftsteuer is loaded for this year",
             "Für dieses Jahr ist kein Satz der Körperschaftsteuer geladen.",
@@ -294,7 +301,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
                 de(jahressteuer),
                 begruendung.trim()
             );
-            bezug = json!({ "steuerart": steuerart, "jahr": jahr });
+            bezug = json!({ "steuerart": steuerart, "year": jahr });
             hinweise.push(sp.pick(
                 "Until the new Vorauszahlungsbescheid is recorded and confirmed, the old amounts stay due in the payment plan.",
                 "Bis der neue Vorauszahlungsbescheid erfasst und bestätigt ist, bleiben die alten Beträge im Zahlungsplan fällig.",
@@ -328,7 +335,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
             felder.push(("IBAN".into(), iban));
             felder.push(("Kontoinhaber".into(), firma.clone()));
             text = "Bitte führen Sie für Erstattungen künftig die oben genannte Bankverbindung.".into();
-            bezug = json!({ "bankkonto_id": bankkonto_id });
+            bezug = json!({ "bank_account_id": bankkonto_id });
             hinweise.push(sp.pick(
                 "This form gives no SEPA-Lastschriftmandat: give the mandate to the Finanzamt separately, and to the Gemeinde for the Gewerbesteuer.",
                 "Dieses Formular erteilt kein SEPA-Lastschriftmandat: Das Mandat gibst du dem Finanzamt gesondert, für die Gewerbesteuer auch der Gemeinde.",
@@ -345,7 +352,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
                 "Unsere Anschrift lautet ab dem {}: {anschrift}.",
                 Sprache::De.tag(*ereignis_am)
             );
-            bezug = json!({ "ereignis_am": ereignis_am, "sitzverlegung": sitzverlegung });
+            bezug = json!({ "event_on": ereignis_am, "sitzverlegung": sitzverlegung });
             if *sitzverlegung {
                 hinweise.push(
                     sp.pick(
@@ -390,7 +397,7 @@ fn quelle_tag(w: &Werte, k: &str) -> String {
 pub struct Vorbereiten;
 
 impl Command for Vorbereiten {
-    const NAME: &'static str = "antrag.vorbereiten";
+    const NAME: &'static str = "antrag.prepare";
     const DESCRIPTION: &'static str = "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung.";
     type Payload = Antrag;
     type Output = Vorbereitet;
@@ -399,13 +406,13 @@ impl Command for Vorbereiten {
     }
 }
 
-// ---------- effects in fristen.liste ----------
+// ---------- effects in frist.list ----------
 
 /// The granted Fristverlängerungen: each moves the Frist it names.
 pub async fn fristanpassungen(ctx: &mut Ctx) -> Result<Vec<fristen::Fristanpassung>, Error> {
     let rows: Vec<(Uuid, Value, Value)> = sqlx::query_as(
         "select e.id, e.bezug, s.daten from einreichung e join einreichung_schritt s on s.einreichung_id = e.id
-          where e.formular = 'fristverlaengerung' and s.art = 'antwort' and s.daten->>'ergebnis' = 'bewilligt'",
+          where e.formular = 'fristverlaengerung' and s.art = 'antwort' and s.daten->>'result' = 'bewilligt'",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -433,7 +440,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
     let heute = ctx.heute();
     for (id, b) in ids {
         let e = einreichung::laden(ctx, id).await?;
-        let Some(ereignis) = b["ereignis_am"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
+        let Some(ereignis) = b["event_on"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
             continue;
         };
         // Shifted past weekends only: never later than the day with the holidays.
@@ -482,7 +489,7 @@ pub struct Katalogeintrag {
 pub struct Katalog;
 
 impl Command for Katalog {
-    const NAME: &'static str = "antrag.katalog";
+    const NAME: &'static str = "antrag.catalog";
     const DESCRIPTION: &'static str = "The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;

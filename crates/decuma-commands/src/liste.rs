@@ -31,21 +31,26 @@ pub struct Listenabfrage {
     pub text: Option<String>,
     /// From this day on (inclusive), over the list's date column.
     #[serde(default)]
+    #[serde(rename = "from_date")]
     pub von: Option<NaiveDate>,
     /// Up to this day (inclusive).
     #[serde(default)]
+    #[serde(rename = "to_date")]
     pub bis: Option<NaiveDate>,
     /// Categorical filters: column -> the values to keep.
     #[serde(default)]
     pub filter: BTreeMap<String, Vec<String>>,
     /// A sortable column, ascending, or with a leading `-` descending.
     #[serde(default)]
+    #[serde(rename = "sorting")]
     pub sortierung: Option<String>,
     /// The page, from 1.
     #[serde(default)]
+    #[serde(rename = "page")]
     pub seite: Option<u32>,
     /// Rows per page, 1 to 500 (default 50).
     #[serde(default)]
+    #[serde(rename = "per_page")]
     pub pro_seite: Option<u32>,
     /// json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
     /// in `datei`.
@@ -57,17 +62,23 @@ pub struct Listenabfrage {
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Liste{T}")]
 pub struct Liste<T> {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<T>,
     /// Rows after the filters.
+    #[serde(rename = "total")]
     pub gesamt: usize,
     /// Rows before the filters.
+    #[serde(rename = "all")]
     pub alle: usize,
+    #[serde(rename = "page")]
     pub seite: u32,
+    #[serde(rename = "per_page")]
     pub pro_seite: u32,
     /// With format csv: every filtered row in the sorted order, as CSV (RFC 4180).
     pub csv: Option<String>,
     /// With format csv, xlsx or pdf: the file of these rows, added by the command layer.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "file")]
     pub datei: Option<crate::export::Datei>,
 }
 
@@ -252,9 +263,9 @@ mod tests {
     const SPALTEN: Spalten = Spalten {
         text: &["name"],
         datum: Some("am"),
-        kategorien: &["art"],
+        kategorien: &["kind"],
         sortierbar: &["name", "am"],
-        csv: Some(&["name", "art"]),
+        csv: Some(&["name", "kind"]),
     };
 
     fn q(v: Value) -> Listenabfrage {
@@ -264,11 +275,11 @@ mod tests {
     #[test]
     fn filters_sort_pages_and_exports_the_same_rows() {
         let rows = vec![
-            json!({ "name": "Beta GmbH", "art": "gmbh", "am": "2026-02-01T09:00:00Z" }),
-            json!({ "name": "=Alpha, UG", "art": "ug", "am": "2026-01-01T09:00:00Z" }),
-            json!({ "name": "Gamma GmbH", "art": "gmbh", "am": "2026-03-01T09:00:00Z" }),
+            json!({ "name": "Beta GmbH", "kind": "gmbh", "am": "2026-02-01T09:00:00Z" }),
+            json!({ "name": "=Alpha, UG", "kind": "ug", "am": "2026-01-01T09:00:00Z" }),
+            json!({ "name": "Gamma GmbH", "kind": "gmbh", "am": "2026-03-01T09:00:00Z" }),
         ];
-        let l = q(json!({ "filter": { "art": ["gmbh"] }, "sortierung": "-name", "pro_seite": 1, "format": "csv" }))
+        let l = q(json!({ "filter": { "kind": ["gmbh"] }, "sorting": "-name", "per_page": 1, "format": "csv" }))
             .anwenden(rows.clone(), &SPALTEN)
             .unwrap();
         assert_eq!(
@@ -285,7 +296,7 @@ mod tests {
             "quoted, and no formula"
         );
         assert!(
-            q(json!({ "sortierung": "art" }))
+            q(json!({ "sorting": "kind" }))
                 .anwenden(rows.clone(), &SPALTEN)
                 .is_err()
         );

@@ -10,7 +10,7 @@ const heute = () => new Date().toLocaleDateString('sv-SE')
 
 /** Two Kategorien of expenses with different rates (19 and 7 percent), from the rule data. */
 async function zweiSaetze(page: Page): Promise<[Kat, string, Kat, string]> {
-  const k: Kat[] = (await api(page.request, 'queries', 'kategorie.liste', { datum: heute(), richtung: 'ausgabe' })).body.eintraege
+  const k: Kat[] = (await api(page.request, 'queries', 'category.list', { datum: heute(), richtung: 'ausgabe' })).body.eintraege
   const mit = (p: string) => {
     for (const x of k) for (const s of Object.keys(x.steuerschluessel)) if (Number(s) === Number(p)) return [x, s] as const
     throw new Error(`no Kategorie with ${p} %`)
@@ -32,7 +32,7 @@ async function scannen(page: Page, isMobile: boolean, seiten: Buffer[]) {
   await page.getByRole('button', { name: isMobile ? 'Fertig' : 'Fertig: 1 einreichen' }).click()
 }
 
-const journal = async (page: Page, mandant: string) => (await api(page.request, 'queries', 'journal.liste', { pro_seite: 500 }, { 'Decuma-Mandant': mandant })).body
+const journal = async (page: Page, mandant: string) => (await api(page.request, 'queries', 'journal.list', { pro_seite: 500 }, { 'Decuma-Mandant': mandant })).body
 
 test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Passt, Rückgängig lässt Buchung und Storno', async ({ page, isMobile }) => {
   const { mandant } = await konto(page, { mandant: 'Scan Muster GmbH' })
@@ -79,9 +79,9 @@ test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Pa
   expect(nachher.zeilen).toHaveLength(2)
   const storno = nachher.zeilen.find((x: { art: string }) => x.art === 'storno')
   expect(storno.storno_von).toBe(buchung.buchung_id)
-  const v = (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: buchung.vorgang_id }, { 'Decuma-Mandant': mandant! })).body
+  const v = (await api(page.request, 'queries', 'case.get', { vorgang_id: buchung.vorgang_id }, { 'Decuma-Mandant': mandant! })).body
   expect(v.zustand).not.toBe('gebucht')
-  const beleg = (await api(page.request, 'queries', 'beleg.lesen', { beleg_id: buchung.belege[0].beleg_id }, { 'Decuma-Mandant': mandant! })).body
+  const beleg = (await api(page.request, 'queries', 'beleg.get', { beleg_id: buchung.belege[0].beleg_id }, { 'Decuma-Mandant': mandant! })).body
   expect(beleg.seiten).toHaveLength(2)
 
   // The Journal shows both, the Storno linked to its original.
@@ -145,9 +145,9 @@ test('Lesung mit "bitte prüfen": Karte und Vorgang zeigen das Feld, "Passt, buc
 
   // A typed gross amount that differs from the reading shows the warning beside its field.
   await karte.getByLabel(/Betrag brutto/).fill('53,55')
-  await expect(karte.locator('[data-code="betrag_weicht_vom_beleg_ab"]')).toContainText('59,50 €')
+  await expect(karte.locator('[data-code="amount_differs_from_beleg_from"]')).toContainText('59,50 €')
   await karte.getByLabel(/Betrag brutto/).fill('59,50')
-  await expect(karte.locator('[data-code="betrag_weicht_vom_beleg_ab"]')).toHaveCount(0)
+  await expect(karte.locator('[data-code="amount_differs_from_beleg_from"]')).toHaveCount(0)
 
   await karte.getByRole('button', { name: /^Stimmt/ }).click()
   await expect(karte).toContainText('von dir')
@@ -170,7 +170,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   })
   const e = await einliefern(page.request, mandant!, [bild])
   const h = { 'Decuma-Mandant': mandant! }
-  const erst = await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: e.beleg_id, vorgang_id: e.vorgang_id, belegdaten: { aussteller: 'Druckerei Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '100.00' }] }, bezahlt: 'bank' }, h)
+  const erst = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, vorgang_id: e.vorgang_id, belegdaten: { aussteller: 'Druckerei Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '100.00' }] }, bezahlt: 'bank' }, h)
   expect(erst.status, JSON.stringify(erst.body)).toBe(200)
 
   await page.goto(`/#/belege/alle/${e.beleg_id}`)
@@ -188,7 +188,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   await expect(sheet).toContainText('korrigiert von dir')
   await expect(sheet).toContainText('vorher: 100,00 € (Netto)')
 
-  const beleg = (await api(page.request, 'queries', 'beleg.lesen', { beleg_id: e.beleg_id }, h)).body
+  const beleg = (await api(page.request, 'queries', 'beleg.get', { beleg_id: e.beleg_id }, h)).body
   expect(beleg.verlauf.length).toBeGreaterThanOrEqual(3)
   expect(beleg.verlauf.some((x: { quelle: string }) => x.quelle === 'port')).toBe(true)
   const j = await journal(page, mandant!)
@@ -213,7 +213,7 @@ test('Beleg in fremder Währung: Beträge in USD, die Währung geht mit der Buch
   const sheet = page.getByRole('dialog', { name: 'Cloud Muster Inc.' })
   await expect(sheet.getByTestId('fremdwaehrung')).toContainText('USD')
   await expect(sheet.locator('.summen')).toContainText('100,00 USD')
-  const gesendet = page.waitForRequest((r) => r.url().endsWith('/v1/commands/buchung.erfassen'))
+  const gesendet = page.waitForRequest((r) => r.url().endsWith('/v1/commands/buchung.record'))
   await sheet.getByRole('button', { name: 'Passt, buchen' }).click()
   expect((await gesendet).postDataJSON().payload.belegdaten.waehrung).toBe('USD')
   await keinQuerscrollen(page)
@@ -225,7 +225,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   const h = { 'Decuma-Mandant': mandant! }
   await kasse(page.request, h)
   const gebucht = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  const b = await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: gebucht.beleg_id, belegdaten: { aussteller: 'Telefon Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '40.00' }] }, bezahlt: 'bank' }, h)
+  const b = await api(page.request, 'commands', 'buchung.record', { beleg_id: gebucht.beleg_id, belegdaten: { aussteller: 'Telefon Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '40.00' }] }, bezahlt: 'bank' }, h)
   expect(b.status, JSON.stringify(b.body)).toBe(200)
   const zumBuchen = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
   const zumZuordnen = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
@@ -257,7 +257,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   await a11y(page)
   await zu.getByRole('button', { name: 'Zu einer Buchung hinzufügen' }).click()
   await expect(tabelle.locator('tbody tr')).toHaveCount(1)
-  const buchung = (await api(page.request, 'queries', 'buchung.lesen', { buchung_id: b.body.buchung_id }, h)).body
+  const buchung = (await api(page.request, 'queries', 'buchung.get', { buchung_id: b.body.buchung_id }, h)).body
   expect(buchung.belege.map((x: { beleg_id: string }) => x.beleg_id)).toContain(zumZuordnen.beleg_id)
   expect((await journal(page, mandant!)).zeilen).toHaveLength(1)
 
@@ -286,7 +286,7 @@ test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg u
   let erwartet = 0
   for (const [k, satz, n] of netto) {
     const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-    const r = await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: e.beleg_id, belegdaten: { aussteller: 'Muster Lieferant', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: k.schluessel, steuersatz: satz, netto: `${n}.00` }] }, bezahlt: 'bank' }, h)
+    const r = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, belegdaten: { aussteller: 'Muster Lieferant', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: k.schluessel, steuersatz: satz, netto: `${n}.00` }] }, bezahlt: 'bank' }, h)
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     erwartet += n * 100 + Math.round(n * Number(satz))
   }
@@ -332,7 +332,7 @@ test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg u
 
 test('Privat: Beleg hochladen, unter Belege sehen, Original herunterladen; kein Journal und not_allowed', async ({ page, isMobile }) => {
   await konto(page)
-  const m = await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Erika Muster', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Erika', nachname: 'Muster' }] })
+  const m = await api(page.request, 'commands', 'mandant.create', { anzeigename: 'Erika Muster', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Erika', nachname: 'Muster' }] })
   const h = { 'Decuma-Mandant': m.body.mandant_id }
   const bild = png()
   await page.goto('/#/startseite/scannen')
@@ -362,7 +362,7 @@ test('Privat: Beleg hochladen, unter Belege sehen, Original herunterladen; kein 
   const [download] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Original herunterladen' }).click()])
   expect(readFileSync((await download.path())!).equals(bild)).toBe(true)
 
-  const nein = await api(page.request, 'commands', 'buchung.buchen', { datum: heute(), text: 'x', zeilen: [], eigenbeleg: { begruendung: 'x', empfaenger: 'x', zweck: 'x' } }, h)
+  const nein = await api(page.request, 'commands', 'buchung.post', { datum: heute(), text: 'x', zeilen: [], eigenbeleg: { begruendung: 'x', empfaenger: 'x', zweck: 'x' } }, h)
   expect(nein.status).toBe(403)
   expect(nein.body.code).toBe('not_allowed')
 })
@@ -380,7 +380,7 @@ test('Dubletten: ablehnen verlinkt den vorhandenen Beleg, zulassen legt ihn mark
   await senden()
   const karte = page.getByRole('article').first()
   await expect(karte).toContainText('Diesen Beleg gibt es schon')
-  await expect(karte.locator('[data-code="dublette"]')).toBeVisible()
+  await expect(karte.locator('[data-code="duplicate"]')).toBeVisible()
   await expect(karte.getByRole('link', { name: 'Vorhandenen Beleg ansehen' })).toBeVisible()
   await a11y(page)
 
@@ -390,7 +390,7 @@ test('Dubletten: ablehnen verlinkt den vorhandenen Beleg, zulassen legt ihn mark
   await a11y(page)
   await senden()
   const zweite = page.getByRole('article').first()
-  await expect(zweite.locator('[data-code="dublette"]')).toBeVisible()
+  await expect(zweite.locator('[data-code="duplicate"]')).toBeVisible()
   await expect(zweite).not.toContainText('Diesen Beleg gibt es schon')
   await page.goto('/#/belege/alle')
   await expect(page.getByRole('table', { name: 'Belege' }).locator('tbody tr')).toHaveCount(2)
@@ -468,7 +468,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
 test('Journal der Muster GmbH: die Fußsummen gleich der Summe, die der Test aus den Buchungen des Seeds rechnet', async ({ page }) => {
   await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
   await expect(page).toHaveURL(/#\/startseite/)
-  const mandant = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Muster GmbH').mandant_id
+  const mandant = (await api(page.request, 'queries', 'mandant.list')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Muster GmbH').mandant_id
   const alle = await journal(page, mandant)
   expect(alle.zeilen.length).toBeGreaterThan(0)
   const cents = (v: string | number) => Math.round(Number(v) * 100)

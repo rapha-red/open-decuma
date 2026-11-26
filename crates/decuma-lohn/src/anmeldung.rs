@@ -41,6 +41,7 @@ pub struct ZeitraumPayload {
     pub betrieb_id: Option<Uuid>,
     /// The Anmeldungszeitraum: `YYYY-MM` (month), `YYYY-Qn` (quarter) or `YYYY` (calendar year).
     #[serde(alias = "monat")]
+    #[serde(rename = "period")]
     pub zeitraum: String,
 }
 
@@ -104,19 +105,25 @@ impl Periode {
 /// Anmeldungszeitraum, the Kennzahlen left empty.
 #[derive(Deserialize)]
 struct Eintrag {
+    #[serde(rename = "key")]
     schluessel: String,
+    #[serde(rename = "type")]
     typ: String,
     #[serde(default)]
     zeile: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "name")]
     bezeichnung: Option<String>,
     #[serde(default)]
+    #[serde(rename = "reason")]
     grund: Option<String>,
     #[serde(default)]
+    #[serde(rename = "month")]
     monat: Option<String>,
     #[serde(default)]
     vierteljahr: Option<String>,
     #[serde(default)]
+    #[serde(rename = "year")]
     jahr: Option<String>,
 }
 
@@ -164,8 +171,10 @@ async fn formular(ctx: &mut Ctx, tag: NaiveDate) -> Result<Formular, Error> {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AnmeldungHerkunft")]
 pub struct Herkunft {
+    #[serde(rename = "month")]
     pub monat: String,
     pub personalnummer: u32,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
 }
 
@@ -175,6 +184,7 @@ pub struct Kennzahl {
     pub kz: String,
     /// The line and the official wording of the form.
     pub zeile: Option<u32>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: Decimal,
     /// The Abrechnungen behind it (the persons for Kennzahl 86).
@@ -227,11 +237,13 @@ struct Kz86 {
 #[schemars(rename = "LstaRueckfrageKz86")]
 pub struct Rueckfrage {
     /// The number of distinct persons with wages settled in the period.
+    #[serde(rename = "proposal")]
     pub vorschlag: u32,
     /// The number the person confirmed, while it answers this proposal.
     pub bestaetigt: Option<u32>,
     /// The three possible counts the person chooses from (the form names no reference day): the
     /// Arbeitnehmer at the end of the period, everyone employed in it, everyone paid in it.
+    #[serde(rename = "at_end")]
     pub am_ende: u32,
     pub beschaeftigt: u32,
     pub mit_lohn: u32,
@@ -247,7 +259,7 @@ impl Stand {
         } else if self.f.gueltige(&self.hash).is_some() {
             "freigegeben"
         } else if !self.f.gesendet.is_empty() {
-            "berichtigung_noetig"
+            "amendment_needed"
         } else {
             "entwurf"
         }
@@ -294,7 +306,7 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
                 "The Lohnsteuer-Anmeldungszeitraum of the Betrieb is not set; it decides which months one Anmeldung covers.",
             )
             .de("Der Lohnsteuer-Anmeldungszeitraum des Betriebs ist nicht gesetzt; er entscheidet, welche Monate eine Anmeldung umfasst.")
-            .next("Confirm the Anmeldungszeitraum (monat, vierteljahr or jahr) with lohn.einstellungen_setzen.")
+            .next("Confirm the Anmeldungszeitraum (monat, vierteljahr or jahr) with payroll.set_settings.")
             .next_de("Anmeldungszeitraum bestätigen (Monat, Vierteljahr oder Jahr)"));
         }
         Some(a) if a != p.art => {
@@ -323,7 +335,7 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             None => {
                 return Err(Error::new(Code::NotFound, format!("{monat} has no settled run"))
                     .de(format!("{} ist nicht abgerechnet.", Sprache::De.monat(m)))
-                    .next("Settle the month first (lohnlauf.abrechnen).")
+                    .next("Settle the month first (payroll_run.finalize).")
                     .next_de("Zuerst den Monat abrechnen"));
             }
         }
@@ -604,7 +616,7 @@ fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
             conflict(
                 en,
                 de,
-                "Confirm it with lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen.",
+                "Confirm it with lohnsteuer_anmeldung.confirm_employee_count.",
                 "Zahl der Arbeitnehmer bestätigen",
             ),
         ));
@@ -636,7 +648,7 @@ fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
             conflict(
                 "the Gesamtbetrag (Kennzahl 83) differs from what the runs posted to the liability Konto of the Lohnsteuer",
                 "Der Gesamtbetrag (Kennzahl 83) weicht von dem ab, was die Lohnläufe auf das Verbindlichkeitskonto der Lohnsteuer gebucht haben.",
-                "Correct the run of the month (lohnlauf.korrigieren) and settle it again.",
+                "Correct the run of the month (payroll_run.correct) and settle it again.",
                 "Lauf korrigieren",
             ),
         ));
@@ -665,7 +677,7 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
             "Eingabeblatt öffnen und die Werte in Mein ELSTER eintragen",
         ),
         z => fehlt(s, sp).map(|x| x.0).unwrap_or_else(|| {
-            if z == "berichtigung_noetig" {
+            if z == "amendment_needed" {
                 schritt(
                     "berichtigung",
                     sp,
@@ -687,10 +699,12 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LstaFreigabe")]
 pub struct FreigabeInfo {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub version: i32,
     pub hash: String,
     /// gueltig, verbraucht, verfallen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub am: chrono::DateTime<chrono::Utc>,
 }
@@ -699,6 +713,7 @@ pub struct FreigabeInfo {
 #[schemars(rename = "LstaAbweichung")]
 pub struct Abweichung {
     pub kennzahl: String,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Option<String>,
     pub berechnet: Option<String>,
 }
@@ -710,6 +725,7 @@ pub struct Gesendet {
     /// von_hand or extern.
     pub weg: String,
     pub transferticket: Option<String>,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
 }
 
@@ -717,6 +733,7 @@ pub struct Gesendet {
 #[schemars(rename = "LstaNichtUnterstuetzt")]
 pub struct NichtUnterstuetzt {
     pub kennzahl: String,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
@@ -725,12 +742,14 @@ pub struct NichtUnterstuetzt {
 pub struct Anmeldung {
     pub meldung: String,
     /// The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`.
+    #[serde(rename = "period")]
     pub zeitraum: String,
     pub von: NaiveDate,
     pub bis: NaiveDate,
     /// 1, then one more per Berichtigung.
     pub version: i32,
     /// entwurf, freigegeben, uebermittelt, berichtigung_noetig.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub kennzahlen: Vec<Kennzahl>,
     /// The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md).
@@ -738,18 +757,23 @@ pub struct Anmeldung {
     pub stand_hash: String,
     /// Last day for filing and payment (Fristen engine); none where no Fristen rule data cover it.
     pub frist: Option<NaiveDate>,
+    #[serde(rename = "payment_until")]
     pub zahlung_bis: Option<NaiveDate>,
     /// Gesamtbetrag against what the runs posted to the liability Konto of the Lohnsteuer; a
     /// difference blocks the Freigabe.
     pub journal_stimmt: bool,
     /// Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number.
     pub rueckfrage_zahl_arbeitnehmer: Option<Rueckfrage>,
+    #[serde(rename = "release")]
     pub freigabe: Option<FreigabeInfo>,
     /// What keeps the Freigabe, or none.
     pub freigabe_fehlt: Option<Schritt>,
     /// After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one.
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<Gesendet>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
     /// The Kennzahlen of the form this product leaves empty.
     pub nicht_unterstuetzt: Vec<NichtUnterstuetzt>,
@@ -758,7 +782,7 @@ pub struct Anmeldung {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "lohnsteuer_anmeldung.lesen";
+    const NAME: &'static str = "lohnsteuer_anmeldung.get";
     const DESCRIPTION: &'static str = "The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay.";
     const KIND: Kind = Kind::Query;
     type Payload = ZeitraumPayload;
@@ -833,8 +857,10 @@ impl Command for Lesen {
 pub struct ZahlPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "period")]
     pub zeitraum: String,
     /// The number of Arbeitnehmer of the period as the person confirms or corrects it.
+    #[serde(rename = "count")]
     pub anzahl: u32,
 }
 
@@ -842,14 +868,16 @@ pub struct ZahlPayload {
 #[schemars(rename = "LstaZahlBestaetigt")]
 pub struct ZahlBestaetigt {
     pub meldung: String,
+    #[serde(rename = "proposal")]
     pub vorschlag: u32,
+    #[serde(rename = "count")]
     pub anzahl: u32,
 }
 
 pub struct ZahlBestaetigen;
 
 impl Command for ZahlBestaetigen {
-    const NAME: &'static str = "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen";
+    const NAME: &'static str = "lohnsteuer_anmeldung.confirm_employee_count";
     const DESCRIPTION: &'static str = "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlPayload;
@@ -903,16 +931,19 @@ impl Command for ZahlBestaetigen {
 pub struct FreigebenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "period")]
     pub zeitraum: String,
     /// `stand_hash` of the Anmeldung the person saw.
     pub hash: String,
     /// "Ich habe die Werte geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LstaFreigegeben")]
 pub struct Freigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub version: i32,
@@ -922,7 +953,7 @@ pub struct Freigegeben {
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "lohnsteuer_anmeldung.freigeben";
+    const NAME: &'static str = "lohnsteuer_anmeldung.release";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the values of the Lohnsteuer-Anmeldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. A correction of a Lohnlauf that changes a value lets it lapse.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -963,7 +994,7 @@ impl Command for Freigeben {
             && f.lage != Lage::Offen
         {
             let folge = f.folge.clone().unwrap_or_default();
-            ctx.warn("frist_abgelaufen", &folge, &folge);
+            ctx.warn("frist_expired", &folge, &folge);
         }
         Ok(Freigegeben {
             freigabe_id: id,
@@ -979,6 +1010,7 @@ impl Command for Freigeben {
 pub struct Blattzeile {
     pub zeile: Option<u32>,
     pub kennzahl: Option<String>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: String,
 }
@@ -988,10 +1020,13 @@ pub struct LstaEingabeblatt {
     pub meldung: String,
     pub version: i32,
     pub hash: String,
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     /// A value changed since the Freigabe: the sheet is outdated.
+    #[serde(rename = "outdated")]
     pub veraltet: bool,
     /// Head of the form (Steuernummer, Anmeldungszeitraum), then the Kennzahlen in its order.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Blattzeile>,
 }
 
@@ -1045,7 +1080,7 @@ fn blatt(s: &Stand, f: &angaben::Freigabe) -> LstaEingabeblatt {
 pub struct Eingabeblatt;
 
 impl Command for Eingabeblatt {
-    const NAME: &'static str = "lohnsteuer_anmeldung.eingabeblatt";
+    const NAME: &'static str = "lohnsteuer_anmeldung.input_sheet";
     const DESCRIPTION: &'static str = "The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER.";
     const KIND: Kind = Kind::Query;
     type Payload = ZeitraumPayload;
@@ -1076,7 +1111,7 @@ pub struct Begonnen {
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
-    const NAME: &'static str = "lohnsteuer_anmeldung.uebermitteln";
+    const NAME: &'static str = "lohnsteuer_anmeldung.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ZeitraumPayload;
@@ -1118,6 +1153,7 @@ impl Command for Uebermitteln {
 pub struct VermerkenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "period")]
     pub zeitraum: String,
     pub transferticket: String,
 }
@@ -1128,15 +1164,17 @@ pub struct Vermerkt {
     pub uebermittlung_id: Uuid,
     pub version: i32,
     pub transferticket: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     /// The amount to pay with its day.
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
 }
 
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "lohnsteuer_anmeldung.als_uebermittelt_vermerken";
+    const NAME: &'static str = "lohnsteuer_anmeldung.mark_as_transmitted";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up. Refused when a value changed since the Freigabe.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -1174,7 +1212,9 @@ impl Command for Vermerken {
 pub struct ExternPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "period")]
     pub zeitraum: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
     /// Kennzahl to value as transmitted (euro with cent; Kennzahl 86 a whole number).
@@ -1187,13 +1227,14 @@ pub struct Extern {
     pub meldung: String,
     pub version: i32,
     pub uebermittlung_id: Uuid,
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
 }
 
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
-    const NAME: &'static str = "lohnsteuer_anmeldung.extern_erfassen";
+    const NAME: &'static str = "lohnsteuer_anmeldung.record_external";
     const DESCRIPTION: &'static str = "Records a Lohnsteuer-Anmeldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted Kennzahlen. The values are a record and never used as computed values; a difference returns the warning extern_weicht_ab.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
@@ -1284,7 +1325,7 @@ impl Command for ExternErfassen {
                 .collect::<Vec<_>>()
                 .join(", ");
             ctx.warn(
-                "extern_weicht_ab",
+                "external_differs",
                 &format!("The transmitted values differ from the Abrechnungen in {kz}; check whether a Berichtigung is due."),
                 &format!("Die übermittelten Werte weichen von den Abrechnungen ab: {kz}. Prüfe, ob eine Berichtigung nötig ist."),
             );
@@ -1347,15 +1388,20 @@ pub struct ListePayload {
 #[schemars(rename = "LstaZeile")]
 pub struct Zeile {
     pub meldung: Option<String>,
+    #[serde(rename = "period")]
     pub zeitraum: String,
     /// entwurf, freigegeben, uebermittelt, berichtigung_noetig; `offen` while the Anmeldung
     /// cannot be computed (the next step says why).
+    #[serde(rename = "state")]
     pub zustand: String,
     pub version: Option<i32>,
     /// Kennzahl 83 (as transmitted once transmitted).
+    #[serde(rename = "amount")]
     pub betrag: Option<Decimal>,
     pub frist: Option<NaiveDate>,
+    #[serde(rename = "payment_until")]
     pub zahlung_bis: Option<NaiveDate>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
 }
 
@@ -1363,13 +1409,14 @@ pub struct Zeile {
 #[schemars(rename = "LstaListe")]
 pub struct Liste {
     /// Newest period first.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
 }
 
 pub struct ListeLesen;
 
 impl Command for ListeLesen {
-    const NAME: &'static str = "lohnsteuer_anmeldung.liste";
+    const NAME: &'static str = "lohnsteuer_anmeldung.list";
     const DESCRIPTION: &'static str = "Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = ListePayload;

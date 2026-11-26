@@ -112,6 +112,7 @@ pub struct Gruppe {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Aveuer {
     /// By group; an asset without a group stands under "offen" and is a Rückfrage.
+    #[serde(rename = "groups")]
     pub gruppen: BTreeMap<String, Gruppe>,
     /// Line 63 (movable) and 37 (intangible): the sums of the Abschreibung, independent of the group.
     pub zeile_63: Betrag,
@@ -154,6 +155,7 @@ pub fn aveuer(jahr: i32, anlagen: &[Anlagegut], r: Rundung) -> Aveuer {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Ergebnis {
     /// Line to amount; lines without a value are absent.
+    #[serde(rename = "rows")]
     pub zeilen: BTreeMap<u32, Betrag>,
     /// Payments the ten-day rule moved into this year or out of it: (day, amount, year proposed).
     pub zehn_tage: Vec<(NaiveDate, Betrag, i32)>,
@@ -241,7 +243,9 @@ pub fn zulaessig(kapitalgesellschaft: bool, freiberuflich: bool, mitteilung: Opt
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Ueberschritten {
     /// `gesamtumsatz` or `gewinn`.
+    #[serde(rename = "size")]
     pub groesse: &'static str,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub grenze: Betrag,
 }
@@ -256,7 +260,7 @@ pub struct Grenzen141 {
 impl Grenzen141 {
     pub fn aus(e: &[serde_json::Value]) -> Option<Self> {
         let b = |k: &str| {
-            e.iter().find(|x| x["schluessel"] == k)?["betrag"]
+            e.iter().find(|x| x["key"] == k)?["betrag"]
                 .as_str()?
                 .parse()
                 .ok()

@@ -1,6 +1,6 @@
-//! Export of a Mandant and the file route `GET /v1/dateien/{ref}`.
+//! Export of a Mandant and the file route `GET /v1/files/{ref}`.
 //!
-//! `mandant.exportieren` is logged and returns a short-lived reference (table `datei_ref`, hash
+//! `mandant.export` is logged and returns a short-lived reference (table `datei_ref`, hash
 //! only) bound to the session or
 //! API-Schlüssel that asked; the ZIP is written while it is downloaded and never stored. It holds
 //! every Mandant table (every table with `mandant_id`, found in the catalogue, so a table added
@@ -45,13 +45,14 @@ pub use decuma_commands::chain::Leer;
 pub struct Export {
     /// Path of the download on this instance (`GET`), with the same credentials and headers.
     pub download_url: String,
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: DateTime<Utc>,
 }
 
 pub struct Exportieren;
 
 impl Command for Exportieren {
-    const NAME: &'static str = "mandant.exportieren";
+    const NAME: &'static str = "mandant.export";
     const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.";
     const SCOPE: Scope = Scope::Mandant;
@@ -90,7 +91,7 @@ async fn verweis(ctx: &mut Ctx, inhalt: &str) -> Result<Export, Error> {
     .await?;
     let r = format!("{}.{secret}", id.simple());
     Ok(Export {
-        download_url: format!("/v1/dateien/{r}"),
+        download_url: format!("/v1/files/{r}"),
         gueltig_bis,
     })
 }
@@ -99,7 +100,7 @@ async fn verweis(ctx: &mut Ctx, inhalt: &str) -> Result<Export, Error> {
 pub struct BelegeZip;
 
 impl Command for BelegeZip {
-    const NAME: &'static str = "belege.zip_exportieren";
+    const NAME: &'static str = "beleg.export_zip";
     const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.";
     const SCOPE: Scope = Scope::Mandant;
@@ -114,11 +115,11 @@ impl Command for BelegeZip {
 fn unbekannt() -> Error {
     Error::new(Code::NotFound, "no such file, or the reference has expired")
         .de("Diese Datei gibt es nicht, oder der Verweis ist abgelaufen.")
-        .next("Create the export again (mandant.exportieren) and download it within 10 minutes with the same session or key.")
+        .next("Create the export again (mandant.export) and download it within 10 minutes with the same session or key.")
         .next_de("Erstelle den Export noch einmal und lade ihn innerhalb von 10 Minuten herunter.")
 }
 
-/// `GET /v1/dateien/{ref}`: a stored file of a Beleg by its hash, or the ZIP of a reference for
+/// `GET /v1/files/{ref}`: a stored file of a Beleg by its hash, or the ZIP of a reference for
 /// the session or key that asked for it.
 pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: HeaderMap) -> Response {
     if r.len() == 64 && r.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -224,6 +225,7 @@ impl Write for Puffer {
 struct Eintrag {
     pfad: String,
     sha256: String,
+    #[serde(rename = "size")]
     groesse: usize,
 }
 

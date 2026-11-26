@@ -38,10 +38,10 @@
   let error = $state<unknown>(null)
   $effect(() => {
     detail = null
-    if (s[1]) query('verlauf.lesen', { seq: Number(s[1]) }).then((d) => (detail = d), (e) => (error = e))
+    if (s[1]) query('history.get', { seq: Number(s[1]) }).then((d) => (detail = d), (e) => (error = e))
   })
   let kette = $state<{ entries: number; fault?: unknown } | null>(null)
-  const pruefen = () => query('verlauf.pruefen', {}).then((k) => (kette = k as typeof kette), (e) => (error = e))
+  const pruefen = () => query('history.check', {}).then((k) => (kette = k as typeof kette), (e) => (error = e))
   const wert = (v: unknown) => (v == null ? '–' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 </script>
 
@@ -54,7 +54,7 @@
   {#if kette}<p class={kette.fault ? 'note attn' : 'note'} role="status" data-testid="kette">{kette.fault ? t('log.kette.fehler', { n: kette.entries }) : t('log.kette.ok', { n: kette.entries })}</p>{/if}
   <Refusal {error} />
   {#if ohneSystem}<p class="quiet small">{t('log.ohne_system')}</p>{/if}
-  <Table label={t('log.title')} columns={cols} liste="verlauf.liste" csv="verlauf.csv" {fest}>
+  <Table label={t('log.title')} columns={cols} liste="history.list" csv="verlauf.csv" {fest}>
     {#snippet cell(e, c)}
       {#if c.key === 'satz'}
         <a href={href(`/verlauf/${e.seq}`, route.query)}>{e.satz}</a>

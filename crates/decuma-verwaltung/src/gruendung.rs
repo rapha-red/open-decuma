@@ -23,6 +23,7 @@ pub struct Tage {
     #[serde(default)]
     pub eintragung: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "start")]
     pub beginn: Option<NaiveDate>,
     /// Employees from the start: the Betriebsnummer comes before the first notice.
     #[serde(default)]
@@ -35,6 +36,7 @@ pub struct Checkliste {
     /// Whether the Mandant is in Gründung.
     pub in_gruendung: bool,
     pub tage: Tage,
+    #[serde(rename = "steps")]
     pub schritte: Vec<Schritt>,
     /// How the month of the notification is counted.
     pub methode: String,
@@ -116,7 +118,7 @@ pub use decuma_commands::chain::Leer;
 pub struct ChecklisteLesen;
 
 impl Command for ChecklisteLesen {
-    const NAME: &'static str = "gruendung.checkliste";
+    const NAME: &'static str = "formation.checklist";
     const DESCRIPTION: &'static str = "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -129,7 +131,7 @@ impl Command for ChecklisteLesen {
 pub struct Beginnen;
 
 impl Command for Beginnen {
-    const NAME: &'static str = "gruendung.beginnen";
+    const NAME: &'static str = "formation.start";
     const DESCRIPTION: &'static str = "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Tage;
@@ -143,7 +145,7 @@ impl Command for Beginnen {
 pub struct Abschliessen;
 
 impl Command for Abschliessen {
-    const NAME: &'static str = "gruendung.abschliessen";
+    const NAME: &'static str = "formation.complete";
     const DESCRIPTION: &'static str = "Ends the Gründung of the Mandant: the checklist is done.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Leer;

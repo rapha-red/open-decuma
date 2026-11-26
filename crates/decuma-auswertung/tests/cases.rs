@@ -15,6 +15,7 @@ use serde_json::Value;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fall {
+    #[serde(rename = "title")]
     titel: String,
     kb: String,
     norm: String,
@@ -42,9 +43,11 @@ struct Fall {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Buchung {
+    #[serde(rename = "date")]
     datum: NaiveDate,
     /// [Konto, "s" or "h", amount] or [Konto, "s" or "h", amount, claim]: the claim (Offener
     /// Posten, bank account, Gesellschafter) whose own balance decides the side.
+    #[serde(rename = "rows")]
     zeilen: Vec<Vec<String>>,
     /// The Saldenvortrag of a closed year: the balances start anew from it.
     #[serde(default)]
@@ -61,10 +64,12 @@ struct Erwartet {
     #[serde(default)]
     fehlt: Vec<String>,
     #[serde(default)]
+    #[serde(rename = "result")]
     ergebnis: Option<String>,
     #[serde(default)]
     vortrag: Option<String>,
     #[serde(default)]
+    #[serde(rename = "checked")]
     geprueft: Option<bool>,
     /// The Bilanz is refused; the text its next step contains (a balance on a Konto without a position).
     #[serde(default)]

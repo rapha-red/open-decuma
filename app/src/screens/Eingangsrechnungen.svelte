@@ -1,7 +1,7 @@
 <script lang="ts">
   import Glosse from '../lib/Glosse.svelte'
   // Ausgaben > Eingangsrechnungen: every incoming invoice with Lieferant, date, the check of the
-  // invoice requirements, whether it is paid and the amount (eingangsrechnung.liste). A row opens
+  // invoice requirements, whether it is paid and the amount (incoming_invoice.list). A row opens
   // its Vorgang as a sheet below the list.
   import { untrack } from 'svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -32,7 +32,7 @@
   const schliessen = $derived(zurueck('/ausgaben/eingangsrechnungen'))
 </script>
 
-<Table label={t('er.tab')} columns={cols} liste="eingangsrechnung.liste" csv="eingangsrechnungen.csv" {reload}>
+<Table label={t('er.tab')} columns={cols} liste="incoming_invoice.list" csv="eingangsrechnungen.csv" {reload}>
   {#snippet cell(z, c)}
     {#if c.key === 'lieferant'}<a href={offen(z.vorgang_id)}>{c.value(z)}</a>{#if z.rueckfrage_offen || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(z)}</span>

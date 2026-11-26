@@ -36,18 +36,25 @@ pub struct Inhalt {
 pub struct Einreichung {
     pub id: Uuid,
     /// antrag, einspruch, fragebogen or registermitteilung.
+    #[serde(rename = "kind")]
     pub art: String,
     pub formular: String,
     pub bezug: Value,
     /// vorbereitet, freigegeben, eingereicht, bewilligt or abgelehnt.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "content")]
     pub inhalt: Inhalt,
     /// Hash of the content: what a Freigabe binds.
     pub hash: String,
+    #[serde(rename = "released_at")]
     pub freigegeben_am: Option<DateTime<Utc>>,
+    #[serde(rename = "submitted_on")]
     pub eingereicht_am: Option<NaiveDate>,
     pub referenz: Option<String>,
+    #[serde(rename = "answer")]
     pub antwort: Option<Value>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -90,7 +97,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Einreichung, Error> {
     let eingereicht = letzte("eingereicht");
     let antwort = letzte("antwort");
     let zustand = match (antwort, eingereicht, freigabe) {
-        (Some(a), _, _) => a.daten["ergebnis"].as_str().unwrap_or("bewilligt").to_string(),
+        (Some(a), _, _) => a.daten["result"].as_str().unwrap_or("bewilligt").to_string(),
         (None, Some(_), _) => "eingereicht".into(),
         (None, None, Some(_)) => "freigegeben".into(),
         _ => "vorbereitet".into(),
@@ -297,6 +304,7 @@ pub async fn anlegen(ctx: &mut Ctx, art: &str, formular: &str, bezug: Value, inh
 #[serde(deny_unknown_fields)]
 pub struct VorbereitenPayload {
     /// antrag, einspruch, fragebogen or registermitteilung.
+    #[serde(rename = "kind")]
     pub art: String,
     /// The form of the portal (for example fristverlaengerung, vorauszahlung_anpassen,
     /// bankverbindung, adresse, sonstige_nachricht).
@@ -304,13 +312,14 @@ pub struct VorbereitenPayload {
     #[serde(default)]
     pub bezug: Option<Value>,
     #[serde(default)]
+    #[serde(rename = "content")]
     pub inhalt: Inhalt,
 }
 
 pub struct Vorbereiten;
 
 impl Command for Vorbereiten {
-    const NAME: &'static str = "einreichung.vorbereiten";
+    const NAME: &'static str = "submission.prepare";
     const DESCRIPTION: &'static str = "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.";
     type Payload = VorbereitenPayload;
     type Output = Einreichung;
@@ -325,6 +334,7 @@ impl Command for Vorbereiten {
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
     pub id: Uuid,
+    #[serde(rename = "content")]
     pub inhalt: Inhalt,
 }
 
@@ -343,7 +353,7 @@ pub fn einspruch_text(felder: &[(String, String)]) -> String {
 pub struct Aendern;
 
 impl Command for Aendern {
-    const NAME: &'static str = "einreichung.aendern";
+    const NAME: &'static str = "submission.update";
     const DESCRIPTION: &'static str = "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.";
     type Payload = AendernPayload;
     type Output = Einreichung;
@@ -377,13 +387,14 @@ pub struct FreigebenPayload {
     /// `hash` of the content the person saw.
     pub hash: String,
     /// "Ich habe den Inhalt geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
 }
 
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "einreichung.freigeben";
+    const NAME: &'static str = "submission.release";
     const DESCRIPTION: &'static str = "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Einreichung);
     const FREIGABE_ORT: Option<&'static str> = Some("#/steuern/verwaltung/antraege");
@@ -427,7 +438,7 @@ pub struct EingereichtPayload {
 pub struct Eingereicht;
 
 impl Command for Eingereicht {
-    const NAME: &'static str = "einreichung.als_eingereicht_vermerken";
+    const NAME: &'static str = "submission.mark_as_submitted";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Einreichung);
@@ -477,6 +488,7 @@ impl Command for Eingereicht {
 pub struct AntwortPayload {
     pub id: Uuid,
     /// bewilligt or abgelehnt.
+    #[serde(rename = "result")]
     pub ergebnis: String,
     pub am: NaiveDate,
     #[serde(default)]
@@ -489,7 +501,7 @@ pub struct AntwortPayload {
 pub struct Antwort;
 
 impl Command for Antwort {
-    const NAME: &'static str = "einreichung.antwort_erfassen";
+    const NAME: &'static str = "submission.record_answer";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.";
     type Payload = AntwortPayload;
@@ -520,7 +532,7 @@ impl Command for Antwort {
         }
         let h = hex::decode(&e.hash).map_err(internal)?;
         let daten =
-            json!({ "ergebnis": p.ergebnis, "am": p.am, "beleg_id": p.beleg_id, "gewaehrter_tag": p.gewaehrter_tag });
+            json!({ "result": p.ergebnis, "am": p.am, "beleg_id": p.beleg_id, "gewaehrter_tag": p.gewaehrter_tag });
         schritt(ctx, p.id, "antwort", daten, &h).await?;
         laden(ctx, p.id).await
     }
@@ -536,7 +548,7 @@ pub struct IdPayload {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "einreichung.lesen";
+    const NAME: &'static str = "submission.get";
     const DESCRIPTION: &'static str = "One Einreichung with its content, hash, state and next step.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
@@ -551,7 +563,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "einreichung.liste";
+    const NAME: &'static str = "submission.list";
     const DESCRIPTION: &'static str = "Every Einreichung of the Mandant, newest first, with its state.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -577,10 +589,10 @@ mod tests {
     #[test]
     fn limits_of_the_attachments() {
         let w = Werte::aus(&serde_json::json!([
-            { "schluessel": "anzahl", "wert": "20" },
-            { "schluessel": "seiten_je_anhang", "wert": "200" },
-            { "schluessel": "mb_je_anhang", "wert": "10" },
-            { "schluessel": "mb_gesamt", "wert": "36.91" },
+            { "key": "anzahl", "wert": "20" },
+            { "key": "seiten_je_anhang", "wert": "200" },
+            { "key": "mb_je_anhang", "wert": "10" },
+            { "key": "mb_gesamt", "wert": "36.91" },
         ]));
         let mb = 1024 * 1024;
         let x = |seiten, bytes| Anhang { seiten, bytes };

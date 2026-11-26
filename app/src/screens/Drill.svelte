@@ -33,11 +33,11 @@
   $effect(() => {
     if (!konto) return
     const p = abfrage()
-    query('konto.blatt', { konto, von: p.von, bis: p.bis }).then((b) => (blatt = b), (e) => (error = e))
+    query('konto.ledger_sheet', { konto, von: p.von, bis: p.bis }).then((b) => (blatt = b), (e) => (error = e))
   })
   const buchungId = $derived(buNr && blatt ? blatt.zeilen.find((z) => z.nummer === buNr)?.buchung_id : undefined)
   $effect(() => {
-    if (buchungId && !istKonto(last) && !last.startsWith('bu-')) query('buchung.lesen', { buchung_id: buchungId }).then((b) => (buchung = b), (e) => (error = e))
+    if (buchungId && !istKonto(last) && !last.startsWith('bu-')) query('buchung.get', { buchung_id: buchungId }).then((b) => (buchung = b), (e) => (error = e))
   })
   const belegId = $derived(last.startsWith('beleg-') ? last.slice(6) : last === 'beleg' ? buchung?.belege[0]?.beleg_id : undefined)
 

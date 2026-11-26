@@ -162,7 +162,7 @@ url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
 abgerufen_am = 2026-11-23
 
 # The Konto (SKR04; a Betrieb on SKR03 posts to its counterpart) of the payment Buchung per kind of row
-# and Steuerart, "<Konto> an Bank" (steuerzahlung.vermerken). kb accounting/konten-je-funktion-skr03-skr04.md
+# and Steuerart, "<Konto> an Bank" (tax_payment.record). kb accounting/konten-je-funktion-skr03-skr04.md
 # ("Anwendung": Zahlung der Voranmeldung 3820 an Bank; group Abrechnung 3830), kb
 # jahresabschluss/beispiel-muster-gmbh-2026.md (Vorauszahlungen booked as Steueraufwand 7600, 7608,
 # 7610; Steuerrückstellungen 3040, 3020, 3035), kb jahresabschluss/abschlussbuchungen.md (section 2:

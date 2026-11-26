@@ -54,7 +54,7 @@
     busy = true
     error = null
     try {
-      const r = await command('api_schluessel.anlegen', { bezeichnung: name.trim(), freigabeklassen: klassen, gueltig_bis: bis ? new Date(bis + 'T23:59:59').toISOString() : null })
+      const r = await command('api_key.create', { bezeichnung: name.trim(), freigabeklassen: klassen, gueltig_bis: bis ? new Date(bis + 'T23:59:59').toISOString() : null })
       geheim = r.token
       reload++
     } catch (err) {
@@ -76,7 +76,7 @@
   <Empty title={t('schluessel.leer.titel')} text={t('schluessel.leer.text')}><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a></Empty>
 {/if}
 <div class:hidden={anzahl === 0}>
-  <Table label={t('schluessel.titel')} columns={cols} liste="api_schluessel.liste" {reload} onpage={(p) => (anzahl = p.gesamt)}>
+  <Table label={t('schluessel.titel')} columns={cols} liste="api_key.list" {reload} onpage={(p) => (anzahl = p.gesamt)}>
     {#snippet actions(k)}
       {#if k.status === 'aktiv'}
         <button type="button" class="btn" onclick={() => ((widerruf = k), (frage = true))}>{t('schluessel.widerrufen')}<span class="sr"> {k.bezeichnung}</span></button>
@@ -117,7 +117,7 @@
   title={t('schluessel.widerrufen.frage', { name: widerruf?.bezeichnung ?? '' })}
   action={t('schluessel.widerrufen')}
   onconfirm={async () => {
-    await command('api_schluessel.widerrufen', { id: widerruf!.id })
+    await command('api_key.revoke', { id: widerruf!.id })
     reload++
     toast(t('schluessel.widerrufen.ok'))
   }}

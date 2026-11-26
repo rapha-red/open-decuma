@@ -31,6 +31,7 @@ pub enum Status {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Eintrag {
+    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub wert: Option<String>,
