@@ -217,7 +217,7 @@ test('Anlage V: ein Mietobjekt mit seinem Jahr ergibt den Überschuss des Rechen
   await keinQuerscrollen(page)
   await page.getByRole('button', { name: 'Speichern' }).click()
   // refused by the instance, naming the field; the object is kept and the retry updates it
-  await expect(page.getByTestId('anlage-formular').getByRole('alert')).toContainText('nach 2025 bezahlt')
+  await expect(page.getByTestId('anlage-formular').getByRole('alert')).toContainText('Nach 2025 bezahlt')
   await fuelle(page, 'Bezahlt im Jahr', '2025')
   await page.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByTestId('anlage-formular')).toHaveCount(0)

@@ -26,7 +26,7 @@
   const art35 = (id: string, taetigkeit?: string | null) =>
     ((e?.stamm.find((s) => s.art === 'betrieb' && s.bezug === id)?.werte as W | undefined)?.einkunftsart as string | undefined) ??
     (taetigkeit === 'freiberuflich' ? 'selbstaendige_arbeit' : taetigkeit === 'gewerbebetrieb' ? 'gewerbebetrieb' : '')
-  const betriebe = $derived((app.info?.betriebe ?? []).filter((b) => ['', anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb'].includes(art35(b.id, b.taetigkeitsart))))
+  const betriebe = $derived((app.info?.betriebe ?? []).filter((b) => b.id === offen || ['', anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb'].includes(art35(b.id, b.taetigkeitsart))))
   const name = (i: number) => vorname(e?.personen[i]?.name ?? '')
 
   let offen = $state<string | null>(null)
@@ -36,6 +36,12 @@
   let warn = $state<Warnung[]>([])
   let laeuft = $state(false)
   const bad = $derived(fehler instanceof Problem ? (/^([a-z_]+):/.exec(fehler.detail)?.[1] ?? null) : null)
+  /** The refusal as a sentence for a person: the field it names is marked, so its name goes. */
+  const anzeige = $derived(
+    fehler instanceof Problem && bad
+      ? new Problem({ code: fehler.code, status: fehler.status, next_step: fehler.next_step, detail: fehler.detail.replace(/^[a-z_]+:\s*/, '').replace(/^./, (c) => c.toUpperCase()) })
+      : fehler,
+  )
 
   /** An amount of a record as typed text; `roh` for text, dates and whole numbers. */
   const txt = (w: unknown, k: string) => feld({ werte: w } as Angabe, k)
@@ -130,12 +136,15 @@
         const r = await command('angabe.setzen', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'rente_jahr', bezug: s.id, werte: { ...(a?.werte as W), jahresbetrag: amt(f.jahresbetrag), anpassungsbetrag: basis ? opt(f.anpassungsbetrag) : null } })
         warn = [...(s.warnungen ?? []), ...(r.warnungen ?? [])]
       } else {
+        // the profit first: a refused figure leaves the Einkunftsart (and so the Anlage) as it was
         const g = f.einkunftsart === 'gewerbebetrieb'
-        const s = await command('privat.stamm_setzen', { art: 'betrieb', bezug: offen, werte: { einkunftsart: f.einkunftsart } })
         const a = jahrVon('gewinn', offen)
         const werte = { ...(a?.werte as W), gewinn: amt(f.gewinn), hebesatz: g ? opt(f.hebesatz) : null, messbetrag_bescheid: g ? opt(f.messbetrag_bescheid) : null, gewerbesteuer_bescheid: g ? opt(f.gewerbesteuer_bescheid) : null }
         const r = await command('angabe.setzen', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'gewinn', bezug: offen, werte })
-        warn = [...(s.warnungen ?? []), ...(r.warnungen ?? [])]
+        const s = await command('privat.stamm_setzen', { art: 'betrieb', bezug: offen, werte: { einkunftsart: f.einkunftsart } })
+        warn = [...(r.warnungen ?? []), ...(s.warnungen ?? [])]
+        // the Betrieb now stands in the other Anlage: go there
+        if (g !== (anlage === 'g')) location.hash = '#/privat/est/anlagen/' + (g ? 'g' : 's')
       }
       offen = null
     } catch (x) {
@@ -262,7 +271,7 @@
         {/if}
       </div>
     {/if}
-    <Refusal error={fehler} />
+    <Refusal error={anzeige} />
     <div class="actions left">
       <button class="btn primary" type="submit" disabled={laeuft}>{t('anl.e.speichern')}</button>
       <button class="btn" type="button" onclick={() => ((offen = null), (fehler = null))}>{t('anl.e.abbrechen')}</button>
@@ -290,7 +299,7 @@
         {#if offen === s.id}<li class="offen">{@render formular()}</li>{/if}
       {/each}
     </ul>
-    {#if offen === 'neu'}{@render formular()}{:else}<p><button type="button" class="btn primary" onclick={() => oeffnen('neu')}>{t(anlage === 'v' ? 'anl.e.v.neu' : 'anl.e.r.neu')}</button></p>{/if}
+    {#if offen === 'neu'}{@render formular()}{:else if !offen}<p><button type="button" class="btn primary" onclick={() => oeffnen('neu')}>{t(anlage === 'v' ? 'anl.e.v.neu' : 'anl.e.r.neu')}</button></p>{/if}
   {/if}
   {#if !offen}<Refusal error={fehler} />{/if}
 </section>
@@ -343,12 +352,20 @@
     border-bottom: var(--hairline);
     margin-bottom: var(--s3);
   }
+  .erh .link-btn {
+    justify-self: start;
+    margin-bottom: var(--s3);
+  }
   .wahl {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s2) var(--s4);
+    align-content: flex-start;
     margin-bottom: var(--s4);
     grid-column: 1 / -1;
+  }
+  .wahl .check {
+    margin: 0;
   }
   input[aria-invalid='true'],
   .bad input {
