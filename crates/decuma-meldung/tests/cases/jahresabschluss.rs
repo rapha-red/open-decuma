@@ -18,7 +18,7 @@ fn wert(g: &Value, k: &str) -> Result<Option<Betrag>, String> {
 
 pub fn fall(f: &crate::Fall, _: &Regeln) -> Result<crate::Gedeckt, String> {
     let g = &f.gegeben;
-    let jahr = g.get("year").and_then(Value::as_integer).ok_or("jahr")? as i32;
+    let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
     let r = crate::katalog_jahresabschluss::jahr(jahr);
     let s = &r.saetze;
     let ist: Vec<(&str, Option<Betrag>)> = {

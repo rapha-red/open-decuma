@@ -357,7 +357,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
     // No provider configured: only rule-computed Hinweise, and reading for Hinweise is refused.
     assert_eq!(e["hinweis_lesung"], false);
     assert!(
-        e["notices"].as_array().unwrap().iter().all(|h| h["source"] == "regel"),
+        e["notices"].as_array().unwrap().iter().all(|h| h["quelle"] == "regel"),
         "{}",
         e["notices"]
     );
@@ -673,7 +673,7 @@ async fn einzelveranlagung_has_two_meldungen() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|w| w["key"] == "kind.kinderbetreuung")
+            .find(|w| w["schluessel"] == "kind.kinderbetreuung")
             .unwrap()["wert"]
             .clone()
     };
@@ -1303,7 +1303,7 @@ async fn readings_through_the_ports() {
         .find(|x| x["id"] == h["id"])
         .unwrap();
     assert_eq!(
-        (gespeichert["source"].as_str(), gespeichert["beleg_id"].as_str()),
+        (gespeichert["quelle"].as_str(), gespeichert["beleg_id"].as_str()),
         (Some("port"), Some(quittung.as_str()))
     );
     // The read query computes the same effect as the Command (it runs read-only: no write).

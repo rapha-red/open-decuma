@@ -1063,7 +1063,6 @@ pub struct Hinweis {
     pub id: Option<Uuid>,
     pub code: Option<String>,
     /// regel, port, api.
-    #[serde(rename = "source")]
     pub quelle: String,
     #[serde(rename = "title")]
     pub titel: String,

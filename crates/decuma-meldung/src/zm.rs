@@ -54,13 +54,15 @@ impl Definition {
         for v in inhalt {
             match v["type"].as_str() {
                 Some("art") => arten.push(serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["key"]))?),
-                Some("parameter") if v["key"] == "betrag_rundung" => rundung = v["wert"].as_str().map(String::from),
+                Some("parameter") if v["schluessel"] == "betrag_rundung" => {
+                    rundung = v["wert"].as_str().map(String::from)
+                }
                 Some("datei") => {
                     let mut v = v.clone();
                     v.as_object_mut().map(|o| o.remove("type"));
                     datei = Some(serde_json::from_value(v).map_err(|e| format!("datei: {e}"))?)
                 }
-                t => return Err(format!("{}: typ {t:?}", v["key"])),
+                t => return Err(format!("{}: typ {t:?}", v["schluessel"])),
             }
         }
         let rundung = rundung.ok_or("no parameter betrag_rundung")?;

@@ -117,7 +117,7 @@ async fn two_versions_resolve_before_on_and_after_the_boundary() {
         list[1],
         json!({
             "kind": "frist", "kennung": "beispiel", "valid_from": "2026-01-01", "valid_until": null,
-            "source_url": "https://example.org/regelwerk/beispiel-2026", "abgerufen_am": "2026-01-05",
+            "quelle_url": "https://example.org/regelwerk/beispiel-2026", "abgerufen_am": "2026-01-05",
             "loaded_at": "2026-01-10T09:00:00Z",
         })
     );

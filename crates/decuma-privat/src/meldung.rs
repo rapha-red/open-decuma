@@ -134,7 +134,6 @@ pub struct Schritt {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstAbweichung")]
 pub struct Abweichung {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "transmitted")]
     pub uebermittelt: Option<String>,

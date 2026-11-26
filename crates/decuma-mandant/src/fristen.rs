@@ -138,7 +138,6 @@ pub struct Frist {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folge_ohne_zahllast: Option<String>,
     pub norm: String,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default)]
@@ -852,7 +851,7 @@ async fn meldet_trotzdem(ctx: &mut Ctx, z: Zeitraum) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
         "select exists(select 1 from buchungszeile l where l.meldedatum between $1 and $2
            and l.steuerschluessel in (
-             select e->>'key' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+             select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
              where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",
     )
     .bind(z.von)

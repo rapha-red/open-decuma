@@ -120,7 +120,7 @@ async fn wertberichtigung_konten(
     let k = v
         .inhalt
         .iter()
-        .find(|e| e["key"] == "konten")
+        .find(|e| e["schluessel"] == "konten")
         .ok_or_else(|| Error::new(Code::Internal, "abschluss jahresabschluss konten"))?;
     let nr = |f: &str| {
         k[f].as_str()
@@ -384,7 +384,7 @@ pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Resu
     let v = crate::regeln::version(ctx, "grenze", "kleindifferenz", tag).await?;
     v.inhalt
         .iter()
-        .find(|e| e["key"] == "angebot")
+        .find(|e| e["schluessel"] == "angebot")
         .and_then(|e| e["amount"].as_str()?.parse().ok())
         .ok_or_else(|| crate::internal("grenze kleindifferenz angebot"))
 }

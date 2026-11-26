@@ -140,7 +140,7 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
     match regel {
         "Voranmeldung, Abgabe" | "Voranmeldung, Zahlung" => {
             let zahlung = regel.ends_with("Zahlung");
-            if let (Some(zs), Some(ls)) = (g.get("periods"), g.get("laender")) {
+            if let (Some(zs), Some(ls)) = (g.get("zeitraeume"), g.get("laender")) {
                 let daten = e
                     .and_then(|e| e.get("daten"))
                     .and_then(Value::as_array)
@@ -184,13 +184,13 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         "Fristende einer Erklärungsfrist" => {
-            if let Some(b) = g.get("example") {
+            if let Some(b) = g.get("beispiel") {
                 let l = land(s(b, "land").ok_or("land")?)?;
                 let roh = tag(b, "fristende").ok_or("fristende")?;
                 let weg = ohne(&r.kalender, s(b, "entfernter_feiertag").ok_or("entfernter_feiertag")?);
                 let mit = fristen::verschieben(roh, Some((&r.kalender, l))).0;
                 let ohne = fristen::verschieben(roh, Some((&weg, l))).0;
-                let soll = e.and_then(|e| e.get("example")).ok_or("beispiel")?;
+                let soll = e.and_then(|e| e.get("beispiel")).ok_or("beispiel")?;
                 return if Some(mit) == tag(soll, "mit_feiertag")
                     && Some(ohne) == tag(soll, "ohne_feiertag")
                     && ohne <= mit
@@ -426,7 +426,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     // euro amount.
     if let Some(a) = g.get("auszug") {
         let ccy = s(a, "kontowaehrung")?;
-        let tag = format!("{}-12-31", a.get("year")?.as_integer()?);
+        let tag = format!("{}-12-31", a.get("jahr")?.as_integer()?);
         let bal = |cd: &str, b: decuma_core::Betrag| {
             format!(
                 r#"<Bal><Tp><CdOrPrtry><Cd>{cd}</Cd></CdOrPrtry></Tp><Amt Ccy="{ccy}">{}</Amt><CdtDbtInd>{}</CdtDbtInd><Dt><Dt>{tag}</Dt></Dt></Bal>"#,
@@ -451,7 +451,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         let xml = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="{}"><BkToCstmrStmt><Stmt><Id>{}</Id><Acct><Ccy>{ccy}</Ccy></Acct>{}{}{ntry}</Stmt></BkToCstmrStmt></Document>"#,
             decuma_buchhaltung::bankformat::CAMT_053_08,
-            a.get("number")?.as_integer()?,
+            a.get("nummer")?.as_integer()?,
             bal("OPBD", b(a, "anfangssaldo")?),
             bal("CLBD", b(a, "endsaldo")?)
         );
@@ -502,7 +502,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             .get("kurse")
             .and_then(Value::as_array)
             .cloned()
-            .or_else(|| g.get("exchange_rate").map(|k| vec![k.clone()]))
+            .or_else(|| g.get("kurs").map(|k| vec![k.clone()]))
             .unwrap_or_default()
             .iter()
             .filter_map(|k| {
@@ -563,7 +563,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         if let Some(bu) = e.get("buchung") {
             // The difference at payment is booked without a question (op-waehrung-002, -008).
             let gebucht = b(g, "gebuchter_betrag_eur")?;
-            let geld = g.get("payment").and_then(|z| b(z, "belastung_eur"))?;
+            let geld = g.get("zahlung").and_then(|z| b(z, "belastung_eur"))?;
             let (konto, betrag) = a::kursdifferenz(gebucht, geld, false);
             let name = if konto == "6881" {
                 "Kursaufwand bei der Zahlung"
@@ -590,7 +590,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             // The difference to the amount charged changes nothing (Abschnitt 16.4 Abs. 1 Satz 2
             // UStAE); its treatment is asked (Rückfrage at the Abgleich).
             let (_, eur) = rechne(ist, zahlung).ok()?;
-            let belastet = g.get("payment").and_then(|z| b(z, "belastung_eur"))?;
+            let belastet = g.get("zahlung").and_then(|z| b(z, "belastung_eur"))?;
             return Some(if belastet - eur == diff {
                 Ok(())
             } else {
@@ -613,7 +613,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         g.get("posten")
             .and_then(Value::as_array)
             .and_then(|p| p.first().cloned())
-            .or_else(|| g.get("events")?.as_array()?.first().cloned())
+            .or_else(|| g.get("ereignisse")?.as_array()?.first().cloned())
     };
     if matches!(id, "op-skonto-001" | "op-skonto-002" | "op-skonto-004") {
         let r = erste_rechnung(g)?;
@@ -642,7 +642,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     // the shipped Regel, when switched on, waives an own Forderung's rest at the payment; a later
     // answer waives it on its own day (open_item.write_off_remainder), split by the rates of the Rechnung.
     if let Some(zahlung) = g
-        .get("events")
+        .get("ereignisse")
         .and_then(Value::as_array)
         .and_then(|x| x.iter().find(|x| x.get("regel_fuer_kleindifferenzen").is_some()))
     {
@@ -659,7 +659,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
                     && r.get("freigegeben").and_then(Value::as_bool) == Some(true)
                     && b(r, "grenze_je_posten").is_some_and(|gr| a::rest_erlassen_anbieten(rest, gr))
             });
-            let antwort = g.get("events")?.as_array()?.iter().find(|x| {
+            let antwort = g.get("ereignisse")?.as_array()?.iter().find(|x| {
                 x.get("nr").and_then(Value::as_integer) == Some(nr)
                     && (s(x, "antwort").is_some_and(|a| a.contains("verzichtet"))
                         || regel.is_some() && x.get("regel_fuer_kleindifferenzen").is_some())
@@ -675,7 +675,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
                         .iter()
                         .map(|u| {
                             let mut u = u.clone();
-                            u.as_table_mut()?.remove("period");
+                            u.as_table_mut()?.remove("zeitraum");
                             Some(u)
                         })
                         .collect::<Option<_>>()?;
@@ -711,7 +711,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         for n in e?.get("nach_ereignis")?.as_array()? {
             let nr = n.get("ereignis")?.as_integer()?;
             let ev = g
-                .get("events")?
+                .get("ereignisse")?
                 .as_array()?
                 .iter()
                 .find(|x| x.get("nr").and_then(Value::as_integer) == Some(nr))?;
@@ -816,9 +816,9 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     // Skonto on a Rechnung with two rates: the deduction split over the rates in proportion to
     // their gross amounts, each into Entgelt and tax (kb, "Folgen für die Software").
     if id == "op-skonto-006" {
-        let r = g.get("events")?.as_array()?.first()?.clone();
+        let r = g.get("ereignisse")?.as_array()?.first()?.clone();
         let zeilen: Vec<(decuma_core::Betrag, decuma_core::Betrag, decuma_core::Betrag)> = r
-            .get("rows")?
+            .get("zeilen")?
             .as_array()?
             .iter()
             .map(|z| Some((b(z, "steuersatz")?, b(z, "netto")?, b(z, "steuer")?)))
@@ -854,7 +854,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         let betrag = if id == "op-ausfall-001" {
             b(&p, "offen")?
         } else {
-            b(g.get("events")?.as_array()?.first()?, "betrag")?
+            b(g.get("ereignisse")?.as_array()?.first()?, "betrag")?
         };
         let (en, st) = split(betrag, netto, steuer);
         let u = e?
@@ -983,7 +983,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         .ok()
         .and_then(|t| toml::from_str::<toml::Table>(&t).ok())
         .map(Value::Table)
-        .and_then(|v| v.get("deviation").and_then(Value::as_array).cloned())
+        .and_then(|v| v.get("abweichung").and_then(Value::as_array).cloned())
         .unwrap_or_default();
     let urteil_fehler = crate::urteile_pruefen(eintraege.iter().map(|a| {
         (
@@ -996,7 +996,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         .ok()
         .and_then(|t| toml::from_str::<toml::Table>(&t).ok())
         .map(Value::Table)
-        .and_then(|v| v.get("deviation").and_then(Value::as_array).cloned())
+        .and_then(|v| v.get("abweichung").and_then(Value::as_array).cloned())
         .unwrap_or_default()
         .iter()
         .filter_map(|a| Some((s(a, "id")?.to_string(), s(a, "herleitung")?.to_string())))

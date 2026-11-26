@@ -445,7 +445,7 @@
    "command": "closing.set_input",
    "payload": {
     "year": 2026,
-    "key": "arbeitnehmer",
+    "schluessel": "arbeitnehmer",
     "wert": {
      "count": "0"
     }
@@ -457,7 +457,7 @@
    "command": "closing.set_input",
    "payload": {
     "year": 2026,
-    "key": "vorjahr",
+    "schluessel": "vorjahr",
     "wert": {
      "neugruendung": true
     }
@@ -469,7 +469,7 @@
    "command": "closing.set_input",
    "payload": {
     "year": 2026,
-    "key": "holding",
+    "schluessel": "holding",
     "wert": {
      "nur_beteiligungen": false
     }

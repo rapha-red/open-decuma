@@ -48,12 +48,12 @@ pub struct Hinzurechnung {
 }
 
 fn prozent(e: &[Value], s: &str) -> Option<Betrag> {
-    let e = e.iter().find(|e| e["key"] == s)?;
+    let e = e.iter().find(|e| e["schluessel"] == s)?;
     e["percent"].as_str().or(e["amount"].as_str())?.parse().ok()
 }
 
 fn mindest(e: &[Value], s: &str) -> Option<Mindestbesteuerung> {
-    let e = e.iter().find(|e| e["key"] == s)?;
+    let e = e.iter().find(|e| e["schluessel"] == s)?;
     let f = |k: &str| e[k].as_str()?.parse().ok();
     Some(Mindestbesteuerung {
         sockel: f("sockel")?,
@@ -64,7 +64,7 @@ fn mindest(e: &[Value], s: &str) -> Option<Mindestbesteuerung> {
 impl Saetze {
     /// From the entries of the rule data version.
     pub fn aus(e: &[Value]) -> Option<Self> {
-        let h = e.iter().find(|e| e["key"] == "hinzurechnung")?;
+        let h = e.iter().find(|e| e["schluessel"] == "hinzurechnung")?;
         Some(Saetze {
             koerperschaftsteuer: prozent(e, "koerperschaftsteuer")?,
             solidaritaetszuschlag: prozent(e, "solidaritaetszuschlag")?,

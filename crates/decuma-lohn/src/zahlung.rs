@@ -164,7 +164,6 @@ pub struct Kandidat {
 pub struct Posten {
     /// Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
     /// `beitraege-<Einzugsstelle>`.
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "group")]
     pub gruppe: Gruppe,
@@ -821,7 +820,6 @@ pub struct DateiPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnNichtUeberwiesen")]
 pub struct NichtErzeugt {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub empfaenger: String,
     #[serde(rename = "amount")]

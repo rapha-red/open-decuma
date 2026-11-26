@@ -907,7 +907,7 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
     let verlauf = beleg["history"].as_array().unwrap();
     assert_eq!(verlauf.len(), 3, "port reading, capture, correction");
     assert_eq!(beleg["belegdaten"]["felder"]["brutto"]["wert"], "238.00");
-    assert_eq!(verlauf.last().unwrap()["source"], "port");
+    assert_eq!(verlauf.last().unwrap()["quelle"], "port");
     assert_eq!(
         verlauf.last().unwrap()["felder"]["brutto"]["wert"],
         "119.00",
@@ -1025,10 +1025,10 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
     let alle = i
         .q(&t, &m, "steuerschluessel.valid", json!({ "date": "2026-03-01" }))
         .await;
-    for s in alle["entries"].as_array().unwrap() {
+    for s in alle["eintraege"].as_array().unwrap() {
         // A GmbH that is no Kleinunternehmer cannot use KLEINUNTERNEHMER (Books 2 tests it).
         // UST_14C is booked only by the § 14c Commands of Books 3 (books3.rs tests them).
-        if s["key"] == "KLEINUNTERNEHMER" || s["key"] == "UST_14C" {
+        if s["schluessel"] == "KLEINUNTERNEHMER" || s["schluessel"] == "UST_14C" {
             continue;
         }
         assert!(keys.contains(s["key"].as_str().unwrap()), "the seed uses {}", s["key"]);
@@ -1522,7 +1522,7 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| (z["category"].as_str().unwrap(), z["source"].as_str().unwrap()))
+        .map(|z| (z["category"].as_str().unwrap(), z["quelle"].as_str().unwrap()))
         .collect();
     k.sort();
     assert_eq!(

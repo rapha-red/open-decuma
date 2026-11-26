@@ -460,7 +460,7 @@ impl Lauf {
                     let Some((z, dat)) = zeilen.get(&key) else {
                         self.fund(format!(
                             "ustva-{kennung} Kz {}: line {key:?} not in the Journal",
-                            kz["key"]
+                            kz["schluessel"]
                         ));
                         continue;
                     };
@@ -468,7 +468,7 @@ impl Lauf {
                     if md < von || md > bis {
                         self.fund(format!(
                             "ustva-{kennung} Kz {}: line of {md} outside the period",
-                            kz["key"]
+                            kz["schluessel"]
                         ));
                     }
                     let k = format!("ustva-{kennung}");
@@ -487,7 +487,7 @@ impl Lauf {
                         .as_array()
                         .unwrap()
                         .iter()
-                        .map(|k| json!([k["key"], k["exakt"], k["gemeldet"]]))
+                        .map(|k| json!([k["schluessel"], k["exakt"], k["gemeldet"]]))
                         .collect::<Vec<_>>()
                 ),
             );

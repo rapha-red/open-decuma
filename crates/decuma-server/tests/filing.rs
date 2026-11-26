@@ -234,7 +234,7 @@ fn kz<'a>(m: &'a Value, k: &str) -> &'a Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["key"] == k)
+        .find(|w| w["schluessel"] == k)
         .unwrap()
 }
 
@@ -618,7 +618,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["key"] == "81")
+        .find(|w| w["schluessel"] == "81")
         .unwrap()["buchungen"][0]["buchung_id"]
         .clone();
     let alt = i.q(&t, &m, "buchung.get", json!({ "buchung_id": erste })).await;

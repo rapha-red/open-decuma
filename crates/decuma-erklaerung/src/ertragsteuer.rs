@@ -32,7 +32,7 @@ pub struct Regeln {
 }
 
 fn feld(e: &[Value], s: &str, k: &str) -> Option<Betrag> {
-    e.iter().find(|e| e["key"] == s)?[k].as_str()?.parse().ok()
+    e.iter().find(|e| e["schluessel"] == s)?[k].as_str()?.parse().ok()
 }
 
 impl Regeln {
@@ -76,7 +76,6 @@ pub enum Herkunft {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ErtragsteuerZeile")]
 pub struct Zeile {
-    #[serde(rename = "key")]
     pub schluessel: &'static str,
     /// The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.
     pub nr: Option<u8>,
@@ -93,7 +92,6 @@ pub struct Zeile {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ErtragsteuerMarkierung")]
 pub struct Markierung {
-    #[serde(rename = "key")]
     pub schluessel: &'static str,
     pub norm: &'static str,
     #[serde(rename = "trigger")]
@@ -106,7 +104,6 @@ pub struct Markierung {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ErtragsteuerRueckfrage")]
 pub struct Rueckfrage {
-    #[serde(rename = "key")]
     pub schluessel: &'static str,
     pub norm: &'static str,
     /// For a shareholding: its index in the input.

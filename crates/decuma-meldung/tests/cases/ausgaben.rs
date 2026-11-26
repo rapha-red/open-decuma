@@ -17,7 +17,7 @@ pub fn grenzen(r: &Regeln) -> Grenzen {
         .find(|(a, k, _)| *a == Art::Grenze && k == "gwg")
         .expect("grenze gwg");
     let g = |s: &str| -> Betrag {
-        v.as_array().unwrap().iter().find(|e| e["key"] == s).unwrap()["amount"]
+        v.as_array().unwrap().iter().find(|e| e["schluessel"] == s).unwrap()["amount"]
             .as_str()
             .unwrap()
             .parse()
@@ -27,7 +27,7 @@ pub fn grenzen(r: &Regeln) -> Grenzen {
         .as_array()
         .unwrap()
         .iter()
-        .find(|e| e["key"] == "rundung_fuenftel")
+        .find(|e| e["schluessel"] == "rundung_fuenftel")
         .unwrap()["wert"]
         .as_str()
         .and_then(Rundung::aus)

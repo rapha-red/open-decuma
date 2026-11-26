@@ -117,7 +117,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
               - coalesce((select sum(l.betrag) from zahlung z2 join buchungszeile l on l.buchung_id = z2.buchung_id
                  where z2.art = 'forderung' and z2.posten_id <> z2.buchung_id and extract(year from z2.datum) = $1
                    and l.seite = 'soll' and l.rolle = 'basis' and l.steuerschluessel in (
-                     select k->>'key' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+                     select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
                      where r.art = 'steuerschluessel' and k->>'direction' = 'ausgang')
                    and not exists (select 1 from buchung s where s.storno_von = z2.buchung_id)
                    and ($2::uuid is null or exists (select 1 from buchung pb where pb.id = z2.posten_id and pb.betrieb_id = $2))), 0)
@@ -125,7 +125,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
          cross join lateral (
            select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
                     filter (where l.rolle = 'basis' and l.steuerschluessel in (
-                      select k->>'key' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+                      select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
                       where r.art = 'steuerschluessel' and k->>'direction' = 'ausgang')), 0) as entgelt,
                   coalesce(sum(l.betrag) filter (where l.seite = 'soll' and exists (
                     select 1 from rolle ro join buchung pb on pb.betrieb_id = ro.betrieb_id
@@ -354,7 +354,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
            where b.datum < make_date($1, 1, 1) and b.storno_von is null
              and not exists (select 1 from buchung s where s.storno_von = b.id)
              and l.seite = 'haben' and l.rolle = 'basis' and l.steuerschluessel in (
-               select k->>'key' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
+               select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
                where r.art = 'steuerschluessel' and k->>'direction' = 'ausgang'))",
     )
     .bind(jahr)
@@ -607,7 +607,6 @@ pub struct Vorjahr {
 pub struct GrenzenQuelle {
     #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }

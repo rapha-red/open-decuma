@@ -557,7 +557,6 @@ pub enum Betragsart {
 /// An own treatment: the Steuerschlüssel, its rate and how the amount is read.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Behandlung {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub satz: Betrag,
     #[serde(rename = "amount")]
@@ -587,7 +586,6 @@ pub enum Eintrag {
 /// or `<key>|119=<rate>`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Zuordnung {
-    #[serde(rename = "key")]
     pub schluessel: BTreeMap<String, Eintrag>,
     /// Keys that suspend the automatic function of an account for the line (no tax).
     pub aufhebung: BTreeSet<String>,

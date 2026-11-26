@@ -167,7 +167,7 @@ fn kz<'a>(m: &'a Value, k: &str) -> &'a Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["key"] == k)
+        .find(|w| w["schluessel"] == k)
         .unwrap()
 }
 
@@ -737,7 +737,7 @@ async fn steuerzahlungen_plan() {
             &t,
             &m,
             "tax_payment.record",
-            json!({ "year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-20", "bank_account_id": bk }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "paid_on": "2027-01-20", "bank_account_id": bk }),
         )
         .await;
     assert_eq!(
@@ -750,7 +750,7 @@ async fn steuerzahlungen_plan() {
             &t,
             &m,
             "tax_payment.record",
-            json!({ "year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-20" }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "paid_on": "2027-01-20" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -805,7 +805,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.record",
-            json!({ "year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-11", "bank_account_id": bk }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "paid_on": "2027-01-11", "bank_account_id": bk }),
         )
         .await;
     assert!(v["zeile"]["buchung_id"].is_string(), "{v}");
@@ -833,7 +833,7 @@ async fn steuerzahlung_bucht_einmal() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|z| z["key"] == k)
+            .find(|z| z["schluessel"] == k)
             .unwrap()
             .clone()
     };
@@ -848,7 +848,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.reconcile",
-            json!({ "year": 2027, "key": "ustva-2026-12", "umsatz_id": u1 }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
         )
         .await;
     assert_eq!(a["zeile"]["bank_transaction_id"], u1);
@@ -862,7 +862,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.reconcile",
-            json!({ "year": 2027, "key": "ustva-2026-12", "umsatz_id": u1 }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -894,7 +894,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.reconcile",
-            json!({ "year": 2027, "key": "vz-koerperschaftsteuer-2027-1", "umsatz_id": u2, "paid_on": "2027-03-10" }),
+            json!({ "year": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "umsatz_id": u2, "paid_on": "2027-03-10" }),
         )
         .await;
     assert_eq!(
@@ -918,7 +918,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.record",
-            json!({ "year": 2027, "key": "vz-koerperschaftsteuer-2027-1", "paid_on": "2027-03-10", "bank_account_id": bk }),
+            json!({ "year": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "paid_on": "2027-03-10", "bank_account_id": bk }),
         )
         .await;
     assert_eq!(s, 409, "settled once");
@@ -987,7 +987,7 @@ async fn abschlusszahlung_gegen_rueckstellung() {
             i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
             ids.push(b["id"].as_str().unwrap().to_string());
         }
-        let zahle = |b: &str, n: u8| json!({ "year": 2027, "key": format!("bescheid-{b}-{n}"), "paid_on": "2027-09-15", "bank_account_id": bk });
+        let zahle = |b: &str, n: u8| json!({ "year": 2027, "schluessel": format!("bescheid-{b}-{n}"), "paid_on": "2027-09-15", "bank_account_id": bk });
         let blatt = |konto: &'static str| i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": konto }));
         i.ok(&t, &m, "tax_payment.record", zahle(&ids[0], 0)).await;
         i.ok(&t, &m, "tax_payment.record", zahle(&ids[1], 0)).await;
@@ -1101,7 +1101,7 @@ async fn offenlegung_und_kalender() {
     assert!(!l.iter().any(|x| x.0 == "rundfunkbeitrag"), "no Betriebsstätte: {l:?}");
     let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2027 })).await;
     let e = |k: &Value, id: &str| {
-        k["entries"]
+        k["eintraege"]
             .as_array()
             .unwrap()
             .iter()
@@ -1200,7 +1200,7 @@ async fn antraege_als_einreichungen() {
             &t,
             &m,
             "tax_payment.record",
-            json!({ "year": 2027, "key": format!("vz-koerperschaftsteuer-2027-{n}"), "paid_on": d, "bank_account_id": bk }),
+            json!({ "year": 2027, "schluessel": format!("vz-koerperschaftsteuer-2027-{n}"), "paid_on": d, "bank_account_id": bk }),
         )
         .await;
     }
@@ -1232,7 +1232,7 @@ async fn antraege_als_einreichungen() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["key"] == "vz-koerperschaftsteuer-2027-3")
+        .find(|z| z["schluessel"] == "vz-koerperschaftsteuer-2027-3")
         .unwrap();
     assert_eq!(z3["amount"], "2377.97", "the old amount stays due");
 
@@ -1492,7 +1492,7 @@ async fn ausschuettung_rahmen_und_beschluss() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": k, "wert": w }),
+            json!({ "year": 2026, "schluessel": k, "wert": w }),
         )
         .await;
     }
@@ -1597,7 +1597,7 @@ fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["key"] == s)
+        .find(|x| x["schluessel"] == s)
         .unwrap_or(&Value::Null)
 }
 
@@ -1637,7 +1637,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 &t,
                 &m,
                 "closing.set_input",
-                json!({ "year": 2026, "key": s, "wert": w }),
+                json!({ "year": 2026, "schluessel": s, "wert": w }),
             )
             .await;
         }
@@ -1661,10 +1661,10 @@ async fn ug_ruecklage_und_ausschuettung() {
             if x["state"] == "frage"
                 && x["kind"] == "gefragt"
                 && x["eingabe"].is_string()
-                && !x["key"].as_str().unwrap().ends_with("steuer")
-                && x["key"] != "solidaritaetszuschlag"
+                && !x["schluessel"].as_str().unwrap().ends_with("steuer")
+                && x["schluessel"] != "solidaritaetszuschlag"
             {
-                i.ok(&t, &m, "closing.set_input", json!({ "year": 2026, "key": format!("verzicht_{}", x["key"].as_str().unwrap()), "wert": { "verzicht": true } })).await;
+                i.ok(&t, &m, "closing.set_input", json!({ "year": 2026, "schluessel": format!("verzicht_{}", x["schluessel"].as_str().unwrap()), "wert": { "verzicht": true } })).await;
             }
         }
         i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 })).await;
@@ -1679,7 +1679,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 &t,
                 &m,
                 "abschlussbuchung.adopt",
-                json!({ "year": 2026, "key": "ug_ruecklage" }),
+                json!({ "year": 2026, "schluessel": "ug_ruecklage" }),
             )
             .await;
         assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
@@ -1689,7 +1689,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 &t,
                 &m,
                 "closing.set_input",
-                json!({ "year": 2026, "key": "verzicht_ug_ruecklage", "wert": { "verzicht": true } }),
+                json!({ "year": 2026, "schluessel": "verzicht_ug_ruecklage", "wert": { "verzicht": true } }),
             )
             .await;
         assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
@@ -1780,7 +1780,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 &t,
                 &m,
                 "closing.set_input",
-                json!({ "year": 2026, "key": k, "wert": w }),
+                json!({ "year": 2026, "schluessel": k, "wert": w }),
             )
             .await;
         }
@@ -1791,7 +1791,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|z| z["key"] == k)
+                .find(|z| z["schluessel"] == k)
                 .map(|z| z["wert"].clone())
         };
         assert!(eb["nicht_unterstuetzt"].is_null(), "{eb}");
@@ -1871,7 +1871,7 @@ async fn ug_ruecklage_und_ausschuettung() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
@@ -1917,13 +1917,13 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
     for x in w["proposals"].as_array().unwrap() {
-        let k = x["key"].as_str().unwrap();
+        let k = x["schluessel"].as_str().unwrap();
         if x["state"] == "frage"
             && x["kind"] == "gefragt"
             && x["eingabe"].is_string()
@@ -1934,7 +1934,7 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
                 &t,
                 &m,
                 "closing.set_input",
-                json!({ "year": 2026, "key": format!("verzicht_{k}"), "wert": { "verzicht": true } }),
+                json!({ "year": 2026, "schluessel": format!("verzicht_{k}"), "wert": { "verzicht": true } }),
             )
             .await;
         }
@@ -2160,7 +2160,7 @@ async fn ausschuettung_buchen_und_anmelden() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["key"] == "kapest-2027-06-30")
+        .find(|z| z["schluessel"] == "kapest-2027-06-30")
         .unwrap();
     // 19.583 + 1.077,10 SolZ + 1.664,51 KiSt.
     assert_eq!(

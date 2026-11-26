@@ -365,10 +365,10 @@ mod tests {
 
     fn werte() -> Werte {
         Werte::aus(&json!([
-            { "key": "kapitalertragsteuer_satz", "wert": "25" },
-            { "key": "solidaritaetszuschlag_satz", "wert": "5.5" },
-            { "key": "kirchensteuer_rundung", "wert": "kaufmaennisch" },
-            { "key": "volle_euro", "wert": "einbehalt_abgerundet" },
+            { "schluessel": "kapitalertragsteuer_satz", "wert": "25" },
+            { "schluessel": "solidaritaetszuschlag_satz", "wert": "5.5" },
+            { "schluessel": "kirchensteuer_rundung", "wert": "kaufmaennisch" },
+            { "schluessel": "volle_euro", "wert": "einbehalt_abgerundet" },
         ]))
     }
 

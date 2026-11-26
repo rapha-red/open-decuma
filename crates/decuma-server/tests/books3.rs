@@ -587,7 +587,7 @@ async fn own_numbers_are_unique_and_gaps_warn() {
         let mut p = json!({ "customer_id": k, "number": nr, "rechnungsdatum": "2026-03-02", "leistungsdatum": "2026-03-01",
             "netto": format!("{n}00.00"), "steuersatz": "19" });
         if let Some(q) = quelle {
-            p["source"] = json!(q);
+            p["quelle"] = json!(q);
         }
         p
     };

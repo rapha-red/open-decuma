@@ -24,7 +24,6 @@ pub struct Quelle {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Auswahl {
-    #[serde(rename = "key")]
     pub schluessel: Vec<String>,
     #[serde(rename = "role")]
     pub rolle: String,
@@ -38,7 +37,6 @@ pub struct Auswahl {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Feld {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub kennzahl: Option<String>,
@@ -79,14 +77,12 @@ pub struct Feld {
     #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Parameter {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub wert: String,
     pub verifiziert: bool,
@@ -94,14 +90,12 @@ pub struct Parameter {
     #[serde(rename = "notice")]
     pub hinweis: String,
     #[serde(default, skip_serializing)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PruefRegel {
-    #[serde(rename = "key")]
     pub schluessel: String,
     /// vorzeichen (not negative), pflicht (always filled), paar (a Bemessungsgrundlage and its
     /// tax, entered together) or rueckfrage (a line of one of `steuerschluessel` in the period
@@ -113,7 +107,6 @@ pub struct PruefRegel {
     pub steuerschluessel: Vec<String>,
     pub fundstelle: String,
     #[serde(default)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -131,12 +124,10 @@ pub struct VordruckKz {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Vordruck {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub fundstelle: String,
     pub kennzahlen: Vec<VordruckKz>,
     #[serde(default)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -145,7 +136,6 @@ pub struct Vordruck {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Datei {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub format: String,
     pub bestaetigt: bool,
@@ -153,7 +143,6 @@ pub struct Datei {
     pub max_zeilen: Option<usize>,
     pub norm: String,
     #[serde(default)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -185,7 +174,7 @@ impl Definition {
     pub fn aus_eintraegen(kennung: &str, gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
         let (mut parameter, mut felder, mut pruefungen, mut vordruck, mut datei) = (vec![], vec![], vec![], None, None);
         for v in inhalt {
-            match serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["key"]))? {
+            match serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["schluessel"]))? {
                 Eintrag::Parameter(p) => parameter.push(p),
                 Eintrag::Feld(f) => felder.push(f),
                 Eintrag::Pruefung(p) => pruefungen.push(p),

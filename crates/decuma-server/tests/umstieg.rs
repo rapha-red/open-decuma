@@ -839,7 +839,7 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     .await;
     // The accounts of the case: unknown ones named, those with a tax meaning answered "no tax".
     for q in i.analyse(&t, &m, &id).await["questions"].as_array().unwrap() {
-        let k = q["key"].as_str().unwrap();
+        let k = q["schluessel"].as_str().unwrap();
         match q["kind"].as_str().unwrap() {
             "konto" => {
                 i.ok(

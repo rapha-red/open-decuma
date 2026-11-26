@@ -257,7 +257,7 @@ impl I {
             .as_array()
             .unwrap()
             .iter()
-            .find(|w| w["key"] == k)
+            .find(|w| w["schluessel"] == k)
             .unwrap()
             .clone()
     }
@@ -345,7 +345,7 @@ async fn foreign_currency_at_the_monthly_rate() {
         netto.push(dec(&basis["amount"]));
         let v = i.q(&t, &m, "case.get", json!({ "case_id": r["case_id"] })).await;
         assert_eq!(v["umrechnung"]["waehrung"], "USD", "{v}");
-        assert_eq!(v["umrechnung"]["source"], "regelwerk");
+        assert_eq!(v["umrechnung"]["quelle"], "regelwerk");
         let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": bel["beleg_id"] })).await;
         assert_eq!(
             beleg["belegdaten"]["felder"]["rows"][0]["netto"]["wert"], "100.00",
@@ -650,7 +650,7 @@ async fn kz_leer(i: &I, t: &str, m: &str, meldung: &str, k: &str) -> bool {
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["key"] == k)
+        .find(|w| w["schluessel"] == k)
         .is_none_or(|w| dec(&w["gemeldet"]).is_zero())
 }
 
@@ -853,7 +853,7 @@ async fn kassenbuch() {
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     let buch = i.q(&t, &m, "cash_book.get", json!({ "kasse_id": kasse })).await;
-    let nr: Vec<i64> = buch["entries"]
+    let nr: Vec<i64> = buch["eintraege"]
         .as_array()
         .unwrap()
         .iter()
@@ -867,7 +867,7 @@ async fn kassenbuch() {
         b("3.00"),
         "the Kasse Konto plus the fixed opening balance (no Buchung, as for a Bankkonto) equals the running balance"
     );
-    let erste = buch["entries"][1]["entry_id"].as_str().unwrap().to_string();
+    let erste = buch["eintraege"][1]["entry_id"].as_str().unwrap().to_string();
     let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.app)
         .await
         .unwrap();
@@ -893,7 +893,7 @@ async fn kassenbuch() {
         )
         .await;
     assert_eq!(
-        (r["difference"].as_str(), r["entry"]["bestand"].as_str()),
+        (r["difference"].as_str(), r["eintrag"]["bestand"].as_str()),
         (Some("-0.50"), Some("19.50")),
         "{r}"
     );
@@ -1897,14 +1897,14 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
         &t,
         &m,
         "closing.set_input",
-        json!({ "year": 2026, "key": "einzelwertberichtigung", "wert": { "amount": "600.00", "posten_id": posten } }),
+        json!({ "year": 2026, "schluessel": "einzelwertberichtigung", "wert": { "amount": "600.00", "posten_id": posten } }),
     )
     .await;
     i.ok(
         &t,
         &m,
         "abschlussbuchung.adopt",
-        json!({ "year": 2026, "key": "einzelwertberichtigung" }),
+        json!({ "year": 2026, "schluessel": "einzelwertberichtigung" }),
     )
     .await;
     let r = i

@@ -319,7 +319,6 @@ pub struct SvFeld {
 pub struct SvMeldung {
     /// Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
     /// `jm-<jahr>-<arbeitnehmer_id>`.
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "kind")]
     pub art: SvArt,
@@ -674,7 +673,6 @@ pub struct SvVermerkenPayload {
     pub betrieb_id: Option<Uuid>,
     #[serde(rename = "year")]
     pub jahr: i32,
-    #[serde(rename = "key")]
     pub schluessel: String,
     /// The day the person sent the report in the portal.
     pub am: NaiveDate,

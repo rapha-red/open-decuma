@@ -402,7 +402,6 @@ pub struct Tagesabschluss {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingetragen {
-    #[serde(rename = "entry_id")]
     pub eintrag_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: i64,
@@ -634,7 +633,6 @@ async fn buchen(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EintragId {
-    #[serde(rename = "entry_id")]
     pub eintrag_id: Uuid,
 }
 
@@ -714,7 +712,6 @@ pub struct Kassensturz {
     /// Counted minus Soll: below zero a Fehlbetrag, above zero an Überschuss.
     #[serde(rename = "difference")]
     pub differenz: Betrag,
-    #[serde(rename = "entry")]
     pub eintrag: Option<Eingetragen>,
 }
 
@@ -817,7 +814,6 @@ pub struct BuchPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KasseEintrag")]
 pub struct Eintrag {
-    #[serde(rename = "entry_id")]
     pub eintrag_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: i64,
@@ -842,7 +838,6 @@ pub struct Eintrag {
 pub struct Kassenbuch {
     pub kasse: Kasse,
     pub anfangsbestand: Betrag,
-    #[serde(rename = "entries")]
     pub eintraege: Vec<Eintrag>,
     pub endbestand: Betrag,
 }

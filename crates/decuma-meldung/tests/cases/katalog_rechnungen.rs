@@ -118,10 +118,10 @@ fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartn
         _ => "CH",
     };
     serde_json::from_value(json!({
-        "business_partner_id": "00000000-0000-0000-0000-000000000001",
-        "roles": ["kunde"], "name": "Beispiel Kunde GmbH", "street": "Beispielweg 2", "postal_code": "54321",
-        "city": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
-        "created_at": "2026-01-01T00:00:00Z"
+        "geschaeftspartner_id": "00000000-0000-0000-0000-000000000001",
+        "rollen": ["kunde"], "name": "Beispiel Kunde GmbH", "strasse": "Beispielweg 2", "plz": "54321",
+        "ort": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
+        "erstellt_am": "2026-01-01T00:00:00Z"
     }))
     .expect("Geschaeftspartner")
 }
@@ -144,8 +144,8 @@ fn absender(ust_idnr: bool, steuernummer: bool) -> rechnung::Absender {
 
 fn position(kat: &str, schluessel: &str, satz: &str) -> rechnung::Position {
     serde_json::from_value(json!({
-        "pos": 1, "produkt_id": null, "name": "Beratung", "menge": "10", "einheit": "Stunde",
-        "preis_netto": "100.00", "netto": "1000.00", "category": kat, "steuersatz": satz,
+        "pos": 1, "produkt_id": null, "bezeichnung": "Beratung", "menge": "10", "einheit": "Stunde",
+        "preis_netto": "100.00", "netto": "1000.00", "kategorie": kat, "steuersatz": satz,
         "steuerschluessel": schluessel, "behandlung": ""
     }))
     .expect("Position")
@@ -196,17 +196,17 @@ fn beleg(zeilen: &[(&str, &str, &str, &str)], v: &Verkaeufer, land: &str, kaeufe
     let zeilen: Vec<_> = zeilen
         .iter()
         .map(|(m, p, k, s)| {
-            json!({"name": "Beratung", "menge": m, "einheit": "Stunde", "preis_netto": p,
+            json!({"bezeichnung": "Beratung", "menge": m, "einheit": "Stunde", "preis_netto": p,
                    "steuerschluessel": k, "steuersatz": s})
         })
         .collect();
     serde_json::from_value(json!({
-        "type": "380", "number": "RE-2026-0001", "rechnungsdatum": "2026-11-24", "due_on": "2026-12-08",
-        "leistungsdatum": "2026-11-20", "sender": a,
-        "kaeufer": {"name": "Beispiel AG", "street": "Beispielgasse 3", "postal_code": "8000", "city": "Beispielort",
+        "typ": "380", "nummer": "RE-2026-0001", "rechnungsdatum": "2026-11-24", "faellig_am": "2026-12-08",
+        "leistungsdatum": "2026-11-20", "absender": a,
+        "kaeufer": {"name": "Beispiel AG", "strasse": "Beispielgasse 3", "plz": "8000", "ort": "Beispielort",
                     "land": land, "email": "rechnungen@example.org", "referenz": "KD-0051",
                     "ust_idnr": if kaeufer_ust { Some(EU_UST) } else { None }},
-        "rows": zeilen
+        "zeilen": zeilen
     }))
     .expect("Beleg")
 }
@@ -693,7 +693,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             // Rechnung is complete; 7: an empty description is refused.
             let ohne_anschrift = serde_json::from_value::<Geschaeftspartner>({
                 let mut k = serde_json::to_value(&inland).unwrap();
-                k["street"] = json!(null);
+                k["strasse"] = json!(null);
                 k
             })
             .unwrap();
@@ -727,7 +727,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             )?;
             soll(
                 "nr 4 not refused",
-                nr(e, 4)?.get("complete").and_then(Value::as_bool),
+                nr(e, 4)?.get("vollstaendig").and_then(Value::as_bool),
                 Some(true),
             )
         }
@@ -832,7 +832,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         // E-Rechnung zu einer ausgestellten sonstigen Rechnung"): without the duty the same Rechnung
         // from the stored data; with it a Berichtigung of type 384, never a copy.
         "re-ausgang-015" | "re-ausgang-016" => {
-            let re = g.get("invoice").ok_or("rechnung")?;
+            let re = g.get("rechnung").ok_or("rechnung")?;
             let leistung = tag(re, "leistung_ausgefuehrt")?;
             let vorjahr = s(g, "gesamtumsatz_vorjahr").map(betrag);
             let pflicht = rechnung::e_pflicht_bestand(
@@ -926,7 +926,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         }
         // The XML is written from the stored Rechnung: the address as issued, never today's.
         "re-ausgang-017" => {
-            let re = g.get("invoice").ok_or("rechnung")?;
+            let re = g.get("rechnung").ok_or("rechnung")?;
             let alt = s(re, "anschrift_aussteller_auf_der_rechnung").ok_or("anschrift")?;
             let neu = g
                 .get("stammdaten_heute")
@@ -1187,7 +1187,7 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
             Ok(())
         }
         "re-eingang-010" => {
-            let netto = betrag(g.get("invoice").and_then(|x| s(x, "netto")).unwrap_or_default());
+            let netto = betrag(g.get("rechnung").and_then(|x| s(x, "netto")).unwrap_or_default());
             let st = steuer_aus_netto(netto, Betrag::from(19));
             soll(
                 "§ 13b tax and Vorsteuer",
@@ -1232,7 +1232,7 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     (
                         soll_n.get("vorsteuerabzug").and_then(Value::as_bool) == Some(true),
                         betrag(s(soll_n, "vorsteuer").unwrap_or_default()),
-                        soll_n.get("question").and_then(Value::as_bool) == Some(true),
+                        soll_n.get("rueckfrage").and_then(Value::as_bool) == Some(true),
                         s(soll_n, "warnung").is_some(),
                     ),
                 )?;
@@ -1240,7 +1240,7 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
             Ok(())
         }
         "re-eingang-018" => {
-            let r = g.get("invoice").ok_or("rechnung")?;
+            let r = g.get("rechnung").ok_or("rechnung")?;
             let (netto, steuer) = (
                 betrag(s(r, "netto").unwrap_or_default()),
                 betrag(s(r, "steuer").unwrap_or_default()),
@@ -1298,7 +1298,7 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
         // five details, else the period of the correction's arrival.
         "re-eingang-020" | "re-eingang-021" => {
             use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand};
-            let re = g.get("invoice").ok_or("rechnung")?;
+            let re = g.get("rechnung").ok_or("rechnung")?;
             let text = |x: &str| {
                 Some(Feld {
                     wert: x.to_string(),
@@ -1356,7 +1356,7 @@ fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let basis = datei["fall"]
                 .as_array()
                 .and_then(|a| a.iter().find(|f| s(f, "id") == Some("re-eingang-018")))
-                .and_then(|f| f.get("gegeben")?.get("invoice").cloned())
+                .and_then(|f| f.get("gegeben")?.get("rechnung").cloned())
                 .ok_or("basis re-eingang-018")?;
             let tag = |v: &Value, k: &str| {
                 s(v, k)

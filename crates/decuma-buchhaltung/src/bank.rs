@@ -1898,7 +1898,6 @@ pub struct Eintrag {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Bankumsatz {
     /// For an item of a batch entry: the entry it belongs to (its items show as one entry).
-    #[serde(rename = "entry")]
     pub eintrag: Option<Eintrag>,
     /// The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).
     pub ende_zu_ende_referenz: Option<String>,

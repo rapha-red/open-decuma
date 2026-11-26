@@ -18,7 +18,6 @@ use crate::{conflict, internal, validation};
 #[schemars(rename = "ZahlungsplanZeile")]
 pub struct Zeile {
     /// Stable key of the row, to record it as paid.
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub steuerart: String,
     /// The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
@@ -411,7 +410,6 @@ pub struct VermerkenPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
     /// `schluessel` of the row.
-    #[serde(rename = "key")]
     pub schluessel: String,
     /// The day the payment counts as made (the credit at the Finanzamt).
     #[serde(rename = "paid_on")]
@@ -849,7 +847,6 @@ impl Command for Vermerken {
 pub struct AbgleichenPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub umsatz_id: Uuid,
     /// For a row not recorded as paid yet: the day of the credit at the Finanzamt.

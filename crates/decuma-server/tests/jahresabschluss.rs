@@ -150,7 +150,7 @@ fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["key"] == s)
+        .find(|x| x["schluessel"] == s)
         .unwrap_or(&Value::Null)
 }
 
@@ -233,7 +233,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
@@ -242,7 +242,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": "hebesatz", "wert": { "percent": "150" } }),
+            json!({ "year": 2026, "schluessel": "hebesatz", "wert": { "percent": "150" } }),
         )
         .await;
     assert_eq!(s, 422, "below the minimum Hebesatz of 2026: {r}");
@@ -250,7 +250,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         &t,
         &m,
         "closing.set_input",
-        json!({ "year": 2026, "key": "hebesatz", "wert": { "percent": "400" } }),
+        json!({ "year": 2026, "schluessel": "hebesatz", "wert": { "percent": "400" } }),
     )
     .await;
     let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
@@ -270,7 +270,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
             &t,
             &m,
             "abschlussbuchung.adopt",
-            json!({ "year": 2026, "key": "gewerbesteuer" }),
+            json!({ "year": 2026, "schluessel": "gewerbesteuer" }),
         )
         .await;
     assert_eq!(s, 409, "{r}");
@@ -279,7 +279,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         &t,
         &m,
         "abschlussbuchung.adopt",
-        json!({ "year": 2026, "key": "rueckstellung_abschlusskosten" }),
+        json!({ "year": 2026, "schluessel": "rueckstellung_abschlusskosten" }),
     )
     .await;
     let (s, r) = i.cmd(&t, &m, "asset.update_useful_life", aendern).await;
@@ -424,7 +424,7 @@ fn pruefung<'a>(w: &'a Value, s: &str) -> Vec<&'a Value> {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|x| x["key"] == s)
+        .filter(|x| x["schluessel"] == s)
         .collect()
 }
 
@@ -471,7 +471,7 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
@@ -701,7 +701,7 @@ async fn gesperrt_2026(i: &I) -> (String, String) {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
@@ -906,7 +906,7 @@ async fn wechsel_verwaltung() {
         &t,
         &m,
         "tax_payment.record",
-        json!({ "year": 2027, "key": format!("bescheid-{}-0", b["id"].as_str().unwrap()), "paid_on": "2027-02-14",
+        json!({ "year": 2027, "schluessel": format!("bescheid-{}-0", b["id"].as_str().unwrap()), "paid_on": "2027-02-14",
                 "bank_account_id": bk["bank_account_id"] }),
     )
     .await;
@@ -1019,7 +1019,7 @@ async fn a_loss_year_declines_the_tax_provisions() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
@@ -1028,7 +1028,7 @@ async fn a_loss_year_declines_the_tax_provisions() {
         &t,
         &m,
         "closing.set_input",
-        json!({ "year": 2026, "key": "verzicht_rueckstellung_abschlusskosten", "wert": { "reason": "keine" } }),
+        json!({ "year": 2026, "schluessel": "verzicht_rueckstellung_abschlusskosten", "wert": { "reason": "keine" } }),
     )
     .await;
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
@@ -1047,7 +1047,7 @@ async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
     let (t, m) = i.gmbh().await;
     assert_eq!(i.buchen(&t, &m, "2026-03-31", "1800", "4400", "30000.00").await.0, 200);
     assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "10000.00").await.0, 200);
-    let angabe = |s: &'static str, w: Value| json!({ "year": 2026, "key": s, "wert": w });
+    let angabe = |s: &'static str, w: Value| json!({ "year": 2026, "schluessel": s, "wert": w });
     for (s, w) in [
         ("vorjahr", json!({ "neugruendung": false })),
         ("hebesatz", json!({ "percent": "400" })),
@@ -1063,7 +1063,7 @@ async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
     ] {
         let x = vorschlag(&w, s);
         assert_eq!(
-            (&x["state"], &x["question"]["key"]),
+            (&x["state"], &x["question"]["schluessel"]),
             (&json!("frage"), &json!(k)),
             "{x}"
         );

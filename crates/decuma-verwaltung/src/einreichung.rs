@@ -589,10 +589,10 @@ mod tests {
     #[test]
     fn limits_of_the_attachments() {
         let w = Werte::aus(&serde_json::json!([
-            { "key": "anzahl", "wert": "20" },
-            { "key": "seiten_je_anhang", "wert": "200" },
-            { "key": "mb_je_anhang", "wert": "10" },
-            { "key": "mb_gesamt", "wert": "36.91" },
+            { "schluessel": "anzahl", "wert": "20" },
+            { "schluessel": "seiten_je_anhang", "wert": "200" },
+            { "schluessel": "mb_je_anhang", "wert": "10" },
+            { "schluessel": "mb_gesamt", "wert": "36.91" },
         ]));
         let mb = 1024 * 1024;
         let x = |seiten, bytes| Anhang { seiten, bytes };

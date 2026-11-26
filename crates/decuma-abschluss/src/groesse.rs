@@ -48,7 +48,7 @@ pub struct Schwellen {
 impl Schwellen {
     pub fn aus(e: &[Value]) -> Option<Self> {
         let s = |k: &str| -> Option<Schwelle> {
-            let e = e.iter().find(|e| e["key"] == k)?;
+            let e = e.iter().find(|e| e["schluessel"] == k)?;
             let b = |f: &str| e[f].as_str()?.parse().ok();
             Some(Schwelle {
                 bilanzsumme: b("bilanzsumme")?,

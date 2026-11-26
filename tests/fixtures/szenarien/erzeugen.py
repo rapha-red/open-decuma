@@ -62,7 +62,7 @@ class Seed:
 
     def zahlen(self, schluessel, datum, jahr=None, bank="$bank"):
         """The payment of a tax on its day, as one Buchung (tax_payment.record)."""
-        p = {"year": jahr or int(datum[:4]), "key": schluessel, "paid_on": datum}
+        p = {"year": jahr or int(datum[:4]), "schluessel": schluessel, "paid_on": datum}
         if bank:
             p["bank_account_id"] = bank
         self.s("tax_payment.record", p, zeit=datum + "T12:00:00Z")
@@ -313,11 +313,11 @@ def gmbh():
                  # No loss was ever assessed (§ 10d Abs. 4 EStG, § 10a Satz 6 GewStG): 0, asked all the same.
                  ("verlustvortrag_koerperschaftsteuer", {"amount": "0.00"}),
                  ("verlustvortrag_gewerbesteuer", {"amount": "0.00"})]:
-        s("closing.set_input", {"year": 2026, "key": k, "wert": w}, zeit="2027-03-02")
+        s("closing.set_input", {"year": 2026, "schluessel": k, "wert": w}, zeit="2027-03-02")
     s("closing.proposals", {"year": 2026}, abfrage=True)
     s("abschlussbuchung.adopt", {"year": 2026})
     for k in ["rueckstellung_abschlusskosten", "gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"]:
-        s("abschlussbuchung.adopt", {"year": 2026, "key": k})
+        s("abschlussbuchung.adopt", {"year": 2026, "schluessel": k})
     s("jahresabschluss.prepare", {"year": 2026}, merke={"ja_hash": "hash"})
     # Linear from March over 5 years: 12,000 / 5 x 10/12 (§ 7 Abs. 1 Satz 1 and 4 EStG); the GWG in full
     # (§ 6 Abs. 2 EStG, 650 net); Soli 5.5 % of the Körperschaftsteuer, cents cut (§ 4 Satz 1 SolzG).
@@ -394,7 +394,7 @@ def ug():
         for k, w in [("arbeitnehmer", {"count": "0"}), ("vorjahr", {"neugruendung": neu}),
                      ("holding", {"nur_beteiligungen": False}), ("hebesatz", {"percent": "400"}),
                      ("rueckstellung_abschlusskosten", {"amount": "800.00"})]:
-            s("closing.set_input", {"year": jahr, "key": k, "wert": w}, zeit=zeit)
+            s("closing.set_input", {"year": jahr, "schluessel": k, "wert": w}, zeit=zeit)
         if jahr == 2027:
             # The loss carried forward is asked; Decuma proposes the remaining amount of its own returns
             # of 2026 (a founding year: no carry-back, nothing earlier), the person confirms it.
@@ -404,13 +404,13 @@ def ug():
                 "vorschlaege[schluessel=gewerbesteuer]/frage/schluessel": "verlustvortrag_gewerbesteuer",
                 "vorschlaege[schluessel=gewerbesteuer]/frage/vorschlag": "16895.00"})
             for k in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]:
-                s("closing.set_input", {"year": jahr, "key": k, "wert": {"amount": "16895.00"}}, zeit=zeit)
+                s("closing.set_input", {"year": jahr, "schluessel": k, "wert": {"amount": "16895.00"}}, zeit=zeit)
         s("abschlussbuchung.adopt", {"year": jahr})
-        s("abschlussbuchung.adopt", {"year": jahr, "key": "rueckstellung_abschlusskosten"})
+        s("abschlussbuchung.adopt", {"year": jahr, "schluessel": "rueckstellung_abschlusskosten"})
         # A loss year has no tax to book (no entry); then the entries of the UG reserve.
         if jahr == 2027:
             for k in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"]:
-                s("abschlussbuchung.adopt", {"year": jahr, "key": k})
+                s("abschlussbuchung.adopt", {"year": jahr, "schluessel": k})
         s("abschlussbuchung.adopt", {"year": jahr})
         s("jahresabschluss.prepare", {"year": jahr}, merke={f"ja{jahr}": "hash"})
 

@@ -39,7 +39,6 @@ pub struct Eintrag {
     /// "laut Bescheid" and the like where no day can be computed.
     #[serde(rename = "notice")]
     pub hinweis: Option<String>,
-    #[serde(rename = "entry")]
     pub eintrag: bool,
 }
 

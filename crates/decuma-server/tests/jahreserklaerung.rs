@@ -386,7 +386,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "key": s, "wert": w }),
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
@@ -406,7 +406,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (_, k) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     {
         let q = &k["questions"][0];
-        assert_eq!(q["key"], "verlustvortrag", "{k}");
+        assert_eq!(q["schluessel"], "verlustvortrag", "{k}");
         let (s, r) = i
             .cmd(
                 &t,
@@ -450,7 +450,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             .map(|z| {
                 format!(
                     "{} {} {}\n",
-                    z["key"].as_str().unwrap(),
+                    z["schluessel"].as_str().unwrap(),
                     z["origin"].as_str().unwrap(),
                     z["wert"]
                 )
@@ -460,7 +460,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|z| format!("markierung {}\n", z["key"])),
+                    .map(|z| format!("markierung {}\n", z["schluessel"])),
             )
             .collect::<String>()
             + &format!("abschluss {}\n", x["abschluss"])
@@ -510,7 +510,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["key"] == "verdeckte_gewinnausschuettung")
+        .find(|x| x["schluessel"] == "verdeckte_gewinnausschuettung")
         .unwrap_or_else(|| panic!("{k3}"));
     let ausloeser = vga["trigger"].to_string();
     assert!(ausloeser.contains("Erika Muster, gesellschafter"), "{vga}");
@@ -586,7 +586,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|z| z["key"] == k)
+            .find(|z| z["schluessel"] == k)
             .map(|z| z["wert"].clone())
     };
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
@@ -597,7 +597,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         .as_array()
         .unwrap()
         .iter()
-        .filter_map(|f| f["key"].as_str())
+        .filter_map(|f| f["schluessel"].as_str())
         .collect();
     assert_eq!(
         fragen,

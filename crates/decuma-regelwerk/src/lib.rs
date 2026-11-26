@@ -218,12 +218,12 @@ fn version(d: &Datei, out: &mut Vec<String>) -> Option<Version> {
         out.push(format!("{n}: no retrieval date ([quelle] abgerufen_am)"));
     }
     for (i, e) in kopf.eintrag.iter().enumerate() {
-        let Some(schluessel) = e.get("key").and_then(|s| s.as_str()) else {
+        let Some(schluessel) = e.get("schluessel").and_then(|s| s.as_str()) else {
             out.push(format!("{n}: entry {} has no schluessel", i + 1));
             continue;
         };
         // An entry's own source replaces the file's as a whole.
-        let (url, am) = match e.get("source") {
+        let (url, am) = match e.get("quelle") {
             None => (quelle_url.clone(), abgerufen_am),
             Some(q) => match q.clone().try_into::<QuelleRoh>() {
                 Ok(q) => (
@@ -265,9 +265,9 @@ fn version(d: &Datei, out: &mut Vec<String>) -> Option<Version> {
     };
     // The whole version counts: content, range end, source and Verifikationsstatus.
     let canonical = serde_jcs::to_vec(&json!({
-        "kind": v.art, "kennung": v.kennung, "valid_from": v.gueltig_ab, "valid_until": v.gueltig_bis,
-        "source_url": v.quelle_url, "abgerufen_am": v.abgerufen_am, "verifikation": v.verifikation,
-        "content": v.inhalt,
+        "art": v.art, "kennung": v.kennung, "gueltig_ab": v.gueltig_ab, "gueltig_bis": v.gueltig_bis,
+        "quelle_url": v.quelle_url, "abgerufen_am": v.abgerufen_am, "verifikation": v.verifikation,
+        "inhalt": v.inhalt,
     }))
     .expect("canonical JSON");
     v.hash = Sha256::digest(&canonical).to_vec();
@@ -314,13 +314,13 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
         .iter()
         .filter(|v| v.art == Art::Gliederung)
         .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
-        .filter_map(|e| Some((e["key"].as_str()?, e)))
+        .filter_map(|e| Some((e["schluessel"].as_str()?, e)))
         .collect();
     for g in versionen.iter().filter(|v| v.art == Art::Gliederung) {
         // (kennung, from, to, position) of every range.
         let mut r: Vec<(&str, &str, &str, &str)> = vec![];
         for e in g.inhalt.as_array().into_iter().flatten() {
-            let pos = e["key"].as_str().unwrap_or_default();
+            let pos = e["schluessel"].as_str().unwrap_or_default();
             for (kennung, bs) in e["bereiche"].as_object().into_iter().flatten() {
                 for b in bs.as_array().into_iter().flatten() {
                     let b = b.as_str().unwrap_or_default().split(':').next().unwrap_or_default();
@@ -352,15 +352,15 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
     for v in versionen.iter().filter(|v| v.art == Art::Kontenrahmen) {
         let mut rollen: BTreeMap<&str, &str> = BTreeMap::new();
         for k in v.inhalt.as_array().into_iter().flatten() {
-            let nr = k["key"].as_str().unwrap_or_default();
-            if let Some(r) = k["role"].as_str()
+            let nr = k["schluessel"].as_str().unwrap_or_default();
+            if let Some(r) = k["rolle"].as_str()
                 && let Some(erst) = rollen.insert(r, nr)
             {
                 out.push(format!("{}: role {r} names {erst} and {nr}", v.datei));
             }
         }
         for k in v.inhalt.as_array().into_iter().flatten() {
-            let nr = k["key"].as_str().unwrap_or_default();
+            let nr = k["schluessel"].as_str().unwrap_or_default();
             let Some(pos) = k["position"].as_str() else {
                 out.push(format!("{}: Konto {nr} has no position", v.datei));
                 continue;

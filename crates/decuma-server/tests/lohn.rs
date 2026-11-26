@@ -1164,7 +1164,7 @@ fn posten<'a>(z: &'a Value, schluessel: &str) -> &'a Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|p| p["key"].as_str().unwrap().starts_with(schluessel))
+        .find(|p| p["schluessel"].as_str().unwrap().starts_with(schluessel))
         .unwrap_or_else(|| panic!("{schluessel}: {z}"))
 }
 
@@ -1335,7 +1335,7 @@ async fn zahlungen_januar_und_sepa() {
     // The payment by hand: the day is required; contributions before the run, wages on the day,
     // the Lohnsteuer a day late.
     let zahlen = |k: &str, datum: Option<&str>| {
-        let k = posten(&z, k)["key"].clone();
+        let k = posten(&z, k)["schluessel"].clone();
         let mut p = json!({ "month": "2026-01", "posten": k });
         if let Some(d) = datum {
             p["date"] = json!(d);
@@ -1374,7 +1374,7 @@ async fn zahlungen_januar_und_sepa() {
             &t,
             &m,
             "payroll.record_payment",
-            json!({ "month": "2026-01", "posten": posten(&z, "beitraege")["key"], "bank_transaction_id": ids[0] }),
+            json!({ "month": "2026-01", "posten": posten(&z, "beitraege")["schluessel"], "bank_transaction_id": ids[0] }),
         )
         .await;
     assert!(codes(&r).is_empty(), "{r}");
@@ -1398,7 +1398,7 @@ async fn zahlungen_januar_und_sepa() {
             &t,
             &m,
             "payroll.record_payment",
-            json!({ "month": "2026-01", "posten": p["key"], "bank_transaction_id": p["candidate"]["bank_transaction_id"] }),
+            json!({ "month": "2026-01", "posten": p["schluessel"], "bank_transaction_id": p["candidate"]["bank_transaction_id"] }),
         )
         .await;
     }
@@ -1518,7 +1518,7 @@ async fn jahresende_und_sv_meldungen() {
     let alle = sv["meldungen"].as_array().unwrap();
     let meldung = |k: &str| {
         alle.iter()
-            .find(|x| x["key"] == k)
+            .find(|x| x["schluessel"] == k)
             .unwrap_or_else(|| panic!("{k}: {sv}"))
     };
     let wert =
@@ -1570,7 +1570,7 @@ async fn jahresende_und_sv_meldungen() {
             json!({ "name": "Agent", "approval_classes": ["filing"] }),
         )
         .await;
-    let v = json!({ "year": 2026, "key": "bn-2026-01-00000001", "am": "2026-01-26" });
+    let v = json!({ "year": 2026, "schluessel": "bn-2026-01-00000001", "am": "2026-01-26" });
     let (s, r) = i
         .post(
             "/v1/commands/sv_meldung.record",

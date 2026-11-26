@@ -54,7 +54,7 @@ fn datei(f: &Value, x: &Value, zeilen: &[Value]) -> Vec<u8> {
     let kopf = vorlauf(f, x);
     let version: u32 = datev::felder(&kopf).get(4).and_then(|v| v.parse().ok()).unwrap_or(13);
     let n = x
-        .get("columns")
+        .get("spalten")
         .and_then(Value::as_integer)
         .map(|n| n as usize)
         .or_else(|| datev::spalten(version))
@@ -199,7 +199,7 @@ fn schluesseltabelle(r: &Regeln, f: &Value, g: &Value) -> Result<(), String> {
             (b_, x) => return Err(format!("line {n}: expected {b_}, engine {x:?}")),
         }
     }
-    if let Some(rf) = e.get("questions").and_then(Value::as_array) {
+    if let Some(rf) = e.get("rueckfragen").and_then(Value::as_array) {
         for q in rf {
             let k = s(q, "schluessel").unwrap_or_default();
             let zeilen: Vec<i64> = liste(q, "zeilen").iter().filter_map(Value::as_integer).collect();
@@ -261,8 +261,8 @@ fn kennzahlen(r: &Regeln, tag: NaiveDate, st: &datev::Steuer, soll: Option<&Valu
 
 fn buchung(z: &Zeile) -> Value {
     let mut t = toml::Table::new();
-    t.insert("date".into(), Value::String(z.datum.to_string()));
-    t.insert("amount".into(), Value::String(format!("{:.2}", z.betrag)));
+    t.insert("datum".into(), Value::String(z.datum.to_string()));
+    t.insert("betrag".into(), Value::String(format!("{:.2}", z.betrag)));
     for (k, v) in [
         ("soll", &z.soll),
         ("haben", &z.haben),
@@ -303,8 +303,8 @@ fn vortragskonten() -> BTreeSet<String> {
     alle.iter()
         .filter(|v| v.0 == decuma_regelwerk::Art::Kontenrahmen)
         .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
-        .filter(|e| e.get("kind").and_then(|a| a.as_str()) == Some("vortrag"))
-        .filter_map(|e| e.get("key").and_then(|k| k.as_str()).map(String::from))
+        .filter(|e| e.get("art").and_then(|a| a.as_str()) == Some("vortrag"))
+        .filter_map(|e| e.get("schluessel").and_then(|k| k.as_str()).map(String::from))
         .collect()
 }
 
@@ -312,7 +312,7 @@ fn vortragskonten() -> BTreeSet<String> {
 fn importieren(f: &Value, g: &Value, x: &Value) -> Result<(datev::Stapel, Vec<Value>), String> {
     let bytes = datei(f, x, liste(x, "zeilen"));
     let st = datev::lesen("EXTF_Test.csv", &bytes).map_err(|e| format!("refused: {}", e.message))?;
-    let steuer = if g.get("assignment").is_some() || g.get("automatikkonten").is_some() {
+    let steuer = if g.get("zuordnung").is_some() || g.get("automatikkonten").is_some() {
         steuer_zeilen(&st.zeilen, &zuordnung(g), st.vorlauf.sachkontenlaenge)?
     } else {
         vec![]
@@ -323,17 +323,17 @@ fn importieren(f: &Value, g: &Value, x: &Value) -> Result<(datev::Stapel, Vec<Va
 fn import(f: &Value, g: &Value) -> Result<(), String> {
     let e = f.get("erwartet");
     let ablehnung = f.get("erwartet_ablehnung").is_some();
-    let dateien: Vec<&Value> = match g.get("files").and_then(Value::as_array) {
+    let dateien: Vec<&Value> = match g.get("dateien").and_then(Value::as_array) {
         Some(d) => d.iter().collect(),
         None => vec![g],
     };
     for (n, x) in dateien.iter().enumerate() {
         // A file of the case without its own lines takes those of the case.
         let mut x = (*x).clone();
-        if x.get("rows").is_none()
-            && let (Some(t), Some(z)) = (x.as_table_mut(), g.get("rows"))
+        if x.get("zeilen").is_none()
+            && let (Some(t), Some(z)) = (x.as_table_mut(), g.get("zeilen"))
         {
-            t.insert("rows".into(), z.clone());
+            t.insert("zeilen".into(), z.clone());
         }
         let r = importieren(f, g, &x);
         if ablehnung
@@ -595,8 +595,8 @@ fn export(f: &Value, g: &Value) -> Result<(), String> {
     for (nr, fest) in varianten {
         let a = Ausfuhr {
             stammdaten: stammdaten(g),
-            von: g.get("period").and_then(|z| s(z, "von")).map_or(a_von, d),
-            bis: g.get("period").and_then(|z| s(z, "bis")).map_or(a_bis, d),
+            von: g.get("zeitraum").and_then(|z| s(z, "von")).map_or(a_von, d),
+            bis: g.get("zeitraum").and_then(|z| s(z, "bis")).map_or(a_bis, d),
             bezeichnung: s(g, "bezeichnung").unwrap_or_default().into(),
             festschreibung: fest,
             erzeugt_am: NaiveDateTime::parse_from_str(erzeugt, "%Y-%m-%dT%H:%M:%S%.3f").map_err(|e| e.to_string())?,
@@ -659,7 +659,7 @@ fn export(f: &Value, g: &Value) -> Result<(), String> {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("read back refused: {}", e.message))?
             .concat();
-        if let Some(w) = e.get("read") {
+        if let Some(w) = e.get("gelesen") {
             gleich("gelesen", &Value::Array(gelesen.iter().map(buchung).collect()), w)?;
         }
         if e.get("gelesen_gleich_journal").and_then(Value::as_bool) == Some(true) {

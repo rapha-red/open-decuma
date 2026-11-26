@@ -20,7 +20,7 @@ use crate::{DE, betrieb, not_found, validation};
 /// `with rolle as (...)`: code never names a Konto number.
 macro_rules! rollen {
     () => {
-        "select kp.betrieb_id, k->>'role' as rolle, k->>'key' as konto
+        "select kp.betrieb_id, k->>'role' as rolle, k->>'schluessel' as konto
            from kontenplan kp
            join regelwerk_version r on r.art = 'kontenrahmen' and r.kennung = kp.kontenrahmen
              and r.gueltig_ab = kp.kontenrahmen_ab

@@ -890,7 +890,6 @@ pub struct Rueckfrage {
     /// Kontenrahmen does not know), zeile (a line: net account or tax).
     #[serde(rename = "kind")]
     pub art: String,
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "file")]
     pub datei: Option<String>,
@@ -949,7 +948,6 @@ pub struct MeldungZeile {
 #[schemars(rename = "UmstiegBestaetigung")]
 pub struct Bestaetigung {
     /// The BU-Schlüssel or the account.
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub gemerkt: String,
     #[serde(rename = "table")]

@@ -29,10 +29,8 @@ pub struct Kurs {
     #[serde(rename = "exchange_rate")]
     pub kurs: Betrag,
     /// regelwerk or person.
-    #[serde(rename = "source")]
     pub quelle: String,
     pub fundstelle: String,
-    #[serde(rename = "source_url")]
     pub quelle_url: Option<String>,
     pub veroeffentlicht_am: Option<NaiveDate>,
 }
@@ -149,8 +147,8 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
     .fetch_optional(ctx.db())
     .await?;
     Ok(row.map(|(w, m, k, q, f, u, b)| {
-        json!({ "waehrung": w, "month": monat_text(m), "exchange_rate": k.normalize().to_string(), "source": q,
-                "fundstelle": f, "source_url": u, "betraege": b })
+        json!({ "waehrung": w, "month": monat_text(m), "exchange_rate": k.normalize().to_string(), "quelle": q,
+                "fundstelle": f, "quelle_url": u, "betraege": b })
     }))
 }
 

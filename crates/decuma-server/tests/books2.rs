@@ -265,7 +265,7 @@ impl I {
             .as_array()
             .unwrap()
             .iter()
-            .find(|w| w["key"] == k)
+            .find(|w| w["schluessel"] == k)
             .unwrap()
             .clone()
     }
@@ -889,7 +889,7 @@ async fn ist_tax_posted_before_nicht_faellig_is_moved() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|p| p["key"] == "umsatzsteuer_nicht_faellig")
+            .find(|p| p["schluessel"] == "umsatzsteuer_nicht_faellig")
             .cloned()
             .unwrap_or_default()
     };

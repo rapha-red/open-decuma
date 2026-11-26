@@ -100,7 +100,7 @@ impl Parameter {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|e| Some((e.get("key")?.as_str()?.to_string(), e.get("wert")?.clone())))
+            .filter_map(|e| Some((e.get("schluessel")?.as_str()?.to_string(), e.get("wert")?.clone())))
             .collect();
         Self { jahr, werte }
     }

@@ -96,7 +96,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
     let mut versionen = vec![];
     for x in typ("version") {
         versionen.push(Version {
-            kennung: x["key"].as_str()?.into(),
+            kennung: x["schluessel"].as_str()?.into(),
             regel_beginn_nach: d(x, "regel_beginn_nach")?,
             auch_beginn_nach: d(x, "auch_beginn_nach")?,
             letztmalig_ende_vor: d(x, "letztmalig_ende_vor")?,
@@ -116,7 +116,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
     let mut positionen = vec![];
     for x in typ("position") {
         positionen.push(Position {
-            name: x["key"].as_str()?.into(),
+            name: x["schluessel"].as_str()?.into(),
             eltern: x["eltern"].as_str().map(Into::into),
             gewicht: x["gewicht"].as_i64().unwrap_or(1) as i32,
             soll: x["page"] == "soll",
@@ -130,7 +130,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
         _ => Vorzeichen::Position,
     };
     let param = |k: &str| {
-        typ("parameter").find(|x| x["key"] == k)?["wert"]
+        typ("parameter").find(|x| x["schluessel"] == k)?["wert"]
             .as_str()
             .map(String::from)
     };

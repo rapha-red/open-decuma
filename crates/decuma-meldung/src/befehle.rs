@@ -58,7 +58,6 @@ pub struct BetriebAnteil {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Kennzahlwert {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub kennzahl: Option<String>,
     pub zeile: u32,
@@ -67,7 +66,6 @@ pub struct Kennzahlwert {
     pub label: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
-    #[serde(rename = "source")]
     pub quelle: Fundstelle,
     pub einheit: String,
     pub exakt: Betrag,
@@ -87,7 +85,6 @@ pub struct Kennzahlwert {
 pub struct Rundungsparameter {
     pub name: String,
     pub wert: String,
-    #[serde(rename = "source")]
     pub quelle: Fundstelle,
     /// Internal (ADR 0039): kept, never serialised.
     #[serde(skip_serializing)]
@@ -104,7 +101,6 @@ pub struct Formular {
     pub kennung: String,
     #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     /// Internal (ADR 0039): kept, never serialised.
@@ -121,7 +117,6 @@ pub struct RegelVersion {
     pub kennung: String,
     #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     /// Internal (ADR 0039): kept, never serialised.
@@ -164,7 +159,6 @@ pub struct Version {
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Abweichung {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub kennzahl: Option<String>,
     #[serde(rename = "transmitted")]
@@ -1247,7 +1241,6 @@ pub struct FormularPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct FormularKennzahl {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub kennzahl: Option<String>,
     pub zeile: u32,
@@ -1257,7 +1250,6 @@ pub struct FormularKennzahl {
     pub label: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
-    #[serde(rename = "source")]
     pub quelle: Fundstelle,
     #[serde(rename = "notice")]
     pub hinweis: Option<String>,

@@ -220,7 +220,7 @@ async fn voranmeldung(ctx: &mut Ctx) -> Result<Bereitschaft, Error> {
             "select exists(select 1 from buchungszeile z where z.meldedatum >= (
                    select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer' and gueltig_ab <= $1)
                  and z.steuerschluessel in (
-                   select e->>'key' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+                   select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
                    where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",
         )
         .bind(ctx.heute())

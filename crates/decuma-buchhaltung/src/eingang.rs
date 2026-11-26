@@ -322,7 +322,6 @@ pub struct Belegdaten {
     pub id: Uuid,
     pub beleg_id: Uuid,
     /// person, port or struktur.
-    #[serde(rename = "source")]
     pub quelle: String,
     #[serde(rename = "recorded_by")]
     pub erfasst_von: Value,
@@ -987,14 +986,13 @@ pub struct Vorgangszeile {
     #[serde(rename = "category")]
     pub kategorie: Option<String>,
     /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
-    #[serde(rename = "source")]
     pub quelle: Option<String>,
 }
 
 const EINGANG: Spalten = Spalten {
     text: &["zeile"],
     datum: Some("created_at"),
-    kategorien: &["state", "source", "category"],
+    kategorien: &["state", "quelle", "category"],
     sortierbar: &["created_at", "amount", "state"],
     csv: Some(&[
         "case_id",
@@ -1005,7 +1003,7 @@ const EINGANG: Spalten = Spalten {
         "created_at",
         "question_open",
         "category",
-        "source",
+        "quelle",
     ]),
 };
 

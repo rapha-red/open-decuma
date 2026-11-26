@@ -111,7 +111,6 @@ pub(crate) async fn einstellungen(ctx: &mut Ctx) -> Result<MahnEinstellungen, Er
 pub struct HinweisNorm {
     pub text: String,
     pub norm: String,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
 }
 
@@ -120,7 +119,6 @@ pub struct Basiszins {
     pub satz: Betrag,
     #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }

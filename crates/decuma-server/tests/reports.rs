@@ -523,7 +523,7 @@ fn every_erfolgskonto_falls_into_exactly_one_bwa_row() {
             .iter()
             .filter(|k| k["position"].as_str().unwrap().starts_with("guv."))
         {
-            let nr = k["key"].as_str().unwrap();
+            let nr = k["schluessel"].as_str().unwrap();
             for c in [b("-1"), b("1")] {
                 let treffer: Vec<&str> = schema
                     .iter()

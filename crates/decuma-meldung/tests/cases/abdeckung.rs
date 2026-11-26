@@ -73,7 +73,7 @@ pub fn items(r: &Regeln) -> Vec<(String, String)> {
             _ => continue,
         };
         for e in v.as_array().into_iter().flatten() {
-            let s = e["key"].as_str().unwrap_or_default();
+            let s = e["schluessel"].as_str().unwrap_or_default();
             let text = e["norm"].as_str().or(e["name"].as_str()).unwrap_or_default();
             // A rule set with a version per year (abschluss ertragsteuern) lists each item once.
             if out.iter().any(|(i, _)| *i == format!("{prefix}.{s}")) {

@@ -1654,7 +1654,6 @@ impl Command for Bilanz {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BwaRegel {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
@@ -1667,7 +1666,6 @@ pub struct BwaRegel {
     #[serde(rename = "total")]
     pub summe: Vec<String>,
     #[serde(default, skip_serializing)]
-    #[serde(rename = "source")]
     pub quelle: Option<regeln::Quelle>,
 }
 
@@ -2469,8 +2467,8 @@ mod tests {
     #[test]
     fn a_range_with_a_side_takes_only_that_balance() {
         let schema: Vec<BwaRegel> = serde_json::from_value(serde_json::json!([
-            {"key": "17", "name": "Zins", "kind": "konten", "bereiche": {"skr04": ["7144-7189:soll"]}},
-            {"key": "19", "name": "Ertrag", "kind": "konten", "bereiche": {"skr04": ["7144-7189:haben"]}}
+            {"schluessel": "17", "name": "Zins", "kind": "konten", "bereiche": {"skr04": ["7144-7189:soll"]}},
+            {"schluessel": "19", "name": "Ertrag", "kind": "konten", "bereiche": {"skr04": ["7144-7189:haben"]}}
         ]))
         .unwrap();
         let z = |c: i64| bwa_zeile(&schema, "skr04", "7150", Betrag::from(c)).map(|r| r.schluessel.as_str());

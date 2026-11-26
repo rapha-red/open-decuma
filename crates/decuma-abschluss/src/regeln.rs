@@ -66,7 +66,7 @@ pub struct Regeln {
 
 impl Regeln {
     fn eintrag(&self, s: &str) -> Option<&Value> {
-        self.eintraege.iter().find(|e| e["key"] == s)
+        self.eintraege.iter().find(|e| e["schluessel"] == s)
     }
     /// Months after the Stichtag of a Frist entry (aufstellung, feststellung_klein, ...).
     pub fn monate(&self, s: &str) -> Option<u32> {
@@ -96,13 +96,13 @@ impl Regeln {
         let wert = |s: &str| {
             jahresabschluss
                 .iter()
-                .find(|e| e["key"] == s)
+                .find(|e| e["schluessel"] == s)
                 .and_then(|e| e["wert"].as_str())
                 .ok_or(format!("abschluss jahresabschluss {s}"))
         };
         let konten = jahresabschluss
             .iter()
-            .find(|e| e["key"] == "konten")
+            .find(|e| e["schluessel"] == "konten")
             .ok_or("abschluss jahresabschluss konten")?;
         Ok(Regeln {
             jahr,

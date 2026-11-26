@@ -167,7 +167,6 @@ pub fn bis_abgang(a: &Linear, wj_monat: u32, r: Rundung, abgang: NaiveDate, z: Z
 /// A useful life proposed by the rule data `abschluss` `nutzungsdauer`.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Vorschlag {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     #[serde(rename = "name")]

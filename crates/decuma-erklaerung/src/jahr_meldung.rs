@@ -88,7 +88,6 @@ fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "JahrMeldungZeile")]
 pub struct Zeile {
-    #[serde(rename = "key")]
     pub schluessel: String,
     /// The number in the scheme (R 7.1 KStR, the Rechenweg of the Gewerbesteuer, the line of the
     /// Anlage EÜR); none for a position of the E-Bilanz.
@@ -105,7 +104,6 @@ pub struct Zeile {
 /// A required Angabe that is missing, with its question: it blocks the Freigabe.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Frage {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "question")]
     pub frage: String,
@@ -116,7 +114,6 @@ pub struct Frage {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "JahrMeldungMarkierung")]
 pub struct Markierung {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "title")]
     pub titel: String,

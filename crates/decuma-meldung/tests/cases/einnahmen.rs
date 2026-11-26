@@ -44,7 +44,7 @@ pub(crate) fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
         .iter()
         .map(|x| {
             (
-                x["key"].as_str().unwrap().to_string(),
+                x["schluessel"].as_str().unwrap().to_string(),
                 serde_json::from_value(x["formate"].clone()).unwrap(),
             )
         })

@@ -32,7 +32,6 @@ pub struct Version {
     pub kennung: String,
     #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     /// Internal (ADR 0039): kept, never serialised.
@@ -131,7 +130,6 @@ pub struct KontoRegel {
     #[serde(default)]
     pub eigenkapital: Option<String>,
     #[serde(default)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -139,7 +137,6 @@ pub struct KontoRegel {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PositionRegel {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub eltern: Option<String>,
@@ -168,7 +165,6 @@ pub struct PositionRegel {
     #[serde(default)]
     pub personenkonten_gegenseite: Option<String>,
     #[serde(default, skip_serializing)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -202,7 +198,6 @@ pub fn position_der_nummer<'a>(g: &'a [PositionRegel], kennung: &str, nummer: &s
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SchluesselRegel {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
@@ -248,7 +243,6 @@ pub struct SchluesselRegel {
     #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -279,7 +273,6 @@ impl SchluesselRegel {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KategorieRegel {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub satz: String,
     /// ausgabe or einnahme.
@@ -305,7 +298,6 @@ pub struct KategorieRegel {
     #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
-    #[serde(rename = "source")]
     pub quelle: Option<Quelle>,
 }
 
@@ -516,7 +508,6 @@ pub struct Steuerschluessel {
     #[serde(flatten)]
     pub regel: SchluesselRegel,
     pub vorsteuer: bool,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }
@@ -525,7 +516,6 @@ pub struct Steuerschluessel {
 pub struct Kategorie {
     #[serde(flatten)]
     pub regel: KategorieRegel,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
 }
@@ -534,7 +524,6 @@ pub struct Kategorie {
 #[schemars(rename = "Gueltig{T}")]
 pub struct Gueltig<T> {
     pub version: Version,
-    #[serde(rename = "entries")]
     pub eintraege: Vec<T>,
 }
 

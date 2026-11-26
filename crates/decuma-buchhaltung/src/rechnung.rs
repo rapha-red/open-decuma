@@ -209,7 +209,6 @@ pub struct Rechnung {
     pub zustand: String,
     #[serde(rename = "number")]
     pub nummer: Option<String>,
-    #[serde(rename = "source")]
     pub quelle: Option<String>,
     pub eigene_nummer: bool,
     pub rechnungsdatum: Option<NaiveDate>,
@@ -285,7 +284,6 @@ pub struct Rechnungszeile {
     pub netto: Betrag,
     pub brutto: Betrag,
     pub offen: Betrag,
-    #[serde(rename = "source")]
     pub quelle: Option<String>,
 }
 
@@ -2073,7 +2071,7 @@ impl Uebergang {
         let e = |k: &str| {
             eintraege
                 .iter()
-                .find(|x| x["key"] == k)
+                .find(|x| x["schluessel"] == k)
                 .cloned()
                 .ok_or_else(|| internal(format!("rule data e_rechnung uebergang has no {k}")))
         };
@@ -3272,7 +3270,6 @@ impl Command for Korrigieren {
 pub struct RechnungEinliefern {
     /// The source system ("Shop"); default hochgeladen (an own Rechnung uploaded).
     #[serde(default)]
-    #[serde(rename = "source")]
     pub quelle: Option<String>,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
@@ -3530,7 +3527,7 @@ const RECHNUNGEN: Spalten = Spalten {
         "netto",
         "brutto",
         "offen",
-        "source",
+        "quelle",
     ]),
 };
 

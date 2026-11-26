@@ -824,8 +824,8 @@ pub(crate) async fn est_frist(
 ) -> Result<Option<decuma_mandant::fristen::Frist>, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?;
     let (norm, url): (Option<String>, Option<String>) = sqlx::query_as(
-        "select e->>'norm', e->'source'->>'url' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
-         where r.art = 'einkommensteuer' and r.kennung = 'veranlagung' and e->>'key' = 'veranlagung'
+        "select e->>'norm', e->'quelle'->>'url' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
+         where r.art = 'einkommensteuer' and r.kennung = 'veranlagung' and e->>'schluessel' = 'veranlagung'
          and r.gueltig_ab <= $1 and (r.gueltig_bis is null or r.gueltig_bis >= $1) order by r.gueltig_ab desc limit 1",
     )
     .bind(tag)

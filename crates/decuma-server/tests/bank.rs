@@ -1077,7 +1077,7 @@ async fn a_batch_entry_groups_its_items() {
     assert_eq!(u.len(), 3);
     for (z, r) in u.iter().zip(["RE-2026-0001", "RE-2026-0002", "RE-2026-0003"]) {
         assert_eq!(
-            z["entry"],
+            z["eintrag"],
             json!({ "bankreferenz": "BANKREF-0005", "amount": "600.00" }),
             "{z}"
         );

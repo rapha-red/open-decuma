@@ -114,7 +114,6 @@ pub struct UstIdErgebnis {
     pub geprueft_am: DateTime<Utc>,
     /// fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no
     /// own German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).
-    #[serde(rename = "source")]
     pub quelle: String,
     pub folge: Option<String>,
     /// The offline format check against the table per member state (no check digit exists).

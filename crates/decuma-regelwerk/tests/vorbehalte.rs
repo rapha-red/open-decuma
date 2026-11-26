@@ -111,15 +111,15 @@ fn every_unverified_rule_item_is_on_the_reservation_list() {
             .to_string_lossy()
             .to_string();
         if v.get("verifikation")
-            .and_then(|x| x.get("source"))
+            .and_then(|x| x.get("quelle"))
             .and_then(toml::Value::as_bool)
             == Some(false)
         {
             gefunden.insert(datei.clone());
         }
-        for e in v.get("entry").and_then(toml::Value::as_array).into_iter().flatten() {
+        for e in v.get("eintrag").and_then(toml::Value::as_array).into_iter().flatten() {
             if e.get("verifiziert").and_then(toml::Value::as_bool) == Some(false) {
-                gefunden.insert(format!("{datei}/{}", e["key"].as_str().unwrap()));
+                gefunden.insert(format!("{datei}/{}", e["schluessel"].as_str().unwrap()));
             }
         }
     }

@@ -95,7 +95,7 @@
   {"als": "account", "auf": "mandant", "command": "filing.release", "payload": {"meldung": "ustva-2026-11", "hash": "$2026_11_hash", "werte": "$2026_11_werte", "checked": true}},
   {"als": "account", "auf": "mandant", "command": "filing.transmit", "payload": {"meldung": "ustva-2026-11", "weg": "von_hand"}},
   {"als": "account", "auf": "mandant", "command": "filing.mark_as_transmitted", "payload": {"meldung": "ustva-2026-11", "transferticket": "et-ustva-2026-11"}},
-  {"als": "account", "auf": "mandant", "command": "tax_payment.record", "payload": {"year": 2026, "key": "ustva-2026-11", "paid_on": "2026-12-10", "bank_account_id": "$bank"}, "time": "2026-12-10T12:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "tax_payment.record", "payload": {"year": 2026, "schluessel": "ustva-2026-11", "paid_on": "2026-12-10", "bank_account_id": "$bank"}, "time": "2026-12-10T12:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "file.store", "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBTeW50aGV0aXNjaGVyIEJlbGVnOiBIb25vcmFycmVjaG51bmcgMTJhCiUlRU9GCg=="}, "time": "2026-12-18T09:00:00Z", "merke": {"h24": "hash"}},
   {"als": "account", "auf": "mandant", "command": "beleg.deliver", "payload": {"pages": ["$h24"], "channel": "app"}, "merke": {"b24": "beleg_id", "v24": "vorgang_id"}},
   {"als": "account", "auf": "mandant", "command": "buchung.record", "payload": {"beleg_id": "$b24", "paid": "bank", "belegdaten": {"belegart": "rechnung", "aussteller": "Lena Beispiel", "belegdatum": "2026-12-18", "leistungsdatum": "2026-12-18", "rechnungsnummer": "H-2026-12a", "rows": [{"category": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19"}]}}},
@@ -107,7 +107,7 @@
   {"als": "account", "auf": "mandant", "command": "filing.release", "payload": {"meldung": "ustva-2026-12", "hash": "$2026_12_hash", "werte": "$2026_12_werte", "checked": true}},
   {"als": "account", "auf": "mandant", "command": "filing.transmit", "payload": {"meldung": "ustva-2026-12", "weg": "von_hand"}},
   {"als": "account", "auf": "mandant", "command": "filing.mark_as_transmitted", "payload": {"meldung": "ustva-2026-12", "transferticket": "et-ustva-2026-12"}},
-  {"als": "account", "auf": "mandant", "command": "tax_payment.record", "payload": {"year": 2027, "key": "ustva-2026-12", "paid_on": "2027-01-08", "bank_account_id": "$bank"}, "time": "2027-01-08T12:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "tax_payment.record", "payload": {"year": 2027, "schluessel": "ustva-2026-12", "paid_on": "2027-01-08", "bank_account_id": "$bank"}, "time": "2027-01-08T12:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "payment.record", "payload": {"posten": [{"posten_id": "$h12"}], "date": "2027-01-12", "weg": "bank"}, "time": "2027-01-12T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "kleinunternehmer.status", "payload": {}, "time": "2027-01-15T09:00:00Z", "erwartet": {"kleinunternehmer": false}, "abfrage": true},
   {"als": "account", "auf": "mandant", "command": "euer.get", "payload": {"year": 2026}, "time": "2027-02-15T09:00:00Z", "erwartet": {"stand/werte/zeile_12": "92000.00", "stand/werte/zeile_15": "10403.36", "stand/werte/zeile_17": "1976.64", "stand/werte/zeile_44": "704.50", "stand/werte/zeile_58": "9.50", "stand/werte/zeile_59": "1967.14", "bericht/gewinn": "101698.86"}, "abfrage": true}

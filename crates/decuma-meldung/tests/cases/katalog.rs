@@ -884,7 +884,7 @@ fn variante(r: &Regeln, erwartet: &BTreeMap<String, toml::Value>) -> Option<(Str
     let liste = if name == "zeitraum" {
         wert
     } else {
-        wert.get("period")?.clone()
+        wert.get("zeitraum")?.clone()
     };
     Some((name, liste.try_into().expect("zeitraum entries")))
 }
@@ -1057,7 +1057,7 @@ fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_command
     g.storno_dem_rechnungsempfaenger_zugegangen_am?;
     let z = g.zustimmung_des_finanzamts.as_ref().and_then(|v| {
         let zeitraum = ustva::zeitraum(v.get("berichtigungszeitraum")?.as_str()?).ok()?;
-        let betrag: Betrag = v.get("amount")?.as_str()?.parse().ok()?;
+        let betrag: Betrag = v.get("betrag")?.as_str()?.parse().ok()?;
         Some((zeitraum.von, betrag))
     });
     Some(decuma_buchhaltung::rechnung::zustimmung_pruefen(z))
@@ -1172,9 +1172,9 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         .and_then(|v| v.as_array())
         .ok_or("gesamtumsatz")?;
     for e in erwartet {
-        let jahr = e.get("year").and_then(|x| x.as_integer()).ok_or("jahr")? as i32;
+        let jahr = e.get("jahr").and_then(|x| x.as_integer()).ok_or("jahr")? as i32;
         let betrag: Betrag = e
-            .get("amount")
+            .get("betrag")
             .and_then(|x| x.as_str())
             .ok_or("betrag")?
             .parse()

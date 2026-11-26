@@ -290,7 +290,7 @@ fn kz21(l: &Value) -> Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|k| k["key"] == "21")
+        .find(|k| k["schluessel"] == "21")
         .unwrap()["gemeldet"]
         .clone()
 }

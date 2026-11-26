@@ -120,7 +120,6 @@ pub struct Konto {
     pub seitenwechsel: Option<String>,
     /// The part of the equity of an Einzelunternehmen: kapital, einlage, entnahme.
     pub eigenkapital: Option<String>,
-    #[serde(rename = "source_url")]
     pub quelle_url: Option<String>,
     pub abgerufen_am: Option<NaiveDate>,
     /// Soll minus Haben, where a query computes it.

@@ -155,7 +155,7 @@ async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
         .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     let v: Option<Value> = sqlx::query_scalar(
         "select e from regelwerk_version r, jsonb_array_elements(r.inhalt) e
-          where r.art = 'abschluss' and e->>'key' = 'koerperschaftsteuer' and r.gueltig_ab <= $1
+          where r.art = 'abschluss' and e->>'schluessel' = 'koerperschaftsteuer' and r.gueltig_ab <= $1
           order by r.gueltig_ab desc limit 1",
     )
     .bind(tag)

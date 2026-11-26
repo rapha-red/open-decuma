@@ -114,7 +114,7 @@ pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jah
     let wert = |s: &str, f: &str| {
         g.inhalt
             .iter()
-            .find(|e| e["key"] == s)
+            .find(|e| e["schluessel"] == s)
             .and_then(|e| e[f].as_str())
             .map(str::to_string)
     };
@@ -873,7 +873,6 @@ pub struct AngabePayload {
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, receivable.write_off).
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub wert: Value,
 }
@@ -1047,7 +1046,6 @@ impl Command for DarlehenAnlegen {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbschlussPruefung")]
 pub struct Pruefung {
-    #[serde(rename = "key")]
     pub schluessel: String,
     /// geprueft, hinweis or offen.
     pub stand: String,
@@ -1877,7 +1875,6 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbschlussVorschlag")]
 pub struct Vorschlag {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub nr: u32,
     #[serde(rename = "kind")]
@@ -1910,7 +1907,6 @@ pub struct Vorschlag {
 /// return computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Angabefrage {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub feld: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2081,7 +2077,7 @@ pub async fn vorschlaege(
     let klein: Betrag =
         j.r.eintraege
             .iter()
-            .find(|e| e["key"] == "rechnungsabgrenzung_kleinbetrag")
+            .find(|e| e["schluessel"] == "rechnungsabgrenzung_kleinbetrag")
             .and_then(|e| e["amount"].as_str())
             .and_then(|x| x.parse().ok())
             .unwrap_or_default();
@@ -2593,7 +2589,7 @@ fn ug_vorschlaege(
     let u =
         j.r.eintraege
             .iter()
-            .find(|e| e["key"] == "ug_ruecklage")
+            .find(|e| e["schluessel"] == "ug_ruecklage")
             .ok_or_else(|| internal("rule data: ug_ruecklage"))?;
     let kk =
         |f: &str| -> Result<String, Error> { j.k(u[f].as_str().ok_or_else(|| internal(format!("rule data: {f}")))?) };
@@ -2796,7 +2792,6 @@ pub struct UebernehmenPayload {
     pub jahr: i32,
     /// One entry, or none for every computed one in order ("Alle übernehmen").
     #[serde(default)]
-    #[serde(rename = "key")]
     pub schluessel: Option<String>,
 }
 
@@ -2995,7 +2990,6 @@ impl Command for AbschlussbuchungUebernehmen {
 pub struct AnpassenPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
-    #[serde(rename = "key")]
     pub schluessel: String,
 }
 
