@@ -61353,6 +61353,78 @@
         }
       }
     },
+    "/v1/queries/access.flags": {
+      "post": {
+        "operationId": "access.flags",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagState"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the feature flags as they apply to you, and whether each is on.",
+        "tags": [
+          "access"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/account.lesen": {
       "post": {
         "operationId": "account.lesen",

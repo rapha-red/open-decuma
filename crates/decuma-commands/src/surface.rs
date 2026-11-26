@@ -39,6 +39,22 @@ impl Command for Flags {
     }
 }
 
+/// Query: the feature flags as they apply to the signed-in caller. Here the installation's; a
+/// build whose flags depend on the caller replaces this entry. The app reads it after sign-in.
+pub struct AccessFlags;
+
+impl Command for AccessFlags {
+    const NAME: &'static str = "access.flags";
+    const DESCRIPTION: &'static str = "List the feature flags as they apply to you, and whether each is on.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Account;
+    type Payload = Leer;
+    type Output = Vec<FlagState>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<FlagState>, Error> {
+        Flags::handle(Leer {}, ctx).await
+    }
+}
+
 /// Query: the names of the Commands and queries the caller can use on this Mandant.
 pub struct Befehle;
 

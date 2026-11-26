@@ -8413,6 +8413,8 @@ AbschlussArbeitsmappePayload = AbschlussJahrPayload
 AbschlussArbeitsmappeOutput = Arbeitsmappe
 AbschlussVorschlaegePayload = AbschlussJahrPayload
 AbschlussVorschlaegeOutput = Vorschlaege
+AccessFlagsPayload = Leer
+AccessFlagsOutput = list[FlagState]
 AccountLesenPayload = Leer
 AccountLesenOutput = AccountInfo
 AccountVerlaufPruefenPayload = Leer
@@ -9903,6 +9905,10 @@ class Methods:
     def abschluss_vorschlaege(self, payload: AbschlussJahrPayload) -> Vorschlaege:
         "The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted."
         return self.query("abschluss.vorschlaege", payload)
+
+    def access_flags(self, payload: Leer | None = None) -> list[FlagState]:
+        "List the feature flags as they apply to you, and whether each is on."
+        return self.query("access.flags", payload)
 
     def account_lesen(self, payload: Leer | None = None) -> AccountInfo:
         "Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on."

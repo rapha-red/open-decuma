@@ -13169,6 +13169,8 @@ pub type AbschlussArbeitsmappePayload = AbschlussJahrPayload;
 pub type AbschlussArbeitsmappeOutput = Arbeitsmappe;
 pub type AbschlussVorschlaegePayload = AbschlussJahrPayload;
 pub type AbschlussVorschlaegeOutput = Vorschlaege;
+pub type AccessFlagsPayload = Leer;
+pub type AccessFlagsOutput = Vec<FlagState>;
 pub type AccountLesenPayload = Leer;
 pub type AccountLesenOutput = AccountInfo;
 pub type AccountVerlaufPruefenPayload = Leer;
@@ -15853,6 +15855,10 @@ impl crate::Client {
     /// The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
     pub async fn abschluss_vorschlaege(&self, payload: &AbschlussJahrPayload) -> Result<Vorschlaege, crate::Error> {
         self.query("abschluss.vorschlaege", payload).await
+    }
+    /// List the feature flags as they apply to you, and whether each is on.
+    pub async fn access_flags(&self, payload: &Leer) -> Result<Vec<FlagState>, crate::Error> {
+        self.query("access.flags", payload).await
     }
     /// Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.
     pub async fn account_lesen(&self, payload: &Leer) -> Result<AccountInfo, crate::Error> {

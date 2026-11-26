@@ -33,6 +33,8 @@ Commands:
           A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction.
   abschlussbuchung.uebernehmen
           Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined.
+  access.flags
+          List the feature flags as they apply to you, and whether each is on.
   account.daten_setzen
           Set your name or your language; fields left out stay.
   account.email_bestaetigen
