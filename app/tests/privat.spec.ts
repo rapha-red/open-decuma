@@ -208,7 +208,7 @@ test('Anlage V: ein Mietobjekt mit seinem Jahr ergibt den Überschuss des Rechen
   await page.getByRole('button', { name: 'Mietobjekt hinzufügen' }).click()
   // the worked example of kb einkommensteuer/anlage-v-vermietung.md, "Anwendung": Überschuss 1.700 €
   for (const [l, w] of [['Bezeichnung', 'Wohnung Musterweg'], ['Jahr der Fertigstellung des Gebäudes', '1995'], ['Übergang von Besitz, Nutzen und Lasten', '2021-07-01'], ['Anschaffungskosten mit Nebenkosten', '225000'], ['Davon Gebäudeanteil', '180000'], ['Miete ohne Umlagen', '9000'], ['Umlagen (Nebenkostenvorauszahlungen)', '1800'], ['Nachzahlung aus der Nebenkostenabrechnung', '120'], ['Schuldzinsen', '2400'], ['Umgelegte Kosten', '1800'], ['Nicht umgelegte Kosten', '360'], ['Fahrten zum Objekt', '4'], ['Einfache Entfernung in km', '25']] as const) await fuelle(page, l, w)
-  await fuelle(page, /^Anteil von \S+ in Prozent$/, '0')
+  await fuelle(page, /Anteil von \S+ in Prozent/, '0')
   await page.getByRole('button', { name: 'Reparatur hinzufügen' }).click()
   await fuelle(page, 'Leistungsdatum', '2025-03-15')
   await fuelle(page, 'Betrag ohne Umsatzsteuer', '1000')
@@ -258,8 +258,9 @@ test('Anlage G: Gewinn und Hebesatz eines Betriebs ohne Bücher; ein Hebesatz un
   await expect(page.getByLabel('Hebesatz der Gemeinde in Prozent')).toHaveAttribute('aria-invalid', 'true')
   await fuelle(page, 'Hebesatz der Gemeinde in Prozent', '400')
   await page.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.locator('[data-code="gewerbesteuer_aus_hebesatz"]')).toBeVisible()
   await expect(page.locator('.hero')).toHaveText('30.000,00 €')
+  // the Gewerbesteuer follows once the Rückfrage on Hinzurechnungen is answered
+  await page.locator('[data-frage="gewerbesteuer_hinzurechnungen"]').getByRole('radio', { name: 'Nein' }).check()
   await expect(page.getByTestId('gewerbesteuer')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
