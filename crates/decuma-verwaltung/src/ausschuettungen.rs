@@ -67,6 +67,7 @@ struct Eingaben {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AusschuettungenGebucht")]
 pub struct Gebucht {
     pub ausschuettung_id: Uuid,
     pub zufluss: NaiveDate,
@@ -390,6 +391,7 @@ async fn stand(ctx: &mut Ctx, zufluss: NaiveDate) -> Result<Stand, Error> {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AusschuettungenAnmeldung")]
 pub struct Anmeldung {
     pub meldung: String,
     pub zufluss: NaiveDate,
@@ -443,6 +445,7 @@ impl Command for AnmeldungLesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AusschuettungenFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
     pub zufluss: NaiveDate,
@@ -538,6 +541,7 @@ impl Command for AnmeldungUebermitteln {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AusschuettungenVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
     pub zufluss: NaiveDate,
@@ -574,6 +578,7 @@ impl Command for AnmeldungVermerken {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AusschuettungenExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub zufluss: NaiveDate,

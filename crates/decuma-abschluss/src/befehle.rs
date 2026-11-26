@@ -140,6 +140,7 @@ pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jah
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
@@ -839,6 +840,7 @@ impl Command for AnlageAbgangErfassen {
 // ---------- the person's input and the loans ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussAngabePayload")]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
     pub jahr: i32,
@@ -853,6 +855,7 @@ pub struct AngabePayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussErfasst")]
 pub struct Erfasst {
     pub id: Uuid,
 }
@@ -1014,6 +1017,7 @@ impl Command for DarlehenAnlegen {
 // ---------- checks, proposals and the workbook ----------
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussPruefung")]
 pub struct Pruefung {
     pub schluessel: String,
     /// geprueft, hinweis or offen.
@@ -1749,6 +1753,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussVorschlag")]
 pub struct Vorschlag {
     pub schluessel: String,
     pub nr: u32,
@@ -2676,6 +2681,7 @@ pub struct UebernehmenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussUebernommen")]
 pub struct Uebernommen {
     pub gebucht: Vec<(String, Uuid)>,
 }
@@ -4136,6 +4142,7 @@ impl Command for JahrBerichtigungAbschliessen {
 // ---------- the workbook ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbschlussSchritt")]
 pub struct Schritt {
     /// vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel.
     pub schritt: String,

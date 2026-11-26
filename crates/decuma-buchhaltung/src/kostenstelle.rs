@@ -149,6 +149,7 @@ impl Command for Loeschen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KostenstelleZeile")]
 pub struct Zeile {
     #[serde(flatten)]
     pub kostenstelle: Kostenstelle,

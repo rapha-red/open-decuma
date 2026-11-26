@@ -246,9 +246,7 @@ const TEAM_SPALTEN: Spalten = Spalten {
     csv: None,
 };
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// Konto > Team: the Inhaber, the Zugriffe and the open invitations in one table.
 pub struct TeamListe;
@@ -1022,6 +1020,7 @@ async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Erro
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "TeamZurueckgezogen")]
 pub struct Zurueckgezogen {
     pub einladung_id: Uuid,
     pub zustand: String,
@@ -1087,12 +1086,14 @@ impl Command for ErneutSenden {
 }
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "TeamTokenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct TokenPayload {
     pub token: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "TeamAnnehmenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnnehmenPayload {
     pub token: String,
@@ -1211,6 +1212,7 @@ impl Command for EinladungLesen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "TeamAngenommen")]
 pub struct Angenommen {
     pub mandant_id: MandantId,
     pub zugriff_id: Uuid,
@@ -1360,6 +1362,7 @@ async fn annehmen(
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "TeamRegistrierenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct RegistrierenPayload {
     pub token: String,

@@ -177,6 +177,7 @@ pub struct Vorschlag {
 
 /// Where a useful life comes from (kept with its reason).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AfaHerkunft")]
 #[serde(rename_all = "snake_case")]
 pub enum Herkunft {
     /// A position of the AfA-Tabelle AV.

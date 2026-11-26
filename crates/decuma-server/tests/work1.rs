@@ -4111,3 +4111,85 @@ async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
     assert_eq!(s, 401, "{r}");
     i.ende().await;
 }
+
+/// `ereignis.holen` (docs/sdk.md, "Polling instead of webhooks"): the Events of the own Mandant
+/// after a cursor, oldest first, with the body a webhook receives; paging reads each Event once,
+/// a type filter moves the cursor past the other types, another Mandant's Events never show.
+#[tokio::test]
+async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() {
+    let i = start().await;
+    let (t, m) = i.gmbh("holen@example.com").await;
+    let (t2, m2) = i.gmbh("fremd@example.com").await;
+    for nr in ["", "12345"] {
+        i.ok(&t, &m, "stammdaten.setzen", json!({ "steuernummer": nr })).await;
+    }
+    i.ok(&t2, &m2, "stammdaten.setzen", json!({ "steuernummer": "" })).await;
+    // The oracle: the outbox rows of the Mandant with a type a webhook can subscribe to.
+    let typen: Vec<String> = decuma_arbeit::ereignisse::TYPEN
+        .iter()
+        .map(|t| t.typ.to_string())
+        .collect();
+    let erwartet: Vec<Value> = sqlx::query_as::<_, (Uuid, String, Value)>(
+        "select id, type, payload from event where mandant_id = $1 and type = any($2) order by seq",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(&typen)
+    .fetch_all(&mut i.admin().await)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|(id, typ, daten)| json!({ "id": id, "typ": typ, "daten": daten }))
+    .collect();
+    assert!(erwartet.len() >= 2, "{erwartet:?}");
+    let ohne_at = |e: &Value| json!({ "id": e["id"], "typ": e["typ"], "daten": e["daten"] });
+
+    let (mut cursor, mut gelesen) = (0, vec![]);
+    loop {
+        let a = i
+            .q(&t, &m, "ereignis.holen", json!({ "nach": cursor, "anzahl": 1 }))
+            .await;
+        gelesen.extend(a["ereignisse"].as_array().unwrap().iter().map(ohne_at));
+        cursor = a["cursor"].as_i64().unwrap();
+        if a["mehr"] == false {
+            break;
+        }
+    }
+    assert_eq!(gelesen, erwartet);
+    let alle = i.q(&t, &m, "ereignis.holen", json!({ "anzahl": 500 })).await;
+    assert_eq!(alle["cursor"], cursor);
+    assert!(alle["ereignisse"][0]["at"].is_string(), "{alle}");
+    let leer = i.q(&t, &m, "ereignis.holen", json!({ "nach": cursor })).await;
+    assert_eq!(
+        (leer["ereignisse"].as_array().unwrap().len(), &leer["cursor"]),
+        (0, &json!(cursor))
+    );
+
+    let nur = i
+        .q(&t, &m, "ereignis.holen", json!({ "typen": ["webhook.pausiert"] }))
+        .await;
+    assert_eq!(nur["ereignisse"].as_array().unwrap().len(), 0, "{nur}");
+    assert_eq!(
+        nur["cursor"], cursor,
+        "the filter moves the cursor past the other types"
+    );
+
+    let fremd = i.q(&t2, &m2, "ereignis.holen", json!({})).await;
+    let fremde_ids: Vec<&Value> = fremd["ereignisse"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["id"])
+        .collect();
+    assert!(!fremde_ids.is_empty() && erwartet.iter().all(|e| !fremde_ids.contains(&&e["id"])));
+
+    let (s, r) = i
+        .post(
+            "/v1/queries/ereignis.holen",
+            &t,
+            Some(&m),
+            json!({ "payload": { "typen": ["gibt.es_nicht"] } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ende().await;
+}

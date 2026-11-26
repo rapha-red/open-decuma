@@ -16,6 +16,7 @@ use crate::{DE, actor_json, betrieb, not_found, validation, zahlung};
 
 /// The fixed kinds of an entry (kb, "Feste Vorgangsarten").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KasseArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     Betriebseinnahme,
@@ -327,9 +328,7 @@ impl Command for KasseAnlegen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// `kasse.liste`.
 pub struct KasseListe;
@@ -805,6 +804,7 @@ pub struct BuchPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KasseEintrag")]
 pub struct Eintrag {
     pub eintrag_id: Uuid,
     pub nummer: i64,

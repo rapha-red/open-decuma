@@ -136,6 +136,7 @@ pub struct VorgangPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KategorieVorschlagErgebnis")]
 #[serde(rename_all = "snake_case")]
 pub enum Ergebnis {
     /// The decision port was confident: the Vorgang has a Vorschlag.
@@ -148,6 +149,7 @@ pub enum Ergebnis {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KategorieVorschlagEntschieden")]
 pub struct Entschieden {
     pub ergebnis: Ergebnis,
     pub rueckfrage_id: Option<Uuid>,

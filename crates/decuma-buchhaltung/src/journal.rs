@@ -1250,6 +1250,7 @@ pub struct ManuelleBuchung {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JournalGebucht")]
 pub struct Gebucht {
     pub buchung_id: Uuid,
     pub nummer: i64,
@@ -1644,6 +1645,7 @@ pub struct KorrigierenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JournalKorrigiert")]
 pub struct Korrigiert {
     pub storno_id: Uuid,
     pub buchung_id: Uuid,
@@ -2071,6 +2073,7 @@ pub struct KontenplanPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JournalKlasse")]
 pub struct Klasse {
     pub klasse: u8,
     pub bezeichnung: String,

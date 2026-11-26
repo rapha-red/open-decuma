@@ -191,7 +191,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     let name = params["name"].as_str().unwrap_or_default();
     let Some(entry) = registry
         .iter()
-        .find(|e| tool_name(e.name) == name && (e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name)))
+        // The Command's own name (with a dot) is accepted too.
+        .find(|e| {
+            tool_name(e.name) == tool_name(name)
+                && (e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name))
+        })
     else {
         return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") }));
     };
@@ -203,6 +207,16 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         }));
     }
     let args = &params["arguments"];
+    if let Some(fremd) = args
+        .as_object()
+        .and_then(|a| a.keys().find(|k| *k != "payload" && *k != "begruendung"))
+    {
+        return tool_error(json!({
+            "code": "validation",
+            "detail": format!("unknown argument {fremd} of {}: the arguments are payload and begruendung", entry.name),
+            "next_step": format!("Put the fields of {} under payload, as the tool's input schema shows.", entry.name)
+        }));
+    }
     let payload = args.get("payload").cloned().unwrap_or(json!({}));
     let begruendung = args["begruendung"]
         .as_str()

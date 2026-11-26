@@ -482,6 +482,7 @@ impl Command for BankkontoSchliessen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BankWeg")]
 pub struct Weg {
     /// datei_import or api.
     pub code: String,
@@ -1855,6 +1856,7 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
 
 /// The statement entry of a batch item: the bank's reference and the entry's total.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BankEintrag")]
 pub struct Eintrag {
     pub bankreferenz: Option<String>,
     pub betrag: Betrag,

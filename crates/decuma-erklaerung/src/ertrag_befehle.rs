@@ -70,6 +70,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragAngabePayload")]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
     /// koerperschaftsteuererklaerung, gewerbesteuererklaerung or ebilanz.
@@ -217,6 +218,7 @@ fn beteiligungen(a: &BTreeMap<String, Value>) -> Vec<Beteiligung> {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,

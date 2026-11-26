@@ -174,6 +174,7 @@ pub struct FixkostenEingabe {
 /// (§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je
 /// Angabe"). A statement the contract does not show stays empty.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenAngaben")]
 #[serde(deny_unknown_fields)]
 pub struct Angaben {
     #[serde(default)]
@@ -730,6 +731,7 @@ impl Command for Anlegen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenAendernPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
     pub fixkosten_id: Uuid,
@@ -891,6 +893,7 @@ impl Command for AngabenErgaenzen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenBeendenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct BeendenPayload {
     pub fixkosten_id: Uuid,
@@ -1058,6 +1061,7 @@ pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
 }
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenAusfuehrenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AusfuehrenPayload {
     pub fixkosten_id: Uuid,
@@ -1330,6 +1334,7 @@ pub struct NachtragEingabe {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenKlaerenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct KlaerenPayload {
     pub rueckfrage_id: Uuid,
@@ -1340,6 +1345,7 @@ pub struct KlaerenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenGeklaert")]
 pub struct Geklaert {
     pub rueckfrage_id: Uuid,
     pub antwort: String,
@@ -1445,6 +1451,7 @@ impl Command for AbweichungKlaeren {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FixkostenBelegPayload")]
 #[serde(deny_unknown_fields)]
 pub struct BelegPayload {
     pub lauf_id: Uuid,

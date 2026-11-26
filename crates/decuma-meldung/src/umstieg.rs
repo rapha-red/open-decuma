@@ -1683,10 +1683,7 @@ pub struct UmstiegKurz {
     pub dateien: usize,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "UmstiegLeer")]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Liste;
 

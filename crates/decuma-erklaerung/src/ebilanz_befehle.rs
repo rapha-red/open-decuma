@@ -570,12 +570,14 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
 }
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EbilanzDateiPayload")]
 #[serde(deny_unknown_fields)]
 pub struct DateiPayload {
     pub jahr: i32,
 }
 
 #[derive(serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EbilanzDatei")]
 pub struct Datei {
     pub inhalt: String,
 }

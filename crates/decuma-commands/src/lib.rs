@@ -627,8 +627,17 @@ pub fn aus_serde(e: serde_json::Error) -> Error {
     };
     Error::new(Code::Validation, text)
         .de(de)
-        .next("Correct the field named above: its allowed values and fields are in decuma <command> --help and the OpenAPI document (/v1/openapi.json).")
-        .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder stehen in decuma <befehl> --help und im OpenAPI-Dokument (/v1/openapi.json).")
+        .next("Correct the field named above: the payload of <command> is described by `decuma <command> --help` and by the operation <command> in the OpenAPI document (/v1/openapi.json).")
+        .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder von <befehl> stehen in `decuma <befehl> --help` und im OpenAPI-Dokument (/v1/openapi.json).")
+}
+
+/// Names the Command in the next step of a payload refusal, where [`aus_serde`] can only say
+/// `<command>`.
+fn fuer_befehl(mut e: Error, name: &str) -> Error {
+    for n in [&mut e.next_step, &mut e.next_step_de].into_iter().flatten() {
+        *n = n.replace("<command>", name).replace("<befehl>", name);
+    }
+    e
 }
 
 /// A payload or output schema with every subschema inlined (JSON Schema 2020-12), as the CLI,
@@ -642,14 +651,16 @@ pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) 
 
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
-        C::Payload::deserialize(v).map(|_| ()).map_err(aus_serde)
+        C::Payload::deserialize(v)
+            .map(|_| ())
+            .map_err(|e| fuer_befehl(aus_serde(e), C::NAME))
     }
     fn betrag<C: Command>(v: &Value) -> Option<Betrag> {
         C::Payload::deserialize(v).ok().as_ref().and_then(C::betrag)
     }
     fn run<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
         Box::pin(async move {
-            let payload: C::Payload = serde_json::from_value(v).map_err(aus_serde)?;
+            let payload: C::Payload = serde_json::from_value(v).map_err(|e| fuer_befehl(aus_serde(e), C::NAME))?;
             let out = C::handle(payload, ctx).await?;
             serde_json::to_value(out).map_err(|e| Error::new(Code::Internal, e.to_string()))
         })

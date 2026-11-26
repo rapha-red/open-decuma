@@ -163,6 +163,7 @@ async fn formular(ctx: &mut Ctx, tag: NaiveDate) -> Result<Formular, Error> {
 
 /// One Abrechnung behind a Kennzahl.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AnmeldungHerkunft")]
 pub struct Herkunft {
     pub monat: String,
     pub personalnummer: u32,
@@ -170,6 +171,7 @@ pub struct Herkunft {
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AnmeldungKennzahl")]
 pub struct Kennzahl {
     pub kz: String,
     /// The line and the official wording of the form.
@@ -720,6 +722,7 @@ pub struct NichtUnterstuetzt {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Anmeldung")]
 pub struct Anmeldung {
     pub meldung: String,
     /// The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`.

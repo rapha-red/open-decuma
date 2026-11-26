@@ -527,6 +527,7 @@ impl Command for AustrittErfassen {
 // ---------- lohn.einstellungen_setzen ----------
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnEinstellungenAngaben")]
 #[serde(deny_unknown_fields)]
 pub struct Einstellungen {
     /// Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen.
@@ -566,6 +567,7 @@ pub struct EinstellungenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnOk")]
 pub struct Ok_ {
     pub ok: bool,
 }
@@ -988,6 +990,7 @@ impl Command for Abrechnen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnKorrigiert")]
 pub struct Korrigiert {
     pub lohnlauf_id: Uuid,
     pub storno: Vec<Uuid>,
@@ -1045,6 +1048,7 @@ impl Command for Korrigieren {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnLauf")]
 pub struct Lauf {
     pub lohnlauf_id: Uuid,
     pub monat: String,
@@ -1093,6 +1097,7 @@ impl Command for LaufLesen {
 // ---------- lohnsteuer_anmeldung.zeitraum_vorschlag ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnVorschlagPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VorschlagPayload {
     /// The calendar year the Anmeldungszeitraum is for.
@@ -1101,6 +1106,7 @@ pub struct VorschlagPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnVorschlag")]
 pub struct Vorschlag {
     pub massgebende_lohnsteuer: Decimal,
     pub vorschlag: Anmeldungszeitraum,
@@ -1193,10 +1199,7 @@ impl Command for ArbeitnehmerListe {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "LohnLeer")]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KrankenkasseZeile {

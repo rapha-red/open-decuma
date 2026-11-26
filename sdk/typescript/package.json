@@ -15,6 +15,7 @@
   "scripts": {
     "gen": "openapi-typescript ../../openapi/openapi.json -o src/api.gen.ts --default-non-nullable false && node -e \"const fs = require('fs'), f = 'src/api.gen.ts'; fs.writeFileSync(f, '// SPDX-License-Identifier: Apache-2.0\\n' + fs.readFileSync(f))\"",
     "build": "tsc -p .",
+    "prepare": "tsc -p .",
     "test": "node --test test/*.test.ts"
   },
   "devDependencies": {

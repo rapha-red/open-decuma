@@ -119,7 +119,13 @@ impl Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Problem(p) => write!(f, "{}: {}", p.code, p.detail.as_deref().unwrap_or(&p.title)),
+            Error::Problem(p) => {
+                write!(f, "{}: {}", p.code, p.detail.as_deref().unwrap_or(&p.title))?;
+                match &p.next_step {
+                    Some(n) => write!(f, " Next: {n}"),
+                    None => Ok(()),
+                }
+            }
             Error::Transport(e) => write!(f, "transport: {e}"),
             Error::Local(e) => write!(f, "{e}"),
         }
