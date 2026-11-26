@@ -519,6 +519,9 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
     let g = f.get("gegeben").ok_or("gegeben")?;
     let format = s(g, "format").unwrap_or_default();
     let e = f.get("erwartet");
+    if format == "pain.001" {
+        return pain001::fall(f);
+    }
     if let Some(feld) = s(g, "feld") {
         return feldfall(format, feld, g, e.ok_or("erwartet")?);
     }
@@ -664,4 +667,282 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
         umsaetze(&v[0].zeilen, u)?;
     }
     Ok(())
+}
+
+/// The SEPA credit transfer file the product writes (`pain001.toml`): every case through the one
+/// writer `decuma_lohn::sepa::pain001`; with DECUMA_ORAKEL=1 the files it writes, and the
+/// namespace mutation of bank-pain001-005, go through the DK schema (scripts/orakel/sepa-pruefen.py).
+mod pain001 {
+    use decuma_lohn::sepa::{self, Datei, Ueberweisung};
+    use rust_decimal::Decimal;
+    use toml::Value;
+
+    use super::{liste, s, soll};
+
+    /// The catalog's account names as synthetic IBANs with valid check digits (the golden file of the kb).
+    const KONTEN: [(&str, &str); 4] = [
+        ("MUSTERKONTO-GMBH", "DE36100100100000000001"), // leakguard: allow
+        ("MUSTERKONTO-1", "DE09100100100000000002"),    // leakguard: allow
+        ("MUSTERKONTO-2", "DE79100100100000000003"),    // leakguard: allow
+        ("MUSTERKONTO-FA", "DE14100100100000000009"),   // leakguard: allow
+    ];
+
+    fn iban(konto: &str) -> String {
+        KONTEN
+            .iter()
+            .find(|k| k.0 == konto)
+            .map(|k| k.1.to_string())
+            .unwrap_or_default()
+    }
+
+    /// The file of bank-pain001-001 (the `beispiel` of the other cases).
+    fn beispiel() -> Datei {
+        let t: toml::Table = toml::from_str(
+            &std::fs::read_to_string(crate::wurzel().join("tests/cases/katalog-bankformate/pain001.toml")).unwrap(),
+        )
+        .unwrap();
+        let g = t["fall"].as_array().unwrap()[0]["gegeben"].clone();
+        let a = &g["auftraggeber"];
+        Datei {
+            kennung: "MUSTER-LOHN-2026-01".into(),
+            erstellt: "2026-01-29T10:00:00".parse().unwrap(),
+            auftraggeber: s(a, "name").unwrap().into(),
+            iban: iban(s(a, "konto").unwrap()),
+            posten: liste(&g, "zahlungen")
+                .iter()
+                .map(|z| Ueberweisung {
+                    ausfuehrung: s(z, "ausfuehrung").unwrap().parse().unwrap(),
+                    empfaenger: s(z, "empfaenger").unwrap().into(),
+                    iban: iban(s(z, "konto").unwrap()),
+                    betrag: s(z, "betrag").unwrap().parse().unwrap(),
+                    // A synthetic Steuernummer for the placeholder (no tax id).
+                    zweck: s(z, "verwendungszweck")
+                        .unwrap()
+                        .replace("<Steuernummer>", "0000000000000"), // leakguard: allow
+                    referenz: format!("LOHN-2026-01-{}", z["nr"].as_integer().unwrap()),
+                })
+                .collect(),
+        }
+    }
+
+    /// Writes the files for the schema and returns the verdict line per file, or None without the
+    /// oracle (no DECUMA_ORAKEL=1). A setup error of the script is a skip, never a pass.
+    fn orakel(dateien: &[(String, String)]) -> Result<Option<Vec<bool>>, String> {
+        let dir = crate::wurzel().join("target/orakel");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut pfade = vec![];
+        for (name, x) in dateien {
+            let p = dir.join(name);
+            std::fs::write(&p, x).map_err(|e| e.to_string())?;
+            pfade.push(p);
+        }
+        if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+            return Ok(None);
+        }
+        let out = std::process::Command::new(std::env::var("DECUMA_ORAKEL_PYTHON").unwrap_or("python3".into()))
+            .arg("-I")
+            .arg(crate::wurzel().join("scripts/orakel/sepa-pruefen.py"))
+            .args(&pfade)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.code() == Some(2) {
+            return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        Ok(Some(
+            pfade
+                .iter()
+                .map(|p| text.lines().any(|l| l == format!("OK {}", p.display())))
+                .collect(),
+        ))
+    }
+
+    fn gueltig(id: &str, dateien: Vec<(String, String)>, erwartet: &[bool]) -> Result<(), String> {
+        match orakel(&dateien)? {
+            Some(urteil) if urteil != erwartet => Err(format!(
+                "{id}: schema verdicts {urteil:?}, expected {erwartet:?} ({})",
+                dateien.iter().map(|d| d.0.as_str()).collect::<Vec<_>>().join(", ")
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// One input of a case: Zahlung 2 of the example changed by `aendern`; accepted (the file)
+    /// or refused (the German message).
+    fn variante(aendern: impl FnOnce(&mut Ueberweisung)) -> Result<String, String> {
+        let mut d = beispiel();
+        aendern(&mut d.posten[1]);
+        sepa::pain001(&d).map_err(|e| e.message_de.unwrap_or(e.message))
+    }
+
+    fn pruefe_eingaben(id: &str, f: &Value, lauf: impl Fn(&Value) -> Result<String, String>) -> Result<(), String> {
+        let g = &f["gegeben"];
+        let mut d = vec![];
+        let mut dateien = vec![];
+        for (ein, e) in liste(g, "eingaben").iter().zip(liste(&f["erwartet"], "ergebnis")) {
+            let nr = ein["nr"].as_integer().unwrap();
+            let r = lauf(ein);
+            let ok = match (s(e, "ergebnis").unwrap(), &r) {
+                ("angenommen", Ok(x)) => {
+                    dateien.push((format!("{id}-{nr}.xml"), x.clone()));
+                    s(e, "geschrieben").is_none_or(|w| x.contains(&format!("<Nm>{}</Nm>", w.replace('&', "&amp;"))))
+                }
+                ("keine Überweisung", Ok(x)) => {
+                    dateien.push((format!("{id}-{nr}.xml"), x.clone()));
+                    !x.contains("Anna Beispiel")
+                }
+                ("abgelehnt", Err(m)) => e
+                    .get("zeichen")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .all(|z| m.contains(z.as_str().unwrap())),
+                _ => false,
+            };
+            if !ok {
+                d.push(format!("nr {nr}: expected {}, writer {r:?}", s(e, "ergebnis").unwrap()));
+            }
+        }
+        if !d.is_empty() {
+            return Err(d.join("; "));
+        }
+        let n = dateien.len();
+        gueltig(id, dateien, &vec![true; n])
+    }
+
+    pub fn fall(f: &Value) -> Result<(), String> {
+        let id = s(f, "id").unwrap_or_default();
+        let e = f.get("erwartet");
+        match id {
+            "bank-pain001-001" => {
+                let e = e.ok_or("erwartet")?;
+                let x = sepa::pain001(&beispiel()).map_err(|e| e.message)?;
+                soll(
+                    "namespace",
+                    x.contains(&format!("xmlns=\"{}\"", s(e, "namespace").unwrap())),
+                    true,
+                )?;
+                soll(
+                    "no BOM, UTF-8",
+                    x.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),
+                    true,
+                )?;
+                let gr = &e["gruppe"];
+                soll(
+                    "group",
+                    x.contains(&format!(
+                        "<NbOfTxs>{}</NbOfTxs><CtrlSum>{}</CtrlSum><InitgPty>",
+                        gr["anzahl"].as_integer().unwrap(),
+                        s(gr, "kontrollsumme").unwrap()
+                    )),
+                    true,
+                )?;
+                let bloecke: Vec<&str> = x.split("<PmtInf>").skip(1).collect();
+                soll("batches", bloecke.len(), liste(e, "sammler").len())?;
+                for (b, sm) in bloecke.iter().zip(liste(e, "sammler")) {
+                    let kopf = format!(
+                        "<NbOfTxs>{}</NbOfTxs><CtrlSum>{}</CtrlSum><PmtTpInf><SvcLvl><Cd>{}</Cd></SvcLvl></PmtTpInf><ReqdExctnDt><Dt>{}</Dt>",
+                        sm["anzahl"].as_integer().unwrap(),
+                        s(sm, "kontrollsumme").unwrap(),
+                        s(sm, "dienstleistung").unwrap(),
+                        s(sm, "ausfuehrung").unwrap()
+                    );
+                    soll(
+                        &format!("batch {}", s(sm, "ausfuehrung").unwrap()),
+                        b.contains(&kopf),
+                        true,
+                    )?;
+                    soll(
+                        "ChrgBr and DbtrAgt",
+                        b.contains(&format!(
+                            "<FinInstnId><Othr><Id>{}</Id></Othr></FinInstnId></DbtrAgt><ChrgBr>{}</ChrgBr>",
+                            s(sm, "auftraggeberbank").unwrap(),
+                            s(sm, "entgeltregel").unwrap()
+                        )),
+                        true,
+                    )?;
+                    soll(
+                        "transfers",
+                        b.matches("<CdtTrfTxInf>").count(),
+                        liste(sm, "zahlungen").len(),
+                    )?;
+                }
+                soll(
+                    "ChrgBr on a transfer",
+                    x.split("<CdtTrfTxInf>").skip(1).any(|t| {
+                        t.split("</CdtTrfTxInf>")
+                            .next()
+                            .unwrap_or_default()
+                            .contains("<ChrgBr>")
+                    }),
+                    e["entgeltregel_auf_einzelzahlung"].as_bool().unwrap(),
+                )?;
+                soll("remittance", x.matches("<Ustrd>").count(), 3)?;
+                crate::golden(
+                    "sepa-bank-pain001-001.xml.sha256",
+                    &format!(
+                        "{}  # SHA-256 of the pain.001 of bank-pain001-001 (synthetic IBANs, leakguard: allow)\n",
+                        hex::encode(<sha2::Sha256 as sha2::Digest>::digest(x.as_bytes()))
+                    ),
+                )?;
+                gueltig(id, vec![(format!("{id}.xml"), x)], &[true])
+            }
+            "bank-pain001-002" => pruefe_eingaben(id, f, |ein| {
+                let w = s(ein, "wert").unwrap().to_string();
+                variante(|u| u.empfaenger = w)
+            }),
+            "bank-pain001-003" => pruefe_eingaben(id, f, |ein| {
+                let n = ein.get("laenge").and_then(Value::as_integer).unwrap_or(0) as usize;
+                let lang = |anfang: &str| format!("{anfang}{}", "x".repeat(n - anfang.chars().count()));
+                match s(ein, "feld").unwrap() {
+                    "Name des Empfängers" => variante(|u| u.empfaenger = lang("Anna Beispiel")),
+                    "Verwendungszweck" => variante(|u| u.zweck = lang("Lohn/Gehalt Januar 2026")),
+                    _ => {
+                        let b: Decimal = s(ein, "wert").unwrap().parse().unwrap();
+                        variante(|u| u.betrag = b)
+                    }
+                }
+            }),
+            "bank-pain001-004" => pruefe_eingaben(id, f, |ein| match s(ein, "feld").unwrap() {
+                "EndToEndId" => {
+                    let w = s(ein, "wert").unwrap().to_string();
+                    variante(|u| u.referenz = w)
+                }
+                "IBAN des Empfängers" => variante(|u| u.iban = "DE80100100100000000003".into()), // leakguard: allow
+                _ => {
+                    // The written file with the group's control sum changed: the check before the
+                    // file leaves the program refuses it.
+                    let x = sepa::pain001(&beispiel()).map_err(|e| e.message)?;
+                    let falsch = x.replacen(
+                        "<CtrlSum>9912.50</CtrlSum>",
+                        &format!("<CtrlSum>{}</CtrlSum>", s(ein, "wert").unwrap()),
+                        1,
+                    );
+                    sepa::pruefen(&falsch)
+                        .map(|_| falsch)
+                        .map_err(|e| e.message_de.unwrap_or(e.message))
+                }
+            }),
+            "bank-pain001-005" => {
+                let x = sepa::pain001(&beispiel()).map_err(|e| e.message)?;
+                let mut dateien = vec![];
+                let mut urteile = vec![];
+                for (ein, e) in liste(&f["gegeben"], "eingaben")
+                    .iter()
+                    .zip(liste(e.ok_or("erwartet")?, "ergebnis"))
+                {
+                    let ns = s(ein, "namespace").unwrap();
+                    let geschrieben = s(e, "ergebnis") == Some("geschrieben");
+                    soll(&format!("written with {ns}"), sepa::NAMESPACE == ns, geschrieben)?;
+                    dateien.push((
+                        format!("{id}-{}.xml", ein["nr"].as_integer().unwrap()),
+                        x.replace(sepa::NAMESPACE, ns),
+                    ));
+                    urteile.push(s(e, "schema") == Some("gültig"));
+                }
+                gueltig(id, dateien, &urteile)
+            }
+            _ => Err(format!("no runner for {id}")),
+        }
+    }
 }

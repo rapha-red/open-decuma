@@ -51,7 +51,7 @@
   <ol class="blatt" data-testid="sv-blatt">
     {#each m.felder as f (f.feld)}
       <li>
-        <span class="lbl">{f.feld}</span>
+        <span class="lbl">{f.feld}{#if f.vorschlag}<br /><span class="status attn">{t('lohn.sv.vorschlag')}</span>{/if}</span>
         {#if f.wert}
           <span class="num wert">{f.wert}</span>
           <button type="button" class="btn kopieren" onclick={() => kopieren(f.wert!)} aria-label={t('hand.kopieren.wert', { wert: f.feld })}>{t('hand.kopieren')}</button>
@@ -61,6 +61,7 @@
       </li>
     {/each}
   </ol>
+  {#if m.rueckfrage}<p class="note attn" data-testid="sv-rueckfrage">{m.rueckfrage}</p>{/if}
   <p class="small quiet">{t('lohn.sv.portal')}</p>
   <Warnungen {warnungen} />
   <Refusal error={fehler} />

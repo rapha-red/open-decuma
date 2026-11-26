@@ -1,0 +1,31 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/meldungen.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-meld-001"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Fristen nach der DEÜV“, „Gemeldetes Arbeitsentgelt und Meldezeitraum“ und „Anwendung“"
+norm = "§ 28a Abs. 1 Nr. 1 SGB IV; § 6 DEÜV; § 26 Abs. 1 SGB X mit §§ 187, 188 BGB; Gemeinsame Grundsätze § 28b SGB IV Anlage 4 (DBME)"
+gegeben = { jahr = 2026, arbeitnehmer = { name = "Anna Beispiel", beginn = "2026-01-01", besondere_merkmale = "keine", beitragsgruppe = "1111" } }
+erwartet = { abgabegrund = "10", zeitraum_beginn = "2026-01-01", zeitraum_ende = "", personengruppe = "101", beitragsgruppe = "1111", frist = "2026-02-12" }
+
+[[fall]]
+id = "lohn-meld-002"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Fristen nach der DEÜV“, „Gemeldetes Arbeitsentgelt und Meldezeitraum“ und „Anwendung“"
+norm = "§ 28a Abs. 2 SGB IV; § 10 DEÜV; § 5 Abs. 3 und 4 DEÜV"
+gegeben = { jahr = 2026, verweis = "lohn-muster-002, Arbeitnehmer nr 2: zwölf Monate je 5.000,00 Euro, Bemessungsgrenze der Rentenversicherung 8.450,00 Euro im Monat" }
+erwartet = { abgabegrund = "50", zeitraum_beginn = "2026-01-01", zeitraum_ende = "2026-12-31", entgelt = "60000", personengruppe = "101", beitragsgruppe = "1111", frist = "2027-02-15" }
+
+[[fall]]
+id = "lohn-meld-003"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Fristen nach der DEÜV“, „Gemeldetes Arbeitsentgelt und Meldezeitraum“ und „Anwendung“ (Abwandlung)"
+norm = "§ 28a Abs. 1 Nr. 2 SGB IV; § 8 Abs. 1 DEÜV; § 10 Abs. 1 Satz 2 DEÜV; § 5 Abs. 3 und 4 DEÜV; § 26 Abs. 1 SGB X mit §§ 187, 188 BGB"
+gegeben = { jahr = 2026, arbeitnehmer = { name = "Anna Beispiel", ende = "2026-06-30" }, varianten = [{ nr = 1, rv_entgelt_im_zeitraum = "30000.00" }, { nr = 2, rv_entgelt_im_zeitraum = "30000.50" }, { nr = 3, rv_entgelt_im_zeitraum = "30000.49" }] }
+erwartet = { abgabegrund = "30", zeitraum_beginn = "2026-01-01", zeitraum_ende = "2026-06-30", frist = "2026-08-11", jahresmeldung_2026 = false, ergebnis = [{ nr = 1, entgelt = "30000" }, { nr = 2, entgelt = "30001" }, { nr = 3, entgelt = "30000" }] }
+
+[[fall]]
+id = "lohn-meld-004"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Gemeldetes Arbeitsentgelt und Meldezeitraum“ und „Offene Punkte“"
+norm = "§ 28a Abs. 3 SGB IV; Gemeinsame Grundsätze § 28b SGB IV Anlage 4 (DBME: „Entgelt in vollen Euro“)"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, arbeitnehmer = { beitragsgruppe = "1011", beginn = "2026-01-01" } }

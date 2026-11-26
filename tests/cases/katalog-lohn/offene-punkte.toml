@@ -148,3 +148,10 @@ quelle_kb = "kb/lohn/geschaeftsfuehrer-gmbh.md, Abschnitt „Umlagen U1, U2 und 
 norm = "§ 358 Abs. 2 SGB III; Gemeinsame Verlautbarung zur Insolvenzgeldumlage vom 03.11.2010"
 erwartet_status = "nicht_berechenbar"
 gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { rolle = "Fremdgeschäftsführer", beschaeftigter_im_sinne_des_7_sgb_iv = true, arbeitslohn = "6000.00" } }
+
+[[fall]]
+id = "lohn-offen-022"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Kirchensteuer 2027“"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder (Sachsen §§ 4, 5 SächsKiStG; Bayern Art. 8 KirchStG)"
+erwartet_ablehnung = true
+gegeben = { jahr = 2027, arbeitgeber = { land = "Nordrhein-Westfalen" }, arbeitnehmer = { kirchensteuermerkmal = "evangelisch" }, abrechnung = { zeitraum = "2027-01" }, regeldaten_kirchensteuer_2027 = "keine" }

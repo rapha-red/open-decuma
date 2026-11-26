@@ -564,6 +564,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Einstellungen der Lohnabrechnung geändert",
     ),
     (
+        "lohn.kirchensteuersatz_bestaetigen",
+        "Kirchensteuer rate confirmed",
+        "Kirchensteuersatz bestätigt",
+    ),
+    (
         "lohn.zahlung_vermerken",
         "Payroll payment recorded",
         "Zahlung der Lohnabrechnung vermerkt",
