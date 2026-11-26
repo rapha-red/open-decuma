@@ -42,7 +42,7 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
         &[
             "--zugang",
             "heimnetz",
-            "--address",
+            "--adresse",
             "192.168.1.20",
             "--port",
             "8090",

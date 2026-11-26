@@ -237,7 +237,7 @@ def edit(path, text):
             t = t.replace(f'"{a}"', f'"{b}"')
         if rel.endswith('.md'):
             t = t.replace(f'`{a}`', f'`{b}`')
-    if rel.endswith(('.rs', '.md', '.py', '.ts')) and not rel.startswith('deploy/'):
+    if rel.endswith(('.rs', '.md', '.py', '.ts')) and not rel.startswith('deploy/') and rel != 'crates/decuma-server/tests/setup.rs':
         t = RE_FLAG.sub(lambda m: '--' + FD[m.group(1)], t)
     t = RE_SORT.sub(lambda m: m.group(1) + F[m.group(2)], t)
     if rel.endswith(('.ts', '.svelte')):

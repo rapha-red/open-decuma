@@ -396,7 +396,7 @@ async fn umstieg_im_laufenden_jahr() {
         "filing",
         "money",
         "external_communication",
-        "sammelkorrektur",
+        "bulk_correction",
     ]
     .map(|f| json!({ "actor_kind": "api_schluessel", "approval_class": f, "entscheidung": "allow" }))
     .to_vec();

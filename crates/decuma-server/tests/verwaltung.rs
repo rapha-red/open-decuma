@@ -382,7 +382,7 @@ async fn einreichung_braucht_freigabe() {
     let i = start("2027-01-20T09:00:00Z").await;
     let (t, m) = i.gmbh("einreichung@example.com", "monat").await;
     voranmeldungen_2026(&i, &t, &m).await;
-    let k = i.schluessel(&t, &m, json!(["einreichung", "filing"])).await;
+    let k = i.schluessel(&t, &m, json!(["submission", "filing"])).await;
     let e = i
         .ok(
             &k,
@@ -426,7 +426,7 @@ async fn einreichung_braucht_freigabe() {
             &t,
             &m,
             "approval_policy.set_cell",
-            json!({ "approval_class": "einreichung", "column": "regel", "entscheidung": "darf_allein" }),
+            json!({ "approval_class": "submission", "column": "regel", "entscheidung": "darf_allein" }),
         )
         .await;
     assert_eq!(
@@ -438,7 +438,7 @@ async fn einreichung_braucht_freigabe() {
         &t,
         &m,
         "approval_policy.set_cell",
-        json!({ "approval_class": "einreichung", "column": "api_schluessel", "entscheidung": "darf_allein" }),
+        json!({ "approval_class": "submission", "column": "api_schluessel", "entscheidung": "darf_allein" }),
     )
     .await;
     i.ok(&k, &m, "submission.release", frei(&e["hash"])).await;
@@ -491,7 +491,7 @@ async fn einreichung_braucht_freigabe() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["approval_class"] == "einreichung")
+        .find(|z| z["approval_class"] == "submission")
         .unwrap();
     assert_eq!(
         (
@@ -2156,7 +2156,7 @@ async fn ausschuettung_buchen_und_anmelden() {
         (Some("19583"), Some("80000.00"), Some("2027-06-30"))
     );
     let frei = json!({ "zufluss": "2027-06-30", "hash": a["stand_hash"], "checked": true });
-    let k = i.schluessel(&t, &m, json!(["filing", "einreichung"])).await;
+    let k = i.schluessel(&t, &m, json!(["filing", "submission"])).await;
     let (s, x) = i
         .cmd(&k, &m, "kapitalertragsteuer_anmeldung.release", frei.clone())
         .await;

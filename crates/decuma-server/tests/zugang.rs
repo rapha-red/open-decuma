@@ -1052,8 +1052,8 @@ async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
         "ledger_write",
         "money",
         "external_communication",
-        "sammelkorrektur",
-        "einreichung"
+        "bulk_correction",
+        "submission"
     ]);
     let (mit, _) = i.key(&t, &m, alle, None).await;
     let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, mid).await.unwrap();

@@ -2974,7 +2974,7 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["approval_class"] == "sammelkorrektur")
+        .find(|z| z["approval_class"] == "bulk_correction")
         .unwrap()
         .clone();
     assert_eq!(
@@ -2996,7 +2996,7 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
             &t,
             &m,
             "approval_policy.set_cell",
-            json!({ "approval_class": "sammelkorrektur", "column": "regel", "entscheidung": "darf_allein" }),
+            json!({ "approval_class": "bulk_correction", "column": "regel", "entscheidung": "darf_allein" }),
         )
         .await;
     assert_eq!(s, 422);
