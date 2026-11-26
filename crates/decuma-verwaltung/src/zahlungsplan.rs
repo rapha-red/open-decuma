@@ -28,8 +28,11 @@ pub struct Zeile {
     pub gesetzlicher_tag: Option<NaiveDate>,
     /// After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
     pub faellig: Option<NaiveDate>,
-    /// Finanzamt or Gemeinde.
+    /// Finanzamt or Gemeinde (master data per Steuerart, `steuerzahlung.empfaenger_setzen`).
     pub empfaenger: String,
+    /// A SEPA-Lastschriftmandat of the recipient holds on the due day: the row is collected and
+    /// counts as paid on the due day.
+    pub lastschrift: bool,
     /// None until a Vorauszahlungsbescheid is recorded and confirmed.
     pub betrag: Option<Betrag>,
     /// Steuernummer, Steuerart and period, as every transfer needs them.
@@ -63,6 +66,43 @@ pub struct Plan {
     pub zeilen: Vec<Zeile>,
     /// Statutory days without amounts: the Vorauszahlungsbescheid is missing.
     pub ohne_betrag: usize,
+    /// The recipient per Steuerart recorded in the master data, valid today.
+    pub empfaenger: Vec<Empfaenger>,
+}
+
+/// Who receives a Steuerart: the Finanzamt, for the Gewerbesteuer the Gemeinde, which the person
+/// can change to the Finanzamt (who levies it in the city states is not settled); the holiday Land
+/// of the recipient; whether a SEPA-Lastschriftmandat exists, from a day.
+#[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Empfaenger {
+    pub steuerart: String,
+    /// finanzamt or gemeinde.
+    pub stelle: String,
+    #[serde(default)]
+    pub land: Option<Land>,
+    pub sepa_mandat: bool,
+    pub gueltig_ab: NaiveDate,
+}
+
+/// The recorded recipients, oldest first.
+async fn empfaenger_alle(ctx: &mut Ctx) -> Result<Vec<Empfaenger>, Error> {
+    let rows: Vec<Option<Value>> =
+        sqlx::query_scalar("select wert from pflicht_angabe where schluessel like 'empfaenger:%' order by nr")
+            .fetch_all(ctx.db())
+            .await?;
+    Ok(rows
+        .into_iter()
+        .flatten()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect())
+}
+
+/// The recipient of a Steuerart on a day: the newest record valid on it.
+fn empfaenger_am<'a>(alle: &'a [Empfaenger], steuerart: &str, tag: NaiveDate) -> Option<&'a Empfaenger> {
+    alle.iter()
+        .filter(|e| e.steuerart == steuerart && e.gueltig_ab <= tag)
+        .max_by_key(|e| e.gueltig_ab)
 }
 
 async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
@@ -112,18 +152,22 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     let w = werte(ctx, "zahlungen", jan).await?;
     let land: Option<Land> = sqlx::query_scalar::<_, Value>(
-        "select wert from stammdaten_verlauf where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+        "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
     )
     .bind(jan)
     .fetch_optional(ctx.db())
     .await?
     .and_then(|v| serde_json::from_value(v).ok());
     let kalender = fristen::kalender(ctx).await?;
-    let schieben = |d: NaiveDate| match (kalender.iter().find(|k| k.ab <= d && d <= k.bis), land) {
+    let alle_empfaenger = empfaenger_alle(ctx).await?;
+    // Past weekends and the holidays of the Land of the Finanzamt and of the recipient.
+    let schieben = |steuerart: &str, d: NaiveDate| match (kalender.iter().find(|k| k.ab <= d && d <= k.bis), land) {
         (Some(k), Some(l)) => Orte {
             kalender: k,
             finanzamt: l,
-            empfaenger: l,
+            empfaenger: empfaenger_am(&alle_empfaenger, steuerart, d)
+                .and_then(|e| e.land)
+                .unwrap_or(l),
         }
         .frueh(d),
         _ => fristen::verschieben(d, None).0,
@@ -155,6 +199,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             "Finanzamt"
         }
         .into(),
+        lastschrift: false,
         betrag,
         solidaritaetszuschlag: None,
         zustand: "offen".into(),
@@ -221,7 +266,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             "sondervorauszahlung",
             format!("Sondervorauszahlung {jahr}"),
             roh,
-            Some(roh.map_or(am, schieben)),
+            Some(roh.map_or(am, |d| schieben("umsatzsteuer", d))),
             Some(b),
             &jahr.to_string(),
         ));
@@ -234,6 +279,8 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     )
     .fetch_all(ctx.db())
     .await?;
+    // A company founded later owes no Vorauszahlung on a day before it existed, unless a Bescheid says so.
+    let gegruendet = crate::gruendung::erster_tag(ctx).await?;
     for (steuerart, n, tag) in zahlung::termine(&w, jahr) {
         let v = vz
             .iter()
@@ -244,13 +291,16 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         let betrag = v
             .and_then(|v| v["betrag"].as_str()?.parse::<Betrag>().ok())
             .map(|b| b + soli.unwrap_or_default());
+        if betrag.is_none() && gegruendet.is_some_and(|g| tag < g) {
+            continue;
+        }
         let mut z = zeile(
             format!("vz-{steuerart}-{jahr}-{n}"),
             steuerart,
             "vorauszahlung",
             format!("{}-Vorauszahlung {}", steuer(steuerart), ROEMISCH[n - 1]),
             Some(tag),
-            Some(schieben(tag)),
+            Some(schieben(steuerart, tag)),
             betrag,
             &format!("{jahr} {}", ROEMISCH[n - 1]),
         );
@@ -323,7 +373,26 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     .await?;
     let offen = decuma_buchhaltung::abgleich::offene(ctx).await?;
     let nr = norm(&stnr);
+    let sp = ctx.sprache;
     for z in &mut zeilen {
+        if let Some(e) = z.faellig.and_then(|f| empfaenger_am(&alle_empfaenger, &z.steuerart, f)) {
+            z.empfaenger = if e.stelle == "gemeinde" {
+                "Gemeinde"
+            } else {
+                "Finanzamt"
+            }
+            .into();
+            z.lastschrift = e.sepa_mandat;
+            if e.sepa_mandat && z.betrag.is_some() {
+                z.naechster_schritt = Some(
+                    sp.pick(
+                        "Will be collected on the due day (SEPA-Lastschriftmandat).",
+                        "Wird eingezogen: am Fälligkeitstag per SEPA-Lastschrift",
+                    )
+                    .into(),
+                );
+            }
+        }
         if let Some((_, am, buchung, umsatz)) = bezahlt.iter().find(|x| x.0 == z.schluessel) {
             z.zustand = "bezahlt".into();
             z.gezahlt_am = Some(*am);
@@ -345,10 +414,20 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     }
     zeilen.sort_by_key(|z| z.faellig);
     let ohne_betrag = zeilen.iter().filter(|z| z.betrag.is_none()).count();
+    let heute = ctx.heute();
+    let mut empfaenger: Vec<Empfaenger> = vec![];
+    for e in &alle_empfaenger {
+        if !empfaenger.iter().any(|x| x.steuerart == e.steuerart)
+            && let Some(x) = empfaenger_am(&alle_empfaenger, &e.steuerart, heute)
+        {
+            empfaenger.push(x.clone());
+        }
+    }
     Ok(Plan {
         jahr,
         zeilen,
         ohne_betrag,
+        empfaenger,
     })
 }
 
@@ -782,9 +861,13 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
     let mut saeumniszuschlag = None;
     if let (Some(f), Some(b)) = (z.faellig, z.betrag) {
         let w = werte(ctx, "zahlungen", f).await?;
-        let s = zahlung::saeumniszuschlag(&w, b, f, None, p.gezahlt_am, zahlung::Weg::Ueberweisung, |d| {
-            fristen::verschieben(d, None).0
-        });
+        // With a mandate the payment counts as made on the due day: no Säumniszuschlag.
+        let weg = if z.lastschrift {
+            zahlung::Weg::Lastschrift
+        } else {
+            zahlung::Weg::Ueberweisung
+        };
+        let s = zahlung::saeumniszuschlag(&w, b, f, None, p.gezahlt_am, weg, |d| fristen::verschieben(d, None).0);
         if s.saeumniszuschlag > Betrag::ZERO {
             let de = format!(
                 "Gutschrift nach der Schonfrist: zu erwarten ist ein Säumniszuschlag von {} ({} angefangene Monate, 1 Prozent des auf 50 Euro abgerundeten Betrags; § 240 AO).",
@@ -891,5 +974,255 @@ impl Command for Abgleichen {
             zeile: zeile_im_plan(ctx, p.jahr, &p.schluessel).await?,
             saeumniszuschlag: None,
         })
+    }
+}
+
+pub struct EmpfaengerSetzen;
+
+impl Command for EmpfaengerSetzen {
+    const NAME: &'static str = "steuerzahlung.empfaenger_setzen";
+    const DESCRIPTION: &'static str = "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Empfaenger;
+    type Output = Vec<Empfaenger>;
+    async fn handle(e: Empfaenger, ctx: &mut Ctx) -> Result<Vec<Empfaenger>, Error> {
+        if !matches!(e.stelle.as_str(), "finanzamt" | "gemeinde") {
+            return Err(validation(
+                "stelle is finanzamt or gemeinde",
+                "Die Stelle ist Finanzamt oder Gemeinde.",
+            ));
+        }
+        if e.steuerart.trim().is_empty() {
+            return Err(validation("give the Steuerart", "Gib die Steuerart an."));
+        }
+        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+        sqlx::query(
+            "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(format!("empfaenger:{}", e.steuerart))
+        .bind(serde_json::to_value(&e).map_err(internal)?)
+        .bind(actor)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        if e.sepa_mandat {
+            ctx.warn(
+                "mandat_gesondert",
+                "The SEPA-Lastschriftmandat is given separately, not through the ELSTER form; for the Gewerbesteuer to the Gemeinde.",
+                "Das SEPA-Lastschriftmandat erteilst du gesondert, nicht mit dem ELSTER-Formular; für die Gewerbesteuer der Gemeinde.",
+            );
+        }
+        let heute = ctx.heute();
+        let alle = empfaenger_alle(ctx).await?;
+        let mut v: Vec<Empfaenger> = vec![];
+        for x in &alle {
+            if !v.iter().any(|y| y.steuerart == x.steuerart)
+                && let Some(y) = empfaenger_am(&alle, &x.steuerart, heute.max(e.gueltig_ab))
+            {
+                v.push(y.clone());
+            }
+        }
+        Ok(v)
+    }
+}
+
+// ---------- what the Bescheide still bring ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AusblickPayload {
+    /// The running year; the Abschlusszahlungen are those of the year before.
+    pub jahr: i32,
+    /// The difference between the projected Körperschaftsteuer and the fixed Vorauszahlungen above
+    /// which the Hinweis "Anpassung vorbereiten" appears; set by the Mandant, no built-in value.
+    #[serde(default)]
+    pub schwelle: Option<Betrag>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Erwartet {
+    pub steuerart: String,
+    pub konto: String,
+    /// The Steuerrückstellung of the Jahresabschluss: the Abschlusszahlung to expect.
+    pub rueckstellung: Betrag,
+    /// The Abschlusszahlung of a confirmed Jahresbescheid, once there is one.
+    pub laut_bescheid: Option<Betrag>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Hochrechnung {
+    /// The result before taxes on income booked from 1 January to `bis`.
+    pub bis: NaiveDate,
+    pub ergebnis_bisher: Betrag,
+    pub monate: u32,
+    /// Converted to twelve months: a figure of the books.
+    pub ergebnis_jahr: Betrag,
+    pub koerperschaftsteuer: Betrag,
+    /// The Körperschaftsteuer-Vorauszahlungen fixed for the year (confirmed Vorauszahlungsbescheid).
+    pub vorauszahlungen: Betrag,
+    pub differenz: Betrag,
+    /// The assumptions the person confirms.
+    pub annahmen: Vec<String>,
+    /// "Anpassung vorbereiten" above the threshold.
+    pub hinweis: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Ausblick {
+    pub jahr: i32,
+    pub abschlusszahlungen: Vec<Erwartet>,
+    pub hochrechnung: Option<Hochrechnung>,
+}
+
+async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> {
+    use decuma_buchhaltung::journal;
+    let vorjahr_ende = NaiveDate::from_ymd_opt(p.jahr - 1, 12, 31)
+        .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
+    let b = decuma_buchhaltung::betrieb(ctx, None).await?;
+    // A year before the rule data has no Rückstellungen to read.
+    let kplan = journal::plan(ctx, b, vorjahr_ende, true).await.ok();
+    let w = werte(ctx, "zahlungen", vorjahr_ende).await.ok();
+    // The Rückstellungen of the year before, from its opening on (kb jahresabschluss/abschlussbuchungen.md, section 9).
+    let ab = journal::eroeffnung(ctx, b, Some(vorjahr_ende)).await?;
+    let bescheide: Vec<Uuid> = sqlx::query_scalar(
+        "select b.id from bescheid b join bescheid_bestaetigung c on c.bescheid_id = b.id where b.jahr = $1 and b.art = 'jahresbescheid'",
+    )
+    .bind(p.jahr - 1)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut laut: Vec<(String, Betrag)> = vec![];
+    for id in bescheide {
+        let x = crate::bescheide::laden(ctx, id).await?;
+        laut.extend(
+            x.zahlungen
+                .iter()
+                .filter(|z| z.bezeichnung.starts_with("Abschluss"))
+                .map(|z| (z.steuer.clone(), z.betrag)),
+        );
+    }
+    let mut abschlusszahlungen = vec![];
+    for s in ["koerperschaftsteuer", "solidaritaetszuschlag", "gewerbesteuer"] {
+        let (Some(kplan), Some(w)) = (&kplan, &w) else {
+            break;
+        };
+        let Some(r) = w.text_opt(&format!("konto_bescheid_{s}")) else {
+            continue;
+        };
+        let konto = kplan.konto_der_regel(&r)?;
+        let rueckstellung: Betrag = sqlx::query_scalar(
+            "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+               from buchungszeile l join buchung b on b.id = l.buchung_id
+              where b.betrieb_id = $4 and l.konto = $1 and b.datum <= $2 and ($3::date is null or b.datum >= $3)",
+        )
+        .bind(&konto)
+        .bind(vorjahr_ende)
+        .bind(ab)
+        .bind(b)
+        .fetch_one(ctx.db())
+        .await?;
+        let laut_bescheid = laut.iter().find(|(x, _)| x == s).map(|(_, b)| *b);
+        if rueckstellung.is_zero() && laut_bescheid.is_none() {
+            continue;
+        }
+        abschlusszahlungen.push(Erwartet {
+            steuerart: s.into(),
+            konto,
+            rueckstellung,
+            laut_bescheid,
+        });
+    }
+    // The projection of the running year: the result before taxes on income booked so far,
+    // converted to twelve months, times the rate of the Körperschaftsteuer of the rule data.
+    let heute = ctx.heute();
+    let jan = NaiveDate::from_ymd_opt(p.jahr, 1, 1).unwrap_or(heute);
+    let hochrechnung = if heute.year() == p.jahr && heute.month() > 1 {
+        let bis = heute;
+        let plan = journal::plan(ctx, b, bis, true).await?;
+        let konten: Vec<String> = plan
+            .konten
+            .values()
+            .filter(|k| matches!(k.art.as_str(), "ertrag" | "aufwand") && k.position.as_deref() != Some("guv.14"))
+            .map(|k| k.nummer.clone())
+            .collect();
+        let saldo: Betrag = sqlx::query_scalar(
+            "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+               from buchungszeile l join buchung b on b.id = l.buchung_id
+              where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)",
+        )
+        .bind(b)
+        .bind(jan)
+        .bind(bis)
+        .bind(&konten)
+        .fetch_one(ctx.db())
+        .await?;
+        // Whole months passed (the running month counts once it began).
+        let monate = bis.month();
+        let ergebnis_jahr = (saldo * Betrag::from(12) / Betrag::from(monate)).round_dp(2);
+        match crate::antrag::kst_satz(ctx, p.jahr).await {
+            Ok(satz) => {
+                let kst = (ergebnis_jahr.max(Betrag::ZERO) * satz / Betrag::from(100)).round_dp(2);
+                let plan_j = plan_lesen(ctx, p.jahr).await?;
+                let vz: Betrag = plan_j
+                    .zeilen
+                    .iter()
+                    .filter(|z| z.steuerart == "koerperschaftsteuer" && z.art == "vorauszahlung")
+                    .filter_map(|z| Some(z.betrag? - z.solidaritaetszuschlag.unwrap_or_default()))
+                    .sum();
+                let differenz = kst - vz;
+                let sp = ctx.sprache;
+                let hinweis = p.schwelle.filter(|s| differenz.abs() > *s).map(|_| {
+                    sp.pick(
+                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung (antrag.vorbereiten, vorauszahlung_anpassen). That depends on your case.",
+                        "Die hochgerechnete Steuer weicht um mehr als deine Schwelle von den festgesetzten Vorauszahlungen ab: Anpassung vorbereiten. Das hängt von deinem Fall ab.",
+                    )
+                    .to_string()
+                });
+                Some(Hochrechnung {
+                    bis,
+                    ergebnis_bisher: saldo,
+                    monate,
+                    ergebnis_jahr,
+                    koerperschaftsteuer: kst,
+                    vorauszahlungen: vz,
+                    differenz,
+                    annahmen: vec![
+                        sp.pick(
+                            "A figure of the books: the result booked so far, converted to twelve months.",
+                            "Eine Zahl aus den Büchern: das bisher gebuchte Ergebnis, auf zwölf Monate hochgerechnet.",
+                        )
+                        .into(),
+                        sp.pick(
+                            "Without additions, deductions and loss carried forward; in an unusual year it depends on your case.",
+                            "Ohne Hinzurechnungen, Kürzungen und Verlustvortrag; in einem ungewöhnlichen Jahr hängt sie von deinem Fall ab.",
+                        )
+                        .into(),
+                    ],
+                    hinweis,
+                })
+            }
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    Ok(Ausblick {
+        jahr: p.jahr,
+        abschlusszahlungen,
+        hochrechnung,
+    })
+}
+
+pub struct AusblickLesen;
+
+impl Command for AusblickLesen {
+    const NAME: &'static str = "steuerzahlungen.ausblick";
+    const DESCRIPTION: &'static str = "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.";
+    const KIND: Kind = Kind::Query;
+    type Payload = AusblickPayload;
+    type Output = Ausblick;
+    async fn handle(p: AusblickPayload, ctx: &mut Ctx) -> Result<Ausblick, Error> {
+        ausblick(ctx, p).await
     }
 }

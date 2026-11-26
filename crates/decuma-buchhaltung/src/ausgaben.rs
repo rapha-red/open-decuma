@@ -154,6 +154,80 @@ pub fn wertabgabe(natuerliche_person: bool) -> Result<(&'static str, &'static st
     Ok(("2131", "4640"))
 }
 
+/// What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
+/// "Zwei Arten von Eingangsleistungen").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Nutzungsart {
+    /// A service or a consumable (telephone contract, electricity, fuel): only the business share
+    /// is supplied for the business (Aufteilungsgebot, Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE).
+    Laufend,
+    /// One object (notebook, telephone system): the Zuordnungswahlrecht (Abschnitt 15.2c Abs. 2
+    /// Satz 1 Nr. 2 Buchst. b UStAE).
+    Gegenstand,
+}
+
+/// The assignment of an object used partly privately to the business.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "MitbenutzungZuordnung")]
+pub enum Zuordnung {
+    /// Wholly to the business: full Vorsteuer, the private use is an unentgeltliche Wertabgabe.
+    Ganz,
+    /// To the extent of the business use: Vorsteuer for that share, no Wertabgabe.
+    Anteilig,
+    /// Not at all: no Vorsteuer.
+    Keine,
+}
+
+/// How a line used partly privately is booked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mitbenutzung {
+    /// The business share in percent of the net amount and of the Vorsteuer; the rest is a
+    /// withdrawal (Entnahme) of the Einzelunternehmer.
+    Anteilig(Betrag),
+    /// No Vorsteuer, the gross amount is the cost or expense (business use under 10 percent).
+    OhneVorsteuer,
+    /// No Vorsteuer and nothing for the business: the whole amount is a withdrawal.
+    Privat,
+}
+
+/// The treatment of a line used partly privately by an Einzelunternehmer (`natuerliche_person`),
+/// from the kb's table "Fragt nach (Rückfrage), mit Wirkung jeder Antwort". Refused: a company or
+/// a Personengesellschaft (verdict 5c: no booking without a person's decision on Entgelt,
+/// Arbeitslohn or verdeckte Gewinnausschüttung), an object wholly assigned (the Wertabgabe per
+/// period is not booked by the capture), an object without its assignment, a share outside 0 to 100.
+pub fn mitbenutzung(
+    natuerliche_person: bool,
+    art: Nutzungsart,
+    anteil: Betrag,
+    zuordnung: Option<Zuordnung>,
+) -> Result<Mitbenutzung, &'static str> {
+    if !natuerliche_person {
+        return Err("gesellschaft");
+    }
+    if anteil < Betrag::ZERO || anteil > Betrag::ONE_HUNDRED {
+        return Err("anteil");
+    }
+    match art {
+        Nutzungsart::Laufend => Ok(Mitbenutzung::Anteilig(anteil)),
+        Nutzungsart::Gegenstand if !vorsteuer_bei_mitbenutzung(true, anteil)? => Ok(Mitbenutzung::OhneVorsteuer),
+        Nutzungsart::Gegenstand => match zuordnung.ok_or("zuordnung")? {
+            Zuordnung::Anteilig => Ok(Mitbenutzung::Anteilig(anteil)),
+            Zuordnung::Keine => Ok(Mitbenutzung::Privat),
+            Zuordnung::Ganz => Err("ganz"),
+        },
+    }
+}
+
+/// The business share of a net amount and its Vorsteuer at `anteil` percent, each to the cent;
+/// returns (net for the business, Vorsteuer, withdrawal), the withdrawal taking the rest of the gross.
+pub fn anteil_aufteilen(netto: Betrag, vorsteuer: Betrag, anteil: Betrag) -> (Betrag, Betrag, Betrag) {
+    let n = cent(netto * anteil / Betrag::ONE_HUNDRED);
+    let v = cent(vorsteuer * anteil / Betrag::ONE_HUNDRED);
+    (n, v, netto + vorsteuer - n - v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

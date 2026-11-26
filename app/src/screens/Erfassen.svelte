@@ -21,7 +21,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
 
   type Bestellt = 'service' | 'goods' | 'intangible_asset' | 'equipment' | 'machinery' | 'building' | 'land'
   const BESTELLT: Bestellt[] = ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land']
@@ -49,7 +49,20 @@
     return partnerId
   }
 
-  if (belegId) query('beleg.lesen', { beleg_id: belegId }).then((b) => (beleg = b), (e) => (error = e))
+  // The Belegdaten already stored for the Beleg (read or typed before) fill the form.
+  if (belegId)
+    query('beleg.lesen', { beleg_id: belegId }).then((b) => {
+      beleg = b
+      const fd = b.belegdaten?.felder
+      if (!fd) return
+      const text = (x: { wert: unknown } | null | undefined) => (x?.wert == null ? '' : String(x.wert))
+      f.aussteller = text(fd.aussteller)
+      f.belegdatum = text(fd.belegdatum) || f.belegdatum
+      f.leistungsdatum = text(fd.leistungsdatum)
+      f.rechnungsnummer = text(fd.rechnungsnummer)
+      const z = zeilenAus(fd)
+      if (z.length) zeilen = z
+    }, (e) => (error = e))
   $effect(() => {
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), (e) => (error = e))
   })

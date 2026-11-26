@@ -144,6 +144,26 @@ pub struct Ergebnis {
     pub nicht_unterstuetzt: Option<Error>,
     /// The Angaben of the year (newest per line).
     pub angaben: BTreeMap<String, Value>,
+    /// The German label of each position and fact of the taxonomy (rule data abschluss
+    /// ebilanz_bezeichnung): what a person reads; the file keeps the identifiers.
+    pub bezeichnungen: BTreeMap<String, String>,
+}
+
+impl Ergebnis {
+    /// The label of a position for a person; its identifier where the rule data have none.
+    pub fn bezeichnung<'a>(&'a self, name: &'a str) -> &'a str {
+        self.bezeichnungen.get(name).map_or(name, String::as_str)
+    }
+}
+
+async fn bezeichnungen(ctx: &mut Ctx, bis: NaiveDate) -> Result<BTreeMap<String, String>, Error> {
+    let Ok(r) = regeln::version(ctx, "abschluss", "ebilanz_bezeichnung", bis).await else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(r.inhalt
+        .iter()
+        .filter_map(|x| Some((x["schluessel"].as_str()?.into(), x["bezeichnung"].as_str()?.into())))
+        .collect())
 }
 
 /// The Konten of the equity (mapping rows on a position of the Eigenkapital, ranges left out).
@@ -334,6 +354,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
     let rd = eb::regeldaten(&r.inhalt, &plan.version.kennung)
         .ok_or_else(|| Error::new(Code::Internal, "rule data abschluss ebilanz"))?;
     let (zulaessig, taxonomie) = eb::versionen(&rd.versionen, von, bis, ctx.heute());
+    let namen = bezeichnungen(ctx, bis).await?;
     let seiten = bilanzseiten(&werte);
     let sa = salden(ctx, betrieb, jahr, nr, &rd.zuordnung, &seiten, |k| {
         plan.konten.get(k).map(|x| x.bezeichnung.clone())
@@ -411,7 +432,8 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
                         conflict(
                             format!("the Anlagenverzeichnis does not tie to the Bilanz: {p} shows {all} against {bil}; no E-Bilanz is made"),
                             format!(
-                                "Das Anlagenverzeichnis stimmt nicht mit der Bilanz überein: {p} zeigt {} gegen {} in der Bilanz; die E-Bilanz wird nicht erstellt.",
+                                "Das Anlagenverzeichnis stimmt nicht mit der Bilanz überein: „{}“ zeigt {} gegen {} in der Bilanz; die E-Bilanz wird nicht erstellt.",
+                                namen.get(p.as_str()).unwrap_or(p),
                                 Sprache::De.eur(*all),
                                 Sprache::De.eur(*bil)
                             ),
@@ -453,6 +475,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
         fragen,
         nicht_unterstuetzt,
         angaben,
+        bezeichnungen: namen,
     }))
 }
 
@@ -492,7 +515,8 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         b.zeilen.push(Zeile {
             schluessel: p.name.clone(),
             nr: None,
-            bezeichnung: p.name.clone(),
+            formularzeile: None,
+            bezeichnung: e.bezeichnung(&p.name).into(),
             herkunft: if p.eltern.is_none() || e.positionen.iter().any(|c| c.eltern.as_ref() == Some(&p.name)) {
                 "rechenschritt".into()
             } else {
@@ -508,7 +532,8 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
             b.zeilen.push(Zeile {
                 schluessel: n.into(),
                 nr: None,
-                bezeichnung: n.into(),
+                formularzeile: None,
+                bezeichnung: e.bezeichnung(n).into(),
                 herkunft: if n.ends_with("capAdjustments") {
                     "angabe"
                 } else {
@@ -579,6 +604,11 @@ pub struct DateiPayload {
 #[derive(serde::Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EbilanzDatei")]
 pub struct Datei {
+    /// `ebilanz-<jahr>.xml`.
+    pub dateiname: String,
+    /// `application/xml`.
+    pub medientyp: String,
+    /// The XBRL instance, UTF-8.
     pub inhalt: String,
 }
 
@@ -602,10 +632,11 @@ impl decuma_commands::Command for DateiLesen {
             return Err(n);
         }
         if !b.rueckfragen.is_empty() {
-            let k: Vec<&str> = b.rueckfragen.iter().map(|f| f.schluessel.as_str()).collect();
+            // Named by their question (in the caller's language), never by their key.
+            let k: Vec<&str> = b.rueckfragen.iter().map(|f| f.frage.as_str()).collect();
             return Err(conflict(
-                format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(", ")),
-                format!("Für die E-Bilanz {} sind noch Fragen offen: {}.", p.jahr, k.join(", ")),
+                format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(" ")),
+                format!("Für die E-Bilanz {} sind noch Fragen offen: {}", p.jahr, k.join(" ")),
                 "Answer the questions with meldung.angabe_setzen, then ask for the file again.",
                 "Die Fragen mit meldung.angabe_setzen beantworten, danach die Datei erneut anfordern",
             ));
@@ -646,7 +677,7 @@ impl decuma_commands::Command for DateiLesen {
         // Finanzamt (kb foundation/steuernummer-elster-format.md); a missing piece is asked.
         let stamm = |feld: &'static str| {
             sqlx::query_scalar::<_, Value>(
-                "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+                "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
             )
             .bind(feld)
             .bind(ende)
@@ -706,6 +737,41 @@ impl decuma_commands::Command for DateiLesen {
                 format!("E-Bilanz pre-check: {}", befunde.join("; ")),
             ));
         }
-        Ok(Datei { inhalt: xml })
+        Ok(Datei {
+            dateiname: format!("ebilanz-{}.xml", p.jahr),
+            medientyp: "application/xml".into(),
+            inhalt: xml,
+        })
     }
+}
+
+/// A person reads every position and fact of the E-Bilanz by its German label: the labels of the
+/// build cover each position of the rule data and each fact of the Betriebsvermögensvergleich.
+#[test]
+fn every_position_has_a_label() {
+    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let von = |k: &str| alle.iter().find(|v| v.1 == k).unwrap().3.as_array().unwrap().clone();
+    let namen: BTreeSet<String> = von("ebilanz_bezeichnung")
+        .iter()
+        .filter(|x| !x["bezeichnung"].as_str().unwrap_or_default().is_empty())
+        .map(|x| x["schluessel"].as_str().unwrap().to_string())
+        .collect();
+    let null = Betrag::ZERO;
+    let bvv = teile::bvv(&BvvEingabe {
+        ende: null,
+        jahresueberschuss: null,
+        vorjahr: null,
+        kapitalanpassung: null,
+        ausschuettung: null,
+        einlage: null,
+    })
+    .unwrap();
+    let fehlt: Vec<String> = von("ebilanz")
+        .iter()
+        .filter(|x| x["typ"] == "position")
+        .map(|x| x["schluessel"].as_str().unwrap().to_string())
+        .chain(bvv.fakten().iter().map(|(n, _)| n.to_string()))
+        .filter(|n| !namen.contains(n))
+        .collect();
+    assert!(fehlt.is_empty(), "{fehlt:?}");
 }

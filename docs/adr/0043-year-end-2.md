@@ -27,3 +27,9 @@ The yearly returns are computed from the same Journal as the Voranmeldung. The r
 ## Not built yet
 
 The Anlagenspiegel of Finanzanlagen, Grundstücke and Anlagen im Bau, and a Handelsbilanz with Überleitungswerte (the E-Bilanz file is made for a Einheitsbilanz of a GmbH or UG); the Gesamtumsatz-based warning of the EÜR (above); the line numbers of the official forms of the Körperschaft- and Gewerbesteuererklärung on the input sheet; the Feststellungserklärung announcement.
+
+## Amendment (Books 5, 2026-11-26, #132)
+
+- A line of the Körperschaftsteuer or Gewerbesteuer scheme carries `formularzeile` ("Anlage GK, Zeile 11") where rule data `abschluss` `formularzeilen` names it for the year: only the lines the kb reads from the ELSTER instructions of 2025 (Anlage GK Zeile 11 and 82); no other year has a version. The input sheet keeps the order of the scheme and shows the line beside it; the warning `ohne_formularzeilen` stays.
+- The Feststellungserklärung of a Personengesellschaft is announced at `#/steuern/feststellung-<jahr>` from kb jahresabschluss/feststellungserklaerung-personengesellschaft.md: no figure and no Meldung.
+- Still not built (the kb marks them not evaluated): the Anlagenspiegel of Finanzanlagen, Grundstücke and Anlagen im Bau and the Handelsbilanz with Überleitungswerte; the twelve Voranmeldungen and Zusammenfassende Meldungen in the seed of the Muster GmbH (the scenario `gmbh` files twelve months).

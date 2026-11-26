@@ -1806,6 +1806,7 @@ impl Command for Klaeren {
                     prepayment_for: None,
                     prepayments: None,
                     deducted_on_invoice: None,
+                    e_rechnung_weg: None,
                     beleg_id: None,
                     eigenbeleg: Some(eb()?),
                     vorgang_id: Some(vorgang),

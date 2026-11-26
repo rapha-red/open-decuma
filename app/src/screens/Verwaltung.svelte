@@ -41,7 +41,15 @@
     if (teil === 'ausschuettung' && id) query('ausschuettung.beschluss_lesen', { id }).then((r) => (beschluss = r), (e) => (error = e))
     if (teil === 'ausschuettung') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
     if (teil === '' || teil === 'gruendung') query('gruendung.checkliste', {}).then((r) => (gruendung = r), (e) => (error = e))
+    if (teil === 'gruendung' && fb) query('einreichung.lesen', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
+    if (teil === 'abschluss') {
+      query('gesellschafter.stand', {}).then((r) => (stand = r), (e) => (error = e))
+      query('androhung.liste', {}).then((r) => (androhungen = r), () => {})
+      query('abschluss.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
+      query('einreichung.liste', {}).then((r) => (trEinr = r.find((x) => x.formular === 'transparenzregister' && x.zustand !== 'eingereicht') ?? null), () => {})
+    }
     if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
+    if (teil === 'zahlungen') query('steuerzahlungen.ausblick', { jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
 
@@ -85,6 +93,12 @@
   const vermerken = (schluessel: string) => tun(() => command('steuerzahlung.vermerken', { jahr, schluessel, gezahlt_am: bezahlt[schluessel] || heute(), bankkonto_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
   const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('steuerzahlung.abgleichen', { jahr, schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
+  let ausblick = $state<Schemas['Ausblick'] | null>(null)
+  let schwelle = $state('')
+  let schwelleGesetzt = $state('')
+  const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
+  const mandat = (st_: string) => !!plan?.empfaenger.find((e) => e.steuerart === st_)?.sepa_mandat
+  const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('steuerzahlung.empfaenger_setzen', { steuerart, stelle, sepa_mandat, gueltig_ab: heute() }), t('toast.gespeichert'))
 
   // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
   let kalender = $state<Schemas['Kalender'] | null>(null)
@@ -186,12 +200,45 @@
     tun(() => command('einreichung.aendern', { id: e.id, inhalt: { ...e.inhalt, felder } }), t('toast.gespeichert'))
   }
 
+  // ---------- around the Jahresabschluss ----------
+  let stand = $state<Schemas['Anteilsstand'] | null>(null)
+  let androhungen = $state<Schemas['Androhung'][]>([])
+  let fest = $state<Schemas['Feststellungsbeschluss'] | null>(null)
+  let gf = $state({ name: '', art: 'natuerliche_person', geschaeftsanteil: '', gueltig_ab: heute(), wohnort: '', staatsangehoerigkeiten: '' })
+  const gesErfassen = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const p = { ...gf, art: gf.art as 'natuerliche_person', geschaeftsanteil: gf.geschaeftsanteil.replace(/\./g, '').replace(',', '.'), wohnort: gf.wohnort || undefined, staatsangehoerigkeiten: gf.staatsangehoerigkeiten.split(',').map((x) => x.trim()).filter(Boolean) }
+    tun(() => command('gesellschafter.erfassen', p), t('toast.gespeichert')).then(() => (gf = { name: '', art: 'natuerliche_person', geschaeftsanteil: '', gueltig_ab: heute(), wohnort: '', staatsangehoerigkeiten: '' }))
+  }
+  let andro = $state({ geschaeftsjahr: String(jahr - 2), zugang_am: heute(), betrag: '' })
+  const androErfassen = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    tun(() => command('androhung.erfassen', { geschaeftsjahr: Number(andro.geschaeftsjahr), zugang_am: andro.zugang_am, betrag: andro.betrag.replace(/\./g, '').replace(',', '.') }), t('toast.gespeichert'))
+  }
+  const trMitteilen = () => tun(async () => { const e = await command('einreichung.vorbereiten', { art: 'registermitteilung', formular: 'transparenzregister', inhalt: { felder: (stand?.gesellschafter ?? []).filter((g) => g.art === 'natuerliche_person').map((g) => [g.name, [`${g.prozent} %`, g.geburtsdatum ? datum(g.geburtsdatum) : '', g.wohnort ?? '', (g.staatsangehoerigkeiten ?? []).join(', ')].filter(Boolean).join(' · ')] as [string, string]), text: '', anlagen: [] } }); trEinr = e }, t('toast.gespeichert'))
+  let trEinr = $state<Schemas['Einreichung'] | null>(null)
+
   // ---------- Gründung ----------
   let gruendung = $state<Schemas['Gruendungscheckliste'] | null>(null)
-  let gt = $state({ beurkundung: '', eintragung: '', beginn: '' })
+  let gt = $state<Record<string, string>>({})
+  // Every day of the form, the stored value unless changed: the Command replaces the days.
   const gruendungSetzen = (ev: SubmitEvent) => {
     ev.preventDefault()
-    tun(() => command('gruendung.beginnen', Object.fromEntries(Object.entries(gt).filter(([, v]) => v))), t('toast.gespeichert'))
+    const alt = (gruendung?.tage ?? {}) as Record<string, string | null | undefined>
+    const tage = Object.fromEntries(['beurkundung', 'eintragung', 'beginn', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
+    tun(() => command('gruendung.beginnen', tage), t('toast.gespeichert')).then(() => (gt = {}))
+  }
+  const vazText = (v: string) => t(`vw.g2.vaz.${v}` as Key)
+  const vazBestaetigen = (v: string) => tun(() => command('stammdaten.ab_setzen', { gueltig_ab: gruendung!.tage.beginn!, voranmeldungszeitraum: v as 'monat' }), t('toast.gespeichert'))
+  let fbf = $state<Record<string, string>>({ taetigkeit: '', umsatz_gruendungsjahr: '', umsatz_folgejahr: '', zahllast: '', arbeitnehmer: '', lohnsteuer: '', ust_idnr_beantragen: '' })
+  let fb = $state<Schemas['Fragebogen'] | null>(null)
+  const fragebogen = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const p: Record<string, unknown> = { taetigkeit: fbf.taetigkeit }
+    for (const k of ['umsatz_gruendungsjahr', 'umsatz_folgejahr', 'zahllast', 'lohnsteuer']) if (fbf[k]) p[k] = fbf[k].replace(/\./g, '').replace(',', '.')
+    if (fbf.arbeitnehmer) p.arbeitnehmer = Number(fbf.arbeitnehmer)
+    if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
+    tun(async () => (fb = await command('gruendung.fragebogen', p as never)), t('toast.gespeichert'))
   }
 
   // ---------- Dauerfristverlängerung ----------
@@ -213,9 +260,9 @@
   })
 </script>
 
-{#snippet einreichungAnsicht(e: Schemas['Einreichung'], name: string)}
+{#snippet einreichungAnsicht(e: Schemas['Einreichung'], name: string, felder = true)}
     <Naechster text={e.naechster_schritt} />
-    <ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
+    {#if felder}<ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>{/if}
     {#if e.inhalt.text}<blockquote class="beschluss">{e.inhalt.text}</blockquote>
       <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
     {#each hinweise as h}<p class="note">{h}</p>{/each}
@@ -274,10 +321,10 @@
       </li>
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/jahresabschluss">{t('vw.gr.abschluss')}</a>
+          <a class="strong" href="#/steuern/verwaltung/abschluss">{t('vw.gr.abschluss')}</a>
           <p class="quiet">{t('vw.ab.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/jahresabschluss">{t('vw.do.abschluss')}</a>
+        <a class="btn" href="#/steuern/verwaltung/abschluss">{t('vw.do.abschluss')}</a>
       </li>
       <li>
         <div class="was">
@@ -301,7 +348,7 @@
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
               <span class="strong">{e.pflicht}</span>
-              <p class="quiet">{[e.datum ? datum(e.datum) : e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
+              <p class="quiet">{[e.datum ? datum(e.datum) : '', e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
@@ -380,23 +427,136 @@
         </div>
       {/if}
     {/if}
+  {:else if teil === 'abschluss'}
+    <h2 class="titel">{t('vw.gr.abschluss')}</h2>
+    <p class="lead">{t('vw.ab2.lead')}</p>
+    <p class="actions left"><a class="btn" href="#/steuern/jahresabschluss">{t('vw.ab2.mappe')}</a></p>
+    <h3 class="titel">{t('vw.ab2.ges')}</h3>
+    {#if stand}
+      {#if stand.gesellschafter.length}
+        <ul class="rows" data-testid="gesellschafter">
+          {#each stand.gesellschafter as g (g.id)}
+            <li><div class="was"><span class="strong">{g.name}</span><p class="quiet">{t(`vw.ab2.art.${g.art}` as Key)} · {t('vw.ab2.ab')} {datum(g.gueltig_ab)}</p></div><span class="amount">{geld(g.geschaeftsanteil)} · {g.prozent} %</span></li>
+          {/each}
+        </ul>
+        <p class="quiet">{t('vw.ab2.stammkapital', { a: geld(stand.stammkapital), b: geld(stand.kontosaldo) })}</p>
+      {:else}
+        <p class="quiet">{t('vw.ab2.ges.leer')}</p>
+      {/if}
+      <details><summary>{t('vw.ab2.erfassen')}</summary>
+        <form class="inline-form" onsubmit={gesErfassen}>
+          <label class="field"><span>{t('vw.ab2.name')}</span><input bind:value={gf.name} required /></label>
+          <label class="field"><span>{t('vw.ab2.art')}</span><select bind:value={gf.art}><option value="natuerliche_person">{t('vw.ab2.art.natuerliche_person')}</option><option value="kapitalgesellschaft">{t('vw.ab2.art.kapitalgesellschaft')}</option></select></label>
+          <label class="field"><span>{t('vw.ab2.anteil')}</span><input inputmode="decimal" bind:value={gf.geschaeftsanteil} required /></label>
+          <label class="field"><span>{t('vw.ab2.ab')}</span><input type="date" bind:value={gf.gueltig_ab} required /></label>
+          {#if gf.art === 'natuerliche_person'}
+            <label class="field"><span>{t('vw.ab2.wohnort')}</span><input bind:value={gf.wohnort} /></label>
+            <label class="field"><span>{t('vw.ab2.staat')}</span><input bind:value={gf.staatsangehoerigkeiten} /></label>
+          {/if}
+          <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+        </form>
+      </details>
+      <h3 class="titel">{t('vw.ab2.tr')}</h3>
+      {@const tr = stand.transparenzregister}
+      {#if tr.erinnerung}<Naechster text={tr.erinnerung} />{/if}
+      <ul class="rows" data-testid="transparenzregister">
+        {#if tr.wirtschaftlich_berechtigte.length}<li><span>{t('vw.ab2.tr.wer', { namen: tr.wirtschaftlich_berechtigte.join(', ') })}</span></li>{/if}
+        <li><span>{tr.letzte_mitteilung ? t('vw.ab2.tr.letzte', { tag: datum(tr.letzte_mitteilung) }) : t('vw.ab2.tr.keine')}</span></li>
+      </ul>
+      {#if tr.mittelbar}<p class="note">{t('vw.ab2.tr.mittelbar')}</p>{/if}
+      {#if trEinr}{@render einreichungAnsicht(trEinr, 'transparenzregister.de')}
+      {:else if tr.erinnerung}<p class="actions left"><button type="button" class="btn primary" disabled={busy} onclick={trMitteilen}>{t('vw.ab2.tr.mitteilen')}</button></p>{/if}
+    {/if}
+    {#if fest}
+      <h3 class="titel">{t('vw.ab2.fest', { jahr: fest.geschaeftsjahr })}</h3>
+      <blockquote class="beschluss" data-testid="feststellungsbeschluss">{fest.text}</blockquote>
+      <p class="actions left">
+        <button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(fest!.text).then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button>
+        <button type="button" class="btn" onclick={() => print()}>{t('vw.aus.drucken')}</button>
+      </p>
+      <p class="quiet">{fest.hinweis} {t('vw.ab2.fest.mit')}</p>
+    {/if}
+    <h3 class="titel">{t('vw.ab2.andro')}</h3>
+    {#each androhungen as a (a.id)}
+      <p data-testid="androhung">{a.offengelegt_am ? t('vw.ab2.andro.erledigt', { tag: datum(a.offengelegt_am) }) : t('vw.ab2.andro.zeile', { tag: datum(a.nachfrist_bis), b: geld(a.danach), c: geld(a.nicht) })}</p>
+      {#each a.hinweise as h}<p class="quiet">{h}</p>{/each}
+    {/each}
+    <details><summary>{t('vw.ab2.andro.erfassen')}</summary>
+      <form class="inline-form" onsubmit={androErfassen}>
+        <label class="field"><span>{t('vw.ab2.andro.jahr')}</span><input type="number" min="2000" max="2100" bind:value={andro.geschaeftsjahr} required /></label>
+        <label class="field"><span>{t('vw.ab2.andro.zugang')}</span><input type="date" bind:value={andro.zugang_am} required /></label>
+        <label class="field"><span>{t('vw.ab2.andro.betrag')}</span><input inputmode="decimal" bind:value={andro.betrag} required /></label>
+        <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+      </form>
+    </details>
   {:else if teil === 'gruendung'}
     <h2 class="titel">{t('vw.gr.gruendung')}</h2>
     <p class="lead">{t('vw.gruendung.lead')}</p>
     {#if gruendung}
+      {@const g = gruendung}
       <form class="inline-form" onsubmit={gruendungSetzen}>
         {#each ['beurkundung', 'eintragung', 'beginn'] as const as k}
-          <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={gruendung.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
+          <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={g.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
         {/each}
-        <button class="btn" class:primary={!gruendung.in_gruendung} disabled={busy}>{t('aktion.speichern')}</button>
+        {#if g.in_gruendung}
+          <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
+          {#if g.voranmeldungszeitraum && !g.voranmeldungszeitraum.vorschlag}
+            <label class="field"><span use:tip={t('vw.g2.steuer.tip')}>{t('vw.g2.steuer')}</span><input inputmode="decimal" value={g.tage.voraussichtliche_steuer ?? ''} oninput={(e) => (gt.voraussichtliche_steuer = e.currentTarget.value.replace(/\./g, '').replace(',', '.'))} /></label>
+          {/if}
+        {/if}
+        <button class="btn" class:primary={!g.in_gruendung} disabled={busy}>{t('aktion.speichern')}</button>
       </form>
-      {#if gruendung.in_gruendung}
+      {#if g.in_gruendung}
         <ul class="rows" data-testid="gruendung-schritte">
-          {#each gruendung.schritte as x (x.aufgabe)}
-            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art}{' · '}{x.art}{/if}</span></li>
+          {#each g.schritte as x (x.id)}
+            <li class:erledigt={!!x.erledigt_am}>
+              <div class="was">
+                <span class:strong={!x.erledigt_am}>{x.aufgabe}</span>
+                {#if x.hinweis}<p class="quiet">{x.hinweis}</p>{/if}
+              </div>
+              <span>{#if x.erledigt_am}{t('vw.g2.erledigt', { tag: datum(x.erledigt_am) })}{:else if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art && !x.erledigt_am}{' · '}{x.art}{/if}</span>
+            </li>
           {/each}
         </ul>
-        <p class="quiet">{gruendung.methode}</p>
+        <p class="quiet">{g.methode}</p>
+        {#if g.voranmeldungszeitraum}
+          {@const v = g.voranmeldungszeitraum}
+          <h3 class="titel">{t('vw.g2.vaz')} {v.jahr}</h3>
+          <p class="quiet" data-testid="vaz-grund">{v.grund}</p>
+          {#if v.bestaetigt}<p>{t('vw.g2.vaz.bestaetigt', { z: vazText(v.bestaetigt) })}</p>{/if}
+          {#if v.vorschlag && v.vorschlag !== v.bestaetigt}
+            <p class="actions left"><button type="button" class="btn primary" disabled={busy} onclick={() => vazBestaetigen(v.vorschlag!)}>{t('vw.g2.vaz.bestaetigen', { z: vazText(v.vorschlag), tag: datum(g.tage.beginn) })}</button></p>
+          {/if}
+        {/if}
+        <h3 class="titel">{t('vw.g2.fb')}</h3>
+        <p class="quiet">{t('vw.g2.fb.lead')}</p>
+        <form class="inline-form" onsubmit={fragebogen}>
+          <label class="field"><span>{t('vw.g2.fb.taetigkeit')}</span><input bind:value={fbf.taetigkeit} /></label>
+          <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.g2.fb.umsatz1', { jahr: Number((g.tage.beginn ?? heute()).slice(0, 4)) })}</span><input inputmode="decimal" bind:value={fbf.umsatz_gruendungsjahr} /></label>
+          <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.g2.fb.umsatz2', { jahr: Number((g.tage.beginn ?? heute()).slice(0, 4)) + 1 })}</span><input inputmode="decimal" bind:value={fbf.umsatz_folgejahr} /></label>
+          <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.g2.fb.zahllast')}</span><input inputmode="decimal" bind:value={fbf.zahllast} /></label>
+          <label class="field"><span>{t('vw.g2.fb.arbeitnehmer')}</span><input inputmode="numeric" bind:value={fbf.arbeitnehmer} /></label>
+          <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.g2.fb.lohnsteuer')}</span><input inputmode="decimal" bind:value={fbf.lohnsteuer} /></label>
+          <label class="field"><span>{t('vw.g2.fb.ustid')}</span><select bind:value={fbf.ust_idnr_beantragen}><option value="">{t('vw.g2.fb.offen')}</option><option value="ja">{t('vw.g2.fb.ja')}</option><option value="nein">{t('vw.g2.fb.nein')}</option></select></label>
+          <button class="btn primary" disabled={busy}>{t('vw.g2.fb.vorbereiten')}</button>
+        </form>
+        {#if fb}
+          {@const f = fb}
+          <p class="quiet">{f.formularname} · {f.version}</p>
+          {#each f.abschnitte as a (a.titel)}
+            <h4 class="titel">{a.titel}</h4>
+            {#if a.felder.length}<ul class="rows">{#each a.felder as [l, w] (l)}<li><span>{l}</span><span>{w || '–'}</span></li>{/each}</ul>{/if}
+          {/each}
+          <p class="note">{t('vw.g2.fb.fehlt')} {f.nicht_enthalten.join(', ')}</p>
+          <h4 class="titel">{t('vw.g2.fb.wahlen')}</h4>
+          {#each f.wahlen as w (w.frage)}
+            <details data-testid="wahl"><summary>{w.frage} · {w.gewaehlt ? t('vw.g2.fb.gewaehlt', { w: w.gewaehlt }) : t('vw.g2.fb.nicht_gewaehlt')}</summary>
+              <ul>{#each w.wege as [weg, folge] (weg)}<li><span class="strong">{weg}</span>: {folge}</li>{/each}</ul>
+            </details>
+          {/each}
+          {#each f.hinweise as h}<p class="quiet">{h}</p>{/each}
+          {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
+        {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('gruendung.abschliessen', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
       {/if}
     {/if}
@@ -460,12 +620,13 @@
     {/if}
     <h3>{t('vw.vergleich')}</h3>
     {#if b.verglichen.length}
+      <p class="quiet" data-testid="herkunft">{t(`vw.v2.herkunft.${b.erklaert_herkunft}` as Key)}{#if b.erklaert_meldung}{' · '}{b.erklaert_meldung}{/if}</p>
       <div class="table">
         <table aria-label={t('vw.vergleich')}>
           <thead><tr><th scope="col"></th><th scope="col" class="num">{t('vw.erklaert')}</th><th scope="col" class="num">{t('vw.bescheid')}</th><th scope="col" class="num">{t('vw.abweichung')}</th></tr></thead>
           <tbody>
             {#each b.verglichen as z (z.bezeichnung)}
-              <tr><td class="first">{z.bezeichnung}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{Number(z.abweichung) ? geld(z.abweichung) : '–'}</td></tr>
+              <tr><td class="first">{z.bezeichnung}{#if z.folgt_aus.length}<br /><span class="quiet">{t('vw.v2.folgt', { z: z.folgt_aus.join(', ') })}</span>{/if}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{Number(z.abweichung) ? geld(z.abweichung) : '–'}</td></tr>
             {/each}
           </tbody>
         </table>
@@ -500,6 +661,7 @@
               {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id}{' · '}{t('vw.zahl.bank')}{:else if z.buchung_id}{' · '}{t('vw.zahl.gebucht')}{/if}</span>
                 {#if z.kandidat}<button type="button" class="btn primary" disabled={busy} use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => abgleichen(z.schluessel, z.kandidat!, false)}>{t('vw.zahl.abgleichen')}</button>{/if}
               {:else if z.betrag}
+                {#if z.lastschrift}<span class="status an" use:tip={t('vw.z2.einzug.tip')}>{t('vw.z2.einzug')}</span>{/if}
                 {#if offenFuer === z.schluessel}
                   <form class="inline-form" onsubmit={(e) => (e.preventDefault(), z.kandidat ? abgleichen(z.schluessel, z.kandidat, true) : vermerken(z.schluessel))}>
                     <label class="field"><span>{t('vw.zahl.am')}</span><input type="date" bind:value={bezahlt[z.schluessel]} required /></label>
@@ -515,6 +677,36 @@
       </ul>
     {:else}
       <p class="quiet">{t('vw.zahl.leer')}</p>
+    {/if}
+    <h3 class="titel">{t('vw.z2.empf')}</h3>
+    <ul class="rows" data-testid="mandate">
+      {#each EMPF as [x, stelle] (x)}
+        <li><label class="check"><input type="checkbox" checked={mandat(x)} disabled={busy} onchange={(e) => mandatSetzen(x, stelle, e.currentTarget.checked)} /> <span>{t('vw.z2.mandat', { st: st(x), stelle: t(`vw.z2.${stelle}` as Key) })}</span></label></li>
+      {/each}
+    </ul>
+    <p class="quiet">{t('vw.z2.empf.lead')}</p>
+    {#if ausblick}
+      {@const o = ausblick}
+      <h3 class="titel">{t('vw.z2.ausblick')}</h3>
+      <ul class="rows" data-testid="ausblick">
+        {#each o.abschlusszahlungen as a (a.steuerart)}
+          <li><span>{t('vw.z2.abschluss', { st: st(a.steuerart), jahr: o.jahr - 1 })}</span><span class="amount">{a.laut_bescheid ? `${geld(a.laut_bescheid)} · ${t('vw.z2.laut')}` : `${geld(a.rueckstellung)} · ${t('vw.z2.rueck')}`}</span></li>
+        {/each}
+        {#if o.hochrechnung}
+          {@const h = o.hochrechnung}
+          <li><span use:tip={t('vw.z2.hoch.tip')}>{t('vw.z2.ergebnis')}</span><span class="amount">{geld(h.ergebnis_bisher)} · {geld(h.ergebnis_jahr)}</span></li>
+          <li><span use:tip={t('vw.z2.hoch.tip')}>{t('vw.z2.hoch', { jahr: o.jahr })}</span><span class="amount">{geld(h.koerperschaftsteuer)}</span></li>
+          <li><span>{t('vw.z2.vz')}</span><span class="amount">{geld(h.vorauszahlungen)}</span></li>
+          <li><span class="strong">{t('vw.z2.diff')}</span><span class="amount strong">{geld(h.differenz)}</span></li>
+        {/if}
+      </ul>
+      {#if o.hochrechnung}
+        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), (schwelleGesetzt = schwelle))}>
+          <label class="field"><span>{t('vw.z2.schwelle')}</span><input inputmode="decimal" bind:value={schwelle} /></label>
+          <button class="btn" disabled={busy}>{t('aktion.speichern')}</button>
+        </form>
+        {#if o.hochrechnung.hinweis}<Naechster text={o.hochrechnung.hinweis} /><p class="actions left"><a class="btn primary" href="#/steuern/verwaltung/antraege/vz">{t('vw.z2.anpassen')}</a></p>{/if}
+      {/if}
     {/if}
   {:else if teil === 'antraege' && id !== 'dfv'}
     {#if !id}

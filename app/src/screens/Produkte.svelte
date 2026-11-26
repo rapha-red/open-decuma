@@ -21,7 +21,10 @@
   const trail = $derived<[string, string][]>([[t('nav.einnahmen'), '#/einnahmen'], [t('ein.tab.produkte'), '#' + basis]])
 
   let kats = $state<Kategorie[]>([])
-  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {})
+  // The form waits for the Kategorien too: a select bound to a Kategorie without its option reads
+  // empty, and the required field then blocks saving without a word.
+  let katsDa = $state(false)
+  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {}).finally(() => (katsDa = true))
   const satzVon = (k: string) => kats.find((x) => x.schluessel === k)?.satz ?? k
   const cols = $derived<Col<Produkt>[]>([
     { key: 'name', label: t('pr.name'), sort: true, value: (p) => p.name },
@@ -45,9 +48,12 @@
     p = null
     f = leer()
     if (id === 'neu') return
-    // The list query is the reading of one Produkt as well.
+    const gesucht = id
+    // The list query is the reading of one Produkt as well. The form shows once it has arrived, so
+    // nothing typed before is overwritten by it.
     liste<Produkt>('produkt.liste', { filter: {}, seite: 1, pro: 500 }).then(
       (r) => {
+        if (gesucht !== id) return
         p = r.rows.find((x) => x.produkt_id === id) ?? null
         if (p) f = { name: p.name, einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.kategorie, steuersatz: p.steuersatz == null ? '' : String(p.steuersatz), art: p.art, beschreibung: p.beschreibung ?? '' }
       },
@@ -98,6 +104,7 @@
 
 {#if id}
   <Sheet title={p ? p.name : t('pr.neu')} close={'#' + basis} {trail}>
+    {#if (id === 'neu' || p) && katsDa}
     <form id="pr-form" onsubmit={speichern}>
       <label class="field"><span>{t('pr.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
       <div class="paar">
@@ -120,6 +127,7 @@
       {#if app.profi && f.kategorie}{@const k = kats.find((x) => x.schluessel === f.kategorie)}{#if k}<p class="quiet mono">{k.konto} · {k.steuerschluessel[f.steuersatz] ?? ''}</p>{/if}{/if}
       <label class="field"><span>{t('pr.beschreibung')}</span><input bind:value={f.beschreibung} autocomplete="off" /></label>
     </form>
+    {:else if !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
     <Refusal {error} />
     {#snippet foot()}
       {#if p && !p.archiviert_am}<button type="button" class="btn links-weg" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}

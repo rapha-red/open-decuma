@@ -1,8 +1,10 @@
-//! The decision port for the Kategorie of a read Beleg (ADR 0045): a consumer of the outbox that,
-//! after the Regeln had their turn on `vorgang.bereit`, asks `vorgang.kategorie_vorschlagen`. A
-//! Kontierungsregel that acted on the Event (it booked, asked for a confirmation, or was refused)
-//! decides; then the port is not asked. It is registered only when the installation has a decision
-//! port, so without one nothing changes.
+//! The decision port (ADR 0045): a consumer of the outbox that runs after the Regeln. On
+//! `vorgang.bereit` it asks `vorgang.kategorie_vorschlagen` unless a Kontierungsregel acted on the
+//! Event (it booked, asked for a confirmation, or was refused); on `bankumsaetze.eingegangen` it
+//! asks `bankumsatz.kategorie_vorschlagen` for each Bankumsatz whose Rückfrage
+//! `bankumsatz_ohne_beleg` is still open and was not asked about (a Regel that matched the line
+//! closed it first). It is registered only when the installation has a decision port, so without
+//! one nothing changes.
 
 use decuma_commands::outbox::{Consumer, Event};
 use decuma_commands::{Actor, BoxFuture, Call, Code, Error, Executor, Sprache, Target};
@@ -15,9 +17,17 @@ pub struct Entscheider {
 
 impl Entscheider {
     async fn verarbeiten(&self, event: &Event) -> Result<(), Error> {
-        let (Target::Mandant(_), "vorgang.bereit") = (event.target, event.event_type.as_str()) else {
+        let Target::Mandant(_) = event.target else {
             return Ok(());
         };
+        match event.event_type.as_str() {
+            "vorgang.bereit" => self.beleg(event).await,
+            "bankumsaetze.eingegangen" => self.bankumsaetze(event).await,
+            _ => Ok(()),
+        }
+    }
+
+    async fn beleg(&self, event: &Event) -> Result<(), Error> {
         let Some(vorgang) = event.payload["vorgang_id"]
             .as_str()
             .and_then(|s| s.parse::<Uuid>().ok())
@@ -39,6 +49,28 @@ impl Entscheider {
         if regel_handelte {
             return Ok(());
         }
+        self.fragen(event, "vorgang.kategorie_vorschlagen", json!({ "vorgang_id": vorgang }))
+            .await
+    }
+
+    async fn bankumsaetze(&self, event: &Event) -> Result<(), Error> {
+        let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
+        let umsaetze: Vec<Uuid> = sqlx::query_scalar(
+            "select bv.umsatz_id from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
+             where r.art = 'bankumsatz_ohne_beleg' and r.zustand = 'offen' and r.bezug->>'entschieden' is null
+             order by r.erstellt_am, bv.umsatz_id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.rollback().await?;
+        for u in umsaetze {
+            self.fragen(event, "bankumsatz.kategorie_vorschlagen", json!({ "umsatz_id": u }))
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn fragen(&self, event: &Event, name: &str, payload: serde_json::Value) -> Result<(), Error> {
         let res = self
             .exec
             .execute(Call {
@@ -49,14 +81,14 @@ impl Entscheider {
                 address: None,
                 sprache: Sprache::De,
                 target: event.target,
-                name: "vorgang.kategorie_vorschlagen".into(),
-                payload: json!({ "vorgang_id": vorgang }),
+                name: name.into(),
+                payload,
                 idempotency_key: None,
                 begruendung: Some(format!("Ereignis {}", event.id)),
             })
             .await;
         match res {
-            // A refusal means the Vorgang is no case for the question; only a fault is retried.
+            // A refusal means the case is none for the question; only a fault is retried.
             Err(e) if e.code == Code::Internal => Err(e),
             _ => Ok(()),
         }

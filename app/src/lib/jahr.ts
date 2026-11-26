@@ -18,7 +18,7 @@ export function jahrMeldung(id: string): { art: Art; jahr: number } | null {
   return m ? { art: m[1] as Art, jahr: Number(m[2]) } : null
 }
 
-export type Zeile = { schluessel: string; nr: number | null; text: string; wert: string | null; herkunft: string; kennzahl?: string | null }
+export type Zeile = { schluessel: string; nr: number | null; text: string; wert: string | null; herkunft: string; kennzahl?: string | null; formularzeile?: string | null }
 export type Frage = { schluessel: string; frage: string; norm: string }
 export type Marke = { schluessel: string; titel: string; norm: string; ausloeser: string[] }
 export type Differenz = { zeitraum: string; feld: string; gemeldet: string; buecher: string; differenz: string }
@@ -88,7 +88,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     meldung: r.meldung,
     zustand: r.zustand,
     berichtigung: r.berichtigung,
-    zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.schluessel, nr: z.nr, text: z.bezeichnung, wert: z.wert, herkunft: z.herkunft })),
+    zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.schluessel, nr: z.nr, text: z.bezeichnung, wert: z.wert, herkunft: z.herkunft, formularzeile: z.formularzeile ?? null })),
     rueckfragen: r.rueckfragen,
     markierungen: r.markierungen,
     abschluss: r.abschluss,
@@ -107,7 +107,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
   }
 }
 
-export type Blattzeile = { nr: number | null; bezeichnung: string; wert: string }
+export type Blattzeile = { nr: number | null; bezeichnung: string; wert: string; formularzeile?: string | null }
 export type Warnung = { code: string; text: string }
 
 const run = (name: string, p: unknown) => command(name as never, p as never) as Promise<Roh>

@@ -69,6 +69,9 @@ pub fn items(r: &Regeln) -> Vec<(String, String)> {
             (Art::Frist, "umsatzsteuer_voranmeldung") => "frist",
             (Art::Frist, "feiertage") => "feiertage",
             (Art::Grenze, k) => &format!("grenze.{k}"),
+            // The labels of the E-Bilanz positions decide nothing (decuma-erklaerung test
+            // every_position_has_a_label proves one per position).
+            (Art::Abschluss, "ebilanz_bezeichnung") => continue,
             (Art::Abschluss, k) => &format!("abschluss.{k}"),
             _ => continue,
         };

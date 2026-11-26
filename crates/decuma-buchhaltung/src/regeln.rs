@@ -530,7 +530,7 @@ pub struct Status {
 
 pub async fn status(ctx: &mut Ctx, tag: NaiveDate) -> Result<Status, Error> {
     let rows: Vec<(String, Value)> = sqlx::query_as(
-        "select distinct on (feld) feld, wert from stammdaten_verlauf
+        "select distinct on (feld) feld, wert from stammdaten_stand
          where gueltig_ab <= $1 and feld in ('kleinunternehmer', 'besteuerungsart') order by feld, gueltig_ab desc",
     )
     .bind(tag)

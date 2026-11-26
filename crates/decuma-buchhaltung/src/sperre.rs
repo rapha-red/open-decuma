@@ -11,7 +11,7 @@ use decuma_core::Uuid;
 /// The month the Wirtschaftsjahr begins with, valid on `tag` (master data, default January).
 pub async fn wj_monat(ctx: &mut Ctx, tag: NaiveDate) -> Result<u32, Error> {
     let v: Option<serde_json::Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'wirtschaftsjahr_beginn_monat' and gueltig_ab <= $1
+        "select wert from stammdaten_stand where feld = 'wirtschaftsjahr_beginn_monat' and gueltig_ab <= $1
          order by gueltig_ab desc limit 1",
     )
     .bind(tag)

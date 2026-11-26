@@ -1058,6 +1058,7 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
         "/dev/clock",
         "/dev/einrichtungslink",
         "/dev/email",
+        "/dev/entscheidung",
         "/dev/hinweisquelle/{hash}",
         "/dev/lesung",
         "/dev/lesung/{hash}",

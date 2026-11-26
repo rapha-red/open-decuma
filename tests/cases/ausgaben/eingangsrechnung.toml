@@ -1,0 +1,180 @@
+# Checks of an incoming invoice before German tax from it is taken as Vorsteuer (#124): the
+# e-invoice format where the law requires it, a tax shown above the tax owed by law (§ 14c UStG),
+# and the signs of an issuer abroad that raise the Rückfrage on the seat.
+
+[[fall]]
+id = "ausgaben.eingang.format_pdf_2026"
+titel = "PDF-Rechnung eines inländischen Unternehmers über eine Leistung vom Mai 2026, im Mai übermittelt"
+klasse = "transition Nr. 1: service and transmission in 2026 (catalog re-eingang-013)"
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = "2026-05-10"
+ausgestellt = "2026-05-12"
+brutto = "1428.00"
+[fall.erwartet]
+befund = "frei"
+
+[[fall]]
+id = "ausgaben.eingang.format_pdf_2028"
+titel = "PDF-Rechnung eines inländischen Unternehmers über eine Leistung vom Februar 2028"
+klasse = "after every transition: the duty applied, no Vorsteuer without a way (catalog re-eingang-014)"
+quelle_kb = "accounting/e-rechnung.md#Vorsteuerabzug bei falschem Format"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG; BMF vom 15.10.2024, Rn. 56 bis 59"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+leistung = "2028-02-10"
+ausgestellt = "2028-02-12"
+brutto = "1428.00"
+[fall.erwartet]
+befund = "pflicht"
+
+[[fall]]
+id = "ausgaben.eingang.format_pdf_2027"
+titel = "PDF-Rechnung über eine Leistung vom März 2027"
+klasse = "transition Nr. 2: depends on the issuer's Gesamtumsatz of 2026, which the recipient may assume"
+quelle_kb = "accounting/e-rechnung.md#Vorsteuerabzug bei falschem Format"
+norm = "§ 27 Abs. 38 Nr. 2 UStG; BMF vom 15.10.2024, Rn. 59"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+[fall.gegeben]
+leistung = "2027-03-01"
+ausgestellt = "2027-03-03"
+brutto = "1428.00"
+[fall.erwartet]
+befund = "umsatzgrenze"
+
+[[fall]]
+id = "ausgaben.eingang.format_leistung_2026_rechnung_2027"
+titel = "Leistung im Dezember 2026, PDF-Rechnung erst im Januar 2027"
+klasse = "year change: Nr. 1 needs the transmission by 31.12.2026, Nr. 2 a service after it"
+quelle_kb = "accounting/e-rechnung.md#Stichtage der Ausstellungspflicht"
+norm = "§ 27 Abs. 38 Nr. 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+herleitung = "The kb's conclusion from the wording (Folgerung aus dem Wortlaut für den Jahreswechsel): neither number covers it."
+[fall.gegeben]
+leistung = "2026-12-15"
+ausgestellt = "2027-01-10"
+brutto = "1428.00"
+[fall.erwartet]
+befund = "pflicht"
+
+[[fall]]
+id = "ausgaben.eingang.format_e_rechnung_2028"
+titel = "XRechnung über eine Leistung vom Februar 2028"
+klasse = "an e-invoice: no format defect"
+quelle_kb = "accounting/e-rechnung.md#Vorsteuerabzug bei falschem Format"
+norm = "§ 14 Abs. 1 Satz 6 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+leistung = "2028-02-10"
+ausgestellt = "2028-02-12"
+brutto = "1428.00"
+strukturiert = true
+[fall.erwartet]
+befund = "frei"
+
+[[fall]]
+id = "ausgaben.eingang.format_kleinbetrag_2028"
+titel = "Kassenbon über 250,00 im Jahr 2028"
+klasse = "small-amount invoice: exempt from the duty"
+quelle_kb = "accounting/e-rechnung.md#Anwendungsbereich: nur inländisches B2B"
+norm = "§ 33 Satz 4 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+[fall.gegeben]
+leistung = "2028-02-10"
+ausgestellt = "2028-02-10"
+brutto = "250.00"
+[fall.erwartet]
+befund = "frei"
+
+[[fall]]
+id = "ausgaben.eingang.format_ausland_2028"
+titel = "PDF-Rechnung eines im Ausland ansässigen Unternehmers im Jahr 2028"
+klasse = "issuer abroad: the duty covers only businesses at home on both sides"
+quelle_kb = "accounting/e-rechnung.md#Anwendungsbereich: nur inländisches B2B"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+leistung = "2028-02-10"
+ausgestellt = "2028-02-12"
+brutto = "1428.00"
+inland = false
+[fall.erwartet]
+befund = "frei"
+
+[[fall]]
+id = "ausgaben.eingang.steuer_zu_hoch"
+titel = "Rechnung über 1.000,00 netto mit 200,00 Steuer bei 19 Prozent"
+klasse = "tax shown above the tax owed by law: owed by the issuer under § 14c Abs. 1, no Vorsteuer"
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 14c Abs. 1 UStG; Abschnitt 15.2 Abs. 1 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+netto = "1000.00"
+steuersatz = "19"
+steuer = "200.00"
+[fall.erwartet]
+nicht_zu_hoch = false
+
+[[fall]]
+id = "ausgaben.eingang.steuer_gesetzlich"
+titel = "Rechnung über 1.000,40 netto mit 190,08 Steuer bei 19 Prozent"
+klasse = "tax shown equals the tax owed by law (to the cent)"
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+netto = "1000.40"
+steuersatz = "19"
+steuer = "190.08"
+[fall.erwartet]
+nicht_zu_hoch = true
+
+[[fall]]
+id = "ausgaben.eingang.ausland_ustidnr"
+titel = "Rechnung mit irischer USt-IdNr. des Ausstellers"
+klasse = "a USt-IdNr. of another member state: the seat is asked"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Rückfragen bei einer Rechnung aus dem Ausland"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+ust_idnr = "IE9999999XX" # leakguard: allow
+[fall.erwartet]
+ausland_moeglich = true
+
+[[fall]]
+id = "ausgaben.eingang.inland_ustidnr"
+titel = "Rechnung mit deutscher USt-IdNr. des Ausstellers in Euro"
+klasse = "no sign of an issuer abroad: no Rückfrage"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Rückfragen bei einer Rechnung aus dem Ausland"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+ust_idnr = "DE999999999" # leakguard: allow
+[fall.erwartet]
+ausland_moeglich = false
+
+[[fall]]
+id = "ausgaben.eingang.ausland_waehrung"
+titel = "Rechnung in US-Dollar ohne USt-IdNr."
+klasse = "another currency: the seat is asked (the currency alone decides nothing)"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Rückfragen bei einer Rechnung aus dem Ausland"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+waehrung = "USD"
+[fall.erwartet]
+ausland_moeglich = true
+
+[[fall]]
+id = "ausgaben.eingang.inland_steuernummer"
+titel = "Rechnung mit einer Steuernummer ohne Länderkennung"
+klasse = "a Steuernummer is no sign of an issuer abroad"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Rückfragen bei einer Rechnung aus dem Ausland"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+ust_idnr = "Muster-Steuernummer"
+[fall.erwartet]
+ausland_moeglich = false
