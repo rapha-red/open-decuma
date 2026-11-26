@@ -40,7 +40,7 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
   const s = page.getByRole('dialog')
   await s.getByLabel('Name').fill('Anna Beispiel')
   await s.getByLabel('Beginn').fill('2026-01-01')
-  await s.getByLabel('Fester Arbeitslohn im Monat').fill('5.000,00')
+  await s.getByLabel('Fester Arbeitslohn im Monat').fill('5.000')
   await s.getByLabel('Kirchensteuer').selectOption('ev')
   await s.getByLabel('Merkmale abgerufen am').fill('2026-01-05')
   await s.getByRole('combobox', { name: 'Krankenkasse', exact: true }).selectOption({ label: 'Muster-Krankenkasse' })
@@ -85,6 +85,22 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
   await page.getByLabel('Transferticket').fill('et-muster-lsta-0001')
   await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
   await expect(page.getByTestId('transferticket')).toHaveText('et-muster-lsta-0001')
+})
+
+// A typed rate reads "1.5" and "1,5" alike, never 15; "5.000" above is five thousand (German grouping).
+test('Lohn: Sätze der Krankenkasse mit Punkt oder Komma', async ({ page }) => {
+  await mandant(page)
+  await page.goto('/#/lohn/beschaeftigte')
+  const d = page.locator('details', { has: page.locator('summary', { hasText: 'Krankenkasse anlegen' }) })
+  await d.locator('summary').click()
+  await d.getByLabel('Name').fill('Zweite Kasse')
+  await d.getByLabel('Betriebsnummer der Krankenkasse').fill('00000002')
+  await d.getByLabel('Land der Hauptverwaltung (Kürzel)').fill('NW')
+  await d.getByLabel('Zusatzbeitragssatz in Prozent').fill('1.5')
+  await d.getByLabel('Umlagesatz U1 in Prozent').fill('1,5')
+  await d.getByLabel('Umlagesatz U2 in Prozent').fill('0.25')
+  await d.getByRole('button', { name: 'Krankenkasse anlegen' }).click()
+  await expect(page.locator('li.kk', { hasText: 'Zweite Kasse' })).toContainText(/Zusatzbeitrag 1,50? % · U1 1,50? % · U2 0,25 %/)
 })
 
 test('Lohn: wechselt die Belegschaft im Quartal, wartet die Freigabe auf die Zahl der Arbeitnehmer', async ({ page }) => {
