@@ -1067,6 +1067,34 @@ async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
     i.db.drop().await.unwrap();
 }
 
+/// Review of ADR 0047 ("the dry run befehl.pruefen answers alike"): for a key without
+/// Freigabeklassen the dry run refuses with the code executing gives (not_allowed), not as if the
+/// Command did not exist.
+#[tokio::test]
+async fn dry_run_refuses_a_read_only_key_with_the_code_of_executing() {
+    let i = start().await;
+    let (_, t) = i.account("trocken@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (_, lesen) = i.key(&t, &m, json!([]), None).await;
+    let (s, r) = i.cmd("beispiel.verwalten", Some(&lesen), None, json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, p) = i
+        .query(
+            "befehl.pruefen",
+            Some(&lesen),
+            None,
+            json!({ "befehl": "beispiel.verwalten", "payload": {} }),
+        )
+        .await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(
+        (p["ergebnis"].as_str(), p["code"].as_str()),
+        (Some("abgelehnt"), Some("not_allowed")),
+        "{p}"
+    );
+    i.db.drop().await.unwrap();
+}
+
 async fn exec(i: &I, actor: Actor, m: MandantId, name: &str) -> Result<Value, Error> {
     let call = Call {
         actor,
