@@ -1692,3 +1692,126 @@ async fn the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the
     );
     i.db.drop().await.unwrap();
 }
+
+/// What needs attention (attention.list): the Meldungen of ended periods by their Frist, overdue
+/// first, each naming its next Command; the Freigabe marked as a person's with the reason; then the
+/// queues (a Beleg not booked). Read with an API-Schlüssel, as an agent does.
+#[tokio::test(flavor = "multi_thread")]
+async fn attention_ranks_by_urgency_and_names_the_next_command() {
+    let i = start("2026-04-02T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("attention@example.com").await;
+    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+        .await;
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body("%PDF-1.4\n% ER-1\n%%EOF\n".as_bytes().to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let a = i.q(&key, &m, "attention.list", json!({})).await;
+    let items = a["items"].as_array().unwrap();
+    let was: Vec<(&str, &str, &str, bool)> = items
+        .iter()
+        .map(|x| {
+            (
+                x["kind"].as_str().unwrap(),
+                x["reference"].as_str().unwrap_or(""),
+                x["next_command"].as_str().unwrap(),
+                x["overdue"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        &was[..4],
+        [
+            ("release", "ustva-2026-01", "meldung.freigeben", true),
+            ("release", "ustva-2026-02", "meldung.freigeben", true),
+            ("release", "ustva-2026-03", "meldung.freigeben", false),
+            ("beleg", "", "eingang.liste", false),
+        ],
+        "{a}"
+    );
+    assert!(items[0]["needs_person"].as_str().unwrap().contains("Hash"), "{a}");
+    assert_eq!(
+        (items[2]["amount"].as_str(), items[3]["count"].as_i64()),
+        (Some("190.00"), Some(1)),
+        "{a}"
+    );
+    assert!(was[4..].iter().all(|w| w.0 == "notice"), "{a}");
+    i.ende().await;
+}
+
+/// A Command only a person runs (the year lock, ADR 0042) or only the installation runs is no tool
+/// of a program: neither in MCP tools/list nor in zugang.befehle; the dry run answers needs_human.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_or_installation_only_command_is_no_tool_of_a_program() {
+    let i = start("2026-04-02T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("nurmensch@example.com").await;
+    let (_, k) = i
+        .cmd(&t, &m, "api_schluessel.anlegen", json!({ "bezeichnung": "Agent", "freigabeklassen": ["ledger_write", "filing", "money", "external_communication"] }))
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let names = |v: Value| -> Vec<String> { serde_json::from_value(v).unwrap() };
+    let programm = names(i.q(&key, &m, "zugang.befehle", json!({})).await);
+    let mensch = names(i.q(&t, &m, "zugang.befehle", json!({})).await);
+    for n in [
+        "jahr.festschreiben",
+        "jahr.berichtigung_beginnen",
+        "jahr.berichtigung_abschliessen",
+        "vorgang.kategorie_vorschlagen",
+        "serie.ausfuehren",
+    ] {
+        assert!(!programm.contains(&n.to_string()), "{n} offered to a key");
+    }
+    assert!(programm.contains(&"buchung.erfassen".to_string()));
+    assert!(
+        mensch.contains(&"jahr.festschreiben".to_string())
+            && !mensch.contains(&"vorgang.kategorie_vorschlagen".to_string())
+    );
+    let registry = decuma_server::registry("").unwrap();
+    let client = Client::new(&i.url, Some(key.clone()), None);
+    let tools = decuma_mcp::handle(
+        &registry,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+    )
+    .await
+    .unwrap();
+    let tools = tools["result"]["tools"].to_string();
+    assert!(
+        !tools.contains("jahr_festschreiben")
+            && !tools.contains("kategorie_vorschlagen")
+            && tools.contains("buchung_erfassen")
+    );
+    let r = i
+        .q(
+            &key,
+            &m,
+            "befehl.pruefen",
+            json!({ "befehl": "jahr.festschreiben", "payload": { "jahr": 2025 }, "begruendung": "Jahr abschließen" }),
+        )
+        .await;
+    assert_eq!(
+        (r["ergebnis"].as_str(), r["code"].as_str()),
+        (Some("braucht_menschen"), Some("needs_human")),
+        "{r}"
+    );
+    i.ende().await;
+}

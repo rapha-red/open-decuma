@@ -263,6 +263,7 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
                     && !e.human_inhaber_only
                     && !e.zweiter_faktor
                     && !e.fuer_team
+                    && e.run_by == decuma_commands::RunBy::Anyone
             })
             .map(|e| e.name.to_string()),
     );
@@ -772,7 +773,13 @@ fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() 
         "{used:?}"
     );
     let covers = |h: &str, n: &str| if h.ends_with('.') { n.starts_with(h) } else { n == h };
-    let human = |n: &str| HUMAN_ONLY.iter().any(|(h, _)| covers(h, n));
+    // A Command marked RunBy::Person carries its reason in the mark (the year lock, ADR 0042).
+    let human = |n: &str| {
+        HUMAN_ONLY.iter().any(|(h, _)| covers(h, n))
+            || entries
+                .iter()
+                .any(|e| e.name == n && e.run_by == decuma_commands::RunBy::Person)
+    };
     let offered = |n: &str| entries.iter().any(|e| e.name == n && decuma_mcp::offered(e));
     let gaps: Vec<&String> = used.iter().filter(|n| !human(n) && !offered(n)).collect();
     assert!(

@@ -1072,6 +1072,7 @@ pub struct Ausfuehren;
 
 impl Command for Ausfuehren {
     const NAME: &'static str = "fixkosten.ausfuehren";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AusfuehrenPayload;

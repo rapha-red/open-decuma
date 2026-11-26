@@ -4090,6 +4090,7 @@ pub struct JahrFestschreiben;
 
 impl Command for JahrFestschreiben {
     const NAME: &'static str = "jahr.festschreiben";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const DESCRIPTION: &'static str = "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FestschreibenPayload;
@@ -4129,6 +4130,7 @@ pub struct JahrBerichtigungBeginnen;
 
 impl Command for JahrBerichtigungBeginnen {
     const NAME: &'static str = "jahr.berichtigung_beginnen";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const DESCRIPTION: &'static str = "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BerichtigungPayload;
@@ -4186,6 +4188,7 @@ pub struct JahrBerichtigungAbschliessen;
 
 impl Command for JahrBerichtigungAbschliessen {
     const NAME: &'static str = "jahr.berichtigung_abschliessen";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);

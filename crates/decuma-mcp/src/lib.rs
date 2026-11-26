@@ -71,10 +71,11 @@ fn reachable(e: &decuma_commands::Entry) -> bool {
         || KONTO_MIT_SCHLUESSEL.contains(&e.name)
 }
 
-/// A tool for a program: reachable, and neither human-only nor a person's own administration
-/// (`FUER_TEAM`, whose handlers refuse programs). What a program with every Freigabeklasse sees.
+/// A tool for a program: reachable, and neither human-only, a person's own administration
+/// (`FUER_TEAM`, whose handlers refuse programs) nor run by a person or the installation only
+/// (`RUN_BY`). What a program with every Freigabeklasse sees.
 pub fn offered(e: &decuma_commands::Entry) -> bool {
-    reachable(e) && !nur_mensch(e) && !e.fuer_team
+    reachable(e) && !nur_mensch(e) && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone
 }
 
 /// The tools for the Commands and queries a program reaches, restricted to `visible` when given.

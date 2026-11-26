@@ -608,6 +608,9 @@ impl Policy for Richtlinie {
                     if (e.human_inhaber_only || e.fuer_team) && !matches!(actor, Actor::Human { .. }) {
                         return false;
                     }
+                    if !e.run_by.admits(actor) {
+                        return false;
+                    }
                     // A key lists what it can run: without Freigabeklassen only exports (ADR 0047),
                     // else the Commands of its classes and those without a class.
                     match &klassen {
