@@ -767,6 +767,60 @@ pub struct Ergebnis {
     pub unterschied: Option<Decimal>,
     pub offen: Vec<Offen>,
     pub meldungen: Vec<MeldungStand>,
+    /// The sums over `einzeln` (the Einzelveranlagung of both spouses); none without one.
+    pub individually_total: Option<IndividualTotal>,
+    /// The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
+    /// Renteneinkünfte of Anlage R; none for an Anlage without entries.
+    pub anlage_totals: AnlageTotals,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct IndividualTotal {
+    pub zve: Decimal,
+    pub to_be_assessed_einkommensteuer: Decimal,
+    pub solidaritaetszuschlag: Decimal,
+    /// To be assessed plus Solidaritätszuschlag.
+    pub tax: Decimal,
+    pub refund: Decimal,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct AnlageTotals {
+    pub anlage_v: Option<Decimal>,
+    pub anlage_s: Option<Decimal>,
+    pub anlage_g: Option<Decimal>,
+    pub anlage_r: Option<Decimal>,
+}
+
+fn individually_total(einzeln: &[Rechnung]) -> Option<IndividualTotal> {
+    let sum = |f: fn(&Rechnung) -> Decimal| einzeln.iter().map(f).sum::<Decimal>();
+    (!einzeln.is_empty()).then(|| IndividualTotal {
+        zve: sum(|r| r.zu_versteuerndes_einkommen),
+        to_be_assessed_einkommensteuer: sum(|r| r.festzusetzende_einkommensteuer),
+        solidaritaetszuschlag: sum(|r| r.solidaritaetszuschlag),
+        tax: sum(|r| r.festzusetzende_einkommensteuer + r.solidaritaetszuschlag),
+        refund: sum(|r| r.erstattung),
+    })
+}
+
+fn anlage_totals(anlagen_v: &[AnlageV], renten: &[Renteneinkuenfte], betriebe: &[BetriebErgebnis]) -> AnlageTotals {
+    let gewinn = |art: Einkunftsart| {
+        let b: Vec<Decimal> = betriebe
+            .iter()
+            .filter(|b| b.einkunftsart == Some(art))
+            .map(|b| b.gewinn)
+            .collect();
+        (!b.is_empty()).then(|| b.iter().sum())
+    };
+    AnlageTotals {
+        anlage_v: (!anlagen_v.is_empty()).then(|| anlagen_v.iter().map(|a| a.ueberschuss).sum()),
+        anlage_s: gewinn(Einkunftsart::SelbstaendigeArbeit),
+        anlage_g: gewinn(Einkunftsart::Gewerbebetrieb),
+        anlage_r: renten
+            .iter()
+            .any(|r| !r.renten.is_empty())
+            .then(|| renten.iter().map(|r| r.einkuenfte).sum()),
+    }
 }
 
 impl Ergebnis {
@@ -1197,6 +1251,8 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         })
         .collect();
     Ok(Ergebnis {
+        individually_total: individually_total(&einzeln),
+        anlage_totals: anlage_totals(&anlagen_v, &renten, &betriebe),
         jahr: h.jahr,
         gewaehlt,
         zusammen,

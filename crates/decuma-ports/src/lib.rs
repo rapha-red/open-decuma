@@ -1,8 +1,7 @@
-//! Ports: the small traits through which an installation reaches outside itself, each with an
-//! open provider (ADR 0008): the mail port, the OCR port, the decision port and the generic
-//! chat-completions provider for both (`chat`, ADR 0045).
-
-pub mod chat;
+//! Ports: the small traits through which an installation reaches outside itself (ADR 0008). Mail
+//! and transmission have open providers; the model ports (reading, decision, Hinweise) ship only
+//! their typed contracts and deterministic fakes, the provider is the operator's (ADR 0049,
+//! docs/ports.md).
 
 use std::future::Future;
 use std::pin::Pin;
@@ -185,7 +184,7 @@ pub struct Seite {
 /// product can meter it. Every field is the provider's own count; none is computed here.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Verbrauch {
-    /// Billing units as the provider counts them (tokens for a chat-completions endpoint).
+    /// Billing units as the provider counts them (tokens, pages, calls).
     pub einheiten: u64,
     /// Cost as the provider reported it, in its billing currency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,11 +203,42 @@ pub struct Lesergebnis {
     pub verbrauch: Option<Verbrauch>,
 }
 
-/// The OCR port: reads the fields of a Beleg. Providers: the fake of `decuma dev` and the generic
-/// chat-completions provider (`chat::ChatCompletions`). `Err` is a reading that failed; the
-/// Beleg is then stored unread, as without a provider.
+/// Why a reading failed. `Retryable`: the provider could not answer now (rate limited, busy,
+/// unreachable, a timeout); the same Beleg may be read again later (`beleg.read_again`).
+/// `Final`: the provider cannot read this Beleg. A plain text converts to `Final`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadError {
+    Retryable(String),
+    Final(String),
+}
+
+impl std::fmt::Display for ReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ReadError::Retryable(e) => write!(f, "retryable: {e}"),
+            ReadError::Final(e) => f.write_str(e),
+        }
+    }
+}
+
+impl From<String> for ReadError {
+    fn from(e: String) -> Self {
+        ReadError::Final(e)
+    }
+}
+
+impl From<&str> for ReadError {
+    fn from(e: &str) -> Self {
+        ReadError::Final(e.into())
+    }
+}
+
+/// The OCR port: reads the fields of a Beleg. The open build ships only the fake of `decuma dev`;
+/// a provider is the operator's (docs/ports.md). `Err` is a reading that failed; the Beleg is then
+/// stored unread, as without a provider, and the Event `beleg.reading_failed`
+/// carries whether it is retryable.
 pub trait Lesen: Send + Sync {
-    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, String>>;
+    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, ReadError>>;
 }
 
 /// The reading port of the installation, as a service of the command layer.
@@ -217,13 +247,15 @@ pub struct Lesung(pub Arc<dyn Lesen>);
 
 /// The fake of `decuma dev` and the tests: answers with what was set for the hash of a Beleg's
 /// first page (`PUT /dev/lesung/{hash}`), else nothing; keeps every answer for `GET /dev/lesung`.
-/// `verbrauch` is reported with every answer once set; a hash set with `scheitern` fails.
+/// `verbrauch` is reported with every answer once set; a hash set with `scheitern` fails for good,
+/// one set with `fail_retryable` fails retryably once (as a rate-limited provider), then answers.
 #[derive(Default)]
 pub struct LesungFake {
     antworten: Mutex<std::collections::HashMap<String, serde_json::Value>>,
     gelesen: Mutex<Vec<serde_json::Value>>,
     verbrauch: Mutex<Option<Verbrauch>>,
     scheitern: Mutex<Vec<String>>,
+    retryable: Mutex<Vec<String>>,
 }
 
 impl LesungFake {
@@ -242,13 +274,23 @@ impl LesungFake {
     pub fn scheitern(&self, hash: &str) {
         self.scheitern.lock().expect("fake lock").push(hash.to_string());
     }
+    pub fn fail_retryable(&self, hash: &str) {
+        self.retryable.lock().expect("fake lock").push(hash.to_string());
+    }
 }
 
 impl Lesen for LesungFake {
-    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, String>> {
+    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, ReadError>> {
         let hash = seiten.first().map(|s| s.hash.clone()).unwrap_or_default();
         if self.scheitern.lock().expect("fake lock").contains(&hash) {
-            return Box::pin(async { Err("the reading failed (fake)".to_string()) });
+            return Box::pin(async { Err(ReadError::Final("the reading failed (fake)".into())) });
+        }
+        {
+            let mut r = self.retryable.lock().expect("fake lock");
+            if let Some(i) = r.iter().position(|h| *h == hash) {
+                r.remove(i);
+                return Box::pin(async { Err(ReadError::Retryable("rate limited (fake)".into())) });
+            }
         }
         let antwort = self.antworten.lock().expect("fake lock").get(&hash).cloned();
         if let Some(felder) = &antwort {

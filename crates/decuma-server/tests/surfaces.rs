@@ -218,9 +218,22 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();
+    // One client for the probes (a client per call costs ~30 ms of set-up each).
+    let client = reqwest::Client::new();
     for e in registry(&["beispiel"]).iter() {
         let kind = if e.kind == Kind::Command { "commands" } else { "queries" };
-        let (_, body) = post(&i.url, &format!("/v1/{kind}/{}", e.name), &human(), json!({}), None).await;
+        // A body that is no envelope: a known name is refused as invalid after its lookup, an unknown
+        // one as unknown_command, and nothing executes.
+        let body: Value = client
+            .post(format!("{}/v1/{kind}/{}", i.url, e.name))
+            .bearer_auth(human())
+            .json(&json!("x"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         if body["code"] != "unknown_command" {
             rest.insert(e.name.to_string());
         }
@@ -258,8 +271,15 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
     let all = names(r.iter().map(|e| e.name.to_string()));
     let mandant = names(
         r.iter()
-            // MCP never offers what only a person may do (ADR 0046).
-            .filter(|e| e.scope == Scope::Mandant && !e.human_inhaber_only && !e.zweiter_faktor)
+            // MCP never offers what only a person may do (ADR 0046); it offers the installation's
+            // reference queries.
+            .filter(|e| {
+                (e.scope == Scope::Mandant || (e.scope == Scope::Installation && e.kind == Kind::Query))
+                    && !e.human_inhaber_only
+                    && !e.zweiter_faktor
+                    && !e.fuer_team
+                    && e.run_by == decuma_commands::RunBy::Anyone
+            })
             .map(|e| e.name.to_string()),
     );
     let [openapi, rest, cli, mcp] = surfaces(&off, &r).await;
@@ -578,4 +598,233 @@ fn every_write_command_has_a_label() {
         .filter(|n| decuma_commands::bezeichnung::bezeichnung(n, decuma_commands::Sprache::De).is_none())
         .collect();
     assert!(fehlt.is_empty(), "write Commands without a label: {fehlt:?}");
+}
+
+/// What only a person does, by design, among the operations of the web app: never a tool of a
+/// program (ADR 0046, 0047). Every other operation of the app is open to an API-Schlüssel with
+/// the Freigabeklasse it needs, over REST, the CLI and MCP alike. A name ending in `.` covers every
+/// operation with that prefix.
+const HUMAN_ONLY: &[(&str, &str)] = &[
+    // A program acts for one Mandant, never as a person.
+    (
+        "account.",
+        "the person's own Account: registration, sign-in data, password, second factor, legal texts, deletion",
+    ),
+    ("session.", "sessions are a person's sign-in; a program holds a key"),
+    (
+        "access.flags",
+        "the flags as they apply to a signed-in person; a program reads the installation's (installation.flags)",
+    ),
+    ("invitation.accept", "the invited person accepts for themselves"),
+    ("invitation.get", "the invited person reads their invitation"),
+    ("invitation.register", "the invited person registers"),
+    ("notification.settings", "a person's own notification channels"),
+    ("notification.set_settings", "a person's own notification channels"),
+    ("notification.mark_read", "a person's own inbox"),
+    ("push.subscribe", "a person's browser or device"),
+    (
+        "oauth.request",
+        "the consent screen of a connecting app is the person's",
+    ),
+    ("oauth.consent", "a person grants an app access, with the second factor"),
+    (
+        "mandant.create",
+        "a key belongs to one existing Mandant; a person creates Mandanten",
+    ),
+    (
+        "mandant.list",
+        "the Mandanten of a person's Account; a key sees its own (mandant.get)",
+    ),
+    // Credentials, rights and ownership: a program never widens its own access.
+    (
+        "api_key.create",
+        "a person creates keys, with the second factor; the secret is shown to them once",
+    ),
+    ("api_key.revoke", "a person manages the keys"),
+    (
+        "approval_policy.set_cell",
+        "the Freigaberichtlinie decides what a program may do alone",
+    ),
+    (
+        "access.invite",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    (
+        "access.revoke",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    (
+        "access.set_read_only",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    (
+        "access.set_permissions",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    ("invitation.send_again", "team invitations are the Inhaber's"),
+    ("invitation.link", "team invitations are the Inhaber's"),
+    ("invitation.withdraw", "team invitations are the Inhaber's"),
+    ("ownership.transfer", "transferring the Mandant, with the second factor"),
+    ("release.request", "a team member asks the Inhaber for a Freigabe"),
+    (
+        "confirmation.accept",
+        "the confirmation the Freigaberichtlinie asks of a person",
+    ),
+    (
+        "confirmation.reject",
+        "the confirmation the Freigaberichtlinie asks of a person",
+    ),
+    ("mandant.delete", "irreversible; password and second factor"),
+    // The Freigabe of a filing: a person releases exactly the values shown, bound to their hash.
+    ("filing.release", "Freigabe of a Meldung, bound to its hash"),
+    (
+        "zusammenfassende_meldung.release",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "lohnsteuer_anmeldung.release",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "dauerfristverlaengerung.release",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "umsatzsteuererklaerung.release",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "koerperschaftsteuererklaerung.release",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "gewerbesteuererklaerung.release",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    ("euer.release", "Freigabe of a Meldung, bound to its hash"),
+    ("ebilanz.release", "Freigabe of a Meldung, bound to its hash"),
+    ("est.release", "Freigabe of a Meldung, bound to its hash"),
+    (
+        "migration.apply",
+        "a person applies the takeover of earlier books, bound to the hash of its analysis",
+    ),
+    (
+        "sv_meldung.record",
+        "the SV-Meldeportal is filled by a person by hand only",
+    ),
+];
+
+/// The Commands and queries the web app calls: every quoted registry name in `app/src` (the
+/// strings files aside), names built as `${prefix}.verb` from a quoted prefix of the same file, and
+/// `file.get` for the file route `GET /v1/files/{hash}`. Other `/v1/` paths are refused.
+fn app_operations(known: &BTreeSet<&str>) -> BTreeSet<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
+            let (p, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            if p.is_dir() && name != "strings" {
+                walk(&p, out);
+            } else if (name.ends_with(".ts") || name.ends_with(".svelte"))
+                && name != "api.gen.ts"
+                && !name.starts_with("strings")
+            {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = vec![];
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src"),
+        &mut files,
+    );
+    let mut used = BTreeSet::new();
+    for f in files {
+        let s = std::fs::read_to_string(&f).unwrap();
+        let b = s.as_bytes();
+        let (mut quoted, mut suffixes) = (vec![], vec![]);
+        let mut i = 0;
+        while i < b.len() {
+            let j = i + b[i..]
+                .iter()
+                .take_while(|c| c.is_ascii_lowercase() || **c == b'_' || **c == b'.')
+                .count();
+            if j == i {
+                i += 1;
+                continue;
+            }
+            let (vor, nach) = (i.checked_sub(1).map(|k| b[k]), b.get(j).copied());
+            if vor.is_some_and(|q| matches!(q, b'\'' | b'"' | b'`')) && nach == vor {
+                quoted.push(&s[i..j]);
+            } else if vor == Some(b'}') && nach == Some(b'`') && b[i] == b'.' {
+                suffixes.push(&s[i..j]);
+            }
+            i = j;
+        }
+        for t in &quoted {
+            if known.contains(t) {
+                used.insert(t.to_string());
+            }
+        }
+        for v in suffixes {
+            for p in &quoted {
+                if known.contains(format!("{p}{v}").as_str()) {
+                    used.insert(format!("{p}{v}"));
+                }
+            }
+        }
+        for (k, _) in s.match_indices("/v1/") {
+            let rest = &s[k + 4..];
+            assert!(
+                ["commands/", "queries/", "files", "openapi.json", "${kind}/", "${K}/"]
+                    .iter()
+                    .any(|p| rest.starts_with(p)),
+                "{}: the app calls a route outside the registry: {}",
+                f.display(),
+                &rest[..rest.len().min(40)]
+            );
+            if rest.starts_with("dateien/") {
+                used.insert("file.get".into());
+            }
+        }
+    }
+    used
+}
+
+/// Parity guard (owner 2026-11-26): an agent runs all administration and bookkeeping over the API.
+/// Every Command and query the web app uses is a tool for a program (an API-Schlüssel with every
+/// Freigabeklasse: MCP `tools/list`, and so REST and the CLI), unless it is on [`HUMAN_ONLY`] with
+/// its reason; nothing on that list is offered to programs.
+#[test]
+fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() {
+    let entries = decuma_server::entries();
+    let known: BTreeSet<&str> = entries.iter().map(|e| e.name).collect();
+    let used = app_operations(&known);
+    assert!(
+        used.len() > 300 && used.contains("file.store") && used.contains("umsatzsteuererklaerung.get"),
+        "{used:?}"
+    );
+    let covers = |h: &str, n: &str| if h.ends_with('.') { n.starts_with(h) } else { n == h };
+    // A Command marked RunBy::Person carries its reason in the mark (the year lock, ADR 0042).
+    let human = |n: &str| {
+        HUMAN_ONLY.iter().any(|(h, _)| covers(h, n))
+            || entries
+                .iter()
+                .any(|e| e.name == n && e.run_by == decuma_commands::RunBy::Person)
+    };
+    let offered = |n: &str| entries.iter().any(|e| e.name == n && decuma_mcp::offered(e));
+    let gaps: Vec<&String> = used.iter().filter(|n| !human(n) && !offered(n)).collect();
+    assert!(
+        gaps.is_empty(),
+        "the app uses these, but no API-Schlüssel can: make them programmatic or add them to HUMAN_ONLY with the reason: {gaps:?}"
+    );
+    for (h, reason) in HUMAN_ONLY {
+        let covered: Vec<&str> = known.iter().copied().filter(|n| covers(h, n)).collect();
+        assert!(
+            !reason.is_empty() && covered.iter().any(|n| used.contains(*n)),
+            "{h}: no reason, or the app does not use it"
+        );
+        assert!(
+            !covered.iter().any(|n| offered(n)),
+            "{h} is on HUMAN_ONLY but offered to programs"
+        );
+    }
 }

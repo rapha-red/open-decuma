@@ -9,10 +9,10 @@
   import { t } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { cent, dezimal, eingabe, geld, kategorien, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, eingabe, geld, typedNumber, kategorien, type Kategorie } from '../lib/buch'
   import { liste } from '../lib/liste'
   import { heute } from '../lib/mandant'
-  import { hinweis, logo, type Partner, type Produkt, type Rechnung, type Rechnungsangaben } from '../lib/einnahmen.svelte'
+  import { hinweis, logo, type Partner, type Produkt, type Rechnung, type Rechnungsangaben, type Rechnungszeile } from '../lib/einnahmen.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -54,6 +54,23 @@
   let termin = $state(!!start?.zahlungstermin_vereinbart)
   let ziel = $state(start?.zahlungsziel_tage == null ? '' : String(start.zahlungsziel_tage))
   let text = $state(start?.text ?? '')
+  // The type switch: Rechnung, Anzahlungsrechnung (expected time of the service, or not agreed)
+  // or Schlussrechnung (the Anzahlungsrechnungen of the order, deducted by the instance).
+  type Art = 'rechnung' | 'anzahlung' | 'schluss'
+  const eigeneArt = !start || ['rechnung', 'anzahlung', 'schluss'].includes(start.kind)
+  let art = $state<Art>(eigeneArt && start ? (start.kind as Art) : 'rechnung')
+  let nichtVereinbart = $state(!!start?.service_time_not_agreed)
+  // An Anzahlungsrechnung over a payment already received: its day (BT-7 before the invoice date).
+  let erhalten = $state(start?.received_on ?? '')
+  let anzahlungen = $state<string[]>(start?.anzahlungen ?? [])
+  let offeneAnz = $state<Rechnungszeile[]>([])
+  $effect(() => {
+    if (art !== 'schluss' || !kunde) return
+    liste<Rechnungszeile>('invoice.list', { filter: { kind: ['anzahlung'], customer_id: [kunde] }, sort: 'number', seite: 1, pro: 100 }).then(
+      (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'settled'].includes(x.state) || anzahlungen.includes(x.invoice_id))),
+      () => {},
+    )
+  })
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   // A position whose treatment the rule cannot derive asks for its Kategorie.
@@ -72,15 +89,19 @@
     customer_id: kunde,
     positionen: zeilen.flatMap((z, i) => (vollstaendig(z) ? [{ z, i }] : [])).map(({ z, i }) => {
       const c = cent(z.preis)
-      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: z.menge || '1', preis_netto: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
-      return { name: z.bezeichnung.trim(), menge: z.menge || '1', einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
+      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: typedNumber(String(z.menge || '1')), preis_netto: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
+      return { name: z.bezeichnung.trim(), menge: typedNumber(String(z.menge || '1')), einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
     }),
-    leistungsdatum: zeitraum ? undefined : leistungsdatum || undefined,
+    leistungsdatum: zeitraum || (art === 'anzahlung' && nichtVereinbart) ? undefined : leistungsdatum || undefined,
     leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
     teilleistungen: zeitraum && teil ? true : undefined,
     zahlungstermin_vereinbart: termin || undefined,
     zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
     text: text.trim() ? text : undefined,
+    kind: eigeneArt ? art : undefined,
+    anzahlungen: art === 'schluss' && anzahlungen.length ? anzahlungen : undefined,
+    service_time_not_agreed: art === 'anzahlung' && nichtVereinbart ? true : undefined,
+    received_on: art === 'anzahlung' && erhalten ? erhalten : undefined,
   })
 
   // ---- keeping the Entwurf on the instance while typing ----
@@ -126,7 +147,9 @@
   }
   async function ausstellen() {
     await bereit()
-    const a = await command('invoice.issue', { invoice_id: r!.invoice_id }, { idempotencyKey: `ausstellen-${r!.invoice_id}` })
+    // Anzahlungen of this Kunde received and not settled: the answer "gehört nicht dazu" (D-262).
+    const unrelated = art === 'rechnung' && !!r!.unsettled_anzahlungen?.length
+    const a = await command('invoice.issue', { invoice_id: r!.invoice_id, unrelated_anzahlungen: unrelated || undefined }, { idempotencyKey: `ausstellen-${r!.invoice_id}` })
     let w: Warnung[] = a.warnings ?? []
     if (frage === 'senden') {
       try {
@@ -161,7 +184,7 @@
       error = err
     }
   }
-  const titel = $derived(r?.kind === 'storno' ? t('re.editor.storno') : r?.kind === 'korrektur' ? t('re.editor.korrektur') : r?.kind === 'berichtigung' ? t('re.editor.berichtigung') : t('re.neu'))
+  const titel = $derived(r?.kind === 'storno' ? t('re.editor.storno') : r?.kind === 'korrektur' ? t('re.editor.korrektur') : r?.kind === 'berichtigung' ? t('re.editor.berichtigung') : art !== 'rechnung' ? t(`re.art.${art}`) : t('re.neu'))
 </script>
 
 <Sheet title={titel} sub={t('re.nummer_spaeter')} {close} {trail} wide>
@@ -175,6 +198,26 @@
         </select>
       </label>
       {#if !kunden.length}<p class="quiet small"><a href="#/einnahmen/kunden/neu">{t('gp.neu.kunde')}</a></p>{/if}
+      {#if eigeneArt}
+        <label class="field">
+          <span>{t('re.art')}</span>
+          <select bind:value={art} aria-label={t('re.art')} data-testid="art">
+            <option value="rechnung">{t('re.art.rechnung')}</option>
+            <option value="anzahlung">{t('re.art.anzahlung')}</option>
+            <option value="schluss">{t('re.art.schluss')}</option>
+          </select>
+        </label>
+      {/if}
+      {#if art === 'schluss'}
+        <fieldset class="positionen" data-testid="anzahlungen">
+          <legend>{t('re.anzahlungen')}</legend>
+          {#each offeneAnz as a (a.invoice_id)}
+            <label class="check"><input type="checkbox" value={a.invoice_id} bind:group={anzahlungen} /><span>{t('re.anzahlungen.erhalten', { nr: a.number ?? '', betrag: geld(cent(String(a.brutto)) !== null && cent(String(a.offen)) !== null ? cent(String(a.brutto))! - cent(String(a.offen))! : 0) })}</span></label>
+          {:else}
+            <p class="quiet small">{t('re.anzahlungen.keine')}</p>
+          {/each}
+        </fieldset>
+      {/if}
       <fieldset class="positionen">
         <legend>{t('re.positionen')}</legend>
         {#each zeilen as z, i (i)}
@@ -186,7 +229,7 @@
               </select>
             </label>
             <label><span class="sr">{t('re.menge', { n: i + 1 })}</span><input inputmode="decimal" bind:value={z.menge} aria-label={t('re.menge', { n: i + 1 })} /></label>
-            <span class="betrag">{geld((cent(z.preis) ?? 0) * (Number(String(z.menge).replace(',', '.')) || 0))}</span>
+            <span class="betrag">{geld((cent(z.preis) ?? 0) * (Number(typedNumber(String(z.menge))) || 0))}</span>
             <button type="button" class="icon-btn" disabled={zeilen.length < 2} onclick={() => zeilen.splice(i, 1)} aria-label={t('re.zeile.weg', { n: i + 1 })}><Icon name="close" size={16} /></button>
           </div>
           {#if !z.produkt_id}
@@ -215,9 +258,11 @@
         <label class="check"><input type="checkbox" bind:checked={teil} /><span>{t('re.teilleistungen')}</span></label>
       {/if}
       <div class="paar">
-        {#if !zeitraum}<label class="field"><span>{t('re.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>{/if}
+        {#if !zeitraum && !(art === 'anzahlung' && nichtVereinbart)}<label class="field"><span>{t(art === 'anzahlung' ? 're.leistung.voraussichtlich' : 're.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>{/if}
         <label class="field"><span>{t('re.ziel')}</span><input type="number" min="0" bind:value={ziel} placeholder={String(kundeJetzt?.zahlungsziel_tage ?? angaben?.zahlungsziel_tage ?? 14)} /></label>
       </div>
+      {#if art === 'anzahlung' && !zeitraum}<label class="check"><input type="checkbox" bind:checked={nichtVereinbart} /><span>{t('re.leistung.nicht_vereinbart')}</span></label>{/if}
+      {#if art === 'anzahlung'}<label class="field"><span>{t('re.anzahlung.erhalten_am')}</span><input type="date" bind:value={erhalten} max={heute()} data-testid="erhalten-am" /></label>{/if}
       <label class="check"><input type="checkbox" bind:checked={termin} /><span>{t('re.termin')}</span></label>
       <label class="field"><span>{t('re.text')}</span><textarea class="md" rows="6" bind:value={text} spellcheck="false"></textarea></label>
       <p class="quiet small">{t('re.text.hilfe')}</p>
@@ -246,6 +291,13 @@
 
 <Confirm bind:open={offen} title={t(frage === 'senden' ? 're.frage.senden' : 're.frage.ausstellen')} action={t(frage === 'senden' ? 're.ausstellen_senden' : 're.nur_ausstellen')} onconfirm={ausstellen}>
   <p>{t('re.frage.satz')}</p>
+  {#if art === 'rechnung' && r?.unsettled_anzahlungen?.length}
+    <div class="note" data-testid="anzahlung-frage">
+      <p><strong>{t('re.anzahlung.frage', { nr: r.unsettled_anzahlungen.join(', ') })}</strong></p>
+      <p>{t('re.anzahlung.frage.nein')}</p>
+      <button type="button" class="link-btn" onclick={() => ((art = 'schluss'), (offen = false))}>{t('re.anzahlung.frage.ja')}</button>
+    </div>
+  {/if}
   {#if frage === 'senden'}<p>{t('re.frage.an', { kunde: kundeJetzt?.name ?? '', an: kundeJetzt?.email_invoice ?? '–', format: 'PDF' })}</p>{/if}
 </Confirm>
 

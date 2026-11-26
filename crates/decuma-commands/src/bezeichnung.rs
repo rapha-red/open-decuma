@@ -98,6 +98,8 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Abgang der Anlage erfasst",
     ),
     ("asset.create", "Asset added", "Anlage angelegt"),
+    ("asset.complete", "Asset completed", "Anlage fertiggestellt"),
+    ("wertabgabe.post", "Wertabgabe booked", "Wertabgabe gebucht"),
     (
         "asset.update_useful_life",
         "Useful life changed",
@@ -162,6 +164,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bank_transaction.assign", "Bankumsatz linked", "Bankumsatz zugeordnet"),
     ("beleg.deliver", "Beleg received", "Beleg eingeliefert"),
+    ("beleg.read_again", "Beleg read again", "Beleg erneut gelesen"),
     (
         "beleg.assign",
         "Beleg added to a Buchung",
@@ -543,6 +546,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Exchange rate recorded",
         "Umrechnungskurs erfasst",
     ),
+    ("reference_rate.record", "Reference rate recorded", "Tageskurs erfasst"),
     (
         "payroll.set_settings",
         "Payroll settings changed",

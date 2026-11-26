@@ -17,12 +17,13 @@ pub mod mandant;
 pub mod rechtstexte;
 pub mod richtlinie;
 pub mod schluessel;
+pub mod sitzverlegung;
 pub mod steuernummer;
 pub mod team;
 pub mod voranmeldungszeitraum;
 
 pub use auth::{Mcp, Zugang};
-pub use einrichtung::{Erweiterung, NichtAngeboten, Registrierung};
+pub use einrichtung::{Erweiterung, NichtAngeboten, Registrierung, ServerCommand};
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 
@@ -58,6 +59,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::Liste>(),
         entry::<mandant::Lesen>(),
         entry::<bereitschaft::Abfrage>(),
+        entry::<steuernummer::TaxOfficeList>(),
         entry::<fristen::Liste>(),
         entry::<voranmeldungszeitraum::VorschlagLesen>(),
         entry::<mandant::StammdatenSetzen>(),

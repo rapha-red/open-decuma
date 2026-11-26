@@ -41,6 +41,9 @@ pub enum Markierung {
     Rechteueberlassung,
     /// Receivables overdue at the Stichtag: whether and how much to write down.
     Forderungsbewertung,
+    /// A gain from the conversion of a foreign-currency balance at the Stichtag: the tax balance
+    /// sheet differs from the commercial one (§ 256a Satz 2 HGB has no counterpart in the EStG).
+    SteuerbilanzWaehrung,
 }
 
 /// One line of a Buchungssatz.
@@ -68,6 +71,31 @@ pub fn haben(konto: &str, betrag: Betrag) -> Zeile {
         seite: "haben".into(),
         betrag: crate::zwei(betrag),
     }
+}
+
+/// The conversion of the balance of a Bankkonto in another currency at the Stichtag (§ 256a HGB; kb
+/// umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung", Regel Nr. 6 and 7): the
+/// balance in its currency at the reference rate of the Stichtag against the euro balance of the
+/// account; a gain to `ertrag` (with the question on the tax balance sheet), a loss to `aufwand`.
+/// Returns (value at the Stichtag, lines, gain).
+pub fn waehrung_bewertung(
+    bestand: Betrag,
+    kurs: Betrag,
+    euro_saldo: Betrag,
+    bank: &str,
+    ertrag: &str,
+    aufwand: &str,
+) -> (Betrag, Vec<Zeile>, bool) {
+    let wert = crate::zwei(bestand / kurs);
+    let d = wert - euro_saldo;
+    let zeilen = if d > Betrag::ZERO {
+        vec![soll(bank, d), haben(ertrag, d)]
+    } else if d < Betrag::ZERO {
+        vec![soll(aufwand, -d), haben(bank, -d)]
+    } else {
+        vec![]
+    };
+    (wert, zeilen, d > Betrag::ZERO)
 }
 
 /// An expense against a balance Konto; a negative amount turns the sides (a claim, a release).

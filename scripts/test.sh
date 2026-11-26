@@ -5,7 +5,8 @@
 #   check [base]     L0, seconds: fmt, clippy of the changed crates, app check if the app changed.
 #   affected [base]  L1, minutes: L0 plus the tests, case runners, oracles and Playwright specs that the
 #            changes against base (default origin/main) can affect (scripts/affected.sh, affected.map).
-#   full     the merge gate: scripts/gate.sh (leakguard, fmt, clippy, Regelwerk, all tests, app, Playwright).
+#   full     the merge gate: scripts/gate.sh (leakguard, fmt, clippy, Regelwerk, all tests, S3, SDKs, app;
+#            Playwright with GATE_PLAYWRIGHT=1).
 #   sdk      the SDKs regenerated without a difference, their tests against a seeded `decuma dev`.
 #   selfhost the image without ERiC and the compose smoke test (builds the image: minutes).
 #   szenarien the scenario runs: synthetic businesses through a year and its change, invariants at

@@ -396,6 +396,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             None
         }
     };
+    if let Some(x) = arten_fall(r, f) {
+        return x;
+    }
     match id {
         "ja-anlage-041" | "ja-anlage-042" | "ja-anlage-045" | "ja-anlage-001" | "ja-anlage-002" | "ja-anlage-003"
         | "ja-anlage-004" | "ja-anlage-005" | "ja-anlage-006" | "ja-anlage-007" | "ja-anlage-043" | "ja-anlage-044" => {
@@ -613,19 +616,21 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let ab = &g["abgang"];
             let x = verzeichnis::abgang(
                 &a,
+                None,
+                &[],
                 1,
                 j,
                 tag(ab, "datum").unwrap(),
                 b(ab, "erloes_netto").unwrap(),
                 None,
             );
-            let k = verzeichnis::abgang_kandidaten(&a, 1, j, tag(ab, "datum").unwrap());
+            let k = verzeichnis::abgang_kandidaten(&a, None, &[], 1, j, tag(ab, "datum").unwrap());
             if !x.frage || x.afa.is_some() || !offen {
                 diff.push("the share is not asked without a preselected answer".into());
             }
             let dt = tag(ab, "datum").unwrap();
             if k.iter().any(|(z, _)| {
-                let (x, rest) = afa::bis_abgang(&a, 1, j.rundung, dt, *z);
+                let (x, rest) = afa::bis_abgang(&a, None, &[], 1, j.rundung, dt, *z);
                 x + rest != b(w, "buchwert_zum_2026_12_31").unwrap()
             }) {
                 diff.push("afa + book value".into());
@@ -651,7 +656,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             };
             let ab = &g["abgang"];
             let (t, erl) = (tag(ab, "datum").unwrap(), b(ab, "erloes_netto").unwrap());
-            if !verzeichnis::abgang(&a, 1, j, t, erl, None).frage || s(e, "art") != Some("gefragt") {
+            if !verzeichnis::abgang(&a, None, &[], 1, j, t, erl, None).frage || s(e, "art") != Some("gefragt") {
                 diff.push("not asked".into());
             }
             for x in arr(e, "ergebnis") {
@@ -660,7 +665,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 } else {
                     Zeitanteil::MonateOhneAbgangsmonat
                 };
-                let y = verzeichnis::abgang(&a, 1, j, t, erl, Some(z));
+                let y = verzeichnis::abgang(&a, None, &[], 1, j, t, erl, Some(z));
                 if (y.afa, y.restbuchwert, Some(y.ertrag))
                     != (b(x, "afa_2027"), b(x, "restbuchwert_aufwand"), b(x, "ertrag"))
                     || y.afa.unwrap() + y.restbuchwert.unwrap() != b(e, "summe_afa_und_restbuchwert").unwrap()
@@ -680,7 +685,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             };
             let ab = &g["abgang"];
             let t = tag(ab, "datum").unwrap();
-            let x = verzeichnis::abgang(&a, 1, j, t, b(ab, "erloes_netto").unwrap(), None);
+            let x = verzeichnis::abgang(&a, None, &[], 1, j, t, b(ab, "erloes_netto").unwrap(), None);
             let anl = Anlage {
                 bezeichnung: "Notebook".into(),
                 konto: "0690".into(),
@@ -691,6 +696,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 voll_im_ersten_jahr: false,
                 abgang: Some(t),
                 zeitanteil: None,
+                ..Default::default()
             };
             let sp = verzeichnis::spiegel("aktiva.A.II.3", &[anl], 2028, j, 1, grenzen.rundung, false);
             for (k, ist) in [
@@ -721,6 +727,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 voll_im_ersten_jahr: false,
                 abgang: None,
                 zeitanteil: None,
+                ..Default::default()
             };
             let sp = verzeichnis::spiegel(
                 "aktiva.A.II.3",
@@ -800,6 +807,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     voll_im_ersten_jahr: false,
                     abgang: None,
                     zeitanteil: None,
+                    ..Default::default()
                 },
                 Anlage {
                     bezeichnung: "Server".into(),
@@ -811,6 +819,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     voll_im_ersten_jahr: false,
                     abgang: None,
                     zeitanteil: None,
+                    ..Default::default()
                 },
                 Anlage {
                     bezeichnung: "Bürostuhl".into(),
@@ -822,6 +831,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     voll_im_ersten_jahr: false,
                     abgang: None,
                     zeitanteil: None,
+                    ..Default::default()
                 },
             ];
             // The setting of the Mandant without a value: no Abgang (default).
@@ -1780,6 +1790,66 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The lines of the official forms on the input sheet (rule data abschluss formularzeilen
+        // with its Nachtrag): a value of the books to its line of the scheme, then to its form line.
+        "ja-steuer-038" | "ja-steuer-039" => {
+            let e = e.ok_or("erwartet")?;
+            let jahr: i32 = s(g.get("mandant").ok_or("mandant")?, "wirtschaftsjahr")
+                .and_then(|x| x.parse().ok())
+                .ok_or("wirtschaftsjahr")?;
+            let zeilen = formularzeilen(r, jahr);
+            // The value of the books and the line of the scheme that carries it (GewSt 1 A Zeile 39:
+            // the Summe der Einkünfte, in the scheme the Gewinn before additions and reductions).
+            let linie = |wert: &str| match wert {
+                "jahresueberschuss" => Some(("kst", "jahresueberschuss")),
+                "solidaritaetszuschlag" => Some(("kst", "solidaritaetszuschlag")),
+                "einlage_in_die_kapitalruecklage" => Some(("kst", "einlagen_kapitalruecklage")),
+                "summe_der_einkuenfte" => Some(("gewst", "gewinn")),
+                "gewerbesteuer_aufwand" => Some(("kst", "gewerbesteuer")),
+                "zu_versteuerndes_einkommen" => Some(("kst", "einkommen")),
+                _ => None,
+            };
+            let werte = g.get("werte").and_then(Value::as_table).ok_or("werte")?;
+            let mut ist: Vec<(String, i64, String)> = vec![];
+            let mut ohne: Vec<String> = vec![];
+            for (k, v) in werte {
+                let (art, zeile) = linie(k).ok_or(format!("value {k} has no line of the scheme"))?;
+                match zeilen
+                    .as_deref()
+                    .and_then(|z| decuma_erklaerung::ertrag_befehle::formularzeile(z, art, zeile))
+                {
+                    Some(x) => {
+                        let (vordruck, nr) = x.rsplit_once(", Zeile ").ok_or("form line")?;
+                        ist.push((
+                            vordruck.into(),
+                            nr.parse().map_err(|_| "line number")?,
+                            v.as_str().unwrap_or_default().into(),
+                        ));
+                    }
+                    None => ohne.push(k.clone()),
+                }
+            }
+            let mut soll: Vec<(String, i64, String)> = arr(e, "zeilen")
+                .iter()
+                .map(|z| {
+                    (
+                        s(z, "vordruck").unwrap_or_default().into(),
+                        i(z, "zeile").unwrap_or_default(),
+                        s(z, "wert").unwrap_or_default().into(),
+                    )
+                })
+                .collect();
+            ist.sort();
+            soll.sort();
+            if ist != soll {
+                diff.push(format!("lines {ist:?}, expected {soll:?}"));
+            }
+            for k in arr(e, "ohne_zeile").iter().filter_map(Value::as_str) {
+                if !ohne.iter().any(|o| o == k) {
+                    diff.push(format!("{k} has a line"));
+                }
+            }
+        }
         id if id.starts_with("ja-steuer-") => {
             return Err("Not built: the schemes of Körperschaftsteuer and Gewerbesteuer with additions, reductions and loss deduction belong to Year-end 2 (#132)".into());
         }
@@ -2193,6 +2263,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                             voll_im_ersten_jahr: false,
                             abgang: None,
                             zeitanteil: None,
+                            ..Default::default()
                         };
                         pruefen::Eintrag::von(&a, 2026, stichtag, j, 1, grenzen.rundung, "6260")
                     } else {
@@ -2219,6 +2290,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     abgang: tag(&g["ereignis"], "datum")
                         .filter(|_| s(&g["ereignis"], "art").is_some_and(|x| x.ends_with(&y.to_string()))),
                     zeitanteil: None,
+                    ..Default::default()
                 };
                 let x = pruefen::Eintrag::von(&a, 2026, stichtag, j, 1, grenzen.rundung, "6264");
                 if let Some(z) = arr(e, "plan").iter().find(|z| i(z, "bildungsjahr") == Some(y as i64))
@@ -3105,6 +3177,469 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
 }
 
 /// An entry of a Kontenrahmen of the rule data by its number.
+/// The kinds of assets of the rule data (Books 6, ja-anlage-047 to -057): Konten, positions, rows of
+/// the E-Bilanz, proposals, buildings, Anlagen im Bau, Finanzanlagen, nachträgliche Anschaffungskosten.
+fn arten_fall(r: &Regeln, f: &Value) -> Option<Result<(), String>> {
+    let id = s(f, "id")?;
+    let n: u32 = id.strip_prefix("ja-anlage-")?.parse().ok()?;
+    if !(47..=57).contains(&n) {
+        return None;
+    }
+    Some(arten_pruefen(r, f, n))
+}
+
+fn arten_pruefen(r: &Regeln, f: &Value, n: u32) -> Result<(), String> {
+    let roh = |k: &str| -> Vec<serde_json::Value> {
+        r.roh
+            .iter()
+            .find(|(a, x, _)| *a == Art::Abschluss && x == k)
+            .and_then(|v| v.2.as_array().cloned())
+            .unwrap_or_default()
+    };
+    let eintraege = roh("anlagearten");
+    let arten = anlage::arten(&eintraege);
+    let art = |k: &str| {
+        arten
+            .iter()
+            .find(|a| a.schluessel == k)
+            .cloned()
+            .ok_or(format!("kind {k}"))
+    };
+    let ebilanz = roh("ebilanz");
+    let zeile_eb = |skr04: &str| -> Option<String> {
+        ebilanz
+            .iter()
+            .find(|e| e["schluessel"] == format!("skr04.{skr04}"))
+            .and_then(|e| e["soll"].as_str())
+            .map(str::to_string)
+    };
+    let posten = |skr04: &str| position(r, skr04).replacen("Aktiva ", "", 1);
+    let g = f.get("gegeben").ok_or("gegeben")?;
+    let e = f.get("erwartet");
+    let grenzen = crate::ausgaben::grenzen(r);
+    let j = j26();
+    let mut diff: Vec<String> = vec![];
+    // The Konten of a kind in both charts against `skr04 = { bestandskonto, abschreibungskonto }`.
+    let konten = |e: &Value, a: &decuma_buchhaltung::anlage::Anlageart, diff: &mut Vec<String>| {
+        let ist4 = (Some(a.konto.clone()), a.afa_konto.clone());
+        let ist3 = (skr03(r, &a.konto), a.afa_konto.as_deref().and_then(|k| skr03(r, k)));
+        for (kr, ist) in [("skr04", ist4), ("skr03", ist3)] {
+            if let Some(x) = e.get(kr).filter(|x| x.is_table()) {
+                let soll = (
+                    s(x, "bestandskonto").map(str::to_string),
+                    s(x, "abschreibungskonto").map(str::to_string),
+                );
+                if soll != ist {
+                    diff.push(format!("{kr} {ist:?}, expected {soll:?}"));
+                }
+            }
+        }
+    };
+    let wg = g.get("wirtschaftsgut");
+    let afa_von = |a: &Anlage, jahr: i32| a.afa(jahr, j, 1, grenzen.rundung);
+    let bw_von = |a: &Anlage, jahr: i32| a.ak_bis(jahr, 1) - a.kumuliert(jahr, j, 1, grenzen.rundung);
+    match n {
+        47 | 49 | 50 => {
+            let e = e.ok_or("erwartet")?;
+            let w = wg.ok_or("wirtschaftsgut")?;
+            let key = match s(w, "art").unwrap_or_default() {
+                "Personenkraftwagen" => "pkw",
+                "Maschine" => "maschine",
+                _ => "software",
+            };
+            let a = art(key)?;
+            konten(e, &a, &mut diff);
+            let ak = b(w, "anschaffungskosten").ok_or("anschaffungskosten")?;
+            let wahl = s(g, "wahl_des_jahres").and_then(crate::ausgaben::wahl);
+            if let Some(sp) = e.get("sammelposten").and_then(Value::as_bool) {
+                let beh = anlage::einordnen_art(&a, ak, wahl, &grenzen);
+                if (beh == Ok(Behandlung::Sammelposten)) != sp {
+                    diff.push(format!("treatment {beh:?}"));
+                }
+            }
+            if s(e, "bilanzposten") != Some(posten(&a.konto).as_str()) {
+                diff.push(format!("position {}", posten(&a.konto)));
+            }
+            if s(e, "zeile_e_bilanz").map(str::to_string) != zeile_eb(&a.konto) {
+                diff.push(format!("row {:?}", zeile_eb(&a.konto)));
+            }
+            match e.get("vorschlag_nutzungsdauer") {
+                Some(Value::Table(v)) => {
+                    let quelle = v
+                        .get("fundstelle")
+                        .or(v.get("quelle"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let ok = a.jahre == v.get("jahre").and_then(Value::as_integer).map(|x| x as u32)
+                        && (a.fundstelle.as_deref() == Some(quelle)
+                            || a.herkunft
+                                .as_deref()
+                                .is_some_and(|h| quelle.contains(&h.replace("BMF-Schreiben", "BMF"))));
+                    if !ok {
+                        diff.push(format!("proposal {:?} {:?} {:?}", a.jahre, a.fundstelle, a.herkunft));
+                    }
+                }
+                Some(_) if a.jahre.is_some() => diff.push("a proposal, expected none".into()),
+                _ => {}
+            }
+            if let (Some(soll), Some(jahre)) = (
+                b(e, "afa_2026"),
+                w.get("nutzungsdauer_bestaetigt").and_then(Value::as_integer),
+            ) {
+                let x = Anlage {
+                    konto: a.konto.clone(),
+                    behandlung: "anlage".into(),
+                    anschaffungskosten: ak,
+                    lieferung: tag(w, "lieferung").ok_or("lieferung")?,
+                    jahre: Some(jahre as u32),
+                    ..Default::default()
+                };
+                if afa_von(&x, 2026) != soll || Some(bw_von(&x, 2026)) != b(e, "buchwert_2026_12_31") {
+                    diff.push(format!("afa {} bw {}", afa_von(&x, 2026), bw_von(&x, 2026)));
+                }
+            }
+        }
+        48 => {
+            // Activated (above the limits) and no kind named: the capture asks (erfassung::art_fehlt).
+            let ak = b(wg.ok_or("wirtschaftsgut")?, "anschaffungskosten").ok_or("ak")?;
+            if anlage::einordnen(ak, None, &grenzen) != Ok(Behandlung::Anlage) || s(wg.unwrap(), "art").is_some() {
+                diff.push("not an activated asset without kind".into());
+            }
+        }
+        51 => {
+            let e = e.ok_or("erwartet")?;
+            let a = art("software")?;
+            let ak = b(wg.ok_or("wirtschaftsgut")?, "anschaffungskosten").ok_or("ak")?;
+            let beh = anlage::einordnen_art(&a, ak, Some(anlage::Wahl::Sammelposten), &grenzen);
+            if beh != Ok(Behandlung::Sammelposten) {
+                diff.push(format!("treatment {beh:?}"));
+            }
+            let (k, x) = Behandlung::Sammelposten.konten().unwrap();
+            let pool = decuma_buchhaltung::anlage::Anlageart {
+                konto: k.into(),
+                afa_konto: Some(x.into()),
+                ..a
+            };
+            konten(e, &pool, &mut diff);
+            if b(e, "aufloesung_2026") != Some(anlage::aufloesung(ak, 2026, 2026, grenzen.rundung)) {
+                diff.push("dissolution".into());
+            }
+        }
+        52 => {
+            let e = e.ok_or("erwartet")?;
+            let m = g.get("anlagegut").ok_or("anlagegut")?;
+            let t = g.get("teil").ok_or("teil")?;
+            let a = art("maschine")?;
+            let x = Anlage {
+                konto: a.konto.clone(),
+                behandlung: "anlage".into(),
+                anschaffungskosten: b(m, "anschaffungskosten").ok_or("ak")?,
+                lieferung: tag(m, "lieferung").ok_or("lieferung")?,
+                jahre: i(m, "nutzungsdauer_jahre").map(|x| x as u32),
+                nachtraege: vec![afa::Nachtrag {
+                    datum: tag(t, "lieferung").ok_or("lieferung")?,
+                    betrag: b(t, "anschaffungskosten").ok_or("ak")?,
+                    restnutzungsdauer: i(g, "restnutzungsdauer_zu_beginn_2026_bestaetigt").ok_or("rnd")? as u32,
+                }],
+                ..Default::default()
+            };
+            let soll = e
+                .get("buchung_des_teils")
+                .and_then(|x| s(x, "soll"))
+                .unwrap_or_default();
+            if !soll.starts_with(&a.konto) || !soll.contains(&skr03(r, &a.konto).unwrap_or_default()) {
+                diff.push(format!("Konto {}", a.konto));
+            }
+            if b(e, "anschaffungskosten_des_anlageguts") != Some(x.ak_bis(2026, 1))
+                || b(e, "afa_2026") != Some(afa_von(&x, 2026))
+                || b(e, "buchwert_2026_12_31") != Some(bw_von(&x, 2026))
+            {
+                diff.push(format!(
+                    "ak {} afa {} bw {}",
+                    x.ak_bis(2026, 1),
+                    afa_von(&x, 2026),
+                    bw_von(&x, 2026)
+                ));
+            }
+        }
+        53 => {
+            // One purchase on the building's Konto, no share of Grund und Boden named: refused.
+            if !verzeichnis::aufteilung_fehlt(&["0240"], Some("0235"), false) {
+                diff.push("no refusal without the split".into());
+            }
+        }
+        54 => {
+            let e = e.ok_or("erwartet")?;
+            let w = wg.ok_or("wirtschaftsgut")?;
+            let am = tag(w, "uebergang").ok_or("uebergang")?;
+            let bauantrag = s(w, "bauantrag").and_then(|x| format!("{x}-01-01").parse().ok());
+            let satz =
+                anlage::gebaeude_satz(&eintraege, false, bauantrag, None).map_err(|x| format!("refused: {x}"))?;
+            for (teil, k, betrag, satz) in [
+                (
+                    "grund_und_boden",
+                    art("grund_und_boden")?,
+                    b(w, "grund_und_boden").ok_or("gub")?,
+                    None,
+                ),
+                (
+                    "gebaeude",
+                    art("geschaeftsbau")?,
+                    b(w, "gebaeude").ok_or("gebaeude")?,
+                    Some(satz),
+                ),
+            ] {
+                let x = e.get(teil).ok_or(teil)?;
+                let a = Anlage {
+                    konto: k.konto.clone(),
+                    behandlung: "anlage".into(),
+                    anschaffungskosten: betrag,
+                    lieferung: am,
+                    satz,
+                    ..Default::default()
+                };
+                let mut d = vec![];
+                if s(x, "skr04") != Some(k.konto.as_str()) || s(x, "skr03").map(str::to_string) != skr03(r, &k.konto) {
+                    d.push("Konto");
+                }
+                if s(x, "zeile_e_bilanz").map(str::to_string) != zeile_eb(&k.konto) {
+                    d.push("row");
+                }
+                if b(x, "afa_2026") != Some(afa_von(&a, 2026)) || b(x, "buchwert_2026_12_31") != Some(bw_von(&a, 2026))
+                {
+                    d.push("afa");
+                }
+                if let Some(sz) = s(x, "satz")
+                    && (Some(sz.parse::<Betrag>().ok()) != Some(satz)
+                        || s(x, "abschreibungskonto")
+                            != Some(&format!(
+                                "{} / {}",
+                                k.afa_konto.clone().unwrap_or_default(),
+                                k.afa_konto.as_deref().and_then(|z| skr03(r, z)).unwrap_or_default()
+                            )))
+                {
+                    d.push("rate or Konto of the Abschreibung");
+                }
+                if !d.is_empty() {
+                    diff.push(format!(
+                        "{teil}: {d:?} (afa {}, bw {})",
+                        afa_von(&a, 2026),
+                        bw_von(&a, 2026)
+                    ));
+                }
+            }
+        }
+        55 => {
+            let e = e.ok_or("erwartet")?;
+            for (x, soll) in arr(g, "gebaeude").iter().zip(arr(e, "saetze")) {
+                let satz = anlage::gebaeude_satz(
+                    &eintraege,
+                    s(x, "nutzung") == Some("Wohnzwecke"),
+                    None,
+                    tag(x, "fertigstellung"),
+                )
+                .map_err(|y| format!("refused: {y}"))?;
+                let jb = b(x, "anschaffungskosten").ok_or("ak")? * satz / Betrag::ONE_HUNDRED;
+                if s(soll, "satz").and_then(|y| y.parse::<Betrag>().ok()) != Some(satz)
+                    || b(soll, "jahresbetrag") != Some(jb)
+                {
+                    diff.push(format!("{satz} {jb}"));
+                }
+            }
+        }
+        56 => {
+            let e = e.ok_or("erwartet")?;
+            let im_bau = art("maschinen_im_bau")?;
+            let ziel = art("maschine")?;
+            let v = arr(g, "vorgaenge");
+            let ak = b(&v[0], "netto").ok_or("netto")?;
+            let fertig = tag(&v[1], "datum").ok_or("datum")?;
+            let jahre = g
+                .get("nutzungsdauer_bestaetigt")
+                .and_then(|x| i(x, "jahre"))
+                .ok_or("jahre")? as u32;
+            let zugang = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+            let vorher = Anlage {
+                konto: im_bau.konto.clone(),
+                behandlung: "anlage".into(),
+                anschaffungskosten: ak,
+                lieferung: zugang,
+                ..Default::default()
+            };
+            let nachher = Anlage {
+                konto: ziel.konto.clone(),
+                lieferung: fertig,
+                jahre: Some(jahre),
+                im_bau: Some(verzeichnis::ImBau {
+                    konto: im_bau.konto.clone(),
+                    zugang,
+                }),
+                ..vorher.clone()
+            };
+            let spiegel = |a: &Anlage, jahr: i32| -> BTreeMap<String, verzeichnis::Spiegelzeile> {
+                let mut je: BTreeMap<String, Vec<Anlage>> = BTreeMap::new();
+                for t in a.teile() {
+                    je.entry(zeile_eb(&t.konto).unwrap_or_default()).or_default().push(t);
+                }
+                je.iter()
+                    .map(|(p, x)| {
+                        (
+                            p.clone(),
+                            verzeichnis::spiegel(p, x, jahr, j, 1, grenzen.rundung, false),
+                        )
+                    })
+                    .collect()
+            };
+            for (jahr, a, key) in [(2026, &vorher, "jahr_2026"), (2027, &nachher, "jahr_2027")] {
+                let x = e.get(key).ok_or(key)?;
+                let sp = spiegel(a, jahr);
+                if b(x, "afa") != Some(afa_von(a, jahr)) {
+                    diff.push(format!("{jahr}: afa {}", afa_von(a, jahr)));
+                }
+                for z in arr(x, "anlagenspiegel") {
+                    let ist = sp.get(s(z, "zeile").unwrap_or_default()).cloned().unwrap_or_default();
+                    let pruef = [
+                        ("zugang", ist.zugaenge),
+                        ("umbuchung", ist.umbuchungen),
+                        ("abschreibung", ist.abschreibungen_jahr),
+                        ("buchwert", ist.buchwert_ende),
+                    ];
+                    for (k, w) in pruef {
+                        if let Some(soll) = b(z, k)
+                            && soll != w
+                        {
+                            diff.push(format!(
+                                "{jahr} {}: {k} {w}, expected {soll}",
+                                s(z, "zeile").unwrap_or_default()
+                            ));
+                        }
+                    }
+                }
+                if let Some(summe) = b(x, "summe_umbuchungen")
+                    && sp.values().map(|z| z.umbuchungen).sum::<Betrag>() != summe
+                {
+                    diff.push("Umbuchungen do not sum to zero".into());
+                }
+            }
+            let konten = e.get("jahr_2026").and_then(|x| s(x, "konto")).unwrap_or_default();
+            if !konten.starts_with(&format!(
+                "{} / {}",
+                im_bau.konto,
+                skr03(r, &im_bau.konto).unwrap_or_default()
+            )) {
+                diff.push(format!("Konto {}", im_bau.konto));
+            }
+        }
+        57 => {
+            let e = e.ok_or("erwartet")?;
+            let w = wg.ok_or("wirtschaftsgut")?;
+            let a = art("beteiligung")?;
+            let x = Anlage {
+                konto: a.konto.clone(),
+                behandlung: "anlage".into(),
+                anschaffungskosten: b(w, "anschaffungskosten").ok_or("ak")?,
+                lieferung: tag(w, "erwerb").ok_or("erwerb")?,
+                ..Default::default()
+            };
+            let sp = verzeichnis::spiegel("", std::slice::from_ref(&x), 2026, j, 1, grenzen.rundung, false);
+            let row = e.get("anlagenspiegel").ok_or("anlagenspiegel")?;
+            if s(e, "skr04") != Some(a.konto.as_str())
+                || s(e, "skr03").map(str::to_string) != skr03(r, &a.konto)
+                || a.afa != "keine"
+                || b(e, "afa_2026") != Some(afa_von(&x, 2026))
+                || b(e, "buchwert_2026_12_31") != Some(bw_von(&x, 2026))
+                || s(row, "zeile").map(str::to_string) != zeile_eb(&a.konto)
+                || b(row, "zugang") != Some(sp.zugaenge)
+                || b(row, "buchwert") != Some(sp.buchwert_ende)
+            {
+                diff.push(format!(
+                    "{} {:?} {} {:?}",
+                    a.konto,
+                    zeile_eb(&a.konto),
+                    afa_von(&x, 2026),
+                    sp
+                ));
+            }
+        }
+        _ => return Err("not run".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// One kind of asset of the rule data against the values of the kb (own cases jahresabschluss.anlageart.*).
+pub fn anlageart(r: &Regeln, art: &str, e: &Value) -> Result<(), String> {
+    let roh = r
+        .roh
+        .iter()
+        .find(|(a, x, _)| *a == Art::Abschluss && x == "anlagearten")
+        .and_then(|v| v.2.as_array().cloned())
+        .unwrap_or_default();
+    let a = anlage::arten(&roh)
+        .into_iter()
+        .find(|a| a.schluessel == art)
+        .ok_or(format!("kind {art}"))?;
+    let zeile = r
+        .roh
+        .iter()
+        .find(|(x, k, _)| *x == Art::Abschluss && k == "ebilanz")
+        .and_then(|v| {
+            v.2.as_array()?
+                .iter()
+                .find(|z| z["schluessel"] == format!("skr04.{}", a.konto))?["soll"]
+                .as_str()
+                .map(str::to_string)
+        });
+    let ist = (
+        a.konto.clone(),
+        skr03(r, &a.konto).unwrap_or_default(),
+        position(r, &a.konto).replacen("Aktiva ", "", 1),
+        zeile.unwrap_or_default(),
+        a.afa_konto.clone().unwrap_or_default(),
+        a.afa_konto.as_deref().and_then(|k| skr03(r, k)).unwrap_or_default(),
+        i64::from(a.jahre.unwrap_or(0)),
+        a.fundstelle.clone().unwrap_or_default(),
+    );
+    let soll = (
+        s(e, "skr04").unwrap_or_default().to_string(),
+        s(e, "skr03").unwrap_or_default().to_string(),
+        s(e, "bilanzposten").unwrap_or_default().to_string(),
+        s(e, "zeile_e_bilanz").unwrap_or_default().to_string(),
+        s(e, "afa_konto").unwrap_or_default().to_string(),
+        s(e, "afa_konto_skr03").unwrap_or_default().to_string(),
+        i(e, "jahre").unwrap_or(0),
+        s(e, "fundstelle").unwrap_or_default().to_string(),
+    );
+    if ist == soll {
+        Ok(())
+    } else {
+        Err(format!("{ist:?}, expected {soll:?}"))
+    }
+}
+
+/// The entries of the rule data abschluss formularzeilen (with its Nachtrag) valid at the end of
+/// `jahr`, as the input sheet reads them; none for a year without a version.
+fn formularzeilen(r: &Regeln, jahr: i32) -> Option<Vec<serde_json::Value>> {
+    let tag = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
+    let gilt = decuma_regelwerk::eingebaut().iter().any(|d| {
+        let Ok(v) = d.text.parse::<toml::Table>() else {
+            return false;
+        };
+        let datum = |k: &str| {
+            v.get(k)
+                .and_then(|x| x.as_datetime())
+                .and_then(|x| x.to_string().parse::<NaiveDate>().ok())
+        };
+        v.get("kennung").and_then(Value::as_str) == Some("formularzeilen")
+            && datum("gueltig_ab").is_some_and(|a| a <= tag)
+            && datum("gueltig_bis").is_none_or(|b| b >= tag)
+    });
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Abschluss && k == "formularzeilen")?;
+    gilt.then(|| v.as_array().cloned()).flatten()
+}
+
 fn konto<'a>(r: &'a Regeln, kennung: &str, nr: &str) -> Option<&'a serde_json::Value> {
     r.roh
         .iter()
@@ -3154,6 +3689,21 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         "ja-anlage-003" | "ja-anlage-004" | "ja-anlage-041" => &["grenze.gwg.gwg"],
         "ja-anlage-006" | "ja-anlage-007" | "ja-anlage-043" | "ja-anlage-042" => &["grenze.gwg.sammelposten"],
         "ja-anlage-045" => &["grenze.gwg.rundung_fuenftel"],
+        "ja-anlage-047" => &["abschluss.anlagearten.pkw"],
+        "ja-anlage-049" | "ja-anlage-052" => &["abschluss.anlagearten.maschine"],
+        "ja-anlage-050" | "ja-anlage-051" => &["abschluss.anlagearten.software"],
+        "ja-anlage-054" => &[
+            "abschluss.anlagearten.grund_und_boden",
+            "abschluss.anlagearten.geschaeftsbau",
+            "abschluss.anlagearten.satz.nr_1",
+        ],
+        "ja-anlage-055" => &[
+            "abschluss.anlagearten.satz.nr_2_a",
+            "abschluss.anlagearten.satz.nr_2_b",
+            "abschluss.anlagearten.satz.nr_2_c",
+        ],
+        "ja-anlage-056" => &["abschluss.anlagearten.maschinen_im_bau"],
+        "ja-anlage-057" => &["abschluss.anlagearten.beteiligung"],
         "ja-anlage-016" => &["abschluss.jahresabschluss.rundung_zwoelftel"],
         "ja-anlage-017" => &["abschluss.nutzungsdauer.computerhardware"],
         "ja-anlage-019" => &["abschluss.nutzungsdauer.software"],

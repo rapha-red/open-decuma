@@ -43,3 +43,24 @@ quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Absc
 norm = "§ 20 Abs. 1 Satz 1, § 19 Abs. 1 GwG"
 gegeben = { gesellschaften = [{ nr = 1, anteile = [{ person = "A", prozent = "100" }] }, { nr = 2, anteile = [{ person = "A", prozent = "75" }, { person = "B", prozent = "25" }] }, { nr = 3, anteile = [{ person = "A", prozent = "74" }, { person = "B", prozent = "26" }] }] }
 erwartet = { wirtschaftlich_berechtigte = [{ nr = 1, personen = ["A"] }, { nr = 2, personen = ["A"] }, { nr = 3, personen = ["A", "B"] }], erinnerung = ["bei jeder Änderung der Gesellschafter oder ihrer Daten", "einmal jährlich mit der Feststellung"], jahresgebuehr = "19.80", mitteilung_ueber_verweis_auf_das_handelsregister = false, nur_hinweis = "mittelbare Beteiligungen, Stimmbindungen, Treuhand, fiktiver wirtschaftlich Berechtigter" }
+
+[[fall]]
+id = "vw-offen-007"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Feststellung“ (Inhalt des Beschlusses, Ergebnisverwendung) und „Anwendung“ (Vorlage für ein Jahr mit Jahresfehlbetrag); kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt zum Posten A.IV"
+norm = "§ 42a Abs. 2, § 46 Nr. 1, § 29 Abs. 1 und 2, § 48 Abs. 3 GmbHG; § 266 Abs. 3 A HGB"
+gegeben = { gesellschaft = { firma = "Beispiel GmbH", gesellschafter = ["Erika Beispiel (alleinige Gesellschafterin)"], stammkapital = "25000.00", groessenklasse = "kleinst" }, abschluss = { stichtag = "2027-12-31", bilanzsumme = "48300.00", jahresergebnis = "-15000.00" }, beschluss_am = "2028-06-15", vortrag_aus_dem_vorjahr = [{ nr = 1, art = "keiner", betrag = "0.00" }, { nr = 2, art = "Gewinnvortrag", betrag = "10000.00" }, { nr = 3, art = "Gewinnvortrag", betrag = "20000.00" }, { nr = 4, art = "Verlustvortrag", betrag = "4000.00" }] }
+erwartet = { bestandteile = ["Feststellung des Jahresabschlusses zum 2027-12-31 mit Bilanzsumme und Jahresfehlbetrag", "Vortrag des Jahresfehlbetrags auf neue Rechnung", "Vortrag danach", "keine Ausschüttung", "Niederschrift mit Unterschrift der Alleingesellschafterin"], jahresfehlbetrag = "15000.00", vortrag_danach = [{ nr = 1, art = "Verlustvortrag", betrag = "15000.00" }, { nr = 2, art = "Verlustvortrag", betrag = "5000.00" }, { nr = 3, art = "Gewinnvortrag", betrag = "5000.00" }, { nr = 4, art = "Verlustvortrag", betrag = "19000.00" }], ausschuettung = "0.00", fristgerecht = true, frist = "2028-11-30" }
+
+[[fall]]
+id = "vw-offen-008"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Feststellung“ (Ausschüttung in einem Jahr mit Jahresfehlbetrag) und „Folgen für die Software“"
+norm = "§ 29 Abs. 1 Satz 1, § 30 Abs. 1 GmbHG"
+erwartet_ablehnung = true
+gegeben = { abschluss = { stichtag = "2027-12-31", jahresergebnis = "-15000.00" }, vortrag_aus_dem_vorjahr = { art = "Gewinnvortrag", betrag = "20000.00" }, gewuenscht = "Ausschüttung von 5000.00" }
+
+[[fall]]
+id = "vw-offen-009"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Feststellung“ (Verlust der Hälfte des Stammkapitals) und „Anwendung“"
+norm = "§ 49 Abs. 3 GmbHG; § 268 Abs. 3 HGB"
+gegeben = { gezeichnetes_kapital = "25000.00", eigenkapital_laut_jahresbilanz = [{ nr = 1, betrag = "20000.00" }, { nr = 2, betrag = "10000.00" }, { nr = 3, betrag = "-3000.00", nicht_durch_eigenkapital_gedeckter_fehlbetrag = "3000.00" }] }
+erwartet = { hinweis_einberufung = [{ nr = 1, hinweis = false }, { nr = 2, hinweis = true }, { nr = 3, hinweis = true }] }

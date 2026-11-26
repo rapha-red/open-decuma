@@ -6,7 +6,7 @@
   import { command, query, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import type { Key } from '../../lib/strings'
-  import { geld } from '../../lib/buch'
+  import { geld, typedNumber as zahl } from '../../lib/buch'
   import { go } from '../../lib/router.svelte'
   import { toast } from '../../lib/toast.svelte'
   import { aktuell, monatsende, dieserMonat, type Arbeitnehmer } from '../../lib/lohn'
@@ -37,7 +37,6 @@
   laden()
   const person = $derived(liste.find((a) => a.employee_id === id))
   const kasse = (k?: string | null) => kassen.find((x) => x.krankenkasse_id === k)?.name ?? ''
-  const zahl = (s: string) => s.trim().replace(/\./g, '').replace(',', '.')
 
   // ---- Person anlegen ----
   const leer = () => ({

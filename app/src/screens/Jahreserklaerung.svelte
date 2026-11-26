@@ -5,7 +5,7 @@
   // never computed); the lines of the scheme with where each value comes from; the result closes the
   // table. The Umsatzsteuererklärung adds the Abstimmung with the Voranmeldungen.
   import { t, datum } from '../lib/i18n.svelte'
-  import { geld, cent, dezimal } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, JANEIN, type Sicht } from '../lib/jahr'
   import { zustandText, zustandKlasse } from '../lib/steuern'
   import type { Key } from '../lib/strings'
@@ -99,7 +99,7 @@
   async function setzen(k: string, wert: unknown) {
     if (!j || !m) return
     // A German amount ("0,00", "1.234,56") goes to the API as its decimal string.
-    if (typeof wert === 'string' && wert.includes(',') && cent(wert) !== null) wert = dezimal(cent(wert)!)
+    if (typeof wert === 'string' && /\d[.,]\d/.test(wert)) wert = typedNumber(wert)
     busy = true
     error = null
     try {

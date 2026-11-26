@@ -224,10 +224,16 @@ fn mitbenutzung(f: &Fall) -> Result<Gedeckt, String> {
     let g: Mitbenutzung = crate::gegeben(f)?;
     let e: toml::Value = crate::erwartet(f)?;
     let t = |k: &str| e.get(k).and_then(|v| v.as_str()).map(str::to_string);
-    let ist = match a::mitbenutzung(!g.gesellschaft, g.art, g.unternehmensanteil, g.zuordnung) {
+    let wer = if g.gesellschaft {
+        a::Wer::Gesellschaft
+    } else {
+        a::Wer::Einzelunternehmer
+    };
+    let ist = match a::mitbenutzung(wer, g.art, g.unternehmensanteil, g.zuordnung) {
         Err(c) => ("abgelehnt", c.to_string()),
         Ok(M::OhneVorsteuer) => ("behandlung", "ohne_vorsteuer".into()),
         Ok(M::Privat) => ("behandlung", "privat".into()),
+        Ok(M::Ganz(p)) => ("wertabgabe", format!("{p}")),
         Ok(M::Anteilig(p)) => {
             let (n, v, x) = a::anteil_aufteilen(g.netto, g.vorsteuer, p);
             ("anteilig", format!("{n} {v} {x}"))

@@ -104,6 +104,8 @@ fn every_konto_of_a_key_kategorie_or_role_has_its_skr03_counterpart() {
     noetig.extend(
         [
             "4730", "4731", "4736", "5731", "5736", "6930", "6931", "6936", "4925", "4830", "6643", "6644",
+            // Anzahlungen (kb konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung).
+            "3250", "1180", "0170", "0705", "0720", "0780", "0795", "1300",
         ]
         .map(String::from),
     );
@@ -194,4 +196,22 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
             );
         }
     }
+}
+
+/// The engine's copy of the Nachtrag rule reads as the build's check does (Books 7).
+#[test]
+fn nachtrag_rule_of_the_engine_is_the_checks() {
+    let basis = vec![
+        serde_json::json!({ "schluessel": "a", "liste": ["x"] }),
+        serde_json::json!({ "schluessel": "c" }),
+    ];
+    let n = vec![
+        serde_json::json!({ "schluessel": "b", "vor": "c" }),
+        serde_json::json!({ "schluessel": "a.mehr", "ergaenzt": "a", "liste": ["y"] }),
+        serde_json::json!({ "schluessel": "c" }),
+    ];
+    assert_eq!(
+        decuma_buchhaltung::regeln::nachtrag_anwenden(basis.clone(), n.clone()),
+        decuma_regelwerk::nachtrag_anwenden(basis, n)
+    );
 }

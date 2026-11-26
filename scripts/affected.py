@@ -36,10 +36,11 @@ def say(s=""):
 # Self-check (scripts/affected.sh check runs it when the selection changed): path -> selection.
 SELFTEST = [
     ("app/tests/zm.spec.ts", dict(specs={"zm"})),
-    ("app/src/screens/Lohn.svelte", dict(specs={"lohn"})),
+    ("app/src/screens/Lohn.svelte", dict(specs={"bereiche", "lohn"})),
     ("app/src/lib/Refusal.svelte", dict(specs={"shell", "mandant", "screens"})),
     ("app/src/App.svelte", dict(specs={"shell", "mandant"})),
     ("docs/verification.md", dict(specs=set(), nextest="")),
+    ("regelwerk/README.md", dict(specs=set(), nextest="", regel="0", oracles="0")),
     ("crates/decuma-lohn/src/lib.rs", dict(specs=set(), tested={"package(decuma-lohn)", "package(decuma-server)"}, cases="1")),
     ("crates/decuma-server/tests/filing.rs", dict(specs=set(), nextest_build="-p decuma-server --test filing", cases="0")),
     ("unbekannt/datei.txt", dict(specs="all")),
@@ -109,6 +110,11 @@ rs_files = {p.relative_to(ROOT).as_posix(): p.read_text(errors="replace") for d 
 whole, binaries, cargo_why = set(), set(), []
 
 
+def rule_data(f):
+    """A file the Regelwerk loads; its prose (README) changes no rule."""
+    return f.startswith("regelwerk/") and not f.endswith(".md")
+
+
 def target_of(rs):
     """The test target a crate file belongs to, or None for library/binary code."""
     return next((k for k, v in targets.items() if rs == v or (v.endswith("/") and rs.startswith(v))), None)
@@ -119,7 +125,9 @@ for f in files:
         whole |= set(pkgs)
         cargo_why.append(f"{f}: every crate (workspace file)")
         continue
-    crate = "decuma-regelwerk" if f.startswith("regelwerk/") else max((n for n, d in pdir.items() if f.startswith(d + "/")), key=lambda n: len(pdir[n]), default=None)
+    if f.startswith("regelwerk/") and not rule_data(f):
+        continue
+    crate = "decuma-regelwerk" if rule_data(f) else max((n for n, d in pdir.items() if f.startswith(d + "/")), key=lambda n: len(pdir[n]), default=None)
     if crate:
         t = target_of(f)
         (binaries.add(t) if t else whole.add(crate))
@@ -145,10 +153,10 @@ while todo:
         tested.add(d)
         todo.append(d)
 binaries = {b for b in binaries if b[0] not in tested}
-cases = any(f.startswith(("tests/cases/", "regelwerk/")) for f in files) or "decuma-meldung" in tested or ("decuma-meldung", "cases") in binaries
+cases = any(f.startswith("tests/cases/") or rule_data(f) for f in files) or "decuma-meldung" in tested or ("decuma-meldung", "cases") in binaries
 katalog = "decuma-einkommensteuer" in tested or ("decuma-einkommensteuer", "katalog") in binaries
-oracles = any(f.startswith(("regelwerk/", "tests/cases/golden/")) for f in files)
-regel = any(f.startswith("regelwerk/") for f in files)
+oracles = any(f.startswith("tests/cases/golden/") or rule_data(f) for f in files)
+regel = any(rule_data(f) for f in files)
 clippy = sorted(whole | {c for c, _ in binaries})
 filt = [f"package({c})" for c in sorted(tested)] + [f"binary_id({c}::{t})" for c, t in sorted(binaries - NO_NEXTEST)]
 nextest = f"({' | '.join(filt)}) & not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))" if filt else ""

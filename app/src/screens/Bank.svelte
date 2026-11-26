@@ -27,11 +27,11 @@
   laden()
 
   /** The form: a new Bankkonto (`id` empty) or a change of one. */
-  let form = $state<{ id: string; name: string; iban: string; konto: string; anfangssaldo: string; eroeffnet_am: string } | null>(null)
+  let form = $state<{ id: string; name: string; iban: string; konto: string; anfangssaldo: string; eroeffnet_am: string; waehrung: string; anfangssaldo_eur: string } | null>(null)
   let busy = $state(false)
   let warnungen = $state<Warnung[]>([])
-  const neu = () => (form = { id: '', name: '', iban: '', konto: '1800', anfangssaldo: eingabe(0), eroeffnet_am: heute() })
-  const aendern = (k: Bankkonto) => (form = { id: k.bank_account_id, name: k.name, iban: k.iban, konto: k.konto, anfangssaldo: eingabe(cent(String(k.anfangssaldo))), eroeffnet_am: k.eroeffnet_am })
+  const neu = () => (form = { id: '', name: '', iban: '', konto: '1800', anfangssaldo: eingabe(0), eroeffnet_am: heute(), waehrung: 'EUR', anfangssaldo_eur: '' })
+  const aendern = (k: Bankkonto) => (form = { id: k.bank_account_id, name: k.name, iban: k.iban, konto: k.konto, anfangssaldo: eingabe(cent(String(k.anfangssaldo))), eroeffnet_am: k.eroeffnet_am, waehrung: k.waehrung, anfangssaldo_eur: '' })
   async function speichern(e: SubmitEvent) {
     e.preventDefault()
     if (!form) return
@@ -42,7 +42,9 @@
       const saldo = dezimal(cent(form.anfangssaldo) ?? 0)
       const iban = form.iban.replace(/\s/g, '').toUpperCase()
       let r: { warnings?: Warnung[] }
-      if (!form.id) r = await command('bank_account.create', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
+      const w = form.waehrung.trim().toUpperCase() || 'EUR'
+      const fremd = w !== 'EUR' && cent(form.anfangssaldo_eur) !== null ? { anfangssaldo_eur: dezimal(cent(form.anfangssaldo_eur) ?? 0) } : {}
+      if (!form.id) r = await command('bank_account.create', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am, waehrung: w, ...fremd })
       else {
         const k = konten.find((x) => x.bank_account_id === form!.id)!
         r = await command('bank_account.update', {
@@ -108,7 +110,7 @@
         <div>
           <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.geschlossen_am}{' · '}<span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.geschlossen_am) })}</span>{/if}<br />
           <span class="mono small">{k.iban}</span><br />
-          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.amount), datum: datum(k.saldo.date) })}{#if profilName(k.profile_id)}{' · '}{t('bank.profil', { name: profilName(k.profile_id)! })}{/if}</span>
+          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.amount, k.waehrung), datum: datum(k.saldo.date) })}{#if k.euro_saldo != null}{' · '}<span use:tip={t('b6.euro_saldo.tip')}>{t('b6.euro_saldo', { betrag: geld(k.euro_saldo) })}</span>{/if}{#if profilName(k.profile_id)}{' · '}{t('bank.profil', { name: profilName(k.profile_id)! })}{/if}</span>
           {#each k.saldo_nicht_geprueft as o (o.delivery_id)}
             <form class="pruefung" data-testid="saldo-nicht-geprueft" onsubmit={(e) => pruefen(e, k.bank_account_id, o.delivery_id)}>
               <p><span class="mark attn">{t('bank.saldo_nicht_geprueft', { von: datum(o.von ?? ''), bis: datum(o.bis ?? '') })}</span></p>
@@ -139,6 +141,12 @@
         <label class="field"><span use:tip={t('bank.feld.anfangssaldo.tip')}>{t('bank.feld.anfangssaldo')}</span><input bind:value={form.anfangssaldo} inputmode="decimal" required /></label>
         <label class="field"><span>{t('bank.feld.eroeffnet_am')}</span><input type="date" bind:value={form.eroeffnet_am} required /></label>
       </div>
+      {#if !form.id}
+        <div class="satz zwei">
+          <label class="field"><span use:tip={t('b6.waehrung.tip')}>{t('b6.waehrung')}</span><input bind:value={form.waehrung} maxlength="3" autocomplete="off" class="mono" /></label>
+          {#if form.waehrung.trim().toUpperCase() !== 'EUR'}<label class="field"><span>{t('b6.anfangssaldo_eur')}</span><input bind:value={form.anfangssaldo_eur} inputmode="decimal" /></label>{/if}
+        </div>
+      {/if}
     </form>
   {/if}
   <Warnungen {warnungen} />

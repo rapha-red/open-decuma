@@ -1,0 +1,3193 @@
+# The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer (`schluessel`) and name in the exact
+# wording (`name`), test Finanzämter marked (`test`). Written by scripts/finanzaemter.py from the
+# standalone ELSTER download Finanzamtsdaten.xlsx, only number and name;
+# data date: GEMFA 2.0 Datenbestand des BZSt vom 01.09.2026 (Stand 01.09.2026).
+# kb foundation/steuernummer-elster-format.md (Kapitel 5 of the source: the Bundesfinanzamtsnummer
+# is in this list or the list of test Finanzämter); kb legal/oeffentliche-daten-und-nutzungsrechte.md;
+# read by decuma-mandant::steuernummer.
+art = "verwaltung"
+kennung = "finanzaemter"
+gueltig_ab = 2026-09-01
+
+[quelle]
+url = "https://download.elster.de/download/schnittstellen/Finanzamtsdaten.xlsx"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "1010"
+name = "Saarlouis"
+
+[[eintrag]]
+schluessel = "1020"
+name = "Merzig"
+
+[[eintrag]]
+schluessel = "1030"
+name = "Neunkirchen"
+
+[[eintrag]]
+schluessel = "1040"
+name = "Saarbrücken I"
+
+[[eintrag]]
+schluessel = "1055"
+name = "Saarbrücken II"
+
+[[eintrag]]
+schluessel = "1060"
+name = "St. Wendel"
+
+[[eintrag]]
+schluessel = "1075"
+name = "Homburg"
+
+[[eintrag]]
+schluessel = "1085"
+name = "Homburg - Außenst. St. Ingbert"
+
+[[eintrag]]
+schluessel = "1096"
+name = "Testfinanzamt Saarland"
+test = true
+
+[[eintrag]]
+schluessel = "1097"
+name = "Finanzschule (Edenkoben)"
+test = true
+
+[[eintrag]]
+schluessel = "1098"
+name = "Testfinanzamt/Schulungsfinanzamt Saarland"
+test = true
+
+[[eintrag]]
+schluessel = "1099"
+name = "Test-Landeshauptkasse Saarland"
+test = true
+
+[[eintrag]]
+schluessel = "1113"
+name = "Charlottenburg"
+
+[[eintrag]]
+schluessel = "1114"
+name = "Friedrichshain-Kreuzberg"
+
+[[eintrag]]
+schluessel = "1115"
+name = "Berlin International"
+
+[[eintrag]]
+schluessel = "1116"
+name = "Neukölln"
+
+[[eintrag]]
+schluessel = "1117"
+name = "Reinickendorf"
+
+[[eintrag]]
+schluessel = "1118"
+name = "Schöneberg"
+
+[[eintrag]]
+schluessel = "1119"
+name = "Spandau"
+
+[[eintrag]]
+schluessel = "1120"
+name = "Steglitz"
+
+[[eintrag]]
+schluessel = "1121"
+name = "Tempelhof"
+
+[[eintrag]]
+schluessel = "1123"
+name = "Wedding"
+
+[[eintrag]]
+schluessel = "1124"
+name = "Wilmersdorf"
+
+[[eintrag]]
+schluessel = "1125"
+name = "Zehlendorf"
+
+[[eintrag]]
+schluessel = "1127"
+name = "für Körperschaften I"
+
+[[eintrag]]
+schluessel = "1129"
+name = "für Körperschaften III"
+
+[[eintrag]]
+schluessel = "1130"
+name = "für Körperschaften IV"
+
+[[eintrag]]
+schluessel = "1131"
+name = "Prenzlauer Berg"
+
+[[eintrag]]
+schluessel = "1132"
+name = "Lichtenberg"
+
+[[eintrag]]
+schluessel = "1133"
+name = "Marzahn-Hellersdorf"
+
+[[eintrag]]
+schluessel = "1134"
+name = "Mitte/Tiergarten"
+
+[[eintrag]]
+schluessel = "1135"
+name = "Pankow/Weißensee"
+
+[[eintrag]]
+schluessel = "1136"
+name = "Treptow-Köpenick"
+
+[[eintrag]]
+schluessel = "1137"
+name = "für Körperschaften II"
+
+[[eintrag]]
+schluessel = "1138"
+name = "für Fahndung und Strafsachen Berlin"
+
+[[eintrag]]
+schluessel = "1194"
+name = "Berlin - Betreuungssystem"
+test = true
+
+[[eintrag]]
+schluessel = "1195"
+name = "Berlin - Referenzsystem"
+test = true
+
+[[eintrag]]
+schluessel = "1196"
+name = "Berlin - Schulungssystem"
+test = true
+
+[[eintrag]]
+schluessel = "1197"
+name = "Berlin - Testsystem"
+test = true
+
+[[eintrag]]
+schluessel = "1198"
+name = "Berlin - Abnahmesystem"
+test = true
+
+[[eintrag]]
+schluessel = "2111"
+name = "Bad Segeberg"
+
+[[eintrag]]
+schluessel = "2113"
+name = "Elmshorn"
+
+[[eintrag]]
+schluessel = "2115"
+name = "Flensburg"
+
+[[eintrag]]
+schluessel = "2116"
+name = "Dithmarschen"
+
+[[eintrag]]
+schluessel = "2117"
+name = "Nordfriesland"
+
+[[eintrag]]
+schluessel = "2118"
+name = "Itzehoe"
+
+[[eintrag]]
+schluessel = "2120"
+name = "Kiel"
+
+[[eintrag]]
+schluessel = "2122"
+name = "Lübeck"
+
+[[eintrag]]
+schluessel = "2124"
+name = "Neumünster"
+
+[[eintrag]]
+schluessel = "2125"
+name = "Ostholstein"
+
+[[eintrag]]
+schluessel = "2126"
+name = "Plön"
+
+[[eintrag]]
+schluessel = "2127"
+name = "Ratzeburg"
+
+[[eintrag]]
+schluessel = "2128"
+name = "Rendsburg"
+
+[[eintrag]]
+schluessel = "2129"
+name = "Eckernförde-Schleswig"
+
+[[eintrag]]
+schluessel = "2130"
+name = "Stormarn"
+
+[[eintrag]]
+schluessel = "2131"
+name = "Pinneberg"
+
+[[eintrag]]
+schluessel = "2137"
+name = "Zentrale Prüfungsdienste"
+
+[[eintrag]]
+schluessel = "2138"
+name = "LFS-I  (Schleswig-Holstein)"
+test = true
+
+[[eintrag]]
+schluessel = "2139"
+name = "LFS-II (Schleswig-Holstein)"
+test = true
+
+[[eintrag]]
+schluessel = "2171"
+name = "Bad Segeberg Bewertung für Grundsteuer 71"
+
+[[eintrag]]
+schluessel = "2172"
+name = "Eckernförde-Schleswig Bewertung für Grundsteuer 72"
+
+[[eintrag]]
+schluessel = "2173"
+name = "Elmshorn Bewertung für Grundsteuer 73"
+
+[[eintrag]]
+schluessel = "2175"
+name = "Flensburg Bewertung für Grundsteuer 75"
+
+[[eintrag]]
+schluessel = "2176"
+name = "Dithmarschen Bewertung für Grundsteuer 76"
+
+[[eintrag]]
+schluessel = "2177"
+name = "Nordfriesland Bewertung für Grundsteuer 77"
+
+[[eintrag]]
+schluessel = "2178"
+name = "Itzehoe Bewertung für Grundsteuer 78"
+
+[[eintrag]]
+schluessel = "2179"
+name = "Kiel Bewertung für Grundsteuer 79"
+
+[[eintrag]]
+schluessel = "2180"
+name = "Kiel Bewertung für Grundsteuer 80"
+
+[[eintrag]]
+schluessel = "2181"
+name = "Nordfriesland Bewertung für Grundsteuer 81"
+
+[[eintrag]]
+schluessel = "2182"
+name = "Lübeck Bewertung für Grundsteuer 82"
+
+[[eintrag]]
+schluessel = "2183"
+name = "Dithmarschen Bewertung für Grundsteuer 83"
+
+[[eintrag]]
+schluessel = "2184"
+name = "Neumünster Bewertung für Grundsteuer 84"
+
+[[eintrag]]
+schluessel = "2185"
+name = "Ostholstein Bewertung für Grundsteuer 85"
+
+[[eintrag]]
+schluessel = "2186"
+name = "Plön Bewertung für Grundsteuer 86"
+
+[[eintrag]]
+schluessel = "2187"
+name = "Ratzeburg Bewertung für Grundsteuer 87"
+
+[[eintrag]]
+schluessel = "2188"
+name = "Rendsburg Bewertung für Grundsteuer 88"
+
+[[eintrag]]
+schluessel = "2189"
+name = "Eckernförde-Schleswig Bewertung für Grundsteuer 89"
+
+[[eintrag]]
+schluessel = "2190"
+name = "Stormarn Bewertung für Grundsteuer 90"
+
+[[eintrag]]
+schluessel = "2191"
+name = "Pinneberg Bewertung für Grundsteuer 91"
+
+[[eintrag]]
+schluessel = "2198"
+name = "BiZSteuer-1 Bewertung für Grundsteuer 98"
+test = true
+
+[[eintrag]]
+schluessel = "2210"
+name = "Hamburg für Verkehrst. und Grundbesitz (10)"
+
+[[eintrag]]
+schluessel = "2216"
+name = "Hamburg für Verkehrst. und Grundbesitz (16)"
+
+[[eintrag]]
+schluessel = "2217"
+name = "Hamburg-Nord (17)"
+
+[[eintrag]]
+schluessel = "2220"
+name = "Hamburg für Verkehrst. und Grundbesitz (20)"
+
+[[eintrag]]
+schluessel = "2227"
+name = "Hamburg für Großunternehmen in Hamburg"
+
+[[eintrag]]
+schluessel = "2228"
+name = "Hamburg für Prüfungsd. und Strafsachen"
+
+[[eintrag]]
+schluessel = "2235"
+name = "Hamburg für Verkehrst. und Grundbesitz (35)"
+
+[[eintrag]]
+schluessel = "2241"
+name = "Hamburg-Altona"
+
+[[eintrag]]
+schluessel = "2242"
+name = "Hamburg-Am Tierpark"
+
+[[eintrag]]
+schluessel = "2243"
+name = "Hamburg-Barmbek-Uhlenhorst"
+
+[[eintrag]]
+schluessel = "2244"
+name = "Hamburg-Ost (44)"
+
+[[eintrag]]
+schluessel = "2245"
+name = "Hamburg-Eimsbüttel"
+
+[[eintrag]]
+schluessel = "2246"
+name = "Hamburg-Hansa"
+
+[[eintrag]]
+schluessel = "2247"
+name = "Hamburg-Harburg"
+
+[[eintrag]]
+schluessel = "2248"
+name = "Hamburg-Mitte"
+
+[[eintrag]]
+schluessel = "2249"
+name = "Hamburg-Nord (49)"
+
+[[eintrag]]
+schluessel = "2250"
+name = "Hamburg-Oberalster"
+
+[[eintrag]]
+schluessel = "2251"
+name = "Hamburg-Ost (51)"
+
+[[eintrag]]
+schluessel = "2293"
+name = "Testfinanzamt Hamburg"
+test = true
+
+[[eintrag]]
+schluessel = "2313"
+name = "Braunschweig-Helmstedt"
+
+[[eintrag]]
+schluessel = "2314"
+name = "Braunschweig-Wilhelmstraße"
+
+[[eintrag]]
+schluessel = "2315"
+name = "Buchholz in der Nordheide"
+
+[[eintrag]]
+schluessel = "2316"
+name = "Burgdorf"
+
+[[eintrag]]
+schluessel = "2317"
+name = "Celle"
+
+[[eintrag]]
+schluessel = "2318"
+name = "Cuxhaven"
+
+[[eintrag]]
+schluessel = "2319"
+name = "Gifhorn"
+
+[[eintrag]]
+schluessel = "2320"
+name = "Göttingen"
+
+[[eintrag]]
+schluessel = "2321"
+name = "Goslar-Bad Gandersheim"
+
+[[eintrag]]
+schluessel = "2322"
+name = "Hameln-Holzminden"
+
+[[eintrag]]
+schluessel = "2323"
+name = "Hannover-Land I"
+
+[[eintrag]]
+schluessel = "2324"
+name = "Hannover-Mitte"
+
+[[eintrag]]
+schluessel = "2325"
+name = "Hannover-Nord"
+
+[[eintrag]]
+schluessel = "2326"
+name = "Hannover-Süd"
+
+[[eintrag]]
+schluessel = "2327"
+name = "Hannover-Land II"
+
+[[eintrag]]
+schluessel = "2328"
+name = "Helmstedt"
+
+[[eintrag]]
+schluessel = "2330"
+name = "Hildesheim-Alfeld"
+
+[[eintrag]]
+schluessel = "2331"
+name = "Holzminden"
+
+[[eintrag]]
+schluessel = "2333"
+name = "Lüneburg"
+
+[[eintrag]]
+schluessel = "2334"
+name = "Nienburg/Weser"
+
+[[eintrag]]
+schluessel = "2335"
+name = "Northeim-Herzberg am Harz"
+
+[[eintrag]]
+schluessel = "2336"
+name = "Osterholz-Scharmbeck"
+
+[[eintrag]]
+schluessel = "2338"
+name = "Peine"
+
+[[eintrag]]
+schluessel = "2340"
+name = "Rotenburg (Wümme)"
+
+[[eintrag]]
+schluessel = "2341"
+name = "Soltau"
+
+[[eintrag]]
+schluessel = "2343"
+name = "Stade"
+
+[[eintrag]]
+schluessel = "2344"
+name = "Stadthagen"
+
+[[eintrag]]
+schluessel = "2345"
+name = "Sulingen"
+
+[[eintrag]]
+schluessel = "2346"
+name = "Syke"
+
+[[eintrag]]
+schluessel = "2347"
+name = "Uelzen-Lüchow"
+
+[[eintrag]]
+schluessel = "2348"
+name = "Verden  (Aller)"
+
+[[eintrag]]
+schluessel = "2349"
+name = "Wesermünde"
+
+[[eintrag]]
+schluessel = "2350"
+name = "Winsen (Luhe)"
+
+[[eintrag]]
+schluessel = "2351"
+name = "Wolfenbüttel"
+
+[[eintrag]]
+schluessel = "2352"
+name = "Zeven"
+
+[[eintrag]]
+schluessel = "2353"
+name = "Papenburg"
+
+[[eintrag]]
+schluessel = "2354"
+name = "Aurich-Wittmund"
+
+[[eintrag]]
+schluessel = "2355"
+name = "Bad Bentheim"
+
+[[eintrag]]
+schluessel = "2356"
+name = "Cloppenburg"
+
+[[eintrag]]
+schluessel = "2357"
+name = "Delmenhorst"
+
+[[eintrag]]
+schluessel = "2358"
+name = "Emden-Norden"
+
+[[eintrag]]
+schluessel = "2360"
+name = "Leer (Ostfriesland)"
+
+[[eintrag]]
+schluessel = "2361"
+name = "Lingen (Ems)"
+
+[[eintrag]]
+schluessel = "2363"
+name = "Nordenham"
+
+[[eintrag]]
+schluessel = "2364"
+name = "Oldenburg (Oldb)"
+
+[[eintrag]]
+schluessel = "2365"
+name = "Osnabrück-Land"
+
+[[eintrag]]
+schluessel = "2366"
+name = "Osnabrück-Stadt"
+
+[[eintrag]]
+schluessel = "2367"
+name = "Quakenbrück"
+
+[[eintrag]]
+schluessel = "2368"
+name = "Vechta"
+
+[[eintrag]]
+schluessel = "2369"
+name = "Westerstede"
+
+[[eintrag]]
+schluessel = "2370"
+name = "Wilhelmshaven"
+
+[[eintrag]]
+schluessel = "2375"
+name = "Testfinanzamt Niedersachsen StH -2375-"
+test = true
+
+[[eintrag]]
+schluessel = "2376"
+name = "Testfinanzamt Niedersachsen StO -2376-"
+test = true
+
+[[eintrag]]
+schluessel = "2377"
+name = "Testfinanzamt Niedersachsen -2377-"
+test = true
+
+[[eintrag]]
+schluessel = "2378"
+name = "FH Rinteln Nds. -2378-"
+test = true
+
+[[eintrag]]
+schluessel = "2379"
+name = "LFS Bad Eilsen Nds. -2379-"
+test = true
+
+[[eintrag]]
+schluessel = "2388"
+name = "Testfinanzamt Niedersachsen -2388-"
+test = true
+
+[[eintrag]]
+schluessel = "2389"
+name = "Testfinanzamt Niedersachsen -2389-"
+test = true
+
+[[eintrag]]
+schluessel = "2390"
+name = "für Fahndung und Strafsachen Braunschweig"
+
+[[eintrag]]
+schluessel = "2391"
+name = "Hannover für Fahndung und Strafsachen"
+
+[[eintrag]]
+schluessel = "2392"
+name = "Lüneburg für Fahndung und Strafsachen"
+
+[[eintrag]]
+schluessel = "2393"
+name = "Oldenburg für Fahndung und Strafsachen"
+
+[[eintrag]]
+schluessel = "2394"
+name = "Testfinanzamt Niedersachsen -2394-"
+test = true
+
+[[eintrag]]
+schluessel = "2396"
+name = "Testfinanzamt Niedersachsen -2396-"
+test = true
+
+[[eintrag]]
+schluessel = "2397"
+name = "Testfinanzamt Niedersachsen -2397-"
+test = true
+
+[[eintrag]]
+schluessel = "2398"
+name = "Testfinanzamt Niedersachsen -2398-"
+test = true
+
+[[eintrag]]
+schluessel = "2457"
+name = "Bremerhaven Bewertung Bremen"
+
+[[eintrag]]
+schluessel = "2460"
+name = "Bremen"
+
+[[eintrag]]
+schluessel = "2475"
+name = "Bremerhaven"
+
+[[eintrag]]
+schluessel = "2477"
+name = "Bremerhaven Bewertung"
+
+[[eintrag]]
+schluessel = "2497"
+name = "Bremen - Schulungssystem"
+test = true
+
+[[eintrag]]
+schluessel = "2601"
+name = "Alsfeld-Lauterbach Verwaltungsstelle Alsfeld"
+
+[[eintrag]]
+schluessel = "2602"
+name = "Hersfeld-Rotenburg"
+
+[[eintrag]]
+schluessel = "2603"
+name = "Bad Homburg vor der Höhe"
+
+[[eintrag]]
+schluessel = "2604"
+name = "Rheingau-Taunus"
+
+[[eintrag]]
+schluessel = "2605"
+name = "Bensheim"
+
+[[eintrag]]
+schluessel = "2606"
+name = "Marburg-Biedenkopf Verwaltungsstelle Biedenkopf"
+
+[[eintrag]]
+schluessel = "2607"
+name = "Darmstadt"
+
+[[eintrag]]
+schluessel = "2608"
+name = "Dieburg"
+
+[[eintrag]]
+schluessel = "2609"
+name = "Dillenburg"
+
+[[eintrag]]
+schluessel = "2610"
+name = "Werra-Meißner Verwaltungsstelle Eschwege"
+
+[[eintrag]]
+schluessel = "2611"
+name = "Korbach-Frankenberg Verwaltungsstelle Frankenberg"
+
+[[eintrag]]
+schluessel = "2614"
+name = "Frankfurt am Main (014)"
+
+[[eintrag]]
+schluessel = "2616"
+name = "Friedberg (Hessen)"
+
+[[eintrag]]
+schluessel = "2618"
+name = "Fulda"
+
+[[eintrag]]
+schluessel = "2619"
+name = "Gelnhausen"
+
+[[eintrag]]
+schluessel = "2620"
+name = "Gießen"
+
+[[eintrag]]
+schluessel = "2621"
+name = "Groß-Gerau"
+
+[[eintrag]]
+schluessel = "2622"
+name = "Hanau"
+
+[[eintrag]]
+schluessel = "2623"
+name = "Kassel (023)"
+
+[[eintrag]]
+schluessel = "2624"
+name = "Schwalm-Eder Verwaltungsstelle Fritzlar"
+
+[[eintrag]]
+schluessel = "2625"
+name = "Kassel (025)"
+
+[[eintrag]]
+schluessel = "2626"
+name = "Kassel (026)"
+
+[[eintrag]]
+schluessel = "2627"
+name = "Korbach-Frankenberg Verwaltungsstelle Korbach"
+
+[[eintrag]]
+schluessel = "2628"
+name = "Langen"
+
+[[eintrag]]
+schluessel = "2629"
+name = "Alsfeld-Lauterbach Verwaltungsstelle Lauterbach"
+
+[[eintrag]]
+schluessel = "2630"
+name = "Limburg-Weilburg"
+
+[[eintrag]]
+schluessel = "2631"
+name = "Marburg-Biedenkopf Verwaltungsstelle Marburg"
+
+[[eintrag]]
+schluessel = "2632"
+name = "Schwalm-Eder Verwaltungsstelle Melsungen"
+
+[[eintrag]]
+schluessel = "2633"
+name = "Michelstadt"
+
+[[eintrag]]
+schluessel = "2634"
+name = "Nidda"
+
+[[eintrag]]
+schluessel = "2636"
+name = "Hersfeld-Rotenburg (Grundstücksbewertung)"
+
+[[eintrag]]
+schluessel = "2637"
+name = "Rheingau-Taunus (Grundstücksbewertung)"
+
+[[eintrag]]
+schluessel = "2638"
+name = "Limburg-Weilburg (Grundstücksbewertung)"
+
+[[eintrag]]
+schluessel = "2639"
+name = "Wetzlar"
+
+[[eintrag]]
+schluessel = "2640"
+name = "Wiesbaden (040)"
+
+[[eintrag]]
+schluessel = "2641"
+name = "Werra-Meißner Verwaltungsstelle Witzenhausen"
+
+[[eintrag]]
+schluessel = "2642"
+name = "Schwalm-Eder Verwaltungsstelle Schwalmstadt"
+
+[[eintrag]]
+schluessel = "2644"
+name = "Offenbach am Main (044)"
+
+[[eintrag]]
+schluessel = "2645"
+name = "Frankfurt am Main (045)"
+
+[[eintrag]]
+schluessel = "2646"
+name = "Hofheim am Taunus"
+
+[[eintrag]]
+schluessel = "2653"
+name = "HE_Testfinanzamt -2653-"
+test = true
+
+[[eintrag]]
+schluessel = "2655"
+name = "HE_Testfinanzamt -2655-"
+test = true
+
+[[eintrag]]
+schluessel = "2657"
+name = "HE_Testfinanzamt -2657-"
+test = true
+
+[[eintrag]]
+schluessel = "2658"
+name = "HE_Testfinanzamt -2658-"
+test = true
+
+[[eintrag]]
+schluessel = "2660"
+name = "HE_Testfinanzamt -2660-"
+test = true
+
+[[eintrag]]
+schluessel = "2661"
+name = "HE_Testfinanzamt -2661-"
+test = true
+
+[[eintrag]]
+schluessel = "2662"
+name = "HE_Testfinanzamt -2662-"
+test = true
+
+[[eintrag]]
+schluessel = "2663"
+name = "HE_Testfinanzamt -2663-"
+test = true
+
+[[eintrag]]
+schluessel = "2670"
+name = "HE_Testfinanzamt -2670-"
+test = true
+
+[[eintrag]]
+schluessel = "2678"
+name = "HE_Schulung_LFS Rotenburg -2678-"
+test = true
+
+[[eintrag]]
+schluessel = "2679"
+name = "HE_Schulung_Bad Homburg -2679-"
+test = true
+
+[[eintrag]]
+schluessel = "2680"
+name = "HE_Schulung_Darmstadt -2680-"
+test = true
+
+[[eintrag]]
+schluessel = "2681"
+name = "HE_Schulung_VFHS_Rotenburg -2681-"
+test = true
+
+[[eintrag]]
+schluessel = "2682"
+name = "HE_Schulung_Bensheim -2682-"
+test = true
+
+[[eintrag]]
+schluessel = "2683"
+name = "HE_Schulung_Frankfurt_III -2683-"
+test = true
+
+[[eintrag]]
+schluessel = "2684"
+name = "HE_Schulung_Frankfurt_II -2684-"
+test = true
+
+[[eintrag]]
+schluessel = "2685"
+name = "HE_Schulung_Groß-Gerau - 2685-"
+test = true
+
+[[eintrag]]
+schluessel = "2686"
+name = "HE_Schulung_Hanau -2686-"
+test = true
+
+[[eintrag]]
+schluessel = "2687"
+name = "HE_Schulung_Hofheim_am_Taunus -2687-"
+test = true
+
+[[eintrag]]
+schluessel = "2688"
+name = "HE_Schulung_Langen -2688-"
+test = true
+
+[[eintrag]]
+schluessel = "2689"
+name = "HE_Schulung_Gießen -2689-"
+test = true
+
+[[eintrag]]
+schluessel = "2690"
+name = "HE_Schulung_OFD -2690-"
+test = true
+
+[[eintrag]]
+schluessel = "2692"
+name = "HE_Schulung_Wetzlar -2692-"
+test = true
+
+[[eintrag]]
+schluessel = "2693"
+name = "HE_Schulung_Kassel_I -2693-"
+test = true
+
+[[eintrag]]
+schluessel = "2694"
+name = "HE_Schulung_Kassel_II_Hofgeismar -2694-"
+test = true
+
+[[eintrag]]
+schluessel = "2695"
+name = "HE_Schulung_Fulda -2695-"
+test = true
+
+[[eintrag]]
+schluessel = "2697"
+name = "HE_Schulung_Wiesbaden_II -2697-"
+test = true
+
+[[eintrag]]
+schluessel = "2698"
+name = "HE_Schulung_Offenbach_I -2698-"
+test = true
+
+[[eintrag]]
+schluessel = "2701"
+name = "Bad Neuenahr-Ahrweiler"
+
+[[eintrag]]
+schluessel = "2702"
+name = "Altenkirchen-Hachenburg"
+
+[[eintrag]]
+schluessel = "2706"
+name = "Bad Kreuznach"
+
+[[eintrag]]
+schluessel = "2708"
+name = "Bingen-Alzey"
+
+[[eintrag]]
+schluessel = "2709"
+name = "Idar-Oberstein"
+
+[[eintrag]]
+schluessel = "2710"
+name = "Bitburg-Prüm"
+
+[[eintrag]]
+schluessel = "2719"
+name = "Kaiserslautern"
+
+[[eintrag]]
+schluessel = "2722"
+name = "Koblenz"
+
+[[eintrag]]
+schluessel = "2723"
+name = "Kusel-Landstuhl"
+
+[[eintrag]]
+schluessel = "2724"
+name = "Landau"
+
+[[eintrag]]
+schluessel = "2726"
+name = "Mainz"
+
+[[eintrag]]
+schluessel = "2727"
+name = "Ludwigshafen"
+
+[[eintrag]]
+schluessel = "2729"
+name = "Mayen"
+
+[[eintrag]]
+schluessel = "2730"
+name = "Montabaur-Diez"
+
+[[eintrag]]
+schluessel = "2731"
+name = "Neustadt"
+
+[[eintrag]]
+schluessel = "2732"
+name = "Neuwied"
+
+[[eintrag]]
+schluessel = "2734"
+name = "Kusel-Landstuhl für Erb/Schenk.St. Saarland"
+
+[[eintrag]]
+schluessel = "2735"
+name = "Pirmasens"
+
+[[eintrag]]
+schluessel = "2740"
+name = "Simmern-Zell"
+
+[[eintrag]]
+schluessel = "2741"
+name = "Speyer-Germersheim"
+
+[[eintrag]]
+schluessel = "2742"
+name = "Trier"
+
+[[eintrag]]
+schluessel = "2743"
+name = "Wittlich"
+
+[[eintrag]]
+schluessel = "2744"
+name = "Worms-Kirchheimbolanden"
+
+[[eintrag]]
+schluessel = "2749"
+name = "Rheinland-Pfalz Testfinanzamt MVS"
+test = true
+
+[[eintrag]]
+schluessel = "2795"
+name = "Rheinland-Pfalz Testfinanzamt RP - 795"
+test = true
+
+[[eintrag]]
+schluessel = "2796"
+name = "Rheinland-Pfalz Testfinanzamt RP - 796"
+test = true
+
+[[eintrag]]
+schluessel = "2797"
+name = "Rheinland-Pfalz Testfinanzamt RP - 797"
+test = true
+
+[[eintrag]]
+schluessel = "2798"
+name = "Rheinland-Pfalz Testfinanzamt RP - 798"
+test = true
+
+[[eintrag]]
+schluessel = "2799"
+name = "Rheinland-Pfalz Testfinanzamt RP - 799"
+test = true
+
+[[eintrag]]
+schluessel = "2801"
+name = "Offenburg -01- (vormals ASt Achern)"
+
+[[eintrag]]
+schluessel = "2804"
+name = "Villingen-Schwenningen Außenstelle Donaueschingen"
+
+[[eintrag]]
+schluessel = "2805"
+name = "Emmendingen"
+
+[[eintrag]]
+schluessel = "2806"
+name = "Freiburg-Stadt"
+
+[[eintrag]]
+schluessel = "2807"
+name = "Freiburg-Land"
+
+[[eintrag]]
+schluessel = "2808"
+name = "Offenburg Außenstelle Kehl"
+
+[[eintrag]]
+schluessel = "2809"
+name = "Konstanz"
+
+[[eintrag]]
+schluessel = "2810"
+name = "Lahr"
+
+[[eintrag]]
+schluessel = "2811"
+name = "Lörrach"
+
+[[eintrag]]
+schluessel = "2812"
+name = "Müllheim"
+
+[[eintrag]]
+schluessel = "2813"
+name = "Freiburg-Land Außenstelle Titisee-Neustadt"
+
+[[eintrag]]
+schluessel = "2814"
+name = "Offenburg -14-"
+
+[[eintrag]]
+schluessel = "2815"
+name = "Rottweil Außenstelle Oberndorf"
+
+[[eintrag]]
+schluessel = "2816"
+name = "Waldshut-Tiengen Außenstelle Bad Säckingen"
+
+[[eintrag]]
+schluessel = "2818"
+name = "Singen"
+
+[[eintrag]]
+schluessel = "2819"
+name = "Rottweil"
+
+[[eintrag]]
+schluessel = "2820"
+name = "Waldshut-Tiengen"
+
+[[eintrag]]
+schluessel = "2821"
+name = "Tuttlingen"
+
+[[eintrag]]
+schluessel = "2822"
+name = "Villingen-Schwenningen"
+
+[[eintrag]]
+schluessel = "2823"
+name = "Offenburg Außenstelle Wolfach"
+
+[[eintrag]]
+schluessel = "2830"
+name = "Bruchsal"
+
+[[eintrag]]
+schluessel = "2831"
+name = "Ettlingen"
+
+[[eintrag]]
+schluessel = "2832"
+name = "Heidelberg"
+
+[[eintrag]]
+schluessel = "2833"
+name = "Baden-Baden"
+
+[[eintrag]]
+schluessel = "2834"
+name = "Karlsruhe-Durlach"
+
+[[eintrag]]
+schluessel = "2835"
+name = "Karlsruhe-Stadt"
+
+[[eintrag]]
+schluessel = "2836"
+name = "Baden-Baden Außenstelle Bühl"
+
+[[eintrag]]
+schluessel = "2837"
+name = "Mannheim-Neckarstadt"
+
+[[eintrag]]
+schluessel = "2838"
+name = "Mannheim-Stadt"
+
+[[eintrag]]
+schluessel = "2839"
+name = "Rastatt"
+
+[[eintrag]]
+schluessel = "2840"
+name = "Mosbach"
+
+[[eintrag]]
+schluessel = "2841"
+name = "Pforzheim"
+
+[[eintrag]]
+schluessel = "2842"
+name = "Freudenstadt"
+
+[[eintrag]]
+schluessel = "2843"
+name = "Schwetzingen"
+
+[[eintrag]]
+schluessel = "2844"
+name = "Sinsheim"
+
+[[eintrag]]
+schluessel = "2845"
+name = "Calw"
+
+[[eintrag]]
+schluessel = "2846"
+name = "Mosbach Außenstelle Walldürn"
+
+[[eintrag]]
+schluessel = "2847"
+name = "Weinheim"
+
+[[eintrag]]
+schluessel = "2848"
+name = "Mühlacker"
+
+[[eintrag]]
+schluessel = "2849"
+name = "Pforzheim Außenstelle Neuenbürg"
+
+[[eintrag]]
+schluessel = "2850"
+name = "Aalen"
+
+[[eintrag]]
+schluessel = "2851"
+name = "Backnang"
+
+[[eintrag]]
+schluessel = "2852"
+name = "Tauberbischofsheim Außenstelle Bad Mergentheim"
+
+[[eintrag]]
+schluessel = "2853"
+name = "Balingen"
+
+[[eintrag]]
+schluessel = "2854"
+name = "Biberach"
+
+[[eintrag]]
+schluessel = "2855"
+name = "Bietigheim-Bissingen"
+
+[[eintrag]]
+schluessel = "2856"
+name = "Böblingen"
+
+[[eintrag]]
+schluessel = "2857"
+name = "Schwäbisch Hall Außenstelle Crailsheim"
+
+[[eintrag]]
+schluessel = "2858"
+name = "Ehingen"
+
+[[eintrag]]
+schluessel = "2859"
+name = "Esslingen"
+
+[[eintrag]]
+schluessel = "2861"
+name = "Friedrichshafen"
+
+[[eintrag]]
+schluessel = "2862"
+name = "Göppingen Außenstelle Geislingen"
+
+[[eintrag]]
+schluessel = "2863"
+name = "Göppingen"
+
+[[eintrag]]
+schluessel = "2864"
+name = "Heidenheim"
+
+[[eintrag]]
+schluessel = "2865"
+name = "Heilbronn"
+
+[[eintrag]]
+schluessel = "2866"
+name = "Schulungsfinanzamt Bildungszentrum Ludwigsburg -2866-"
+test = true
+
+[[eintrag]]
+schluessel = "2867"
+name = "Schulungsfinanzamt Fachhochschule Ludwigsburg -2867-"
+test = true
+
+[[eintrag]]
+schluessel = "2868"
+name = "Schulungsfinanzamt Fachhochschule Ludwigsburg -2868-"
+test = true
+
+[[eintrag]]
+schluessel = "2869"
+name = "Nürtingen Außenstelle Kirchheim"
+
+[[eintrag]]
+schluessel = "2870"
+name = "Leonberg"
+
+[[eintrag]]
+schluessel = "2871"
+name = "Ludwigsburg"
+
+[[eintrag]]
+schluessel = "2872"
+name = "Schulungsfinanzamt Bildungszentrum Schwäbisch Gmünd -2872-"
+test = true
+
+[[eintrag]]
+schluessel = "2873"
+name = "Schulungsfinanzamt Bildungszentrum Schwäbisch Gmünd -2873-"
+test = true
+
+[[eintrag]]
+schluessel = "2874"
+name = "Nürtingen"
+
+[[eintrag]]
+schluessel = "2875"
+name = "Schulungsfinanzamt Bildungszentrum Schwäbisch Gmünd -2875-"
+test = true
+
+[[eintrag]]
+schluessel = "2876"
+name = "Öhringen"
+
+[[eintrag]]
+schluessel = "2877"
+name = "Ravensburg"
+
+[[eintrag]]
+schluessel = "2878"
+name = "Reutlingen"
+
+[[eintrag]]
+schluessel = "2879"
+name = "Biberach Außenstelle Riedlingen"
+
+[[eintrag]]
+schluessel = "2880"
+name = "Tauberbischofsheim"
+
+[[eintrag]]
+schluessel = "2881"
+name = "Sigmaringen Außenstelle Bad Saulgau"
+
+[[eintrag]]
+schluessel = "2882"
+name = "Schorndorf"
+
+[[eintrag]]
+schluessel = "2883"
+name = "Schwäbisch Gmünd"
+
+[[eintrag]]
+schluessel = "2884"
+name = "Schwäbisch Hall"
+
+[[eintrag]]
+schluessel = "2885"
+name = "Sigmaringen"
+
+[[eintrag]]
+schluessel = "2886"
+name = "Tübingen"
+
+[[eintrag]]
+schluessel = "2887"
+name = "Überlingen (Bodensee)"
+
+[[eintrag]]
+schluessel = "2888"
+name = "Ulm"
+
+[[eintrag]]
+schluessel = "2889"
+name = "Bad Urach"
+
+[[eintrag]]
+schluessel = "2890"
+name = "Waiblingen"
+
+[[eintrag]]
+schluessel = "2891"
+name = "Wangen"
+
+[[eintrag]]
+schluessel = "2892"
+name = "Stuttgart IV"
+
+[[eintrag]]
+schluessel = "2893"
+name = "Stuttgart I"
+
+[[eintrag]]
+schluessel = "2895"
+name = "Stuttgart II"
+
+[[eintrag]]
+schluessel = "2896"
+name = "Stuttgart Zentrales Konzernprüfungsamt"
+
+[[eintrag]]
+schluessel = "2897"
+name = "Stuttgart III"
+
+[[eintrag]]
+schluessel = "2899"
+name = "Stuttgart-Körpersch."
+
+[[eintrag]]
+schluessel = "3046"
+name = "Potsdam"
+
+[[eintrag]]
+schluessel = "3048"
+name = "Brandenburg"
+
+[[eintrag]]
+schluessel = "3049"
+name = "Königs Wusterhausen"
+
+[[eintrag]]
+schluessel = "3050"
+name = "Luckenwalde"
+
+[[eintrag]]
+schluessel = "3051"
+name = "Nauen"
+
+[[eintrag]]
+schluessel = "3052"
+name = "Kyritz"
+
+[[eintrag]]
+schluessel = "3053"
+name = "Oranienburg"
+
+[[eintrag]]
+schluessel = "3056"
+name = "Cottbus"
+
+[[eintrag]]
+schluessel = "3057"
+name = "Calau"
+
+[[eintrag]]
+schluessel = "3061"
+name = "Frankfurt (Oder)"
+
+[[eintrag]]
+schluessel = "3062"
+name = "Angermünde"
+
+[[eintrag]]
+schluessel = "3064"
+name = "Strausberg"
+
+[[eintrag]]
+schluessel = "3065"
+name = "Eberswalde"
+
+[[eintrag]]
+schluessel = "3093"
+name = "UNIFA-Schul-FA TFA Cottbus"
+test = true
+
+[[eintrag]]
+schluessel = "3094"
+name = "UNIFA-Test-FA TFA Cottbus"
+test = true
+
+[[eintrag]]
+schluessel = "3096"
+name = "Finanzamt Fachhochschule (Brandenburg)"
+test = true
+
+[[eintrag]]
+schluessel = "3097"
+name = "Schul-FA ld. Brandenburg"
+test = true
+
+[[eintrag]]
+schluessel = "3098"
+name = "Test-FA TFA Cottbus"
+test = true
+
+[[eintrag]]
+schluessel = "3102"
+name = "Magdeburg"
+
+[[eintrag]]
+schluessel = "3103"
+name = "Genthin"
+
+[[eintrag]]
+schluessel = "3105"
+name = "Haldensleben"
+
+[[eintrag]]
+schluessel = "3106"
+name = "Salzwedel"
+
+[[eintrag]]
+schluessel = "3107"
+name = "Staßfurt"
+
+[[eintrag]]
+schluessel = "3108"
+name = "Stendal"
+
+[[eintrag]]
+schluessel = "3110"
+name = "Halle (Saale)"
+
+[[eintrag]]
+schluessel = "3112"
+name = "Merseburg"
+
+[[eintrag]]
+schluessel = "3114"
+name = "Dessau-Roßlau"
+
+[[eintrag]]
+schluessel = "3115"
+name = "Wittenberg"
+
+[[eintrag]]
+schluessel = "3116"
+name = "Bitterfeld-Wolfen"
+
+[[eintrag]]
+schluessel = "3117"
+name = "Quedlinburg"
+
+[[eintrag]]
+schluessel = "3118"
+name = "Eisleben"
+
+[[eintrag]]
+schluessel = "3119"
+name = "Naumburg"
+
+[[eintrag]]
+schluessel = "3196"
+name = "Testfinanzamt Sachsen-Anhalt -3196-"
+test = true
+
+[[eintrag]]
+schluessel = "3198"
+name = "Testfinanzamt Sachsen-Anhalt -3198-"
+test = true
+
+[[eintrag]]
+schluessel = "3202"
+name = "Dresden-Nord"
+
+[[eintrag]]
+schluessel = "3203"
+name = "Dresden-Süd"
+
+[[eintrag]]
+schluessel = "3204"
+name = "Bautzen"
+
+[[eintrag]]
+schluessel = "3207"
+name = "Görlitz"
+
+[[eintrag]]
+schluessel = "3208"
+name = "Löbau"
+
+[[eintrag]]
+schluessel = "3209"
+name = "Meißen"
+
+[[eintrag]]
+schluessel = "3210"
+name = "Pirna"
+
+[[eintrag]]
+schluessel = "3213"
+name = "Hoyerswerda"
+
+[[eintrag]]
+schluessel = "3214"
+name = "Chemnitz-Süd"
+
+[[eintrag]]
+schluessel = "3215"
+name = "Chemnitz-Mitte"
+
+[[eintrag]]
+schluessel = "3217"
+name = "Annaberg"
+
+[[eintrag]]
+schluessel = "3218"
+name = "Schwarzenberg"
+
+[[eintrag]]
+schluessel = "3220"
+name = "Freiberg"
+
+[[eintrag]]
+schluessel = "3222"
+name = "Mittweida"
+
+[[eintrag]]
+schluessel = "3223"
+name = "Plauen"
+
+[[eintrag]]
+schluessel = "3224"
+name = "Stollberg"
+
+[[eintrag]]
+schluessel = "3227"
+name = "Zwickau"
+
+[[eintrag]]
+schluessel = "3228"
+name = "Zschopau"
+
+[[eintrag]]
+schluessel = "3231"
+name = "Leipzig II"
+
+[[eintrag]]
+schluessel = "3232"
+name = "Leipzig I"
+
+[[eintrag]]
+schluessel = "3236"
+name = "Döbeln"
+
+[[eintrag]]
+schluessel = "3237"
+name = "Eilenburg"
+
+[[eintrag]]
+schluessel = "3238"
+name = "Grimma"
+
+[[eintrag]]
+schluessel = "3239"
+name = "Oschatz"
+
+[[eintrag]]
+schluessel = "3246"
+name = "Schulungsfinanzamt ABZ/FHSV Sachsen (3246)"
+test = true
+
+[[eintrag]]
+schluessel = "3247"
+name = "Testfinanzamt LSF Sachsen (3247)"
+test = true
+
+[[eintrag]]
+schluessel = "3248"
+name = "Testfinanzamt LRZS Sachsen (3248)"
+test = true
+
+[[eintrag]]
+schluessel = "3249"
+name = "Referenzfinanzamt LRZS Sachsen (3249)"
+test = true
+
+[[eintrag]]
+schluessel = "4070"
+name = "Neubrandenburg - RIA (Rentenempfänger im Ausland)"
+
+[[eintrag]]
+schluessel = "4072"
+name = "Neubrandenburg"
+
+[[eintrag]]
+schluessel = "4075"
+name = "Waren"
+
+[[eintrag]]
+schluessel = "4079"
+name = "Rostock"
+
+[[eintrag]]
+schluessel = "4080"
+name = "Wismar"
+
+[[eintrag]]
+schluessel = "4081"
+name = "Ribnitz-Damgarten"
+
+[[eintrag]]
+schluessel = "4082"
+name = "Stralsund"
+
+[[eintrag]]
+schluessel = "4084"
+name = "Greifswald"
+
+[[eintrag]]
+schluessel = "4086"
+name = "Güstrow"
+
+[[eintrag]]
+schluessel = "4087"
+name = "Hagenow"
+
+[[eintrag]]
+schluessel = "4090"
+name = "Schwerin"
+
+[[eintrag]]
+schluessel = "4091"
+name = "Testfinanzamt Bremen (MATU HB)"
+test = true
+
+[[eintrag]]
+schluessel = "4092"
+name = "Testfinanzamt Hamburg (MATU HH)"
+test = true
+
+[[eintrag]]
+schluessel = "4093"
+name = "Testfinanzamt Niedersachsen (MATU NI)"
+test = true
+
+[[eintrag]]
+schluessel = "4094"
+name = "Testfinanzamt Sachsen-Anhalt (MATU ST)"
+test = true
+
+[[eintrag]]
+schluessel = "4097"
+name = "Testfinanzamt Mecklenburg-Vorpommern (Landesfinanzschule)"
+test = true
+
+[[eintrag]]
+schluessel = "4098"
+name = "Testfinanzamt Mecklenburg-Vorpommern (MATU MV)"
+test = true
+
+[[eintrag]]
+schluessel = "4099"
+name = "Testfinanzamt Schleswig-Holstein (MATU SH)"
+test = true
+
+[[eintrag]]
+schluessel = "4151"
+name = "Erfurt"
+
+[[eintrag]]
+schluessel = "4154"
+name = "Ilmenau"
+
+[[eintrag]]
+schluessel = "4155"
+name = "Eisenach"
+
+[[eintrag]]
+schluessel = "4156"
+name = "Gotha"
+
+[[eintrag]]
+schluessel = "4157"
+name = "Mühlhausen"
+
+[[eintrag]]
+schluessel = "4159"
+name = "Sondershausen"
+
+[[eintrag]]
+schluessel = "4161"
+name = "Gera"
+
+[[eintrag]]
+schluessel = "4162"
+name = "Jena"
+
+[[eintrag]]
+schluessel = "4165"
+name = "Pößneck"
+
+[[eintrag]]
+schluessel = "4166"
+name = "Altenburg"
+
+[[eintrag]]
+schluessel = "4170"
+name = "Südthüringen (170)"
+
+[[eintrag]]
+schluessel = "4171"
+name = "Südthüringen (171)"
+
+[[eintrag]]
+schluessel = "4196"
+name = "Schulungsfinanzamt Bildungszentrum Gotha -4196-"
+test = true
+
+[[eintrag]]
+schluessel = "4197"
+name = "Testfinanzamt 2 Thüringen -4197-"
+test = true
+
+[[eintrag]]
+schluessel = "4198"
+name = "Testfinanzamt Thüringen -4198-"
+test = true
+
+[[eintrag]]
+schluessel = "5101"
+name = "Dinslaken"
+
+[[eintrag]]
+schluessel = "5102"
+name = "Viersen"
+
+[[eintrag]]
+schluessel = "5103"
+name = "Düsseldorf-Altstadt"
+
+[[eintrag]]
+schluessel = "5105"
+name = "Düsseldorf-Nord"
+
+[[eintrag]]
+schluessel = "5106"
+name = "Düsseldorf-Süd"
+
+[[eintrag]]
+schluessel = "5107"
+name = "Duisburg-Hamborn"
+
+[[eintrag]]
+schluessel = "5109"
+name = "Duisburg-Süd"
+
+[[eintrag]]
+schluessel = "5111"
+name = "Essen-NordOst"
+
+[[eintrag]]
+schluessel = "5112"
+name = "Essen-Süd"
+
+[[eintrag]]
+schluessel = "5113"
+name = "Geldern"
+
+[[eintrag]]
+schluessel = "5114"
+name = "Grevenbroich"
+
+[[eintrag]]
+schluessel = "5115"
+name = "Kempen"
+
+[[eintrag]]
+schluessel = "5116"
+name = "Kleve"
+
+[[eintrag]]
+schluessel = "5117"
+name = "Krefeld"
+
+[[eintrag]]
+schluessel = "5119"
+name = "Kamp-Lintfort"
+
+[[eintrag]]
+schluessel = "5120"
+name = "Mülheim an der Ruhr"
+
+[[eintrag]]
+schluessel = "5121"
+name = "Mönchengladbach"
+
+[[eintrag]]
+schluessel = "5122"
+name = "Neuss"
+
+[[eintrag]]
+schluessel = "5123"
+name = "Oberhausen-Nord"
+
+[[eintrag]]
+schluessel = "5124"
+name = "Oberhausen-Süd"
+
+[[eintrag]]
+schluessel = "5126"
+name = "Remscheid"
+
+[[eintrag]]
+schluessel = "5128"
+name = "Solingen"
+
+[[eintrag]]
+schluessel = "5130"
+name = "Wesel"
+
+[[eintrag]]
+schluessel = "5131"
+name = "Wuppertal-Barmen"
+
+[[eintrag]]
+schluessel = "5132"
+name = "Wuppertal-Elberfeld"
+
+[[eintrag]]
+schluessel = "5133"
+name = "Düsseldorf-Mitte"
+
+[[eintrag]]
+schluessel = "5134"
+name = "Duisburg-West"
+
+[[eintrag]]
+schluessel = "5135"
+name = "Hilden"
+
+[[eintrag]]
+schluessel = "5139"
+name = "Velbert"
+
+[[eintrag]]
+schluessel = "5147"
+name = "Düsseldorf-Mettmann"
+
+[[eintrag]]
+schluessel = "5192"
+name = "Testfinanzamt Nordrhein-Westfalen -5192-"
+test = true
+
+[[eintrag]]
+schluessel = "5193"
+name = "Testfinanzamt Nordrhein-Westfalen -5193-"
+test = true
+
+[[eintrag]]
+schluessel = "5194"
+name = "Testfinanzamt Nordrhein-Westfalen -5194-"
+test = true
+
+[[eintrag]]
+schluessel = "5195"
+name = "Testfinanzamt Nordrhein-Westfalen -5195-"
+test = true
+
+[[eintrag]]
+schluessel = "5196"
+name = "Testfinanzamt Nordrhein-Westfalen -5196-"
+test = true
+
+[[eintrag]]
+schluessel = "5197"
+name = "Testfinanzamt Nordrhein-Westfalen -5197-"
+test = true
+
+[[eintrag]]
+schluessel = "5198"
+name = "Testfinanzamt Nordrhein-Westfalen -5198-"
+test = true
+
+[[eintrag]]
+schluessel = "5199"
+name = "Testfinanzamt Nordrhein-Westfalen -5199-"
+test = true
+
+[[eintrag]]
+schluessel = "5201"
+name = "Aachen-Stadt"
+
+[[eintrag]]
+schluessel = "5202"
+name = "Aachen-Kreis"
+
+[[eintrag]]
+schluessel = "5203"
+name = "Bergheim"
+
+[[eintrag]]
+schluessel = "5204"
+name = "Bergisch Gladbach"
+
+[[eintrag]]
+schluessel = "5205"
+name = "Bonn-Innenstadt"
+
+[[eintrag]]
+schluessel = "5206"
+name = "Bonn-Außenstadt"
+
+[[eintrag]]
+schluessel = "5207"
+name = "Düren"
+
+[[eintrag]]
+schluessel = "5208"
+name = "Erkelenz"
+
+[[eintrag]]
+schluessel = "5209"
+name = "Euskirchen"
+
+[[eintrag]]
+schluessel = "5210"
+name = "Geilenkirchen"
+
+[[eintrag]]
+schluessel = "5211"
+name = "Schleiden"
+
+[[eintrag]]
+schluessel = "5212"
+name = "Gummersbach"
+
+[[eintrag]]
+schluessel = "5213"
+name = "Jülich"
+
+[[eintrag]]
+schluessel = "5214"
+name = "Köln (5214) (bis 29.01.2027: Köln-Altstadt)"
+
+[[eintrag]]
+schluessel = "5215"
+name = "Köln (5215) (bis 29.01.2027: Köln-Mitte)"
+
+[[eintrag]]
+schluessel = "5216"
+name = "Köln (5216) (bis 29.01.2027: Köln-Porz)"
+
+[[eintrag]]
+schluessel = "5217"
+name = "Köln (5217) (bis 29.01.2027: Köln-Nord)"
+
+[[eintrag]]
+schluessel = "5218"
+name = "Köln (5218) (bis 29.01.2027: Köln-Ost)"
+
+[[eintrag]]
+schluessel = "5219"
+name = "Köln (5219) (bis 29.01.2027: Köln-Süd)"
+
+[[eintrag]]
+schluessel = "5220"
+name = "Siegburg"
+
+[[eintrag]]
+schluessel = "5221"
+name = "Wipperfürth"
+
+[[eintrag]]
+schluessel = "5222"
+name = "Sankt Augustin"
+
+[[eintrag]]
+schluessel = "5223"
+name = "Köln (5223) (bis 29.01.2027: Köln-West)"
+
+[[eintrag]]
+schluessel = "5224"
+name = "Brühl"
+
+[[eintrag]]
+schluessel = "5230"
+name = "Leverkusen"
+
+[[eintrag]]
+schluessel = "5301"
+name = "Ahaus"
+
+[[eintrag]]
+schluessel = "5302"
+name = "Altena"
+
+[[eintrag]]
+schluessel = "5303"
+name = "Arnsberg"
+
+[[eintrag]]
+schluessel = "5304"
+name = "Beckum"
+
+[[eintrag]]
+schluessel = "5305"
+name = "Bielefeld-Innenstadt"
+
+[[eintrag]]
+schluessel = "5306"
+name = "Bochum-Mitte"
+
+[[eintrag]]
+schluessel = "5307"
+name = "Borken"
+
+[[eintrag]]
+schluessel = "5308"
+name = "Bottrop"
+
+[[eintrag]]
+schluessel = "5309"
+name = "Brilon"
+
+[[eintrag]]
+schluessel = "5310"
+name = "Bünde"
+
+[[eintrag]]
+schluessel = "5311"
+name = "Steinfurt"
+
+[[eintrag]]
+schluessel = "5312"
+name = "Coesfeld"
+
+[[eintrag]]
+schluessel = "5313"
+name = "Detmold"
+
+[[eintrag]]
+schluessel = "5314"
+name = "Dortmund-West"
+
+[[eintrag]]
+schluessel = "5315"
+name = "Dortmund-Hörde"
+
+[[eintrag]]
+schluessel = "5316"
+name = "Dortmund-Unna"
+
+[[eintrag]]
+schluessel = "5317"
+name = "Dortmund-Ost"
+
+[[eintrag]]
+schluessel = "5319"
+name = "Gelsenkirchen"
+
+[[eintrag]]
+schluessel = "5321"
+name = "Hagen"
+
+[[eintrag]]
+schluessel = "5322"
+name = "Hamm"
+
+[[eintrag]]
+schluessel = "5323"
+name = "Hattingen"
+
+[[eintrag]]
+schluessel = "5324"
+name = "Herford"
+
+[[eintrag]]
+schluessel = "5325"
+name = "Herne"
+
+[[eintrag]]
+schluessel = "5326"
+name = "Höxter"
+
+[[eintrag]]
+schluessel = "5327"
+name = "Ibbenbüren"
+
+[[eintrag]]
+schluessel = "5328"
+name = "Iserlohn"
+
+[[eintrag]]
+schluessel = "5329"
+name = "Lemgo"
+
+[[eintrag]]
+schluessel = "5330"
+name = "Lippstadt"
+
+[[eintrag]]
+schluessel = "5331"
+name = "Lübbecke"
+
+[[eintrag]]
+schluessel = "5332"
+name = "Lüdenscheid"
+
+[[eintrag]]
+schluessel = "5333"
+name = "Lüdinghausen"
+
+[[eintrag]]
+schluessel = "5334"
+name = "Meschede"
+
+[[eintrag]]
+schluessel = "5335"
+name = "Minden"
+
+[[eintrag]]
+schluessel = "5336"
+name = "Münster-Außenstadt"
+
+[[eintrag]]
+schluessel = "5337"
+name = "Münster-Innenstadt"
+
+[[eintrag]]
+schluessel = "5338"
+name = "Olpe"
+
+[[eintrag]]
+schluessel = "5339"
+name = "Paderborn"
+
+[[eintrag]]
+schluessel = "5340"
+name = "Recklinghausen"
+
+[[eintrag]]
+schluessel = "5341"
+name = "Schwelm"
+
+[[eintrag]]
+schluessel = "5342"
+name = "Siegen"
+
+[[eintrag]]
+schluessel = "5343"
+name = "Soest"
+
+[[eintrag]]
+schluessel = "5345"
+name = "Warburg"
+
+[[eintrag]]
+schluessel = "5346"
+name = "Warendorf"
+
+[[eintrag]]
+schluessel = "5347"
+name = "Wiedenbrück"
+
+[[eintrag]]
+schluessel = "5348"
+name = "Witten"
+
+[[eintrag]]
+schluessel = "5349"
+name = "Bielefeld-Außenstadt"
+
+[[eintrag]]
+schluessel = "5350"
+name = "Bochum-Süd"
+
+[[eintrag]]
+schluessel = "5351"
+name = "Gütersloh"
+
+[[eintrag]]
+schluessel = "5359"
+name = "Marl"
+
+[[eintrag]]
+schluessel = "5380"
+name = "Landesamt zur Bekämpfung der Finanzkriminalität (LBF NRW)"
+
+[[eintrag]]
+schluessel = "5400"
+name = "Testfinanzamt Nordrhein-Westfalen -5400-"
+test = true
+
+[[eintrag]]
+schluessel = "5401"
+name = "Testfinanzamt Nordrhein-Westfalen -5401-"
+test = true
+
+[[eintrag]]
+schluessel = "5402"
+name = "Testfinanzamt Nordrhein-Westfalen -5402-"
+test = true
+
+[[eintrag]]
+schluessel = "5403"
+name = "Testfinanzamt Nordrhein-Westfalen -5403-"
+test = true
+
+[[eintrag]]
+schluessel = "5404"
+name = "Testfinanzamt Nordrhein-Westfalen -5404-"
+test = true
+
+[[eintrag]]
+schluessel = "5405"
+name = "Testfinanzamt Nordrhein-Westfalen -5405-"
+test = true
+
+[[eintrag]]
+schluessel = "5406"
+name = "Testfinanzamt Nordrhein-Westfalen -5406-"
+test = true
+
+[[eintrag]]
+schluessel = "5407"
+name = "Testfinanzamt Nordrhein-Westfalen -5407-"
+test = true
+
+[[eintrag]]
+schluessel = "5408"
+name = "Testfinanzamt Nordrhein-Westfalen -5408-"
+test = true
+
+[[eintrag]]
+schluessel = "5409"
+name = "Testfinanzamt Nordrhein-Westfalen -5409-"
+test = true
+
+[[eintrag]]
+schluessel = "5410"
+name = "Testfinanzamt Nordrhein-Westfalen -5410-"
+test = true
+
+[[eintrag]]
+schluessel = "5411"
+name = "Testfinanzamt Nordrhein-Westfalen -5411-"
+test = true
+
+[[eintrag]]
+schluessel = "5412"
+name = "Testfinanzamt Nordrhein-Westfalen -5412-"
+test = true
+
+[[eintrag]]
+schluessel = "5413"
+name = "Testfinanzamt Nordrhein-Westfalen -5413-"
+test = true
+
+[[eintrag]]
+schluessel = "5414"
+name = "Testfinanzamt Nordrhein-Westfalen -5414-"
+test = true
+
+[[eintrag]]
+schluessel = "5415"
+name = "Testfinanzamt Nordrhein-Westfalen -5415-"
+test = true
+
+[[eintrag]]
+schluessel = "5416"
+name = "Testfinanzamt Nordrhein-Westfalen -5416-"
+test = true
+
+[[eintrag]]
+schluessel = "5417"
+name = "Testfinanzamt Nordrhein-Westfalen -5417-"
+test = true
+
+[[eintrag]]
+schluessel = "5418"
+name = "Testfinanzamt Nordrhein-Westfalen -5418-"
+test = true
+
+[[eintrag]]
+schluessel = "5419"
+name = "Testfinanzamt Nordrhein-Westfalen -5419-"
+test = true
+
+[[eintrag]]
+schluessel = "5420"
+name = "Testfinanzamt Nordrhein-Westfalen -5420-"
+test = true
+
+[[eintrag]]
+schluessel = "5421"
+name = "Testfinanzamt Nordrhein-Westfalen -5421-"
+test = true
+
+[[eintrag]]
+schluessel = "5422"
+name = "Testfinanzamt Nordrhein-Westfalen -5422-"
+test = true
+
+[[eintrag]]
+schluessel = "5423"
+name = "Testfinanzamt Nordrhein-Westfalen -5423-"
+test = true
+
+[[eintrag]]
+schluessel = "5424"
+name = "Testfinanzamt Nordrhein-Westfalen -5424-"
+test = true
+
+[[eintrag]]
+schluessel = "5500"
+name = "Testfinanzamt Nordrhein-Westfalen -5500-"
+test = true
+
+[[eintrag]]
+schluessel = "5501"
+name = "Testfinanzamt Nordrhein-Westfalen -5501-"
+test = true
+
+[[eintrag]]
+schluessel = "5502"
+name = "Testfinanzamt Nordrhein-Westfalen -5502-"
+test = true
+
+[[eintrag]]
+schluessel = "5503"
+name = "Testfinanzamt Nordrhein-Westfalen -5503-"
+test = true
+
+[[eintrag]]
+schluessel = "5504"
+name = "Testfinanzamt Nordrhein-Westfalen -5504-"
+test = true
+
+[[eintrag]]
+schluessel = "5505"
+name = "Testfinanzamt Nordrhein-Westfalen -5505-"
+test = true
+
+[[eintrag]]
+schluessel = "5506"
+name = "Testfinanzamt Nordrhein-Westfalen -5506-"
+test = true
+
+[[eintrag]]
+schluessel = "5507"
+name = "Testfinanzamt Nordrhein-Westfalen -5507-"
+test = true
+
+[[eintrag]]
+schluessel = "5508"
+name = "Testfinanzamt Nordrhein-Westfalen -5508-"
+test = true
+
+[[eintrag]]
+schluessel = "5509"
+name = "Testfinanzamt Nordrhein-Westfalen -5509-"
+test = true
+
+[[eintrag]]
+schluessel = "5510"
+name = "Testfinanzamt Nordrhein-Westfalen -5510-"
+test = true
+
+[[eintrag]]
+schluessel = "5511"
+name = "Testfinanzamt Nordrhein-Westfalen -5511-"
+test = true
+
+[[eintrag]]
+schluessel = "5512"
+name = "Testfinanzamt Nordrhein-Westfalen -5512-"
+test = true
+
+[[eintrag]]
+schluessel = "5513"
+name = "Testfinanzamt Nordrhein-Westfalen -5513-"
+test = true
+
+[[eintrag]]
+schluessel = "5514"
+name = "Testfinanzamt Nordrhein-Westfalen -5514-"
+test = true
+
+[[eintrag]]
+schluessel = "5515"
+name = "Testfinanzamt Nordrhein-Westfalen -5515-"
+test = true
+
+[[eintrag]]
+schluessel = "5516"
+name = "Testfinanzamt Nordrhein-Westfalen -5516-"
+test = true
+
+[[eintrag]]
+schluessel = "5517"
+name = "Testfinanzamt Nordrhein-Westfalen -5517-"
+test = true
+
+[[eintrag]]
+schluessel = "5518"
+name = "Testfinanzamt Nordrhein-Westfalen -5518-"
+test = true
+
+[[eintrag]]
+schluessel = "5519"
+name = "Testfinanzamt Nordrhein-Westfalen -5519-"
+test = true
+
+[[eintrag]]
+schluessel = "5600"
+name = "Testfinanzamt Nordrhein-Westfalen -5600-"
+test = true
+
+[[eintrag]]
+schluessel = "5601"
+name = "Testfinanzamt Nordrhein-Westfalen -5601-"
+test = true
+
+[[eintrag]]
+schluessel = "5602"
+name = "Testfinanzamt Nordrhein-Westfalen -5602-"
+test = true
+
+[[eintrag]]
+schluessel = "5603"
+name = "Testfinanzamt Nordrhein-Westfalen -5603-"
+test = true
+
+[[eintrag]]
+schluessel = "5604"
+name = "Testfinanzamt Nordrhein-Westfalen -5604-"
+test = true
+
+[[eintrag]]
+schluessel = "5605"
+name = "Testfinanzamt Nordrhein-Westfalen -5605-"
+test = true
+
+[[eintrag]]
+schluessel = "5606"
+name = "Testfinanzamt Nordrhein-Westfalen -5606-"
+test = true
+
+[[eintrag]]
+schluessel = "5607"
+name = "Testfinanzamt Nordrhein-Westfalen -5607-"
+test = true
+
+[[eintrag]]
+schluessel = "5608"
+name = "Testfinanzamt Nordrhein-Westfalen -5608-"
+test = true
+
+[[eintrag]]
+schluessel = "5609"
+name = "Testfinanzamt Nordrhein-Westfalen -5609-"
+test = true
+
+[[eintrag]]
+schluessel = "5610"
+name = "Testfinanzamt Nordrhein-Westfalen -5610-"
+test = true
+
+[[eintrag]]
+schluessel = "5611"
+name = "Testfinanzamt Nordrhein-Westfalen -5611-"
+test = true
+
+[[eintrag]]
+schluessel = "5612"
+name = "Testfinanzamt Nordrhein-Westfalen -5612-"
+test = true
+
+[[eintrag]]
+schluessel = "5613"
+name = "Testfinanzamt Nordrhein-Westfalen -5613-"
+test = true
+
+[[eintrag]]
+schluessel = "5614"
+name = "Testfinanzamt Nordrhein-Westfalen -5614-"
+test = true
+
+[[eintrag]]
+schluessel = "5615"
+name = "Testfinanzamt Nordrhein-Westfalen -5615-"
+test = true
+
+[[eintrag]]
+schluessel = "5616"
+name = "Testfinanzamt Nordrhein-Westfalen -5616-"
+test = true
+
+[[eintrag]]
+schluessel = "5617"
+name = "Testfinanzamt Nordrhein-Westfalen -5617-"
+test = true
+
+[[eintrag]]
+schluessel = "5618"
+name = "Testfinanzamt Nordrhein-Westfalen -5618-"
+test = true
+
+[[eintrag]]
+schluessel = "5619"
+name = "Testfinanzamt Nordrhein-Westfalen -5619-"
+test = true
+
+[[eintrag]]
+schluessel = "5620"
+name = "Testfinanzamt Nordrhein-Westfalen -5620-"
+test = true
+
+[[eintrag]]
+schluessel = "5621"
+name = "Testfinanzamt Nordrhein-Westfalen -5621-"
+test = true
+
+[[eintrag]]
+schluessel = "5622"
+name = "Testfinanzamt Nordrhein-Westfalen -5622-"
+test = true
+
+[[eintrag]]
+schluessel = "5623"
+name = "Testfinanzamt Nordrhein-Westfalen -5623-"
+test = true
+
+[[eintrag]]
+schluessel = "5624"
+name = "Testfinanzamt Nordrhein-Westfalen -5624-"
+test = true
+
+[[eintrag]]
+schluessel = "9101"
+name = "Augsburg-Stadt Arbeitnehmerbereich (101)"
+
+[[eintrag]]
+schluessel = "9102"
+name = "Augsburg-Land"
+
+[[eintrag]]
+schluessel = "9103"
+name = "Augsburg-Stadt (103)"
+
+[[eintrag]]
+schluessel = "9104"
+name = "Wolfratshausen - Bad Tölz (104)"
+
+[[eintrag]]
+schluessel = "9105"
+name = "Berchtesgaden-Laufen"
+
+[[eintrag]]
+schluessel = "9106"
+name = "Burghausen"
+
+[[eintrag]]
+schluessel = "9107"
+name = "Dachau"
+
+[[eintrag]]
+schluessel = "9108"
+name = "Deggendorf"
+
+[[eintrag]]
+schluessel = "9109"
+name = "Dillingen"
+
+[[eintrag]]
+schluessel = "9110"
+name = "Dingolfing"
+
+[[eintrag]]
+schluessel = "9111"
+name = "Nördlingen mit ASt Donauwörth (111)"
+
+[[eintrag]]
+schluessel = "9112"
+name = "Ebersberg"
+
+[[eintrag]]
+schluessel = "9113"
+name = "Eggenfelden"
+
+[[eintrag]]
+schluessel = "9114"
+name = "Erding"
+
+[[eintrag]]
+schluessel = "9115"
+name = "Freising"
+
+[[eintrag]]
+schluessel = "9117"
+name = "Fürstenfeldbruck"
+
+[[eintrag]]
+schluessel = "9119"
+name = "Garmisch-Partenkirchen"
+
+[[eintrag]]
+schluessel = "9121"
+name = "Günzburg"
+
+[[eintrag]]
+schluessel = "9123"
+name = "Kempten-Immenstadt (123)"
+
+[[eintrag]]
+schluessel = "9124"
+name = "Ingolstadt"
+
+[[eintrag]]
+schluessel = "9125"
+name = "Kaufbeuren m. ASt Füssen"
+
+[[eintrag]]
+schluessel = "9126"
+name = "Kelheim"
+
+[[eintrag]]
+schluessel = "9127"
+name = "Kempten-Immenstadt (127)"
+
+[[eintrag]]
+schluessel = "9131"
+name = "Landsberg am Lech"
+
+[[eintrag]]
+schluessel = "9132"
+name = "Landshut"
+
+[[eintrag]]
+schluessel = "9134"
+name = "Lindau"
+
+[[eintrag]]
+schluessel = "9138"
+name = "Memmingen-Mindelheim (138)"
+
+[[eintrag]]
+schluessel = "9139"
+name = "Miesbach"
+
+[[eintrag]]
+schluessel = "9140"
+name = "Memmingen-Mindelheim (140)"
+
+[[eintrag]]
+schluessel = "9141"
+name = "Mühldorf"
+
+[[eintrag]]
+schluessel = "9142"
+name = "München Bewertung des Grundbesitzes"
+
+[[eintrag]]
+schluessel = "9143"
+name = "München (143) Körperschaften/PersonenGesellschaften"
+
+[[eintrag]]
+schluessel = "9144"
+name = "München (144) Gewinneinkünfte"
+
+[[eintrag]]
+schluessel = "9145"
+name = "München (145) Gewinneinkünfte"
+
+[[eintrag]]
+schluessel = "9146"
+name = "München (146) Gewinneinkünfte"
+
+[[eintrag]]
+schluessel = "9147"
+name = "München (147) Gewinneinkünfte"
+
+[[eintrag]]
+schluessel = "9148"
+name = "München (148) Gewinneinkünfte"
+
+[[eintrag]]
+schluessel = "9151"
+name = "Neu-Ulm"
+
+[[eintrag]]
+schluessel = "9152"
+name = "Nördlingen mit ASt Donauwörth (152)"
+
+[[eintrag]]
+schluessel = "9153"
+name = "Passau mit Außenstellen"
+
+[[eintrag]]
+schluessel = "9154"
+name = "Pfaffenhofen"
+
+[[eintrag]]
+schluessel = "9156"
+name = "Rosenheim m. ASt Wasserburg"
+
+[[eintrag]]
+schluessel = "9157"
+name = "Grafenau"
+
+[[eintrag]]
+schluessel = "9159"
+name = "Schrobenhausen m. ASt Neuburg"
+
+[[eintrag]]
+schluessel = "9161"
+name = "Starnberg"
+
+[[eintrag]]
+schluessel = "9162"
+name = "Straubing"
+
+[[eintrag]]
+schluessel = "9163"
+name = "Traunstein"
+
+[[eintrag]]
+schluessel = "9168"
+name = "Weilheim-Schongau"
+
+[[eintrag]]
+schluessel = "9169"
+name = "Wolfratshausen - Bad Tölz (169)"
+
+[[eintrag]]
+schluessel = "9170"
+name = "Zwiesel m. ASt Viechtach"
+
+[[eintrag]]
+schluessel = "9171"
+name = "Eichstätt"
+
+[[eintrag]]
+schluessel = "9172"
+name = "Schulungsfinanzamt Deggendorf"
+test = true
+
+[[eintrag]]
+schluessel = "9173"
+name = "Schulungsfinanzamt Ingolstadt"
+test = true
+
+[[eintrag]]
+schluessel = "9179"
+name = "Schulungsfinanzamt Kempten"
+test = true
+
+[[eintrag]]
+schluessel = "9180"
+name = "Schulungsfinanzamt München (München II und ZFA)"
+test = true
+
+[[eintrag]]
+schluessel = "9181"
+name = "München (181) Überschusseinkünfte"
+
+[[eintrag]]
+schluessel = "9182"
+name = "München (182) Überschusseinkünfte u. Beschränkt Steuerpfl."
+
+[[eintrag]]
+schluessel = "9183"
+name = "München (183) Überschusseinkünfte"
+
+[[eintrag]]
+schluessel = "9184"
+name = "München (184) Überschusseinkünfte"
+
+[[eintrag]]
+schluessel = "9185"
+name = "München (185) Überschusseinkünfte"
+
+[[eintrag]]
+schluessel = "9186"
+name = "Schulungsfinanzamt Rosenheim"
+test = true
+
+[[eintrag]]
+schluessel = "9197"
+name = "Testfinanzamt BAY-BFH Herrsching"
+test = true
+
+[[eintrag]]
+schluessel = "9198"
+name = "Testfinanzamt OF-Bereich München"
+test = true
+
+[[eintrag]]
+schluessel = "9199"
+name = "Schulungsfinanzamt BAY-BFH Herrsching"
+test = true
+
+[[eintrag]]
+schluessel = "9201"
+name = "Amberg"
+
+[[eintrag]]
+schluessel = "9202"
+name = "Obernburg am Main mit Außenstelle Amorbach"
+
+[[eintrag]]
+schluessel = "9203"
+name = "Mittelfranken-West (203) (bis 31.12.2025 FA Ansbach mit Außenstellen)"
+
+[[eintrag]]
+schluessel = "9204"
+name = "Aschaffenburg"
+
+[[eintrag]]
+schluessel = "9205"
+name = "Bad Kissingen"
+
+[[eintrag]]
+schluessel = "9206"
+name = "Bad Neustadt a.d.S."
+
+[[eintrag]]
+schluessel = "9207"
+name = "Bamberg"
+
+[[eintrag]]
+schluessel = "9208"
+name = "Bayreuth"
+
+[[eintrag]]
+schluessel = "9211"
+name = "Cham mit Außenstelle Bad Kötzting"
+
+[[eintrag]]
+schluessel = "9212"
+name = "Coburg"
+
+[[eintrag]]
+schluessel = "9216"
+name = "Mittelfranken-Ost (216) (bis 31.12.2025 FA Erlangen)"
+
+[[eintrag]]
+schluessel = "9217"
+name = "Forchheim"
+
+[[eintrag]]
+schluessel = "9218"
+name = "Mittelfranken-West (218) (bis 31.12.2025 FA Fürth)"
+
+[[eintrag]]
+schluessel = "9220"
+name = "Mittelfranken-West (220) (bis 31.12.2025 FA Gunzenhausen)"
+
+[[eintrag]]
+schluessel = "9221"
+name = "Mittelfranken-Ost (221) (bis 31.12.2025 FA Hersbruck)"
+
+[[eintrag]]
+schluessel = "9222"
+name = "Mittelfranken-Ost (222) (bis 31.12.2025 FA Hilpoltstein)"
+
+[[eintrag]]
+schluessel = "9223"
+name = "Hof mit Außenstellen"
+
+[[eintrag]]
+schluessel = "9227"
+name = "Kitzingen"
+
+[[eintrag]]
+schluessel = "9228"
+name = "Kronach"
+
+[[eintrag]]
+schluessel = "9229"
+name = "Kulmbach"
+
+[[eintrag]]
+schluessel = "9230"
+name = "Lichtenfels"
+
+[[eintrag]]
+schluessel = "9231"
+name = "Lohr a. Main mit Außenstellen"
+
+[[eintrag]]
+schluessel = "9232"
+name = "Lohr a. Main mit Außenstellen - Grunderwerbsteuer"
+
+[[eintrag]]
+schluessel = "9235"
+name = "Neumarkt i.d.Opf."
+
+[[eintrag]]
+schluessel = "9238"
+name = "Nürnberg (238) (bis 31.12.2025 FA Nürnberg-Nord)"
+
+[[eintrag]]
+schluessel = "9240"
+name = "Nürnberg (240) (bis 31.12.2025 FA Nürnberg-Süd)"
+
+[[eintrag]]
+schluessel = "9241"
+name = "Nürnberg (241) (bis 31.12.2025 FA Nürnberg-Zentral)"
+
+[[eintrag]]
+schluessel = "9244"
+name = "Regensburg"
+
+[[eintrag]]
+schluessel = "9247"
+name = "Mittelfranken-Ost (247) (bis 31.12.2025 FA Schwabach)"
+
+[[eintrag]]
+schluessel = "9248"
+name = "Schwandorf mit Außenstelle Neunburg v. W."
+
+[[eintrag]]
+schluessel = "9249"
+name = "Schweinfurt"
+
+[[eintrag]]
+schluessel = "9252"
+name = "Mittelfranken-West (252) (bis 31.12.2025 FA Uffenheim)"
+
+[[eintrag]]
+schluessel = "9254"
+name = "Waldsassen"
+
+[[eintrag]]
+schluessel = "9255"
+name = "Weiden i.d.Opf."
+
+[[eintrag]]
+schluessel = "9257"
+name = "Würzburg mit Außenstelle Ochsenfurt"
+
+[[eintrag]]
+schluessel = "9258"
+name = "Wunsiedel mit Außenstelle Selb"
+
+[[eintrag]]
+schluessel = "9259"
+name = "Zeil am Main mit Außenstelle Ebern"
+
+[[eintrag]]
+schluessel = "9272"
+name = "Finanzamt SU LFS Bayern Ansbach"
+test = true
+
+[[eintrag]]
+schluessel = "9273"
+name = "Finanzamt SU Ausbildung AbAg"
+test = true
+
+[[eintrag]]
+schluessel = "9274"
+name = "Finanzamt SU Laufende Fortbildung"
+test = true
+
+[[eintrag]]
+schluessel = "9275"
+name = "Finanzamt SU Fortbildung neue EDV-Verf."
+test = true
+
+[[eintrag]]
+schluessel = "9276"
+name = "Finanzamt SU LFS Ansbach Prüfung"
+test = true
+
+[[eintrag]]
+schluessel = "9277"
+name = "Finanzamt SU 277 LFS Bayern Ansbach 2"
+test = true
+
+[[eintrag]]
+schluessel = "9278"
+name = "Finanzamt SU 278 LFS Ansbach Prüfung 2"
+test = true
+
+[[eintrag]]
+schluessel = "9279"
+name = "Finanzamt SU 279 Fortbildung Bayern BIENE"
+test = true
+
+[[eintrag]]
+schluessel = "9280"
+name = "Finanzamt SU 280 HföD Herrsching"
+test = true
+
+[[eintrag]]
+schluessel = "9282"
+name = "Finanzamt LFS Bayern in Ansbach"
+test = true
+
+[[eintrag]]
+schluessel = "9283"
+name = "Testfinanzamt OFD Nbg. -9283-"
+test = true
+
+[[eintrag]]
+schluessel = "9296"
+name = "Testfinanzamt OFD Nbg. -9296-"
+test = true
+
+[[eintrag]]
+schluessel = "9297"
+name = "Testfinanzamt LfSt Nbg. -9297-"
+test = true
+
+[[eintrag]]
+schluessel = "9299"
+name = "Finanzamt Test-FA OFD Nbg."
+test = true

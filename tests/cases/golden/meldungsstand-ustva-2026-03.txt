@@ -1,2 +1,2 @@
-{"formular":{"gueltig_ab":"2026-01-01","kennung":"ustva"},"meldungsart":"umsatzsteuer_voranmeldung","steuernummer":null,"v":1,"version":1,"werte":{"46":"200","47":"38.00","66":"19.00","67":"38.00","81":"1000","83":"178.12","86":"101","z13.steuer":"190.08","z14.steuer":"7.04","z37":"235.12","z45":"178.12","z48":"178.12"},"zeitraum":"2026-03"}
-sha256 556183f2a19a00245a64737355819a92a1a114d27246121df32df72d4fb98260 (leakguard: allow, a hash)
+{"formular":{"gueltig_ab":"2026-01-01","kennung":"ustva"},"meldungsart":"umsatzsteuer_voranmeldung","steuernummer":null,"v":1,"version":1,"werte":{"46":"200","47":"38.00","66":"19.00","67":"38.00","81":"1000","83":"178.12","86":"100","z13.steuer":"190.08","z14.steuer":"7.04","z37":"235.12","z45":"178.12","z48":"178.12"},"zeitraum":"2026-03"}
+sha256 443c3b0acb8f8e378c9cf8607cefc8c05b80e6a4b06dedcc6668b75a9c36e13c (leakguard: allow, a hash)

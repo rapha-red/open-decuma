@@ -69,7 +69,10 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 router,
                 crate::ratenbegrenzung::Begrenzer::neu(limits, Arc::new(SystemClock)),
             );
-            let jobs = build.jobs(&app);
+            let mut jobs = build.jobs(&app);
+            if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), true) {
+                jobs.push(crate::referenzkurse::job(app.clone(), url));
+            }
             let links = app.clone();
             serve(app, router, jobs, listen, move |a| {
                 tracing::info!("listening on http://{a}");
@@ -152,7 +155,11 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let router = dev_router(app.clone(), clock.clone()).merge(extra);
                 let router =
                     crate::ratenbegrenzung::begrenzen(router, crate::ratenbegrenzung::Begrenzer::neu(limits, clock));
-                let jobs = build.jobs(&app);
+                let mut jobs = build.jobs(&app);
+                if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), false)
+                {
+                    jobs.push(crate::referenzkurse::job(app.clone(), url));
+                }
                 let links = app.clone();
                 serve(app, router, jobs, listen, move |a| {
                     links.listening_on(a);
@@ -236,7 +243,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             decuma_mcp::serve(&registry, &client, stdin, tokio::io::stdout()).await?;
         }
         Builtin::Einrichtungslink { database_url, ablage } => {
-            let befehl = "docker compose exec decuma decuma setup-link";
+            let befehl = build.server_command().line("setup-link");
+            let befehl = befehl.as_str();
             let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), befehl, async || {
                 let l = system_call(build, &database_url, &ablage, "installation.generate_setup_code", serde_json::json!({})).await?;
                 Ok(format!(
@@ -254,7 +262,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             database_url,
             ablage,
         } => {
-            let befehl = format!("docker compose exec decuma decuma reset-access {email}");
+            let befehl = build.server_command().line(&format!("reset-access {email}"));
             let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), &befehl, async || {
                 let l = system_call(build, &database_url, &ablage, "account.reset_access", serde_json::json!({ "email": email })).await?;
                 Ok(format!(

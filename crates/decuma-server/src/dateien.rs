@@ -113,13 +113,17 @@ pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
     }
 }
 
-/// `PUT /dev/lesung/{hash}`: what the OCR fake answers for a Beleg whose first page has the hash.
+/// `PUT /dev/lesung/{hash}`: what the OCR fake answers for a Beleg whose first page has the hash
+/// (`{felder}`); with `"fail": "retryable"` the first reading fails as a rate-limited provider does.
 pub async fn lesung_setzen(
     State(fake): State<Arc<LesungFake>>,
     Path(hash): Path<String>,
     Json(body): Json<serde_json::Value>,
 ) -> Json<serde_json::Value> {
     fake.setzen(&hash, body["felder"].clone());
+    if body["fail"] == "retryable" {
+        fake.fail_retryable(&hash);
+    }
     Json(serde_json::json!({ "hash": hash }))
 }
 

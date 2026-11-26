@@ -124,6 +124,8 @@ export async function laden() {
     /* off */
   }
   app.mandanten = mandanten
+  // The flags as they apply to this person (a hosted build switches some on for admins only).
+  query('access.flags', {}).then((f) => (app.flags = Object.fromEntries(f.map((x) => [x.name, x.on]))), () => {})
   kanzleiLaden()
   const keep = mandanten.find((m) => m.mandant_id === (app.mandant?.mandant_id ?? remembered()))
   waehlen(keep ?? mandanten[0] ?? null)

@@ -60,7 +60,7 @@ class BmfKurse(unittest.TestCase):
         t = kb_tabelle()
         datei = WURZEL / "regelwerk" / "kurs-bmf_2026_10-2026-01-01.toml"
         eintraege = tomllib.loads(datei.read_text())["eintrag"]
-        ist = {(e["waehrung"], e["month"]): e["exchange_rate"] for e in eintraege}
+        ist = {(e["waehrung"], e["monat"]): e["kurs"] for e in eintraege}
         soll = {(c, f"2026-{m + 1:02d}"): deutsch(w) for c, (_, werte) in t.items() for m, w in enumerate(werte)}
         self.assertEqual(ist, soll)
 

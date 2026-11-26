@@ -81,6 +81,13 @@ pub struct Bankkonto {
     /// Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
     /// is entered (bank_import.check_balance).
     pub saldo_nicht_geprueft: Vec<OffeneSaldenpruefung>,
+    /// The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
+    /// euro (kb umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung").
+    pub waehrung: String,
+    /// An account in another currency: the euro value of the opening balance.
+    pub anfangssaldo_eur: Option<Betrag>,
+    /// An account in another currency: the euro sum of the opening balance and the lines held.
+    pub euro_saldo: Option<Betrag>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -101,10 +108,11 @@ type KontoRow = (
     NaiveDate,
     Option<Uuid>,
     Option<NaiveDate>,
+    String,
+    Option<Betrag>,
 );
 
-const KONTO_SQL: &str =
-    "select id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am from bankkonto";
+const KONTO_SQL: &str = "select id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am, waehrung, anfangssaldo_eur from bankkonto";
 
 pub(crate) async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Error> {
     let r: Option<KontoRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{KONTO_SQL} where id = $1")))
@@ -144,13 +152,26 @@ async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error>
 
 async fn voll(
     ctx: &mut Ctx,
-    (id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, profil_id, geschlossen_am): KontoRow,
+    (
+        id,
+        betrieb_id,
+        name,
+        iban,
+        konto,
+        anfangssaldo,
+        eroeffnet_am,
+        profil_id,
+        geschlossen_am,
+        waehrung,
+        anfangssaldo_eur,
+    ): KontoRow,
 ) -> Result<Bankkonto, Error> {
-    let (summe, letzter): (Option<Betrag>, Option<NaiveDate>) =
-        sqlx::query_as("select sum(betrag), max(buchungstag) from bankumsatz where bankkonto_id = $1")
-            .bind(id)
-            .fetch_one(ctx.db())
-            .await?;
+    let (summe, letzter, summe_eur): (Option<Betrag>, Option<NaiveDate>, Option<Betrag>) = sqlx::query_as(
+        "select sum(coalesce(betrag_waehrung, betrag)), max(buchungstag), sum(betrag) from bankumsatz where bankkonto_id = $1",
+    )
+    .bind(id)
+    .fetch_one(ctx.db())
+    .await?;
     let warten = wartend(ctx, id).await?;
     let offen: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
         "select (e->>'einlieferung_id')::uuid, (e->>'von')::date, (e->>'bis')::date
@@ -177,6 +198,9 @@ async fn voll(
         eroeffnet_am,
         profil_id,
         geschlossen_am,
+        euro_saldo: (waehrung != "EUR").then(|| anfangssaldo_eur.unwrap_or_default() + summe_eur.unwrap_or_default()),
+        waehrung,
+        anfangssaldo_eur,
         saldo: Saldo {
             betrag: anfangssaldo + summe.unwrap_or_default() + warten.iter().map(|g| g.betrag).sum::<Betrag>(),
             datum: letzter
@@ -236,6 +260,13 @@ pub struct BankkontoNeu {
     /// none before it can be imported. Not the day the bank opened the account; when the books start
     /// mid-year, the day of the first statement line kept here.
     pub eroeffnet_am: NaiveDate,
+    /// The currency the account is kept in (ISO 4217), default EUR.
+    #[serde(default)]
+    pub waehrung: Option<String>,
+    /// An account in another currency with an opening balance: its euro value (as booked on the
+    /// Konto at the opening).
+    #[serde(default)]
+    pub anfangssaldo_eur: Option<Betrag>,
 }
 
 pub struct BankkontoAnlegen;
@@ -254,10 +285,25 @@ impl Command for BankkontoAnlegen {
         };
         konto_pruefen(ctx, b, &konto, p.eroeffnet_am).await?;
         iban_frei(ctx, &iban, None).await?;
+        let waehrung = p.waehrung.clone().unwrap_or_else(|| "EUR".into());
+        crate::waehrung::waehrung_pruefen(&waehrung)?;
+        let anfang_eur = match (waehrung.as_str(), p.anfangssaldo_eur) {
+            ("EUR", _) => None,
+            (_, Some(e)) => Some(e.round_dp(2)),
+            (_, None) if p.anfangssaldo.is_zero() => Some(Betrag::ZERO),
+            (w, None) => {
+                return Err(validation(
+                    format!("an account in {w} with an opening balance needs its euro value"),
+                    format!("Ein Konto in {w} mit Anfangssaldo braucht dessen Euro-Wert."),
+                )
+                .next("Give anfangssaldo_eur: the euro value of the opening balance as booked.")
+                .next_de("Gib den Euro-Wert des Anfangssaldos an, wie er gebucht ist."));
+            }
+        };
         let id = Uuid::new_v4();
         sqlx::query(
-            "insert into bankkonto (mandant_id, id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, angelegt_am, geaendert_am)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
+            "insert into bankkonto (mandant_id, id, betrieb_id, name, iban, konto, anfangssaldo, eroeffnet_am, angelegt_am, geaendert_am, waehrung, anfangssaldo_eur)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -268,6 +314,8 @@ impl Command for BankkontoAnlegen {
         .bind(p.anfangssaldo.round_dp(2))
         .bind(p.eroeffnet_am)
         .bind(ctx.now)
+        .bind(&waehrung)
+        .bind(anfang_eur)
         .execute(ctx.db())
         .await?;
         eroeffnung_pruefen(ctx, b, id).await?;
@@ -1005,6 +1053,56 @@ impl VorgelegteZeile {
     }
 }
 
+/// The euro amount of a line of an account in another currency, a documented rate or amount the
+/// person gave for the line (an exchange from the euro account: the euro amount actually charged),
+/// else the reference rate of the booking day or the last one before it (`waehrung::referenzkurs`;
+/// kb waehrungsumrechnung.md, "Bankkonto in fremder Währung", Regel Nr. 1 to 3). Returns (euro,
+/// rate, source, day of the rate).
+pub fn euro_betrag(
+    betrag: Betrag,
+    tag: NaiveDate,
+    angabe: Option<&KursAngabe>,
+    referenz: Option<(NaiveDate, Betrag, &'static str)>,
+) -> Option<(Betrag, Betrag, &'static str, NaiveDate)> {
+    let vorzeichen = |x: Betrag| if betrag < Betrag::ZERO { -x.abs() } else { x.abs() };
+    match angabe {
+        Some(KursAngabe {
+            betrag_eur: Some(e), ..
+        }) if !e.is_zero() => {
+            let e = vorzeichen(zwei(*e));
+            Some((e, (betrag / e).round_dp(6), "umtausch", tag))
+        }
+        Some(KursAngabe { kurs: Some(k), .. }) if *k > Betrag::ZERO => Some((
+            vorzeichen(crate::ausgaben::umrechnen(betrag.abs(), *k)),
+            *k,
+            "angabe",
+            tag,
+        )),
+        _ => {
+            let (t, k, quelle) = referenz?;
+            Some((vorzeichen(crate::ausgaben::umrechnen(betrag.abs(), k)), k, quelle, t))
+        }
+    }
+}
+
+/// A documented rate or euro amount of one line of a statement in another currency.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KursAngabe {
+    /// The line of the file, counted from 1.
+    pub position: u32,
+    /// The euro amount actually charged or credited (an exchange from the euro account).
+    #[serde(default)]
+    pub betrag_eur: Option<Betrag>,
+    /// The rate the bank states for the line (units of the currency per euro).
+    #[serde(default)]
+    #[serde(rename = "exchange_rate")]
+    pub kurs: Option<Betrag>,
+    /// What documents it (the euro account's statement, the bank's notice).
+    pub nachweis: String,
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn umsatz_einfuegen(
     ctx: &mut Ctx,
     bankkonto: Uuid,
@@ -1013,12 +1111,33 @@ async fn umsatz_einfuegen(
     position: i32,
     z: &Zeile,
     kennung: &[u8],
+    angabe: Option<&KursAngabe>,
 ) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
+    let waehrung: String = sqlx::query_scalar("select waehrung from bankkonto where id = $1")
+        .bind(bankkonto)
+        .fetch_one(ctx.db())
+        .await?;
+    // ponytail: the rate table is read per line; a cache per import when files grow large.
+    let fremd = if waehrung == "EUR" {
+        None
+    } else {
+        let referenz = crate::waehrung::referenzkurs(ctx, &waehrung, z.buchungstag).await?;
+        let x = euro_betrag(z.betrag, z.buchungstag, angabe, referenz).ok_or_else(|| {
+            validation(
+                format!("no reference rate for {waehrung} on {} is known yet (line {position})", z.buchungstag),
+                format!("Für {waehrung} liegt zum {} noch kein Tageskurs vor (Umsatz {position}).", DE.tag(z.buchungstag)),
+            )
+            .next(format!("Record the rate of the day from the ECB's publication or the bank's notice (reference_rate.record), or give the rate the bank states for line {position} (kurse: position, kurs, nachweis), or the euro amount of an exchange."))
+            .next_de(format!("Erfasse den Tageskurs aus der Veröffentlichung der EZB oder der Mitteilung der Bank, oder gib für Umsatz {position} den Kurs laut Bank mit Nachweis an, oder den Euro-Betrag eines Umtauschs."))
+        })?;
+        Some(x)
+    };
     sqlx::query(
         "insert into bankumsatz (mandant_id, id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta,
-           betrag, name, iban, verwendungszweck, bankreferenz, kennung, ende_zu_ende_referenz, eintrag_betrag)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+           betrag, name, iban, verwendungszweck, bankreferenz, kennung, ende_zu_ende_referenz, eintrag_betrag,
+           waehrung, betrag_waehrung, kurs, kursquelle, kurstag)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)",
     )
     .bind(ctx.target.id())
     .bind(id)
@@ -1028,7 +1147,7 @@ async fn umsatz_einfuegen(
     .bind(position)
     .bind(z.buchungstag)
     .bind(z.valuta)
-    .bind(zwei(z.betrag))
+    .bind(fremd.map_or(zwei(z.betrag), |f| f.0))
     .bind(&z.name)
     .bind(&z.iban)
     .bind(&z.verwendungszweck)
@@ -1036,6 +1155,11 @@ async fn umsatz_einfuegen(
     .bind(kennung)
     .bind(&z.ende_zu_ende_referenz)
     .bind(z.eintrag_betrag.map(zwei))
+    .bind(fremd.map(|_| waehrung.clone()))
+    .bind(fremd.map(|_| zwei(z.betrag)))
+    .bind(fremd.map(|f| f.1))
+    .bind(fremd.map(|f| f.2))
+    .bind(fremd.map(|f| f.3))
     .execute(ctx.db())
     .await?;
     Ok(id)
@@ -1112,6 +1236,7 @@ async fn einspielen(
     datei: Vec<u8>,
     medientyp: &str,
     kanal: &str,
+    kurse: &[KursAngabe],
 ) -> Result<Import, Error> {
     if let Some(i) = &a.iban
         && iban(i).ok().as_deref() != Some(k.iban.as_str())
@@ -1122,6 +1247,17 @@ async fn einspielen(
         )
         .next("Choose the Bankkonto of this file, or add it first.")
         .next_de("Wähle das Bankkonto dieser Datei oder lege es zuerst an."));
+    }
+    // The statement is read in the currency of its account (kb waehrungsumrechnung.md, "Folgen für die Software").
+    // A file without its currency (a CSV profile without one, an API delivery) is in EUR.
+    let w = a.waehrung.clone().unwrap_or_else(|| "EUR".into());
+    if w != k.waehrung {
+        return Err(validation(
+            format!("the statement is in {w}, the Bankkonto in {}; a CSV file is read in the currency of its mapping profile (currency, EUR when none)", k.waehrung),
+            format!("Der Auszug lautet auf {w}, das Bankkonto auf {}; eine CSV-Datei wird in der Währung ihres Zuordnungsprofils gelesen (ohne Angabe EUR).", k.waehrung),
+        )
+        .next("Add the Bankkonto in the currency of the file (bank_account.create with waehrung), or give a mapping profile with that currency (bank_profile.update, currency).")
+        .next_de("Lege das Bankkonto in der Währung der Datei an, oder nimm ein Zuordnungsprofil mit dieser Währung."));
     }
     bankformat::saldenprobe(&a)?;
     if let Some(z) = a
@@ -1156,7 +1292,7 @@ async fn einspielen(
         ));
     }
     let mut gehalten: Vec<Gehalten> = sqlx::query_as::<_, (NaiveDate, Betrag, Vec<u8>, Option<String>)>(
-        "select buchungstag, betrag, kennung, bankreferenz from bankumsatz where bankkonto_id = $1",
+        "select buchungstag, coalesce(betrag_waehrung, betrag), kennung, bankreferenz from bankumsatz where bankkonto_id = $1",
     )
     .bind(k.bankkonto_id)
     .fetch_all(ctx.db())
@@ -1220,7 +1356,8 @@ async fn einspielen(
     for &pos in &einordnung.neu {
         let z = &a.zeilen[pos];
         let position = i32::try_from(pos + 1).map_err(internal)?;
-        neu.push(umsatz_einfuegen(ctx, k.bankkonto_id, einlieferung, beleg, position, z, &ids[pos]).await?);
+        let angabe = kurse.iter().find(|x| x.position as usize == pos + 1);
+        neu.push(umsatz_einfuegen(ctx, k.bankkonto_id, einlieferung, beleg, position, z, &ids[pos], angabe).await?);
     }
     crate::abgleich::nach_import(ctx, &neu).await?;
     if !neu.is_empty() {
@@ -1348,6 +1485,10 @@ pub struct DateiImport {
     /// completes the balance check at once (a file that does not lead to it is refused).
     #[serde(default)]
     pub endsaldo: Option<Betrag>,
+    /// An account in another currency: documented rates or euro amounts of single lines; the
+    /// other lines take the ECB reference rate of their booking day.
+    #[serde(default)]
+    pub kurse: Vec<KursAngabe>,
 }
 
 pub struct BankdateiImportieren;
@@ -1429,7 +1570,7 @@ impl Command for BankdateiImportieren {
             "csv" => "text/csv",
             _ => "text/plain",
         };
-        let out = einspielen(ctx, &k, a, bytes, medientyp, "datei_import").await?;
+        let out = einspielen(ctx, &k, a, bytes, medientyp, "datei_import", &p.kurse).await?;
         if let Some(id) = p.profil_id.filter(|_| out.format == "csv") {
             sqlx::query("update bankkonto set profil_id = $2, geaendert_am = $3 where id = $1")
                 .bind(k.bankkonto_id)
@@ -1510,6 +1651,7 @@ impl Command for BankumsaetzeEinliefern {
         // The delivery itself is the Beleg: stored as the JSON it arrived as.
         let datei = serde_json::to_vec_pretty(&p).map_err(internal)?;
         let a = Auszug {
+            waehrung: None,
             format: "api",
             iban: None,
             konto: None,
@@ -1521,7 +1663,7 @@ impl Command for BankumsaetzeEinliefern {
             anfangsdatum_fehlt: false,
             zeilen,
         };
-        einspielen(ctx, &k, a, datei, "application/json", "api").await
+        einspielen(ctx, &k, a, datei, "application/json", "api", &[]).await
     }
 }
 
@@ -1589,7 +1731,7 @@ impl Command for BankimportSaldoPruefen {
             .ok_or_else(|| not_found("Saldenprüfung", "Diese offene Saldenprüfung"))?
             .bis;
         let summe: Option<Betrag> = sqlx::query_scalar(
-            "select sum(betrag) from bankumsatz where bankkonto_id = $1 and ($2::date is null or buchungstag <= $2)",
+            "select sum(coalesce(betrag_waehrung, betrag)) from bankumsatz where bankkonto_id = $1 and ($2::date is null or buchungstag <= $2)",
         )
         .bind(k.bankkonto_id)
         .bind(bis)
@@ -1812,7 +1954,7 @@ async fn vorgelegte_buchen(ctx: &mut Ctx, b: &serde_json::Value, v: &VorgelegteZ
         buchungstag: tag,
         ..v.zeile()
     };
-    umsatz_einfuegen(ctx, k, einlieferung, beleg, v.position, &z, &kennung).await
+    umsatz_einfuegen(ctx, k, einlieferung, beleg, v.position, &z, &kennung, None).await
 }
 
 async fn nach_entscheidung(ctx: &mut Ctx, b: &serde_json::Value, neu: &[Uuid]) -> Result<(), Error> {
@@ -1932,6 +2074,25 @@ pub struct Bankumsatz {
     pub iban: Option<String>,
     pub verwendungszweck: String,
     pub bankreferenz: Option<String>,
+    /// A line of an account in another currency: its amount there and how the euro amount
+    /// (`betrag`) came about.
+    pub fremd: Option<Fremd>,
+}
+
+/// The currency side of a line of an account in another currency.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Fremd {
+    pub waehrung: String,
+    /// Credit positive, debit negative, in the currency of the account.
+    #[serde(rename = "amount")]
+    pub betrag: Betrag,
+    /// Units of the currency per euro.
+    #[serde(rename = "exchange_rate")]
+    pub kurs: Betrag,
+    /// ezb (reference rate of the ECB), umtausch (the euro amount actually charged), angabe (the
+    /// rate the bank stated, given by a person).
+    pub kursquelle: String,
+    pub kurstag: NaiveDate,
 }
 
 pub(crate) const UMSAETZE: Spalten = Spalten {
@@ -1966,13 +2127,16 @@ type UmsatzRow = (
     Option<String>,
     Option<String>,
     Option<Betrag>,
+    Option<serde_json::Value>,
 );
 
 /// Every Bankumsatz of the Mandant, oldest first.
 pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
     let rows: Vec<UmsatzRow> = sqlx::query_as(
         "select u.id, u.bankkonto_id, u.einlieferung_id, u.beleg_id, u.position, u.buchungstag, u.valuta, u.betrag,
-               u.name, u.iban, u.verwendungszweck, u.bankreferenz, u.ende_zu_ende_referenz, u.eintrag_betrag
+               u.name, u.iban, u.verwendungszweck, u.bankreferenz, u.ende_zu_ende_referenz, u.eintrag_betrag,
+               case when u.waehrung is null then null else jsonb_build_object('waehrung', u.waehrung, 'amount', u.betrag_waehrung::text,
+                 'exchange_rate', u.kurs::text, 'kursquelle', u.kursquelle, 'kurstag', u.kurstag) end
              from bankumsatz u join einlieferung e on e.id = u.einlieferung_id
              order by u.buchungstag, e.eingegangen_am, u.position",
     )
@@ -1996,7 +2160,9 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
                 bankreferenz,
                 ende_zu_ende_referenz,
                 eintrag_betrag,
+                fremd,
             )| Bankumsatz {
+                fremd: fremd.and_then(|f| serde_json::from_value(f).ok()),
                 eintrag: eintrag_betrag.map(|betrag| Eintrag {
                     bankreferenz: bankreferenz.clone(),
                     betrag,

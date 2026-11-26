@@ -154,38 +154,6 @@ fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
         .unwrap_or(&Value::Null)
 }
 
-/// Grundstücke and Anlagen im Bau get no entry in the Anlagenverzeichnis (orchestrator decision
-/// 2026-11-26, protective until the kb covers them): refused with a next step in plain words.
-#[tokio::test]
-async fn no_entry_for_land_or_assets_under_construction() {
-    let i = start("2027-02-15T10:00:00Z").await;
-    let (t, m) = i.gmbh().await;
-    for (nummer, bezeichnung) in [
-        ("0215", "Unbebautes Grundstück Muster"),
-        ("0705", "Anlage im Bau Muster"),
-    ] {
-        i.ok(
-            &t,
-            &m,
-            "konto.create",
-            json!({ "number": nummer, "kind": "aktiv", "name": bezeichnung }),
-        )
-        .await;
-        let (s, kauf) = i.buchen(&t, &m, "2026-07-01", nummer, "1800", "50000.00").await;
-        assert_eq!(s, 200, "{kauf}");
-        let neu = json!({ "buchung_id": kauf["buchung_id"], "name": bezeichnung, "lieferung": "2026-07-01" });
-        let (s, r) = i.cmd(&t, &m, "asset.create", neu).await;
-        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
-        assert!(
-            r["next_step"]
-                .as_str()
-                .unwrap()
-                .starts_with("Führe Verzeichnis und Abschreibung"),
-            "{r}"
-        );
-    }
-}
-
 /// The whole year-end of a small GmbH: an Anlage from its purchase, the useful life changed before
 /// and refused after the posted Abschreibung (ja-anlage-024), the checks, the closing entries with
 /// the taxes last, the Jahresabschluss stored with a hash this test reproduces, Offenlegung only
@@ -232,6 +200,18 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         json!({ "anlage_id": id, "years": 3, "origin": "eigene_schaetzung", "rationale": "zurück" }),
     )
     .await;
+    // The register's totals of the year: cost, AfA 1000 x 6/12, book value at its end.
+    let v = i.q(&t, &m, "asset.list", json!({ "year": 2026 })).await;
+    assert_eq!(
+        (
+            &v["totals"]["acquisition_cost"],
+            &v["totals"]["afa"],
+            &v["totals"]["book_value"]
+        ),
+        (&json!("3000.00"), &json!("500.00"), &json!("2500.00")),
+        "{v}"
+    );
+    assert_eq!(v["afa_by_year"][0], json!({ "year": 2026, "afa": "500.00" }), "{v}");
 
     // Before the close: a Buchung in 2027 is accepted, the Saldenvortrag is provisional.
     assert_eq!(i.buchen(&t, &m, "2027-01-15", "6310", "1800", "1000.00").await.0, 200);
@@ -1233,4 +1213,24 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
         .map(|e| &e["wert"])
         .collect();
     assert_eq!(bufa, [&json!("9199")], "{v}");
+    // The field offers the Finanzämter of ELSTER (rule data, kb steuernummer-elster-format.md) and
+    // takes no number outside that list.
+    let l = i.q(&t, &m, "tax_office.list", json!({})).await;
+    let fa = l["tax_offices"].as_array().unwrap();
+    assert!(fa.len() > 600, "{}", fa.len());
+    assert!(
+        fa.iter().any(|f| f["bufa_number"] == "9198"
+            && f["test"] == true
+            && f["name"].as_str().is_some_and(|n| !n.is_empty())),
+        "{l}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "bundesfinanzamtsnummer": "2399" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
 }

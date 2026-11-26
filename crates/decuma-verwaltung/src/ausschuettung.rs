@@ -49,7 +49,17 @@ pub struct Grundlagen {
 pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error> {
     let verfuegbar = g.jahresueberschuss + g.gewinnvortrag - g.verlustvortrag - g.einstellung_ug;
     let danach = g.eigenkapital - betrag;
-    if betrag > verfuegbar || danach < g.stammkapital {
+    // A distribution wished in a year with a Jahresfehlbetrag (kb verwaltung/offenlegung-feststellung-
+    // transparenzregister.md, "Feststellung"): no amount is proposed, whatever the older Gewinnvortrag.
+    if betrag > Betrag::ZERO && g.jahresueberschuss < Betrag::ZERO {
+        return Err(fall(
+            "the year closes with a Jahresfehlbetrag; whether and how much of an older Gewinnvortrag may be distributed depends on your case",
+            "Das Jahr schließt mit einem Jahresfehlbetrag. Ob und wie viel aus einem älteren Gewinnvortrag ausgeschüttet werden darf, hängt von deinem Fall ab.",
+            "Adopt the year with the Jahresfehlbetrag carried forward (closing.feststellungsbeschluss) and clarify a distribution with your adviser.",
+            "Den Beschluss mit Vortrag auf neue Rechnung nehmen und eine Ausschüttung mit deiner Beraterin oder deinem Berater klären",
+        ));
+    }
+    if betrag > Betrag::ZERO && (betrag > verfuegbar || danach < g.stammkapital) {
         return Err(Error::new(
             Code::Validation,
             format!("{betrag} exceeds what may be distributed ({verfuegbar}) or touches the Stammkapital ({})", g.stammkapital),
@@ -86,6 +96,12 @@ pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error
         stammkapital_erhalten: true,
         frist_des_beschlusses: frist,
     })
+}
+
+/// Half of the Stammkapital lost (§ 49 Abs. 3 GmbHG, as the kb reads it): the equity of the balance
+/// sheet below half the subscribed capital; a deficit not covered by equity counts as negative equity.
+pub fn haelfte_verloren(eigenkapital: Betrag, gezeichnetes_kapital: Betrag) -> bool {
+    eigenkapital < gezeichnetes_kapital / Betrag::from(2)
 }
 
 /// The day the income counts as received: the day of payment of the resolution, else the day

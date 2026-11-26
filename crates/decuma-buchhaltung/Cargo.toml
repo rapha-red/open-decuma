@@ -6,6 +6,7 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
@@ -26,4 +27,3 @@ sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json", "rust_decimal"] }
 
 [dev-dependencies]
-decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }

@@ -41,13 +41,21 @@ Options of a Command call: `rationale` (why; stored in the Command-Log) and `ide
 
 ## Tools: what may I call, would this call work
 
-- `access.tools` (query): the Commands and queries this credential can use on its Mandant, filtered like `access.commands`. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
+- `access.tools` (query): the Commands and queries this credential can use on its Mandant, filtered like `access.commands`, and the installation's reference queries (`category.list`, `steuerschluessel.valid`, `event.types`, `form_definition.get`, ...), which MCP offers as tools too. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
 - `command.check` (query): a dry run of one Command with a payload and Begründung. It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
   - `ausfuehrbar`: it would execute now, without anyone's confirmation.
   - `braucht_menschen`: a human must give or confirm it (`code` `needs_human`).
   - `abgelehnt`: refused, with `code`, `detail` and `next_step`.
 
   Nothing changes, nothing is logged. The handler's own refusals (a closed period, a missing Beleg) show only on execution, so execute with the same error handling.
+
+A Command marked `RUN_BY` other than `Anyone` is no tool of a program: `Person` (the year lock and its Berichtigung, ADR 0042: the handler answers `needs_human` to any program) and `Installation` (the installation's own consumers, such as `case.propose_category`). They are left out of `access.commands`, `access.tools` and MCP `tools/list` for programs; `command.check` answers `braucht_menschen` for a `Person` Command.
+
+## What needs attention
+
+`attention.list` (query) answers "what do I do next" for the Mandant in one call, most urgent first (dated items by their day, overdue ones first; then the queues and the Hinweise). Per item: `kind` (`release`, `filing`, `frist`, `year_end`, `question`, `beleg`, `bank_transaction`, `notice`), `text`, `reference` (the Meldung, the year, the code of a Hinweis), `due_on`, `overdue`, `amount`, `count` (a queue), `source` (where a Hinweis comes from), `next_command` with `next_payload` where the item knows it, `needs_person` (why only a person takes the step, e.g. the Freigabe) and the app's `href`. Items also carry `frist`, `state` and `step` for Meldungen. A loop reads it, calls `next_command`, and stops when only `needs_person` items and notices remain. `horizon_days` (default 30, up to 400) sets how far ahead a Frist that cannot be acted on yet is listed (kind `frist`). Each source runs only when the caller may run its query directly, so a team member without "Sieht Lohn" gets no payroll item (ADR 0050).
+
+Parity: everything the web app does is a tool for a key with the Freigabeklasse it needs, except what is a person's by design (the person's own Account and sessions, credentials and rights, the Freigabe of a filing bound to its hash). The guard test `every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design` (crates/decuma-server/tests/surfaces.rs) holds that list with a reason per entry and fails when the app uses anything else a key cannot. `scripts/agent-month.py` works one month of a GmbH over MCP only against `decuma dev`.
 
 ## Errors
 
@@ -171,5 +179,7 @@ DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key> python3 sdk/python/e
 ```
 
 `scripts/sdk.sh test` starts the instance, passes the printed address and key, and runs the three examples; each asserts its own outcomes (one refused proposal, one executed, one stop at `needs_human`, one Buchung in the Journal even after a second run) and exits non-zero otherwise.
+
+A reading or decision provider of your own plugs in the same way or as a port: `docs/ports.md`.
 
 What the loop leaves to you: where proposals come from, how a tool result and a `Problem` are shown to the model, how long a human may take. Those are the harness; the application layer only guarantees that nothing a harness does bypasses the Freigaberichtlinie, the Begründung, the idempotency or the log.

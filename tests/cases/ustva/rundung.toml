@@ -4,11 +4,11 @@
 [[fall]]
 id = "ustva.rundung.drei_rechnungen_333_33"
 titel = "Drei Rechnungen zu je 333,33 netto: Steuer aus der centgenauen Summe"
-klasse = "tax of the period from the exact sum (Größe 2), base half away from zero"
-quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Was daraus folgt (Beispiel zur Rundung, Größe 2; Folgen für die Software: Vorschlag Größe 2, kaufmännisch)"
+klasse = "tax of the period from the exact sum (Größe 2), base without the cents"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Was daraus folgt (Beispiel zur Rundung, Größe 2; Folgen für die Software: Vorschlag Größe 2, Bemessungsgrundlage abgeschnitten)"
 norm = "§ 16 Abs. 1 Satz 3, § 18 Abs. 1 Satz 3, § 12 Abs. 1 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
-herleitung = "kb table: per invoice 63.33, booked sum 189.99; exact sum 999.99 x 19 % = 189.9981, 190.00; base 1,000 rounded half away from zero (the kb's proposal the rule data adopt)."
+herleitung = "kb table: per invoice 63.33, booked sum 189.99; exact sum 999.99 x 19 % = 189.9981, 190.00; base 999 without the cents (the kb's proposal the rule data adopt, 2026-11-26)."
 deckt = ["parameter.steuer_basis", "parameter.bemessungsgrundlage"]
 [fall.gegeben]
 zeitraum = "2026-03"
@@ -25,7 +25,7 @@ schluessel = "UST_19"
 netto = "333.33"
 tag = "2026-03-20"
 [fall.erwartet]
-werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+werte = { "81" = "999", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
 exakt = { "81" = "999.99", "z13.steuer" = "189.99" }
 
 [[fall]]

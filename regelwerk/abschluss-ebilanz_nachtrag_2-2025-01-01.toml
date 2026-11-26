@@ -1,0 +1,246 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Nachtrag 2 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"): the positions of the Konten of the
+# Kontenrahmen Nachträge `skr04_nachtrag_2` and `skr03_nachtrag_2` (kb
+# jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, "Anzahlungskonten"; which Konto
+# for which case: kb accounting/konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung), and the
+# positions of the taxonomy 6.9 they need that the base does not list (with the Mussfelder beside
+# them), read from the taxonomy by scripts/ebilanz-taxonomie.py (identifiers and structure only).
+# None of these Konten has a second position: both sides name the same one.
+# Entries bs.ass.fixAss.tan.inConstrAdvPaym.advPaym, skr04.0720, skr04.0780, skr03.0129, skr03.0299 are copied unchanged from abschluss-ebilanz_nachtrag_1-2025-01-01 (branch books6), so this
+# Nachtrag stands alone; applied after it they replace them with the same content.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true # positions, sides and requirements read in the taxonomy 6.9 on 2026-11-26
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory"
+typ = "position"
+eltern = "bs.ass.currAss"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.advPaymPaid"
+typ = "position"
+eltern = "bs.ass.currAss.inventory"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.finishedAndMerch"
+typ = "position"
+eltern = "bs.ass.currAss.inventory"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.inProgress"
+typ = "position"
+eltern = "bs.ass.currAss.inventory"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.material"
+typ = "position"
+eltern = "bs.ass.currAss.inventory"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.inConstrAdvPaym"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "skr04.3250"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3250"
+soll = "bs.eqLiab.liab.advPaym"
+haben = "bs.eqLiab.liab.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr04.1180"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1180"
+soll = "bs.ass.currAss.inventory.advPaymPaid"
+haben = "bs.ass.currAss.inventory.advPaymPaid"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr04.0170"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0170"
+soll = "bs.ass.fixAss.intan.advPaym"
+haben = "bs.ass.fixAss.intan.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr04.0705"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0705"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr04.0720"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0720"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr04.0780"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0780"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr04.0795"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0795"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr04.1300"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1300"
+soll = "bs.ass.currAss.receiv.other.other"
+haben = "bs.ass.currAss.receiv.other.other"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr03.1710"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1710"
+soll = "bs.eqLiab.liab.advPaym"
+haben = "bs.eqLiab.liab.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr03.1510"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1510"
+soll = "bs.ass.currAss.inventory.advPaymPaid"
+haben = "bs.ass.currAss.inventory.advPaymPaid"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr03.0039"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0039"
+soll = "bs.ass.fixAss.intan.advPaym"
+haben = "bs.ass.fixAss.intan.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr03.0079"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0079"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr03.0129"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0129"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr03.0299"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0299"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr03.0499"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0499"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
+
+[[eintrag]]
+schluessel = "skr03.1500"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1500"
+soll = "bs.ass.currAss.receiv.other.other"
+haben = "bs.ass.currAss.receiv.other.other"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anzahlungskonten"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }

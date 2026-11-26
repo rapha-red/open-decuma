@@ -1,0 +1,28 @@
+// Texts of Books 6: the kind of an asset, buildings, Anlagen im Bau (Anlagenverzeichnis), German
+// and English.
+export const BOOKS6 = {
+  'av6.art.tip': { de: 'Die Art entscheidet über Konto, Bilanzposten und Abschreibung.', en: 'The kind decides the Konto, the balance sheet item and the Abschreibung.' },
+  'av6.art.keine': { de: 'Art wählen', en: 'Choose the kind' },
+  'av6.keine_afa': { de: 'Ohne planmäßige Abschreibung: Grund und Boden, Finanzanlagen und Anlagen im Bau werden nicht abgeschrieben.', en: 'No planned Abschreibung: land, financial assets and assets under construction are not written off.' },
+  'av6.geb.bauantrag': { de: 'Bauantrag gestellt am', en: 'Building application filed on' },
+  'av6.geb.fertig': { de: 'Fertiggestellt am', en: 'Completed on' },
+  'av6.geb.ohne': { de: 'Der Kauf enthält keinen Grund und Boden', en: 'The purchase holds no land' },
+  'av6.geb.ohne.tip': { de: 'Etwa ein Gebäude auf einem Grundstück, das dem Betrieb schon gehört. Sonst buchst du die Anschaffungskosten aufgeteilt auf Grund und Boden und Gebäude.', en: 'For example a building on land the business owns already. Otherwise book the cost split onto land and building.' },
+  'av6.geb.erstes': { de: 'Anschaffungsjahr in vollen Monaten mit dem Monat der Anschaffung rechnen', en: 'Count the year of acquisition in full months with the month of acquisition' },
+  'av6.sp.umbuchungen': { de: 'Umbuchungen', en: 'Transfers' },
+  'av6.fertig': { de: 'Fertigstellen', en: 'Complete' },
+  'av6.fertig.tip': { de: 'Mit der Fertigstellung oder Lieferung wird der Betrag auf das Konto der Art umgebucht; ab diesem Tag läuft die Abschreibung.', en: 'On completion or delivery the amount moves to the Konto of its kind; the Abschreibung runs from that day.' },
+  'av6.fertig.datum': { de: 'Fertig oder geliefert am', en: 'Completed or delivered on' },
+  'av6.fertig.art': { de: 'Art nach der Fertigstellung', en: 'Kind after completion' },
+  'av6.fertig.do': { de: 'Umbuchen und abschreiben', en: 'Transfer and write off' },
+  'av6.fertig.done': { de: 'Fertiggestellt und umgebucht', en: 'Completed and transferred' },
+  'av6.satz': { de: '{satz} % jährlich (§ 7 Abs. 4 EStG)', en: '{satz} % a year (§ 7 Abs. 4 EStG)' },
+  'av6.keine_nd': { de: 'keine planmäßige Abschreibung', en: 'no planned Abschreibung' },
+  'av6.im_bau': { de: 'Im Bau seit {datum}', en: 'Under construction since {datum}' },
+  'b6.waehrung': { de: 'Kontowährung', en: 'Account currency' },
+  'b6.waehrung.tip': { de: 'Die Währung, in der die Bank das Konto führt (EUR, USD, …). Auszüge werden in dieser Währung gelesen, jeder Umsatz zusätzlich in Euro gebucht.', en: 'The currency the bank keeps the account in (EUR, USD, …). Statements are read in it; each line is also booked in euro.' },
+  'b6.anfangssaldo_eur': { de: 'Anfangssaldo in Euro', en: 'Opening balance in euro' },
+  'b6.euro_saldo': { de: 'in Euro {betrag}', en: 'in euro {betrag}' },
+  'b6.euro_saldo.tip': { de: 'Summe der gebuchten Euro-Beträge: Umtausch mit dem tatsächlichen Euro-Betrag, sonst der Euro-Referenzkurs der EZB des Buchungstags. Zum Abschlussstichtag wird der Bestand umgerechnet.', en: 'Sum of the euro amounts booked: an exchange at the euro amount actually charged, otherwise the ECB reference rate of the booking day. At the year end the balance is converted.' },
+  'ja.m.steuerbilanz_waehrung': { de: 'Ertrag aus der Umrechnung über den Anschaffungskosten: In der Steuerbilanz gilt er nicht, die Steuerbilanz weicht hier von der Handelsbilanz ab. Die E-Bilanz dieses Jahres gibst du dann mit einem anderen Programm ab.', en: 'A gain from the conversion above the cost: it does not count in the tax balance sheet, which differs here from the commercial one. File the E-Bilanz of this year with another program.' },
+} satisfies Record<string, { de: string; en: string }>

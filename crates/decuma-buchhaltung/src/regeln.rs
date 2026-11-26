@@ -76,9 +76,44 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
         quelle_url,
         abgerufen_am,
         verifikation,
-        inhalt: serde_json::from_value(inhalt).map_err(internal)?,
+        inhalt: nachtraege(
+            ctx,
+            art,
+            kennung,
+            datum,
+            serde_json::from_value(inhalt).map_err(internal)?,
+        )
+        .await?,
     })
 }
+
+/// The entries of `basis` with every Nachtrag of `art` `kennung` valid on `datum` applied, in the
+/// order of their kennung (regelwerk/README.md, "Nachtrag").
+async fn nachtraege(
+    ctx: &mut Ctx,
+    art: &str,
+    kennung: &str,
+    datum: NaiveDate,
+    basis: Vec<Value>,
+) -> Result<Vec<Value>, Error> {
+    if kennung.contains(NACHTRAG) {
+        return Ok(basis);
+    }
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "select inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
+         and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3) order by kennung",
+    )
+    .bind(art)
+    .bind(format!("{kennung}{NACHTRAG}"))
+    .bind(datum)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows.into_iter().fold(basis, |b, n| {
+        nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
+    }))
+}
+
+pub use decuma_regelwerk::{NACHTRAG, nachtrag_anwenden};
 
 /// The exact version a Kontenplan started from.
 pub(crate) async fn version_ab(ctx: &mut Ctx, art: &str, kennung: &str, ab: NaiveDate) -> Result<Version, Error> {

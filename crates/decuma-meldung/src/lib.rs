@@ -473,6 +473,26 @@ pub(crate) async fn berechnen(
             .pruefungen
             .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
     }
+    // A month of an unentgeltliche Wertabgabe ended in the period and not booked: the period is not
+    // complete (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Verteilung Nr. 3).
+    let offen = decuma_buchhaltung::wertabgabe::offen_bis(ctx, z.bis).await?;
+    if let Some((was, m)) = offen.iter().find(|(_, m)| *m <= z.bis) {
+        ergebnis.pruefungen.push(formular::Pruefung {
+            code: "wertabgabe_offen".into(),
+            kennzahl: Some("81".into()),
+            ok: false,
+            text: tx(
+                ctx.sprache,
+                format!(
+                    "The unentgeltliche Wertabgabe of {was} for {m} is not booked yet; book it first (wertabgabe.post)."
+                ),
+                format!(
+                    "Die unentgeltliche Wertabgabe für {was} im {} ist noch nicht gebucht; buche sie zuerst.",
+                    Sprache::De.monat(*m)
+                ),
+            ),
+        });
+    }
     if let Some(w) = datum_wechsel {
         // The Leistungsdatum of the crossing turnover, stored with the answer of the Rückfrage.
         let leistung: Option<String> = sqlx::query_scalar(

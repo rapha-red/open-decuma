@@ -1,0 +1,283 @@
+# The kinds of assets of the rule data abschluss anlagearten (Books 6) that the catalog does not name one by one:
+# Konto in both charts, balance sheet item of the Gliederung, row of the E-Bilanz, Konto of the Abschreibung,
+# proposed useful life. Values as kb jahresabschluss/anlagenverzeichnis-und-afa.md lists them.
+
+[[fall]]
+id = "jahresabschluss.anlageart.lkw"
+titel = "Art des Anlageguts lkw: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.lkw"]
+[fall.gegeben]
+art = "lkw"
+[fall.erwartet]
+skr04 = "0540"
+skr03 = "0350"
+bilanzposten = "A.II.3"
+zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.comVehicle"
+afa_konto = "6222"
+afa_konto_skr03 = "4832"
+jahre = 9
+fundstelle = "4.2.3"
+
+[[fall]]
+id = "jahresabschluss.anlageart.transportmittel"
+titel = "Art des Anlageguts transportmittel: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.transportmittel"]
+[fall.gegeben]
+art = "transportmittel"
+[fall.erwartet]
+skr04 = "0560"
+skr03 = "0380"
+bilanzposten = "A.II.3"
+zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.otherTransportMeans"
+afa_konto = "6222"
+afa_konto_skr03 = "4832"
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.technische_anlage"
+titel = "Art des Anlageguts technische_anlage: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 2. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.technische_anlage"]
+[fall.gegeben]
+art = "technische_anlage"
+[fall.erwartet]
+skr04 = "0420"
+skr03 = "0240"
+bilanzposten = "A.II.2"
+zeile_e_bilanz = "bs.ass.fixAss.tan.machinery.technEquipm"
+afa_konto = "6220"
+afa_konto_skr03 = "4830"
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.betriebsausstattung"
+titel = "Art des Anlageguts betriebsausstattung: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.betriebsausstattung"]
+[fall.gegeben]
+art = "betriebsausstattung"
+[fall.erwartet]
+skr04 = "0630"
+skr03 = "0400"
+bilanzposten = "A.II.3"
+zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.factory"
+afa_konto = "6220"
+afa_konto_skr03 = "4830"
+jahre = 14
+fundstelle = "6.1"
+
+[[fall]]
+id = "jahresabschluss.anlageart.geschaeftsausstattung"
+titel = "Art des Anlageguts geschaeftsausstattung: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.geschaeftsausstattung"]
+[fall.gegeben]
+art = "geschaeftsausstattung"
+[fall.erwartet]
+skr04 = "0635"
+skr03 = "0410"
+bilanzposten = "A.II.3"
+zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.office"
+afa_konto = "6220"
+afa_konto_skr03 = "4830"
+jahre = 13
+fundstelle = "6.15"
+
+[[fall]]
+id = "jahresabschluss.anlageart.computerhardware"
+titel = "Art des Anlageguts computerhardware: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.computerhardware"]
+[fall.gegeben]
+art = "computerhardware"
+[fall.erwartet]
+skr04 = "0690"
+skr03 = "0490"
+bilanzposten = "A.II.3"
+zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.otherbga"
+afa_konto = "6220"
+afa_konto_skr03 = "4830"
+jahre = 1
+fundstelle = "Rz. 1 und 2"
+
+[[fall]]
+id = "jahresabschluss.anlageart.bga_sonstige"
+titel = "Art des Anlageguts bga_sonstige: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.bga_sonstige"]
+[fall.gegeben]
+art = "bga_sonstige"
+[fall.erwartet]
+skr04 = "0690"
+skr03 = "0490"
+bilanzposten = "A.II.3"
+zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.otherbga"
+afa_konto = "6220"
+afa_konto_skr03 = "4830"
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.grundstueck_unbebaut"
+titel = "Art des Anlageguts grundstueck_unbebaut: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 1. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.grundstueck_unbebaut"]
+[fall.gegeben]
+art = "grundstueck_unbebaut"
+[fall.erwartet]
+skr04 = "0215"
+skr03 = "0065"
+bilanzposten = "A.II.1"
+zeile_e_bilanz = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+afa_konto = ""
+afa_konto_skr03 = ""
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.wohnbau"
+titel = "Art des Anlageguts wohnbau: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 1. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.wohnbau"]
+[fall.gegeben]
+art = "wohnbau"
+[fall.erwartet]
+skr04 = "0300"
+skr03 = "0140"
+bilanzposten = "A.II.1"
+zeile_e_bilanz = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+afa_konto = "6221"
+afa_konto_skr03 = "4831"
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.bauten_im_bau"
+titel = "Art des Anlageguts bauten_im_bau: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.bauten_im_bau"]
+[fall.gegeben]
+art = "bauten_im_bau"
+[fall.erwartet]
+skr04 = "0710"
+skr03 = "0120"
+bilanzposten = "A.II.4"
+zeile_e_bilanz = "bs.ass.fixAss.tan.inConstrAdvPaym.buildingUnderConstr"
+afa_konto = ""
+afa_konto_skr03 = ""
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.anzahlung_bauten"
+titel = "Art des Anlageguts anzahlung_bauten: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.anzahlung_bauten"]
+[fall.gegeben]
+art = "anzahlung_bauten"
+[fall.erwartet]
+skr04 = "0720"
+skr03 = "0129"
+bilanzposten = "A.II.4"
+zeile_e_bilanz = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+afa_konto = ""
+afa_konto_skr03 = ""
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.anzahlung_maschinen"
+titel = "Art des Anlageguts anzahlung_maschinen: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.anzahlung_maschinen"]
+[fall.gegeben]
+art = "anzahlung_maschinen"
+[fall.erwartet]
+skr04 = "0780"
+skr03 = "0299"
+bilanzposten = "A.II.4"
+zeile_e_bilanz = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+afa_konto = ""
+afa_konto_skr03 = ""
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.wertpapiere"
+titel = "Art des Anlageguts wertpapiere: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. III. 5. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.wertpapiere"]
+[fall.gegeben]
+art = "wertpapiere"
+[fall.erwartet]
+skr04 = "0900"
+skr03 = "0525"
+bilanzposten = "A.III.5"
+zeile_e_bilanz = "bs.ass.fixAss.fin.securities"
+afa_konto = ""
+afa_konto_skr03 = ""
+jahre = 0
+fundstelle = ""
+
+[[fall]]
+id = "jahresabschluss.anlageart.ausleihung"
+titel = "Art des Anlageguts ausleihung: Konten, Bilanzposten, Zeile der E-Bilanz"
+klasse = "one kind of asset"
+quelle_kb = "jahresabschluss/anlagenverzeichnis-und-afa.md#Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+norm = "§ 266 Abs. 2 A. III. 6. HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+deckt = ["abschluss.anlagearten.ausleihung"]
+[fall.gegeben]
+art = "ausleihung"
+[fall.erwartet]
+skr04 = "0940"
+skr03 = "0550"
+bilanzposten = "A.III.6"
+zeile_e_bilanz = "bs.ass.fixAss.fin.otherLoans"
+afa_konto = ""
+afa_konto_skr03 = ""
+jahre = 0
+fundstelle = ""

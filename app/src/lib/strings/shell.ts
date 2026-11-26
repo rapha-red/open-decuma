@@ -16,7 +16,6 @@ export const SHELL = {
   'cmd.ph': { de: 'Suchen, Befehl eingeben oder Beleg hierher ziehen', en: 'Search, type a command or drop a Beleg here' },
   'cmd.ph.m': { de: 'Suchen oder Befehl', en: 'Search or command' },
   'cmd.tip': { de: 'Sucht in deinen Vorgängen, Belegen und Buchungen und führt Befehle aus.', en: 'Searches your Vorgänge, Belege and Buchungen and runs commands.' },
-  'cmd.quiet': { de: 'Fragen und das automatische Lesen von Belegen gibt es in den gehosteten Tarifen.', en: 'Questions and automatic reading of Belege come with the hosted plans.' },
   'cmd.suchen': { de: 'Suchen', en: 'Search' },
   'cmd.befehl': { de: 'Befehl', en: 'Command' },
   'cmd.alle': { de: 'Alle Treffer für „{q}“ ansehen', en: 'View all results for "{q}"' },

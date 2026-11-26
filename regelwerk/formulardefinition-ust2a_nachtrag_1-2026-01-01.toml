@@ -1,0 +1,74 @@
+# Nachtrag to formulardefinition ust2a 2026 (regelwerk/README.md, "Nachtrag"; Books 6): the unentgeltliche
+# Wertabgabe nach § 3 Abs. 9a UStG in its own line, Zeile 26, Kennzahl 179 (19 Prozent) and 196 (7 Prozent),
+# from its own Steuerschlüssel (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Laufende
+# Wertabgabe je Voranmeldungszeitraum", Nr. 3). Kennzahl 159 (0 Prozent) and the Entnahmen of Zeile 25 stay without key.
+art = "formulardefinition"
+kennung = "ust2a_nachtrag_1"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "179"
+typ = "feld"
+kennzahl = "179"
+zeile = 26
+art = "bemessungsgrundlage"
+einheit = "euro"
+vor = "z41"
+label = "ust2a.179"
+bezeichnung = "Sonstige Leistungen nach § 3 Absatz 9a UStG zu 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_19_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 26"
+
+[[eintrag]]
+schluessel = "z26.steuer.179"
+typ = "feld"
+zeile = 26
+art = "steuer"
+einheit = "cent"
+vor = "z41"
+label = "ust2a.z26.steuer.179"
+bezeichnung = "Steuer zu Kennzahl 179"
+auswahl = [{ schluessel = ["UST_19_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+aus = "179"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 26"
+
+[[eintrag]]
+schluessel = "196"
+typ = "feld"
+kennzahl = "196"
+zeile = 26
+art = "bemessungsgrundlage"
+einheit = "euro"
+vor = "z41"
+label = "ust2a.196"
+bezeichnung = "Sonstige Leistungen nach § 3 Absatz 9a UStG zu 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_7_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 26"
+
+[[eintrag]]
+schluessel = "z26.steuer.196"
+typ = "feld"
+zeile = 26
+art = "steuer"
+einheit = "cent"
+vor = "z41"
+label = "ust2a.z26.steuer.196"
+bezeichnung = "Steuer zu Kennzahl 196"
+auswahl = [{ schluessel = ["UST_7_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+aus = "196"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 26"
+
+[[eintrag]]
+schluessel = "z41.wertabgabe"
+ergaenzt = "z41"
+plus = ["z26.steuer.179", "z26.steuer.196"]

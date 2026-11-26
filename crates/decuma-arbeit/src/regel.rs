@@ -990,6 +990,7 @@ pub struct Vormerken;
 
 impl Command for Vormerken {
     const NAME: &'static str = "confirmation.stage";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str =
         "Record a Command of a Regel that needs a person's confirmation (the Regel engine only).";
     type Payload = VormerkenPayload;
@@ -1093,7 +1094,7 @@ pub struct BestaetigungListe;
 impl Command for BestaetigungListe {
     const NAME: &'static str = "confirmation.list";
     const DESCRIPTION: &'static str =
-        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen).";
+        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter state offen).";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Bestaetigung>;

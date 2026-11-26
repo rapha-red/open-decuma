@@ -489,6 +489,9 @@ impl Command for Eintragen {
                 let e = Erfassung {
                     auf_berichtigung_warten: false,
                     berichtigung_zugang: None,
+                    prepayment_for: None,
+                    prepayments: None,
+                    deducted_on_invoice: None,
                     e_rechnung_weg: None,
                     beleg_id: Some(t.beleg_id),
                     eigenbeleg: None,
@@ -510,6 +513,7 @@ impl Command for Eintragen {
                     bewirtung: None,
                     gesellschafter_id: None,
                     erstattet: None,
+                    prepaid_period: None,
                 };
                 let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
                 let id = r.buchung_id.ok_or_else(|| validation("not booked", "Nicht gebucht."))?;

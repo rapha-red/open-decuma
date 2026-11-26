@@ -70,7 +70,7 @@ id = "re-summe-010"
 quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „Folgen für die Software“ (lehnt ab, Nr. 6 und 7)"
 norm = "EN 16931: BR-CO-11 bis BR-CO-13, BR-CO-16; BMF vom 15.10.2026, Rn. 17 bis 19"
 erwartet_ablehnung = true
-gegeben = { entwuerfe = ["Rechnung mit Nachlass auf Dokumentenebene", "Endrechnung mit abgesetzter Anzahlung (BT-113)", "Rechnung in US-Dollar mit Steuerbetrag in Euro", "Rechnung mit Bruttopreisen je Position"] }
+gegeben = { entwuerfe = ["Rechnung mit Nachlass auf Dokumentenebene", "Rechnung in US-Dollar mit Steuerbetrag in Euro", "Rechnung mit Bruttopreisen je Position"] }
 
 [[fall]]
 id = "re-summe-011"
@@ -78,3 +78,17 @@ quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschni
 norm = "EN 16931: BR-O-11 bis BR-O-14"
 erwartet_ablehnung = true
 gegeben = { positionen = [{ nr = 1, menge = "1", nettopreis = "100.00", kategorie = "O" }, { nr = 2, menge = "1", nettopreis = "100.00", kategorie = "S", steuersatz = "19" }] }
+
+[[fall]]
+id = "re-summe-012"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „4.5 Anzahlungsrechnung und Endrechnung“ (Regel 2 und Beispiel)"
+norm = "§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE; BMF vom 15.10.2026, Rn. 3; EN 16931: BR-CO-16; XRechnung 3.0.2, BG-3"
+gegeben = { anzahlungsrechnungen = [{ nummer = "AR-2027-0001", datum = "2027-03-15", netto = "2000.00", steuersatz = "19", steuer = "380.00", vereinnahmt = [{ datum = "2027-03-22", brutto = "2380.00" }] }], endrechnung = { nummer = "RE-2027-0020", datum = "2027-05-31", leistungsdatum = "2027-05-31", positionen = [{ nr = 1, menge = "1", nettopreis = "6000.00", kategorie = "S", steuersatz = "19" }] } }
+erwartet = { bt3 = "380", bt72 = "2027-05-31", bt106 = "6000.00", bt109 = "6000.00", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "6000.00", bt117 = "1140.00" }], bt110 = "1140.00", bt112 = "7140.00", bt113 = "2380.00", bt115 = "4760.00", bg3 = [{ bt25 = "AR-2027-0001", bt26 = "2027-03-15" }], bt22_absetzung = [{ vereinnahmt_am = "2027-03-22", beleg = "AR-2027-0001", entgelt = "2000.00", steuersatz = "19", steuer = "380.00", brutto = "2380.00" }], steuer_auf_den_rest = "760.00" }
+
+[[fall]]
+id = "re-summe-013"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „2.3 Pflichtangaben nach UStG und ihre Felder“ (Zeitpunkt der Vereinnahmung) und „4.5 Anzahlungsrechnung und Endrechnung“ (Regel 1)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6, § 14 Abs. 5 Satz 1 UStG; § 31 Abs. 4 UStDV; Abschnitt 14.8 Abs. 1 und 4 UStAE; EN 16931: BR-CO-03; XRechnung Schematron 2.6.0: BR-DE-17 (Warnung)"
+gegeben = { zahlung = { datum = "2027-02-10", brutto = "1190.00" }, anzahlungsrechnung = { nummer = "AR-2027-0003", datum = "2027-02-12", leistung_voraussichtlich = "April 2027", positionen = [{ nr = 1, menge = "1", nettopreis = "1000.00", kategorie = "S", steuersatz = "19", bezeichnung = "Anzahlung auf Workshop Datenschutz, zwei Tage" }] }, format = "XRechnung 3.0 (UBL)" }
+erwartet = { bt3 = "386", bt7 = "2027-02-10", bt72 = "leer", bt22_enthaelt = "Leistung voraussichtlich im April 2027", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "1000.00", bt117 = "190.00" }], bt112 = "1190.00", bt115 = "1190.00", pruefbericht = "angenommen, mit Warnung BR-DE-17" }

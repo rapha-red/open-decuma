@@ -79,6 +79,28 @@ pub enum Kind {
     Query,
 }
 
+/// Who executes a Command apart from what the policy decides, fixed in code (`Command::RUN_BY`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunBy {
+    Anyone,
+    /// A person of the Mandant: a program (API-Schlüssel, Regel, Agent) is always answered
+    /// `needs_human` by the handler (the year lock, ADR 0042).
+    Person,
+    /// The installation's own consumers (Actor System) only.
+    Installation,
+}
+
+impl RunBy {
+    /// Whether this Actor can ever execute it: what the tool lists show.
+    pub fn admits(self, actor: &Actor) -> bool {
+        match self {
+            RunBy::Anyone => true,
+            RunBy::Person => matches!(actor, Actor::Human { .. }),
+            RunBy::Installation => matches!(actor, Actor::System { .. }),
+        }
+    }
+}
+
 /// Who issues a Command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -595,6 +617,9 @@ pub trait Command: Send + Sync + 'static {
     /// Only hands out existing data as a download (an export): reading, so a credential that only
     /// reads (an API-Schlüssel without Freigabeklassen, ADR 0047) may run it. No Freigabeklasse.
     const NUR_LESEND: bool = false;
+    /// Who executes it whatever the policy says ([`RunBy`]); anything but `Anyone` is no tool of
+    /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
+    const RUN_BY: RunBy = RunBy::Anyone;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -633,6 +658,8 @@ pub struct Entry {
     pub anhalten: bool,
     /// `Command::NUR_LESEND`.
     pub nur_lesend: bool,
+    /// `Command::RUN_BY`.
+    pub run_by: RunBy,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -725,6 +752,7 @@ pub fn entry<C: Command>() -> Entry {
         bei_nachfrage: C::BEI_NACHFRAGE,
         anhalten: C::ANHALTEN,
         nur_lesend: C::NUR_LESEND,
+        run_by: C::RUN_BY,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -809,6 +837,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<chain::KontoVerlaufPruefen>(),
         entry::<outbox::UnzustellbareEvents>(),
         entry::<surface::Flags>(),
+        entry::<surface::AccessFlags>(),
         entry::<surface::Befehle>(),
         entry::<surface::Werkzeuge>(),
         entry::<surface::BefehlPruefen>(),
@@ -1105,7 +1134,7 @@ pub trait Policy: Send + Sync {
         let _ = (db, target);
         let v = entries
             .into_iter()
-            .filter(|e| !e.human_inhaber_only || matches!(actor, Actor::Human { .. }))
+            .filter(|e| (!e.human_inhaber_only || matches!(actor, Actor::Human { .. })) && e.run_by.admits(actor))
             .map(|e| e.name)
             .collect();
         Box::pin(async move { v })
@@ -1226,7 +1255,8 @@ impl Executor {
     /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
     pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
-        betrag::normalisieren(entry.payload_schema, &mut call.payload);
+        betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
+        betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
         let now = truncate(self.clock.now());
         let mut result = self.try_execute(entry, &call, now).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
@@ -1399,7 +1429,8 @@ impl Executor {
     /// Runs a query: admit, validate, handler, in a read-only transaction; nothing is logged.
     pub async fn query(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Query)?;
-        betrag::normalisieren(entry.payload_schema, &mut call.payload);
+        betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
+        betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
         let mut tx = begin(&self.pool, call.target).await?;
         sqlx::query("set transaction read only").execute(&mut *tx).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;

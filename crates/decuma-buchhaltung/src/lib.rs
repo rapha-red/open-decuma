@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 pub mod abgleich;
 pub mod anlage;
+pub mod anzahlung;
 pub mod ausfall;
 pub mod ausgaben;
 pub mod automatik;
@@ -36,7 +37,9 @@ pub mod regeln;
 pub mod serie;
 pub mod skonto;
 pub mod sperre;
+pub mod supply_date;
 pub mod waehrung;
+pub mod wertabgabe;
 pub mod zahlung;
 
 pub use eingang::Grenzen;
@@ -55,6 +58,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<journal::KontoAnlegen>(),
         entry::<eingang::DateiAblegen>(),
         entry::<eingang::Einliefern>(),
+        entry::<eingang::BelegReadAgain>(),
         entry::<eingang::Einstellungen>(),
         entry::<eingang::EinstellungenSetzen>(),
         entry::<eingang::EingangListe>(),
@@ -73,6 +77,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<erfassung::BelegdatenKorrigieren>(),
         entry::<waehrung::KursErfassen>(),
         entry::<waehrung::KursListe>(),
+        entry::<waehrung::ReferenceRateRecord>(),
+        entry::<waehrung::ReferenceRateList>(),
         entry::<ausfall::ForderungAusbuchen>(),
         entry::<kasse::KasseAnlegen>(),
         entry::<kasse::KasseListe>(),
@@ -89,6 +95,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<rechnungspruefung::BerichtigungEingegangen>(),
         entry::<rechnungsbesitz::Offen>(),
         entry::<rechnungsbesitz::Bestaetigen>(),
+        entry::<wertabgabe::WertabgabeListe>(),
+        entry::<wertabgabe::WertabgabeBuchen>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),

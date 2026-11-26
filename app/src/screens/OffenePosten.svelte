@@ -19,7 +19,7 @@
     { key: 'text', label: t('op.wer'), main: true, value: (p) => p.text },
     { key: 'rechnungsnummer', label: t('op.beleg'), value: (p) => p.rechnungsnummer ?? '' },
     { key: 'date', label: t('op.datum'), sort: true, value: (p) => datum(p.date) },
-    { key: 'kind', label: t('op.richtung'), options: [['forderung', t('op.forderung')], ['verbindlichkeit', t('op.verbindlichkeit')]], value: (p) => t(p.kind === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit') },
+    { key: 'kind', label: t('op.richtung'), options: [['forderung', t('op.forderung')], ['anzahlung', t('op.anzahlung')], ['verbindlichkeit', t('op.verbindlichkeit')]], value: (p) => t(p.kind === 'forderung' ? 'op.forderung' : p.kind === 'anzahlung' ? 'op.anzahlung' : 'op.verbindlichkeit') },
     { key: 'altersklasse', label: t('op.alter'), options: ALTERSKLASSEN.map((k) => [k, t(`op.alter.${k}` as Key)]), value: (p) => t(`op.alter.${p.altersklasse}` as Key) },
     { key: 'remainder', label: t('op.rest'), sort: true, num: true, value: (p) => geld(p.kind === 'verbindlichkeit' ? `-${p.remainder}` : p.remainder) },
   ]
@@ -48,7 +48,7 @@
   {#snippet cell(p, c)}
     {#if c.key === 'text'}<a href={zeigen(p.posten_id)}>{p.text}</a>{#if p.state === 'guthaben'}<br /><span class="quiet small">{t('op.guthaben')}</span>{/if}
     {:else if c.key === 'remainder'}<span class="betrag">{c.value(p)}</span>
-    {:else if c.key === 'kind'}<span class="status" class:attn={p.kind === 'verbindlichkeit'} class:an={p.kind === 'forderung'}><Glosse text={c.value(p)} /></span>
+    {:else if c.key === 'kind'}<span class="status" class:attn={p.kind === 'verbindlichkeit'} class:an={p.kind !== 'verbindlichkeit'}><Glosse text={c.value(p)} /></span>
     {:else}<Glosse text={c.value(p)} />{/if}
   {/snippet}
   {#snippet foot(p)}

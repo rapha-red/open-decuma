@@ -632,11 +632,13 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "decuma-abschluss",
  "decuma-api",
  "decuma-belege",
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-lohn",
  "decuma-mandant",
  "decuma-meldung",
  "decuma-ports",
@@ -898,13 +900,10 @@ dependencies = [
 name = "decuma-ports"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
  "lettre",
- "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
- "tokio",
  "tracing",
 ]
 

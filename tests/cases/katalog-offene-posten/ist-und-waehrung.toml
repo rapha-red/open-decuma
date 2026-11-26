@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/ist-und-waehrung.toml` of the knowledge base (commit in
-# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/ist-und-waehrung.toml` of the knowledge base at commit 9ad3684 (single file; the
+# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -122,15 +122,43 @@ erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", abschlussstichtag = "2026-12-31" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", faelligkeit = "2027-01-15" }, gebuchter_betrag_eur = "89.27", zahlung = "bis zum 31.12.2026 keine" }
 
 [[fall]]
-id = "op-waehrung-012"
-quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Bankkonto in fremder Währung (Kurzfassung)“ und „Folgen für die Software“"
-norm = "§ 244, § 256a HGB; § 16 Abs. 6 UStG"
-erwartet_ablehnung = true
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, auszug = { format = "camt.053", kontowaehrung = "USD", nummer = 3, jahr = 2026, anfangssaldo = "1000.00", endsaldo = "900.00", umsaetze = [{ richtung = "Soll", betrag = "100.00", waehrung = "USD", buchungsdatum = "2026-10-15" }] } }
-
-[[fall]]
 id = "op-waehrung-013"
 quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Bankkonto in fremder Währung (Kurzfassung)“ (Tabelle, erste Zeile) und „Folgen für die Software“"
 norm = "§ 244 HGB"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, auszug = { format = "camt.053", kontowaehrung = "EUR", nummer = 11, jahr = 2026, anfangssaldo = "1000.00", endsaldo = "908.50", umsaetze = [{ richtung = "Soll", betrag = "91.50", waehrung = "EUR", ursprungsbetrag = "100.00", ursprungswaehrung = "USD", buchungsdatum = "2026-11-12" }] } }
 erwartet = { import = "angenommen", saldenprobe = "1000.00 - 91.50 = 908.50", betrag_des_bankumsatzes_eur = "91.50" }
+
+[[fall]]
+id = "op-waehrung-014"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in fremder Währung“ (Was das Gesetz und die Begründung sagen; Regel für die laufende Buchung Nr. 1, 2; Saldenprobe)"
+norm = "§ 244, § 256a HGB; BT-Drucksache 16/10067, S. 62 (zu § 256a HGB); H 6.2 EStH 2025 (Ausländische Währung)"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, auszug = { format = "camt.053", kontowaehrung = "USD", nummer = 1, jahr = 2026, anfangssaldo = "0.00", endsaldo = "11500.00", umsaetze = [{ richtung = "Haben", betrag = "11500.00", waehrung = "USD", buchungsdatum = "2026-10-01", verwendungszweck = "Umtausch vom Euro-Konto" }] }, euro_konto = { umsatz = { richtung = "Soll", betrag = "10000.00", waehrung = "EUR", buchungsdatum = "2026-10-01", verwendungszweck = "Umtausch auf das USD-Konto" } } }
+erwartet = { import = "angenommen", saldenprobe = "0.00 + 11500.00 = 11500.00 USD", umsaetze = [{ betrag_usd = "11500.00", betrag_eur = "10000.00", kursquelle = "tatsächlicher Euro-Betrag des Umtauschs" }], buchung = { soll = [{ konto = "Bank (Konto in US-Dollar)", betrag = "10000.00" }], haben = [{ konto = "Bank (Euro-Konto)", betrag = "10000.00" }] }, euro_saldo_des_kontos = "10000.00", umsatzsteuer = [] }
+
+[[fall]]
+id = "op-waehrung-015"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in fremder Währung“ (Regel für die laufende Buchung Nr. 3, 4; Beispiel); Abschnitt „Kursdifferenz bei der Zahlung“ (Konten, Buchung)"
+norm = "§ 244, § 256a HGB; BT-Drucksache 16/10067, S. 62 (zu § 256a HGB); § 16 Abs. 6 Satz 1 UStG; § 277 Abs. 5 Satz 2 HGB"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04" }, posten = [{ nr = 1, art = "Verbindlichkeit", beleg = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag = "100.00", gebuchter_betrag_eur = "89.27", leistungsmonat = "2026-10" }], konto = { waehrung = "USD", bestand_vorher_usd = "11500.00", euro_saldo_vorher = "10000.00" }, umsatz = { richtung = "Soll", betrag = "100.00", waehrung = "USD", buchungsdatum = "2026-10-15", zuordnung = [{ posten = 1, betrag_usd = "100.00" }] }, kurs = { tag = "2026-10-15", ein_euro_in_usd = "1.1650", quelle = "EZB-Referenzkurs" } }
+erwartet = { betrag_des_umsatzes_eur = "85.84", buchung = { soll = [{ konto = "3300 Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "89.27" }], haben = [{ konto = "Bank (Konto in US-Dollar)", betrag = "85.84" }, { konto = "4847 Kursertrag bei der Zahlung", betrag = "3.43" }] }, posten = [{ nr = 1, offen_usd = "0.00", status = "ausgeglichen" }], euro_saldo_des_kontos = "9914.16", bestand_usd = "11400.00", umsatzsteuer = [] }
+
+[[fall]]
+id = "op-waehrung-016"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in fremder Währung“ (Regel für die laufende Buchung Nr. 3)"
+norm = "§ 244, § 256a HGB; BT-Drucksache 16/10067, S. 62 (zu § 256a HGB)"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, umsatz = { richtung = "Soll", betrag = "10.00", waehrung = "USD", buchungsdatum = "2026-12-25", verwendungszweck = "Kontoführungsentgelt" }, kurse = [{ tag = "2026-12-24", ein_euro_in_usd = "1.1750", quelle = "EZB-Referenzkurs" }], kein_kurs_am = ["2026-12-25"] }
+erwartet = { kurstag = "2026-12-24", betrag_des_umsatzes_eur = "8.51", buchung = { soll = [{ konto = "Nebenkosten des Geldverkehrs", betrag = "8.51" }], haben = [{ konto = "Bank (Konto in US-Dollar)", betrag = "8.51" }] } }
+
+[[fall]]
+id = "op-waehrung-017"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in fremder Währung“ (Regel für die laufende Buchung Nr. 5, 6; Beispiel)"
+norm = "§ 256a HGB; § 277 Abs. 5 Satz 2 HGB"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04", abschlussstichtag = "2026-12-31" }, konto = { waehrung = "USD", bestand_usd = "11400.00", euro_saldo = "9914.16", anschaffungskosten_des_bestands_eur = "unerheblich, Ergebnis unter dem Euro-Saldo" }, kurs = { tag = "2026-12-31", ein_euro_in_usd = "1.1800", quelle = "EZB-Referenzkurs" } }
+erwartet = { stichtagswert_eur = "9661.02", vorschlag = { soll = [{ konto = "6880 Aufwand aus der Umrechnung zum Abschlussstichtag", betrag = "253.14" }], haben = [{ konto = "Bank (Konto in US-Dollar)", betrag = "253.14" }] }, gebucht = "erst nach Bestätigung durch eine Person", euro_saldo_nach_bestaetigung = "9661.02" }
+
+[[fall]]
+id = "op-waehrung-018"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in fremder Währung“ (Regel für die laufende Buchung Nr. 6, 7; Offene Punkte)"
+norm = "§ 256a Satz 2 HGB; § 6 Abs. 1 Nr. 2 EStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04", abschlussstichtag = "2026-12-31" }, konto = { waehrung = "USD", bestand_usd = "11500.00", euro_saldo = "10000.00", anschaffungskosten_des_bestands_eur = "10000.00" }, kurs = { tag = "2026-12-31", ein_euro_in_usd = "1.1000", quelle = "EZB-Referenzkurs" } }
+erwartet = { stichtagswert_eur = "10454.55", vorschlag = { soll = [{ konto = "Bank (Konto in US-Dollar)", betrag = "454.55" }], haben = [{ konto = "4840 Ertrag aus der Umrechnung zum Abschlussstichtag", betrag = "454.55" }] }, gebucht = "erst nach Bestätigung durch eine Person", steuerbilanz = { status = "gefragt" } }

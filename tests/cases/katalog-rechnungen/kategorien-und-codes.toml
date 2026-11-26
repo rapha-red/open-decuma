@@ -46,7 +46,7 @@ erwartet = { bt118 = "E", satz = "0", bt120_vorhanden = true, bt120_nennt_die_vo
 
 [[fall]]
 id = "re-typ-001"
-quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „4.4 Rechnungstypen BT-3“ (Tabelle)"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „4.4 Rechnungstypen BT-3“ (Tabelle) und „4.5 Anzahlungsrechnung und Endrechnung“ (Regel 1)"
 norm = "UNTDID 1001; XRechnung 3.0.2: BR-DE-17, BR-DE-26; CEN: BR-CL-01"
 gegeben = { vorgaenge = ["Rechnung", "Teilrechnung oder Abschlagsrechnung", "Anzahlungsrechnung", "Rechnungsberichtigung oder Stornorechnung zu einer bestimmten Rechnung", "kaufmännische Gutschrift", "Gutschrift im Sinne des § 14 Abs. 2 UStG"] }
 erwartet = { typ = [{ vorgang = "Rechnung", bt3 = "380" }, { vorgang = "Teilrechnung oder Abschlagsrechnung", bt3 = "326" }, { vorgang = "Anzahlungsrechnung", bt3 = "386" }, { vorgang = "Rechnungsberichtigung oder Stornorechnung zu einer bestimmten Rechnung", bt3 = "384" }, { vorgang = "kaufmännische Gutschrift", bt3 = "381" }, { vorgang = "Gutschrift im Sinne des § 14 Abs. 2 UStG", bt3 = "389" }] }

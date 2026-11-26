@@ -52,6 +52,9 @@ fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
 pub enum Art {
     Forderung,
     Verbindlichkeit,
+    /// An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received
+    /// (crate::anzahlung); posten_id is the Rechnung.
+    Anzahlung,
 }
 
 impl Art {
@@ -59,13 +62,18 @@ impl Art {
         match self {
             Art::Forderung => "forderung",
             Art::Verbindlichkeit => "verbindlichkeit",
+            Art::Anzahlung => "anzahlung",
         }
     }
     pub(crate) fn rolle(self) -> &'static str {
         match self {
-            Art::Forderung => "forderungen",
+            Art::Forderung | Art::Anzahlung => "forderungen",
             Art::Verbindlichkeit => "verbindlichkeiten",
         }
+    }
+    /// Money comes in on it.
+    pub(crate) fn eingang(self) -> bool {
+        self != Art::Verbindlichkeit
     }
 }
 
@@ -125,6 +133,9 @@ pub struct OffenerPosten {
     pub text: String,
     pub rechnungsnummer: Option<String>,
     pub leistungsdatum: Option<NaiveDate>,
+    /// The day the Rechnung was held (Vorsteuer paid before the performance).
+    #[serde(skip)]
+    pub rechnung_erhalten: Option<NaiveDate>,
     pub beleg_ids: Vec<Uuid>,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -153,6 +164,10 @@ pub struct OffenerPosten {
     pub aussteller: Option<String>,
     #[serde(skip)]
     pub vorgang: Option<Uuid>,
+    /// An Anzahlungsrechnung settled by a Schlussrechnung: that Schlussrechnung's Posten and
+    /// number, so a later payment quoting the Anzahlungsrechnung is matched to it.
+    #[serde(skip)]
+    pub abgerechnet_mit: Option<(Uuid, String)>,
 }
 
 type PostenRow = (
@@ -311,6 +326,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             text,
             rechnungsnummer: wert("rechnungsnummer"),
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
+            rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
             beleg_ids,
             betrag,
             gezahlt,
@@ -335,6 +351,106 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             buchung: None,
             aussteller: wert("aussteller"),
             vorgang,
+            abgerechnet_mit: None,
+        });
+    }
+    out.extend(anzahlungen(ctx, stichtag, nur, &zahlungen, bezug).await?);
+    Ok(out)
+}
+
+type AnzahlungRow = (
+    Uuid,
+    String,
+    NaiveDate,
+    String,
+    Option<NaiveDate>,
+    serde_json::Value,
+    Option<Uuid>,
+    Option<Uuid>,
+    Option<String>,
+);
+
+/// The Offene Posten of the issued Anzahlungsrechnungen not reversed (crate::anzahlung): the gross
+/// requested less what was received; a Schlussrechnung that names it settles the rest.
+async fn anzahlungen(
+    ctx: &mut Ctx,
+    stichtag: NaiveDate,
+    nur: Option<Uuid>,
+    zahlungen: &[ZahlungRow],
+    bezug: NaiveDate,
+) -> Result<Vec<OffenerPosten>, Error> {
+    let rows: Vec<AnzahlungRow> = sqlx::query_as(
+        "select a.id, a.nummer, a.rechnungsdatum, coalesce(a.kunde->>'name', ''), a.leistungsdatum, a.positionen, a.beleg_id,
+           s.buchung_id, s.nummer
+         from rechnung a
+         left join lateral (select s.buchung_id, s.nummer from rechnung s
+           where s.art = 'schluss' and s.nummer is not null and a.id = any(s.anzahlungen)
+             and not exists (select 1 from rechnung x where x.storno_von = s.id and x.nummer is not null) limit 1) s on true
+         where a.art = 'anzahlung' and a.nummer is not null and ($1::uuid is null or a.id = $1)
+           and not exists (select 1 from rechnung x where x.storno_von = a.id and x.nummer is not null)
+         order by a.rechnungsdatum, a.nummer",
+    )
+    .bind(nur)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = vec![];
+    for (id, nummer, datum, kunde, leistung, positionen, beleg, schluss, schluss_nr) in rows {
+        let abgerechnet = schluss_nr.map(|n| (schluss.unwrap_or_default(), n));
+        let positionen: Vec<crate::rechnung::Position> = serde_json::from_value(positionen).map_err(crate::internal)?;
+        let betrag = crate::rechnung::summen(&positionen).brutto;
+        let zs: Vec<Zahlung> = zahlungen
+            .iter()
+            .filter(|z| z.1 == id && z.4 <= stichtag)
+            .map(|z| Zahlung {
+                zahlung_id: z.0,
+                buchung_id: z.2,
+                nummer: z.3,
+                datum: z.4,
+                betrag: z.5,
+                weg: z.6.clone(),
+                bankkonto_id: z.7,
+                storniert: z.8,
+                umsatz_ids: z.9.clone(),
+            })
+            .collect();
+        let gezahlt: Betrag = zs.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum();
+        let rest = if abgerechnet.is_some() {
+            Betrag::new(0, 2)
+        } else {
+            betrag - gezahlt
+        };
+        let tage = (bezug - datum).num_days();
+        out.push(OffenerPosten {
+            posten_id: id,
+            art: Art::Anzahlung,
+            buchung_id: id,
+            nummer: 0,
+            datum,
+            text: format!("Anzahlungsrechnung {nummer} an {kunde}"),
+            rechnungsnummer: Some(nummer),
+            leistungsdatum: leistung,
+            rechnung_erhalten: None,
+            beleg_ids: beleg.into_iter().collect(),
+            betrag,
+            gezahlt,
+            rest,
+            zustand: if abgerechnet.is_some() {
+                "settled"
+            } else if rest > Betrag::ZERO {
+                "offen"
+            } else {
+                "ausgeglichen"
+            }
+            .into(),
+            alter_tage: tage,
+            altersklasse: altersklasse(tage).into(),
+            zahlungen: zs,
+            ausfall: None,
+            vorsteuer_berichtigt: None,
+            buchung: None,
+            aussteller: Some(kunde),
+            vorgang: None,
+            abgerechnet_mit: abgerechnet,
         });
     }
     Ok(out)
@@ -365,7 +481,7 @@ pub(crate) async fn privat_rolle(ctx: &mut Ctx) -> Result<&'static str, Error> {
 /// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,
 /// to the cent half away from zero; the payment that settles the Posten takes the rest
 /// (kb banking/zahlungsabgleich-und-offene-posten.md; no official rounding rule [nicht verifiziert]).
-fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
+pub(crate) fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
     if bezahlt == brutto {
         betrag
     } else if bezahlt > brutto && brutto > Betrag::ZERO {
@@ -380,7 +496,7 @@ fn faellig(betrag: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
 /// The due Bemessungsgrundlage of a line with tax `steuer`: the paid part of the line's gross
 /// minus the rounded tax share, so that the two add up to the paid part (app contract; kb example
 /// 1,000.00 = 840.34 + 159.66).
-fn faellig_basis(basis: Betrag, steuer: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
+pub(crate) fn faellig_basis(basis: Betrag, steuer: Betrag, bezahlt: Betrag, brutto: Betrag) -> Betrag {
     faellig(basis + steuer, bezahlt, brutto) - faellig(steuer, bezahlt, brutto)
 }
 
@@ -456,7 +572,28 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 let ist = regeln::status(ctx, md).await?.ist;
                 let ku = regeln::status(ctx, datum).await?.kleinunternehmer;
-                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, datum, ist, ku, betrag);
+                zaehlt = self::zaehlt(
+                    r,
+                    Some(md),
+                    p.leistungsdatum,
+                    p.rechnung_erhalten,
+                    datum,
+                    ist,
+                    ku,
+                    betrag,
+                );
+                // Vorsteuer of an invoice paid before the supply: deductible once invoice and
+                // payment exist (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; Abschnitt 15.3 Abs. 1 Satz 2
+                // UStAE; catalog op-anzahlung-007).
+                if rolle == "vorsteuer"
+                    && r.vorsteuer_aus_rechnung()
+                    && r.anzahlung_bei_zahlung
+                    && betrag > Betrag::ZERO
+                    && let Some(besitz) = rechnungsbesitz(ctx, p).await?
+                    && datum.max(besitz) < md
+                {
+                    zaehlt = Zaehlt::VorsteuerAm(datum.max(besitz));
+                }
             }
         }
         let zeile = Zeile {
@@ -589,6 +726,34 @@ pub enum Zaehlt {
     /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2 UStG; kb buchfuehrung/skonto-anzahlung-forderungsausfall.md,
     /// Beispiel 3). Not under Ist, where the payment decides anyway.
     Anzahlung,
+    /// Vorsteuer of an invoice paid before its deciding day: like [`Zaehlt::Anzahlung`], due on the
+    /// day both invoice and payment exist.
+    VorsteuerAm(NaiveDate),
+}
+
+/// The day the invoice of a Verbindlichkeit was in the Mandant's possession: as stated, as
+/// confirmed (invoice_receipt.confirm), else its date (the capture accepted it only when date
+/// and Eingang fall in one month, so the month is right).
+async fn rechnungsbesitz(ctx: &mut Ctx, p: &OffenerPosten) -> Result<Option<NaiveDate>, Error> {
+    let felder: Option<serde_json::Value> = sqlx::query_scalar(
+        "select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = $1
+         order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1",
+    )
+    .bind(p.buchung_id)
+    .fetch_optional(ctx.db())
+    .await?
+    .flatten();
+    let f = felder.unwrap_or_default();
+    let tag = |k: &str| f[k]["wert"].as_str().and_then(|d| d.parse::<NaiveDate>().ok());
+    if let Some(t) = tag("rechnung_erhalten_am") {
+        return Ok(Some(t));
+    }
+    if let Some(b) = p.beleg_ids.first()
+        && let Some(t) = crate::rechnungsbesitz::bestaetigt(ctx, *b).await?
+    {
+        return Ok(Some(t));
+    }
+    Ok(tag("belegdatum"))
 }
 
 /// How a keyed line of a Rechnung counts for a payment on `datum`: [`Zaehlt::Anzahlung`] when the
@@ -599,10 +764,16 @@ pub enum Zaehlt {
 /// A payment received while a Kleinunternehmer (`ku_am_zahltag`) is no Anzahlung of own tax: when
 /// the turnover is taxed after the change by the limit, it is taxed whole on its own day
 /// (Abschnitt 19.7 Abs. 1 Satz 4 UStAE).
+/// Vorsteuer from a Rechnung paid before the performance (a ticket bought in advance): deductible in
+/// the period in which Rechnung and payment are first both given (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3
+/// UStG; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, Regel Nummer 6), so an Anzahlung when
+/// the Rechnung was held (`erhalten`) by the payment day; unknown possession keeps the later day.
+#[allow(clippy::too_many_arguments)]
 pub fn zaehlt(
     regel: &regeln::SchluesselRegel,
     meldedatum: Option<NaiveDate>,
     leistung: Option<NaiveDate>,
+    erhalten: Option<NaiveDate>,
     datum: NaiveDate,
     ist_am_tag: bool,
     ku_am_zahltag: bool,
@@ -610,7 +781,10 @@ pub fn zaehlt(
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
     let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
-    if regel.anzahlung_bei_zahlung && vorher && (empfaenger || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
+    let vorsteuer = regel.vorsteuer_aus_rechnung() && erhalten.is_some_and(|e| e <= datum);
+    if regel.anzahlung_bei_zahlung
+        && vorher
+        && (empfaenger || vorsteuer || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
     {
         return Zaehlt::Anzahlung;
     }
@@ -644,7 +818,12 @@ pub fn ist_anteile_aus(
         if *zaehlt == Zaehlt::Nein {
             continue;
         }
-        if *zaehlt == Zaehlt::Anzahlung {
+        let vorab = match zaehlt {
+            Zaehlt::Anzahlung => Some(datum),
+            Zaehlt::VorsteuerAm(t) => Some(*t),
+            _ => None,
+        };
+        if let Some(tag) = vorab {
             let anteil = match steuer_danach(i) {
                 Some(t) => {
                     faellig_basis(z.betrag, t, vorher + betrag, brutto) - faellig_basis(z.betrag, t, vorher, brutto)
@@ -655,7 +834,7 @@ pub fn ist_anteile_aus(
                 // Due with the payment, taken off on the line's own day: a pair on the same Konto.
                 out.push(Zeile {
                     betrag: anteil,
-                    meldedatum: Some(datum),
+                    meldedatum: Some(tag),
                     bei_zahlung: false,
                     leistung_meldedatum: None,
                     ..z.clone()
@@ -742,6 +921,22 @@ pub(crate) async fn buchen(
     let mut ist = Vec::new();
     for t in teile {
         let p = t.posten;
+        if p.art == Art::Anzahlung {
+            if t.betrag <= Betrag::ZERO {
+                return Err(validation(
+                    "a payment on an Anzahlungsrechnung is not returned here; reverse its Buchung (buchung.storno)",
+                    "Eine Zahlung auf eine Anzahlungsrechnung wird hier nicht zurückgezahlt; storniere ihre Buchung.",
+                ));
+            }
+            let r = crate::rechnung::roh(ctx, p.posten_id).await?;
+            zeilen.extend(crate::anzahlung::zahlungszeilen(ctx, &r.positionen, p.gezahlt, t.betrag, datum).await?);
+            for b in &p.beleg_ids {
+                if !alle_belege.contains(b) {
+                    alle_belege.push(*b);
+                }
+            }
+            continue;
+        }
         let seite = match (p.art, t.betrag > Betrag::ZERO) {
             (Art::Forderung, true) | (Art::Verbindlichkeit, false) => Seite::Haben,
             _ => Seite::Soll,
@@ -1072,6 +1267,12 @@ impl Command for ZahlungErfassen {
             posten.push((op, b));
         }
         let art = posten[0].0.art;
+        if art == Art::Anzahlung && posten.len() > 1 {
+            return Err(validation(
+                "a payment on an Anzahlungsrechnung pays that one alone",
+                "Eine Zahlung auf eine Anzahlungsrechnung begleicht nur diese.",
+            ));
+        }
         if posten.iter().any(|(o, _)| o.art != art) {
             return Err(validation(
                 "one payment pays either Forderungen or Verbindlichkeiten",
@@ -1081,7 +1282,7 @@ impl Command for ZahlungErfassen {
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
             Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
-            Weg::PrivatAusgelegt if art == Art::Forderung => {
+            Weg::PrivatAusgelegt if art.eingang() => {
                 return Err(validation(
                     "revenue is not paid out privately; choose bank or bar",
                     "Eine Einnahme wird nicht privat ausgelegt; wähle Bank oder bar.",
@@ -1099,7 +1300,7 @@ impl Command for ZahlungErfassen {
         };
         let mut extra = vec![];
         match (p.differenz, posten.as_mut_slice()) {
-            (None, [(o, b)]) if *b < o.rest => {
+            (None, [(o, b)]) if *b < o.rest && o.art != Art::Anzahlung => {
                 let (o, b) = (o.clone(), *b);
                 crate::skonto::ausserhalb(ctx, &o, b, p.datum).await?;
             }
@@ -1215,7 +1416,7 @@ impl Command for OffenePostenListe {
                 continue;
             }
             match p.art {
-                Art::Forderung => f += p.rest,
+                Art::Forderung | Art::Anzahlung => f += p.rest,
                 Art::Verbindlichkeit => v += p.rest,
             }
             let k = klassen.entry(p.altersklasse.clone()).or_default();

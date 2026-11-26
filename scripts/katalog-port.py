@@ -40,7 +40,8 @@ def git(repo, *args):
 
 def ohne_prosa(v, prosa=PROSA):
     if isinstance(v, dict):
-        return {k: ohne_prosa(x, prosa) for k, x in v.items() if k not in prosa}
+        # A yes/no under a prose name (an expected `hinweis = true`) is a value, not prose.
+        return {k: ohne_prosa(x, prosa) for k, x in v.items() if k not in prosa or isinstance(x, bool)}
     if isinstance(v, list):
         return [ohne_prosa(x, prosa) for x in v]
     return v

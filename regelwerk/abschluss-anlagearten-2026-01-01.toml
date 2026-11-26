@@ -1,0 +1,248 @@
+# The kinds of an asset the person names when it is activated (Books 6; kb jahresabschluss/anlagenverzeichnis-und-afa.md,
+# "Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts", "Grundstücke, Gebäude, Anlagen im Bau,
+# Finanzanlagen"). Per kind: konto and afa_konto in SKR04 numbers (Plan::konto_der_regel maps them), afa (linear;
+# gebaeude: § 7 Abs. 4 EStG by the person's answer; keine: no planned Abschreibung; im_bau: none before completion),
+# the proposed useful life with its origin (a reference the person confirms or replaces), beweglich (Sofortabzug and
+# Sammelposten apply; Software up to the GWG limit is treated like it, R 5.5 Abs. 1 EStR). Entries satz.*: the
+# yearly rates of § 7 Abs. 4 Satz 1 EStG.
+art = "abschluss"
+kennung = "anlagearten"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "pkw"
+bezeichnung = "Personenkraftwagen"
+konto = "0520"
+afa_konto = "6222"
+afa = "linear"
+beweglich = true
+jahre = 6
+herkunft = "AfA-Tabelle AV"
+fundstelle = "4.2.1"
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "lkw"
+bezeichnung = "Lastkraftwagen"
+konto = "0540"
+afa_konto = "6222"
+afa = "linear"
+beweglich = true
+jahre = 9
+herkunft = "AfA-Tabelle AV"
+fundstelle = "4.2.3"
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "transportmittel"
+bezeichnung = "sonstiges Transportmittel (Motorrad, Fahrrad, Stapler)"
+konto = "0560"
+afa_konto = "6222"
+afa = "linear"
+beweglich = true
+
+[[eintrag]]
+schluessel = "maschine"
+bezeichnung = "Maschine"
+konto = "0440"
+afa_konto = "6220"
+afa = "linear"
+beweglich = true
+
+[[eintrag]]
+schluessel = "technische_anlage"
+bezeichnung = "technische Anlage"
+konto = "0420"
+afa_konto = "6220"
+afa = "linear"
+beweglich = true
+
+[[eintrag]]
+schluessel = "betriebsausstattung"
+bezeichnung = "Betriebsausstattung (Werkstatt, Lager, Labor)"
+konto = "0630"
+afa_konto = "6220"
+afa = "linear"
+beweglich = true
+jahre = 14
+herkunft = "AfA-Tabelle AV"
+fundstelle = "6.1"
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "geschaeftsausstattung"
+bezeichnung = "Geschäftsausstattung (Büromöbel, Büroeinrichtung)"
+konto = "0635"
+afa_konto = "6220"
+afa = "linear"
+beweglich = true
+jahre = 13
+herkunft = "AfA-Tabelle AV"
+fundstelle = "6.15"
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "computerhardware"
+bezeichnung = "Computerhardware mit Peripherie"
+konto = "0690"
+afa_konto = "6220"
+afa = "linear"
+beweglich = true
+jahre = 1
+herkunft = "BMF-Schreiben vom 22.02.2022"
+fundstelle = "Rz. 1 und 2"
+voll_im_ersten_jahr_zulaessig = true
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-01/V/anhang-1-V.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "bga_sonstige"
+bezeichnung = "sonstige Betriebs- und Geschäftsausstattung"
+konto = "0690"
+afa_konto = "6220"
+afa = "linear"
+beweglich = true
+
+[[eintrag]]
+schluessel = "software"
+bezeichnung = "gekaufte Software"
+konto = "0135"
+afa_konto = "6200"
+afa = "linear"
+beweglich = false
+jahre = 1
+herkunft = "BMF-Schreiben vom 22.02.2022"
+fundstelle = "Rz. 1"
+voll_im_ersten_jahr_zulaessig = true
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-01/V/anhang-1-V.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "grund_und_boden"
+bezeichnung = "Grund und Boden eines bebauten Grundstücks"
+konto = "0235"
+afa = "keine"
+beweglich = false
+
+[[eintrag]]
+schluessel = "grundstueck_unbebaut"
+bezeichnung = "unbebautes Grundstück"
+konto = "0215"
+afa = "keine"
+beweglich = false
+
+[[eintrag]]
+schluessel = "geschaeftsbau"
+bezeichnung = "Gebäude, nicht Wohnzwecken dienend"
+konto = "0240"
+afa_konto = "6221"
+afa = "gebaeude"
+beweglich = false
+
+[[eintrag]]
+schluessel = "wohnbau"
+bezeichnung = "Gebäude, Wohnzwecken dienend"
+konto = "0300"
+afa_konto = "6221"
+afa = "gebaeude"
+beweglich = false
+
+[[eintrag]]
+schluessel = "bauten_im_bau"
+bezeichnung = "Geschäftsbau im Bau"
+konto = "0710"
+afa = "im_bau"
+beweglich = false
+
+[[eintrag]]
+schluessel = "anzahlung_bauten"
+bezeichnung = "Anzahlung auf einen Geschäftsbau"
+konto = "0720"
+afa = "im_bau"
+beweglich = false
+
+[[eintrag]]
+schluessel = "maschinen_im_bau"
+bezeichnung = "technische Anlage oder Maschine im Bau"
+konto = "0770"
+afa = "im_bau"
+beweglich = false
+
+[[eintrag]]
+schluessel = "anzahlung_maschinen"
+bezeichnung = "Anzahlung auf eine technische Anlage oder Maschine"
+konto = "0780"
+afa = "im_bau"
+beweglich = false
+
+[[eintrag]]
+schluessel = "beteiligung"
+bezeichnung = "Beteiligung"
+konto = "0820"
+afa = "keine"
+beweglich = false
+
+[[eintrag]]
+schluessel = "wertpapiere"
+bezeichnung = "Wertpapier des Anlagevermögens"
+konto = "0900"
+afa = "keine"
+beweglich = false
+
+[[eintrag]]
+schluessel = "ausleihung"
+bezeichnung = "Darlehen (sonstige Ausleihung)"
+konto = "0940"
+afa = "keine"
+beweglich = false
+
+[[eintrag]]
+schluessel = "satz.nr_1"
+satz = "3"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 1 EStG: Betriebsvermögen, nicht Wohnzwecken dienend, Bauantrag nach dem 31.03.1985"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__7.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "satz.nr_2_a"
+satz = "3"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. a EStG: fertiggestellt nach dem 31.12.2022"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__7.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "satz.nr_2_b"
+satz = "2"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. b EStG: fertiggestellt vor dem 01.01.2023 und nach dem 31.12.1924"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__7.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "satz.nr_2_c"
+satz = "2.5"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. c EStG: fertiggestellt vor dem 01.01.1925"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__7.html"
+abgerufen_am = 2026-11-26

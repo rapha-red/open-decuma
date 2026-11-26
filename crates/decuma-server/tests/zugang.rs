@@ -2234,6 +2234,33 @@ async fn als_server(i: &I, name: &str, payload: Value) -> Result<Value, Error> {
     i.app.exec.execute(call).await
 }
 
+/// The refusals that name a command on the server name the build's own (`ServerCommand`), never
+/// the compose command of the open build when the build runs otherwise.
+#[tokio::test]
+async fn refusals_name_the_server_command_of_the_build() {
+    let mut i = start_mit(decuma_mandant::Registrierung::Geschlossen).await;
+    let eigen = decuma_mandant::ServerCommand("run-on-server decuma {}".into());
+    i.app.exec.services = Arc::new((*i.app.exec.services).clone().with(eigen));
+    let router = decuma_server::router(i.app.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    i.url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    for code in [None, Some("FALSCH-123")] {
+        let (_, _, r) = raw(
+            &i,
+            "/v1/commands/account.register",
+            &[("accept-language", "de")],
+            json!({ "email": "erika@example.com", "password": PASSWORT, "einrichtungscode": code }),
+        )
+        .await;
+        let next = r["next_step"].as_str().unwrap();
+        assert!(
+            next.contains("run-on-server decuma setup-link") && !next.contains("docker"),
+            "{r}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn closed_registration_takes_the_first_account_only_with_a_one_time_einrichtungscode() {
     let i = start_mit(decuma_mandant::Registrierung::Geschlossen).await;

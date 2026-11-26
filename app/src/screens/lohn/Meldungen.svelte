@@ -6,7 +6,7 @@
   import { command, query, type Schemas, type QueryResult } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import type { Key } from '../../lib/strings'
-  import { geld } from '../../lib/buch'
+  import { geld, typedNumber as zahl } from '../../lib/buch'
   import { toast } from '../../lib/toast.svelte'
   import { heute } from '../../lib/mandant'
   import { zeitraumName } from '../../lib/lohn'
@@ -32,7 +32,6 @@
   const v = $state({ jahr: String(jahr), art: 'vorjahr', lohnsteuer: '', monate: '12' })
   let vorschlag = $state<QueryResult<'lohnsteuer_anmeldung.period_proposal'> | null>(null)
   let vFehler = $state<unknown>(null)
-  const zahl = (x: string) => x.trim().replace(/\./g, '').replace(',', '.')
   async function vorschlagen(e: SubmitEvent) {
     e.preventDefault()
     vFehler = null

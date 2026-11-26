@@ -43,7 +43,7 @@ async fn aus_regeln(ctx: &mut Ctx, monat: NaiveDate) -> Result<Vec<Kurs>, Error>
     // One version per run of scripts/bmf-kurse.py (kennung `bmf_<jahr>_<monat>`); the newest
     // publication first, so its value wins where two list the same month.
     let rows: Vec<(String, String, serde_json::Value)> = sqlx::query_as(
-        "select kennung, quelle_url, inhalt from regelwerk_version where art = 'kurs' and gueltig_ab <= $1
+        "select kennung, quelle_url, inhalt from regelwerk_version where art = 'kurs' and kennung like 'bmf\\_%' and gueltig_ab <= $1
          and (gueltig_bis is null or gueltig_bis >= $1) order by kennung desc",
     )
     .bind(monat)
@@ -101,6 +101,262 @@ pub(crate) async fn finden(ctx: &mut Ctx, waehrung: &str, monat: NaiveDate) -> R
         .await?
         .into_iter()
         .find(|k| k.waehrung == waehrung && k.monat == m))
+}
+
+/// One day of the euro reference rates (the ECB's, or the rates a person recorded).
+#[derive(Clone, Debug, Deserialize)]
+pub struct EzbTag {
+    pub tag: NaiveDate,
+    pub kurse: std::collections::BTreeMap<String, Betrag>,
+}
+
+/// The rate of a currency for a booking day: the day's, else the last one published before it
+/// (weekend, TARGET closing day; kb waehrungsumrechnung.md, "Bankkonto in fremder Währung", Nr. 3).
+/// `bis`: the last day the table covers (a later day may have a rate not in it yet: none).
+pub fn ezb_kurs(tage: &[EzbTag], waehrung: &str, tag: NaiveDate, bis: NaiveDate) -> Option<(NaiveDate, Betrag)> {
+    if tag > bis {
+        return None;
+    }
+    tage.iter()
+        .filter(|t| t.tag <= tag)
+        .filter_map(|t| Some((t.tag, *t.kurse.get(waehrung)?)))
+        .max_by_key(|x| x.0)
+}
+
+/// The euro reference rates in the XML the ECB publishes (the daily, the 90-day and the historical
+/// file: `<Cube time="...">` holding `<Cube currency="..." rate="..."/>`): (day, currency, rate as
+/// published). A DOCTYPE is refused (nothing is resolved or fetched).
+pub fn ezb_xml(text: &str) -> Result<Vec<(NaiveDate, String, Betrag)>, String> {
+    use quick_xml::events::Event;
+    let mut r = quick_xml::Reader::from_str(text);
+    let (mut tag, mut out) = (None, vec![]);
+    loop {
+        match r.read_event().map_err(|e| e.to_string())? {
+            Event::DocType(_) => return Err("a DOCTYPE is not read".into()),
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"Cube" => {
+                let mut a = std::collections::BTreeMap::new();
+                for x in e.attributes() {
+                    let x = x.map_err(|e| e.to_string())?;
+                    let v = std::str::from_utf8(&x.value).map_err(|e| e.to_string())?.to_string();
+                    a.insert(String::from_utf8_lossy(x.key.local_name().as_ref()).into_owned(), v);
+                }
+                if let Some(t) = a.get("time") {
+                    tag = Some(t.parse::<NaiveDate>().map_err(|_| format!("time {t} is no day"))?);
+                }
+                if let (Some(w), Some(k)) = (a.get("currency"), a.get("rate")) {
+                    let t = tag.ok_or("a rate outside a day")?;
+                    let k: Betrag = k.parse().map_err(|_| format!("rate {k} of {w} is no number"))?;
+                    if waehrung_pruefen(w).is_err() || k <= Betrag::ZERO {
+                        return Err(format!("{w} {k} is no rate"));
+                    }
+                    out.push((t, w.clone(), k));
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if out.is_empty() {
+        return Err("no rate in the file".into());
+    }
+    Ok(out)
+}
+
+/// The reference rate of a currency for a booking day (kb waehrungsumrechnung.md, "Bankkonto in
+/// fremder Währung", Nr. 3 and 6): the rate a person recorded from a document for the day or the
+/// last day before it (it wins on the same day), else the ECB's of the feed (`referenzkurs`).
+/// None while no rate covers the day: a day after the newest rate known may still get its own.
+/// Returns (day of the rate, rate, `angabe` or `ezb`).
+pub async fn referenzkurs(
+    ctx: &mut Ctx,
+    waehrung: &str,
+    tag: NaiveDate,
+) -> Result<Option<(NaiveDate, Betrag, &'static str)>, Error> {
+    // ponytail: a week back is longer than any closing of the TARGET calendar; a longer gap (the
+    // feed was down) has no rate and asks.
+    let rows: Vec<(NaiveDate, Betrag, bool)> = sqlx::query_as(
+        "select tag, kurs, true from referenzkurs_eingabe where waehrung = $1 and tag between $2 - 7 and $2
+         union all
+         select tag, kurs, false from referenzkurs where waehrung = $1 and tag between $2 - 7 and $2",
+    )
+    .bind(waehrung)
+    .bind(tag)
+    .fetch_all(ctx.db())
+    .await?;
+    let bis: Option<NaiveDate> = sqlx::query_scalar(
+        "select greatest((select max(tag) from referenzkurs), (select max(tag) from referenzkurs_eingabe where waehrung = $1))",
+    )
+    .bind(waehrung)
+    .fetch_one(ctx.db())
+    .await?;
+    let Some(bis) = bis else { return Ok(None) };
+    let tage = |person: bool| -> Vec<EzbTag> {
+        rows.iter()
+            .filter(|r| r.2 == person)
+            .map(|r| EzbTag {
+                tag: r.0,
+                kurse: [(waehrung.to_string(), r.1)].into(),
+            })
+            .collect()
+    };
+    let person = ezb_kurs(&tage(true), waehrung, tag, bis);
+    let ezb = ezb_kurs(&tage(false), waehrung, tag, bis);
+    Ok(match (person, ezb) {
+        (Some(p), Some(e)) if e.0 > p.0 => Some((e.0, e.1, "ezb")),
+        (Some(p), _) => Some((p.0, p.1, "angabe")),
+        (None, Some(e)) => Some((e.0, e.1, "ezb")),
+        (None, None) => None,
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReferenceRateInput {
+    /// ISO 4217, not EUR.
+    pub currency: String,
+    /// The day the rate is for.
+    pub day: NaiveDate,
+    /// Units of the currency per euro, as the document states it.
+    pub rate: Betrag,
+    /// What documents it: the ECB's publication of the day, the bank's notice.
+    pub evidence: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ReferenceRate {
+    pub currency: String,
+    pub day: NaiveDate,
+    pub rate: Betrag,
+    /// ecb (the feed of the installation) or recorded (by a person, with its evidence).
+    pub source: String,
+    pub evidence: Option<String>,
+}
+
+/// `reference_rate.record`: a day's rate of a currency recorded by a person from a document, for a
+/// Bankkonto in that currency and the conversion at the Stichtag. Without the feed (an installation
+/// offline) it is the way in; with it, it replaces the ECB's rate of that day.
+pub struct ReferenceRateRecord;
+
+impl Command for ReferenceRateRecord {
+    const NAME: &'static str = "reference_rate.record";
+    const DESCRIPTION: &'static str = "Record the exchange rate of a currency for a day from a document (the ECB's publication, the bank's notice): a Bankkonto in that currency converts its lines of that day with it, and of the following days until a newer rate; the conversion at the Stichtag reads it.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ReferenceRateInput;
+    type Output = ReferenceRate;
+    async fn handle(p: ReferenceRateInput, ctx: &mut Ctx) -> Result<ReferenceRate, Error> {
+        waehrung_pruefen(&p.currency)?;
+        if p.currency == "EUR" {
+            return Err(validation("EUR needs no rate", "Für EUR gibt es keinen Kurs."));
+        }
+        if p.rate <= Betrag::ZERO {
+            return Err(validation(
+                "the rate must be above zero",
+                "Der Kurs muss über null liegen.",
+            ));
+        }
+        if p.day > ctx.heute() {
+            return Err(validation(
+                "a rate is recorded for a past day or today",
+                "Ein Kurs wird für einen vergangenen Tag oder heute erfasst.",
+            ));
+        }
+        if p.evidence.trim().is_empty() {
+            return Err(validation("evidence is required", "Der Nachweis fehlt.")
+                .next("Name the document the rate comes from (the ECB's publication of the day, the bank's notice).")
+                .next_de("Nenne den Beleg des Kurses (Veröffentlichung der EZB für den Tag, Mitteilung der Bank)."));
+        }
+        let da: Option<Betrag> =
+            sqlx::query_scalar("select kurs from referenzkurs_eingabe where waehrung = $1 and tag = $2")
+                .bind(&p.currency)
+                .bind(p.day)
+                .fetch_optional(ctx.db())
+                .await?;
+        if let Some(k) = da {
+            return Err(Error::new(
+                Code::Conflict,
+                format!(
+                    "a rate of {} for {} is recorded already ({})",
+                    p.currency,
+                    p.day,
+                    k.normalize()
+                ),
+            )
+            .de(format!(
+                "Für {} am {} ist schon ein Kurs erfasst ({}).",
+                p.currency,
+                crate::DE.tag(p.day),
+                k.normalize().to_string().replace('.', ",")
+            ))
+            .next("Use the rate that is there (reference_rate.list).")
+            .next_de("Nimm den erfassten Kurs."));
+        }
+        sqlx::query(
+            "insert into referenzkurs_eingabe (mandant_id, id, waehrung, tag, kurs, nachweis, erfasst_am, actor)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(&p.currency)
+        .bind(p.day)
+        .bind(p.rate)
+        .bind(p.evidence.trim())
+        .bind(ctx.now)
+        .bind(actor_json(ctx)?)
+        .execute(ctx.db())
+        .await?;
+        Ok(ReferenceRate {
+            currency: p.currency,
+            day: p.day,
+            rate: p.rate,
+            source: "recorded".into(),
+            evidence: Some(p.evidence.trim().to_string()),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReferenceRateListPayload {
+    #[serde(default)]
+    pub currency: Option<String>,
+    /// The first day listed; default 31 days before today.
+    #[serde(default)]
+    pub since: Option<NaiveDate>,
+}
+
+/// `reference_rate.list`: the day rates known for a currency: the ECB's from the feed of the
+/// installation and those a person recorded.
+pub struct ReferenceRateList;
+
+impl Command for ReferenceRateList {
+    const NAME: &'static str = "reference_rate.list";
+    const DESCRIPTION: &'static str = "The exchange rates per day a Bankkonto in another currency converts with: the ECB's reference rates the installation fetched and the rates a person recorded, newest first.";
+    const KIND: Kind = Kind::Query;
+    type Payload = ReferenceRateListPayload;
+    type Output = Vec<ReferenceRate>;
+    async fn handle(p: ReferenceRateListPayload, ctx: &mut Ctx) -> Result<Vec<ReferenceRate>, Error> {
+        let since = p.since.unwrap_or(ctx.heute() - chrono::Duration::days(31));
+        let rows: Vec<(String, NaiveDate, Betrag, String, Option<String>)> = sqlx::query_as(
+            "select waehrung, tag, kurs, 'recorded', nachweis from referenzkurs_eingabe where tag >= $1 and ($2::text is null or waehrung = $2)
+             union all
+             select waehrung, tag, kurs, 'ecb', null from referenzkurs where tag >= $1 and ($2::text is null or waehrung = $2)
+             order by 2 desc, 1, 4 desc",
+        )
+        .bind(since)
+        .bind(&p.currency)
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(currency, day, rate, source, evidence)| ReferenceRate {
+                currency,
+                day,
+                rate: rate.normalize(),
+                source,
+                evidence,
+            })
+            .collect())
+    }
 }
 
 /// A currency code of the form ISO 4217 uses (three capitals); EUR needs no rate.
@@ -285,4 +541,18 @@ impl Command for KursListe {
         alle.retain(|k| p.waehrung.as_ref().is_none_or(|w| &k.waehrung == w));
         Ok(alle)
     }
+}
+
+#[test]
+fn the_ecb_xml_is_read_per_day() {
+    let x = r#"<?xml version="1.0"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time='2026-11-25'><Cube currency='USD' rate='1.0512'/><Cube currency='JPY' rate='163.2'/></Cube><Cube time='2026-11-24'><Cube currency='USD' rate='1.05'/></Cube></Cube></gesmes:Envelope>"#;
+    let k = ezb_xml(x).unwrap();
+    assert_eq!(k.len(), 3);
+    assert_eq!(
+        k[0],
+        ("2026-11-25".parse().unwrap(), "USD".into(), "1.0512".parse().unwrap())
+    );
+    assert_eq!(k[2].0, "2026-11-24".parse::<NaiveDate>().unwrap());
+    assert!(ezb_xml("<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><Cube/>").is_err());
+    assert!(ezb_xml("<html>maintenance</html>").is_err());
 }

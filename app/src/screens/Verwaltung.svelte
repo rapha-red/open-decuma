@@ -11,7 +11,7 @@
   import { seg, route, setQuery } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
@@ -48,7 +48,15 @@
       query('closing.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
       query('submission.list', {}).then((r) => (trEinr = r.find((x) => x.formular === 'transparenzregister' && x.state !== 'eingereicht') ?? null), () => {})
     }
-    if (teil === '') query('obligation.calendar', { year: jahr }).then((r) => (kalender = r), (e) => (error = e))
+    if (teil === '')
+      query('obligation.calendar', { year: jahr }).then((r) => {
+        kalender = r
+        const a = r.angaben
+        const de = (x?: string | number | null) => (x != null ? String(x).replace('.', ',') : '')
+        ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '' }
+        for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
+          for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
+      }, (e) => (error = e))
     if (teil === 'zahlungen') query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
@@ -106,6 +114,22 @@
   let grund = $state('')
   const zuruecklegen = (pflicht: string) => tun(() => command('obligation.set_aside', { pflicht, reason: grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
   const aufnehmen = (pflicht: string) => tun(() => command('obligation.restore', { pflicht }), t('toast.gespeichert'))
+  // The answers to the questions of the triggers from the books (amounts typed in German notation,
+  // One-Stop-Shop and Intrastat per year as `key:year`).
+  let ant = $state<Record<string, string>>({})
+  const zahl = (x: string) => x.replace(/\./g, '').replace(',', '.')
+  const antworten = (id: string) =>
+    tun(async () => {
+      if (id === 'kuenstlersozialabgabe') {
+        if (ant.kuenstlersozialabgabe_grundlage) await command('obligation.set_inputs', { kuenstlersozialabgabe_grundlage: ant.kuenstlersozialabgabe_grundlage as 'abs1' })
+        return
+      }
+      const keys = id === 'oss' ? ['erloese_nichtunternehmer_eu'] : ['versendungen_eu', 'eingaenge_eu']
+      for (const j of [jahr - 1, jahr]) {
+        const p = Object.fromEntries(keys.filter((k) => ant[`${k}:${j}`]).map((k) => [k, zahl(ant[`${k}:${j}`])]))
+        if (Object.keys(p).length) await command('obligation.set_inputs', { year: j, ...p })
+      }
+    }, t('toast.gespeichert'))
 
   // ---------- Gewinnausschüttung ----------
   let rahmen = $state<Schemas['Rahmen'] | null>(null)
@@ -117,7 +141,7 @@
   const beschliessen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, amount: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
+      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, amount: typedNumber(aus.betrag), ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges.map((g) => ({ ...g, anteil_prozent: typedNumber(g.anteil_prozent) })) })
       location.hash = `#/steuern/verwaltung/ausschuettung/${b.id}`
     }, t('toast.gespeichert'))
   }
@@ -140,6 +164,7 @@
   let hinweise = $state<string[]>([])
   let af = $state<Record<string, string>>({ steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' })
   let sitz = $state(true)
+  let verl = $state({ geschaeftsleitung_verlegt_am: '', sitz_eingetragen_am: '', beschlossen_am: '', neuer_sitz: '', neues_finanzamt: '' })
   let anGeprueft = $state(false)
   let ein = $state({ am: heute(), referenz: '' })
   let antw = $state({ ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' })
@@ -148,6 +173,7 @@
     void id
     af = { steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' }
     sitz = true
+    verl = { geschaeftsleitung_verlegt_am: '', sitz_eingetragen_am: '', beschlossen_am: '', neuer_sitz: '', neues_finanzamt: '' }
     anGeprueft = false
     ein = { am: heute(), referenz: '' }
     antw = { ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' }
@@ -168,16 +194,21 @@
     f === 'fristverlaengerung'
       ? { steuerart: af.steuerart, year: Number(af.jahr), bis: af.bis, rationale: af.begruendung }
       : f === 'vorauszahlung_anpassen'
-        ? { steuerart: af.steuerart, year: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), rationale: af.begruendung }
+        ? { steuerart: af.steuerart, year: Number(af.jahr), ...(af.einkommen ? { einkommen: typedNumber(af.einkommen) } : {}), rationale: af.begruendung }
         : f === 'bankverbindung'
           ? { bank_account_id: konto }
           : f === 'adresse'
-            ? { postal_address: af.anschrift, event_on: af.ereignis_am, sitzverlegung: sitz }
+            ? sitz ? { postal_address: af.anschrift, sitzverlegung: true } : { postal_address: af.anschrift, event_on: af.ereignis_am }
             : { subject: af.betreff, text: af.text }
   const antragVorbereiten = (ev: SubmitEvent) => {
     ev.preventDefault()
     const f = FORM[id]
     tun(async () => {
+      // A move: its days go into the master data first (each raises its Frist), then the notice is drafted from them.
+      if (f === 'adresse' && sitz) {
+        const v = Object.fromEntries(Object.entries(verl).filter(([, x]) => x.trim()))
+        await command('master_data.set', { sitzverlegung: v })
+      }
       const r = await command('antrag.prepare', { formular: f, ...antragDaten(f) } as never)
       hinweise = r.notices
       setQuery({ e: r.einreichung.id })
@@ -251,7 +282,7 @@
   let externKz38 = $state('')
   let externAuf = $state(false)
   let blatt = $state<[string, string][] | null>(null)
-  const eingaben = () => (erwartet.trim() ? { erwartete_vorauszahlungen: erwartet.trim().replace(/\./g, '').replace(',', '.') } : {})
+  const eingaben = () => (erwartet.trim() ? { erwartete_vorauszahlungen: typedNumber(erwartet) } : {})
   $effect(() => {
     void neu
     if (teil !== 'antraege' || id !== 'dfv') return
@@ -349,6 +380,24 @@
             <div class="was">
               <span class="strong">{e.pflicht}</span>
               <p class="quiet">{[e.date ? datum(e.date) : '', e.notice, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
+              {#if e.question}
+                <p class="note" data-testid="frage-{e.id}">{e.question}</p>
+                <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), antworten(e.id))}>
+                  {#if e.id === 'kuenstlersozialabgabe'}
+                    <label class="field"><span>{t('vw.v3.ksa')}</span><select bind:value={ant.kuenstlersozialabgabe_grundlage}><option value=""></option><option value="abs2">{t('vw.v3.ksa.abs2')}</option><option value="abs1">{t('vw.v3.ksa.abs1')}</option></select></label>
+                  {:else}
+                    {#each [jahr - 1, jahr] as j (j)}
+                      {#if e.id === 'oss'}
+                        <label class="field"><span>{t('vw.v3.oss', { jahr: j })}</span><input inputmode="decimal" bind:value={ant[`erloese_nichtunternehmer_eu:${j}`]} /></label>
+                      {:else if e.id === 'intrastat'}
+                        <label class="field"><span>{t('vw.v3.versendung', { jahr: j })}</span><input inputmode="decimal" bind:value={ant[`versendungen_eu:${j}`]} /></label>
+                        <label class="field"><span>{t('vw.v3.eingang', { jahr: j })}</span><input inputmode="decimal" bind:value={ant[`eingaenge_eu:${j}`]} /></label>
+                      {/if}
+                    {/each}
+                  {/if}
+                  <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
+                </form>
+              {/if}
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
@@ -469,12 +518,13 @@
     {/if}
     {#if fest}
       <h3 class="titel">{t('vw.ab2.fest', { jahr: fest.geschaeftsjahr })}</h3>
+      {#if fest.einberufung}<p class="note" data-testid="einberufung">{fest.einberufung}</p>{/if}
       <blockquote class="beschluss" data-testid="feststellungsbeschluss">{fest.text}</blockquote>
       <p class="actions left">
         <button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(fest!.text).then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button>
         <button type="button" class="btn" onclick={() => print()}>{t('vw.aus.drucken')}</button>
       </p>
-      <p class="quiet">{fest.notice} {t('vw.ab2.fest.mit')}</p>
+      <p class="quiet">{fest.notice} {Number(fest.jahresueberschuss) >= 0 ? t('vw.ab2.fest.mit') : ''}</p>
     {/if}
     <h3 class="titel">{t('vw.ab2.andro')}</h3>
     {#each androhungen as a (a.id)}
@@ -741,8 +791,16 @@
           {#if id === 'bank'}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as b (b.bank_account_id)}<option value={b.bank_account_id}>{b.name}</option>{/each}</select></label>{/if}
           {#if id === 'adresse'}
             <label class="field"><span>{t('vw.an.anschrift')}</span><input bind:value={af.anschrift} required /></label>
-            <label class="field"><span>{t('vw.an.ab')}</span><input type="date" bind:value={af.ereignis_am} required /></label>
             <label class="check"><input type="checkbox" bind:checked={sitz} /> <span>{t('vw.an.sitz')}</span></label>
+            {#if sitz}
+              <label class="field"><span use:tip={t('vw.v3.gl.tip')}>{t('vw.v3.gl')}</span><input type="date" bind:value={verl.geschaeftsleitung_verlegt_am} /></label>
+              <label class="field"><span use:tip={t('vw.v3.sitz.tip')}>{t('vw.v3.sitz')}</span><input type="date" bind:value={verl.sitz_eingetragen_am} /></label>
+              <label class="field"><span use:tip={t('vw.v3.beschluss.tip')}>{t('vw.v3.beschluss')}</span><input type="date" bind:value={verl.beschlossen_am} /></label>
+              <label class="field"><span>{t('vw.v3.neuersitz')}</span><input bind:value={verl.neuer_sitz} /></label>
+              <label class="field"><span>{t('vw.v3.neuesfa')}</span><input bind:value={verl.neues_finanzamt} /></label>
+            {:else}
+              <label class="field"><span>{t('vw.an.ab')}</span><input type="date" bind:value={af.ereignis_am} required /></label>
+            {/if}
           {/if}
           {#if id === 'nachricht'}
             <label class="field"><span>{t('vw.an.betreff')}</span><input bind:value={af.betreff} required /></label>
@@ -801,7 +859,7 @@
     {#if !dfv || dfv.state === 'entwurf'}
       <p class="actions left"><button type="button" class="btn" aria-expanded={externAuf} onclick={() => (externAuf = !externAuf)}>{t('vw.dfv.extern')}</button></p>
       {#if externAuf}
-        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { year: dfvJahr, transmitted_on: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: externKz38.trim().replace(/\./g, '') } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
+        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { year: dfvJahr, transmitted_on: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: typedNumber(externKz38) } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
           <label class="field"><span>{t('vw.dfv.extern_am')}</span><input type="date" bind:value={externAm} required /></label>
           <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ticket} required /></label>
           <label class="field"><span>{t('vw.dfv.kz38')}</span><input inputmode="numeric" bind:value={externKz38} /></label>

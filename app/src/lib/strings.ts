@@ -13,6 +13,7 @@ import { JE } from './strings/jahr.ts'
 import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { USTREST } from './strings/ustrest.ts'
+import { ANZAHLUNG } from './strings/anzahlung.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { VERWALTUNG2 } from './strings/verwaltung2.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
@@ -23,6 +24,9 @@ import { BUECHER } from './strings/buecher.ts'
 import { STEUERN } from './strings/steuern.ts'
 import { BERICHTE } from './strings/berichte.ts'
 import { BOOKS5 } from './strings/books5.ts'
+import { BOOKS6 } from './strings/books6.ts'
+import { ERFASSUNG } from './strings/erfassung.ts'
+import { BOOKS7 } from './strings/books7.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1311,6 +1315,8 @@ export const S = {
   'op.zustand.offen': { de: 'offen', en: 'open' },
   'op.zustand.ausgeglichen': { de: 'ausgeglichen', en: 'settled' },
   'op.zustand.guthaben': { de: 'Guthaben', en: 'credit' },
+  'op.zustand.settled': { de: 'settled', en: 'settled by the Schlussrechnung' },
+  'op.anzahlung': { de: 'Angeforderte Anzahlung', en: 'Requested prepayment' },
   'op.betrag': { de: 'Betrag', en: 'Amount' },
   'op.gezahlt.label': { de: 'Gezahlt', en: 'Paid' },
   'op.gezahlt': { de: 'Zahlung gebucht.', en: 'Payment booked.' },
@@ -1986,6 +1992,7 @@ export const S = {
   ...RECHTSFORM,
   ...ZM,
   ...USTREST,
+  ...ANZAHLUNG,
   ...VERBINDEN,
   ...VERWALTUNG,
   ...VERWALTUNG2,
@@ -1995,6 +2002,9 @@ export const S = {
   ...STEUERN,
   ...BERICHTE,
   ...BOOKS5,
+  ...BOOKS6,
+  ...ERFASSUNG,
+  ...BOOKS7,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

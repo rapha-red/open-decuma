@@ -82,8 +82,26 @@ pub fn nutzungsdauer(
     }
 }
 
+/// A building's purchase without the split of its cost onto Grund und Boden: none of its lines is
+/// on the Konto of Grund und Boden and the person did not say it holds none (H 7.3 EStH,
+/// Kaufpreisaufteilung; no Restwertmethode).
+pub fn aufteilung_fehlt(linien: &[&str], grund_und_boden: Option<&str>, ohne_grund_und_boden: bool) -> bool {
+    !ohne_grund_und_boden && !grund_und_boden.is_some_and(|l| linien.contains(&l))
+}
+
+/// An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb
+/// anlagenverzeichnis-und-afa.md, "Anlagen im Bau und geleistete Anzahlungen"): it entered its
+/// position by an Umbuchung on the day of completion (`lieferung`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ImBau {
+    /// The Konto im Bau or of the Anzahlung.
+    pub konto: String,
+    /// The day of the first cost on it.
+    pub zugang: NaiveDate,
+}
+
 /// An Anlage of the Verzeichnis as the computations read it.
-#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Anlage {
     #[serde(rename = "name")]
     pub bezeichnung: String,
@@ -101,6 +119,20 @@ pub struct Anlage {
     /// How the share of the year of the Abgang is counted: the person's answer, no default.
     #[serde(default)]
     pub zeitanteil: Option<Zeitanteil>,
+    /// A building: the yearly rate in percent (§ 7 Abs. 4 EStG) instead of a useful life.
+    #[serde(default)]
+    pub satz: Option<Betrag>,
+    /// The Konto of its Abschreibung (the kind's); none: Abschreibungen auf Sachanlagen.
+    #[serde(default)]
+    pub afa_konto: Option<String>,
+    #[serde(default)]
+    pub nachtraege: Vec<afa::Nachtrag>,
+    /// Completed from an Anlage im Bau (lieferung is the day of completion).
+    #[serde(default)]
+    pub im_bau: Option<ImBau>,
+    /// Left this position by an Umbuchung on this day (the Anlage im Bau after completion).
+    #[serde(default)]
+    pub umgebucht_am: Option<NaiveDate>,
 }
 
 impl Anlage {
@@ -116,9 +148,49 @@ impl Anlage {
         Some(Linear {
             anschaffungskosten: self.anschaffungskosten,
             lieferung: self.lieferung,
-            jahre: self.jahre?,
+            jahre: if self.satz.is_some() {
+                self.jahre.unwrap_or(0)
+            } else {
+                self.jahre?
+            },
             voll_im_ersten_jahr: self.voll_im_ersten_jahr,
         })
+    }
+    /// The cost with the nachträgliche Anschaffungskosten up to the Stichtag of `jahr`.
+    pub fn ak_bis(&self, jahr: i32, wj_monat: u32) -> Betrag {
+        self.anschaffungskosten
+            + self
+                .nachtraege
+                .iter()
+                .filter(|n| afa::wj_jahr(n.datum, wj_monat) <= jahr)
+                .map(|n| n.betrag)
+                .sum::<Betrag>()
+    }
+    /// The parts for the Anlagenspiegel per position: a completed Anlage im Bau is also the entry
+    /// of its Konto im Bau up to the Umbuchung.
+    pub fn teile(&self) -> Vec<Anlage> {
+        let mut out = vec![self.clone()];
+        if let Some(b) = &self.im_bau {
+            out.push(Anlage {
+                konto: b.konto.clone(),
+                lieferung: b.zugang,
+                jahre: None,
+                satz: None,
+                nachtraege: vec![],
+                im_bau: None,
+                umgebucht_am: Some(self.lieferung),
+                abgang: None,
+                ..self.clone()
+            });
+        }
+        out
+    }
+    /// The Konto that holds the Anlage at a day (the Konto im Bau before completion).
+    pub fn konto_am(&self, tag: NaiveDate) -> &str {
+        match &self.im_bau {
+            Some(b) if tag < self.lieferung => &b.konto,
+            _ => &self.konto,
+        }
     }
     /// The Abschreibung of a Wirtschaftsjahr (a GWG in full in its year, a pool by fifths from the
     /// rule data, an Anlage by its plan; in the year of an Abgang the share up to it).
@@ -146,10 +218,13 @@ impl Anlage {
                 match self.abgang.filter(|a| afa::wj_jahr(*a, wj_monat) == jahr) {
                     // Without the person's answer nothing is computed for the year of the Abgang.
                     Some(a) => match self.zeitanteil {
-                        Some(z) => afa::bis_abgang(&l, wj_monat, r.rundung, a, z).0,
+                        Some(z) => afa::bis_abgang(&l, self.satz, &self.nachtraege, wj_monat, r.rundung, a, z).0,
                         None => Betrag::ZERO,
                     },
-                    None => afa::im_jahr(&afa::plan(&l, wj_monat, r.rundung), jahr),
+                    None => afa::im_jahr(
+                        &afa::plan_voll(&l, self.satz, &self.nachtraege, wj_monat, r.rundung),
+                        jahr,
+                    ),
                 }
             }
         }
@@ -176,11 +251,23 @@ pub struct Abgang {
 }
 
 /// No product default (verdict 6 of 2026-11-25): a share of a year is computed only with the
-/// person's own setting `z`; without it the Abgang asks and nothing is booked.
-pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Betrag, z: Option<Zeitanteil>) -> Abgang {
+/// person's own setting `z`; without it the Abgang asks and nothing is booked. `satz` and
+/// `nachtraege` as in the plan (a building, nachträgliche Anschaffungskosten).
+#[allow(clippy::too_many_arguments)]
+pub fn abgang(
+    a: &Linear,
+    satz: Option<Betrag>,
+    nachtraege: &[afa::Nachtrag],
+    wj_monat: u32,
+    r: &Regeln,
+    tag: NaiveDate,
+    erloes: Betrag,
+    z: Option<Zeitanteil>,
+) -> Abgang {
+    let bis = |z| afa::bis_abgang(a, satz, nachtraege, wj_monat, r.rundung, tag, z);
     // Whatever the unit, nothing is left to share when the year starts at book value zero.
-    let (null, rest0) = afa::bis_abgang(a, wj_monat, r.rundung, tag, Zeitanteil::MonateOhneAbgangsmonat);
-    let (mit, _) = afa::bis_abgang(a, wj_monat, r.rundung, tag, Zeitanteil::MonateMitAbgangsmonat);
+    let (null, rest0) = bis(Zeitanteil::MonateOhneAbgangsmonat);
+    let (mit, _) = bis(Zeitanteil::MonateMitAbgangsmonat);
     if null.is_zero() && mit.is_zero() {
         return Abgang {
             afa: Some(Betrag::ZERO),
@@ -191,7 +278,7 @@ pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Bet
     }
     match z {
         Some(z) => {
-            let (afa, rest) = afa::bis_abgang(a, wj_monat, r.rundung, tag, z);
+            let (afa, rest) = bis(z);
             Abgang {
                 afa: Some(afa),
                 restbuchwert: Some(rest),
@@ -209,14 +296,21 @@ pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Bet
 }
 
 /// The candidates of every unit of the share, for the Rückfrage.
-pub fn abgang_kandidaten(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate) -> Vec<(Zeitanteil, Betrag)> {
+pub fn abgang_kandidaten(
+    a: &Linear,
+    satz: Option<Betrag>,
+    nachtraege: &[afa::Nachtrag],
+    wj_monat: u32,
+    r: &Regeln,
+    tag: NaiveDate,
+) -> Vec<(Zeitanteil, Betrag)> {
     [
         Zeitanteil::MonateOhneAbgangsmonat,
         Zeitanteil::MonateMitAbgangsmonat,
         Zeitanteil::Tage,
     ]
     .into_iter()
-    .map(|z| (z, afa::bis_abgang(a, wj_monat, r.rundung, tag, z).0))
+    .map(|z| (z, afa::bis_abgang(a, satz, nachtraege, wj_monat, r.rundung, tag, z).0))
     .collect()
 }
 
@@ -238,6 +332,10 @@ pub struct Spiegelzeile {
     pub anschaffungskosten_beginn: Betrag,
     pub zugaenge: Betrag,
     pub abgaenge: Betrag,
+    /// Umbuchungen (§ 284 Abs. 3 Satz 2 HGB): an Anlage im Bau completed, minus in its row, plus in
+    /// the row of its kind; over all rows they sum to zero.
+    #[serde(default)]
+    pub umbuchungen: Betrag,
     pub anschaffungskosten_ende: Betrag,
     pub abschreibungen_beginn: Betrag,
     pub abschreibungen_jahr: Betrag,
@@ -270,24 +368,31 @@ pub fn spiegel(
             .abgang
             .map(|t| afa::wj_jahr(t, wj_monat))
             .or_else(|| (a.behandlung() == Behandlung::Gwg && gwg_als_abgang).then_some(zugang));
-        if zugang > jahr || weg.is_some_and(|w| w < jahr) {
+        let umgebucht = a.umgebucht_am.map(|t| afa::wj_jahr(t, wj_monat));
+        if zugang > jahr || weg.is_some_and(|w| w < jahr) || umgebucht.is_some_and(|u| u < jahr) {
             continue;
         }
         let vor = a.kumuliert(jahr - 1, r, wj_monat, f);
         let jetzt = a.afa(jahr, r, wj_monat, f);
-        if zugang == jahr {
+        if zugang == jahr && a.im_bau.is_some() {
+            z.umbuchungen += a.anschaffungskosten;
+        } else if zugang == jahr {
             z.zugaenge += a.anschaffungskosten;
         } else {
-            z.anschaffungskosten_beginn += a.anschaffungskosten;
+            z.anschaffungskosten_beginn += a.ak_bis(jahr - 1, wj_monat);
             z.abschreibungen_beginn += vor;
         }
+        z.zugaenge += a.ak_bis(jahr, wj_monat) - a.ak_bis(jahr - 1, wj_monat);
         z.abschreibungen_jahr += jetzt;
         if weg == Some(jahr) {
-            z.abgaenge += a.anschaffungskosten;
+            z.abgaenge += a.ak_bis(jahr, wj_monat);
             z.abschreibungen_abgaenge += vor + jetzt;
         }
+        if umgebucht == Some(jahr) {
+            z.umbuchungen -= a.anschaffungskosten;
+        }
     }
-    z.anschaffungskosten_ende = z.anschaffungskosten_beginn + z.zugaenge - z.abgaenge;
+    z.anschaffungskosten_ende = z.anschaffungskosten_beginn + z.zugaenge - z.abgaenge + z.umbuchungen;
     z.abschreibungen_ende = z.abschreibungen_beginn + z.abschreibungen_jahr - z.abschreibungen_abgaenge;
     z.buchwert_ende = z.anschaffungskosten_ende - z.abschreibungen_ende;
     z.buchwert_vorjahr = z.anschaffungskosten_beginn - z.abschreibungen_beginn;

@@ -76,10 +76,10 @@
       busy = false
     }
   }
-  const WEGE = $derived((p?.kind === 'forderung' ? ['bank', 'bar'] : ['bank', 'bar', 'privat_ausgelegt']) as ('bank' | 'bar' | 'privat_ausgelegt')[])
+  const WEGE = $derived((p?.kind !== 'verbindlichkeit' ? ['bank', 'bar'] : ['bank', 'bar', 'privat_ausgelegt']) as ('bank' | 'bar' | 'privat_ausgelegt')[])
 </script>
 
-<Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.kind === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit')} · ${t(`op.zustand.${p.state}` as Key)}` : undefined} {close} {trail}>
+<Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.kind === 'forderung' ? 'op.forderung' : p.kind === 'anzahlung' ? 'op.anzahlung' : 'op.verbindlichkeit')} · ${t(`op.zustand.${p.state}` as Key)}` : undefined} {close} {trail}>
   {#if p}
     <dl class="facts eins">
       <div class="fact"><dt>{t('op.betrag')}</dt><dd class="betrag">{geld(p.amount)}</dd></div>
@@ -88,7 +88,9 @@
       <div class="fact"><dt>{t('op.datum')}</dt><dd>{datum(p.date)}{p.leistungsdatum && p.leistungsdatum !== p.date ? ` · ${t('beleg.feld.leistungsdatum')} ${datum(p.leistungsdatum)}` : ''}</dd></div>
       {#if ausgebucht}<div class="fact"><dt>{t('opd.aus')}</dt><dd><a href={href(`/auswertungen/journal/${ausgebucht.buchung_id}`)} data-testid="ausfall">{geld(ausgebucht.betrag)} · {datum(ausgebucht.datum)}</a></dd></div>{/if}
       <div class="fact"><dt>{t('op.alter')}</dt><dd>{t('op.tage', { n: p.alter_tage })}</dd></div>
-      <div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.number })}</a></dd></div>
+      <!-- An Anzahlungsrechnung has no Buchung: the Posten is the Rechnung itself. -->
+      {#if p.kind === 'anzahlung'}<div class="fact"><dt>{t('re.art.anzahlung')}</dt><dd><a href={href(`/einnahmen/rechnungen/${p.posten_id}`)}>{p.rechnungsnummer}</a></dd></div>
+      {:else}<div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.number })}</a></dd></div>{/if}
       {#if p.beleg_ids.length}<div class="fact"><dt>{t('nav.belege')}</dt><dd>{#each p.beleg_ids as b, i (b)}<a href={href(`/belege/alle/${b}`)}>{p.rechnungsnummer && i === 0 ? p.rechnungsnummer : t('op.beleg_ansehen')}</a> {/each}</dd></div>{/if}
     </dl>
 

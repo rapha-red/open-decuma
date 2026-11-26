@@ -96,10 +96,12 @@ pub fn antwort_grund(
 /// input service takes only a key without Vorsteuer or a § 13b key; § 15 Abs. 1 Satz 1 Nr. 1
 /// Satz 2 UStG). A key without a rate that an Eigenbeleg cannot carry rests on a document of its
 /// own (Einfuhrumsatzsteuer: the customs notice; a tax-free intra-Community acquisition): never
-/// proposed either.
-pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool) -> bool {
+/// proposed either. `satz_gelesen`: the key follows the rate read on the Beleg's line; a positive
+/// rate read there answers a `nachfrage` about the tax the Beleg shows, as a steuersatz given to the
+/// capture does (a rate of 0 does not: it cannot tell a tax-free supply from tax not shown).
+pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool, satz_gelesen: bool) -> bool {
     k.richtung == "ausgabe"
-        && k.nachfrage.is_none()
+        && (k.nachfrage.is_none() || (satz_gelesen && r.satz.is_some_and(|s| s > Betrag::ZERO)))
         && k.schluessel != "bewirtung"
         && r.richtung == "eingang"
         && r.steuer_schuldet.as_deref() != Some("empfaenger")
@@ -117,6 +119,7 @@ async fn menge(
     datum: chrono::NaiveDate,
     schluessel: impl Fn(&KategorieRegel) -> Vec<&String>,
     ohne_beleg: bool,
+    satz_gelesen: bool,
 ) -> Result<Vec<KategorieRegel>, Error> {
     let (_, kategorien) = regeln::kategorien(ctx, datum).await?;
     let plan = journal::plan(ctx, betrieb, datum, false).await?;
@@ -126,7 +129,8 @@ async fn menge(
         .filter(|k| {
             schluessel(k).into_iter().any(|key| {
                 plan.regel(key).is_ok_and(|r| {
-                    vorschlagbar(k, r, ohne_beleg) && journal::zulassen(r, status, &plan.schluessel).is_ok()
+                    vorschlagbar(k, r, ohne_beleg, satz_gelesen)
+                        && journal::zulassen(r, status, &plan.schluessel).is_ok()
                 }) && plan.konto_der_regel(k.konto_fuer(key)).is_ok()
             })
         })
@@ -170,9 +174,10 @@ fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_po
     }
 }
 
-/// What the Vorgang's one Beleg was read as, when it is a case for the question: a Vorgang read
-/// without doubt, with lines of which at least one has no Kategorie, and a debit (an expense)
-/// amount. `rueckfrage`: also while a Rückfrage `kategorie_waehlen` holds the Vorgang.
+/// What the Vorgang's one Beleg was read as, when it is a case for the question: lines of which
+/// at least one has no Kategorie, a debit (an expense) amount, and the facts the question uses
+/// (Aussteller, text, amounts per line) read without doubt; another field still to check does not
+/// hold the decision back. `rueckfrage`: also while a Rückfrage `kategorie_waehlen` holds the Vorgang.
 async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(Uuid, Uuid, eingang::Felder)>, Error> {
     let (zustand, vorschlag, betrieb): (String, bool, Uuid) =
         sqlx::query_as("select zustand, vorschlag is not null, betrieb_id from vorgang where id = $1")
@@ -194,15 +199,29 @@ async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(
         return Ok(None);
     };
     let f = daten.felder;
-    let fall = !f.zu_pruefen()
+    let fall = !fakten_unsicher(&f)
         && f.zeilen.iter().any(|z| z.kategorie.is_none())
         && f.belegdatum.is_some()
         && f.brutto_gesamt().is_some_and(|b| b > Betrag::ZERO);
     Ok(fall.then_some((*beleg, betrieb, f)))
 }
 
+/// A fact the question gives the provider is still "bitte prüfen": Aussteller, text, gross amount,
+/// or an amount or rate of a line.
+fn fakten_unsicher(f: &eingang::Felder) -> bool {
+    let z = |x: Option<Zustand>| x == Some(Zustand::BittePruefen);
+    z(f.aussteller.as_ref().map(|x| x.zustand))
+        || z(f.leistung.as_ref().map(|x| x.zustand))
+        || z(f.brutto.as_ref().map(|x| x.zustand))
+        || f.zeilen.iter().any(|l| {
+            [&l.netto, &l.steuersatz, &l.steuer, &l.brutto]
+                .iter()
+                .any(|x| z(x.as_ref().map(|x| x.zustand)))
+        })
+}
+
 /// Sets the Vorschlag of a Vorgang from its reading with these Kategorien on the lines (index,
-/// key, where it came from), and the state `vorgeschlagen`. False when the Vorgang is no case for
+/// key, where it came from), and the state `vorgeschlagen` (`gelesen` while a field needs a look). False when the Vorgang is no case for
 /// it any more.
 pub(crate) async fn vorschlag_setzen(
     ctx: &mut Ctx,
@@ -233,7 +252,7 @@ pub(crate) async fn vorschlag_setzen(
         .bind(crate::json(&v)?)
         .execute(ctx.db())
         .await?;
-    eingang::zustand_setzen(ctx, vorgang, "vorgeschlagen").await?;
+    eingang::zustand_setzen(ctx, vorgang, eingang::zustand_mit_vorschlag(&f)).await?;
     Ok(true)
 }
 
@@ -274,7 +293,7 @@ pub enum Ergebnis {
     Vorgeschlagen,
     /// It was not: the Vorgang waits with the Rückfrage.
     Rueckfrage,
-    /// The Vorgang is no case for the question (booked, already proposed, several lines, a field
+    /// The Vorgang is no case for the question (booked, already proposed, a fact of the question
     /// to check).
     Nichts,
     /// A debit without Beleg whose Kategorie needs one (Vorsteuer only from a Rechnung): its
@@ -300,6 +319,7 @@ pub struct KategorieVorschlagen;
 
 impl Command for KategorieVorschlagen {
     const NAME: &'static str = "case.propose_category";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).";
     type Payload = VorgangPayload;
     type Output = Entschieden;
@@ -327,6 +347,7 @@ impl Command for KategorieVorschlagen {
                 datum,
                 je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
                 false,
+                z.steuersatz.is_some(),
             )
             .await?;
             if menge.is_empty() {
@@ -532,10 +553,19 @@ impl Command for BankumsatzKategorieVorschlagen {
             tag,
             |k| k.steuerschluessel.get("0").into_iter().collect(),
             true,
+            false,
         )
         .await?;
         // The Kategorien that need a Beleg are options too: a confident one asks for the Beleg.
-        let alle = menge(ctx, betrieb, tag, |k| k.steuerschluessel.values().collect(), false).await?;
+        let alle = menge(
+            ctx,
+            betrieb,
+            tag,
+            |k| k.steuerschluessel.values().collect(),
+            false,
+            false,
+        )
+        .await?;
         if ohne_beleg.is_empty() {
             return Ok(nichts);
         }

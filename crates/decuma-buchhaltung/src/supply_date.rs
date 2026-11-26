@@ -1,0 +1,130 @@
+//! The day of the supply when the Beleg names none (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+//! "Tag der Leistung, wenn der Beleg keinen nennt"; § 14 Abs. 4 Satz 1 Nr. 6 UStG, §§ 31 Abs. 4, 33,
+//! 34 UStDV, Abschnitte 14.5 Abs. 16 and 15.2a Abs. 1a UStAE). The day decides the period of the
+//! Vorsteuer, so it is never set silently: read from the Beleg (a day, a month, or the statement
+//! that it equals the invoice date on an invoice that is no E-Rechnung), else asked with the
+//! Belegdatum as the proposal the person confirms.
+
+use chrono::{Datelike, NaiveDate};
+use decuma_core::Betrag;
+
+use crate::eingang::{Belegart, Feld, Felder};
+
+/// The last day of a calendar month `YYYY-MM` (§ 31 Abs. 4 UStDV: the month as the time of the
+/// supply; a span counts with its last day, Abschnitt 14.5 Abs. 16 Nr. 4 UStAE).
+pub fn month_end(month: &str) -> Option<NaiveDate> {
+    let first = NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d").ok()?;
+    first.checked_add_months(chrono::Months::new(1))?.pred_opt()
+}
+
+/// What the reading found about the time of the supply, applied to a reading without a
+/// Leistungsdatum: the month named (`supply_period`) gives its last day; the statement
+/// "Leistungsdatum entspricht Rechnungsdatum" gives the Belegdatum, on an invoice that is no
+/// E-Rechnung only (an E-Rechnung counts with the date of its structured part, Abschnitt 14.5
+/// Abs. 16 Satz 4 UStAE). The day keeps the state of what it rests on.
+pub fn from_reading(f: &mut Felder, e_invoice: bool) {
+    if f.leistungsdatum.is_some() {
+        return;
+    }
+    let tag = match (&f.supply_period, &f.supply_date_as_invoice_date, &f.belegdatum) {
+        (Some(m), _, _) => month_end(&m.wert).map(|d| (d, m.zustand)),
+        (None, Some(s), Some(b)) if s.wert && !e_invoice => Some((b.wert, s.zustand.max(b.zustand))),
+        _ => None,
+    };
+    if let Some((wert, zustand)) = tag {
+        f.leistungsdatum = Some(Feld { wert, zustand });
+    }
+}
+
+/// The question for the day of the supply of a Beleg that names none: the Belegdatum as the
+/// proposal. `only_same_month`: an invoice above the small-amount limit (it lacks a required
+/// detail), where the proposal holds only when the supply was in the month of the invoice
+/// (Abschnitt 15.2a Abs. 1a Satz 8 UStAE); a Kleinbetragsrechnung or a Fahrausweis need not name
+/// the day (§§ 33, 34 UStDV).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub proposal: NaiveDate,
+    pub only_same_month: bool,
+}
+
+/// `grenze`: the limit of a small-amount invoice on that day (rechnungspruefung::kleinbetrag_grenze).
+pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Option<Betrag>, grenze: Betrag) -> Question {
+    let klein = matches!(belegart, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis))
+        || brutto.is_some_and(|b| b <= grenze);
+    Question {
+        proposal: belegdatum,
+        only_same_month: !klein,
+    }
+}
+
+impl Question {
+    /// The refusal that asks; nothing of the Vorsteuer is booked until the person answers.
+    pub fn error(&self, n: usize, bezeichnung: &str) -> decuma_commands::Error {
+        let (p, p_de) = (self.proposal, crate::DE.tag(self.proposal));
+        let (nur, nur_de) = if self.only_same_month {
+            (
+                "; it holds only when the supply was made in that month",
+                "; er gilt nur, wenn die Leistung in diesem Monat erbracht wurde",
+            )
+        } else {
+            ("", "")
+        };
+        crate::validation(
+            format!("line {n}: the Beleg names no day of the supply; it decides the period of „{bezeichnung}“"),
+            format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung; er bestimmt den Zeitraum für „{bezeichnung}“."),
+        )
+        .next(format!(
+            "Proposal: {p}, the invoice date{nur}. Confirm it as leistungsdatum (several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
+        ))
+        .next_de(format!(
+            "Vorschlag: {p_de}, das Belegdatum{nur_de}. Bestätige ihn als Leistungsdatum (mehrere Belege auf einmal: Rechnungseingang bestätigen) oder trag den Tag der Leistung ein."
+        ))
+    }
+}
+
+/// Paid before a supply that falls in a later month (a ticket bought ahead, a receipt paid before
+/// the pick-up): whether the Vorsteuer counts with payment and Beleg or with the supply is open at
+/// the source, so the person chooses (kb rule 6; never decided by the product).
+pub fn prepaid_open(supply: NaiveDate, payment: NaiveDate) -> bool {
+    (payment.year(), payment.month()) < (supply.year(), supply.month())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eingang::Zustand;
+
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+    fn g<T>(wert: T) -> Option<Feld<T>> {
+        Some(Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        })
+    }
+
+    #[test]
+    fn the_day_from_what_the_beleg_says() {
+        let mut f = Felder {
+            belegdatum: g(d("2026-03-10")),
+            supply_date_as_invoice_date: g(true),
+            ..Default::default()
+        };
+        let mut e = f.clone();
+        from_reading(&mut f, false);
+        from_reading(&mut e, true);
+        assert_eq!(
+            (f.leistungsdatum.map(|x| x.wert), e.leistungsdatum),
+            (Some(d("2026-03-10")), None)
+        );
+        let mut m = Felder {
+            belegdatum: g(d("2026-04-02")),
+            supply_period: g("2026-03".into()),
+            ..Default::default()
+        };
+        from_reading(&mut m, false);
+        assert_eq!(m.leistungsdatum.map(|x| x.wert), Some(d("2026-03-31")));
+        assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));
+    }
+}

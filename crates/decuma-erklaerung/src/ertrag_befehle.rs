@@ -746,6 +746,15 @@ pub async fn als_meldung(
                 }
                 b.abschluss = Some(crate::jahr_meldung::zwei(st.abschluss_kst + st.abschluss_soli));
             }
+            // Einlagen in the Kapitalrücklage of the year, recorded outside the result (Anlage KSt 1 F;
+            // kb koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung").
+            let einlagen = einlagen_kapitalruecklage(ctx, jahr).await?;
+            if !einlagen.is_zero() {
+                b.zeilen.push(crate::jahr_meldung::Zeile {
+                    herkunft: "berechnet".into(),
+                    ..rechenzeile("einlagen_kapitalruecklage", einlagen, sp)
+                });
+            }
             b.rueckfragen = fragen(&kst.rueckfragen);
             b.markierungen = marken(&kst.markierungen);
             b.bericht = serde_json::to_value(kst).unwrap_or_default();
@@ -775,6 +784,37 @@ pub async fn als_meldung(
     }
     b.zusatz = json!({ "vordrucke": e.vordrucke });
     Ok(b)
+}
+
+/// The Einlagen of the year in the Kapitalrücklage (Konten of the position passiva.A.II): Haben
+/// minus Soll of the year, without the Saldenvortrag.
+async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let (von, bis) = (
+        NaiveDate::from_ymd_opt(jahr, 1, 1).expect("date"),
+        NaiveDate::from_ymd_opt(jahr, 12, 31).expect("date"),
+    );
+    let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, betrieb, bis, false).await else {
+        return Ok(Betrag::ZERO);
+    };
+    let konten: Vec<String> = plan
+        .konten
+        .values()
+        .filter(|k| k.position.as_deref() == Some("passiva.A.II"))
+        .map(|k| k.nummer.clone())
+        .collect();
+    Ok(sqlx::query_scalar(
+        "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+           from buchungszeile l join buchung b on b.id = l.buchung_id
+          where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
+            and not coalesce(b.erfassung ? 'saldenvortrag', false)",
+    )
+    .bind(betrieb)
+    .bind(von)
+    .bind(bis)
+    .bind(konten)
+    .fetch_one(ctx.db())
+    .await?)
 }
 
 /// The line of the official form of scheme line `schluessel` of the return `art` (kst, gewst) in

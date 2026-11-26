@@ -50,12 +50,12 @@ impl Eintrag {
     ) -> Self {
         let weg = a.behandlung() != Behandlung::Sammelposten && a.abgang.is_some_and(|t| t <= stichtag);
         Eintrag {
-            konto: a.konto.clone(),
-            aufwand: aufwand.into(),
+            konto: a.konto_am(stichtag).into(),
+            aufwand: a.afa_konto.clone().unwrap_or_else(|| aufwand.into()),
             buchwert: if weg {
                 Betrag::ZERO
             } else {
-                a.anschaffungskosten - a.kumuliert(jahr, r, wj_monat, f)
+                a.ak_bis(jahr, wj_monat) - a.kumuliert(jahr, r, wj_monat, f)
             },
             afa: a.afa(jahr, r, wj_monat, f),
         }

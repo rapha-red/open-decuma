@@ -306,6 +306,10 @@ impl Command for InRechnungUmwandeln {
             angebot_id: Some(a.angebot_id),
             teilleistungen: false,
             zahlungstermin_vereinbart: false,
+            art: None,
+            anzahlungen: vec![],
+            service_time_not_agreed: false,
+            received_on: None,
         };
         let id = rechnung::entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
         rechnung::lesen(ctx, id).await
@@ -832,6 +836,7 @@ pub struct SerieAusfuehren;
 
 impl Command for SerieAusfuehren {
     const NAME: &'static str = "recurring_invoice.execute";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AusfuehrenPayload;
@@ -861,6 +866,10 @@ impl Command for SerieAusfuehren {
             angebot_id: None,
             teilleistungen: false,
             zahlungstermin_vereinbart: false,
+            art: None,
+            anzahlungen: vec![],
+            service_time_not_agreed: false,
+            received_on: None,
         };
         let (rechnung_id, rueckfrage_id) = match rechnung::entwurf_schreiben(
             ctx,

@@ -549,12 +549,19 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
         };
     }
     let name = feld_name(feld);
-    validation(
+    let e = validation(
         format!("the {feld} is missing; it decides the Meldezeitraum of {key}"),
         format!("Das {name} fehlt; es bestimmt den Meldezeitraum für „{bez}“."),
-    )
-    .next(format!("Enter the {feld} from the Beleg."))
-    .next_de(format!("Trag das {name} vom Beleg ein."))
+    );
+    // A receipt often shows only its date: the day of the supply is asked, never assumed (no
+    // source read lets the Belegdatum stand for it; it decides the period, ADR 0039).
+    if feld == "leistungsdatum" {
+        return e
+            .next("Enter the Leistungsdatum: the day of the supply or service; if the Beleg names none, the day it was carried out.")
+            .next_de("Trag das Leistungsdatum ein: den Tag der Lieferung oder Leistung; nennt der Beleg keinen, den Tag, an dem sie ausgeführt wurde.");
+    }
+    e.next(format!("Enter the {feld} from the Beleg."))
+        .next_de(format!("Trag das {name} vom Beleg ein."))
 }
 
 /// The German name of a day field of the Beleg, for a text a person reads.
@@ -777,7 +784,7 @@ pub struct Neu {
 /// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
 /// because the Command holds the chain lock of the Mandant.
 /// The Mandantenart a Konto is reserved to, by its SKR04 function: the Privatkonten and the
-/// unentgeltliche Wertabgabe of an Einzelunternehmen (2101, 2131, 2181, 4640; the lists mark 2101 and
+/// unentgeltliche Wertabgabe of an Einzelunternehmen (2101, 2131, 2181, 4640, 4630; the lists mark 2101 and
 /// 2181 "nur Einzelunternehmen", Fußnote 22; the Wertabgabe of a company's asset is refused, verdict
 /// 5c) and the Vollhafter blocks of a Personengesellschaft (2100, 2180 and their per-Gesellschafter
 /// numbers 2 to 8; kb jahresabschluss/gliederung-bilanz-und-guv.md, verdict 11).
@@ -788,7 +795,7 @@ pub fn konto_nur_fuer(plan: &Plan, konto: &str) -> Option<&'static str> {
     } else {
         k.skr04.as_deref().unwrap_or("")
     };
-    if ["2101", "2131", "2181", "4640"].contains(&skr04) {
+    if ["2101", "2131", "2181", "4640", "4630"].contains(&skr04) {
         return Some("natuerliche_person");
     }
     let (entnahme, einlage) = if plan.version.kennung == KONTENRAHMEN {

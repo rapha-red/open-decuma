@@ -11,7 +11,7 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0005 | [Every state change is a typed command from one registry](0005-command-layer.md) | accepted |
 | 0006 | [Immutable double-entry journal; filings are computed from it](0006-immutable-journal.md) | accepted |
 | 0007 | [One database, shared schema, row-level security per Mandant](0007-row-level-security.md) | accepted |
-| 0008 | [Ports are Rust traits with HTTP providers; no plugin system](0008-ports.md) | accepted |
+| 0008 | [Ports are Rust traits with HTTP providers; no plugin system](0008-ports.md) | accepted; model providers superseded by 0049 |
 | 0009 | [Transmission port; release bound to a hash; ERiC in its own process](0009-transmission.md) | accepted |
 | 0010 | [One rule mechanism for Kontierung, automation and approval policy](0010-rule-mechanism.md) | accepted |
 | 0011 | [Bank ladder; no bank credentials on a server run for others](0011-bank-access.md) | accepted |
@@ -48,7 +48,9 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0042 | [Year-end 1: Anlagenverzeichnis, closing entries, Jahresabschluss, year lock](0042-year-end-1.md) | accepted |
 | 0043 | [Year-end 2: yearly returns from the Journal](0043-year-end-2.md) | accepted |
 | 0044 | [Agent harness surface: tool catalogue, dry run, Begründung on agent writes](0044-agent-harness-surface.md) | accepted |
-| 0045 | [Model ports: decision port, usage report, generic chat-completions provider](0045-model-ports-and-chat-completions-provider.md) | accepted |
+| 0045 | [Model ports: decision port, usage report, generic chat-completions provider](0045-model-ports-and-chat-completions-provider.md) | accepted; provider superseded by 0049 |
 | 0046 | [Remote MCP over Streamable HTTP and OAuth for connected apps](0046-remote-mcp-and-oauth.md) | accepted |
 | 0047 | [An API-Schlüssel without Freigabeklassen only reads](0047-read-only-api-schluessel.md) | accepted |
 | 0048 | [English public names](0048-english-public-names.md) | accepted |
+| 0049 | [Ports and hooks, no built-in AI features](0049-ports-and-hooks-no-built-in-ai-features.md) | accepted |
+| 0050 | [What needs attention in one query; Commands no program runs](0050-attention-list-and-run-by.md) | accepted |

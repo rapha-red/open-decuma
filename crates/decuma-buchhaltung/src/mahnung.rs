@@ -712,6 +712,8 @@ pub struct Mahnfall {
     pub offen: Betrag,
     pub gebuehren: Betrag,
     pub zinsen: Zinsaufstellung,
+    /// The whole claim: `offen`, `gebuehren` and the interest (none counts as zero).
+    pub total_claim: Betrag,
     #[serde(rename = "draft")]
     pub entwurf: Option<Mahnung>,
     pub mahnungen: Vec<Mahnung>,
@@ -825,7 +827,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
                 } else {
                     d.aufschlag_unternehmer
                 };
-                let zahlungen = zahlungen_des_postens(ctx, r.buchung_id).await?;
+                let zahlungen = zahlungen_des_postens(ctx, r.posten_id()).await?;
                 let brutto = rechnung::summen(&r.positionen).brutto;
                 zinsen(brutto, &zahlungen, ab, heute, aufschlag, d, &kosten, e.jahr_365)
             }
@@ -858,6 +860,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
             naechste_stufe,
             offen,
             gebuehren,
+            total_claim: offen + gebuehren + zinsen.betrag.unwrap_or_default(),
             zinsen,
             entwurf: ms.iter().find(|m| m.zustand == "entwurf").cloned(),
             mahnungen: ms,

@@ -14,8 +14,7 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
   await expect(feld).toBeVisible()
-  // The test instance reads Belege (DECUMA_READING=fake): no line about the hosted plans.
-  await expect(page.getByTestId('cmd-quiet')).toHaveCount(0)
+  await expect(page.getByText(/gehosteten Tarifen/)).toHaveCount(0) // no AI promise in the open edition (ADR 0049)
   await a11y(page)
   await keinQuerscrollen(page)
   // a command
@@ -33,16 +32,6 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   await page.getByRole('link', { name: 'Belege scannen' }).first().click()
   await expect(page).toHaveURL(/#\/startseite\/scannen$/)
-})
-
-test('Startseite selbst gehostet ohne Leseport: die Zeile sagt, dass Fragen und das Lesen von Belegen in den gehosteten Tarifen kommen', async ({ page }) => {
-  await page.route('**/v1/queries/installation.links', async (r) => {
-    const echt = await r.fetch()
-    await r.fulfill({ response: echt, json: { ...(await echt.json()), lesung: false } })
-  })
-  await muster(page)
-  await page.goto('/#/startseite')
-  await expect(page.getByTestId('cmd-quiet')).toHaveText('Fragen und das automatische Lesen von Belegen gibt es in den gehosteten Tarifen.')
 })
 
 test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nächster Schritt und keine Entwarnung', async ({ page }) => {

@@ -1,0 +1,507 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Nachtrag to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; Books 6): the rows of the taxonomy 6.9 for the
+# asset Konten of the kinds (kb jahresabschluss/anlagenverzeichnis-und-afa.md, table of the kinds and section
+# "Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen"), and the positions below Sachanlagen and Finanzanlagen
+# these rows need (parent by the name of the row). The Abschreibung Konten (kb names 6220 only): 6221 on the
+# row of the buildings and 6200 on the one of the other intangible assets as the taxonomy names them, 6222
+# (vehicles, a Sachanlage) on the row of 6220; to be confirmed by the kb (books6 question).
+art = "abschluss"
+kennung = "ebilanz_nachtrag_1"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = false
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.0135"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0135"
+soll = "bs.ass.fixAss.intan.concessionBrands.software"
+haben = "bs.ass.fixAss.intan.concessionBrands.software"
+
+[[eintrag]]
+schluessel = "skr03.0027"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0027"
+soll = "bs.ass.fixAss.intan.concessionBrands.software"
+haben = "bs.ass.fixAss.intan.concessionBrands.software"
+
+[[eintrag]]
+schluessel = "skr04.0215"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0215"
+soll = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+haben = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+
+[[eintrag]]
+schluessel = "skr03.0065"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0065"
+soll = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+haben = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+
+[[eintrag]]
+schluessel = "skr04.0235"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0235"
+soll = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land"
+haben = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land"
+
+[[eintrag]]
+schluessel = "skr03.0085"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0085"
+soll = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land"
+haben = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land"
+
+[[eintrag]]
+schluessel = "skr04.0240"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0240"
+soll = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+haben = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+
+[[eintrag]]
+schluessel = "skr03.0090"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0090"
+soll = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+haben = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+
+[[eintrag]]
+schluessel = "skr04.0300"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0300"
+soll = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+haben = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+
+[[eintrag]]
+schluessel = "skr03.0140"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0140"
+soll = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+haben = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+
+[[eintrag]]
+schluessel = "skr04.0420"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0420"
+soll = "bs.ass.fixAss.tan.machinery.technEquipm"
+haben = "bs.ass.fixAss.tan.machinery.technEquipm"
+
+[[eintrag]]
+schluessel = "skr03.0240"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0240"
+soll = "bs.ass.fixAss.tan.machinery.technEquipm"
+haben = "bs.ass.fixAss.tan.machinery.technEquipm"
+
+[[eintrag]]
+schluessel = "skr04.0440"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0440"
+soll = "bs.ass.fixAss.tan.machinery.machinery"
+haben = "bs.ass.fixAss.tan.machinery.machinery"
+
+[[eintrag]]
+schluessel = "skr03.0210"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0210"
+soll = "bs.ass.fixAss.tan.machinery.machinery"
+haben = "bs.ass.fixAss.tan.machinery.machinery"
+
+[[eintrag]]
+schluessel = "skr04.0520"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0520"
+soll = "bs.ass.fixAss.tan.otherEquipm.passengerCars"
+haben = "bs.ass.fixAss.tan.otherEquipm.passengerCars"
+
+[[eintrag]]
+schluessel = "skr03.0320"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0320"
+soll = "bs.ass.fixAss.tan.otherEquipm.passengerCars"
+haben = "bs.ass.fixAss.tan.otherEquipm.passengerCars"
+
+[[eintrag]]
+schluessel = "skr04.0540"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0540"
+soll = "bs.ass.fixAss.tan.otherEquipm.comVehicle"
+haben = "bs.ass.fixAss.tan.otherEquipm.comVehicle"
+
+[[eintrag]]
+schluessel = "skr03.0350"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0350"
+soll = "bs.ass.fixAss.tan.otherEquipm.comVehicle"
+haben = "bs.ass.fixAss.tan.otherEquipm.comVehicle"
+
+[[eintrag]]
+schluessel = "skr04.0560"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0560"
+soll = "bs.ass.fixAss.tan.otherEquipm.otherTransportMeans"
+haben = "bs.ass.fixAss.tan.otherEquipm.otherTransportMeans"
+
+[[eintrag]]
+schluessel = "skr03.0380"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0380"
+soll = "bs.ass.fixAss.tan.otherEquipm.otherTransportMeans"
+haben = "bs.ass.fixAss.tan.otherEquipm.otherTransportMeans"
+
+[[eintrag]]
+schluessel = "skr04.0630"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0630"
+soll = "bs.ass.fixAss.tan.otherEquipm.factory"
+haben = "bs.ass.fixAss.tan.otherEquipm.factory"
+
+[[eintrag]]
+schluessel = "skr03.0400"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0400"
+soll = "bs.ass.fixAss.tan.otherEquipm.factory"
+haben = "bs.ass.fixAss.tan.otherEquipm.factory"
+
+[[eintrag]]
+schluessel = "skr04.0635"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0635"
+soll = "bs.ass.fixAss.tan.otherEquipm.office"
+haben = "bs.ass.fixAss.tan.otherEquipm.office"
+
+[[eintrag]]
+schluessel = "skr03.0410"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0410"
+soll = "bs.ass.fixAss.tan.otherEquipm.office"
+haben = "bs.ass.fixAss.tan.otherEquipm.office"
+
+[[eintrag]]
+schluessel = "skr04.0710"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0710"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.buildingUnderConstr"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.buildingUnderConstr"
+
+[[eintrag]]
+schluessel = "skr03.0120"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0120"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.buildingUnderConstr"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.buildingUnderConstr"
+
+[[eintrag]]
+schluessel = "skr04.0720"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0720"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr03.0129"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0129"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr04.0770"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0770"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr"
+
+[[eintrag]]
+schluessel = "skr03.0290"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0290"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr"
+
+[[eintrag]]
+schluessel = "skr04.0780"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0780"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr03.0299"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0299"
+soll = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+haben = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+
+[[eintrag]]
+schluessel = "skr04.0820"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0820"
+soll = "bs.ass.fixAss.fin.particip"
+haben = "bs.ass.fixAss.fin.particip"
+
+[[eintrag]]
+schluessel = "skr03.0510"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0510"
+soll = "bs.ass.fixAss.fin.particip"
+haben = "bs.ass.fixAss.fin.particip"
+
+[[eintrag]]
+schluessel = "skr04.0900"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0900"
+soll = "bs.ass.fixAss.fin.securities"
+haben = "bs.ass.fixAss.fin.securities"
+
+[[eintrag]]
+schluessel = "skr03.0525"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0525"
+soll = "bs.ass.fixAss.fin.securities"
+haben = "bs.ass.fixAss.fin.securities"
+
+[[eintrag]]
+schluessel = "skr04.0940"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0940"
+soll = "bs.ass.fixAss.fin.otherLoans"
+haben = "bs.ass.fixAss.fin.otherLoans"
+
+[[eintrag]]
+schluessel = "skr03.0550"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0550"
+soll = "bs.ass.fixAss.fin.otherLoans"
+haben = "bs.ass.fixAss.fin.otherLoans"
+
+[[eintrag]]
+schluessel = "skr04.6200"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6200"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.otherIntan"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.otherIntan"
+
+[[eintrag]]
+schluessel = "skr03.4822"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4822"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.otherIntan"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.otherIntan"
+
+[[eintrag]]
+schluessel = "skr04.6221"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6221"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+
+[[eintrag]]
+schluessel = "skr03.4831"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4831"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+
+[[eintrag]]
+schluessel = "skr04.6222"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6222"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.other"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.other"
+
+[[eintrag]]
+schluessel = "skr03.4832"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4832"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.other"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.other"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.machinery.technEquipm"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.machinery"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.machinery.machinery"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.machinery"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.comVehicle"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.otherEquipm"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.otherTransportMeans"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.otherEquipm"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.factory"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.otherEquipm"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.inConstrAdvPaym.buildingUnderConstr"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.inConstrAdvPaym"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.inConstrAdvPaym"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.inConstrAdvPaym"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip"
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans"
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false

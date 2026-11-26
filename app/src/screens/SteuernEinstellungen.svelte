@@ -7,7 +7,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import { lesen, ausfuehren, type Einstellungen } from '../lib/steuern'
@@ -30,6 +30,10 @@
   let gwgAb = $state(String(Number(heute().slice(0, 4)) - 1))
   let bufa = $state('')
   let bufaGespeichert = $state<string | null>(null)
+  // The Finanzämter of ELSTER the field offers (test Finanzämter left out) and the name of the one entered.
+  let aemter = $state<Schemas['TaxOffice'][]>([])
+  query('tax_office.list', {}).then((x) => (aemter = x.tax_offices.filter((f) => !f.test)), () => {})
+  const bufaName = $derived(aemter.find((f) => f.bufa_number === bufa.trim())?.name)
   let error = $state<unknown>(null)
   async function laden() {
     try {
@@ -90,7 +94,7 @@
     ev.preventDefault()
     error = null
     try {
-      await ausfuehren('sondervorauszahlung.record', { year: Number(svz.jahr), amount: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
+      await ausfuehren('sondervorauszahlung.record', { year: Number(svz.jahr), amount: typedNumber(svz.betrag), angemeldet_am: svz.angemeldet_am })
       toast(t('toast.gespeichert'))
       svzAuf = false
       await laden()
@@ -156,7 +160,9 @@
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.bufa.tip')}>{t('einst.bufa')}</span></span>
       <form id="bufa-form" class="row-value" onsubmit={bufaSpeichern}>
-        <label><span class="sr">{t('einst.bufa')}</span><input class="mono bufa" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" placeholder={t('einst.bufa.ph')} aria-label={t('einst.bufa')} bind:value={bufa} required /></label>
+        <label><span class="sr">{t('einst.bufa')}</span><input class="mono bufa" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" placeholder={t('einst.bufa.ph')} aria-label={t('einst.bufa')} bind:value={bufa} list="finanzaemter" required /></label>
+        <datalist id="finanzaemter">{#each aemter as f (f.bufa_number)}<option value={f.bufa_number}>{f.name}</option>{/each}</datalist>
+        {#if bufaName}<span class="quiet small" data-testid="bufa-name">{bufaName}</span>{/if}
       </form>
       <button form="bufa-form" class="link-btn" aria-label={t('einst.bufa.speichern')} disabled={busy || bufa.trim() === (bufaGespeichert ?? '')}>{t('aktion.speichern')}</button>
     </li>

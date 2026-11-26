@@ -13,6 +13,17 @@
     const z = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
     return !z.length && fd?.brutto ? [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }] : z
   }
+  /** The read invoice details the forms do not show, carried into the capture as read (so that
+   *  booking keeps them and their origin). */
+  export function weitereAngaben(fd: Belegdaten['felder'] | null | undefined) {
+    const f = (fd ?? {}) as Record<string, { wert: unknown } | null | undefined>
+    const keys = ['belegart', 'aussteller_anschrift', 'aussteller_steuernummer', 'issuer_ust_idnr', 'empfaenger', 'empfaenger_anschrift', 'leistung', 'skonto'] as const
+    return Object.fromEntries(keys.filter((k) => f[k]?.wert != null).map((k) => [k, f[k]!.wert])) as Record<(typeof keys)[number], never>
+  }
+  /** The lines with the Kategorie the Vorschlag proposes where the reading named none. */
+  export function mitVorschlag(z: Zeile[], vorschlag: { category?: string | null }[] | null | undefined): Zeile[] {
+    return z.map((x, i) => (x.kategorie || !vorschlag?.[i]?.category ? x : { ...x, kategorie: vorschlag[i].category! }))
+  }
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {

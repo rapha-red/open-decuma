@@ -14,23 +14,27 @@
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { kategorien, fragtErhalten, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, kategorien, fragtErhalten, fragtLeistung, fragtVorab, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
 
+  type Bestellt = 'service' | 'goods' | 'intangible_asset' | 'equipment' | 'machinery' | 'building' | 'land'
+  const BESTELLT: Bestellt[] = ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land']
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
   const umsatzId = route.query.umsatz
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false })
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '' })
   let zeilen = $state<Zeile[]>([leereZeile()])
+  // Paid before a supply in a later month: the period the person chose, asked by the refusal.
+  let vorab = $state<'payment' | 'supply' | undefined>(undefined)
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
@@ -47,9 +51,10 @@
     return partnerId
   }
 
-  // The Belegdaten already stored for the Beleg (read or typed before) fill the form.
+  // The Belegdaten already stored for the Beleg (read or typed before) fill the form; the
+  // Kategorie the Vorschlag of the Vorgang proposes stands preselected where none was read.
   if (belegId)
-    query('beleg.get', { beleg_id: belegId }).then((b) => {
+    Promise.all([query('beleg.get', { beleg_id: belegId }), vorgangId ? query('case.get', { case_id: vorgangId }).catch(() => null) : null]).then(([b, v]) => {
       beleg = b
       const fd = b.belegdaten?.felder
       if (!fd) return
@@ -58,7 +63,7 @@
       f.belegdatum = text(fd.belegdatum) || f.belegdatum
       f.leistungsdatum = text(fd.leistungsdatum)
       f.rechnungsnummer = text(fd.rechnungsnummer)
-      const z = zeilenAus(fd)
+      const z = mitVorschlag(zeilenAus(fd), v?.proposal?.erfassung.belegdaten.rows)
       if (z.length) zeilen = z
     }, (e) => (error = e))
   $effect(() => {
@@ -77,6 +82,7 @@
         case_id: vorgangId,
         eigenbeleg: belegId ? undefined : { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
+          ...weitereAngaben(beleg?.belegdaten?.felder),
           aussteller: f.aussteller.trim() || undefined,
           belegdatum: f.belegdatum,
           leistungsdatum: f.leistungsdatum || undefined,
@@ -87,6 +93,9 @@
         erstattung: f.erstattung,
         paid: f.bezahlt,
         auf_berichtigung_warten: f.warten || undefined,
+        prepayment_for: belegId && f.anzahlung ? f.bestellt : undefined,
+        deducted_on_invoice: cent(f.abgesetzt) ? dezimal(cent(f.abgesetzt)!) : undefined,
+        prepaid_period: vorab,
       }
       if (umsatzId) {
         const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
@@ -144,6 +153,8 @@
         <label class="field"><span><Glosse text={t('beleg.feld.belegdatum')} imLink /></span><input type="date" bind:value={f.belegdatum} required /></label>
         <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
+      {#if !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
+      {#if fragtVorab(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
       {#if f.erhalten || fragtErhalten(error)}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>
         {#if !f.erhalten && f.belegdatum}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="erhalten-vorschlag" use:tip={t('erfassen.erhalten.vorschlag.tip')} onclick={() => (f.erhalten = f.belegdatum)}>{t('erfassen.erhalten.vorschlag')}</button></div>{/if}
@@ -154,6 +165,17 @@
       <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
       <WieBezahlt bind:value={f.bezahlt} disabled={!!umsatzId} />
       {#if belegId}
+        <label class="check"><input type="checkbox" bind:checked={f.anzahlung} data-testid="anzahlung" /><span>{t('erfassen.anzahlung')}</span></label>
+        {#if f.anzahlung}
+          <p class="quiet">{t('erfassen.anzahlung.l')}</p>
+          <label class="field"><span>{t('erfassen.anzahlung.was')}</span>
+            <select bind:value={f.bestellt} data-testid="bestellt">
+              {#each BESTELLT as k (k)}<option value={k}>{t(`erfassen.anzahlung.${k}` as Key)}</option>{/each}
+            </select>
+          </label>
+        {:else}
+          <label class="field"><span>{t('erfassen.abgesetzt')}</span><input inputmode="decimal" bind:value={f.abgesetzt} placeholder="0,00" /></label>
+        {/if}
         <label class="check"><input type="checkbox" bind:checked={f.warten} data-testid="warten" /><span>{t('erfassen.warten')}</span></label>
         {#if f.warten}<p class="quiet">{t('erfassen.warten.l')}</p>{/if}
       {/if}

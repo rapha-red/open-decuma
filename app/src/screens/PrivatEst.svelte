@@ -166,7 +166,7 @@
                   <label class="opt" class:on={e.selected === art}>
                     <input type="radio" name="veranlagung" value={art} checked={e.selected === art} disabled={art === 'zusammenveranlagung' && !e.zusammen_moeglich} onchange={() => tun(() => command('tax_return.configure', { year: JAHR, veranlagungsart: art }))} />
                     <span><strong>{t(`es.art.${art}` as Key)}</strong><br /><span class="small">{t(`es.art.${art}.line` as Key)}</span></span>
-                    <span class="num">{eur(z ? Number(z.festzusetzende_einkommensteuer) + Number(z.solidaritaetszuschlag) : e.result.einzeln.reduce((s, x) => s + Number(x.festzusetzende_einkommensteuer) + Number(x.solidaritaetszuschlag), 0))}</span>
+                    <span class="num">{eur(z ? Number(z.festzusetzende_einkommensteuer) + Number(z.solidaritaetszuschlag) : Number(e.result.individually_total?.tax ?? 0))}</span>
                   </label>
                 {/each}
               </fieldset>

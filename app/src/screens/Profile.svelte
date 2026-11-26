@@ -50,6 +50,7 @@
       kopfzeilen: Number(form.p.kopfzeilen),
       fusszeilen: Number(form.p.fusszeilen ?? 0),
       tausendertrenner: form.p.tausendertrenner || null,
+      currency: form.p.currency?.trim().toUpperCase() || null,
       ueberschriften: form.ohne ? null : form.kopf.split(form.p.trennzeichen).map((x) => x.trim()),
       ohne_ueberschriften: form.ohne || undefined,
       columns: Object.fromEntries(SPALTEN.map((k) => [api(k), zahl(form!.spalten[k])])) as Profil['columns'],
@@ -94,6 +95,7 @@
         <label class="field"><span>{t('profil.datumsformat')}</span><select bind:value={form.p.datumsformat}>{#each DATUMSFORMATE as f}<option>{f}</option>{/each}</select></label>
         <label class="field"><span>{t('profil.dezimaltrenner')}</span><select bind:value={form.p.dezimaltrenner}><option>,</option><option>.</option></select></label>
         <label class="field"><span>{t('profil.tausendertrenner')}</span><input bind:value={form.p.tausendertrenner} maxlength="1" /></label>
+        <label class="field"><span use:tip={t('b7.profil.currency.tip')}>{t('b7.profil.currency')}</span><input bind:value={form.p.currency} maxlength="3" autocomplete="off" placeholder="EUR" /></label>
       </div>
       <label class="check"><input type="checkbox" bind:checked={form.ohne} /><span>{t('profil.ohne_ueberschriften')}</span></label>
       {#if !form.ohne}<label class="field"><span use:tip={t('profil.ueberschriften.tip')}>{t('profil.ueberschriften')}</span><input bind:value={form.kopf} required autocomplete="off" placeholder={['Buchungstag', 'Verwendungszweck', 'Betrag'].join(form.p.trennzeichen)} /></label>{/if}

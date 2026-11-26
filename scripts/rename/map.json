@@ -482,7 +482,12 @@
   "zusammenfassende_meldung.extern_erfassen": "zusammenfassende_meldung.record_external",
   "zusammenfassende_meldung.freigeben": "zusammenfassende_meldung.release",
   "zusammenfassende_meldung.lesen": "zusammenfassende_meldung.get",
-  "zusammenfassende_meldung.uebermitteln": "zusammenfassende_meldung.transmit"
+  "zusammenfassende_meldung.uebermitteln": "zusammenfassende_meldung.transmit",
+  "anlage.arten": "asset.kinds",
+  "anlage.fertigstellen": "asset.complete",
+  "geschaeftspartner.kuenstler_lesen": "business_partner.get_kuenstler",
+  "wertabgabe.buchen": "wertabgabe.post",
+  "wertabgabe.liste": "wertabgabe.list"
  },
  "env": {
   "DECUMA_ABLAGE": "DECUMA_STORAGE",

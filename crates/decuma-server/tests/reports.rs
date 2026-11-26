@@ -701,6 +701,13 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         .unwrap()
         .clone();
     assert_eq!(dec(&k100["aufwand"]), b("-1000.00"));
+    let summe: Betrag = ks["cost_centers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| dec(&k["result"]))
+        .sum();
+    assert_eq!(dec(&ks["totals"]["result"]), summe, "{ks}");
 
     // Liquidität names the day of the last bank data and changes with a payment by hand.
     let l1 = i.q(&t, &m, "report.liquidity", json!({})).await;
@@ -982,10 +989,13 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             &t,
             &m,
             "konto.create",
-            json!({ "number": "6975", "kind": "aufwand", "name": "Kalkulatorisch" }),
+            json!({ "number": "7395", "kind": "aufwand", "name": "Eigenes Konto" }),
         )
         .await;
-    assert_eq!(s, 422, "6970-6999 lie in no range of a position");
+    assert_eq!(
+        s, 422,
+        "7395 (a number the DATEV list does not carry) lies in no range of a position"
+    );
 }
 
 /// The side of a Konto that changes sides is decided per claim (kb jahresabschluss/

@@ -1,0 +1,31 @@
+# The distribution of the cost of an object wholly assigned to the business and used privately
+# (Books 6; kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Laufende
+# Wertabgabe je Voranmeldungszeitraum", Verteilung Nr. 1 and 6): from this cost the base of the
+# Wertabgabe is spread over the Berichtigungszeitraum of § 15a UStG (§ 10 Abs. 4 Satz 1 Nr. 2
+# Satz 3 UStG); below it the period is not settled and the product asks. Read by
+# decuma-buchhaltung::erfassung.
+art = "grenze"
+kennung = "wertabgabe"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__10.html"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true # read from § 10 Abs. 4 and § 15a Abs. 1 UStG through the kb
+zweite_ableitung = true # the kb's catalog, ustva-vst-018 to -020
+golden_tests = true
+
+[[eintrag]]
+schluessel = "verteilung_ab"
+betrag = "500"
+norm = "§ 10 Abs. 4 Satz 1 Nr. 2 Satz 3 UStG: Anschaffungs- oder Herstellungskosten mindestens 500 Euro"
+
+[[eintrag]]
+schluessel = "monate_hoechstens"
+wert = 60
+norm = "§ 15a Abs. 1 Satz 1 UStG; Abschnitt 15a.3 Abs. 1 UStAE: fünf Jahre ab der erstmaligen Verwendung"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15a.html"
+abgerufen_am = 2026-11-26

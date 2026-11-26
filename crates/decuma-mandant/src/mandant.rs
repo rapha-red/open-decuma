@@ -163,7 +163,7 @@ async fn betrieb_anlegen(
         None if kontenrahmen.is_none() => {}
         None => {
             let da: Vec<String> = sqlx::query_scalar(
-                "select distinct kennung from regelwerk_version where art = 'kontenrahmen' order by 1",
+                "select distinct kennung from regelwerk_version where art = 'kontenrahmen' and kennung not like '%\\_nachtrag\\_%' order by 1",
             )
             .fetch_all(ctx.db())
             .await?;
@@ -594,10 +594,11 @@ pub struct StammdatenPayload {
     /// Berufsgenossenschaft or the Bundesagentur); kept per number.
     #[serde(default)]
     pub zugegangen_am: Option<NaiveDate>,
-    /// The day the seat or the management moved, when the new Anschrift is such a move: it raises
-    /// the one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.
+    /// A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
+    /// and the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the
+    /// former Anschrift, seat, Finanzamt and Steuernummer are kept from the first call.
     #[serde(default)]
-    pub sitzverlegung_am: Option<NaiveDate>,
+    pub sitzverlegung: Option<crate::sitzverlegung::Sitzverlegung>,
 }
 
 /// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
@@ -625,11 +626,69 @@ impl Command for StammdatenSetzen {
     type Payload = StammdatenPayload;
     type Output = StammdatenGesetzt;
     async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenGesetzt, Error> {
-        let (anzeigename, steuernummer, ust_idnr): (String, Option<String>, Option<String>) =
-            sqlx::query_as("select anzeigename, steuernummer, ust_idnr from mandant where mandant_id = $1")
-                .bind(ctx.target.id())
-                .fetch_one(ctx.db())
-                .await?;
+        type Vorher = (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let (anzeigename, steuernummer, ust_idnr, strasse, plz, ort, finanzamt): Vorher = sqlx::query_as(
+            "select anzeigename, steuernummer, ust_idnr, strasse, plz, ort, finanzamt from mandant where mandant_id = $1",
+        )
+        .bind(ctx.target.id())
+        .fetch_one(ctx.db())
+        .await?;
+        // The move as recorded so far, completed by this call; checked before anything is stored.
+        let verlegung = match &p.sitzverlegung {
+            Some(neu) => {
+                let alt: Option<Value> = sqlx::query_scalar(
+                    "select wert from pflicht_angabe where schluessel = 'sitzverlegung' order by nr desc limit 1",
+                )
+                .fetch_optional(ctx.db())
+                .await?
+                .flatten();
+                let mut v = alt.unwrap_or_else(|| {
+                    let ort_ = [plz.as_deref(), ort.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let anschrift = [strasse.as_deref().unwrap_or_default(), &ort_]
+                        .into_iter()
+                        .filter(|x| !x.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    json!({
+                        "bisherige_anschrift": anschrift,
+                        "bisheriger_sitz": ort,
+                        "bisheriges_finanzamt": finanzamt,
+                        "bisherige_steuernummer": steuernummer,
+                    })
+                });
+                for (k, x) in serde_json::to_value(neu)
+                    .map_err(internal)?
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                {
+                    if !x.is_null() {
+                        v[k] = x.clone();
+                    }
+                }
+                let tage: crate::sitzverlegung::Sitzverlegung = serde_json::from_value(json!({
+                    "beschlossen_am": v.get("beschlossen_am"),
+                    "geschaeftsleitung_verlegt_am": v.get("geschaeftsleitung_verlegt_am"),
+                    "sitz_eingetragen_am": v.get("sitz_eingetragen_am"),
+                }))
+                .map_err(internal)?;
+                crate::sitzverlegung::fristen(&tage, |d| d)?;
+                Some(v)
+            }
+            None => None,
+        };
         let vorher = Identitaet {
             anzeigename,
             steuernummer,
@@ -655,7 +714,8 @@ impl Command for StammdatenSetzen {
                     .unwrap_or_default(),
             );
             let z: String = n.chars().filter(char::is_ascii_digit).collect();
-            if let Err(f) = crate::steuernummer::pruefen(&z, &regeln) {
+            let fa = crate::steuernummer::finanzaemter(ctx).await?;
+            if let Err(f) = crate::steuernummer::pruefen(&z, &regeln, &fa) {
                 return Err(Error::new(
                     Code::Validation,
                     format!("the Steuernummer is not valid in the ELSTER format ({f:?})"),
@@ -733,19 +793,14 @@ impl Command for StammdatenSetzen {
         .bind(Value::Object(zugang))
         .execute(ctx.db())
         .await?;
-        if let Some(am) = p.sitzverlegung_am {
+        if let Some(v) = verlegung {
             let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-            let anschrift = [p.strasse.as_deref(), p.plz.as_deref(), p.ort.as_deref()]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(" ");
             sqlx::query(
                 "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, 'sitzverlegung', $3, $4, $5)",
             )
             .bind(ctx.target.id())
             .bind(Uuid::new_v4())
-            .bind(json!({ "am": am, "anschrift": anschrift }))
+            .bind(v)
             .bind(actor)
             .bind(ctx.now)
             .execute(ctx.db())
@@ -937,6 +992,17 @@ impl Command for StammdatenAbSetzen {
                 Error::new(Code::Validation, "the Bundesfinanzamtsnummer has four digits")
                     .de("Die Bundesfinanzamtsnummer hat vier Ziffern."),
             );
+        }
+        if let Some(b) = &p.bundesfinanzamtsnummer {
+            let fa = crate::steuernummer::finanzaemter(ctx).await?;
+            if !fa.is_empty() && !fa.iter().any(|f| &f.bufa == b) {
+                return Err(
+                    Error::new(Code::Validation, format!("{b} is no Finanzamt supported by ELSTER"))
+                        .de(format!("{b} ist kein Finanzamt, das ELSTER kennt."))
+                        .next("Choose the Finanzamt from tax_office.list.")
+                        .next_de("Wähle das Finanzamt aus der Liste."),
+                );
+            }
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(
@@ -1253,6 +1319,37 @@ pub struct StammdatenAmTag {
     pub berater_fuer_erklaerungen: Option<bool>,
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
+    /// The Wirtschaftsjahr containing `datum`, and the one before it (its start by the master data
+    /// valid then, so a change of the Wirtschaftsjahr shows as a shorter year).
+    pub fiscal_year: DateRange,
+    pub previous_fiscal_year: DateRange,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DateRange {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+}
+
+/// The first day of the Wirtschaftsjahr that contains `tag`, for one beginning in month `monat`.
+fn wj_beginn(tag: NaiveDate, monat: u32) -> NaiveDate {
+    let jahr = if tag.month() >= monat {
+        tag.year()
+    } else {
+        tag.year() - 1
+    };
+    NaiveDate::from_ymd_opt(jahr, monat, 1).expect("month 1 to 12")
+}
+
+/// The month the Wirtschaftsjahr begins in, by the master data valid on `tag` (default January).
+async fn wj_monat(ctx: &mut Ctx, tag: NaiveDate) -> Result<u32, Error> {
+    let v: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_verlauf where feld = 'wirtschaftsjahr_beginn_monat' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(v.and_then(|v| v.as_u64()).filter(|m| (1..=12).contains(m)).unwrap_or(1) as u32)
 }
 
 pub struct StammdatenGueltig;
@@ -1264,6 +1361,16 @@ impl Command for StammdatenGueltig {
     type Payload = Datum;
     type Output = StammdatenAmTag;
     async fn handle(p: Datum, ctx: &mut Ctx) -> Result<StammdatenAmTag, Error> {
+        let beginn = wj_beginn(p.datum, wj_monat(ctx, p.datum).await?);
+        let fiscal_year = DateRange {
+            start: beginn,
+            end: beginn + chrono::Months::new(12) - chrono::Days::new(1),
+        };
+        let vor_ende = beginn - chrono::Days::new(1);
+        let previous_fiscal_year = DateRange {
+            start: wj_beginn(vor_ende, wj_monat(ctx, vor_ende).await?),
+            end: vor_ende,
+        };
         let rows: Vec<(String, Value)> = sqlx::query_as(
             "select distinct on (feld) feld, wert from stammdaten_stand where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
@@ -1295,6 +1402,8 @@ impl Command for StammdatenGueltig {
             berater_fuer_erklaerungen: serde_json::from_value(get("berater_fuer_erklaerungen")).map_err(internal)?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
             gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
+            fiscal_year,
+            previous_fiscal_year,
         })
     }
 }
@@ -1763,4 +1872,12 @@ impl Command for MandantLoeschen {
             tombstone,
         })
     }
+}
+
+#[test]
+fn a_fiscal_year_begins_in_its_month_of_this_or_the_last_calendar_year() {
+    let d = |s: &str| s.parse::<NaiveDate>().unwrap();
+    assert_eq!(wj_beginn(d("2026-03-15"), 7), d("2025-07-01"));
+    assert_eq!(wj_beginn(d("2026-07-01"), 7), d("2026-07-01"));
+    assert_eq!(wj_beginn(d("2026-12-31"), 1), d("2026-01-01"));
 }

@@ -1,0 +1,302 @@
+# Nachtrag to kontenrahmen-skr04 2026 (regelwerk/README.md, "Nachtrag"; Books 6): the Konten of the asset
+# kinds of kb jahresabschluss/anlagenverzeichnis-und-afa.md ("Konto, Abschreibungskonto und Nutzungsdauer
+# je Art des Anlageguts", "Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen"), numbers as the kb reads them
+# from the publisher's list for 2026. Labels are the project's own; the position is the one of the range.
+art = "kontenrahmen"
+kennung = "skr04_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "0135"
+bezeichnung = "Entgeltlich erworbene Software"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.I.2"
+position = "aktiva.A.I.2"
+norm = "§ 266 Abs. 2 A. I. 2. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0215"
+bezeichnung = "Unbebaute Grundstücke"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.1"
+position = "aktiva.A.II.1"
+norm = "§ 266 Abs. 2 A. II. 1. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0235"
+bezeichnung = "Grund und Boden bebauter Grundstücke"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.1"
+position = "aktiva.A.II.1"
+norm = "§ 266 Abs. 2 A. II. 1. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0240"
+bezeichnung = "Geschäftsbauten"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.1"
+position = "aktiva.A.II.1"
+norm = "§ 266 Abs. 2 A. II. 1. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0300"
+bezeichnung = "Wohnbauten"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.1"
+position = "aktiva.A.II.1"
+norm = "§ 266 Abs. 2 A. II. 1. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0420"
+bezeichnung = "Technische Anlagen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.2"
+position = "aktiva.A.II.2"
+norm = "§ 266 Abs. 2 A. II. 2. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0440"
+bezeichnung = "Maschinen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.2"
+position = "aktiva.A.II.2"
+norm = "§ 266 Abs. 2 A. II. 2. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0520"
+bezeichnung = "Personenkraftwagen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0540"
+bezeichnung = "Lastkraftwagen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0560"
+bezeichnung = "Sonstige Transportmittel"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0630"
+bezeichnung = "Betriebsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0635"
+bezeichnung = "Geschäftsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.3"
+position = "aktiva.A.II.3"
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0710"
+bezeichnung = "Geschäftsbauten im Bau auf eigenen Grundstücken"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.4"
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0720"
+bezeichnung = "Anzahlungen auf Geschäftsbauten"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.4"
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0770"
+bezeichnung = "Technische Anlagen und Maschinen im Bau"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.4"
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0780"
+bezeichnung = "Anzahlungen auf technische Anlagen und Maschinen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.4"
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0820"
+bezeichnung = "Beteiligungen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.III.3"
+position = "aktiva.A.III.3"
+norm = "§ 266 Abs. 2 A. III. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0900"
+bezeichnung = "Wertpapiere des Anlagevermögens"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.III.5"
+position = "aktiva.A.III.5"
+norm = "§ 266 Abs. 2 A. III. 5. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0940"
+bezeichnung = "Sonstige Ausleihungen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.III.6"
+position = "aktiva.A.III.6"
+norm = "§ 266 Abs. 2 A. III. 6. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "6200"
+bezeichnung = "Abschreibungen auf immaterielle Vermögensgegenstände"
+klasse = 6
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "6221"
+bezeichnung = "Abschreibungen auf Gebäude"
+klasse = 6
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "6222"
+bezeichnung = "Abschreibungen auf Kraftfahrzeuge"
+klasse = 6
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-26

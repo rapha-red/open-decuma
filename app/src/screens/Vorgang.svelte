@@ -10,7 +10,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtLeistung, fragtVorab, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
@@ -22,7 +22,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
@@ -72,7 +72,8 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.proposal?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.proposal?.erfassung.paid as Bezahlt) ?? 'noch_offen'
-    zeilen = zeilenAus(fd)
+    // The Kategorie the decision proposed stands preselected where the reading named none.
+    zeilen = mitVorschlag(zeilenAus(fd), v?.proposal?.erfassung.belegdaten.rows)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
     if (v?.state === 'neu' && beleg && !fd && !privat()) {
       f.belegdatum ||= heute()
@@ -140,10 +141,18 @@
     const alt = text((vorher.felder as Record<string, Feld<unknown> | undefined>)[k])
     return alt !== text(fe[k]) ? alt || '–' : null
   }
-  const zeilenAlt = $derived(vorher && JSON.stringify(vorher.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []) ? vorher.felder.zeilen ?? [] : null)
+  // An amount or rate of a line this record changed (its origin is this record of a person);
+  // a Kategorie added or an amount left to be derived is no correction of what was read.
+  const zeileGeaendert = $derived(
+    bd?.origin
+      ? Object.entries(bd.origin).some(([k, o]) => /^zeilen\.\d+\.(netto|steuersatz|steuer|brutto)$/.test(k) && o.source === 'person' && o.entered_at === bd.recorded_at)
+      : JSON.stringify(vorher?.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []),
+  )
+  const zeilenAlt = $derived(vorher && zeileGeaendert ? vorher.felder.zeilen ?? [] : null)
 
   function eingabeDaten() {
     return {
+      ...weitereAngaben(bd?.felder),
       aussteller: f.aussteller.trim() || undefined,
       belegdatum: f.belegdatum || undefined,
       leistungsdatum: f.leistungsdatum || undefined,
@@ -154,6 +163,9 @@
       rows: zeilen.map(zeileEingabe),
     }
   }
+
+  // Paid before a supply in a later month: the period the person chose, asked by the refusal.
+  let vorab = $state<'payment' | 'supply' | undefined>(undefined)
 
   async function tun(fn: () => Promise<unknown>) {
     busy = true
@@ -179,9 +191,19 @@
     await laden()
   }
 
+  /** An unread Beleg (its reading failed or found nothing) is read again through the port. */
+  const erneutLesen = () =>
+    tun(async () => {
+      const r = await command('beleg.read_again', { beleg_id: beleg!.beleg_id })
+      warnungen = r.warnings ?? []
+      toast(t(r.belegdaten ? 'lesen.erneut.ok' : 'lesen.erneut.nichts'))
+      zaehlen()
+      await laden()
+    })
+
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.record', { case_id: v!.case_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt })
+      const r = await command('buchung.record', { case_id: v!.case_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab })
       warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
@@ -237,7 +259,7 @@
   let mitNachtrag = $state(false)
   let nachtragDatei = $state<FileList | null>(null)
   const nt = $state({ belegdatum: '', netto: '', steuer: '', steuersatz: '19' })
-  const dez = (s: string) => (s.trim() ? s.trim().replace(/\.(?=\d{3})/g, '').replace(',', '.') : undefined)
+  const dez = (s: string) => (s.trim() ? typedNumber(s) : undefined)
   const abweichung = (antwort: string) =>
     tun(async () => {
       let nachtrag
@@ -259,7 +281,7 @@
   const kursEintragen = (e: SubmitEvent) => (
     e.preventDefault(),
     tun(async () => {
-      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, month: offen!.month!, exchange_rate: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
+      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, month: offen!.month!, exchange_rate: typedNumber(kurs.kurs), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
       zaehlen()
       if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
       await laden()
@@ -312,12 +334,13 @@
   {#snippet kopfFelder(keys: readonly (typeof KOPF)[number][])}
           {#each keys as k (k)}
             {@const alt = korrigiert(k)}
+            {@const o = bd?.origin?.[k]}
             <div class="feldzeile">
               <label class="field" for={`vg-${k}`}>
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
                   {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : (o?.source ?? bd?.quelle) === 'person' ? t('mark.eingetragen', { wer: vonWem(o?.entered_by ?? bd!.recorded_by) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>
@@ -444,6 +467,14 @@
               </div>
             {/if}
           </div>
+        {:else if beleg?.can_read_again && !privat()}
+          <div class="naechster attn" role="group" aria-label={t('naechster.label')} data-testid="erneut-lesen">
+            <p>{t(beleg.reading_failure === 'retryable' ? 'lesen.fehlgeschlagen' : 'lesen.ungelesen')}</p>
+            <div class="actions left">
+              <button type="button" class="btn primary" disabled={busy} onclick={erneutLesen}>{t('lesen.erneut')}</button>
+              <a class="btn" href={href('/eingang/neu', { beleg: beleg.beleg_id, vorgang: v.case_id, von: location.hash.slice(1) })}>{t('karte.erfassen')}</a>
+            </div>
+          </div>
         {:else if v.next_step.code === 'erfassen'}
           <Naechster text={leer ? t('vorgang.neu.schritt') : v.next_step.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.case_id, von: location.hash.slice(1) })} attn />
         {:else if v.next_step.code !== 'keiner'}
@@ -494,6 +525,8 @@
           <h3><Glosse text={t('vorgang.belegdaten')} /></h3>
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
+          {#if bearbeitbar && !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
+          {#if bearbeitbar && fragtVorab(error)}<div class="actions left" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
           {#if bearbeitbar && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}
             <Zeilen bind:zeilen {liste} id="vg" waehrung={text(fe.waehrung) || undefined} />

@@ -54,8 +54,18 @@
   const buchwert = (a: A) => zeile(a)?.buchwert ?? (a.plan[0] && jahr < a.plan[0].year ? a.anschaffungskosten : '0')
   const liste = $derived((v?.anlagen ?? []).filter((a) => Number(a.lieferung.slice(0, 4)) <= jahr))
   const GRUPPEN = ['anlage', 'gwg', 'sammelposten'] as const
-  const summe = (f: (a: A) => string | number) => liste.reduce((x, a) => x + (c(f(a)) ?? 0), 0)
-  const nd = (a: A) => (a.behandlung === 'anlage' ? (a.years === 1 ? t('av.jahr1') : t('av.jahre', { n: a.years ?? 0 })) : a.behandlung === 'sammelposten' ? t('av.jahre', { n: 5 }) : '–')
+  const nd = (a: A) =>
+    a.behandlung === 'anlage'
+      ? a.satz != null
+        ? t('av6.satz', { satz: String(a.satz).replace('.', ',') })
+        : a.years == null
+          ? t('av6.keine_nd')
+          : a.years === 1
+            ? t('av.jahr1')
+            : t('av.jahre', { n: a.years })
+      : a.behandlung === 'sammelposten'
+        ? t('av.jahre', { n: 5 })
+        : '–'
   const vorgeschlagen = $derived(liste.filter((a) => zeile(a)?.state === 'vorgeschlagen'))
   const schritt = $derived(
     v?.offene_kaeufe.length
@@ -64,15 +74,10 @@
         ? { text: t('av.ns.afa', { jahr, betrag: geld(vorgeschlagen.reduce((x, a) => x + (c(afa(a)) ?? 0), 0)) }), action: t('av.ns.afa.do'), href: `#/steuern/jahresabschluss/${jahr}/buchungen` }
         : { text: t('av.ns.fertig') },
   )
-  /** Every year of a plan, with the sum of Abschreibung and book value. */
-  const jahresplan = $derived.by(() => {
-    const alle = v?.anlagen ?? []
-    const jahre = [...new Set(alle.flatMap((a) => a.plan.map((p) => p.year)))].sort()
-    return jahre.map((j) => {
-      const teile = alle.flatMap((a) => a.plan.filter((p) => p.year === j).map((p) => ({ a, p })))
-      return { jahr: j, teile, afa: teile.reduce((x, y) => x + (c(y.p.afa) ?? 0), 0) }
-    })
-  })
+  /** Every year of a plan, with its parts and the instance's sum of Abschreibung. */
+  const jahresplan = $derived(
+    (v?.afa_by_year ?? []).map(({ year, afa }) => ({ jahr: year, afa, teile: (v?.anlagen ?? []).flatMap((a) => a.plan.filter((p) => p.year === year).map((p) => ({ a, p }))) })),
+  )
   const tag = (j: number, ende: boolean) => datum(`${j}-${ende ? '12-31' : '01-01'}`)
 
   // ---- one Anlage ----
@@ -92,6 +97,39 @@
       await command('asset.update_useful_life', { anlage_id: a.anlage_id, years: ndJahre, origin: ndHerkunft, rationale: ndGrund })
       ndAuf = false
       toast(t('av.nd.done'))
+      neu++
+    } catch (err) {
+      sheetError = err
+    }
+  }
+  /** An Anlage im Bau or an Anzahlung not completed yet. */
+  const imBau = (x: A) => !x.im_bau && arten.some((k) => k.schluessel === x.kind && k.afa === 'im_bau')
+  let feDatum = $state(heute())
+  let feArt = $state('')
+  let feJahre = $state(10)
+  let feGrund = $state('')
+  let feBauantrag = $state('')
+  let feErstes = $state(false)
+  /** Completed into a building: its rate and first year instead of a useful life. */
+  const feGeb = () => arten.find((k) => k.schluessel === feArt)?.afa === 'gebaeude'
+  /** The kind says it: the engine treats `wohnbau` as Wohnzwecke. */
+  const feWohnen = () => feArt === 'wohnbau'
+  async function fertigstellen(e: SubmitEvent) {
+    e.preventDefault()
+    if (!a || !feArt) return
+    sheetError = null
+    try {
+      const ohne = !feGeb() && arten.find((k) => k.schluessel === feArt)?.years == null
+      await command('asset.complete', {
+        anlage_id: a.anlage_id,
+        date: feDatum,
+        kind: feArt,
+        ...(ohne ? { years: feJahre, origin: 'eigene_schaetzung' as const, rationale: feGrund.trim() } : {}),
+        ...(feGeb()
+          ? { gebaeude: { wohnzwecke: feWohnen(), ...(feBauantrag ? { bauantrag: feBauantrag } : {}) }, ...(feErstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}) }
+          : {}),
+      })
+      toast(t('av6.fertig.done'))
       neu++
     } catch (err) {
       sheetError = err
@@ -134,30 +172,61 @@
       () => (vorschlaege = []),
     )
   })
+  type Art = QueryResult<'asset.kinds'>['arten'][number]
+  let arten = $state<Art[]>([])
+  /** The kinds decide which fields the sheet asks: nothing of them before they are loaded. */
+  let artenGeladen = $state(false)
+  $effect(() => {
+    if (s[2] === 'neu' || a)
+      query('asset.kinds', {}).then(
+        (r) => ((arten = r.arten), (artenGeladen = true)),
+        () => ((arten = []), (artenGeladen = true)),
+      )
+  })
   let kaufId = $state('')
-  const kauf = $derived(v?.offene_kaeufe.find((k) => k.buchung_id === kaufId) ?? v?.offene_kaeufe[0])
+  /** A purchase is a line of a Buchung: Grund und Boden and Gebäude of one Buchung are two. */
+  const kaufKey = (k: { buchung_id: string; konto: string }) => `${k.buchung_id}|${k.konto}`
+  const kauf = $derived(v?.offene_kaeufe.find((k) => kaufKey(k) === kaufId) ?? v?.offene_kaeufe[0])
   let name = $state('')
   let lieferung = $state('')
   let selbst = $state<'' | 'ja' | 'nein'>('')
   let wahl = $state<'' | 'sofortabzug' | 'sammelposten'>('')
   let kategorie = $state('')
+  let artKey = $state('')
+  let bauantrag = $state('')
+  let fertigGeb = $state('')
+  let ohneGub = $state(false)
+  let erstes = $state(false)
   let jahre = $state(3)
   let grund = $state('')
   let voll = $state(false)
   $effect(() => {
     if (kauf) [name, lieferung, selbst, wahl] = [kauf.text, kauf.date, '', '']
   })
+  /** The kinds whose Konto the purchase is booked on; one of them preselected. */
+  const artenDesKaufs = $derived(arten.filter((x) => x.konto === kauf?.konto))
+  const artWahl = $derived(artenDesKaufs.find((x) => x.schluessel === artKey) ?? (artenDesKaufs.length === 1 ? artenDesKaufs[0] : undefined))
   const ak = $derived(c(kauf?.amount) ?? 0)
   const art = $derived(!g || !kauf ? null : ak <= (c(g.aufwand) ?? 0) ? 'aufwand' : ak <= (c(g.sammelposten) ?? 0) ? 'klein' : 'anlage')
   /** The useful life is asked for an asset over its life (also one that is not usable on its own). */
-  const mitNd = $derived(art === 'anlage' || (art === 'klein' && selbst === 'nein'))
-  const vs = $derived(vorschlaege.find((x) => x.schluessel === kategorie))
+  const mitNd = $derived((art === 'anlage' || (art === 'klein' && selbst === 'nein')) && (!artWahl || artWahl.afa === 'linear'))
+  const gebaeude = $derived(artWahl?.afa === 'gebaeude')
+  /** The kind says it: the engine treats `wohnbau` as Wohnzwecke. */
+  const wohnen = $derived(artWahl?.schluessel === 'wohnbau')
+  const ohneAfa = $derived(artWahl?.afa === 'keine' || artWahl?.afa === 'im_bau')
+  const vs = $derived<Vorschlag | undefined>(
+    artWahl?.years != null
+      ? { schluessel: artWahl.schluessel, jahre: artWahl.years, herkunft: artWahl.origin ?? '', fundstelle: artWahl.fundstelle ?? '', voll_im_ersten_jahr_zulaessig: artWahl.voll_im_ersten_jahr_zulaessig }
+      : artWahl
+        ? undefined
+        : vorschlaege.find((x) => x.schluessel === kategorie),
+  )
   $effect(() => {
     if (vs) jahre = vs.jahre
   })
   const abweichung = $derived(mitNd && (!vs || jahre !== vs.jahre))
   const katName = (x: Vorschlag) => x.bezeichnung ?? (x.schluessel === 'computerhardware' ? 'Computerhardware' : x.schluessel === 'software' ? 'Software' : x.schluessel)
-  const bereit = $derived(!!kauf && !!name.trim() && art !== 'aufwand' && (art !== 'klein' || (selbst !== '' && (selbst === 'nein' || !!v?.wahl_des_jahres || wahl !== ''))) && (!abweichung || (jahre > 0 && !!grund.trim())))
+  const bereit = $derived(artenGeladen && !!kauf && !!name.trim() && art !== 'aufwand' && (!artenDesKaufs.length || !!artWahl) && (art !== 'klein' || (selbst !== '' && (selbst === 'nein' || !!v?.wahl_des_jahres || wahl !== ''))) && (!abweichung || (jahre > 0 && !!grund.trim())))
   let neuWarn = $state<Warnung[] | undefined>()
   async function anlegen(e: SubmitEvent) {
     e.preventDefault()
@@ -168,7 +237,14 @@
         buchung_id: kauf.buchung_id,
         name: name.trim(),
         lieferung,
-        ...(kategorie ? { category: kategorie } : {}),
+        ...(kategorie && !artWahl ? { category: kategorie } : {}),
+        ...(artWahl ? { kind: artWahl.schluessel, konto: kauf.konto } : {}),
+        ...(gebaeude
+          ? {
+              gebaeude: { wohnzwecke: wohnen, ohne_grund_und_boden: ohneGub, ...(bauantrag ? { bauantrag } : {}), ...(fertigGeb ? { fertigstellung: fertigGeb } : {}) },
+              ...(erstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}),
+            }
+          : {}),
         ...(art === 'klein' ? { selbstaendig_nutzbar: selbst === 'ja' } : {}),
         ...(art === 'klein' && selbst === 'ja' && !v?.wahl_des_jahres ? { wahl_des_jahres: wahl } : {}),
         ...(mitNd && abweichung ? { years: jahre, origin: 'eigene_schaetzung' as const, rationale: grund.trim() } : {}),
@@ -231,10 +307,10 @@
         <tfoot>
           <tr class="summe">
             <td colspan="2">{t('av.summe')}</td>
-            <td class="num">{geld(summe((x) => x.anschaffungskosten))}</td>
+            <td class="num">{geld(v!.totals.acquisition_cost)}</td>
             <td></td>
-            <td class="num">{geld(summe(afa))}</td>
-            <td class="num" data-testid="av-buchwert">{geld(summe(buchwert))}</td>
+            <td class="num">{geld(v!.totals.afa)}</td>
+            <td class="num" data-testid="av-buchwert">{geld(v!.totals.book_value)}</td>
           </tr>
         </tfoot>
       </table>
@@ -255,6 +331,7 @@
         <div><dt>{t('av.sp.akAnfang', { datum: tag(jahr, false) })}</dt><dd>{geld(sp.anschaffungskosten_beginn)}</dd></div>
         <div><dt>{t('av.sp.zugaenge')}</dt><dd>{geld(sp.zugaenge)}</dd></div>
         <div><dt>{t('av.sp.abgaenge')}</dt><dd>{geld(sp.abgaenge)}</dd></div>
+        {#if c(sp.umbuchungen)}<div><dt>{t('av6.sp.umbuchungen')}</dt><dd>{geld(sp.umbuchungen)}</dd></div>{/if}
         <div class="strong"><dt>{t('av.sp.akEnde', { datum: tag(jahr, true) })}</dt><dd>{geld(sp.anschaffungskosten_ende)}</dd></div>
         <div><dt>{t('av.sp.abAnfang', { datum: tag(jahr, false) })}</dt><dd>{geld(sp.abschreibungen_beginn)}</dd></div>
         <div><dt>{t('av.sp.abJahr')}</dt><dd>{geld(sp.abschreibungen_jahr)}</dd></div>
@@ -310,7 +387,27 @@
     </dl>
     <Warnungen warnungen={neuWarn} />
     <Refusal error={sheetError} />
-    {#if x.behandlung === 'anlage' && !x.abgang}
+    {#if imBau(x)}
+      <form class="form" onsubmit={fertigstellen}>
+        <h3><span use:tip={t('av6.fertig.tip')}>{t('av6.fertig')}</span></h3>
+        <div class="field"><label for="fe-datum">{t('av6.fertig.datum')}</label><input id="fe-datum" type="date" min={x.lieferung} bind:value={feDatum} required /></div>
+        <div class="field"><label for="fe-art">{t('av6.fertig.art')}</label>
+          <select id="fe-art" bind:value={feArt} required>
+            <option value="">{t('av6.art.keine')}</option>
+            {#each arten.filter((k) => k.afa === 'linear' || k.afa === 'gebaeude') as k (k.schluessel)}<option value={k.schluessel}>{k.name}</option>{/each}
+          </select>
+        </div>
+        {#if feGeb()}
+          {#if !feWohnen()}<div class="field"><label for="fe-bauantrag">{t('av6.geb.bauantrag')}</label><input id="fe-bauantrag" type="date" bind:value={feBauantrag} /></div>{/if}
+          <label class="check"><input type="checkbox" bind:checked={feErstes} /> <span>{t('b7.fertig.erstes')}</span></label>
+        {:else if feArt && arten.find((k) => k.schluessel === feArt)?.years == null}
+          <div class="field"><label for="fe-jahre">{t('av.nd.jahre')}</label><input id="fe-jahre" type="number" min="1" max="50" bind:value={feJahre} required /></div>
+          <div class="field"><label for="fe-grund"><span use:tip={t('av.neu.grund.tip')}>{t('av.neu.grund')}</span></label><input id="fe-grund" bind:value={feGrund} required autocomplete="off" placeholder={t('av.nd.grund.ph')} /></div>
+        {/if}
+        <div class="actions left"><button class="btn primary" disabled={!feArt}>{t('av6.fertig.do')}</button></div>
+      </form>
+    {/if}
+    {#if x.behandlung === 'anlage' && !x.abgang && !imBau(x) && x.years != null}
       {#if afaGebucht(x)}
         <p class="quiet">{t('av.nd.fest')}</p>
       {:else if !ndAuf}
@@ -381,8 +478,8 @@
       <form id="av-neu" class="form" onsubmit={anlegen}>
         <fieldset>
           <legend>{t('av.neu.kauf')}</legend>
-          {#each v.offene_kaeufe as k (k.buchung_id)}
-            <label class="check"><input type="radio" name="kauf" checked={kauf.buchung_id === k.buchung_id} onchange={() => (kaufId = k.buchung_id)} /> <span><strong>{k.text}</strong> · {geld(k.amount)}<br /><span class="quiet">{datum(k.date)} · {t('buchung.nummer', { n: k.number })}</span></span></label>
+          {#each v.offene_kaeufe as k (kaufKey(k))}
+            <label class="check"><input type="radio" name="kauf" checked={kaufKey(kauf) === kaufKey(k)} onchange={() => (kaufId = kaufKey(k))} /> <span><strong>{k.text}</strong> · {geld(k.amount)}<br /><span class="quiet">{datum(k.date)} · {t('buchung.nummer', { n: k.number })} · {t('bank.konto', { konto: k.konto })}</span></span></label>
           {/each}
         </fieldset>
         <div class="field"><label for="neu-name">{t('av.neu.name')}</label><input id="neu-name" bind:value={name} required autocomplete="off" /></div>
@@ -405,13 +502,32 @@
             <p class="small">{t('av.wahl', { jahr, wahl: t(`av.wahl.${v.wahl_des_jahres}` as Key), von: geld(g.aufwand), bis: geld(g.sammelposten) })}</p>
           {/if}
         {/if}
-        {#if mitNd}
-          <div class="field"><label for="neu-kat">{t('av.neu.kategorie')}</label>
+        {#if !artenGeladen}
+          <p class="quiet" role="status">{t('au.laedt')}</p>
+        {:else if artenDesKaufs.length > 1}
+          <div class="field"><label for="neu-art"><span use:tip={t('av6.art.tip')}>{t('av.neu.kategorie')}</span></label>
+            <select id="neu-art" bind:value={artKey} required>
+              <option value="">{t('av6.art.keine')}</option>
+              {#each artenDesKaufs as k (k.schluessel)}<option value={k.schluessel}>{k.name}</option>{/each}
+            </select>
+          </div>
+        {:else if artWahl}
+          <p class="small"><span use:tip={t('av6.art.tip')}>{t('av.neu.kategorie')}</span>: {artWahl.name}</p>
+        {/if}
+        {#if ohneAfa}<p class="note">{t('av6.keine_afa')}</p>{/if}
+        {#if gebaeude}
+          {#if !wohnen}<div class="field"><label for="neu-bauantrag">{t('av6.geb.bauantrag')}</label><input id="neu-bauantrag" type="date" bind:value={bauantrag} /></div>{/if}
+          <div class="field"><label for="neu-fertig">{t('av6.geb.fertig')}</label><input id="neu-fertig" type="date" bind:value={fertigGeb} /></div>
+          <label class="check"><input type="checkbox" bind:checked={ohneGub} /> <span use:tip={t('av6.geb.ohne.tip')}>{t('av6.geb.ohne')}</span></label>
+          <label class="check"><input type="checkbox" bind:checked={erstes} /> <span>{t('av6.geb.erstes')}</span></label>
+        {/if}
+        {#if mitNd && artenGeladen}
+          {#if !artenDesKaufs.length}<div class="field"><label for="neu-kat">{t('av.neu.kategorie')}</label>
             <select id="neu-kat" bind:value={kategorie}>
               <option value="">{t('av.neu.kategorie.keine')}</option>
               {#each vorschlaege as k (k.schluessel)}<option value={k.schluessel}>{katName(k)}</option>{/each}
             </select>
-          </div>
+          </div>{/if}
           {#if vs}<p class="small">{t('av.neu.vorschlag', { n: vs.jahre === 1 ? t('av.jahr1') : t('av.jahre', { n: vs.jahre }), herkunft: vs.herkunft, fundstelle: vs.fundstelle })}</p>{/if}
           <div class="field"><label for="neu-jahre">{t('av.nd.jahre')}</label><input id="neu-jahre" type="number" min="1" max="50" bind:value={jahre} required /></div>
           {#if abweichung}

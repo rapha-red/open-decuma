@@ -202,6 +202,7 @@
   <de-gaap-ci:is.netIncome.tax.kst contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9018.00</de-gaap-ci:is.netIncome.tax.kst>
   <de-gaap-ci:is.netIncome.tax.soli contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">495.99</de-gaap-ci:is.netIncome.tax.soli>
   <de-gaap-ci:is.netIncome.tax.soli.other contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">495.99</de-gaap-ci:is.netIncome.tax.soli.other>
+  <de-gaap-ci:bs.ass.currAss.inventory contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:BVV.profitLoss contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">42194.01</de-gaap-ci:BVV.profitLoss>
   <de-gaap-ci:BVV.profitLoss.assetsCurrentYear contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">77194.01</de-gaap-ci:BVV.profitLoss.assetsCurrentYear>
   <de-gaap-ci:BVV.profitLoss.assetsPreviousYear contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">35000.00</de-gaap-ci:BVV.profitLoss.assetsPreviousYear>
