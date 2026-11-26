@@ -79,7 +79,7 @@
   const WEGE = $derived((p?.kind !== 'verbindlichkeit' ? ['bank', 'bar'] : ['bank', 'bar', 'privat_ausgelegt']) as ('bank' | 'bar' | 'privat_ausgelegt')[])
 </script>
 
-<Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.kind === 'forderung' ? 'op.forderung' : p.kind === 'anzahlung' ? 'op.anzahlung' : 'op.verbindlichkeit')} · ${t(`op.state.${p.state}` as Key)}` : undefined} {close} {trail}>
+<Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.kind === 'forderung' ? 'op.forderung' : p.kind === 'anzahlung' ? 'op.anzahlung' : 'op.verbindlichkeit')} · ${t(`op.zustand.${p.state}` as Key)}` : undefined} {close} {trail}>
   {#if p}
     <dl class="facts eins">
       <div class="fact"><dt>{t('op.betrag')}</dt><dd class="betrag">{geld(p.amount)}</dd></div>
