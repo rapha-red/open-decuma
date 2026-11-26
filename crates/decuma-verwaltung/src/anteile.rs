@@ -79,6 +79,7 @@ pub struct Transparenz {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Anteilsstand")]
 pub struct Stand {
     pub am: NaiveDate,
     pub gesellschafter: Vec<Eintrag>,

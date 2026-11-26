@@ -622,35 +622,6 @@
       },
       "Abschnitt": {
         "properties": {
-          "felder": {
-            "description": "Label to value; an empty value is entered by the person in the portal.",
-            "items": {
-              "maxItems": 2,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                }
-              ],
-              "type": "array"
-            },
-            "type": "array"
-          },
-          "titel": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "titel",
-          "felder"
-        ],
-        "type": "object"
-      },
-      "Abschnitt2": {
-        "properties": {
           "aufschlag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -3494,6 +3465,47 @@
           "zeitraum_bis",
           "summe_im_zeitraum",
           "ueberschritten"
+        ],
+        "type": "object"
+      },
+      "Anteilsstand": {
+        "properties": {
+          "am": {
+            "format": "date",
+            "type": "string"
+          },
+          "gesellschafter": {
+            "items": {
+              "$ref": "#/components/schemas/GesellschafterStand"
+            },
+            "type": "array"
+          },
+          "kontosaldo": {
+            "description": "The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "stammkapital": {
+            "description": "The sum of the Geschäftsanteile.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "transparenzregister": {
+            "$ref": "#/components/schemas/Transparenz"
+          }
+        },
+        "required": [
+          "am",
+          "gesellschafter",
+          "stammkapital",
+          "kontosaldo",
+          "transparenzregister"
         ],
         "type": "object"
       },
@@ -14101,28 +14113,6 @@
       "FeststellungPayload": {
         "additionalProperties": false,
         "properties": {
-          "beschluss_am": {
-            "default": null,
-            "description": "The day of the resolution; default today.",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "geschaeftsjahr": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "geschaeftsjahr"
-        ],
-        "type": "object"
-      },
-      "FeststellungPayload2": {
-        "additionalProperties": false,
-        "properties": {
           "ausschuettung": {
             "default": "0",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -14225,6 +14215,28 @@
           "gesellschafter",
           "text",
           "hinweis"
+        ],
+        "type": "object"
+      },
+      "FeststellungsbeschlussPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beschluss_am": {
+            "default": null,
+            "description": "The day of the resolution; default today.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geschaeftsjahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "geschaeftsjahr"
         ],
         "type": "object"
       },
@@ -14937,7 +14949,7 @@
           },
           "abschnitte": {
             "items": {
-              "$ref": "#/components/schemas/Abschnitt"
+              "$ref": "#/components/schemas/FragebogenAbschnitt"
             },
             "type": "array"
           },
@@ -14979,6 +14991,35 @@
           "nicht_enthalten",
           "wahlen",
           "hinweise"
+        ],
+        "type": "object"
+      },
+      "FragebogenAbschnitt": {
+        "properties": {
+          "felder": {
+            "description": "Label to value; an empty value is entered by the person in the portal.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "titel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "titel",
+          "felder"
         ],
         "type": "object"
       },
@@ -30713,47 +30754,6 @@
         ],
         "type": "object"
       },
-      "Stand2": {
-        "properties": {
-          "am": {
-            "format": "date",
-            "type": "string"
-          },
-          "gesellschafter": {
-            "items": {
-              "$ref": "#/components/schemas/GesellschafterStand"
-            },
-            "type": "array"
-          },
-          "kontosaldo": {
-            "description": "The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll).",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "stammkapital": {
-            "description": "The sum of the Geschäftsanteile.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "transparenzregister": {
-            "$ref": "#/components/schemas/Transparenz"
-          }
-        },
-        "required": [
-          "am",
-          "gesellschafter",
-          "stammkapital",
-          "kontosaldo",
-          "transparenzregister"
-        ],
-        "type": "object"
-      },
       "StandAb": {
         "properties": {
           "gueltig_ab": {
@@ -37242,7 +37242,7 @@
           },
           "abschnitte": {
             "items": {
-              "$ref": "#/components/schemas/Abschnitt2"
+              "$ref": "#/components/schemas/Abschnitt"
             },
             "type": "array"
           },
@@ -49572,7 +49572,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Stand2"
+                  "$ref": "#/components/schemas/Anteilsstand"
                 }
               }
             },
@@ -50987,7 +50987,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FeststellungPayload2"
+                    "$ref": "#/components/schemas/FeststellungPayload"
                   }
                 },
                 "type": "object"
@@ -62593,7 +62593,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FeststellungPayload"
+                    "$ref": "#/components/schemas/FeststellungsbeschlussPayload"
                   }
                 },
                 "type": "object"
@@ -68254,7 +68254,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Stand2"
+                  "$ref": "#/components/schemas/Anteilsstand"
                 }
               }
             },

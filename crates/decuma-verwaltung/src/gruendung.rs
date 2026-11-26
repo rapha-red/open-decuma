@@ -284,6 +284,7 @@ pub struct FragebogenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FragebogenAbschnitt")]
 pub struct Abschnitt {
     pub titel: String,
     /// Label to value; an empty value is entered by the person in the portal.

@@ -162,6 +162,16 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   await page.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByTestId('gruendung-schritte')).toContainText('erste Voranmeldung für Februar 2027')
   await expect(page.getByTestId('gruendung-schritte')).toContainText('04.02.2027')
+  // the Voranmeldungszeitraum is proposed and written only by the confirmation
+  await page.getByRole('button', { name: 'monatlich ab 01.02.2027 bestätigen' }).click()
+  await expect(page.getByText('In deinen Stammdaten: monatlich')).toBeVisible()
+  // the Fragebogen in the sections of the form, nothing chosen for the person
+  await page.getByLabel('Art der Tätigkeit').fill('Softwareentwicklung')
+  await page.getByRole('button', { name: 'Fragebogen vorbereiten' }).click()
+  await expect(page.getByText('Nicht in dieser Vorbereitung')).toBeVisible()
+  await expect(page.getByText('Umsatzsteuer-Identifikationsnummer beantragen · Noch nicht gewählt')).toBeVisible()
+  await expect(page.getByText('Inhalt prüfen und freigeben')).toBeVisible()
+  expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
   await a11y(page)
   await keinQuerscrollen(page)
 })

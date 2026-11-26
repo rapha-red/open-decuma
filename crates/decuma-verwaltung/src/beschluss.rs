@@ -583,6 +583,7 @@ impl Command for BeschlussLesen {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "FeststellungsbeschlussPayload")]
 pub struct FeststellungPayload {
     pub geschaeftsjahr: i32,
     /// The day of the resolution; default today.
