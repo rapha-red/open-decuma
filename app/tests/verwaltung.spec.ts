@@ -2,7 +2,7 @@
 // a Bescheid with its Einspruchsfrist and comparison confirmed with "Passt", the payment plan with
 // the Vorauszahlungen without amounts, the Antrag auf Dauerfristverlängerung with Kennzahl 38.
 // The instance runs with its clock set to 10 March 2027. Every test runs at 390 px and at 1280 px.
-import { test as basis, expect, a11y, api, konto, keinQuerscrollen } from './hilfe'
+import { test as basis, expect, a11y, api, konto, keinQuerscrollen, einliefern, pdf } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2027-03-10T09:00:00Z'
@@ -154,7 +154,9 @@ test('Verwaltung: Antrag vorbereiten, freigeben, eingereicht', async ({ page }) 
 })
 
 test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
-  await konto(page, { mandant: 'Neu Muster GmbH' })
+  const { mandant } = await konto(page, { mandant: 'Neu Muster GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
   await page.goto('/#/steuern/verwaltung/gruendung')
   await page.getByLabel('Beurkundung').fill('2027-01-04')
   await page.getByLabel('Eintragung im Handelsregister').fill('2027-01-25')
@@ -171,7 +173,46 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   await expect(page.getByText('Nicht in dieser Vorbereitung')).toBeVisible()
   await expect(page.getByText('Umsatzsteuer-Identifikationsnummer beantragen · Noch nicht gewählt')).toBeVisible()
   await expect(page.getByText('Inhalt prüfen und freigeben')).toBeVisible()
+  // D-300 without a transmission way: the person sends the Fragebogen in Mein ELSTER
+  await expect(page.getByTestId('fb-weg')).toContainText('Übertrage die Angaben und sende ab.')
+  // the Eröffnungsbilanz: shown once booked, as PDF and as E-Bilanz file
+  await expect(page.getByTestId('eroeffnungsbilanz-keine')).toBeVisible()
+  const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
+  ok(await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', seite: 'soll', amount: '25000.00' }, { konto: '2900', seite: 'haben', amount: '25000.00' }] }, h))
+  // without a Steuernummer no file yet: the refusal stands beside the button (ja-ebilanz-040)
+  await page.reload()
+  await page.getByTestId('eb-xbrl').click()
+  await expect(page.locator('#eb-fehler')).toContainText('Nach Erhalt der Steuernummer übermitteln')
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '5400081508159', street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
+  await page.reload()
+  await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('25.000,00')
+  await expect(page.getByTestId('eb-weg')).toContainText('das Senden folgt, wenn der Weg über ERiC verfügbar ist')
+  await page.getByLabel('Form').selectOption('kleinst')
+  await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('Umlaufvermögen')
+  let dl = page.waitForEvent('download')
+  await page.getByTestId('eb-pdf').click()
+  expect((await dl).suggestedFilename()).toMatch(/\.pdf$/)
+  dl = page.waitForEvent('download')
+  await page.getByTestId('eb-xbrl').click()
+  expect((await dl).suggestedFilename()).toBe('ebilanz-eroeffnungsbilanz-2027-01-04.xml')
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
   await a11y(page)
+  await keinQuerscrollen(page)
+})
+
+test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermittelt für dich', async ({ page }) => {
+  await page.route('**/v1/queries/installation.flags', async (route) => {
+    const res = await route.fetch()
+    const flags = (await res.json()) as { name: string; on: boolean }[]
+    await route.fulfill({ response: res, json: flags.map((f) => (f.name === 'eric' ? { ...f, on: true } : f)) })
+  })
+  const { mandant } = await konto(page, { mandant: 'Flag Muster GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  expect((await api(page.request, 'commands', 'formation.start', { beurkundung: '2027-01-04' }, h)).status).toBe(200)
+  const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
+  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', seite: 'soll', amount: '25000.00' }, { konto: '2900', seite: 'haben', amount: '25000.00' }] }, h)).status).toBe(200)
+  await page.goto('/#/steuern/verwaltung/gruendung')
+  await expect(page.getByTestId('fb-weg')).toContainText('übermittelt den Fragebogen für dich')
+  await expect(page.getByTestId('eb-weg')).toContainText('übermittelt die E-Bilanz daraus für dich')
   await keinQuerscrollen(page)
 })

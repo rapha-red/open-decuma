@@ -1705,6 +1705,10 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     );
 
     // the Eröffnungsbilanz: balanced, with its Beleg, once
+    let (s, e) = i
+        .post("/v1/queries/opening_balance_sheet.get", Some(&t), Some(&m), json!({}))
+        .await;
+    assert_eq!((s, e["code"].as_str()), (404, Some("not_found")), "{e}");
     let beleg = i.beleg(&t, &m, "Gesellschaftsvertrag").await;
     let zeilen = |b: &str| json!([{ "konto": "1800", "seite": "soll", "amount": b }, { "konto": "2900", "seite": "haben", "amount": "25000.00" }]);
     let (s, e) = i
@@ -1734,6 +1738,75 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+
+    // The statement (§ 242 Abs. 1 HGB) and its E-Bilanz (§ 5b Abs. 1 Satz 4 EStG; kb
+    // jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz", ja-ebilanz-038): the opening
+    // Buchung on its day, downloadable as PDF; the file shows the same total.
+    let eb = i
+        .q(
+            &t,
+            &m,
+            "opening_balance_sheet.get",
+            json!({ "form": "kleinst", "format": "pdf" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            eb["stichtag"].as_str(),
+            eb["summe_aktiva"].as_str(),
+            eb["summe_passiva"].as_str(),
+            eb["checked"].as_bool()
+        ),
+        (Some("2027-01-04"), Some("25000.00"), Some("25000.00"), Some(true)),
+        "{eb}"
+    );
+    assert_eq!(eb["file"]["media_type"], "application/pdf");
+    // A founded company has no Steuernummer yet (the helper's placeholder goes; the Commands cannot clear it).
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query("update mandant set steuernummer = null where mandant_id = $1::uuid")
+        .bind(&m)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let (s, e) = i
+        .post(
+            "/v1/queries/opening_balance_sheet.export_ebilanz",
+            Some(&t),
+            Some(&m),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    // Without the Steuernummer no file (ja-ebilanz-040): transmit after receiving it.
+    assert!(
+        e["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Nach Erhalt der Steuernummer übermitteln"),
+        "{e}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "400/8150/8159", "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt" }), // leakguard: allow (amtliches Testfinanzamt)
+    )
+    .await;
+    let f = i.q(&t, &m, "opening_balance_sheet.export_ebilanz", json!({})).await;
+    assert_eq!(f["file_name"], "ebilanz-eroeffnungsbilanz-2027-01-04.xml");
+    let xml = f["content"].as_str().unwrap();
+    for teil in [
+        "statementType.statementType.EB contextRef",
+        "reportElements.EB contextRef",
+        "<xbrli:startDate>2027-01-04</xbrli:startDate><xbrli:endDate>2027-01-04</xbrli:endDate>",
+        r#"fiscalYearEnd contextRef="D-AKTJAHR">2027-12-31<"#,
+        r#"<de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">25000.00<"#,
+    ] {
+        assert!(xml.contains(teil), "{teil}: {xml}");
+    }
+    assert!(!xml.contains("reportElements.GuV") && !xml.contains("BVV."), "{xml}");
     i.ende().await;
 }
 

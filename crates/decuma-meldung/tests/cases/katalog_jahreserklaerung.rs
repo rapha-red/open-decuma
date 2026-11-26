@@ -1592,6 +1592,7 @@ fn instanz_aus(
     let anlagen = spiegel_von(r, anlagen, art, gwg_abgang);
     let d = |m, t| NaiveDate::from_ymd_opt(2026, m, t).unwrap();
     instanz(&Instanz {
+        art: decuma_erklaerung::ebilanz_xbrl::Bilanzart::Jahresabschluss,
         stammdaten: Stammdaten {
             name: "Muster GmbH",
             strasse: "Musterstraße 1",
@@ -1824,6 +1825,226 @@ fn zeilen_vergleichen(sp: &Anlagenspiegel, soll: &[Value], diff: &mut Vec<String
     }
 }
 
+/// The Eröffnungsbilanz of the Muster GmbH on 2027-01-04 (ja-ebilanz-038): Bank 1800 to
+/// gezeichnetes Kapital 2900, 25.000,00, first Wirtschaftsjahr the calendar year.
+fn eroeffnung_instanz(steuernummer: &str) -> Result<String, Vec<String>> {
+    eroeffnung_instanz_mit(steuernummer, &[("1800", 25000), ("2900", -25000)])
+}
+
+fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<String, Vec<String>> {
+    use decuma_erklaerung::ebilanz_xbrl::{Bilanzart, Instanz, Stammdaten, instanz};
+    let saldo = |konto: &str, b: i64| decuma_erklaerung::ebilanz::Saldo {
+        konto: konto.into(),
+        bezeichnung: format!("Konto {konto}"),
+        saldo: Betrag::from(b),
+        steuerschluessel: None,
+        aktiv: None,
+    };
+    let t = taxonomie().expect("positions");
+    let l = decuma_erklaerung::ebilanz::lauf(
+        &salden.iter().map(|(k, b)| saldo(k, *b)).collect::<Vec<_>>(),
+        &muster_zuordnung(),
+        &t,
+        decuma_erklaerung::ebilanz::Vorzeichen::Position,
+    )
+    .expect("run");
+    let d = |m, t| NaiveDate::from_ymd_opt(2027, m, t).unwrap();
+    instanz(&Instanz {
+        art: Bilanzart::Eroeffnungsbilanz,
+        stammdaten: Stammdaten {
+            name: "Muster GmbH",
+            strasse: "Musterstraße 1",
+            plz: "12345",
+            ort: "Musterstadt",
+            steuernummer,
+            rechtsform: "GMBH",
+        },
+        beginn: d(1, 4),
+        ende: d(12, 31),
+        stichtag: d(1, 4),
+        am: d(3, 1),
+        lauf: &l,
+        positionen: &t,
+        bvv: &Bvv::default(),
+        anlagen: &Anlagenspiegel::default(),
+    })
+}
+
+/// The Eröffnungsbilanz (ja-ebilanz-038 to -041): golden file, GCD, report parts, contexts, values,
+/// Kontennachweis, the taxonomy version, Arelle accepts it and rejects a broken sum; the pre-check
+/// rejects each data set of -039.
+fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_erklaerung::ebilanz_xbrl::vorabpruefung;
+    let xml = eroeffnung_instanz(&st13()).expect("instance");
+    let mut diff = vec![];
+    let basis = vorabpruefung(&xml);
+    if !basis.is_empty() {
+        diff.push(format!("pre-check: {basis:?}"));
+    }
+    if id == "ja-ebilanz-041" {
+        // Sachgründung: the writer refuses fixed assets (the command names the next step).
+        let salden: Vec<(String, i64)> = arr(g, "buchung")
+            .iter()
+            .map(|x| {
+                let v: i64 = s(x, "betrag").unwrap().trim_end_matches(".00").parse().unwrap();
+                (
+                    s(x, "konto").unwrap().to_string(),
+                    if s(x, "seite") == Some("Soll") { v } else { -v },
+                )
+            })
+            .collect();
+        let salden: Vec<(&str, i64)> = salden.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        if eroeffnung_instanz_mit(&st13(), &salden).is_ok() {
+            diff.push("made with fixed assets".into());
+        }
+    } else if id == "ja-ebilanz-038" {
+        crate::golden(
+            "ebilanz-eroeffnung-muster-gmbh-2027.xml",
+            &xml.replace(&st13(), "STEUERNUMMER"),
+        )?;
+        for x in arr(e, "gcd") {
+            let pos = s(x, "position").unwrap();
+            let ok = match (s(x, "auspraegung"), s(x, "wert")) {
+                (Some(a), _) => xml.contains(&format!(
+                    "<de-gcd:{pos}.{}.{a} contextRef",
+                    pos.rsplit('.').next().unwrap()
+                )),
+                (None, Some(w)) => xml.contains(&format!(r#"<de-gcd:{pos} contextRef="D-AKTJAHR">{w}</de-gcd:{pos}>"#)),
+                _ => false,
+            };
+            if !ok {
+                diff.push(pos.to_string());
+            }
+        }
+        let teil = |k: &str| xml.contains(&format!("reportElements.{k} contextRef"));
+        for k in arr(e, "berichtsbestandteile") {
+            if !teil(k.as_str().unwrap()) {
+                diff.push(format!("{k} not announced"));
+            }
+        }
+        if teil("B") {
+            diff.push("B announced beside EB".into());
+        }
+        for k in arr(e, "nicht_angekuendigt") {
+            if teil(k.as_str().unwrap()) {
+                diff.push(format!("{k} announced"));
+            }
+        }
+        if xml.matches("<xbrli:context ").count() != 2
+            || !xml.contains("<xbrli:startDate>2027-01-04</xbrli:startDate><xbrli:endDate>2027-01-04</xbrli:endDate>")
+            || !xml.contains("<xbrli:instant>2027-01-04</xbrli:instant>")
+        {
+            diff.push("contexts".into());
+        }
+        for x in arr(e, "bilanz") {
+            let (p, w) = (s(x, "position").unwrap(), s(x, "wert").unwrap());
+            if !xml.contains(&format!(
+                r#"<de-gaap-ci:{p} contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">{w}</de-gaap-ci:{p}>"#
+            )) {
+                diff.push(format!("{p} {w}"));
+            }
+        }
+        for x in arr(e, "kontennachweis") {
+            let (k, w) = (s(x, "konto").unwrap(), s(x, "saldo").unwrap());
+            if !xml.contains(&format!(r#"accountNumber contextRef="D-AKTJAHR">{k}</"#))
+                || !xml.contains(&format!(
+                    r#"amount contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">{w}</"#
+                ))
+            {
+                diff.push(format!("Kontennachweis {k}"));
+            }
+        }
+        let d = |m, t| NaiveDate::from_ymd_opt(2027, m, t).unwrap();
+        let v = decuma_erklaerung::ebilanz::versionen_eroeffnung(&ebilanz_regeln().0, d(1, 4), d(12, 31));
+        if !v.iter().any(|x| x == decuma_erklaerung::ebilanz_xbrl::VERSION) {
+            diff.push(format!("taxonomy 6.9 not allowed: {v:?}"));
+        }
+        // The oracle: the file accepted, a broken sum (Calculation Linkbase) rejected.
+        let summe =
+            r#"<de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.ass>"#;
+        if let (Some(a), Some(b)) = (
+            arelle("eroeffnung-2027", &xml),
+            arelle(
+                "eroeffnung-2027-summe",
+                &mutiert(&xml, summe, &summe.replace("25000.00", "24000.00")),
+            ),
+        ) && (!a.starts_with("OK") || !b.starts_with("ABGELEHNT"))
+        {
+            diff.push(format!("Arelle: {a} | {b}"));
+        }
+    } else if id == "ja-ebilanz-040" {
+        let r = arr(e, "ergebnis");
+        let bf4 = s(&r[0], "bundesfinanzamtsnummer").unwrap_or("9198");
+        // Nr 1: without the Steuernummer the Eröffnungsbilanz is not made (the Commands name the next
+        // step: crates/decuma-server/tests/verwaltung.rs, gruendung_fragebogen_und_eroeffnungsbilanz).
+        if s(&r[0], "datensatz") == Some("nicht erzeugt") && eroeffnung_instanz(bf4).is_ok() {
+            diff.push("nr 1: made with the Bundesfinanzamtsnummer".into());
+        }
+        // Nr 2: a Jahresabschluss never takes it.
+        use decuma_erklaerung::ebilanz_xbrl::{Bilanzart, Instanz, Stammdaten, hindernisse};
+        let l = decuma_erklaerung::ebilanz::Lauf {
+            werte: Default::default(),
+            nil: vec![],
+            kontennachweis: vec![],
+            auffang_konten: vec![],
+            auffang_anteil: Betrag::ZERO,
+            bilanzgewinn: false,
+        };
+        let d = |m, t| NaiveDate::from_ymd_opt(2027, m, t).unwrap();
+        let h = hindernisse(&Instanz {
+            art: Bilanzart::Jahresabschluss,
+            stammdaten: Stammdaten {
+                name: "Muster GmbH",
+                strasse: "Musterstraße 1",
+                plz: "12345",
+                ort: "Musterstadt",
+                steuernummer: bf4,
+                rechtsform: "GMBH",
+            },
+            beginn: d(1, 1),
+            ende: d(12, 31),
+            stichtag: d(12, 31),
+            am: NaiveDate::from_ymd_opt(2028, 3, 1).unwrap(),
+            lauf: &l,
+            positionen: &[],
+            bvv: &Bvv::default(),
+            anlagen: &Anlagenspiegel::default(),
+        });
+        if h.is_empty() {
+            diff.push("nr 2: not refused".into());
+        }
+    } else {
+        let gcd = |n: &str| format!(r#"<de-gcd:genInfo.report.id.{n} contextRef="D-AKTJAHR"/>"#);
+        let eb = gcd("reportElement.reportElements.EB");
+        let faelle = [
+            mutiert(&xml, &eb, &format!("{eb}{}", gcd("reportElement.reportElements.GuV"))),
+            mutiert(&xml, &eb, &format!("{eb}{}", gcd("reportElement.reportElements.BVV"))),
+            mutiert(
+                &xml,
+                r#"fiscalYearBegin contextRef="D-AKTJAHR">2027-01-04<"#,
+                r#"fiscalYearBegin contextRef="D-AKTJAHR">2027-01-01<"#,
+            ),
+            mutiert(
+                &xml,
+                r#"incomeStatementendswithBalProfit contextRef="D-AKTJAHR">false<"#,
+                r#"incomeStatementendswithBalProfit contextRef="D-AKTJAHR">true<"#,
+            ),
+            mutiert(
+                &xml,
+                &gcd("statementType.statementType.EB"),
+                &gcd("statementType.statementType.E"),
+            ),
+        ];
+        for (i, (m, soll)) in faelle.iter().zip(arr(e, "ergebnis")).enumerate() {
+            let neu: Vec<String> = vorabpruefung(m).into_iter().filter(|b| !basis.contains(b)).collect();
+            if s(soll, "datensatz") == Some("abgelehnt") && neu.is_empty() {
+                diff.push(format!("nr {}: pre-check finds nothing", i + 1));
+            }
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 /// The writer cases: the pre-check and, with the oracle, Arelle. Ok(()) when every item holds.
 fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
     use decuma_erklaerung::ebilanz_xbrl::vorabpruefung;
@@ -1951,6 +2172,7 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let d = |y, m, t| NaiveDate::from_ymd_opt(y, m, t).unwrap();
             let fall = |st: &str, stichtag: NaiveDate, am: NaiveDate| {
                 hindernisse(&Instanz {
+                    art: decuma_erklaerung::ebilanz_xbrl::Bilanzart::Jahresabschluss,
                     stammdaten: Stammdaten {
                         name: "Muster GmbH",
                         strasse: "Musterstraße 1",
@@ -2967,6 +3189,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" => {
             return xbrl_fall(r, id, g, e);
         }
+        "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" => return eroeffnung_fall(id, g, e),
         _ => return Err("Variante gewählt: Vorzeichen der Position (the parameter vorzeichen_kontennachweis)".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }

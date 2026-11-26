@@ -42,6 +42,19 @@ pub fn versionen(alle: &[Version], beginn: NaiveDate, ende: NaiveDate, am: Naive
     (ok.iter().map(|v| v.kennung.clone()).collect(), vorschlag)
 }
 
+/// The versions an Eröffnungsbilanz may use: those of the closing Bilanz of the first
+/// Wirtschaftsjahr and the one before the oldest of them (Leitfaden 6.9, B.18; kb
+/// jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz"). `alle` in the order of the rule data.
+pub fn versionen_eroeffnung(alle: &[Version], beginn: NaiveDate, ende: NaiveDate) -> Vec<String> {
+    let (mut ok, _) = versionen(alle, beginn, ende, beginn);
+    if let Some(i) = alle.iter().position(|v| ok.first() == Some(&v.kennung))
+        && i > 0
+    {
+        ok.insert(0, alle[i - 1].kennung.clone());
+    }
+    ok
+}
+
 const GUV: &str = "is.netIncome";
 const BILANZ_ERGEBNIS: &str = "bs.eqLiab.equity.netIncome";
 /// The report part Ergebnisverwendung (kb e-bilanz-kontenzuordnung-und-ergebnisverwendung.md,
