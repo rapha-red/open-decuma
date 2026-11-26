@@ -728,7 +728,7 @@ pub(crate) async fn ablegen(
     if !fehlt.is_empty() {
         let x = fehlt.join("; ");
         ctx.warn(
-            "entgeltbescheinigung_unvollstaendig",
+            "entgeltbescheinigung_incomplete",
             &format!("The Entgeltbescheinigung lacks items of § 1 EBV the master data do not hold: {x}. Enter them for the person, then correct the run to issue a complete one."),
             &format!("Der Entgeltbescheinigung fehlen Angaben nach § 1 EBV, die in den Stammdaten nicht stehen: {x}. Trag sie bei der Person ein und korrigiere den Lauf, dann entsteht eine vollständige."),
         );

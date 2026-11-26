@@ -1091,7 +1091,7 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                     norm: "§ 28a Abs. 2a SGB IV, § 2 Abs. 1 Nr. 1 SGB VII".into(),
                     felder: vec![feld("Name, Vorname", Some(name.clone()))],
                     rueckfrage: Some(sp.pick(
-                        "Whether this Geschäftsführer is insured in the Unfallversicherung as a Beschäftigter depends on your case: ask the Unfallversicherungsträger and record the answer in the person's data (uv_versichert). Insured only as Unternehmer or voluntarily: no UV-Jahresmeldung.",
+                        "Whether this Geschäftsführer is insured in the Unfallversicherung as a Beschäftigter depends on your case: ask the Unfallversicherungsträger and record the answer in the person's data (uv_insured). Insured only as Unternehmer or voluntarily: no UV-Jahresmeldung.",
                         "Ob dieser Geschäftsführer als Beschäftigter in der Unfallversicherung versichert ist, hängt von deinem Fall ab: frag den Unfallversicherungsträger und trag die Antwort bei der Person ein. Nur als Unternehmer oder freiwillig versichert: keine UV-Jahresmeldung.",
                     ).into()),
                     vermerk: None,

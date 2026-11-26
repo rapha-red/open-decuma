@@ -976,6 +976,8 @@
   "zahlung_vor_leistung": "payment_before_supply",
   "zahlungsweg_nicht_beguenstigt": "payment_method_not_eligible",
   "zeitraum_bereits_gemeldet": "period_already_filed",
-  "zufluss_tag_nach_beschluss": "zufluss_day_after_resolution"
+  "zufluss_tag_nach_beschluss": "zufluss_day_after_resolution",
+  "entgeltbescheinigung_unvollstaendig": "entgeltbescheinigung_incomplete",
+  "restbeitrag_aus_vormonat": "restbeitrag_from_previous_month"
  }
 }

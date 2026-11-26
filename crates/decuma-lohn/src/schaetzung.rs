@@ -179,7 +179,7 @@ pub(crate) async fn schaetzung(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<S
     let s = berechnen(ctx, b, m).await?;
     if s.lines.iter().any(|l| !l.restbeitrag_previous_month.is_zero()) {
         ctx.warn(
-            "restbeitrag_aus_vormonat",
+            "restbeitrag_from_previous_month",
             "A Restbeitrag of the previous month is due with this month's contributions on its third-last Bankarbeitstag (§ 23 Abs. 1 Satz 2 SGB IV).",
             "Ein Restbeitrag aus dem Vormonat ist mit den Beiträgen dieses Monats am drittletzten Bankarbeitstag fällig (§ 23 Abs. 1 Satz 2 SGB IV).",
         );

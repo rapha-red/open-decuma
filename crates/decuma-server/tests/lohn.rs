@@ -624,7 +624,7 @@ async fn dokumente_und_schluessel() {
         )
         .await;
     assert!(
-        !codes(&r).contains(&"entgeltbescheinigung_unvollstaendig".into()),
+        !codes(&r).contains(&"entgeltbescheinigung_incomplete".into()),
         "{r}"
     );
 
@@ -849,7 +849,7 @@ async fn beitragsschaetzung_restbeitrag() {
             json!({ "month": "2026-03", "lohnzahlung": "2026-03-31" }),
         )
         .await;
-    assert!(codes(&r).contains(&"restbeitrag_aus_vormonat".into()), "{r}");
+    assert!(codes(&r).contains(&"restbeitrag_from_previous_month".into()), "{r}");
     let (_, r) = i
         .q(&t, &m, "contribution_estimate.get", json!({ "month": "2026-03" }))
         .await;

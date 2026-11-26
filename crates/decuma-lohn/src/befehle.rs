@@ -368,6 +368,7 @@ pub struct Stand {
     /// A Geschäftsführer without SV duty: insured in the Unfallversicherung as a Beschäftigter
     /// (the insurer's finding); false: not, or only as Unternehmer or voluntarily. None: not asked.
     #[serde(default)]
+    #[serde(rename = "uv_insured")]
     pub uv_versichert: Option<bool>,
     /// Postal address of the person (§ 1 Abs. 1 Nr. 2 EBV, § 4 Abs. 1 Nr. 1 LStDV).
     #[serde(default)]

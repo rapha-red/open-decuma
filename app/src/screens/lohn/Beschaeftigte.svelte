@@ -116,6 +116,7 @@
           },
           krankenkasse_id: f.kv === 'pflicht' && f.art !== 'minijob' ? f.kasse || null : null,
           status_origin: gf ? f.herkunft || null : null,
+          uv_insured: gf && f.beschaeftigter === 'nein' && f.uv ? f.uv === 'ja' : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
           iban: f.iban.trim() || null,
           geburtsdatum: f.geburtsdatum || null,
