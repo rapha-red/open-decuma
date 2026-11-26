@@ -121,7 +121,7 @@ async fn two_versions_resolve_before_on_and_after_the_boundary() {
     assert_eq!(laden(&exec.pool, &fixtures("beispiel"), now()).await.unwrap(), 2);
     let gueltig = |datum: &str| {
         exec.query(query(
-            "regelwerk.gueltig",
+            "rule_data.valid",
             json!({ "art": "frist", "kennung": "beispiel", "datum": datum }),
         ))
     };
@@ -140,7 +140,7 @@ async fn two_versions_resolve_before_on_and_after_the_boundary() {
     assert_eq!(gueltig("2024-12-31").await.unwrap_err().code, Code::NotFound);
 
     let list = exec
-        .query(query("regelwerk.versionen", json!({ "art": "frist" })))
+        .query(query("rule_data.versions", json!({ "art": "frist" })))
         .await
         .unwrap();
     assert_eq!(
@@ -172,14 +172,14 @@ async fn changed_file_of_a_loaded_version_stops_the_start() {
     );
     let v = exec
         .query(query(
-            "regelwerk.gueltig",
+            "rule_data.valid",
             json!({ "art": "frist", "kennung": "beispiel", "datum": "2025-06-30" }),
         ))
         .await
         .unwrap();
     assert_eq!(v["inhalt"][0]["tage_nach_ende"], 10);
 
-    // The operator switch of `decuma migrate` (DECUMA_REGELWERK_ERSETZEN=1): the owner replaces a
+    // The operator switch of `decuma migrate` (DECUMA_RULE_DATA_REPLACE=1): the owner replaces a
     // changed pre-release version, unless a Meldung was released (Freigabe) since it was loaded.
     let owner = decuma_store::connect_with(db.owner.clone()).await.unwrap();
     let admin = decuma_store::connect_with(db.admin.clone()).await.unwrap();

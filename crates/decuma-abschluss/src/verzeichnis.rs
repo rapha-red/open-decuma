@@ -12,7 +12,7 @@ use crate::regeln::Regeln;
 
 /// What the product asks before it books a treatment (a Rückfrage, never a default).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-#[serde(tag = "frage", rename_all = "snake_case")]
+#[serde(tag = "question", rename_all = "snake_case")]
 pub enum Frage {
     /// Sofortabzug or Sammelposten for the Wirtschaftsjahr is not chosen yet (§ 6 Abs. 2a Satz 5 EStG).
     WahlDesJahres,
@@ -103,12 +103,14 @@ pub struct ImBau {
 /// An Anlage of the Verzeichnis as the computations read it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Anlage {
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub konto: String,
     pub behandlung: String,
     pub anschaffungskosten: Betrag,
     pub lieferung: NaiveDate,
     #[serde(default)]
+    #[serde(rename = "years")]
     pub jahre: Option<u32>,
     #[serde(default)]
     pub voll_im_ersten_jahr: bool,
@@ -244,6 +246,7 @@ pub struct Abgang {
     pub restbuchwert: Option<Betrag>,
     pub ertrag: Betrag,
     /// A Rückfrage without a preselected answer: how the share of the year is counted.
+    #[serde(rename = "question")]
     pub frage: bool,
 }
 

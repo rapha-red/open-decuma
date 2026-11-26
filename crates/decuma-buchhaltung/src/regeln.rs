@@ -66,7 +66,7 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
                 "Für den {} gilt kein Regelwerk {art} {kennung}.",
                 crate::DE.tag(datum)
             ))
-            .next("Choose a date inside the range of the loaded rule data (regelwerk.versionen).")
+            .next("Choose a date inside the range of the loaded rule data (rule_data.versions).")
             .next_de("Wähle ein Datum, für das Regeln geladen sind.")
     })?;
     Ok(Version {
@@ -594,6 +594,7 @@ fn quelle(eigene: &Option<Quelle>, v: &Version) -> (String, NaiveDate) {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DatumPayload {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -601,7 +602,7 @@ pub struct DatumPayload {
 pub struct SteuerschluesselGueltig;
 
 impl Command for SteuerschluesselGueltig {
-    const NAME: &'static str = "steuerschluessel.gueltig";
+    const NAME: &'static str = "steuerschluessel.valid";
     const DESCRIPTION: &'static str =
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.";
     const KIND: Kind = Kind::Query;
@@ -630,9 +631,11 @@ impl Command for SteuerschluesselGueltig {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KategorienPayload {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// ausgabe or einnahme; none: both.
     #[serde(default)]
+    #[serde(rename = "direction")]
     pub richtung: Option<String>,
 }
 
@@ -640,7 +643,7 @@ pub struct KategorienPayload {
 pub struct KategorieListe;
 
 impl Command for KategorieListe {
-    const NAME: &'static str = "kategorie.liste";
+    const NAME: &'static str = "category.list";
     const DESCRIPTION: &'static str = "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;

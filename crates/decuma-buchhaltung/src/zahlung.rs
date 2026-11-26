@@ -88,14 +88,19 @@ impl Weg {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Zahlung {
+    #[serde(rename = "payment_id")]
     pub zahlung_id: Uuid,
     /// The payment Buchung.
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// Negative for a returned payment.
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub weg: String,
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     /// The Bankumsätze linked to the payment Buchung.
     pub umsatz_ids: Vec<Uuid>,
@@ -107,9 +112,12 @@ pub struct Zahlung {
 pub struct OffenerPosten {
     /// The buchung_id of the Buchung that created it.
     pub posten_id: Uuid,
+    #[serde(rename = "kind")]
     pub art: Art,
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     pub rechnungsnummer: Option<String>,
@@ -118,19 +126,24 @@ pub struct OffenerPosten {
     #[serde(skip)]
     pub rechnung_erhalten: Option<NaiveDate>,
     pub beleg_ids: Vec<Uuid>,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
+    #[serde(rename = "paid")]
     pub gezahlt: Betrag,
+    #[serde(rename = "remainder")]
     pub rest: Betrag,
     /// offen, ausgeglichen, guthaben.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub alter_tage: i64,
     /// bis_30, 31_60, 61_90, ueber_90 (a classification of the product).
     pub altersklasse: String,
+    #[serde(rename = "payments")]
     pub zahlungen: Vec<Zahlung>,
     /// The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null.
     pub ausfall: Option<serde_json::Value>,
     /// A Verbindlichkeit: the debtor's correction of the Vorsteuer for uncollectability
-    /// (verbindlichkeit.ausbuchen; the debt stays open): {buchung_id, datum, grund, betrag}.
+    /// (payable.write_off; the debt stays open): {buchung_id, datum, grund, betrag}.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vorsteuer_berichtigt: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -740,14 +753,14 @@ pub(crate) async fn buchen(
                 if ku {
                     ctx.warn(
                         "kleinunternehmer_nachversteuerung",
-                        &format!("Offener Posten {} was booked with KLEINUNTERNEHMER, but on {datum} regular taxation applies: an Entgelt received after the change is taxable (Abschnitt 19.7 Abs. 1 UStAE). The Buchung needs a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.buchen).", p.nummer),
+                        &format!("Offener Posten {} was booked with KLEINUNTERNEHMER, but on {datum} regular taxation applies: an Entgelt received after the change is taxable (Abschnitt 19.7 Abs. 1 UStAE). The Buchung needs a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.post).", p.nummer),
                         &format!("Der Offene Posten {} wurde mit KLEINUNTERNEHMER gebucht, am {} gilt aber die Regelbesteuerung: ein nach dem Wechsel vereinnahmtes Entgelt ist steuerpflichtig (Abschnitt 19.7 Abs. 1 UStAE). Die Buchung braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche die Korrektur von Hand.", p.nummer, DE.tag(datum)),
                     );
                 }
             }
             if t.betrag > Betrag::ZERO && p.leistungsdatum.is_some_and(|l| datum < l) {
                 ctx.warn(
-                    "zahlung_vor_leistung",
+                    "payment_before_supply",
                     "Received before the performance: the tax of the share received arises with the receipt (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) and is booked in the period of this payment as an Anzahlung.",
                     "Vor der Leistung vereinnahmt: die Steuer auf den vereinnahmten Teil entsteht mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) und wird als Anzahlung im Zeitraum dieser Zahlung gebucht.",
                 );
@@ -871,6 +884,7 @@ pub struct PostenBetrag {
     pub posten_id: Uuid,
     /// Defaults to the remainder.
     #[serde(default)]
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
 }
 
@@ -879,15 +893,18 @@ pub struct PostenBetrag {
 pub struct ZahlungEingabe {
     pub posten: Vec<PostenBetrag>,
     /// The day the money moved (for a receipt the day of the credit).
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub weg: Weg,
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     #[serde(default)]
     pub text: Option<String>,
     /// `skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,
     /// paid within their period; the Posten is settled and the Skonto booked with its tax.
     #[serde(default)]
+    #[serde(rename = "difference")]
     pub differenz: Option<crate::abgleich::Differenz>,
     /// Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to "Wird der Betrag
     /// erstattet?" (false: Einlage; true is refused).
@@ -900,13 +917,16 @@ pub struct ZahlungEingabe {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PostenStand {
     pub posten_id: Uuid,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
+    #[serde(rename = "remainder")]
     pub rest: Betrag,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ZahlungErfasst {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub posten: Vec<PostenStand>,
 }
@@ -924,7 +944,7 @@ pub(crate) fn schon_ausgeglichen(p: &OffenerPosten) -> Error {
             DE.eur(p.rest)
         ),
     )
-    .next("Look at the Offene Posten (offene_posten.liste).")
+    .next("Look at the Offene Posten (open_item.list).")
     .next_de("Offene Posten ansehen")
 }
 
@@ -944,7 +964,7 @@ pub(crate) async fn staende(ctx: &mut Ctx, ids: &[Uuid]) -> Result<Vec<PostenSta
 pub struct ZahlungErfassen;
 
 impl Command for ZahlungErfassen {
-    const NAME: &'static str = "zahlung.erfassen";
+    const NAME: &'static str = "payment.record";
     const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1102,19 +1122,19 @@ impl Command for ZahlungErfassen {
 
 const POSTEN: Spalten = Spalten {
     text: &["text", "rechnungsnummer"],
-    datum: Some("datum"),
-    kategorien: &["art", "zustand", "altersklasse"],
-    sortierbar: &["datum", "rest", "alter_tage"],
+    datum: Some("date"),
+    kategorien: &["kind", "state", "altersklasse"],
+    sortierbar: &["date", "remainder", "alter_tage"],
     csv: Some(&[
-        "nummer",
-        "datum",
-        "art",
+        "number",
+        "date",
+        "kind",
         "text",
         "rechnungsnummer",
-        "betrag",
-        "gezahlt",
-        "rest",
-        "zustand",
+        "amount",
+        "paid",
+        "remainder",
+        "state",
         "alter_tage",
         "altersklasse",
     ]),
@@ -1123,7 +1143,9 @@ const POSTEN: Spalten = Spalten {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Altersklasse {
     pub klasse: String,
+    #[serde(rename = "count")]
     pub anzahl: usize,
+    #[serde(rename = "total")]
     pub summe: Betrag,
 }
 
@@ -1139,7 +1161,7 @@ pub struct PostenListe {
 pub struct OffenePostenListe;
 
 impl Command for OffenePostenListe {
-    const NAME: &'static str = "offene_posten.liste";
+    const NAME: &'static str = "open_item.list";
     const DESCRIPTION: &'static str = "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -1195,7 +1217,7 @@ pub struct PostenId {
 pub struct OffenerPostenLesen;
 
 impl Command for OffenerPostenLesen {
-    const NAME: &'static str = "offener_posten.lesen";
+    const NAME: &'static str = "open_item.get";
     const DESCRIPTION: &'static str = "One Offener Posten with its Buchung, Belege and payments.";
     const KIND: Kind = Kind::Query;
     type Payload = PostenId;

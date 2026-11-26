@@ -18,7 +18,9 @@ pub const FORMATE: &str = "camt.053.001.08, MT940, CSV mit Zuordnungsprofil";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Saldo {
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -194,6 +196,7 @@ pub struct Spalten {
     pub buchungstag: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valuta: Option<usize>,
+    #[serde(rename = "amount")]
     pub betrag: usize,
     /// The balance after the line; without it the import cannot check the balances of the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,12 +212,12 @@ pub struct Spalten {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "art", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Vorzeichen {
     /// The amount carries its sign (`-200,00` is a debit).
     ImBetrag,
     /// A column says debit or credit; the amount has no sign.
-    Kennzeichen { spalte: usize, soll: String, haben: String },
+    Kennzeichen { #[serde(rename = "column")] spalte: usize, soll: String, haben: String },
 }
 
 impl Vorzeichen {
@@ -255,6 +258,7 @@ pub struct Profil {
     pub dezimaltrenner: char,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tausendertrenner: Option<char>,
+    #[serde(rename = "columns")]
     pub spalten: Spalten,
     pub vorzeichen: Vorzeichen,
     /// The currency the account of the file is kept in (ISO 4217); none: EUR. A file read with
@@ -1320,7 +1324,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             format!("the mapping profile names no headings; this file has {k:?} in line {}", p.kopfzeilen),
             format!("Das Zuordnungsprofil nennt keine Überschriften; diese Datei hat in Zeile {} {k:?}.", p.kopfzeilen),
         )
-        .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bankprofil.aendern).")
+        .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bank_profile.update).")
         .next_de("Prüfe die Überschriften und bestätige sie: importiere erneut und übernimm die Überschriften dieser Datei ins Profil; oder trage sie im Profil ein."));
     }
     if let Some(u) = &p.ueberschriften {

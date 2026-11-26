@@ -592,7 +592,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 x => Err(format!("engine {x:?}, expected no useful life")),
             };
         }
-        // A changed useful life after Abschreibung is posted is refused (anlage.nutzungsdauer_aendern);
+        // A changed useful life after Abschreibung is posted is refused (asset.update_useful_life);
         // the kb has no rule for it. Checked by the Command: crates/decuma-server/tests/jahresabschluss.rs.
         "ja-anlage-024" | "ja-wechsel-004" | "ja-wechsel-007" | "ja-wechsel-009" | "ja-wechsel-010"
         | "ja-wechsel-011" | "ja-wechsel-012" | "ja-wechsel-013" | "ja-wechsel-014" => {
@@ -2288,7 +2288,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         .iter()
                         .find(|y| i(y, "nr") == i(x, "nr"))
                         .ok_or("eingabe")?;
-                    // The close without a Buchung needs its reason (vorgang.ohne_buchung_erledigen).
+                    // The close without a Buchung needs its reason (case.resolve_without_buchung).
                     let angenommen =
                         s(&eingabe["abschluss_ohne_buchung"], "grund").is_some_and(|g| !g.trim().is_empty());
                     if x.get("abschluss_angenommen").and_then(Value::as_bool) != Some(angenommen)
@@ -2312,7 +2312,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
-        // The final payment of a previous year against its Rückstellung, as steuerzahlung.vermerken
+        // The final payment of a previous year against its Rückstellung, as tax_payment.record
         // books it (decuma_verwaltung::zahlungsplan::abschlusszahlung), on SKR04 and SKR03.
         "ja-abschluss-041" | "ja-abschluss-042" | "ja-abschluss-043" => {
             let e = e.ok_or("erwartet")?;

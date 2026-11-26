@@ -5,7 +5,7 @@
 # A variable listed without a value below is passed only when .env (or the shell) sets it.
 # The project name prefixes the volumes and containers: a second install on the same host needs its own
 # (COMPOSE_PROJECT_NAME in .env; setup.sh writes it from the folder name or --projekt).
-# The receiver for Belege by e-mail is off unless DECUMA_EMAIL_EMPFANG is set; its port is published by
+# The receiver for Belege by e-mail is off unless DECUMA_EMAIL_INBOUND is set; its port is published by
 # deploy/compose.email.yaml (COMPOSE_FILE=compose.yaml:deploy/compose.email.yaml in .env).
 name: ${COMPOSE_PROJECT_NAME:-decuma}
 services:
@@ -37,7 +37,7 @@ services:
     environment:
       DECUMA_OWNER_DATABASE_URL: postgres://decuma_owner:${DECUMA_OWNER_PASSWORD}@db/decuma
       # Pre-release upgrade only (docs/self-hosting.md, Upgrade): replaces changed rule data versions.
-      DECUMA_REGELWERK_ERSETZEN: ${DECUMA_REGELWERK_ERSETZEN:-}
+      DECUMA_RULE_DATA_REPLACE: ${DECUMA_RULE_DATA_REPLACE:-}
     depends_on:
       db: { condition: service_healthy }
 
@@ -47,36 +47,36 @@ services:
     environment:
       - DECUMA_DATABASE_URL=postgres://decuma_app:${DECUMA_APP_PASSWORD}@db/decuma
       - DECUMA_PUBLIC_URL=${DECUMA_PUBLIC_URL:-http://127.0.0.1:8080}
-      - DECUMA_ABLAGE=${DECUMA_ABLAGE:-file:/var/lib/decuma/ablage}
-      - DECUMA_ZEITZONE
-      - DECUMA_REGISTRIERUNG
-      - DECUMA_GEHEIMNIS_SCHLUESSEL
-      - DECUMA_WEBHOOK_ERLAUBTE_NETZE
+      - DECUMA_STORAGE=${DECUMA_STORAGE:-file:/var/lib/decuma/ablage}
+      - DECUMA_TIME_ZONE
+      - DECUMA_REGISTRATION
+      - DECUMA_SECRET_KEY
+      - DECUMA_WEBHOOK_ALLOWED_NETWORKS
       - DECUMA_TEAM_MAX
       - DECUMA_FLAGS
       - DECUMA_EXCHANGE_RATES_URL
       - DECUMA_LINK_AGB
       - DECUMA_LINK_DATENSCHUTZ
       - DECUMA_LINK_IMPRESSUM
-      - DECUMA_LESUNG
-      - DECUMA_LESUNG_URL
-      - DECUMA_LESUNG_API_KEY
-      - DECUMA_LESUNG_MODEL
-      - DECUMA_LESUNG_THRESHOLD
-      - DECUMA_LESUNG_EXTRA_FIELDS
-      - DECUMA_ENTSCHEIDUNG
-      - DECUMA_ENTSCHEIDUNG_URL
-      - DECUMA_ENTSCHEIDUNG_API_KEY
-      - DECUMA_ENTSCHEIDUNG_MODEL
-      - DECUMA_ENTSCHEIDUNG_THRESHOLD
-      - DECUMA_ENTSCHEIDUNG_EXTRA_FIELDS
+      - DECUMA_READING
+      - DECUMA_READING_URL
+      - DECUMA_READING_API_KEY
+      - DECUMA_READING_MODEL
+      - DECUMA_READING_THRESHOLD
+      - DECUMA_READING_EXTRA_FIELDS
+      - DECUMA_DECISION
+      - DECUMA_DECISION_URL
+      - DECUMA_DECISION_API_KEY
+      - DECUMA_DECISION_MODEL
+      - DECUMA_DECISION_THRESHOLD
+      - DECUMA_DECISION_EXTRA_FIELDS
       - DECUMA_SMTP_HOST
       - DECUMA_SMTP_PORT
       - DECUMA_SMTP_ENCRYPTION
       - DECUMA_SMTP_USER
       - DECUMA_SMTP_PASSWORD
       - DECUMA_SMTP_FROM
-      - DECUMA_EMAIL_EMPFANG
+      - DECUMA_EMAIL_INBOUND
       - DECUMA_EMAIL_DOMAIN
       - DECUMA_EMAIL_MAX_MB
       - DECUMA_EMAIL_AUTHSERV_ID
