@@ -1189,7 +1189,7 @@ impl Executor {
     /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
     pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
-        betrag::normalisieren(entry.payload_schema, &mut call.payload);
+        betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         let now = truncate(self.clock.now());
         let mut result = self.try_execute(entry, &call, now).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
@@ -1359,7 +1359,7 @@ impl Executor {
     /// Runs a query: admit, validate, handler, in a read-only transaction; nothing is logged.
     pub async fn query(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Query)?;
-        betrag::normalisieren(entry.payload_schema, &mut call.payload);
+        betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         let mut tx = begin(&self.pool, call.target).await?;
         sqlx::query("set transaction read only").execute(&mut *tx).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
