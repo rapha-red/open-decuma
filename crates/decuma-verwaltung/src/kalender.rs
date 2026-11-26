@@ -219,7 +219,11 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                     jahr - 1,
                     Sprache::De.eur(b.kuenstler)
                 )),
-                "oss" if f.oss.vorjahr.max(f.oss.laufend()) > Betrag::ZERO => Some(format!(
+                "oss"
+                    if f.oss.vorjahr.max(f.oss.laufend()) > Betrag::ZERO
+                        || f.oss.antwort.or(f.oss.antwort_vorjahr).is_some() =>
+                {
+                    Some(format!(
                     "In den Büchern: Erlöse an Verbraucher in anderen EU-Staaten {} {}, {} bisher {}. Es zählen nur Fernverkäufe und Leistungen nach § 3a Abs. 5 Satz 2 UStG: Für ein Jahr mit deiner Angabe gilt sie statt des Werts aus den Büchern.{}{}",
                     jahr - 1,
                     Sprache::De.eur(f.oss.vorjahr),
@@ -234,7 +238,8 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                     } else {
                         " Im Vorjahr über der Schwelle: Sie gilt im ganzen Jahr nicht."
                     }
-                )),
+                    ))
+                }
                 "intrastat" if f.versendung.massgeblich().max(f.eingang.massgeblich()) > Betrag::ZERO => {
                     let richtung = |name: &str, v: &Verlauf, schwelle: Betrag| {
                         let ab = match p::intrastat_ab(schwelle, v) {

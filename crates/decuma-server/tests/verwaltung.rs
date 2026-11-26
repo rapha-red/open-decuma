@@ -3052,6 +3052,15 @@ async fn ausloeser_aus_den_buechern() {
             )
             .await;
         assert_eq!(e(&k, "oss")["trifft_zu"], an, "{wert}: {k}");
+        if an {
+            assert!(
+                e(&k, "oss")["hinweis"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Deine Angabe 2027: 10.000,01"),
+                "{k}"
+            );
+        }
     }
     i.ende().await;
 }
