@@ -10916,6 +10916,11 @@ export interface components {
              * @description The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
              */
             buchfuehrungspflicht_mitteilung_am?: string | null;
+            /**
+             * @description The Betrieb keeps its books here (it has a Buchung): its profit comes from its
+             *     Gewinnermittlung, never from a typed `gewinn` Angabe.
+             */
+            has_bookings: boolean;
             /** Format: uuid */
             id: string;
             name: string;

@@ -927,6 +927,48 @@ async fn refusals_warnings_and_hinweise() {
     i.ende().await;
 }
 
+/// A Betrieb that keeps its books here says so (`has_bookings`, so the app hides the profit form)
+/// and refuses a typed profit: its profit comes from its Gewinnermittlung.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_betrieb_with_bookings_takes_no_typed_profit() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("erika.buecher@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt mit Büchern").await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.create",
+            json!({ "name": "Muster Handel", "person_id": p[0], "taetigkeitsart": "gewerbebetrieb" }),
+        )
+        .await;
+    let bookings = |l: &Value| l["betriebe"][0]["has_bookings"].clone();
+    assert_eq!(bookings(&i.q(&t, &m, "mandant.get", json!({})).await), json!(false));
+    let beleg = i.beleg(&t, &m, "Papier Muster KG R-7", |_| {}).await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": beleg, "betrieb_id": b["id"], "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-01", "leistungsdatum": "2026-03-01",
+            "rechnungsnummer": "R-7", "brutto": "119.00",
+            "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    assert_eq!(bookings(&i.q(&t, &m, "mandant.get", json!({})).await), json!(true));
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "input.set",
+            json!({ "year": 2025, "kind": "gewinn", "bezug": b["id"], "werte": { "gewinn": "1000.00" } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    i.ende().await;
+}
+
 /// No route, Command or text offers a retrieval of data from the Finanzamt; no text calls the
 /// software a Steuerberater or gives Beratung.
 #[test]
@@ -1131,6 +1173,20 @@ async fn the_seeded_households() {
     assert_eq!(
         (h["frist"]["kind"].as_str(), h["frist"]["date"].as_str()),
         (Some("pflicht"), Some("2026-07-31"))
+    );
+    // Max is Person A (the husband); the flat is Erika's alone, so its surplus goes to Person B
+    // (kb beispiel-muster-haushalt-2025-erweitert.md, Anlage V Zeile 86).
+    assert!(
+        h["persons"][0]["name"].as_str().unwrap().starts_with("Max"),
+        "{}",
+        h["persons"]
+    );
+    assert_eq!(
+        (
+            n(&h["result"]["anlagen_v"][0]["zurechnung"][0]),
+            n(&h["result"]["anlagen_v"][0]["zurechnung"][1])
+        ),
+        ("0".into(), "1700".into())
     );
     assert_eq!(h["frist"]["lage"], "abgelaufen");
     assert!(h["frist"]["text"].as_str().unwrap().contains("abgelaufen"));

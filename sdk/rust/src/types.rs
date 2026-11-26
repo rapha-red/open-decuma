@@ -2765,6 +2765,9 @@ pub struct BetriebInfo {
     /// The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buchfuehrungspflicht_mitteilung_am: Option<chrono::NaiveDate>,
+    /// The Betrieb keeps its books here (it has a Buchung): its profit comes from its
+    /// Gewinnermittlung, never from a typed `gewinn` Angabe.
+    pub has_bookings: bool,
     pub id: uuid::Uuid,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

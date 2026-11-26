@@ -1636,6 +1636,7 @@ class BetriebErgebnis(TypedDict):
 
 class BetriebInfo(TypedDict):
     buchfuehrungspflicht_mitteilung_am: NotRequired[str | None]
+    has_bookings: bool
     id: str
     name: str
     person_id: NotRequired[str | None]

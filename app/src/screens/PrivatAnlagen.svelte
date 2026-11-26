@@ -1,7 +1,8 @@
 <script lang="ts">
   // Anlagen V, S, G and R: the overview with four rows, and each Anlage "Einfach" (what it adds in
   // one sentence and its few figures) or "Im Detail" (the lines of the form as the input sheet will
-  // carry them, the checks, the open points and the sources). The values are the Meldung's.
+  // carry them, the checks, the open points and the sources). The values are the Meldung's. Below,
+  // the entry of what each Anlage is computed from (PrivatAnlageEingabe).
   import { app } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
@@ -11,6 +12,7 @@
   import { tip } from '../lib/tip'
   import Quelle from '../lib/Quelle.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
+  import PrivatAnlageEingabe from './PrivatAnlageEingabe.svelte'
 
   let ms = $state<EstMeldung[]>([])
   laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), (x) => (est.error = x)))
@@ -52,10 +54,9 @@
       <ul class="plain liste">
         {#each ANLAGEN as a (a)}
           {@const s = summe(a)}
-          <li><span><strong>{t(`anl.${a}` as Key)}</strong><br /><span class="small quiet">{t(`anl.${a}.zeile` as Key)}</span></span><span class="num">{s === null ? t('anl.keine') : eur(s)}</span>{#if s !== null}<a class="btn" href={'#/privat/est/anlagen/' + a}>{t('es.ansehen')}</a>{:else}<span></span>{/if}</li>
+          <li><span><strong>{t(`anl.${a}` as Key)}</strong><br /><span class="small quiet">{t(`anl.${a}.zeile` as Key)}</span></span><span class="num">{s === null ? t('anl.keine') : eur(s)}</span><a class="btn" href={'#/privat/est/anlagen/' + a}>{t(s === null ? 'anl.erfassen' : 'es.ansehen')}<span class="sr"> {t(`anl.${a}` as Key)}</span></a></li>
         {/each}
       </ul>
-      <p class="small">{t('anl.liefern')} <a href="/v1/openapi.json" target="_blank" rel="noopener">{t('anl.api')}</a></p>
     {:else}
       {@const s = summe(anlage)}
       {#if s === null}
@@ -102,6 +103,7 @@
           {/if}
         {/each}
       {/if}
+      <PrivatAnlageEingabe {anlage} />
       <p class="small">{t('es.quelle')}: <Quelle kb={KB[KBA[anlage]]} label={false} /></p>
     {/if}
   {/if}
