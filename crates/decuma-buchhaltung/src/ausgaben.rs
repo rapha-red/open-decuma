@@ -170,6 +170,7 @@ pub enum Nutzungsart {
 /// The assignment of an object used partly privately to the business.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "MitbenutzungZuordnung")]
 pub enum Zuordnung {
     /// Wholly to the business: full Vorsteuer, the private use is an unentgeltliche Wertabgabe.
     Ganz,
