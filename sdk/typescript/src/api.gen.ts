@@ -821,6 +821,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key. */
+        post: operations["bank_transaction.fetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.propose_category": {
         parameters: {
             query?: never;
@@ -5343,6 +5360,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bank_connection.accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch. */
+        post: operations["bank_connection.accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bank_profile.list": {
         parameters: {
             query?: never;
@@ -9530,6 +9564,12 @@ export interface components {
             /** @description An event type of `event.types`. */
             trigger: string;
         };
+        /** @description One account of the bank connection. */
+        BankConnectionAccount: {
+            currency: string;
+            iban: string;
+            name?: string | null;
+        };
         /** @description The statement entry of a batch item: the bank's reference and the entry's total. */
         BankEintrag: {
             amount: string | number;
@@ -12779,6 +12819,20 @@ export interface components {
             beschluss_am?: string | null;
             /** Format: int32 */
             geschaeftsjahr: number;
+        };
+        Fetch: {
+            /** Format: uuid */
+            bank_account_id: string;
+            /**
+             * Format: date
+             * @description First booking day, inclusive.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last booking day, inclusive.
+             */
+            to: string;
         };
         FixLauf: {
             brutto: string | number;
@@ -22708,6 +22762,48 @@ export interface operations {
             content: {
                 "application/json": {
                     payload?: components["schemas"]["Lieferung"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.fetch": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Fetch"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
@@ -33363,6 +33459,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bankkonten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.accounts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnectionAccount"][];
                 };
             };
             /** @description Problem */

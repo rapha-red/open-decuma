@@ -986,6 +986,13 @@ class Automatisierungsregel(TypedDict):
     trigger: str
 
 
+class BankConnectionAccount(TypedDict):
+    "One account of the bank connection."
+    currency: str
+    iban: str
+    name: NotRequired[str | None]
+
+
 class BankEintrag(TypedDict):
     "The statement entry of a batch item: the bank's reference and the entry's total."
     amount: Decimal | str
@@ -2969,6 +2976,12 @@ class Feststellungsbeschluss(TypedDict):
 class FeststellungsbeschlussPayload(TypedDict):
     beschluss_am: NotRequired[str | None]
     geschaeftsjahr: int
+
+
+class Fetch(TypedDict):
+    bank_account_id: str
+    from: str
+    to: str
 
 
 class FixLauf(TypedDict):
@@ -8240,6 +8253,8 @@ BankTransactionDecideHeldBackPayload = VorgelegtEntscheidung
 BankTransactionDecideHeldBackOutput = VorgelegtEntschieden
 BankTransactionDeliverPayload = Lieferung
 BankTransactionDeliverOutput = Import
+BankTransactionFetchPayload = Fetch
+BankTransactionFetchOutput = Import
 BankTransactionProposeCategoryPayload = UmsatzPayload
 BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden
 BankTransactionSetPostingDatePayload = BuchungstagFestlegung
@@ -8767,6 +8782,8 @@ AutomationListPayload = AutomatikListePayload
 AutomationListOutput = list[Posten]
 BankAccountListPayload = Leer
 BankAccountListOutput = Bankkonten
+BankConnectionAccountsPayload = Leer
+BankConnectionAccountsOutput = list[BankConnectionAccount]
 BankProfileListPayload = Leer
 BankProfileListOutput = list[Bankprofil]
 BankTransactionGetPayload = UmsatzId
@@ -9276,6 +9293,10 @@ class Methods:
     def bank_transaction_deliver(self, payload: Lieferung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
         "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key."
         return self.command("bank_transaction.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_fetch(self, payload: Fetch, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
+        "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key."
+        return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
         "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln)."
@@ -10332,6 +10353,10 @@ class Methods:
     def bank_account_list(self, payload: Leer | None = None) -> Bankkonten:
         "The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API)."
         return self.query("bank_account.list", payload)
+
+    def bank_connection_accounts(self, payload: Leer | None = None) -> list[BankConnectionAccount]:
+        "List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch."
+        return self.query("bank_connection.accounts", payload)
 
     def bank_profile_list(self, payload: Leer | None = None) -> list[Bankprofil]:
         "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own."
