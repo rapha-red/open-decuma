@@ -900,7 +900,7 @@ geschrieben = true
 [[fall]]
 id = "einnahmen.erechnung.kopie_380"
 titel = "XML-Kopie einer als PDF ausgestellten Rechnung"
-klasse = "The XML of an issued sonstige Rechnung without e-invoice duty: the same number, date and type 380, every detail as issued (writer of rechnung.xml_kopie)."
+klasse = "The XML of an issued sonstige Rechnung without e-invoice duty: the same number, date and type 380, every detail as issued (writer of invoice.xml_copy)."
 quelle_kb = "accounting/e-rechnung.md#Nachträglich erzeugte E-Rechnung zu einer ausgestellten sonstigen Rechnung"
 norm = "§ 14c Abs. 1 UStG; Abschnitt 14c.1 Abs. 4 Satz 5 bis 7 und Abs. 4a UStAE"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"

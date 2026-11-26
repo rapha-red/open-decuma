@@ -153,7 +153,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
     Ok(summe.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero))
 }
 
-/// The Gesamtumsatz of the year before `jahr` as recorded in the master data (stammdaten.ab_setzen
+/// The Gesamtumsatz of the year before `jahr` as recorded in the master data (master_data.set_from
 /// `gesamtumsatz_vorjahr`, valid from 1 January of `jahr`); none when not recorded.
 pub async fn gesamtumsatz_erfasst(ctx: &mut Ctx, jahr: i32) -> Result<Option<Betrag>, Error> {
     let w: Option<serde_json::Value> = sqlx::query_scalar(
@@ -394,7 +394,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
             .await?;
         }
         ctx.warn(
-            "kleinunternehmer_beginn_fehlt",
+            "kleinunternehmer_start_missing",
             &format!("Gesamtumsatz {jahr}: {summe}. Enter the Beginn der Tätigkeit and answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
             &format!("Gesamtumsatz {jahr}: {summe_de}. Trag den Beginn der Tätigkeit ein und beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht."),
         );
@@ -421,13 +421,13 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
             .await?;
         }
         ctx.warn(
-            "kleinunternehmer_grenze_ueberschritten",
+            "kleinunternehmer_limit_exceeded",
             &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
             &format!("Gesamtumsatz {jahr}: {summe_de}, über der Grenze von {grenze_de}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht."),
         );
     } else if l == Some(Lage::Nah) {
         ctx.warn(
-            "kleinunternehmer_grenze_nah",
+            "kleinunternehmer_limit_near",
             &format!("Gesamtumsatz {jahr}: {summe} of the limit of {grenze} (§ 19 Abs. 1 UStG)."),
             &format!("Gesamtumsatz {jahr}: {summe_de} von der Grenze {grenze_de} (§ 19 Abs. 1 UStG)."),
         );
@@ -464,7 +464,7 @@ async fn stammdatum(ctx: &mut Ctx, feld: &str, ab: NaiveDate, wert: Value) -> Re
     Ok(())
 }
 
-/// An answer to a Rückfrage of the threshold watch (called by `rueckfrage.beantworten`).
+/// An answer to a Rückfrage of the threshold watch (called by `question.answer`).
 pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &str) -> Result<(), Error> {
     let bezug: Value = sqlx::query_scalar("select bezug from rueckfrage where id = $1")
         .bind(id)
@@ -478,7 +478,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
                     "the Beginn der Tätigkeit is still missing",
                     "Der Beginn der Tätigkeit fehlt noch.",
                 )
-                .next("Enter it (betrieb.taetigkeit_setzen), then answer again.")
+                .next("Enter it (betrieb.set_activity), then answer again.")
                 .next_de("Beginn der Tätigkeit eintragen, dann noch einmal antworten"));
             }
         }
@@ -522,7 +522,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
             let (en, de) = if grund == "grenze" {
                 (
                     format!(
-                        "Regular taxation from {ab}. The turnover whose receipt exceeded the limit is taxable in full (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), and so is every Entgelt received from that day, also for a turnover performed before (Abschnitt 19.7 Abs. 1 UStAE): their Buchungen with KLEINUNTERNEHMER need a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.buchen)."
+                        "Regular taxation from {ab}. The turnover whose receipt exceeded the limit is taxable in full (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), and so is every Entgelt received from that day, also for a turnover performed before (Abschnitt 19.7 Abs. 1 UStAE): their Buchungen with KLEINUNTERNEHMER need a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.post)."
                     ),
                     format!(
                         "Regelbesteuerung ab {ab_de}. Der Umsatz, mit dessen Vereinnahmung die Grenze überschritten wurde, ist in voller Höhe steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), ebenso jedes ab diesem Tag vereinnahmte Entgelt, auch für einen früher ausgeführten Umsatz (Abschnitt 19.7 Abs. 1 UStAE): ihre Buchungen als Kleinunternehmer brauchen eine Korrektur mit dem steuerpflichtigen Schlüssel; das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche die Korrektur von Hand."
@@ -531,14 +531,14 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
             } else {
                 (
                     format!(
-                        "Regular taxation from {ab}. A Buchung of revenue taxed from that day with KLEINUNTERNEHMER needs a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.buchen)."
+                        "Regular taxation from {ab}. A Buchung of revenue taxed from that day with KLEINUNTERNEHMER needs a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.post)."
                     ),
                     format!(
                         "Regelbesteuerung ab {ab_de}. Eine Einnahme, die ab diesem Tag steuerpflichtig ist und als Kleinunternehmer gebucht wurde, braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche die Korrektur von Hand."
                     ),
                 )
             };
-            ctx.warn("regelbesteuerung_ab", &en, &de);
+            ctx.warn("regelbesteuerung_from", &en, &de);
         }
         _ => {
             let grund = ctx
@@ -578,35 +578,43 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Wechsel {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// grenze, verzicht or vorjahr.
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Verzicht {
+    #[serde(rename = "from_year")]
     pub ab_jahr: i32,
     pub widerruf_ab_jahr: i32,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Umsatz {
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub grenze: Betrag,
     /// laufendes_jahr or gruendungsjahr.
     pub grenze_art: String,
+    #[serde(rename = "warning_from")]
     pub warnung_ab: Betrag,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorjahr {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub grenze: Betrag,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct GrenzenQuelle {
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
@@ -620,6 +628,7 @@ pub struct Folge {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KleinunternehmerStatus {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub kleinunternehmer: bool,
     pub wechsel: Option<Wechsel>,
@@ -627,8 +636,10 @@ pub struct KleinunternehmerStatus {
     pub gruendungsjahr: bool,
     pub taetigkeit_beginn: Option<NaiveDate>,
     pub gesamtumsatz: Umsatz,
+    #[serde(rename = "prior_year")]
     pub vorjahr: Vorjahr,
     pub grenzen: GrenzenQuelle,
+    #[serde(rename = "question")]
     pub rueckfrage: Option<Rueckfrage>,
     pub folgen: Vec<Folge>,
 }
@@ -638,6 +649,7 @@ pub struct KleinunternehmerStatus {
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     #[serde(default)]
+    #[serde(rename = "year")]
     pub jahr: Option<i32>,
 }
 

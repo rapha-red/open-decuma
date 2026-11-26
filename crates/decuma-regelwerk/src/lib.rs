@@ -496,7 +496,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
                 "{}: the Regelwerk version {} {} valid from {} is already loaded with other content. \
                  A loaded version never changes; a correction is a new version with its own gueltig_ab.\n\
                  FIX: an installation that loaded a pre-release version: back up, then run `decuma migrate` \
-                 once with DECUMA_REGELWERK_ERSETZEN=1 (docs/self-hosting.md, Upgrade). It replaces the \
+                 once with DECUMA_RULE_DATA_REPLACE=1 (docs/self-hosting.md, Upgrade). It replaces the \
                  version only while no Meldung was released (Freigabe) since it was loaded.",
                 v.datei,
                 v.art.as_str(),
@@ -509,7 +509,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     Ok(neu)
 }
 
-/// The operator switch DECUMA_REGELWERK_ERSETZEN=1 of `decuma migrate` (ADR 0016): replaces every
+/// The operator switch DECUMA_RULE_DATA_REPLACE=1 of `decuma migrate` (ADR 0016): replaces every
 /// built-in version whose content changed since it was loaded (rule data of 2026 edited in place
 /// before the release), as the schema owner. Refused for a version loaded before a Freigabe of a
 /// Meldung: what was released may rest on it. Returns the versions replaced.
@@ -652,7 +652,7 @@ pub struct GueltigPayload {
 pub struct Gueltig;
 
 impl Command for Gueltig {
-    const NAME: &'static str = "regelwerk.gueltig";
+    const NAME: &'static str = "rule_data.valid";
     const DESCRIPTION: &'static str = "The version of a rule set valid on a date, with its content and source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
@@ -697,7 +697,7 @@ pub struct VersionenPayload {
 pub struct Versionen;
 
 impl Command for Versionen {
-    const NAME: &'static str = "regelwerk.versionen";
+    const NAME: &'static str = "rule_data.versions";
     const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with their source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;

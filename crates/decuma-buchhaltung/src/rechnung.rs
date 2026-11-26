@@ -1,5 +1,5 @@
 //! Books 3: the Rechnung. An Entwurf has no number and lives outside the Journal;
-//! `rechnung.ausstellen` gives it the next number of its Nummernkreis, renders and stores the PDF
+//! `invoice.issue` gives it the next number of its Nummernkreis, renders and stores the PDF
 //! as its Beleg and posts the Buchung against Forderungen through the capture of Books 1, so the
 //! Offener Posten of Books 2 arises. An issued Rechnung never changes (a trigger refuses it);
 //! Storno- and Korrekturrechnung are new Rechnungen that name it. Own and delivered Rechnungen keep
@@ -29,6 +29,7 @@ pub struct PositionEingabe {
     #[serde(default)]
     pub produkt_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
     #[serde(default = "eins")]
     pub menge: Betrag,
@@ -37,6 +38,7 @@ pub struct PositionEingabe {
     #[serde(default)]
     pub preis_netto: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
@@ -55,11 +57,13 @@ pub struct Leistungszeitraum {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RechnungEingabe {
-    /// Only for rechnung.entwurf_aendern.
+    /// Only for invoice.update_draft.
     #[serde(default)]
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Option<Uuid>,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
     pub positionen: Vec<PositionEingabe>,
     #[serde(default)]
@@ -72,6 +76,7 @@ pub struct RechnungEingabe {
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
+    #[serde(rename = "quote_id")]
     pub angebot_id: Option<Uuid>,
     /// The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
     /// executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
@@ -83,8 +88,9 @@ pub struct RechnungEingabe {
     /// rechnung (default), anzahlung (an Anzahlungsrechnung: `leistungsdatum` or
     /// `leistungszeitraum` is the expected time of the supply, § 31 Abs. 4 UStDV) or schluss (a
     /// Schlussrechnung deducting the Anzahlungen received on `anzahlungen`, § 14 Abs. 5 UStG).
-    /// rechnung.entwurf_aendern keeps the kind unless one is given.
+    /// invoice.update_draft keeps the kind unless one is given.
     #[serde(default)]
+    #[serde(rename = "kind")]
     pub art: Option<Rechnungsart>,
     /// schluss: the Anzahlungsrechnungen of this order.
     #[serde(default)]
@@ -94,7 +100,7 @@ pub struct RechnungEingabe {
     pub service_time_not_agreed: bool,
     /// anzahlung: the payment it bills was already received on this day (§ 14 Abs. 4 Satz 1 Nr. 6
     /// UStG): before the invoice date it stands in the Rechnung and in BT-7; the payment itself is
-    /// recorded as usual (zahlung.erfassen, Bankumsatz).
+    /// recorded as usual (payment.record, Bankumsatz).
     #[serde(default)]
     pub received_on: Option<NaiveDate>,
 }
@@ -176,11 +182,13 @@ pub fn anzahlung_hinweis(datum: Option<NaiveDate>, zeitraum: Option<Leistungszei
 pub struct Position {
     pub pos: u32,
     pub produkt_id: Option<Uuid>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub menge: Betrag,
     pub einheit: String,
     pub preis_netto: Betrag,
     pub netto: Betrag,
+    #[serde(rename = "category")]
     pub kategorie: String,
     pub steuersatz: Betrag,
     pub steuerschluessel: String,
@@ -200,16 +208,20 @@ pub struct Absender {
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
+    #[serde(rename = "street")]
     pub strasse: Option<String>,
     #[serde(default)]
+    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
     #[serde(default)]
+    #[serde(rename = "city")]
     pub ort: Option<String>,
     #[serde(default)]
     pub land: Option<String>,
     #[serde(default)]
     pub email: Option<String>,
     #[serde(default)]
+    #[serde(rename = "phone")]
     pub telefon: Option<String>,
     #[serde(default)]
     pub iban: Option<String>,
@@ -240,8 +252,10 @@ pub struct Summen {
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RechnungDatei {
+    #[serde(rename = "kind")]
     pub art: String,
     pub hash: String,
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     pub name: String,
 }
@@ -249,12 +263,16 @@ pub struct RechnungDatei {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "RechnungZustellung")]
 pub struct Zustellung {
+    #[serde(rename = "dispatch_id")]
     pub zustellung_id: Uuid,
     pub weg: String,
     pub an: Option<String>,
     pub am: chrono::DateTime<chrono::Utc>,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub von: Value,
 }
@@ -274,27 +292,37 @@ pub struct RechnungSchritt {
 /// The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct RechnungBezug {
+    #[serde(rename = "number")]
     pub nummer: String,
     pub rechnungsdatum: NaiveDate,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rechnung {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     pub betrieb_id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
     pub quelle: Option<String>,
     pub eigene_nummer: bool,
     pub rechnungsdatum: Option<NaiveDate>,
+    #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
     pub leistungsdatum: Option<NaiveDate>,
     pub leistungszeitraum: Option<Leistungszeitraum>,
+    #[serde(rename = "customer")]
     pub kunde: Geschaeftspartner,
+    #[serde(rename = "sender")]
     pub absender: Absender,
     pub positionen: Vec<Position>,
+    #[serde(rename = "totals")]
     pub summen: Summen,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<RechnungHinweis>,
     pub text: Option<String>,
     pub zahlungsziel_tage: Option<i32>,
@@ -302,16 +330,24 @@ pub struct Rechnung {
     pub korrektur_von: Option<Uuid>,
     pub storniert_durch: Option<Uuid>,
     pub korrigiert_durch: Option<Uuid>,
+    #[serde(rename = "quote_id")]
     pub angebot_id: Option<Uuid>,
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
     pub posten_id: Option<Uuid>,
     pub offen: Betrag,
+    #[serde(rename = "paid")]
     pub gezahlt: Betrag,
+    #[serde(rename = "files")]
     pub dateien: Vec<RechnungDatei>,
+    #[serde(rename = "deliveries")]
     pub zustellungen: Vec<Zustellung>,
+    #[serde(rename = "missing")]
     pub fehlend: Vec<FehlendeAngabe>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: RechnungSchritt,
+    #[serde(rename = "created_at")]
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
     pub ausgestellt_von: Option<Value>,
@@ -319,7 +355,8 @@ pub struct Rechnung {
     pub format: EFormat,
     pub teilleistungen: bool,
     pub zahlungstermin_vereinbart: bool,
-    /// Storno, Korrektur, Berichtigung: the reason given (rechnung.stornieren) and its day.
+    /// Storno, Korrektur, Berichtigung: the reason given (invoice.storno) and its day.
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub wirksam_am: Option<NaiveDate>,
     /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
@@ -343,13 +380,20 @@ pub struct Rechnung {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rechnungszeile {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "customer")]
     pub kunde: String,
     pub rechnungsdatum: Option<NaiveDate>,
+    #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
     pub netto: Betrag,
     pub brutto: Betrag,
@@ -415,7 +459,7 @@ fn nicht_ableitbar(n: usize, warum_en: &str, warum_de: &str) -> Error {
             "Position {n}: Die Behandlung lässt sich nicht ableiten ({warum_de}); wähle die Kategorie der Position."
         ),
     )
-    .next("Choose the Kategorie of the position (kategorie.liste, richtung einnahme).")
+    .next("Choose the Kategorie of the position (category.list, richtung einnahme).")
     .next_de("Kategorie der Position wählen")
 }
 
@@ -529,7 +573,7 @@ pub(crate) async fn behandeln(
                     format!("position {n}: {kname:?} is no revenue Kategorie valid on {tag}"),
                     format!("Position {n}: {kname:?} ist am {tag} keine Kategorie für Einnahmen."),
                 )
-                .next("Choose a Kategorie from kategorie.liste with richtung einnahme.")
+                .next("Choose a Kategorie from category.list with richtung einnahme.")
                 .next_de("Wähle eine Kategorie für Einnahmen.")
             })?;
         let satz_key = if k.steuerschluessel.len() == 1 {
@@ -1865,7 +1909,7 @@ async fn bezug_von(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Option<(String, Na
 pub struct EntwurfAnlegen;
 
 impl Command for EntwurfAnlegen {
-    const NAME: &'static str = "rechnung.entwurf_anlegen";
+    const NAME: &'static str = "invoice.create_draft";
     const DESCRIPTION: &'static str = "Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RechnungEingabe;
@@ -1881,7 +1925,7 @@ impl Command for EntwurfAnlegen {
 pub struct EntwurfAendern;
 
 impl Command for EntwurfAendern {
-    const NAME: &'static str = "rechnung.entwurf_aendern";
+    const NAME: &'static str = "invoice.update_draft";
     const DESCRIPTION: &'static str = "Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RechnungEingabe;
@@ -1907,18 +1951,20 @@ impl Command for EntwurfAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RechnungId {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct RechnungGeloescht {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
 }
 
 pub struct EntwurfLoeschen;
 
 impl Command for EntwurfLoeschen {
-    const NAME: &'static str = "rechnung.entwurf_loeschen";
+    const NAME: &'static str = "invoice.delete_draft";
     const DESCRIPTION: &'static str =
         "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -1942,15 +1988,17 @@ impl Command for EntwurfLoeschen {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "RechnungInhalt")]
 pub struct Inhalt {
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     /// base64.
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
 pub struct Vorschau;
 
 impl Command for Vorschau {
-    const NAME: &'static str = "rechnung.vorschau";
+    const NAME: &'static str = "invoice.preview";
     const DESCRIPTION: &'static str = "The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.";
     const KIND: Kind = Kind::Query;
     type Payload = RechnungId;
@@ -2252,7 +2300,7 @@ async fn ohne_zahlungen(ctx: &mut Ctx, o: &Roh) -> Result<(), Error> {
         return Err(
             Error::new(Code::Conflict, format!("payments are linked to Rechnung {nr}"))
                 .de(format!("Mit der Rechnung {nr} sind Zahlungen verbunden."))
-                .next("Reverse the payment first (buchung.stornieren or Zuordnung lösen).")
+                .next("Reverse the payment first (buchung.storno or Zuordnung lösen).")
                 .next_de("Zahlung zuerst zurückbuchen"),
         );
     }
@@ -2508,6 +2556,7 @@ fn e_rechnung_warnen(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AusstellenPayload {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     #[serde(default)]
     pub rechnungsdatum: Option<NaiveDate>,
@@ -2563,7 +2612,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     // Rechnungsdatum, the Rechnung prints none (kb rechnungsanforderungen-vorsteuer.md).
     let zum_buchen = if ku && r.leistungstag().is_none() {
         ctx.warn(
-            "leistungsdatum_fehlt_oder_in_der_zukunft",
+            "supply_date_missing_or_future",
             "Without a date of the service the books take the Rechnungsdatum as the day of the service; enter the date of the service if it lies in another month.",
             "Ohne Leistungsdatum nimmt die Buchführung das Rechnungsdatum als Tag der Leistung; trage das Leistungsdatum ein, wenn die Leistung in einem anderen Monat erbracht wurde.",
         );
@@ -2619,7 +2668,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
                 format!("Anzahlungen were received from this Kunde on {l}: does one of them belong to this supply?"),
             )
             .de(format!("Auf {l} sind Anzahlungen dieses Kunden eingegangen: Gehört eine davon zu dieser Leistung?"))
-            .next("If yes, make this Entwurf a Schlussrechnung naming them (rechnung.entwurf_aendern with art schluss and anzahlungen); if no, issue it with unrelated_anzahlungen true.")
+            .next("If yes, make this Entwurf a Schlussrechnung naming them (invoice.update_draft with art schluss and anzahlungen); if no, issue it with unrelated_anzahlungen true.")
             .next_de("Wenn ja, mach den Entwurf zur Schlussrechnung, die sie nennt; wenn nein, stelle ihn mit der Antwort „gehört nicht dazu“ aus."));
         }
     }
@@ -2658,7 +2707,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     }
     for p in r.positionen.iter().filter(|p| beschreibung_vage(&p.bezeichnung)) {
         ctx.warn(
-            "leistungsbeschreibung_unklar",
+            "supply_description_unclear",
             &format!("Position {}: the description does not say the kind and scope of the service, or refer clearly to another document that does (§ 14 Abs. 4 Satz 1 Nr. 5 UStG).", p.pos),
             &format!("Position {}: Die Bezeichnung nennt weder Art und Umfang der Leistung noch verweist sie eindeutig auf ein anderes Dokument, das sie nennt (§ 14 Abs. 4 Satz 1 Nr. 5 UStG).", p.pos),
         );
@@ -2669,7 +2718,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         && r.positionen.iter().any(|p| p.kategorie == "erloes_ausfuhr")
     {
         ctx.warn(
-            "ausfuhr_ohne_ust_idnr",
+            "export_of_goods_without_ust_idnr",
             "Without the company's USt-IdNr. the export stands in the e-invoice as a tax-free supply (category E) instead of an export (category G); with the USt-IdNr. in the company data it is category G.",
             "Ohne USt-IdNr. des Unternehmens steht die Ausfuhr in der E-Rechnung als steuerfreie Leistung (Kategorie E) statt als Ausfuhr (Kategorie G); mit der USt-IdNr. in den Unternehmensdaten wird es Kategorie G.",
         );
@@ -3056,7 +3105,7 @@ async fn steuer_zu_hoch_buchen(
             "a Korrekturrechnung that lowers the amount for this turnover is not booked by Decuma (Istversteuerung or a turnover without tax)",
         )
         .de("Eine Korrekturrechnung, die den Betrag dieses Umsatzes senkt, bucht Decuma nicht (Istversteuerung oder ein Umsatz ohne Steuer).")
-        .next("That depends on your case. Decuma does not decide it. Keep the amount of the Rechnung and correct only the tax, or book the correction by hand (buchung.buchen).")
+        .next("That depends on your case. Decuma does not decide it. Keep the amount of the Rechnung and correct only the tax, or book the correction by hand (buchung.post).")
         .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Behalte den Rechnungsbetrag bei und berichtige nur die Steuer, oder buche die Berichtigung von Hand."));
     }
     // Korrekturen are refused while payments are linked (ohne_zahlungen): nothing was collected, so
@@ -3234,19 +3283,25 @@ pub fn zustimmung_pruefen(zustimmung: Option<(NaiveDate, Betrag)>) -> Result<(Na
 #[serde(deny_unknown_fields)]
 pub struct ZustimmungPayload {
     /// The Rechnung reversed for tax shown without right (grund unberechtigter_steuerausweis).
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     /// The day of the Finanzamt's notice.
     pub mitgeteilt_am: NaiveDate,
     /// A day of the Besteuerungszeitraum the Finanzamt names for the correction.
+    #[serde(rename = "period_day")]
     pub zeitraum_tag: NaiveDate,
     /// The amount the Finanzamt names.
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ZustimmungErfasst {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
+    #[serde(rename = "period_day")]
     pub zeitraum_tag: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
@@ -3255,7 +3310,7 @@ pub struct ZustimmungErfasst {
 pub struct ZustimmungErfassen;
 
 impl Command for ZustimmungErfassen {
-    const NAME: &'static str = "rechnung.zustimmung_14c_erfassen";
+    const NAME: &'static str = "invoice.record_consent_14c";
     const DESCRIPTION: &'static str = "Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZustimmungPayload;
@@ -3274,7 +3329,7 @@ impl Command for ZustimmungErfassen {
                 "this Rechnung is not reversed for tax shown without right",
             )
             .de("Diese Rechnung ist nicht wegen unberechtigten Steuerausweises storniert.")
-            .next("Reverse it first with rechnung.stornieren, grund unberechtigter_steuerausweis.")
+            .next("Reverse it first with invoice.storno, grund unberechtigter_steuerausweis.")
             .next_de("Erst mit dem Grund unberechtigter Steuerausweis stornieren"));
         }
         let o = roh(ctx, p.rechnung_id).await?;
@@ -3352,8 +3407,8 @@ impl Command for ZustimmungErfassen {
 pub struct Ausstellen;
 
 impl Command for Ausstellen {
-    const NAME: &'static str = "rechnung.ausstellen";
-    const DESCRIPTION: &'static str = "Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden).";
+    const NAME: &'static str = "invoice.issue";
+    const DESCRIPTION: &'static str = "Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (invoice.send).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = AusstellenPayload;
@@ -3402,7 +3457,7 @@ pub fn storno_wirkung(g: &Grund, korrektur: bool, datum: Option<NaiveDate>) -> R
             format!("{was}: this is corrected, not reversed"),
             format!("{was}: Das wird berichtigt, nicht storniert."),
         )
-        .next("Use rechnung.korrigieren with the same reason.")
+        .next("Use invoice.correct with the same reason.")
         .next_de("Rechnung korrigieren statt stornieren")
     };
     match (g, korrektur) {
@@ -3426,7 +3481,7 @@ pub fn storno_wirkung(g: &Grund, korrektur: bool, datum: Option<NaiveDate>) -> R
             "tax shown without right: the Rechnung is reversed, not corrected",
             "Unberechtigter Steuerausweis: Die Rechnung wird storniert, nicht korrigiert.",
         )
-        .next("Use rechnung.stornieren with the same reason.")
+        .next("Use invoice.storno with the same reason.")
         .next_de("Rechnung stornieren statt korrigieren")),
         (Grund::SteuerZuNiedrig, false) => Err(nur_korrektur("Tax too low")),
         (Grund::AngabenFalsch, false) => Err(nur_korrektur("Wrong details")),
@@ -3458,12 +3513,15 @@ fn gleich_wie(o: &Roh, r: &Roh) -> Result<(), Error> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StornoPayload {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     /// Warum wird die Rechnung storniert? Required.
+    #[serde(rename = "reason")]
     pub grund: Grund,
     /// entgelt_geaendert: the day of the change (or of the repayment). steuer_zu_hoch: the day
     /// the corrected Rechnung reaches the recipient.
     #[serde(default)]
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
     /// steuer_zu_hoch: whether the recipient is an Unternehmer for its business; towards a final
     /// consumer no tax under § 14c Abs. 1 UStG arises (Abschnitt 14c.1 Abs. 1a UStAE). Required.
@@ -3536,7 +3594,7 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
             "{nr} ist eine {}: sie wird storniert, nicht korrigiert.",
             titel(&o.art)
         ))
-        .next("Reverse it (rechnung.stornieren) and issue it anew.")
+        .next("Reverse it (invoice.storno) and issue it anew.")
         .next_de("Stornieren und neu ausstellen"));
     }
     if art != "berichtigung" {
@@ -3591,7 +3649,7 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
 pub struct Stornieren;
 
 impl Command for Stornieren {
-    const NAME: &'static str = "rechnung.stornieren";
+    const NAME: &'static str = "invoice.storno";
     const DESCRIPTION: &'static str = "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = StornoPayload;
@@ -3604,7 +3662,7 @@ impl Command for Stornieren {
 pub struct Korrigieren;
 
 impl Command for Korrigieren {
-    const NAME: &'static str = "rechnung.korrigieren";
+    const NAME: &'static str = "invoice.correct";
     const DESCRIPTION: &'static str = "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = StornoPayload;
@@ -3622,10 +3680,13 @@ pub struct RechnungEinliefern {
     pub quelle: Option<String>,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: String,
     pub rechnungsdatum: NaiveDate,
     #[serde(default)]
+    #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
@@ -3638,9 +3699,11 @@ pub struct RechnungEinliefern {
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
-    /// The document's files (POST /v1/dateien); without them the PDF is rendered from the fields.
+    /// The document's files (POST /v1/files); without them the PDF is rendered from the fields.
     #[serde(default)]
+    #[serde(rename = "pages")]
     pub seiten: Option<Vec<String>>,
     #[serde(default)]
     pub text: Option<String>,
@@ -3703,7 +3766,7 @@ pub fn muster_unterscheidbar(muster: &str, andere: &[String]) -> bool {
 pub struct Einliefern;
 
 impl Command for Einliefern {
-    const NAME: &'static str = "rechnung.einliefern";
+    const NAME: &'static str = "invoice.deliver";
     const DESCRIPTION: &'static str = "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -3745,7 +3808,7 @@ impl Command for Einliefern {
             .is_none_or(|t| t > heute)
         {
             ctx.warn(
-                "leistungsdatum_fehlt_oder_in_der_zukunft",
+                "supply_date_missing_or_future",
                 "The date of the service is missing or lies in the future; it decides the Meldezeitraum.",
                 "Das Leistungsdatum fehlt oder liegt in der Zukunft; es entscheidet über den Meldezeitraum.",
             );
@@ -3756,7 +3819,7 @@ impl Command for Einliefern {
             let mehr = if fehlen.len() > 10 { " ..." } else { "" };
             let liste = fehlen.iter().take(10).cloned().collect::<Vec<_>>().join(", ");
             ctx.warn(
-                "luecke_in_der_nummernfolge",
+                "gap_in_number_sequence",
                 &format!("missing in the series of {quelle}: {liste}{mehr}"),
                 &format!("In der Folge von {quelle} fehlen: {liste}{mehr}"),
             );
@@ -3800,8 +3863,8 @@ impl Command for Einliefern {
                     "no stored file with this hash",
                     "Keine abgelegte RechnungDatei mit diesem Hash.",
                 )
-                .next("Upload the file first (POST /v1/dateien).")
-                .next_de("Lade die RechnungDatei zuerst hoch (POST /v1/dateien)."));
+                .next("Upload the file first (POST /v1/files).")
+                .next_de("Lade die RechnungDatei zuerst hoch (POST /v1/files)."));
             }
         }
         if seiten.is_empty() {
@@ -3851,7 +3914,7 @@ impl Command for Einliefern {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "rechnung.lesen";
+    const NAME: &'static str = "invoice.get";
     const DESCRIPTION: &'static str =
         "One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.";
     const KIND: Kind = Kind::Query;
@@ -3863,17 +3926,17 @@ impl Command for Lesen {
 }
 
 const RECHNUNGEN: Spalten = Spalten {
-    text: &["nummer", "kunde"],
+    text: &["number", "customer"],
     datum: Some("rechnungsdatum"),
-    kategorien: &["zustand", "kunde_id", "art"],
-    sortierbar: &["rechnungsdatum", "nummer", "brutto", "faellig_am"],
+    kategorien: &["state", "customer_id", "kind"],
+    sortierbar: &["rechnungsdatum", "number", "brutto", "due_on"],
     csv: Some(&[
-        "nummer",
-        "art",
-        "zustand",
-        "kunde",
+        "number",
+        "kind",
+        "state",
+        "customer",
         "rechnungsdatum",
-        "faellig_am",
+        "due_on",
         "netto",
         "brutto",
         "offen",
@@ -3885,6 +3948,7 @@ const RECHNUNGEN: Spalten = Spalten {
 pub struct RechnungListe {
     #[serde(flatten)]
     pub liste: Liste<Rechnungszeile>,
+    #[serde(rename = "total_open")]
     pub summe_offen: Betrag,
     pub summe_ueberfaellig: Betrag,
 }
@@ -3892,7 +3956,7 @@ pub struct RechnungListe {
 pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
-    const NAME: &'static str = "rechnung.liste";
+    const NAME: &'static str = "invoice.list";
     const DESCRIPTION: &'static str = "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -3921,14 +3985,15 @@ impl Command for ListeAbfrage {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Dateien {
+    #[serde(rename = "files")]
     pub dateien: Vec<RechnungDatei>,
 }
 
 pub struct Ausgeben;
 
 impl Command for Ausgeben {
-    const NAME: &'static str = "rechnung.ausgeben";
-    const DESCRIPTION: &'static str = "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF.";
+    const NAME: &'static str = "invoice.files";
+    const DESCRIPTION: &'static str = "The files of an issued Rechnung as stored at issuing (download at GET /v1/files/{hash}). This build renders PDF.";
     const KIND: Kind = Kind::Query;
     type Payload = RechnungId;
     type Output = Dateien;
@@ -3937,8 +4002,8 @@ impl Command for Ausgeben {
         if r.nummer.is_none() {
             return Err(Error::new(Code::Conflict, "an Entwurf has no files yet")
                 .de("Ein Entwurf hat noch keine Dateien.")
-                .next("Issue it first, or use rechnung.vorschau.")
-                .next_de("Erst ausstellen, oder die Vorschau nutzen (rechnung.vorschau)."));
+                .next("Issue it first, or use invoice.preview.")
+                .next_de("Erst ausstellen, oder die Vorschau nutzen (invoice.preview)."));
         }
         Ok(Dateien { dateien: r.dateien })
     }
@@ -3992,7 +4057,7 @@ pub fn xml_kopie(
             "an e-invoice was due for this Rechnung: the XML is its Berichtigung (type 384 referring to it), not a copy of the same Rechnung",
         )
         .de("Für diese Rechnung war eine E-Rechnung Pflicht: Das XML ist ihre Berichtigung (mit Bezug auf die ursprüngliche Rechnung), keine Kopie derselben Rechnung.")
-        .next("Use rechnung.als_e_rechnung_berichtigen, then issue the Entwurf.")
+        .next("Use invoice.amend_as_e_invoice, then issue the Entwurf.")
         .next_de("Als E-Rechnung berichtigen und den Entwurf ausstellen"));
     }
     if b.typ != "380" {
@@ -4010,7 +4075,7 @@ pub fn xml_kopie(
             "Der ausgestellten Rechnung fehlt, was das XML braucht ({}); ein XML mit anderen Angaben wäre eine weitere Rechnung.",
             e.detail(Sprache::De)
         ))
-        .next("Add missing contact or account details in the Rechnungsangaben; if a mandatory detail of the issued Rechnung is missing, correct the Rechnung (rechnung.korrigieren, grund angaben_falsch).")
+        .next("Add missing contact or account details in the Rechnungsangaben; if a mandatory detail of the issued Rechnung is missing, correct the Rechnung (invoice.correct, grund angaben_falsch).")
         .next_de("Fehlende Kontakt- oder Kontoangaben in den Rechnungsangaben ergänzen; fehlt eine Pflichtangabe der ausgestellten Rechnung, die Rechnung berichtigen (Angaben falsch)")
     })
 }
@@ -4030,7 +4095,7 @@ async fn als_xml(ctx: &mut Ctx, id: Uuid) -> Result<(Roh, bool, crate::erechnung
             "this Rechnung was issued as an e-invoice; its XML is among its files",
         )
         .de("Diese Rechnung ist als E-Rechnung ausgestellt; ihr XML liegt bei ihren Dateien.")
-        .next("Use rechnung.ausgeben.")
+        .next("Use invoice.files.")
         .next_de("Dateien der Rechnung herunterladen"));
     }
     let o = roh(ctx, id).await?;
@@ -4073,16 +4138,18 @@ async fn als_xml(ctx: &mut Ctx, id: Uuid) -> Result<(Roh, bool, crate::erechnung
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct XmlDatei {
     pub name: String,
+    #[serde(rename = "media_type")]
     pub medientyp: String,
     /// The XRechnung (UBL) of the same Rechnung.
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
 pub struct XmlKopie;
 
 impl Command for XmlKopie {
-    const NAME: &'static str = "rechnung.xml_kopie";
-    const DESCRIPTION: &'static str = "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs.";
+    const NAME: &'static str = "invoice.xml_copy";
+    const DESCRIPTION: &'static str = "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then invoice.amend_as_e_invoice) or when the issued Rechnung lacks a detail the XML needs.";
     const KIND: Kind = Kind::Query;
     type Payload = RechnungId;
     type Output = XmlDatei;
@@ -4105,8 +4172,8 @@ impl Command for XmlKopie {
 pub struct AlsERechnungBerichtigen;
 
 impl Command for AlsERechnungBerichtigen {
-    const NAME: &'static str = "rechnung.als_e_rechnung_berichtigen";
-    const DESCRIPTION: &'static str = "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie).";
+    const NAME: &'static str = "invoice.amend_as_e_invoice";
+    const DESCRIPTION: &'static str = "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with invoice.issue. Refused when no e-invoice was due (then invoice.xml_copy).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RechnungId;
     type Output = Rechnung;
@@ -4118,7 +4185,7 @@ impl Command for AlsERechnungBerichtigen {
                 "no e-invoice was due for this Rechnung: its XML is a copy of the same Rechnung, not a Berichtigung",
             )
             .de("Für diese Rechnung war keine E-Rechnung Pflicht: Ihr XML ist eine Kopie derselben Rechnung, keine Berichtigung.")
-            .next("Use rechnung.xml_kopie.")
+            .next("Use invoice.xml_copy.")
             .next_de("XML-Kopie herunterladen"));
         }
         let neu = ableiten_von(
@@ -4146,10 +4213,14 @@ impl Command for AlsERechnungBerichtigen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Rechnungsangaben {
     pub betrieb_id: Uuid,
+    #[serde(rename = "sender")]
     pub absender: Absender,
     pub logo: Option<String>,
+    #[serde(rename = "sample")]
     pub muster: String,
+    #[serde(rename = "next_number")]
     pub naechste_nummer: i64,
+    #[serde(rename = "example")]
     pub beispiel: String,
     pub zahlungsziel_tage: Option<i32>,
     pub mail_konfiguriert: bool,
@@ -4191,7 +4262,7 @@ pub(crate) fn mail_konfiguriert(ctx: &Ctx) -> bool {
 pub struct AngabenLesen;
 
 impl Command for AngabenLesen {
-    const NAME: &'static str = "rechnungsangaben.lesen";
+    const NAME: &'static str = "invoice_details.get";
     const DESCRIPTION: &'static str = "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.";
     const KIND: Kind = Kind::Query;
     type Payload = BetriebPayload;
@@ -4212,13 +4283,16 @@ pub struct AngabenSetzen {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "sender")]
     pub absender: Option<Absender>,
-    /// A stored file (POST /v1/dateien); null removes the logo.
+    /// A stored file (POST /v1/files); null removes the logo.
     #[serde(default, deserialize_with = "doppelt")]
     pub logo: Option<Option<String>>,
     #[serde(default)]
+    #[serde(rename = "sample")]
     pub muster: Option<String>,
     #[serde(default)]
+    #[serde(rename = "next_number")]
     pub naechste_nummer: Option<i64>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
@@ -4227,7 +4301,7 @@ pub struct AngabenSetzen {
 pub struct AngabenSetzenCmd;
 
 impl Command for AngabenSetzenCmd {
-    const NAME: &'static str = "rechnungsangaben.setzen";
+    const NAME: &'static str = "invoice_details.set";
     const DESCRIPTION: &'static str = "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngabenSetzen;
@@ -4404,6 +4478,7 @@ pub(crate) async fn zustellung_schreiben(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RechnungSenden {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     /// Default: the Kunde's e-mail for invoices.
     #[serde(default)]
@@ -4412,8 +4487,11 @@ pub struct RechnungSenden {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Gesendet {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "dispatch")]
     pub zustellung: Zustellung,
 }
 
@@ -4509,10 +4587,10 @@ pub(crate) async fn senden(ctx: &mut Ctx, p: RechnungSenden) -> Result<Gesendet,
 pub struct Senden;
 
 impl Command for Senden {
-    const NAME: &'static str = "rechnung.senden";
+    const NAME: &'static str = "invoice.send";
     const DESCRIPTION: &'static str = "Send an issued Rechnung by e-mail with its PDF (from \"<Absender> über Decuma\", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::ExternalCommunication);
-    const FREIGABE_ORT: Option<&'static str> = Some("#/einnahmen/rechnungen/{rechnung_id}");
+    const FREIGABE_ORT: Option<&'static str> = Some("#/einnahmen/rechnungen/{invoice_id}");
     type Payload = RechnungSenden;
     type Output = Gesendet;
     async fn handle(p: RechnungSenden, ctx: &mut Ctx) -> Result<Gesendet, Error> {
@@ -4531,7 +4609,9 @@ pub enum AndererWeg {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RechnungMarkieren {
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub weg: AndererWeg,
 }
@@ -4563,7 +4643,7 @@ pub(crate) fn anders_gesendet(
 pub struct AlsGesendetMarkieren;
 
 impl Command for AlsGesendetMarkieren {
-    const NAME: &'static str = "rechnung.als_gesendet_markieren";
+    const NAME: &'static str = "invoice.mark_as_sent";
     const DESCRIPTION: &'static str =
         "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);

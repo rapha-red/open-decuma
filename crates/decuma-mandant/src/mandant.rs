@@ -37,7 +37,9 @@ impl Mandantenart {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PersonNeu {
+    #[serde(rename = "first_name")]
     pub vorname: String,
+    #[serde(rename = "last_name")]
     pub nachname: String,
 }
 
@@ -45,6 +47,7 @@ pub struct PersonNeu {
 #[schemars(rename = "MandantAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
+    #[serde(rename = "display_name")]
     pub anzeigename: String,
     /// Fixed at creation.
     pub mandantenart: Mandantenart,
@@ -53,6 +56,7 @@ pub struct AnlegenPayload {
     pub rechtsform: Option<Rechtsform>,
     /// natürliche Person only: one, or two for Zusammenveranlagung.
     #[serde(default)]
+    #[serde(rename = "persons")]
     pub personen: Vec<PersonNeu>,
     /// juristische Person and Personengesellschaft: the name of the one Betrieb (default: the Mandant's).
     #[serde(default)]
@@ -70,6 +74,7 @@ pub struct AnlegenPayload {
 pub struct Angelegt {
     pub mandant_id: MandantId,
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "persons")]
     pub personen: Vec<Uuid>,
 }
 
@@ -178,7 +183,7 @@ async fn betrieb_anlegen(
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "mandant.anlegen";
+    const NAME: &'static str = "mandant.create";
     const DESCRIPTION: &'static str = "Create a Mandant of one Mandantenart; you become its Inhaber.";
     const SCOPE: Scope = Scope::Account;
     const IDEMPOTENT: bool = true;
@@ -197,7 +202,7 @@ impl Command for Anlegen {
                 "confirm your e-mail address before you create a Mandant",
             )
             .de("Bestätige zuerst deine E-Mail-Adresse, dann legst du los.")
-            .next("Confirm the e-mail address; send the link again with account.email_bestaetigung_anfordern.")
+            .next("Confirm the e-mail address; send the link again with account.request_email_confirmation.")
             .next_de("E-Mail-Adresse bestätigen; Link erneut senden"));
         }
         let natuerlich = p.mandantenart == Mandantenart::NatuerlichePerson;
@@ -222,7 +227,7 @@ impl Command for Anlegen {
         if natuerlich && p.betrieb.is_some() {
             return Err(Error::new(
                 Code::Validation,
-                "a natürliche Person adds Betriebe with betrieb.anlegen",
+                "a natürliche Person adds Betriebe with betrieb.create",
             )
             .de("Eine natürliche Person legt Betriebe über „Betrieb anlegen“ an."));
         }
@@ -233,7 +238,7 @@ impl Command for Anlegen {
                     "a natürliche Person has no Rechtsform; each Betrieb records Gewerbebetrieb or freiberuflich",
                 )
                 .de("Eine natürliche Person hat keine Rechtsform; jeder Betrieb gibt an, ob er ein Gewerbebetrieb oder eine freiberufliche Tätigkeit ist.")
-                .next("Leave rechtsform out; give taetigkeitsart with betrieb.anlegen.")
+                .next("Leave rechtsform out; give taetigkeitsart with betrieb.create.")
                 .next_de("Gib keine Rechtsform an; beim Betrieb gibst du an, ob er ein Gewerbe oder freiberuflich ist."));
             }
             (false, None) => {
@@ -305,7 +310,7 @@ impl Command for Anlegen {
         };
         let result = serde_json::to_value(&out).map_err(internal)?;
         ctx.log_in(Target::Mandant(id), Self::NAME, &payload, &result).await?;
-        ctx.emit("mandant.angelegt", json!({ "mandant_id": id }));
+        ctx.emit("mandant.created", json!({ "mandant_id": id }));
         ctx.set_target(Target::Account(account)).await?;
         sqlx::query("insert into account_mandant (account_id, mandant) values ($1, $2)")
             .bind(account.0)
@@ -321,8 +326,10 @@ pub use decuma_commands::chain::Leer;
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct MandantKurz {
     pub mandant_id: MandantId,
+    #[serde(rename = "display_name")]
     pub anzeigename: String,
     pub mandantenart: Mandantenart,
+    #[serde(rename = "created_at")]
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
 }
 
@@ -330,15 +337,15 @@ pub struct MandantKurz {
 pub struct Liste;
 
 const SPALTEN: Spalten = Spalten {
-    text: &["anzeigename"],
-    datum: Some("erstellt_am"),
+    text: &["display_name"],
+    datum: Some("created_at"),
     kategorien: &["mandantenart"],
-    sortierbar: &["anzeigename", "mandantenart", "erstellt_am"],
-    csv: Some(&["mandant_id", "anzeigename", "mandantenart", "erstellt_am"]),
+    sortierbar: &["display_name", "mandantenart", "created_at"],
+    csv: Some(&["mandant_id", "display_name", "mandantenart", "created_at"]),
 };
 
 impl Command for Liste {
-    const NAME: &'static str = "mandant.liste";
+    const NAME: &'static str = "mandant.list";
     const DESCRIPTION: &'static str = "List the Mandanten of your Account: filter, sort, page, or export as CSV.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
@@ -375,13 +382,16 @@ impl Command for Liste {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PersonInfo {
     pub id: Uuid,
+    #[serde(rename = "first_name")]
     pub vorname: String,
+    #[serde(rename = "last_name")]
     pub nachname: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BetriebInfo {
     pub id: Uuid,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub person_id: Option<Uuid>,
     /// Beginn der Tätigkeit; none: not stated (the Betrieb counts from the year of its first Buchung).
@@ -396,11 +406,12 @@ pub struct BetriebInfo {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct MandantInfo {
     pub mandant_id: MandantId,
+    #[serde(rename = "display_name")]
     pub anzeigename: String,
     pub mandantenart: Mandantenart,
     /// natürliche Person: true for a household, false for a Selbstständige; null when not stated.
     pub haushalt: Option<bool>,
-    /// none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen).
+    /// none for a natürliche Person, or when not stated yet (asked for: legal_form.set).
     pub rechtsform: Option<Rechtsform>,
     /// A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.
     pub gemeldet: bool,
@@ -409,8 +420,11 @@ pub struct MandantInfo {
     pub finanzamt: Option<String>,
     pub registergericht: Option<String>,
     pub registernummer: Option<String>,
+    #[serde(rename = "street")]
     pub strasse: Option<String>,
+    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
+    #[serde(rename = "city")]
     pub ort: Option<String>,
     /// Wirtschafts-Identifikationsnummer (§ 139c AO), given by the Finanzverwaltung.
     pub wirtschafts_idnr: Option<String>,
@@ -421,6 +435,7 @@ pub struct MandantInfo {
     /// The day each number arrived, by field (steuernummer, ust_idnr, wirtschafts_idnr,
     /// unternehmernummer, betriebsnummer).
     pub zugang: std::collections::BTreeMap<String, NaiveDate>,
+    #[serde(rename = "persons")]
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
     /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
@@ -446,7 +461,7 @@ type MandantRow = (
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "mandant.lesen";
+    const NAME: &'static str = "mandant.get";
     const DESCRIPTION: &'static str = "Read the Mandant: master data, Personen and Betriebe.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -544,6 +559,7 @@ impl Command for Lesen {
 #[serde(deny_unknown_fields)]
 pub struct StammdatenPayload {
     #[serde(default)]
+    #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
     #[serde(default)]
     pub steuernummer: Option<String>,
@@ -557,10 +573,13 @@ pub struct StammdatenPayload {
     pub registernummer: Option<String>,
     /// The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).
     #[serde(default)]
+    #[serde(rename = "street")]
     pub strasse: Option<String>,
     #[serde(default)]
+    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
     #[serde(default)]
+    #[serde(rename = "city")]
     pub ort: Option<String>,
     /// Wirtschafts-Identifikationsnummer; it begins with "DE" (§ 139c Abs. 1 AO).
     #[serde(default)]
@@ -585,6 +604,7 @@ pub struct StammdatenPayload {
 /// Command-Log keeps it with the new values.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Identitaet {
+    #[serde(rename = "display_name")]
     pub anzeigename: String,
     pub steuernummer: Option<String>,
     pub ust_idnr: Option<String>,
@@ -600,7 +620,7 @@ pub struct StammdatenGesetzt {
 pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
-    const NAME: &'static str = "stammdaten.setzen";
+    const NAME: &'static str = "master_data.set";
     const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";
     type Payload = StammdatenPayload;
     type Output = StammdatenGesetzt;
@@ -732,7 +752,7 @@ impl Command for StammdatenSetzen {
             .execute(ctx.db())
             .await?;
         }
-        ctx.emit("stammdaten.geaendert", json!({}));
+        ctx.emit("master_data.changed", json!({}));
         Ok(StammdatenGesetzt { gesetzt: p, vorher })
     }
 }
@@ -762,6 +782,7 @@ pub enum Voranmeldungszeitraum {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AbPayload {
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     #[serde(default)]
     pub besteuerungsart: Option<Besteuerungsart>,
@@ -881,10 +902,10 @@ pub async fn gewinnermittlung_fehlt(ctx: &mut Ctx) -> Result<Error, Error> {
     .de("Wie dieser Betrieb den Gewinn ermittelt, ist noch nicht angegeben.");
     Ok(match gewinnermittlung_vorschlag(ctx).await? {
         Some(Gewinnermittlung::Einnahmenueberschuss) => e
-            .next("Confirm the proposal, the Einnahmenüberschussrechnung, or choose bilanz: stammdaten.ab_setzen with gewinnermittlung (in the app: Steuern > Einstellungen).")
+            .next("Confirm the proposal, the Einnahmenüberschussrechnung, or choose bilanz: master_data.set_from with gewinnermittlung (in the app: Steuern > Einstellungen).")
             .next_de("Vorschlag Einnahmenüberschussrechnung unter Steuern > Einstellungen bestätigen oder Bilanz wählen"),
         _ => e
-            .next("State it: stammdaten.ab_setzen with gewinnermittlung einnahmenueberschuss or bilanz (in the app: Steuern > Einstellungen).")
+            .next("State it: master_data.set_from with gewinnermittlung einnahmenueberschuss or bilanz (in the app: Steuern > Einstellungen).")
             .next_de("Gewinnermittlung unter Steuern > Einstellungen angeben"),
     })
 }
@@ -892,7 +913,7 @@ pub async fn gewinnermittlung_fehlt(ctx: &mut Ctx) -> Result<Error, Error> {
 pub struct StammdatenAbSetzen;
 
 impl Command for StammdatenAbSetzen {
-    const NAME: &'static str = "stammdaten.ab_setzen";
+    const NAME: &'static str = "master_data.set_from";
     const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.";
     type Payload = AbPayload;
     type Output = AbPayload;
@@ -1033,14 +1054,14 @@ impl Command for StammdatenAbSetzen {
             vaz_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
         }
         // Only its Antrag (a Meldung, filed or recorded as filed elsewhere) sets the
-        // Dauerfristverlängerung, and dauerfristverlaengerung.beenden ends it (Verwaltung 1, I-12).
+        // Dauerfristverlängerung, and dauerfristverlaengerung.end ends it (Verwaltung 1, I-12).
         if p.dauerfristverlaengerung.is_some() {
             return Err(Error::new(
                 Code::Validation,
                 "the Dauerfristverlängerung is set by its Antrag, not as a setting",
             )
             .de("Die Dauerfristverlängerung entsteht durch ihren Antrag, nicht durch eine Einstellung.")
-            .next("File the Antrag (dauerfristverlaengerung.lesen, then .freigeben), record one filed elsewhere (dauerfristverlaengerung.extern_erfassen), or end it (dauerfristverlaengerung.beenden).")
+            .next("File the Antrag (dauerfristverlaengerung.get, then .freigeben), record one filed elsewhere (dauerfristverlaengerung.record_external), or end it (dauerfristverlaengerung.end).")
             .next_de("Antrag unter Steuern > Verwaltung > Anträge stellen oder einen anderswo gestellten als extern abgegeben erfassen"));
         }
         // The Beginn is the Stammdatum of the Betrieb (one field); this shortcut sets it for the only one.
@@ -1056,7 +1077,7 @@ impl Command for StammdatenAbSetzen {
                     "the Beginn der Tätigkeit belongs to a Betrieb; this Mandant has not exactly one",
                 )
                 .de("Der Beginn der Tätigkeit gehört zu einem Betrieb; hier gibt es nicht genau einen.")
-                .next("Set it per Betrieb (betrieb.taetigkeit_setzen).")
+                .next("Set it per Betrieb (betrieb.set_activity).")
                 .next_de("Beginn je Betrieb setzen"));
             }
         }
@@ -1133,12 +1154,12 @@ impl Command for StammdatenAbSetzen {
         }
         if frueher_geaendert {
             ctx.warn(
-                "gilt_ab_in_der_vergangenheit",
+                "valid_from_in_past",
                 "The change applies from a date in the past; check the periods since then, especially those already filed.",
                 "Die Änderung gilt ab einem Tag in der Vergangenheit; prüfe die Zeiträume seitdem, besonders die schon gemeldeten.",
             );
         }
-        ctx.emit("stammdaten.geaendert", json!({ "gueltig_ab": p.gueltig_ab }));
+        ctx.emit("master_data.changed", json!({ "gueltig_ab": p.gueltig_ab }));
         Ok(p)
     }
 }
@@ -1147,8 +1168,10 @@ impl Command for StammdatenAbSetzen {
 #[schemars(rename = "MandantVerlaufseintrag")]
 pub struct Verlaufseintrag {
     pub feld: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub wert: Value,
+    #[serde(rename = "recorded_at")]
     pub erfasst_am: chrono::DateTime<chrono::Utc>,
 }
 
@@ -1156,7 +1179,7 @@ pub struct Verlaufseintrag {
 pub struct StammdatenVerlauf;
 
 impl Command for StammdatenVerlauf {
-    const NAME: &'static str = "stammdaten.verlauf";
+    const NAME: &'static str = "master_data.history";
     const DESCRIPTION: &'static str = "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -1201,7 +1224,7 @@ pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bo
         .execute(ctx.db())
         .await?;
     Ok(sqlx::query_scalar(
-        "select exists(select 1 from command_log where mandant_id = $1 and command = 'mandant.exportieren'
+        "select exists(select 1 from command_log where mandant_id = $1 and command = 'mandant.export'
            and at >= $2 and at < $3)",
     )
     .bind(mandant.0)
@@ -1213,7 +1236,7 @@ pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bo
 
 pub(crate) fn kein_export(ctx: &mut Ctx, mandant: &str) {
     ctx.warn(
-        "kein_export",
+        "no_export",
         &format!("There is no export of {mandant} from today; keeping the records is your duty."),
         &format!("Von {mandant} gibt es keinen Export von heute; die Aufbewahrung der Unterlagen ist deine Pflicht."),
     );
@@ -1222,11 +1245,13 @@ pub(crate) fn kein_export(ctx: &mut Ctx, mandant: &str) {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Datum {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct StammdatenAmTag {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub besteuerungsart: Option<Besteuerungsart>,
     pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
@@ -1245,7 +1270,7 @@ pub struct StammdatenAmTag {
 pub struct StammdatenGueltig;
 
 impl Command for StammdatenGueltig {
-    const NAME: &'static str = "stammdaten.gueltig";
+    const NAME: &'static str = "master_data.valid";
     const DESCRIPTION: &'static str = "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.";
     const KIND: Kind = Kind::Query;
     type Payload = Datum;
@@ -1328,7 +1353,7 @@ pub async fn rechtsform(ctx: &mut Ctx) -> Result<Option<Rechtsform>, Error> {
             "the Rechtsform of this Mandant is not stated yet; it decides what Decuma offers",
         )
         .de("Die Rechtsform ist noch nicht angegeben; sie entscheidet, was Decuma anbietet.")
-        .next("State the Rechtsform (rechtsform.setzen; in the app Konto > Unternehmen > Rechtsform).")
+        .next("State the Rechtsform (legal_form.set; in the app Konto > Unternehmen > Rechtsform).")
         .next_de("Gib die Rechtsform an: Konto > Unternehmen > Rechtsform.")),
     }
 }
@@ -1415,12 +1440,12 @@ pub struct RechtsformGesetzt {
     pub vorher: Option<Rechtsform>,
 }
 
-/// `rechtsform.setzen`: states or changes the Rechtsform. After the first Meldung only as a change
+/// `legal_form.set`: states or changes the Rechtsform. After the first Meldung only as a change
 /// with a Begründung, which the Command-Log keeps with the old and the new value (I-26, D-220).
 pub struct RechtsformSetzen;
 
 impl Command for RechtsformSetzen {
-    const NAME: &'static str = "rechtsform.setzen";
+    const NAME: &'static str = "legal_form.set";
     const DESCRIPTION: &'static str = "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.";
     type Payload = RechtsformPayload;
     type Output = RechtsformGesetzt;
@@ -1432,7 +1457,7 @@ impl Command for RechtsformSetzen {
                 "a natürliche Person has no Rechtsform; each Betrieb records Gewerbebetrieb or freiberuflich",
             )
             .de("Eine natürliche Person hat keine Rechtsform; jeder Betrieb gibt an, ob er ein Gewerbebetrieb oder eine freiberufliche Tätigkeit ist.")
-            .next("Set it per Betrieb (betrieb.taetigkeit_setzen, taetigkeitsart).")
+            .next("Set it per Betrieb (betrieb.set_activity, taetigkeitsart).")
             .next_de("Gib es je Betrieb an: Konto > Unternehmen > Betriebe."));
         }
         passt(p.rechtsform, art)?;
@@ -1453,7 +1478,7 @@ impl Command for RechtsformSetzen {
             .execute(ctx.db())
             .await?;
         if vorher != Some(p.rechtsform) {
-            ctx.emit("stammdaten.geaendert", json!({ "rechtsform": p.rechtsform }));
+            ctx.emit("master_data.changed", json!({ "rechtsform": p.rechtsform }));
         }
         Ok(RechtsformGesetzt {
             rechtsform: p.rechtsform,
@@ -1478,7 +1503,7 @@ pub struct Id {
 pub struct PersonAnlegen;
 
 impl Command for PersonAnlegen {
-    const NAME: &'static str = "person.anlegen";
+    const NAME: &'static str = "person.create";
     const DESCRIPTION: &'static str = "Add the second Person to a natürliche Person (Zusammenveranlagung).";
     type Payload = PersonNeu;
     type Output = Id;
@@ -1506,6 +1531,7 @@ impl Command for PersonAnlegen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BetriebNeu {
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// The Person the Betrieb belongs to.
     pub person_id: Uuid,
@@ -1519,7 +1545,7 @@ pub struct BetriebNeu {
 pub struct BetriebAnlegen;
 
 impl Command for BetriebAnlegen {
-    const NAME: &'static str = "betrieb.anlegen";
+    const NAME: &'static str = "betrieb.create";
     const DESCRIPTION: &'static str =
         "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.";
     type Payload = BetriebNeu;
@@ -1560,9 +1586,11 @@ pub struct TaetigkeitPayload {
     pub betrieb_id: Uuid,
     /// Beginn der Tätigkeit; null: not known.
     #[serde(default)]
+    #[serde(rename = "start")]
     pub beginn: Option<NaiveDate>,
     /// Ende der Tätigkeit, optional.
     #[serde(default)]
+    #[serde(rename = "end")]
     pub ende: Option<NaiveDate>,
     /// natürliche Person: Gewerbebetrieb or freiberuflich; left out, it stays.
     #[serde(default)]
@@ -1572,17 +1600,20 @@ pub struct TaetigkeitPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Taetigkeit {
     pub betrieb_id: Uuid,
+    #[serde(rename = "start")]
     pub beginn: Option<NaiveDate>,
+    #[serde(rename = "end")]
     pub ende: Option<NaiveDate>,
     pub taetigkeitsart: Option<Taetigkeitsart>,
     /// One neutral line when an Ende is recorded.
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
 }
 
 pub struct TaetigkeitSetzen;
 
 impl Command for TaetigkeitSetzen {
-    const NAME: &'static str = "betrieb.taetigkeit_setzen";
+    const NAME: &'static str = "betrieb.set_activity";
     const DESCRIPTION: &'static str = "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.";
     type Payload = TaetigkeitPayload;
     type Output = Taetigkeit;
@@ -1600,7 +1631,7 @@ impl Command for TaetigkeitSetzen {
                 "only the Betrieb of a natürliche Person records Gewerbebetrieb or freiberuflich; a company records its Rechtsform",
             )
             .de("Gewerbebetrieb oder freiberuflich gibt nur der Betrieb einer natürlichen Person an; eine Gesellschaft gibt ihre Rechtsform an.")
-            .next("Leave taetigkeitsart out; set the Rechtsform with rechtsform.setzen.")
+            .next("Leave taetigkeitsart out; set the Rechtsform with legal_form.set.")
             .next_de("Gib stattdessen die Rechtsform an: Konto > Unternehmen > Rechtsform."));
         }
         let art: Option<Option<String>> = sqlx::query_scalar(
@@ -1654,7 +1685,7 @@ pub struct Mitteilung {
 pub struct BuchfuehrungspflichtMitteilung;
 
 impl Command for BuchfuehrungspflichtMitteilung {
-    const NAME: &'static str = "betrieb.buchfuehrungspflicht_mitteilung_setzen";
+    const NAME: &'static str = "betrieb.set_buchfuehrungspflicht_notice";
     const DESCRIPTION: &'static str = "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.";
     type Payload = MitteilungPayload;
     type Output = Mitteilung;
@@ -1720,13 +1751,13 @@ pub struct MandantGeloescht {
 pub struct MandantLoeschen;
 
 impl Command for MandantLoeschen {
-    const NAME: &'static str = "mandant.loeschen";
+    const NAME: &'static str = "mandant.delete";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort"];
+    const SECRET: &'static [&'static str] = &["password"];
     type Payload = NurPasswort;
     type Output = MandantGeloescht;
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<MandantGeloescht, Error> {

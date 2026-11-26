@@ -11,10 +11,15 @@ use crate::{betrieb, not_found, validation};
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct Kostenstelle {
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "created_at")]
     pub angelegt_am: DateTime<Utc>,
+    #[serde(rename = "archived_at")]
     pub archiviert_am: Option<DateTime<Utc>>,
 }
 
@@ -41,14 +46,16 @@ pub async fn alle(ctx: &mut Ctx) -> Result<Vec<Kostenstelle>, Error> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KostenstelleNeu {
+    #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "kostenstelle.anlegen";
+    const NAME: &'static str = "cost_center.create";
     const DESCRIPTION: &'static str = "Create a Kostenstelle (number and label) that Buchungszeilen may name.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KostenstelleNeu;
@@ -93,13 +100,14 @@ impl Command for Anlegen {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KostenstelleId {
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Uuid,
 }
 
 pub struct Archivieren;
 
 impl Command for Archivieren {
-    const NAME: &'static str = "kostenstelle.archivieren";
+    const NAME: &'static str = "cost_center.archive";
     const DESCRIPTION: &'static str =
         "Archive a Kostenstelle: new lines can no longer name it; it stays in the reports.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -119,7 +127,7 @@ impl Command for Archivieren {
 pub struct Loeschen;
 
 impl Command for Loeschen {
-    const NAME: &'static str = "kostenstelle.loeschen";
+    const NAME: &'static str = "cost_center.delete";
     const DESCRIPTION: &'static str =
         "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -137,8 +145,8 @@ impl Command for Loeschen {
                 "Buchungszeilen name this Kostenstelle; it cannot be deleted",
             )
             .de("Buchungszeilen nennen diese Kostenstelle; sie lässt sich nicht löschen.")
-            .next("Archive it (kostenstelle.archivieren).")
-            .next_de("archivieren (kostenstelle.archivieren)"));
+            .next("Archive it (cost_center.archive).")
+            .next_de("archivieren (cost_center.archive)"));
         }
         sqlx::query("delete from kostenstelle where id = $1")
             .bind(p.kostenstelle_id)
@@ -154,21 +162,22 @@ pub struct Zeile {
     #[serde(flatten)]
     pub kostenstelle: Kostenstelle,
     /// aktiv or archiviert.
+    #[serde(rename = "state")]
     pub zustand: &'static str,
 }
 
 const LISTE: Spalten = Spalten {
-    text: &["nummer", "bezeichnung"],
-    datum: Some("angelegt_am"),
-    kategorien: &["zustand"],
-    sortierbar: &["nummer", "bezeichnung", "angelegt_am"],
-    csv: Some(&["nummer", "bezeichnung", "zustand", "angelegt_am", "archiviert_am"]),
+    text: &["number", "name"],
+    datum: Some("created_at"),
+    kategorien: &["state"],
+    sortierbar: &["number", "name", "created_at"],
+    csv: Some(&["number", "name", "state", "created_at", "archived_at"]),
 };
 
 pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
-    const NAME: &'static str = "kostenstelle.liste";
+    const NAME: &'static str = "cost_center.list";
     const DESCRIPTION: &'static str = "The Kostenstellen of the Mandant.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -215,7 +224,7 @@ pub async fn kontenrahmen_geladen(db: &mut sqlx::PgConnection) -> Result<Vec<Str
 }
 
 /// Records the Kontenrahmen of a Betrieb (version valid on `tag`); `validation` for one not
-/// loaded. Used when a Betrieb is created and by `kontenrahmen.waehlen`.
+/// loaded. Used when a Betrieb is created and by `kontenrahmen.select`.
 pub async fn kontenrahmen_festlegen(
     db: &mut sqlx::PgConnection,
     mandant: Uuid,
@@ -260,7 +269,7 @@ pub async fn kontenrahmen_festlegen(
 pub struct KontenrahmenWaehlen;
 
 impl Command for KontenrahmenWaehlen {
-    const NAME: &'static str = "kontenrahmen.waehlen";
+    const NAME: &'static str = "kontenrahmen.select";
     const DESCRIPTION: &'static str =
         "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);

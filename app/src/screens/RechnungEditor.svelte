@@ -29,10 +29,10 @@
   let kats = $state<Kategorie[]>([])
   let angaben = $state<Rechnungsangaben | null>(null)
   let bildLogo = $state<string | null>(null)
-  liste<Partner>('geschaeftspartner.liste', { filter: { rolle: ['kunde'], archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
-  liste<Produkt>('produkt.liste', { filter: { archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (produkte = r.rows), () => {})
+  liste<Partner>('business_partner.list', { filter: { role: ['kunde'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+  liste<Produkt>('product.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (produkte = r.rows), () => {})
   kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {})
-  query('rechnungsangaben.lesen', {}).then(
+  query('invoice_details.get', {}).then(
     async (a) => ((angaben = a), (bildLogo = await logo(a.logo))),
     () => {},
   )
@@ -66,7 +66,7 @@
   let offeneAnz = $state<Rechnungszeile[]>([])
   $effect(() => {
     if (art !== 'schluss' || !kunde) return
-    liste<Rechnungszeile>('rechnung.liste', { filter: { art: ['anzahlung'], kunde_id: [kunde] }, sort: 'nummer', seite: 1, pro: 100 }).then(
+    liste<Rechnungszeile>('invoice.list', { filter: { kind: ['anzahlung'], customer_id: [kunde] }, sort: 'number', seite: 1, pro: 100 }).then(
       (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'settled'].includes(x.zustand) || anzahlungen.includes(x.rechnung_id))),
       () => {},
     )
@@ -113,7 +113,7 @@
       const json = JSON.stringify(e)
       if (!kunde || !e.positionen.length || json === gespeichert) return
       try {
-        r = r ? await command('rechnung.entwurf_aendern', { rechnung_id: r.rechnung_id, ...e } as never) : await command('rechnung.entwurf_anlegen', e as never)
+        r = r ? await command('invoice.update_draft', { rechnung_id: r.rechnung_id, ...e } as never) : await command('invoice.create_draft', e as never)
         gespeichert = json
         error = null
       } catch (err) {
@@ -149,11 +149,11 @@
     await bereit()
     // Anzahlungen of this Kunde received and not settled: the answer "gehört nicht dazu" (D-262).
     const unrelated = art === 'rechnung' && !!r!.unsettled_anzahlungen?.length
-    const a = await command('rechnung.ausstellen', { rechnung_id: r!.rechnung_id, unrelated_anzahlungen: unrelated || undefined }, { idempotencyKey: `ausstellen-${r!.rechnung_id}` })
+    const a = await command('invoice.issue', { rechnung_id: r!.rechnung_id, unrelated_anzahlungen: unrelated || undefined }, { idempotencyKey: `ausstellen-${r!.rechnung_id}` })
     let w: Warnung[] = a.warnungen ?? []
     if (frage === 'senden') {
       try {
-        const s = await command('rechnung.senden', { rechnung_id: r!.rechnung_id })
+        const s = await command('invoice.send', { rechnung_id: r!.rechnung_id })
         toast(t(s.zustand === 'nicht_zugestellt' ? 're.nicht_zugestellt' : 're.gesendet', { nr: a.nummer ?? '' }))
       } catch (err) {
         // Issued anyway: the Rechnung opens and shows why it was not sent.
@@ -177,7 +177,7 @@
     try {
       clearTimeout(timer)
       await laeuft
-      if (r) await command('rechnung.entwurf_loeschen', { rechnung_id: r.rechnung_id })
+      if (r) await command('invoice.delete_draft', { rechnung_id: r.rechnung_id })
       toast(t('re.entwurf.geloescht'))
       go(close)
     } catch (err) {

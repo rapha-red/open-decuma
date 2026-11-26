@@ -19,7 +19,9 @@ use crate::{betrieb, regeln};
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct OffeneSteuer {
     pub posten_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     /// The Konto „Umsatzsteuer nicht fällig“ of its rate.
@@ -135,16 +137,18 @@ pub struct Umgebucht {
 pub struct UmbuchungEintrag {
     pub posten_id: Uuid,
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub konto: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
-/// `umsatzsteuer.nicht_faellig_umbuchen`.
+/// `umsatzsteuer.reclassify_not_due`.
 pub struct Umbuchen;
 
 impl Command for Umbuchen {
-    const NAME: &'static str = "umsatzsteuer.nicht_faellig_umbuchen";
+    const NAME: &'static str = "umsatzsteuer.reclassify_not_due";
     const DESCRIPTION: &'static str = "Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;

@@ -122,7 +122,7 @@ pub(crate) async fn zahlungszeilen(
             "this Anzahlungsrechnung was issued under another Kleinunternehmer status than the one on the day of receipt; how the Anzahlung is taxed Decuma does not compute",
             "Diese Anzahlungsrechnung wurde mit einem anderen Kleinunternehmer-Status ausgestellt, als am Tag der Zahlung gilt; wie die Anzahlung dann zu versteuern ist, berechnet Decuma nicht.",
         )
-        .next("Book this payment by hand (buchung.buchen) after deciding how it is taxed.")
+        .next("Book this payment by hand (buchung.post) after deciding how it is taxed.")
         .next_de("Entscheide, wie die Anzahlung zu versteuern ist, und buche diese Zahlung von Hand."));
     }
     let ab = plan.schluessel_ab;
@@ -158,7 +158,7 @@ pub(crate) async fn zahlungszeilen(
             "a part payment on an Anzahlungsrechnung with positions with and without domestic tax: which positions it pays is not settled by Decuma",
             "Eine Teilzahlung auf eine Anzahlungsrechnung mit Positionen mit und ohne inländische Steuer: Auf welche Positionen sie entfällt, legt Decuma nicht fest.",
         )
-        .next("Ask the customer which positions the payment is for; issue one Anzahlungsrechnung per treatment, or book this payment by hand (buchung.buchen).")
+        .next("Ask the customer which positions the payment is for; issue one Anzahlungsrechnung per treatment, or book this payment by hand (buchung.post).")
         .next_de("Kläre mit dem Kunden, auf welche Positionen die Zahlung entfällt; stelle je Behandlung eine eigene Anzahlungsrechnung aus, oder buche diese Zahlung von Hand."));
     }
     let mut out = vec![];
@@ -379,7 +379,7 @@ pub(crate) async fn schluss_pruefen(ctx: &mut Ctx, r: &Roh, leistung: NaiveDate,
                     format!("Die Anzahlung vom {am} wurde mit einer anderen Behandlung gebucht als die Schlussrechnung. Sie wird nicht erstellt, bis du entschieden hast, ob die Anzahlung im Zeitraum {monat} anders zu versteuern war; dann wird die Voranmeldung dieses Zeitraums berichtigt.")
                 },
             )
-            .next("Decide how the Anzahlung is taxed, correct its Buchung in the period of its receipt (buchung.stornieren and book it anew), then issue the Schlussrechnung.")
+            .next("Decide how the Anzahlung is taxed, correct its Buchung in the period of its receipt (buchung.storno and book it anew), then issue the Schlussrechnung.")
             .next_de("Entscheide, wie die Anzahlung zu versteuern ist, berichtige ihre Buchung im Zeitraum der Vereinnahmung und stelle dann die Schlussrechnung aus."));
         }
         for (key, _, rolle, _, _, wert) in zeilen {
@@ -751,7 +751,7 @@ pub(crate) fn endrechnung_verrechnen(zeilen: &mut Vec<Zeile>, verknuepft: &[Gele
                     g.nummer
                 ),
             )
-            .next("Record the payment of the Anzahlung (Bank or zahlung.erfassen), then capture the Endrechnung.")
+            .next("Record the payment of the Anzahlung (Bank or payment.record), then capture the Endrechnung.")
             .next_de("Erfasse zuerst die Zahlung der Anzahlung, dann die Endrechnung."));
         }
         for (key, vst) in &g.vorsteuer {
