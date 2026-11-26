@@ -703,6 +703,10 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // finding of the own pre-check; with the oracle also Arelle accepts it.
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        (r["dateiname"].as_str(), r["medientyp"].as_str()),
+        (Some("ebilanz-2026.xml"), Some("application/xml"))
+    );
     let xml = r["inhalt"].as_str().unwrap();
     assert!(
         xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),

@@ -10365,7 +10365,12 @@ export interface components {
             medientyp: string;
         };
         Datei2: {
+            /** @description `ebilanz-<jahr>.xml`. */
+            dateiname: string;
+            /** @description The XBRL instance, UTF-8. */
             inhalt: string;
+            /** @description `application/xml`. */
+            medientyp: string;
         };
         DateiAufgenommen: {
             /** Format: date */
@@ -16327,6 +16332,11 @@ export interface components {
             ausgestellt_von?: unknown;
             /** Format: uuid */
             betrieb_id: string;
+            /**
+             * @description Storno, Korrektur, Berichtigung: number and date of the original, as the document names it
+             *     (in an e-invoice BT-25 and BT-26).
+             */
+            bezug?: components["schemas"]["RechnungBezug"] | null;
             /** Format: uuid */
             buchung_id?: string | null;
             dateien: components["schemas"]["RechnungDatei"][];
@@ -16379,6 +16389,12 @@ export interface components {
             zahlungsziel_tage?: number | null;
             zustand: string;
             zustellungen: components["schemas"]["Zustellung"][];
+        };
+        /** @description The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it. */
+        RechnungBezug: {
+            nummer: string;
+            /** Format: date */
+            rechnungsdatum: string;
         };
         RechnungDatei: {
             art: string;

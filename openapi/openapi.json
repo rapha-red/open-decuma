@@ -8015,11 +8015,22 @@
       },
       "Datei2": {
         "properties": {
+          "dateiname": {
+            "description": "`ebilanz-<jahr>.xml`.",
+            "type": "string"
+          },
           "inhalt": {
+            "description": "The XBRL instance, UTF-8.",
+            "type": "string"
+          },
+          "medientyp": {
+            "description": "`application/xml`.",
             "type": "string"
           }
         },
         "required": [
+          "dateiname",
+          "medientyp",
           "inhalt"
         ],
         "type": "object"
@@ -26951,6 +26962,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "bezug": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RechnungBezug"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Storno, Korrektur, Berichtigung: number and date of the original, as the document names it\n(in an e-invoice BT-25 and BT-26)."
+          },
           "buchung_id": {
             "format": "uuid",
             "type": [
@@ -27176,6 +27198,23 @@
           "format",
           "teilleistungen",
           "zahlungstermin_vereinbart"
+        ],
+        "type": "object"
+      },
+      "RechnungBezug": {
+        "description": "The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it.",
+        "properties": {
+          "nummer": {
+            "type": "string"
+          },
+          "rechnungsdatum": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nummer",
+          "rechnungsdatum"
         ],
         "type": "object"
       },

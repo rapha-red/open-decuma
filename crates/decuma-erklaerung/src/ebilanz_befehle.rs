@@ -577,6 +577,11 @@ pub struct DateiPayload {
 
 #[derive(serde::Serialize, schemars::JsonSchema)]
 pub struct Datei {
+    /// `ebilanz-<jahr>.xml`.
+    pub dateiname: String,
+    /// `application/xml`.
+    pub medientyp: String,
+    /// The XBRL instance, UTF-8.
     pub inhalt: String,
 }
 
@@ -704,6 +709,10 @@ impl decuma_commands::Command for DateiLesen {
                 format!("E-Bilanz pre-check: {}", befunde.join("; ")),
             ));
         }
-        Ok(Datei { inhalt: xml })
+        Ok(Datei {
+            dateiname: format!("ebilanz-{}.xml", p.jahr),
+            medientyp: "application/xml".into(),
+            inhalt: xml,
+        })
     }
 }
