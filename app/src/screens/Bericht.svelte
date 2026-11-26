@@ -119,7 +119,7 @@
     {#if guvHref('ergebnis')}<a href={guvHref('ergebnis')}>{t('au.bil.guv', { amount: geld(bil.ergebnis.wert) })}</a>{/if}
   </p>
 {:else if knoten.length}
-  <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.kostenstellen.reduce((s, k) => s + (cent(String(k.ergebnis)) ?? 0), 0), vergleich: kst.kostenstellen.reduce((s, k) => s + (cent(String(k.ergebnis_vergleich)) ?? 0), 0) } : undefined} />
+  <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.totals.result, vergleich: kst.totals.result_comparison } : undefined} />
   {#if g && app.info?.bilanz}
     <p class="check-zeile"><span>{t('au.guv.ergebnis', { amount: geld(g.ergebnis) })}</span> <a href={href('/auswertungen/bilanz', { zr: 'eigen', von: r?.zeitraum.von, bis: r?.zeitraum.bis })}>{t('au.guv.flow.do')}</a></p>
   {/if}

@@ -862,6 +862,18 @@ pub struct AnlageNeu {
     pub wahl_des_jahres: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AnlageTotals {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anlage_g: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anlage_r: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anlage_s: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anlage_v: Option<rust_decimal::Decimal>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnlageV {
     pub abschreibung_basis: rust_decimal::Decimal,
@@ -1148,6 +1160,74 @@ pub struct Arbeitsmappe {
     /// The dates of HGB and GmbHG are the unshifted calendar days.
     pub termine_ohne_verschiebung: bool,
     pub vorschlaege: Vec<AbschlussVorschlag>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssetTotals {
+    pub acquisition_cost: rust_decimal::Decimal,
+    pub afa: rust_decimal::Decimal,
+    pub book_value: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttentionItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
+    /// How many records the item stands for (a queue, a Hinweis of several Meldungen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_on: Option<chrono::NaiveDate>,
+    /// The screen of the app for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+    pub kind: AttentionKind,
+    /// Set when only a person takes this step (a program is answered `needs_human`): why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_person: Option<String>,
+    /// The Command or query to call next.
+    pub next_command: String,
+    /// Its payload where it is known from the item; otherwise see the tool's schema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_payload: Option<serde_json::Value>,
+    /// `due_on` has passed.
+    pub overdue: bool,
+    /// The Meldung (`ustva-2026-01`), the year (`2025`) or the code of a Hinweis it concerns; none
+    /// for a queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    /// Where a Hinweis comes from: the Meldung or the year-end, by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// What it is about and the step, in the caller's language.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AttentionKind {
+    #[serde(rename = "release")]
+    Release,
+    #[serde(rename = "filing")]
+    Filing,
+    #[serde(rename = "frist")]
+    Frist,
+    #[serde(rename = "year_end")]
+    YearEnd,
+    #[serde(rename = "question")]
+    Question,
+    #[serde(rename = "beleg")]
+    Beleg,
+    #[serde(rename = "bank_transaction")]
+    BankTransaction,
+    #[serde(rename = "notice")]
+    Notice,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttentionList {
+    pub items: Vec<AttentionItem>,
+    /// Today in the time zone of the installation: what `overdue` compares with.
+    pub today: chrono::NaiveDate,
 }
 
 /// The retention of one kind of record.
@@ -2717,6 +2797,14 @@ pub struct Codes {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CostCenterTotals {
+    pub expense: rust_decimal::Decimal,
+    pub income: rust_decimal::Decimal,
+    pub result: rust_decimal::Decimal,
+    pub result_comparison: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DarlehenNeu {
     pub beginn: chrono::NaiveDate,
     pub betrag: rust_decimal::Decimal,
@@ -2726,6 +2814,12 @@ pub struct DarlehenNeu {
     pub gesellschafter: bool,
     pub konto: String,
     pub zins_prozent: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DateRange {
+    pub end: chrono::NaiveDate,
+    pub start: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5606,6 +5700,16 @@ pub struct ImportZeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IndividualTotal {
+    pub refund: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+    /// To be assessed plus Solidaritätszuschlag.
+    pub tax: rust_decimal::Decimal,
+    pub to_be_assessed_einkommensteuer: rust_decimal::Decimal,
+    pub zve: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Info {
     /// The app connected over OAuth (its client_id); none for a key created by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6424,6 +6528,8 @@ pub struct KostenstellenAusgabe {
     pub kostenstellen: Vec<KostenstellenZeile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letzte_buchung: Option<chrono::NaiveDate>,
+    /// The sums over every row (the CSV's last line).
+    pub totals: CostCenterTotals,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vergleich: Option<AuswertungZeitraum>,
     pub zeitraum: AuswertungZeitraum,
@@ -7107,6 +7213,7 @@ pub struct LohnLauf {
     pub lohnlauf_id: uuid::Uuid,
     pub lohnzahlung: chrono::NaiveDate,
     pub monat: String,
+    pub totals: PayrollTotals,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7189,6 +7296,8 @@ pub struct LohnZahlungen {
     pub lohnzahlung: Option<chrono::NaiveDate>,
     pub monat: String,
     pub posten: Vec<LohnZahlungsposten>,
+    /// The sum of `posten`.
+    pub total: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7630,6 +7739,8 @@ pub struct Mahnfall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rueckfrage: Option<EingangRueckfrage>,
     pub stufe: i32,
+    /// The whole claim: `offen`, `gebuehren` and the interest (none counts as zero).
+    pub total_claim: rust_decimal::Decimal,
     /// Since when and why the Kunde is in Verzug; null while not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verzug: Option<Verzug>,
@@ -8606,6 +8717,18 @@ pub struct PasswortAendernPayload {
 pub struct Pausiert {
     pub grund: String,
     pub posten: Vec<Posten>,
+}
+
+/// The month's sums over every Abrechnung.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayrollTotals {
+    pub employee_share: rust_decimal::Decimal,
+    pub gross: rust_decimal::Decimal,
+    pub kirchensteuer: rust_decimal::Decimal,
+    pub lohnsteuer: rust_decimal::Decimal,
+    pub net_pay: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+    pub total_costs: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10060,6 +10183,9 @@ pub struct StammdatenAmTag {
     pub dauerfristverlaengerung: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt_land: Option<Land>,
+    /// The Wirtschaftsjahr containing `datum`, and the one before it (its start by the master data
+    /// valid then, so a change of the Wirtschaftsjahr shows as a shorter year).
+    pub fiscal_year: DateRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesamtumsatz_vorjahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10068,6 +10194,7 @@ pub struct StammdatenAmTag {
     pub kleinunternehmer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    pub previous_fiscal_year: DateRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer_vorjahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11163,11 +11290,17 @@ pub struct UstIdErgebnis {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VeranlagungErgebnis {
+    /// The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
+    /// Renteneinkünfte of Anlage R; none for an Anlage without entries.
+    pub anlage_totals: AnlageTotals,
     pub anlagen_v: Vec<AnlageV>,
     pub betriebe: Vec<BetriebErgebnis>,
     /// Each Person alone (Einzelveranlagung of spouses, or the one Person).
     pub einzeln: Vec<EstRechnung>,
     pub gewaehlt: Veranlagungsart,
+    /// The sums over `einzeln` (the Einzelveranlagung of both spouses); none without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub individually_total: Option<IndividualTotal>,
     pub jahr: i32,
     pub meldungen: Vec<MeldungStand>,
     pub offen: Vec<Offen>,
@@ -11316,12 +11449,17 @@ pub struct VersionenPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Verzeichnis {
+    /// The AfA of every year of the plans, summed over the assets.
+    pub afa_by_year: Vec<YearAfa>,
     pub anlagen: Vec<AnlageZeile>,
     pub anlagenspiegel: Vec<Spiegelzeile>,
     pub grenzen: serde_json::Value,
     pub jahr: i32,
     /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).
     pub offene_kaeufe: Vec<OffenerKauf>,
+    /// Over the assets delivered by the year (`lieferung` in it or before): cost, AfA of the year,
+    /// book value at its end.
+    pub totals: AssetTotals,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wahl_des_jahres: Option<String>,
 }
@@ -11579,6 +11717,7 @@ pub struct VorschauAusgabe {
     pub konten: Vec<(Funktion, String)>,
     pub monat: String,
     pub personen: Vec<(uuid::Uuid, String)>,
+    pub totals: PayrollTotals,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11817,6 +11956,12 @@ pub struct XmlDatei {
     pub inhalt: String,
     pub medientyp: String,
     pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct YearAfa {
+    pub afa: rust_decimal::Decimal,
+    pub year: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13185,6 +13330,8 @@ pub type ApiSchluesselListePayload = Listenabfrage;
 pub type ApiSchluesselListeOutput = ListeInfo;
 pub type ArbeitnehmerListePayload = LohnBetriebPayload;
 pub type ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe;
+pub type AttentionListPayload = Leer;
+pub type AttentionListOutput = AttentionList;
 pub type AusschuettungBescheinigungsdatenPayload = BescheinigungPayload;
 pub type AusschuettungBescheinigungsdatenOutput = Vec<Bescheinigung>;
 pub type AusschuettungBeschlussLesenPayload = BeschlussIdPayload;
@@ -15888,6 +16035,10 @@ impl crate::Client {
         payload: &LohnBetriebPayload,
     ) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
         self.query("arbeitnehmer.liste", payload).await
+    }
+    /// What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.
+    pub async fn attention_list(&self, payload: &Leer) -> Result<AttentionList, crate::Error> {
+        self.query("attention.list", payload).await
     }
     /// The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.
     pub async fn ausschuettung_bescheinigungsdaten(

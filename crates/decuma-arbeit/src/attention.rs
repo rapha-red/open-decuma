@@ -48,6 +48,8 @@ pub struct Item {
     pub amount: Option<Betrag>,
     /// How many records the item stands for (a queue, a Hinweis of several Meldungen).
     pub count: Option<i64>,
+    /// Where a Hinweis comes from: the Meldung or the year-end, by name.
+    pub source: Option<String>,
     /// The Command or query to call next.
     pub next_command: String,
     /// Its payload where it is known from the item; otherwise see the tool's schema.
@@ -82,6 +84,7 @@ fn item(kind: AttentionKind, text: String, next_command: &str, next_payload: Opt
         overdue: false,
         amount: None,
         count: None,
+        source: None,
         next_command: next_command.into(),
         next_payload,
         needs_person: None,
@@ -127,8 +130,6 @@ async fn meldungen(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         Err(e) if e.code != decuma_commands::Code::Internal => vec![],
         Err(e) => return Err(e),
     };
-    let mut hinweise: BTreeMap<String, Item> = BTreeMap::new();
-    let mut gelesen = 0;
     for z in &zeilen {
         let due = z.frist.as_ref().map(|f| f.abgabe_bis);
         let ende = z.bis < heute || due.is_some_and(|d| d <= heute);
@@ -185,27 +186,36 @@ async fn meldungen(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         i.amount = Some(z.betrag);
         i.href = z.aktion.href.clone();
         items.push(i);
-        // Hinweise of the latest open Voranmeldungen, as the Hinweise screen showed them.
-        if !zm && matches!(z.zustand.as_str(), "entwurf" | "berichtigung_noetig") && gelesen < 8 {
-            gelesen += 1;
-            let p2 = decuma_meldung::befehle::MeldungPayload {
-                meldung: z.meldung.clone(),
-            };
-            let Ok(m) = <decuma_meldung::befehle::Lesen as Command>::handle(p2, ctx).await else {
-                continue;
-            };
-            for h in m.hinweise {
-                hinweise
-                    .entry(h.code.clone())
-                    .and_modify(|i| *i.count.get_or_insert(1) += 1)
-                    .or_insert_with(|| {
-                        let mut i = item(AttentionKind::Notice, h.text, "meldung.lesen", p.clone());
-                        i.reference = Some(h.code);
-                        i.count = Some(1);
-                        i.href = Some(format!("#/steuern/{}", z.meldung));
-                        i
-                    });
-            }
+    }
+    // The Hinweise of the latest eight open Voranmeldungen (the list is newest first).
+    let mut hinweise: BTreeMap<String, Item> = BTreeMap::new();
+    let offen = zeilen
+        .iter()
+        .filter(|z| z.meldung.starts_with("ustva-") && matches!(z.zustand.as_str(), "entwurf" | "berichtigung_noetig"));
+    for z in offen.take(8) {
+        let p = decuma_meldung::befehle::MeldungPayload {
+            meldung: z.meldung.clone(),
+        };
+        let Ok(m) = <decuma_meldung::befehle::Lesen as Command>::handle(p, ctx).await else {
+            continue;
+        };
+        for h in m.hinweise {
+            hinweise
+                .entry(h.code.clone())
+                .and_modify(|i| *i.count.get_or_insert(1) += 1)
+                .or_insert_with(|| {
+                    let mut i = item(
+                        AttentionKind::Notice,
+                        h.text,
+                        "meldung.lesen",
+                        Some(json!({ "meldung": z.meldung })),
+                    );
+                    i.reference = Some(h.code);
+                    i.source = Some(z.bezeichnung.clone());
+                    i.count = Some(1);
+                    i.href = Some(format!("#/steuern/{}", z.meldung));
+                    i
+                });
         }
     }
     items.extend(hinweise.into_values());
@@ -269,6 +279,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                 jp.clone(),
             );
             i.reference = Some(format!("{}-{jahr}", pr.schluessel));
+            i.source = Some(format!("Jahresabschluss {jahr}"));
             i.amount = pr.betrag;
             i.href = Some(format!("#/steuern/jahresabschluss/{jahr}/vorbereiten"));
             items.push(i);

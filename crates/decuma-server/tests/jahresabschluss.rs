@@ -200,6 +200,18 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         json!({ "anlage_id": id, "jahre": 3, "herkunft": "eigene_schaetzung", "begruendung": "zurück" }),
     )
     .await;
+    // The register's totals of the year: cost, AfA 1000 x 6/12, book value at its end.
+    let v = i.q(&t, &m, "anlage.liste", json!({ "jahr": 2026 })).await;
+    assert_eq!(
+        (
+            &v["totals"]["acquisition_cost"],
+            &v["totals"]["afa"],
+            &v["totals"]["book_value"]
+        ),
+        (&json!("3000.00"), &json!("500.00"), &json!("2500.00")),
+        "{v}"
+    );
+    assert_eq!(v["afa_by_year"][0], json!({ "year": 2026, "afa": "500.00" }), "{v}");
 
     // Before the close: a Buchung in 2027 is accepted, the Saldenvortrag is provisional.
     assert_eq!(i.buchen(&t, &m, "2027-01-15", "6310", "1800", "1000.00").await.0, 200);

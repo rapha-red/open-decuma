@@ -2,7 +2,7 @@
   // The Abrechnung of a month (Lohnlauf): before the run the preview from gross to net per person,
   // the day of the Lohnzahlung and "Monat abrechnen"; after it the stored Abrechnungen and "Lauf
   // korrigieren" (Storno of its Buchungen). The Lohnkonto of a person for the year as a sheet.
-  import { command, query, type Schemas } from '../../lib/api'
+  import { command, query, type QueryResult, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
   import { href, route } from '../../lib/router.svelte'
@@ -20,7 +20,7 @@
 
   let personen = $state<Arbeitnehmer[]>([])
   let lauf = $state<Schemas['LohnLauf'] | null>(null)
-  let vorschau = $state<Schemas['Monat'] | null>(null)
+  let vorschau = $state<QueryResult<'lohnlauf.vorschau'> | null>(null)
   let error = $state<unknown>(null)
   let geladen = $state(false)
   let warnungen = $state<{ code: string; text: string }[]>([])
@@ -32,7 +32,7 @@
       const [a, l] = await Promise.all([query('arbeitnehmer.liste', {}), query('lohnlauf.lesen', { monat })])
       personen = a.arbeitnehmer
       lauf = l.find((x) => !x.ersetzt) ?? null
-      vorschau = lauf ? null : (await query('lohnlauf.vorschau', { monat })).ergebnis
+      vorschau = lauf ? null : await query('lohnlauf.vorschau', { monat })
     } catch (e) {
       error = e
       vorschau = null
@@ -43,11 +43,11 @@
     }
   }
   laden()
-  const ergebnis = $derived(lauf ? (lauf.ergebnis as Schemas['Monat']) : vorschau)
+  const ergebnis = $derived(lauf ? (lauf.ergebnis as Schemas['Monat']) : (vorschau?.ergebnis ?? null))
+  /** The month's sums, computed by the instance. */
+  const summen = $derived(lauf?.totals ?? vorschau?.totals)
   const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
   const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.arbeitnehmer_id
-  const summe = (k: 'brutto' | 'lohnsteuer' | 'solidaritaetszuschlag' | 'kirchensteuer' | 'arbeitnehmeranteil' | 'nettolohn' | 'gesamtkosten') =>
-    (ergebnis?.abrechnungen ?? []).reduce((s, a) => s + Math.round(Number(a[k]) * 100), 0)
 
   let lohnzahlung = $state('')
   $effect(() => {
@@ -148,13 +148,13 @@
         <tfoot>
           <tr class="sum">
             <td class="first">{t('lohn.c.summe')}</td>
-            <td class="num" data-label={t('lohn.c.brutto')}>{geld(summe('brutto'))}</td>
-            <td class="num" data-label={t('lohn.c.lst')}>{geld(summe('lohnsteuer'))}</td>
-            <td class="num" data-label={t('lohn.c.soli')}>{geld(summe('solidaritaetszuschlag'))}</td>
-            <td class="num" data-label={t('lohn.c.kist')}>{geld(summe('kirchensteuer'))}</td>
-            <td class="num" data-label={t('lohn.c.sv')}>{geld(summe('arbeitnehmeranteil'))}</td>
-            <td class="num amount" data-testid="summe-netto">{geld(summe('nettolohn'))}</td>
-            <td class="num" data-label={t('lohn.c.kosten')}>{geld(summe('gesamtkosten'))}</td>
+            <td class="num" data-label={t('lohn.c.brutto')}>{geld(summen?.gross)}</td>
+            <td class="num" data-label={t('lohn.c.lst')}>{geld(summen?.lohnsteuer)}</td>
+            <td class="num" data-label={t('lohn.c.soli')}>{geld(summen?.solidaritaetszuschlag)}</td>
+            <td class="num" data-label={t('lohn.c.kist')}>{geld(summen?.kirchensteuer)}</td>
+            <td class="num" data-label={t('lohn.c.sv')}>{geld(summen?.employee_share)}</td>
+            <td class="num amount" data-testid="summe-netto">{geld(summen?.net_pay)}</td>
+            <td class="num" data-label={t('lohn.c.kosten')}>{geld(summen?.total_costs)}</td>
           </tr>
         </tfoot>
       </table>

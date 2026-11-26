@@ -113,6 +113,8 @@ Commands:
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him.
   arbeitnehmer.liste
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
+  attention.list
+          What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end.
   ausschuettung.bescheinigungsdaten
           The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs.
   ausschuettung.beschliessen

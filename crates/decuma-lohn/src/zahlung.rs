@@ -189,6 +189,8 @@ pub struct Zahlungen {
     pub abgerechnet: bool,
     pub lohnzahlung: Option<NaiveDate>,
     pub posten: Vec<Posten>,
+    /// The sum of `posten`.
+    pub total: Decimal,
 }
 
 /// The active run of a month: id, Lohnzahlung, result, Beleg.
@@ -550,11 +552,13 @@ impl Command for ZahlungenLesen {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let m = monat_parse(&p.monat)?;
         let r = posten(ctx, b, m).await?;
+        let (lohnzahlung, posten) = r.map_or((None, vec![]), |r| (Some(r.0), r.2));
         Ok(Zahlungen {
             monat: p.monat,
-            abgerechnet: r.is_some(),
-            lohnzahlung: r.as_ref().map(|r| r.0),
-            posten: r.map(|r| r.2).unwrap_or_default(),
+            abgerechnet: lohnzahlung.is_some(),
+            lohnzahlung,
+            total: posten.iter().map(|p| p.betrag).sum(),
+            posten,
         })
     }
 }

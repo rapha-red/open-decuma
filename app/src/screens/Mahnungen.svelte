@@ -7,7 +7,7 @@
   import { command, query, datei, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { geld, cent } from '../lib/buch'
+  import { geld } from '../lib/buch'
   import { speichern } from '../lib/liste'
   import { heute } from '../lib/mandant'
   import { wer } from '../lib/wer'
@@ -121,7 +121,6 @@
     toast(t('ma.markiert'))
     await laden()
   }
-  const gesamt = $derived(m ? (cent(String(m.offen)) ?? 0) + (cent(String(m.gebuehren)) ?? 0) + (cent(String(m.zinsen.betrag ?? 0)) ?? 0) : 0)
 </script>
 
 <div class="ueber">
@@ -153,7 +152,7 @@
 {:else if fall}
   <Sheet title={m ? t('ma.fall', { nr: m.rechnung.nummer ?? '' }) : t('ma.titel')} sub={m ? `${m.rechnung.kunde} · ${t(`ma.z.${m.zustand}` as Key)}` : undefined} close={basis} {trail}>
     {#if m}
-      <p class="hero-betrag" data-testid="fall-summe">{geld(gesamt)}</p>
+      <p class="hero-betrag" data-testid="fall-summe">{geld(m.total_claim)}</p>
       <p><a href={'#/einnahmen/rechnungen/' + m.rechnung.rechnung_id}>{t('ma.zur_rechnung')}</a></p>
       <dl class="kv">
         <div><dt>{t('ma.offen')}</dt><dd class="betrag" data-testid="fall-offen">{geld(m.offen)}</dd></div>

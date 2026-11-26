@@ -9,12 +9,13 @@ export type Preset = 'vz' | 'wj' | 'vj' | 'monat' | 'eigen'
 export const PRESETS: Preset[] = ['vz', 'wj', 'vj', 'monat', 'eigen']
 const KEYS = ['zr', 'von', 'bis', 'vvon', 'vbis', 'oa'] as const
 
-/** The month the Wirtschaftsjahr begins in, from the master data of today (null: not known yet). */
-const wj = $state<{ monat: number | null }>({ monat: null })
+type Spanne = { start: string; end: string }
+/** The Wirtschaftsjahr of today and the one before, as the instance computes them (null: not known yet). */
+const wj = $state<{ jetzt: Spanne | null; vorher: Spanne | null }>({ jetzt: null, vorher: null })
 export function wjLaden() {
   query('stammdaten.gueltig', { datum: heute() }).then(
-    (s) => (wj.monat = (s as { wirtschaftsjahr_beginn_monat?: number | null }).wirtschaftsjahr_beginn_monat ?? 1),
-    () => (wj.monat = 1),
+    (s) => ((wj.jetzt = s.fiscal_year), (wj.vorher = s.previous_fiscal_year)),
+    () => {},
   )
 }
 
@@ -22,23 +23,14 @@ const iso = (y: number, m: number, d: number) => {
   const x = new Date(Date.UTC(y, m - 1, d))
   return x.toISOString().slice(0, 10)
 }
-/** First day of the Wirtschaftsjahr that contains `tag`. */
-function wjBeginn(tag: string) {
-  const b = wj.monat ?? 1
-  const [y, m] = tag.split('-').map(Number)
-  return iso(m >= b ? y : y - 1, b, 1)
-}
 export const monatsEnde = (ym: string) => iso(+ym.slice(0, 4), +ym.slice(5, 7) + 1, 0)
 
 /** The period of a preset as `von` and `bis`; the Voranmeldungszeitraum is the instance's default. */
 export function spanne(p: Preset, monat?: string): { von?: string; bis?: string } {
   const h = heute()
-  if (p === 'wj') return { von: wjBeginn(h), bis: h }
-  if (p === 'vj') {
-    const b = wjBeginn(h)
-    const v = wjBeginn(iso(+b.slice(0, 4), +b.slice(5, 7), 0))
-    return { von: v, bis: iso(+b.slice(0, 4), +b.slice(5, 7), 0) }
-  }
+  // Until the instance answered: the calendar year.
+  if (p === 'wj') return { von: wj.jetzt?.start ?? h.slice(0, 4) + '-01-01', bis: h }
+  if (p === 'vj') return wj.vorher ? { von: wj.vorher.start, bis: wj.vorher.end } : { von: `${+h.slice(0, 4) - 1}-01-01`, bis: `${+h.slice(0, 4) - 1}-12-31` }
   if (p === 'monat') {
     const ym = monat ?? h.slice(0, 7)
     return { von: ym + '-01', bis: monatsEnde(ym) }

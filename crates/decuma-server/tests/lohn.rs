@@ -204,6 +204,22 @@ async fn muster_januar_end_to_end() {
 
     let (s, v) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-01" })).await;
     assert_eq!(s, 200, "{v}");
+    // The month's totals are the sums over its Abrechnungen.
+    let netto: decuma_core::Betrag = v["ergebnis"]["abrechnungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["nettolohn"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+        .sum();
+    assert_eq!(
+        v["totals"]["net_pay"]
+            .as_str()
+            .unwrap()
+            .parse::<decuma_core::Betrag>()
+            .unwrap(),
+        netto,
+        "{v}"
+    );
     let a1 = abrechnung(&v, 1);
     let a2 = abrechnung(&v, 2);
     assert_eq!(

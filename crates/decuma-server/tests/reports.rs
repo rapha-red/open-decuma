@@ -714,6 +714,13 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         .unwrap()
         .clone();
     assert_eq!(dec(&k100["aufwand"]), b("-1000.00"));
+    let summe: Betrag = ks["kostenstellen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| dec(&k["ergebnis"]))
+        .sum();
+    assert_eq!(dec(&ks["totals"]["result"]), summe, "{ks}");
 
     // Liquidität names the day of the last bank data and changes with a payment by hand.
     let l1 = i.q(&t, &m, "bericht.liquiditaet", json!({})).await;

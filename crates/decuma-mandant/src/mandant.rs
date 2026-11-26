@@ -1080,6 +1080,37 @@ pub struct StammdatenAmTag {
     pub berater_fuer_erklaerungen: Option<bool>,
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
+    /// The Wirtschaftsjahr containing `datum`, and the one before it (its start by the master data
+    /// valid then, so a change of the Wirtschaftsjahr shows as a shorter year).
+    pub fiscal_year: DateRange,
+    pub previous_fiscal_year: DateRange,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DateRange {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+}
+
+/// The first day of the Wirtschaftsjahr that contains `tag`, for one beginning in month `monat`.
+fn wj_beginn(tag: NaiveDate, monat: u32) -> NaiveDate {
+    let jahr = if tag.month() >= monat {
+        tag.year()
+    } else {
+        tag.year() - 1
+    };
+    NaiveDate::from_ymd_opt(jahr, monat, 1).expect("month 1 to 12")
+}
+
+/// The month the Wirtschaftsjahr begins in, by the master data valid on `tag` (default January).
+async fn wj_monat(ctx: &mut Ctx, tag: NaiveDate) -> Result<u32, Error> {
+    let v: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_verlauf where feld = 'wirtschaftsjahr_beginn_monat' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(v.and_then(|v| v.as_u64()).filter(|m| (1..=12).contains(m)).unwrap_or(1) as u32)
 }
 
 pub struct StammdatenGueltig;
@@ -1091,6 +1122,16 @@ impl Command for StammdatenGueltig {
     type Payload = Datum;
     type Output = StammdatenAmTag;
     async fn handle(p: Datum, ctx: &mut Ctx) -> Result<StammdatenAmTag, Error> {
+        let beginn = wj_beginn(p.datum, wj_monat(ctx, p.datum).await?);
+        let fiscal_year = DateRange {
+            start: beginn,
+            end: beginn + chrono::Months::new(12) - chrono::Days::new(1),
+        };
+        let vor_ende = beginn - chrono::Days::new(1);
+        let previous_fiscal_year = DateRange {
+            start: wj_beginn(vor_ende, wj_monat(ctx, vor_ende).await?),
+            end: vor_ende,
+        };
         let rows: Vec<(String, Value)> = sqlx::query_as(
             "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
@@ -1122,6 +1163,8 @@ impl Command for StammdatenGueltig {
             berater_fuer_erklaerungen: serde_json::from_value(get("berater_fuer_erklaerungen")).map_err(internal)?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
             gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
+            fiscal_year,
+            previous_fiscal_year,
         })
     }
 }
@@ -1584,4 +1627,12 @@ impl Command for MandantLoeschen {
             tombstone,
         })
     }
+}
+
+#[test]
+fn a_fiscal_year_begins_in_its_month_of_this_or_the_last_calendar_year() {
+    let d = |s: &str| s.parse::<NaiveDate>().unwrap();
+    assert_eq!(wj_beginn(d("2026-03-15"), 7), d("2025-07-01"));
+    assert_eq!(wj_beginn(d("2026-07-01"), 7), d("2026-07-01"));
+    assert_eq!(wj_beginn(d("2026-12-31"), 1), d("2026-01-01"));
 }

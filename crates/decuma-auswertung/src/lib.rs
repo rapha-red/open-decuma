@@ -1836,6 +1836,16 @@ pub struct KostenstellenAusgabe {
     #[serde(flatten)]
     pub kopf: Kopf,
     pub kostenstellen: Vec<KostenstellenZeile>,
+    /// The sums over every row (the CSV's last line).
+    pub totals: CostCenterTotals,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct CostCenterTotals {
+    pub income: Betrag,
+    pub expense: Betrag,
+    pub result: Betrag,
+    pub result_comparison: Betrag,
 }
 
 pub struct Kostenstellen;
@@ -1914,14 +1924,20 @@ impl Command for Kostenstellen {
                 ]
             })
             .collect();
-        let summe = |f: fn(&KostenstellenZeile) -> Betrag| zwei(out.iter().map(f).sum());
+        let summe = |f: fn(&KostenstellenZeile) -> Betrag| out.iter().map(f).sum();
+        let totals = CostCenterTotals {
+            income: summe(|k| k.ertrag),
+            expense: summe(|k| k.aufwand),
+            result: summe(|k| k.ergebnis),
+            result_comparison: summe(|k| k.ergebnis_vergleich),
+        };
         rows.push(vec![
             String::new(),
             tx(ctx, "Result", "Ergebnis"),
-            summe(|k| k.ertrag),
-            summe(|k| k.aufwand),
-            summe(|k| k.ergebnis),
-            summe(|k| k.ergebnis_vergleich),
+            zwei(totals.income),
+            zwei(totals.expense),
+            zwei(totals.result),
+            zwei(totals.result_comparison),
         ]);
         let csv = csv_text(
             &["nummer", "bezeichnung", "ertrag", "aufwand", "ergebnis", "vergleich"],
@@ -1931,6 +1947,7 @@ impl Command for Kostenstellen {
         Ok(KostenstellenAusgabe {
             kopf,
             kostenstellen: out,
+            totals,
         })
     }
 }

@@ -84,7 +84,6 @@
       error = x
     }
   }
-  const summe = $derived((z?.posten ?? []).reduce((s, p) => s + Math.round(Number(p.betrag) * 100), 0))
   const ersterTag = (g: Schemas['LohnZahlungsgruppe']) => z?.posten.find((p) => p.gruppe === g && !p.bezahlt)?.faellig
 </script>
 
@@ -140,7 +139,7 @@
         </span>
       </li>
     {/each}
-    <li class="summe"><span class="strong">{t('lohn.z.summe')}</span><span></span><span class="num amount">{geld(summe)}</span><span></span></li>
+    <li class="summe"><span class="strong">{t('lohn.z.summe')}</span><span></span><span class="num amount">{geld(z!.total)}</span><span></span></li>
   </ul>
 
   <section class="block">

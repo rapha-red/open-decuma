@@ -300,6 +300,46 @@ pub struct Verzeichnis {
     pub anlagenspiegel: Vec<Spiegelzeile>,
     pub wahl_des_jahres: Option<String>,
     pub grenzen: Value,
+    /// Over the assets delivered by the year (`lieferung` in it or before): cost, AfA of the year,
+    /// book value at its end.
+    pub totals: AssetTotals,
+    /// The AfA of every year of the plans, summed over the assets.
+    pub afa_by_year: Vec<YearAfa>,
+}
+
+#[derive(Default, Serialize, schemars::JsonSchema)]
+pub struct AssetTotals {
+    pub acquisition_cost: Betrag,
+    pub afa: Betrag,
+    pub book_value: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct YearAfa {
+    pub year: i32,
+    pub afa: Betrag,
+}
+
+/// The totals of the register for `jahr`: an asset's plan row of the year, its cost before the
+/// plan begins, zero after the plan ends.
+fn totals(alle: &[AnlageZeile], jahr: i32) -> (AssetTotals, Vec<YearAfa>) {
+    let mut t = AssetTotals::default();
+    for a in alle.iter().filter(|a| a.anlage.lieferung.year() <= jahr) {
+        let zeile = a.plan.iter().find(|p| p.jahr == jahr);
+        t.acquisition_cost += a.anlage.anschaffungskosten;
+        t.afa += zeile.map_or(Betrag::ZERO, |p| p.afa);
+        t.book_value += match (zeile, a.plan.first()) {
+            (Some(p), _) => p.buchwert,
+            (None, Some(erste)) if jahr < erste.jahr => a.anlage.anschaffungskosten,
+            _ => Betrag::ZERO,
+        };
+    }
+    let mut je_jahr: BTreeMap<i32, Betrag> = BTreeMap::new();
+    for p in alle.iter().flat_map(|a| &a.plan) {
+        *je_jahr.entry(p.jahr).or_default() += p.afa;
+    }
+    let by_year = je_jahr.into_iter().map(|(year, afa)| YearAfa { year, afa }).collect();
+    (t, by_year)
 }
 
 pub struct AnlageListe;
@@ -394,7 +434,10 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
         .map(|(p, a)| verzeichnis::spiegel(p, a, j.jahr, &j.r, j.wj_monat, j.grenzen.rundung, gwg))
         .collect();
     let w = wahl(ctx, j).await?;
+    let (totals, afa_by_year) = totals(&alle, j.jahr);
     Ok(Verzeichnis {
+        totals,
+        afa_by_year,
         jahr: j.jahr,
         anlagen: alle,
         offene_kaeufe: offene

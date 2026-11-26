@@ -5139,6 +5139,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/attention.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step. */
+        post: operations["attention.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/ausschuettung.bescheinigungsdaten": {
         parameters: {
             query?: never;
@@ -8618,6 +8635,12 @@ export interface components {
              */
             wahl_des_jahres?: string | null;
         };
+        AnlageTotals: {
+            anlage_g?: string | number | null;
+            anlage_r?: string | number | null;
+            anlage_s?: string | number | null;
+            anlage_v?: string | number | null;
+        };
         AnlageV: {
             abschreibung_basis: string | number;
             anschaffungsnah: components["schemas"]["Anschaffungsnah"];
@@ -8896,6 +8919,50 @@ export interface components {
             /** @description The dates of HGB and GmbHG are the unshifted calendar days. */
             termine_ohne_verschiebung: boolean;
             vorschlaege: components["schemas"]["AbschlussVorschlag"][];
+        };
+        AssetTotals: {
+            acquisition_cost: string | number;
+            afa: string | number;
+            book_value: string | number;
+        };
+        AttentionItem: {
+            amount?: string | number | null;
+            /**
+             * Format: int64
+             * @description How many records the item stands for (a queue, a Hinweis of several Meldungen).
+             */
+            count?: number | null;
+            /** Format: date */
+            due_on?: string | null;
+            /** @description The screen of the app for it. */
+            href?: string | null;
+            kind: components["schemas"]["AttentionKind"];
+            /** @description Set when only a person takes this step (a program is answered `needs_human`): why. */
+            needs_person?: string | null;
+            /** @description The Command or query to call next. */
+            next_command: string;
+            /** @description Its payload where it is known from the item; otherwise see the tool's schema. */
+            next_payload?: unknown;
+            /** @description `due_on` has passed. */
+            overdue: boolean;
+            /**
+             * @description The Meldung (`ustva-2026-01`), the year (`2025`) or the code of a Hinweis it concerns; none
+             *     for a queue.
+             */
+            reference?: string | null;
+            /** @description Where a Hinweis comes from: the Meldung or the year-end, by name. */
+            source?: string | null;
+            /** @description What it is about and the step, in the caller's language. */
+            text: string;
+        };
+        AttentionKind: "release" | "filing" | "frist" | "year_end" | "question" | "beleg" | "bank_transaction" | "notice";
+        AttentionList: {
+            items: components["schemas"]["AttentionItem"][];
+            /**
+             * Format: date
+             * @description Today in the time zone of the installation: what `overdue` compares with.
+             */
+            today: string;
         };
         /** @description The retention of one kind of record. */
         Aufbewahrung: {
@@ -10403,6 +10470,12 @@ export interface components {
             /** @description Shown once; each works once in place of the code of the second factor. */
             codes: string[];
         };
+        CostCenterTotals: {
+            expense: string | number;
+            income: string | number;
+            result: string | number;
+            result_comparison: string | number;
+        };
         DarlehenNeu: {
             /** Format: date */
             beginn: string;
@@ -10414,6 +10487,12 @@ export interface components {
             gesellschafter: boolean;
             konto: string;
             zins_prozent: string | number;
+        };
+        DateRange: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start: string;
         };
         DateiAufgenommen: {
             /** Format: date */
@@ -13212,6 +13291,14 @@ export interface components {
             /** Format: uint */
             zeile: number;
         };
+        IndividualTotal: {
+            refund: string | number;
+            solidaritaetszuschlag: string | number;
+            /** @description To be assessed plus Solidaritätszuschlag. */
+            tax: string | number;
+            to_be_assessed_einkommensteuer: string | number;
+            zve: string | number;
+        };
         Info: {
             /** @description The app connected over OAuth (its client_id); none for a key created by hand. */
             app?: string | null;
@@ -13946,6 +14033,8 @@ export interface components {
             kostenstellen: components["schemas"]["KostenstellenZeile"][];
             /** Format: date */
             letzte_buchung?: string | null;
+            /** @description The sums over every row (the CSV's last line). */
+            totals: components["schemas"]["CostCenterTotals"];
             vergleich?: components["schemas"]["AuswertungZeitraum"] | null;
             zeitraum: components["schemas"]["AuswertungZeitraum"];
         };
@@ -14656,6 +14745,7 @@ export interface components {
             /** Format: date */
             lohnzahlung: string;
             monat: string;
+            totals: components["schemas"]["PayrollTotals"];
         };
         LohnNichtUeberwiesen: {
             betrag: string | number;
@@ -14738,6 +14828,8 @@ export interface components {
             lohnzahlung?: string | null;
             monat: string;
             posten: components["schemas"]["LohnZahlungsposten"][];
+            /** @description The sum of `posten`. */
+            total: string | number;
         };
         LohnZahlungsdatei: {
             /** Format: uint */
@@ -15200,6 +15292,8 @@ export interface components {
             rueckfrage?: components["schemas"]["EingangRueckfrage"] | null;
             /** Format: int32 */
             stufe: number;
+            /** @description The whole claim: `offen`, `gebuehren` and the interest (none counts as zero). */
+            total_claim: string | number;
             /** @description Since when and why the Kunde is in Verzug; null while not. */
             verzug?: components["schemas"]["Verzug"] | null;
             zinsen: components["schemas"]["Zinsaufstellung"];
@@ -16123,6 +16217,16 @@ export interface components {
         Pausiert: {
             grund: string;
             posten: components["schemas"]["Posten"][];
+        };
+        /** @description The month's sums over every Abrechnung. */
+        PayrollTotals: {
+            employee_share: string | number;
+            gross: string | number;
+            kirchensteuer: string | number;
+            lohnsteuer: string | number;
+            net_pay: string | number;
+            solidaritaetszuschlag: string | number;
+            total_costs: string | number;
         };
         PersonInfo: {
             /** Format: uuid */
@@ -17451,10 +17555,16 @@ export interface components {
             datum: string;
             dauerfristverlaengerung?: boolean | null;
             finanzamt_land?: components["schemas"]["Land"] | null;
+            /**
+             * @description The Wirtschaftsjahr containing `datum`, and the one before it (its start by the master data
+             *     valid then, so a change of the Wirtschaftsjahr shows as a shorter year).
+             */
+            fiscal_year: components["schemas"]["DateRange"];
             gesamtumsatz_vorjahr?: string | number | null;
             gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
+            previous_fiscal_year: components["schemas"]["DateRange"];
             steuer_vorjahr?: string | number | null;
             taetigkeit_beginn?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
@@ -18577,11 +18687,18 @@ export interface components {
             ust_idnr: string;
         };
         VeranlagungErgebnis: {
+            /**
+             * @description The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
+             *     Renteneinkünfte of Anlage R; none for an Anlage without entries.
+             */
+            anlage_totals: components["schemas"]["AnlageTotals"];
             anlagen_v: components["schemas"]["AnlageV"][];
             betriebe: components["schemas"]["BetriebErgebnis"][];
             /** @description Each Person alone (Einzelveranlagung of spouses, or the one Person). */
             einzeln: components["schemas"]["EstRechnung"][];
             gewaehlt: components["schemas"]["Veranlagungsart"];
+            /** @description The sums over `einzeln` (the Einzelveranlagung of both spouses); none without one. */
+            individually_total?: components["schemas"]["IndividualTotal"] | null;
             /** Format: int32 */
             jahr: number;
             meldungen: components["schemas"]["MeldungStand"][];
@@ -18703,6 +18820,8 @@ export interface components {
             kennung?: string | null;
         };
         Verzeichnis: {
+            /** @description The AfA of every year of the plans, summed over the assets. */
+            afa_by_year: components["schemas"]["YearAfa"][];
             anlagen: components["schemas"]["AnlageZeile"][];
             anlagenspiegel: components["schemas"]["Spiegelzeile"][];
             grenzen: unknown;
@@ -18710,6 +18829,11 @@ export interface components {
             jahr: number;
             /** @description Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture). */
             offene_kaeufe: components["schemas"]["OffenerKauf"][];
+            /**
+             * @description Over the assets delivered by the year (`lieferung` in it or before): cost, AfA of the year,
+             *     book value at its end.
+             */
+            totals: components["schemas"]["AssetTotals"];
             wahl_des_jahres?: string | null;
         };
         Verzicht: {
@@ -18984,6 +19108,7 @@ export interface components {
                 string,
                 string
             ][];
+            totals: components["schemas"]["PayrollTotals"];
         };
         VorschauPayload: {
             /**
@@ -19212,6 +19337,11 @@ export interface components {
             inhalt: string;
             medientyp: string;
             name: string;
+        };
+        YearAfa: {
+            afa: string | number;
+            /** Format: int32 */
+            year: number;
         };
         Zaehler: {
             /** Format: int64 */
@@ -32022,6 +32152,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArbeitnehmerListeAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "attention.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttentionList"];
                 };
             };
             /** @description Problem */

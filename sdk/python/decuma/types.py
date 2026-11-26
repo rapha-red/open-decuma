@@ -532,6 +532,13 @@ class AnlageNeu(TypedDict):
     wahl_des_jahres: NotRequired[str | None]
 
 
+class AnlageTotals(TypedDict):
+    anlage_g: NotRequired[Decimal | str | None]
+    anlage_r: NotRequired[Decimal | str | None]
+    anlage_s: NotRequired[Decimal | str | None]
+    anlage_v: NotRequired[Decimal | str | None]
+
+
 class AnlageV(TypedDict):
     abschreibung_basis: Decimal | str
     anschaffungsnah: Anschaffungsnah
@@ -729,6 +736,32 @@ class Arbeitsmappe(TypedDict):
     termine: NotRequired[Termine | None]
     termine_ohne_verschiebung: bool
     vorschlaege: list[AbschlussVorschlag]
+
+
+class AssetTotals(TypedDict):
+    acquisition_cost: Decimal | str
+    afa: Decimal | str
+    book_value: Decimal | str
+
+
+class AttentionItem(TypedDict):
+    amount: NotRequired[Decimal | str | None]
+    count: NotRequired[int | None]
+    due_on: NotRequired[str | None]
+    href: NotRequired[str | None]
+    kind: AttentionKind
+    needs_person: NotRequired[str | None]
+    next_command: str
+    next_payload: NotRequired[Any]
+    overdue: bool
+    reference: NotRequired[str | None]
+    source: NotRequired[str | None]
+    text: str
+
+
+class AttentionList(TypedDict):
+    items: list[AttentionItem]
+    today: str
 
 
 class Aufbewahrung(TypedDict):
@@ -1663,6 +1696,13 @@ class Codes(TypedDict):
     codes: list[str]
 
 
+class CostCenterTotals(TypedDict):
+    expense: Decimal | str
+    income: Decimal | str
+    result: Decimal | str
+    result_comparison: Decimal | str
+
+
 class DarlehenNeu(TypedDict):
     beginn: str
     betrag: Decimal | str
@@ -1671,6 +1711,11 @@ class DarlehenNeu(TypedDict):
     gesellschafter: bool
     konto: str
     zins_prozent: Decimal | str
+
+
+class DateRange(TypedDict):
+    end: str
+    start: str
 
 
 class DateiAufgenommen(TypedDict):
@@ -3438,6 +3483,14 @@ class ImportZeile(TypedDict):
     zeile: int
 
 
+class IndividualTotal(TypedDict):
+    refund: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    tax: Decimal | str
+    to_be_assessed_einkommensteuer: Decimal | str
+    zve: Decimal | str
+
+
 class Info(TypedDict):
     app: NotRequired[str | None]
     bezeichnung: str
@@ -3944,6 +3997,7 @@ class KostenstellenAusgabe(TypedDict):
     kontenrahmen: KontenrahmenKurz
     kostenstellen: list[KostenstellenZeile]
     letzte_buchung: NotRequired[str | None]
+    totals: CostCenterTotals
     vergleich: NotRequired[AuswertungZeitraum | None]
     zeitraum: AuswertungZeitraum
 
@@ -4329,6 +4383,7 @@ class LohnLauf(TypedDict):
     lohnlauf_id: str
     lohnzahlung: str
     monat: str
+    totals: PayrollTotals
 
 
 class LohnNichtUeberwiesen(TypedDict):
@@ -4386,6 +4441,7 @@ class LohnZahlungen(TypedDict):
     lohnzahlung: NotRequired[str | None]
     monat: str
     posten: list[LohnZahlungsposten]
+    total: Decimal | str
 
 
 class LohnZahlungsdatei(TypedDict):
@@ -4672,6 +4728,7 @@ class Mahnfall(TypedDict):
     rechnung: Rechnungszeile
     rueckfrage: NotRequired[EingangRueckfrage | None]
     stufe: int
+    total_claim: Decimal | str
     verzug: NotRequired[Verzug | None]
     zinsen: Zinsaufstellung
     zustand: str
@@ -5295,6 +5352,17 @@ class PasswortAendernPayload(TypedDict):
 class Pausiert(TypedDict):
     grund: str
     posten: list[Posten]
+
+
+class PayrollTotals(TypedDict):
+    "The month's sums over every Abrechnung."
+    employee_share: Decimal | str
+    gross: Decimal | str
+    kirchensteuer: Decimal | str
+    lohnsteuer: Decimal | str
+    net_pay: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    total_costs: Decimal | str
 
 
 class PersonInfo(TypedDict):
@@ -6176,10 +6244,12 @@ class StammdatenAmTag(TypedDict):
     datum: str
     dauerfristverlaengerung: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
+    fiscal_year: DateRange
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
+    previous_fiscal_year: DateRange
     steuer_vorjahr: NotRequired[Decimal | str | None]
     taetigkeit_beginn: NotRequired[bool | None]
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
@@ -6863,10 +6933,12 @@ class UstIdErgebnis(TypedDict):
 
 
 class VeranlagungErgebnis(TypedDict):
+    anlage_totals: AnlageTotals
     anlagen_v: list[AnlageV]
     betriebe: list[BetriebErgebnis]
     einzeln: list[EstRechnung]
     gewaehlt: Veranlagungsart
+    individually_total: NotRequired[IndividualTotal | None]
     jahr: int
     meldungen: list[MeldungStand]
     offen: list[Offen]
@@ -6961,11 +7033,13 @@ class VersionenPayload(TypedDict):
 
 
 class Verzeichnis(TypedDict):
+    afa_by_year: list[YearAfa]
     anlagen: list[AnlageZeile]
     anlagenspiegel: list[Spiegelzeile]
     grenzen: Any
     jahr: int
     offene_kaeufe: list[OffenerKauf]
+    totals: AssetTotals
     wahl_des_jahres: NotRequired[str | None]
 
 
@@ -7126,6 +7200,7 @@ class VorschauAusgabe(TypedDict):
     konten: list[tuple[Funktion, str]]
     monat: str
     personen: list[tuple[str, str]]
+    totals: PayrollTotals
 
 
 class VorschauPayload(TypedDict):
@@ -7305,6 +7380,11 @@ class XmlDatei(TypedDict):
     inhalt: str
     medientyp: str
     name: str
+
+
+class YearAfa(TypedDict):
+    afa: Decimal | str
+    year: int
 
 
 class Zaehler(TypedDict):
@@ -7773,6 +7853,7 @@ AngebotZustand = Literal["offen", "angenommen", "abgelehnt"]
 Anmeldungszeitraum = Literal["monat", "vierteljahr", "jahr"]
 Antrag = AntragFristverlaengerung | AntragVorauszahlungAnpassen | AntragBankverbindung | AntragAdresse | AntragSonstigeNachricht
 Antwort = Literal["beleg_folgt", "kein_beleg", "privat"]
+AttentionKind = Literal["release", "filing", "frist", "year_end", "question", "beleg", "bank_transaction", "notice"]
 AusfallGrund = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
 Bedingung = BedingungAlle | BedingungEines | BedingungNicht | BedingungFeld
 BefehlPruefenErgebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
@@ -8429,6 +8510,8 @@ ApiSchluesselListePayload = Listenabfrage
 ApiSchluesselListeOutput = ListeInfo
 ArbeitnehmerListePayload = LohnBetriebPayload
 ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe
+AttentionListPayload = Leer
+AttentionListOutput = AttentionList
 AusschuettungBescheinigungsdatenPayload = BescheinigungPayload
 AusschuettungBescheinigungsdatenOutput = list[Bescheinigung]
 AusschuettungBeschlussLesenPayload = BeschlussIdPayload
@@ -9935,6 +10018,10 @@ class Methods:
     def arbeitnehmer_liste(self, payload: LohnBetriebPayload | None = None) -> ArbeitnehmerListeAusgabe:
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
         return self.query("arbeitnehmer.liste", payload)
+
+    def attention_list(self, payload: Leer | None = None) -> AttentionList:
+        "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step."
+        return self.query("attention.list", payload)
 
     def ausschuettung_bescheinigungsdaten(self, payload: BescheinigungPayload) -> list[Bescheinigung]:
         "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built."

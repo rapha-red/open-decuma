@@ -683,6 +683,8 @@ pub struct Mahnfall {
     pub offen: Betrag,
     pub gebuehren: Betrag,
     pub zinsen: Zinsaufstellung,
+    /// The whole claim: `offen`, `gebuehren` and the interest (none counts as zero).
+    pub total_claim: Betrag,
     pub entwurf: Option<Mahnung>,
     pub mahnungen: Vec<Mahnung>,
     pub aussetzung: Option<Aussetzung>,
@@ -827,6 +829,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
             naechste_stufe,
             offen,
             gebuehren,
+            total_claim: offen + gebuehren + zinsen.betrag.unwrap_or_default(),
             zinsen,
             entwurf: ms.iter().find(|m| m.zustand == "entwurf").cloned(),
             mahnungen: ms,
