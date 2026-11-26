@@ -536,6 +536,24 @@ impl Command for AnlageAnlegen {
             .next("Choose a purchase from offene_kaeufe of anlage.liste.")
             .next_de("Wähle einen Kauf aus der Liste der Käufe ohne Eintrag"));
         };
+        // ponytail: Grundstücke and Bauten (§ 266 Abs. 2 A. II. 1. HGB) and Anlagen im Bau (A. II. 4.)
+        // are refused until the rules for land, buildings and assets under construction are covered.
+        if j.plan.konten.values().any(|k| {
+            k.nummer == konto
+                && k.position.as_deref().is_some_and(|x| {
+                    ["aktiva.A.II.1", "aktiva.A.II.4"]
+                        .iter()
+                        .any(|p| x == *p || x.starts_with(&format!("{p}.")))
+                })
+        }) {
+            return Err(err(
+                Code::Validation,
+                "Decuma does not keep land, buildings or assets under construction in the Anlagenverzeichnis",
+                "Grundstücke, Gebäude und Anlagen im Bau führt Decuma nicht im Anlagenverzeichnis.",
+            )
+            .next("Keep this asset's register and its depreciation outside Decuma; the Buchung of the purchase stays as it is.")
+            .next_de("Führe Verzeichnis und Abschreibung dieses Wirtschaftsguts außerhalb von Decuma; die Buchung des Kaufs bleibt, wie sie ist."));
+        }
         let da: bool = sqlx::query_scalar("select exists(select 1 from anlage where buchung_id = $1)")
             .bind(p.buchung_id)
             .fetch_one(ctx.db())

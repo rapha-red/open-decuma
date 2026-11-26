@@ -154,6 +154,38 @@ fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
         .unwrap_or(&Value::Null)
 }
 
+/// Grundstücke and Anlagen im Bau get no entry in the Anlagenverzeichnis (orchestrator decision
+/// 2026-11-26, protective until the kb covers them): refused with a next step in plain words.
+#[tokio::test]
+async fn no_entry_for_land_or_assets_under_construction() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    for (nummer, bezeichnung) in [
+        ("0215", "Unbebautes Grundstück Muster"),
+        ("0705", "Anlage im Bau Muster"),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "konto.anlegen",
+            json!({ "nummer": nummer, "art": "aktiv", "bezeichnung": bezeichnung }),
+        )
+        .await;
+        let (s, kauf) = i.buchen(&t, &m, "2026-07-01", nummer, "1800", "50000.00").await;
+        assert_eq!(s, 200, "{kauf}");
+        let neu = json!({ "buchung_id": kauf["buchung_id"], "bezeichnung": bezeichnung, "lieferung": "2026-07-01" });
+        let (s, r) = i.cmd(&t, &m, "anlage.anlegen", neu).await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+        assert!(
+            r["next_step"]
+                .as_str()
+                .unwrap()
+                .starts_with("Führe Verzeichnis und Abschreibung"),
+            "{r}"
+        );
+    }
+}
+
 /// The whole year-end of a small GmbH: an Anlage from its purchase, the useful life changed before
 /// and refused after the posted Abschreibung (ja-anlage-024), the checks, the closing entries with
 /// the taxes last, the Jahresabschluss stored with a hash this test reproduces, Offenlegung only
