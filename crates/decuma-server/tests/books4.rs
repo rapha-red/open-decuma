@@ -2535,7 +2535,8 @@ async fn books7_bauten_im_bau_bis_zum_abgang() {
 /// Books 6, Mitbenutzung "ganz" (catalog ustva-vst-018, -022): an Einzelunternehmerin's camera
 /// wholly assigned with 30 percent private use, first used on 20 March: the months are asked, then
 /// the Wertabgabe of 6.00 a month from April; the Voranmeldung of April is not complete until it is
-/// booked, then Kennzahl 81 holds it.
+/// booked, then Kennzahl 81 holds it. Books 7 (ustva-vst-026): an object at 7 percent goes to 4630 and
+/// Kennzahl 86.
 #[tokio::test(flavor = "multi_thread")]
 async fn books6_wertabgabe_je_monat() {
     let i = start("2026-05-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -2583,6 +2584,19 @@ async fn books6_wertabgabe_je_monat() {
             .any(|p| p["code"] == "wertabgabe_offen"),
         "{april}"
     );
+    let bel = i.beleg(&t, &m, "B-7").await;
+    let mut buch = kauf(json!({ "art": "gegenstand", "unternehmensanteil": "70", "zuordnung": "ganz", "monate": 60 }));
+    buch["beleg_id"] = bel["beleg_id"].clone();
+    buch["belegdaten"]["rechnungsnummer"] = json!("B-7");
+    buch["belegdaten"]["zeilen"][0]["netto"] = json!("1200.00");
+    buch["belegdaten"]["zeilen"][0]["steuersatz"] = json!("7");
+    let r = i.ok(&t, &m, "buchung.erfassen", buch).await;
+    assert!(codes(&r).contains(&"wertabgabe_geplant".to_string()), "{r}");
+    let g = i.ok(&t, &m, "wertabgabe.buchen", json!({})).await;
+    assert_eq!(g["gebucht"].as_array().unwrap().len(), 1, "{g}");
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "86").await["gemeldet"], json!("6"));
+    let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "4630" })).await;
+    assert_eq!(dec(&blatt["endsaldo"]).abs(), b("6.00"), "{blatt}");
     i.ende().await;
 }
 

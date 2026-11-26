@@ -15,9 +15,6 @@ use crate::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile};
 use crate::regeln::Tage;
 use crate::{DE, betrieb};
 
-/// The key of the Wertabgabe at 19 percent (rule data steuerschluessel standard, Nachtrag 1).
-pub const SCHLUESSEL_19: &str = "UST_19_WERTABGABE";
-
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct WertabgabeZeile {
     pub wertabgabe_id: Uuid,
@@ -31,21 +28,24 @@ pub struct WertabgabeZeile {
     pub gegenkonto: String,
     /// Months booked, first days.
     pub gebucht: Vec<NaiveDate>,
+    /// The rate of the object: decides the Konto and key of each month.
+    #[serde(skip)]
+    satz: Betrag,
 }
 
-type Row = (Uuid, Uuid, String, Betrag, Betrag, i32, NaiveDate, String);
+type Row = (Uuid, Uuid, String, Betrag, Betrag, i32, NaiveDate, String, Betrag);
 
 /// The Wertabgaben of a Betrieb, or of every Betrieb of the Mandant.
 async fn alle(ctx: &mut Ctx, betrieb: Option<Uuid>) -> Result<Vec<WertabgabeZeile>, Error> {
     let rows: Vec<Row> = sqlx::query_as(
-        "select id, buchung_id, bezeichnung, netto, privat, monate, erster_monat, gegenkonto from wertabgabe
+        "select id, buchung_id, bezeichnung, netto, privat, monate, erster_monat, gegenkonto, satz from wertabgabe
           where $1::uuid is null or betrieb_id = $1 order by erster_monat, erfasst_am",
     )
     .bind(betrieb)
     .fetch_all(ctx.db())
     .await?;
     let mut out = vec![];
-    for (id, buchung_id, bezeichnung, netto, privat, monate, erster_monat, gegenkonto) in rows {
+    for (id, buchung_id, bezeichnung, netto, privat, monate, erster_monat, gegenkonto, satz) in rows {
         let gebucht: Vec<NaiveDate> =
             sqlx::query_scalar("select monat from wertabgabe_monat where wertabgabe_id = $1 order by monat")
                 .bind(id)
@@ -68,6 +68,7 @@ async fn alle(ctx: &mut Ctx, betrieb: Option<Uuid>) -> Result<Vec<WertabgabeZeil
             je_monat: w.je_monat(),
             gegenkonto,
             gebucht,
+            satz,
         });
     }
     Ok(out)
@@ -139,6 +140,8 @@ impl Command for WertabgabeBuchen {
                 monate: z.monate,
                 erster_monat: z.erster_monat,
             };
+            // Recorded only at 19 or 7 percent (erfassung), so the Konto is known.
+            let (_, haben, schluessel) = crate::ausgaben::wertabgabe(true, z.satz).map_err(crate::internal)?;
             for m in faellig(&w, &z.gebucht, bis) {
                 let tag = monatsende(m);
                 let netto = w.je_monat();
@@ -146,12 +149,12 @@ impl Command for WertabgabeBuchen {
                 let a = journal::ableiten(
                     &plan,
                     &journal::Basis {
-                        konto: plan.konto_der_regel("4640")?,
+                        konto: plan.konto_der_regel(haben)?,
                         seite: Seite::Haben,
                         betrag: netto,
                         ist_brutto: false,
                         steuer: None,
-                        schluessel: SCHLUESSEL_19.into(),
+                        schluessel: schluessel.into(),
                         vorsteuer_abziehbar: false,
                         kostenstelle_id: None,
                     },

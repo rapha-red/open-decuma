@@ -1810,7 +1810,7 @@ async fn gwg_jahr(
 
 /// An object wholly assigned and used privately: the distribution of its cost (kb "Laufende
 /// Wertabgabe je Voranmeldungszeitraum"). Refused: a vehicle or land (no automatic Wertabgabe), the
-/// 7 percent rate (no Konto of the kb), a cost below the limit (the period is not settled: asked),
+/// a rate other than 19 or 7 percent, a cost below the limit (the period is not settled: asked),
 /// the months not confirmed. The kind of the asset is required: it decides those refusals and the
 /// proposal of the months.
 #[allow(clippy::too_many_arguments)]
@@ -1851,10 +1851,10 @@ fn wertabgabe_pruefen(
         .next("That depends on your case. Book the private use by hand (buchung.buchen) and keep the calculation.")
         .next_de("Das hängt von deinem Fall ab. Buche die private Nutzung von Hand und bewahre die Berechnung auf."));
     }
-    if satz != Some(Betrag::from(19)) {
+    if satz.is_none_or(|s| crate::ausgaben::wertabgabe(true, s).is_err()) {
         return Err(validation(
-            format!("line {n}: the Wertabgabe of an object at another rate than 19 percent is not booked by Decuma"),
-            format!("Zeile {n}: Die Wertabgabe eines Gegenstands zu einem anderen Satz als 19 Prozent bucht Decuma nicht selbst."),
+            format!("line {n}: the Wertabgabe of an object at another rate than 19 or 7 percent is not booked by Decuma"),
+            format!("Zeile {n}: Die Wertabgabe eines Gegenstands zu einem anderen Satz als 19 oder 7 Prozent bucht Decuma nicht selbst."),
         )
         .next("Book the private use by hand (buchung.buchen) with the key of the Wertabgabe.")
         .next_de("Buche die private Nutzung von Hand mit dem Steuerschlüssel der Wertabgabe."));

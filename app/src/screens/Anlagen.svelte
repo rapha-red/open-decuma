@@ -198,7 +198,6 @@
   let wahl = $state<'' | 'sofortabzug' | 'sammelposten'>('')
   let kategorie = $state('')
   let artKey = $state('')
-  let wohnen = $state(false)
   let bauantrag = $state('')
   let fertigGeb = $state('')
   let ohneGub = $state(false)
@@ -217,6 +216,8 @@
   /** The useful life is asked for an asset over its life (also one that is not usable on its own). */
   const mitNd = $derived((art === 'anlage' || (art === 'klein' && selbst === 'nein')) && (!artWahl || artWahl.afa === 'linear'))
   const gebaeude = $derived(artWahl?.afa === 'gebaeude')
+  /** The kind says it: the engine treats `wohnbau` as Wohnzwecke. */
+  const wohnen = $derived(artWahl?.schluessel === 'wohnbau')
   const ohneAfa = $derived(artWahl?.afa === 'keine' || artWahl?.afa === 'im_bau')
   const vs = $derived<Vorschlag | undefined>(
     artWahl?.jahre != null
@@ -520,7 +521,6 @@
         {/if}
         {#if ohneAfa}<p class="note">{t('av6.keine_afa')}</p>{/if}
         {#if gebaeude}
-          <label class="check"><input type="checkbox" bind:checked={wohnen} /> <span>{t('av6.geb.wohnen')}</span></label>
           {#if !wohnen}<div class="field"><label for="neu-bauantrag">{t('av6.geb.bauantrag')}</label><input id="neu-bauantrag" type="date" bind:value={bauantrag} /></div>{/if}
           <div class="field"><label for="neu-fertig">{t('av6.geb.fertig')}</label><input id="neu-fertig" type="date" bind:value={fertigGeb} /></div>
           <label class="check"><input type="checkbox" bind:checked={ohneGub} /> <span use:tip={t('av6.geb.ohne.tip')}>{t('av6.geb.ohne')}</span></label>
