@@ -1755,6 +1755,19 @@ async fn attention_ranks_by_urgency_and_names_the_next_command() {
         "{a}"
     );
     assert!(was[4..].iter().all(|w| w.0 == "notice"), "{a}");
+    // A wider horizon adds the Voranmeldung of the running month as an upcoming Frist, nothing to do yet.
+    let b = i.q(&key, &m, "attention.list", json!({ "horizon_days": 60 })).await;
+    let april = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["reference"] == "ustva-2026-04")
+        .unwrap();
+    assert_eq!(
+        (april["kind"].as_str(), april["due_on"].as_str()),
+        (Some("frist"), Some("2026-05-11")),
+        "{b}"
+    );
     i.ende().await;
 }
 

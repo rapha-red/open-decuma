@@ -8934,6 +8934,8 @@ export interface components {
             count?: number | null;
             /** Format: date */
             due_on?: string | null;
+            /** @description The Frist of the item, as `fristen.liste` gives it. */
+            frist?: components["schemas"]["Frist"] | null;
             /** @description The screen of the app for it. */
             href?: string | null;
             kind: components["schemas"]["AttentionKind"];
@@ -8952,6 +8954,10 @@ export interface components {
             reference?: string | null;
             /** @description Where a Hinweis comes from: the Meldung or the year-end, by name. */
             source?: string | null;
+            /** @description The state of its Meldung (entwurf, freigegeben, berichtigung_noetig, ...). */
+            state?: string | null;
+            /** @description The code of the Meldung's next step (freigeben, uebermitteln, vorgaenge_klaeren, ...). */
+            step?: string | null;
             /** @description What it is about and the step, in the caller's language. */
             text: string;
         };
@@ -8963,6 +8969,14 @@ export interface components {
              * @description Today in the time zone of the installation: what `overdue` compares with.
              */
             today: string;
+        };
+        AttentionListPayload: {
+            /**
+             * Format: uint32
+             * @description Days ahead a Frist is listed before it can be acted on, 0 to 400 (default 30).
+             * @default null
+             */
+            horizon_days?: number | null;
         };
         /** @description The retention of one kind of record. */
         Aufbewahrung: {
@@ -32180,7 +32194,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["AttentionListPayload"];
                 };
             };
         };

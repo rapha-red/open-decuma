@@ -3712,6 +3712,17 @@
               "null"
             ]
           },
+          "frist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frist"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Frist of the item, as `fristen.liste` gives it."
+          },
           "href": {
             "description": "The screen of the app for it.",
             "type": [
@@ -3754,6 +3765,20 @@
               "null"
             ]
           },
+          "state": {
+            "description": "The state of its Meldung (entwurf, freigegeben, berichtigung_noetig, ...).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "description": "The code of the Meldung's next step (freigeben, uebermitteln, vorgaenge_klaeren, ...).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "text": {
             "description": "What it is about and the step, in the caller's language.",
             "type": "string"
@@ -3776,12 +3801,12 @@
           },
           {
             "const": "filing",
-            "description": "A Meldung of an ended period with a step before its Freigabe or after it (transmission).",
+            "description": "A Meldung of an ended period (Voranmeldung, Zusammenfassende Meldung, Lohnsteuer-Anmeldung)\nwith a step before its Freigabe or after it (transmission).",
             "type": "string"
           },
           {
             "const": "frist",
-            "description": "A Frist without a Meldung of its own here (Einkommensteuer, Bescheid, a duty of the year).",
+            "description": "A Frist within the horizon that cannot be acted on yet (its period runs) or that has no\nMeldung here (Einkommensteuer, Bescheid, a duty of the year).",
             "type": "string"
           },
           {
@@ -3829,6 +3854,22 @@
           "today",
           "items"
         ],
+        "type": "object"
+      },
+      "AttentionListPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "horizon_days": {
+            "default": null,
+            "description": "Days ahead a Frist is listed before it can be acted on, 0 to 400 (default 30).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Aufbewahrung": {
@@ -62469,7 +62510,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/AttentionListPayload"
                   }
                 },
                 "type": "object"

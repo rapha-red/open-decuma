@@ -748,6 +748,7 @@ class AttentionItem(TypedDict):
     amount: NotRequired[Decimal | str | None]
     count: NotRequired[int | None]
     due_on: NotRequired[str | None]
+    frist: NotRequired[Frist | None]
     href: NotRequired[str | None]
     kind: AttentionKind
     needs_person: NotRequired[str | None]
@@ -756,12 +757,18 @@ class AttentionItem(TypedDict):
     overdue: bool
     reference: NotRequired[str | None]
     source: NotRequired[str | None]
+    state: NotRequired[str | None]
+    step: NotRequired[str | None]
     text: str
 
 
 class AttentionList(TypedDict):
     items: list[AttentionItem]
     today: str
+
+
+class AttentionListPayload(TypedDict):
+    horizon_days: NotRequired[int | None]
 
 
 class Aufbewahrung(TypedDict):
@@ -8510,7 +8517,6 @@ ApiSchluesselListePayload = Listenabfrage
 ApiSchluesselListeOutput = ListeInfo
 ArbeitnehmerListePayload = LohnBetriebPayload
 ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe
-AttentionListPayload = Leer
 AttentionListOutput = AttentionList
 AusschuettungBescheinigungsdatenPayload = BescheinigungPayload
 AusschuettungBescheinigungsdatenOutput = list[Bescheinigung]
@@ -10019,7 +10025,7 @@ class Methods:
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
         return self.query("arbeitnehmer.liste", payload)
 
-    def attention_list(self, payload: Leer | None = None) -> AttentionList:
+    def attention_list(self, payload: AttentionListPayload | None = None) -> AttentionList:
         "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step."
         return self.query("attention.list", payload)
 

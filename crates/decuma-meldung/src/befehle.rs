@@ -593,6 +593,41 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
     )
 }
 
+/// The Hinweise of a Meldung from its state and its open Bankumsätze (meldung.lesen, and the list
+/// for attention.list without computing the state twice).
+fn hinweise_von(s: &Stand, bank: &[OffenerBankumsatz]) -> Vec<Hinweis> {
+    let sp = s.sp;
+    let mut hinweise = Vec::new();
+    if s.b.zeilen.is_empty() {
+        hinweise.push(hinweis(
+            "ohne_buchungen",
+            tx(
+                sp,
+                // Wording of § 18 Abs. 1 Satz 1 UStG (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).
+                "There is no Buchung in this period; the Meldung reads zero. By § 18 Abs. 1 Satz 1 UStG the Voranmeldung is due after every Voranmeldungszeitraum, also without turnover.",
+                "In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz.",
+            ),
+        ));
+    }
+    if !bank.is_empty() && !s.bereits_uebermittelt() {
+        hinweise.push(hinweis("bankumsaetze_offen", bank_text(bank.len(), sp)));
+    }
+    // The rounding parameters that are not verified are on the reservation list of ADR 0039,
+    // silent to users (their worst case is a rounding difference).
+    hinweise.extend(rundung_vorsteuer(s));
+    if crate::formular::kz61_ohne_erwerb(&s.b.ergebnis) {
+        hinweise.push(hinweis(
+            "kz61_ohne_erwerb",
+            tx(
+                s.sp,
+                "Kennzahl 61 is filled although no intra-Community acquisition stands in Kennzahl 89, 93 or 95 of this period. Check the assignment of the Vorsteuer.",
+                "Kennzahl 61 ist gefüllt, ohne dass in diesem Zeitraum ein innergemeinschaftlicher Erwerb in Kennzahl 89, 93 oder 95 steht. Prüfe die Zuordnung der Vorsteuer.",
+            ),
+        ));
+    }
+    hinweise
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "MeldungHinweis")]
 pub struct Hinweis {
@@ -739,36 +774,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         .last()
         .map(|g| abweichungen(def, &g.werte, &s.b.werte))
         .unwrap_or_default();
-    let ohne_buchungen = s.b.zeilen.is_empty();
-    let sp = s.sp;
-    let mut hinweise = Vec::new();
-    if ohne_buchungen {
-        hinweise.push(hinweis(
-            "ohne_buchungen",
-            tx(
-                sp,
-                // Wording of § 18 Abs. 1 Satz 1 UStG (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md).
-                "There is no Buchung in this period; the Meldung reads zero. By § 18 Abs. 1 Satz 1 UStG the Voranmeldung is due after every Voranmeldungszeitraum, also without turnover.",
-                "In diesem Zeitraum gibt es keine Buchung; die Meldung lautet auf null. Nach § 18 Abs. 1 Satz 1 UStG ist die Voranmeldung nach Ablauf jedes Voranmeldungszeitraums abzugeben, auch ohne Umsatz.",
-            ),
-        ));
-    }
-    if !bank.is_empty() && !s.bereits_uebermittelt() {
-        hinweise.push(hinweis("bankumsaetze_offen", bank_text(bank.len(), sp)));
-    }
-    // The rounding parameters that are not verified are on the reservation list of ADR 0039,
-    // silent to users (their worst case is a rounding difference).
-    hinweise.extend(rundung_vorsteuer(s));
-    if crate::formular::kz61_ohne_erwerb(&s.b.ergebnis) {
-        hinweise.push(hinweis(
-            "kz61_ohne_erwerb",
-            tx(
-                s.sp,
-                "Kennzahl 61 is filled although no intra-Community acquisition stands in Kennzahl 89, 93 or 95 of this period. Check the assignment of the Vorsteuer.",
-                "Kennzahl 61 ist gefüllt, ohne dass in diesem Zeitraum ein innergemeinschaftlicher Erwerb in Kennzahl 89, 93 oder 95 steht. Prüfe die Zuordnung der Vorsteuer.",
-            ),
-        ));
-    }
+    let hinweise = hinweise_von(s, &bank);
     let wege = wege(ctx)
         .into_iter()
         .filter(|w| w.meldungsarten().contains(&MELDUNGSART))
@@ -815,7 +821,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         organkreis: s.organkreis.clone(),
         wege,
         frist: s.frist.clone(),
-        ohne_buchungen,
+        ohne_buchungen: s.b.zeilen.is_empty(),
         hinweise,
     })
 }
@@ -859,6 +865,9 @@ pub struct Meldungszeile {
     pub transferticket: Option<String>,
     pub uebermittelt_am: Option<NaiveDate>,
     pub aktion: Schritt,
+    /// The Hinweise of the Voranmeldung, for attention.list (not part of the list's answer).
+    #[serde(skip)]
+    pub hinweise: Vec<Hinweis>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1026,6 +1035,7 @@ impl Command for Liste {
                 transferticket: g.map(|g| g.transferticket.clone()),
                 uebermittelt_am: g.map(|g| g.uebermittelt_am),
                 aktion: naechster_schritt(&s, &offen, &bank),
+                hinweise: hinweise_von(&s, &bank),
                 meldung: m,
             });
         }

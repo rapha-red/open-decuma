@@ -1178,6 +1178,9 @@ pub struct AttentionItem {
     pub count: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_on: Option<chrono::NaiveDate>,
+    /// The Frist of the item, as `fristen.liste` gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frist: Option<Frist>,
     /// The screen of the app for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,
@@ -1199,6 +1202,12 @@ pub struct AttentionItem {
     /// Where a Hinweis comes from: the Meldung or the year-end, by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// The state of its Meldung (entwurf, freigegeben, berichtigung_noetig, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// The code of the Meldung's next step (freigeben, uebermitteln, vorgaenge_klaeren, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
     /// What it is about and the step, in the caller's language.
     pub text: String,
 }
@@ -1228,6 +1237,13 @@ pub struct AttentionList {
     pub items: Vec<AttentionItem>,
     /// Today in the time zone of the installation: what `overdue` compares with.
     pub today: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AttentionListPayload {
+    /// Days ahead a Frist is listed before it can be acted on, 0 to 400 (default 30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub horizon_days: Option<u32>,
 }
 
 /// The retention of one kind of record.
@@ -13330,7 +13346,6 @@ pub type ApiSchluesselListePayload = Listenabfrage;
 pub type ApiSchluesselListeOutput = ListeInfo;
 pub type ArbeitnehmerListePayload = LohnBetriebPayload;
 pub type ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe;
-pub type AttentionListPayload = Leer;
 pub type AttentionListOutput = AttentionList;
 pub type AusschuettungBescheinigungsdatenPayload = BescheinigungPayload;
 pub type AusschuettungBescheinigungsdatenOutput = Vec<Bescheinigung>;
@@ -16037,7 +16052,7 @@ impl crate::Client {
         self.query("arbeitnehmer.liste", payload).await
     }
     /// What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.
-    pub async fn attention_list(&self, payload: &Leer) -> Result<AttentionList, crate::Error> {
+    pub async fn attention_list(&self, payload: &AttentionListPayload) -> Result<AttentionList, crate::Error> {
         self.query("attention.list", payload).await
     }
     /// The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.

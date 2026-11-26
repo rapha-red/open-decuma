@@ -1492,6 +1492,7 @@ pub(crate) async fn liste(ctx: &mut Ctx, von_jahr: i32) -> Result<Vec<crate::bef
             let g = s.f.gesendet.last();
             let schritt = naechster_schritt(&s, ctx.sprache);
             out.push(crate::befehle::Meldungszeile {
+                hinweise: vec![],
                 bezeichnung: s.p.bezeichnung(ctx.sprache),
                 jahr: s.p.von.year().to_string(),
                 von: s.p.von,
