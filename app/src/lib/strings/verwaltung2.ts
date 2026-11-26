@@ -1,8 +1,24 @@
 // Texts of Verwaltung round 2 (#134): Gründung with Fragebogen and Voranmeldungszeitraum, the
 // comparison with its origin, recipients and SEPA mandate, what the Bescheide still bring, and the
 // page around the Jahresabschluss (Gesellschafter, Feststellungsbeschluss, Transparenzregister,
-// Androhung). German and English.
+// Androhung); round 3: the days of a move of seat or management, the questions of the triggers from the
+// books, the call of the meeting. German and English.
 export const VERWALTUNG2 = {
+  'vw.v3.gl': { de: 'Geschäftsleitung am neuen Ort seit', en: 'Management at the new place since' },
+  'vw.v3.gl.tip': { de: 'Der Tag, an dem die Geschäftsführung tatsächlich am neuen Ort arbeitet. Ab ihm läuft eine Frist von einem Monat.', en: 'The day the management actually works at the new place. A period of one month runs from it.' },
+  'vw.v3.sitz': { de: 'Neuer Sitz im Handelsregister eingetragen am', en: 'New seat entered in the Handelsregister on' },
+  'vw.v3.sitz.tip': { de: 'Erst die Eintragung macht die Sitzverlegung wirksam. Ab ihr läuft eine eigene Frist von einem Monat.', en: 'Only the entry makes the move of the seat effective. A period of one month of its own runs from it.' },
+  'vw.v3.beschluss': { de: 'Gesellschafterbeschluss vom', en: 'Shareholders\' resolution of' },
+  'vw.v3.beschluss.tip': { de: 'Der Beschluss allein startet keine Frist. Steht die Eintragung noch aus, nennt die Anzeige ihn und kündigt die Eintragung an.', en: 'The resolution alone starts no period. If the entry is still pending, the notice names it and announces the entry.' },
+  'vw.v3.neuersitz': { de: 'Neuer Sitz (Ort)', en: 'New seat (town)' },
+  'vw.v3.neuesfa': { de: 'Finanzamt am neuen Ort, falls bekannt', en: 'Finanzamt at the new place, if known' },
+  'vw.v3.ksa.abs1': { de: 'Verlag, Agentur, Werbung für Dritte', en: 'Publisher, agency, advertising for others' },
+  'vw.v3.ksa.abs2': { de: 'Eigene Werbung oder Nutzung im Unternehmen', en: 'Own advertising or use in the business' },
+  'vw.v3.ksa': { de: 'Wofür beauftragst du Künstler oder Publizisten?', en: 'What do you commission artists or publicists for?' },
+  'vw.v3.oss': { de: 'Fernverkäufe und elektronische Leistungen an Nichtunternehmer, netto, größeres der beiden Jahre', en: 'Distance sales and electronic services to non-businesses, net, the larger of the two years' },
+  'vw.v3.versendung': { de: 'Versendungen, Statistischer Wert, größeres der beiden Jahre', en: 'Dispatches, statistical value, the larger of the two years' },
+  'vw.v3.eingang': { de: 'Eingänge, Statistischer Wert, größeres der beiden Jahre', en: 'Arrivals, statistical value, the larger of the two years' },
+  'vw.v3.antworten': { de: 'Antworten', en: 'Answer' },
   'vw.g2.gewerbe': { de: 'Gewerbeanzeige gemacht am', en: 'Gewerbeanzeige made on' },
   'vw.g2.steuer': { de: 'Voraussichtliche Umsatzsteuer des Jahres', en: 'Expected Umsatzsteuer of the year' },
   'vw.g2.steuer.tip': { de: 'Deine Schätzung. Danach richtet sich im Jahr des Beginns der Voranmeldungszeitraum. Das hängt von deinem Fall ab.', en: 'Your estimate. In the year of the start the Voranmeldungszeitraum follows it. That depends on your case.' },

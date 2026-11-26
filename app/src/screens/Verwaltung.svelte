@@ -46,7 +46,13 @@
       query('abschluss.feststellungsbeschluss', { geschaeftsjahr: jahr - 1 }).then((r) => (fest = r), () => (fest = null))
       query('einreichung.liste', {}).then((r) => (trEinr = r.find((x) => x.formular === 'transparenzregister' && x.zustand !== 'eingereicht') ?? null), () => {})
     }
-    if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
+    if (teil === '')
+      query('pflichten.kalender', { jahr }).then((r) => {
+        kalender = r
+        const a = r.angaben
+        const de = (x?: string | number | null) => (x != null ? String(x).replace('.', ',') : '')
+        ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '', erloese_nichtunternehmer_eu: de(a.erloese_nichtunternehmer_eu), versendungen_eu: de(a.versendungen_eu), eingaenge_eu: de(a.eingaenge_eu) }
+      }, (e) => (error = e))
     if (teil === 'zahlungen') query('steuerzahlungen.ausblick', { jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
@@ -104,6 +110,13 @@
   let grund = $state('')
   const zuruecklegen = (pflicht: string) => tun(() => command('pflicht.zuruecklegen', { pflicht, grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
   const aufnehmen = (pflicht: string) => tun(() => command('pflicht.aufnehmen', { pflicht }), t('toast.gespeichert'))
+  // The answers to the questions of the triggers from the books (amounts typed in German notation).
+  let ant = $state<Record<string, string>>({ kuenstlersozialabgabe_grundlage: '', erloese_nichtunternehmer_eu: '', versendungen_eu: '', eingaenge_eu: '' })
+  const antworten = (id: string) => {
+    const keys = id === 'kuenstlersozialabgabe' ? ['kuenstlersozialabgabe_grundlage'] : id === 'oss' ? ['erloese_nichtunternehmer_eu'] : ['versendungen_eu', 'eingaenge_eu']
+    const p = Object.fromEntries(keys.filter((k) => ant[k]).map((k) => [k, k === 'kuenstlersozialabgabe_grundlage' ? ant[k] : ant[k].replace(/\./g, '').replace(',', '.')]))
+    return tun(() => command('pflichten.angaben_setzen', p as never), t('toast.gespeichert'))
+  }
 
   // ---------- Gewinnausschüttung ----------
   let rahmen = $state<Schemas['Rahmen'] | null>(null)
@@ -138,6 +151,7 @@
   let hinweise = $state<string[]>([])
   let af = $state<Record<string, string>>({ steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' })
   let sitz = $state(true)
+  let verl = $state({ geschaeftsleitung_verlegt_am: '', sitz_eingetragen_am: '', beschlossen_am: '', neuer_sitz: '', neues_finanzamt: '' })
   let anGeprueft = $state(false)
   let ein = $state({ am: heute(), referenz: '' })
   let antw = $state({ ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' })
@@ -146,6 +160,7 @@
     void id
     af = { steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' }
     sitz = true
+    verl = { geschaeftsleitung_verlegt_am: '', sitz_eingetragen_am: '', beschlossen_am: '', neuer_sitz: '', neues_finanzamt: '' }
     anGeprueft = false
     ein = { am: heute(), referenz: '' }
     antw = { ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' }
@@ -170,12 +185,17 @@
         : f === 'bankverbindung'
           ? { bankkonto_id: konto }
           : f === 'adresse'
-            ? { anschrift: af.anschrift, ereignis_am: af.ereignis_am, sitzverlegung: sitz }
+            ? sitz ? { anschrift: af.anschrift, sitzverlegung: true } : { anschrift: af.anschrift, ereignis_am: af.ereignis_am }
             : { betreff: af.betreff, text: af.text }
   const antragVorbereiten = (ev: SubmitEvent) => {
     ev.preventDefault()
     const f = FORM[id]
     tun(async () => {
+      // A move: its days go into the master data first (each raises its Frist), then the notice is drafted from them.
+      if (f === 'adresse' && sitz) {
+        const v = Object.fromEntries(Object.entries(verl).filter(([, x]) => x.trim()))
+        await command('stammdaten.setzen', { sitzverlegung: v })
+      }
       const r = await command('antrag.vorbereiten', { formular: f, ...antragDaten(f) } as never)
       hinweise = r.hinweise
       setQuery({ e: r.einreichung.id })
@@ -347,6 +367,20 @@
             <div class="was">
               <span class="strong">{e.pflicht}</span>
               <p class="quiet">{[e.datum ? datum(e.datum) : '', e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
+              {#if e.frage}
+                <p class="note" data-testid="frage-{e.id}">{e.frage}</p>
+                <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), antworten(e.id))}>
+                  {#if e.id === 'kuenstlersozialabgabe'}
+                    <label class="field"><span>{t('vw.v3.ksa')}</span><select bind:value={ant.kuenstlersozialabgabe_grundlage}><option value=""></option><option value="abs2">{t('vw.v3.ksa.abs2')}</option><option value="abs1">{t('vw.v3.ksa.abs1')}</option></select></label>
+                  {:else if e.id === 'oss'}
+                    <label class="field"><span>{t('vw.v3.oss')}</span><input inputmode="decimal" bind:value={ant.erloese_nichtunternehmer_eu} /></label>
+                  {:else if e.id === 'intrastat'}
+                    <label class="field"><span>{t('vw.v3.versendung')}</span><input inputmode="decimal" bind:value={ant.versendungen_eu} /></label>
+                    <label class="field"><span>{t('vw.v3.eingang')}</span><input inputmode="decimal" bind:value={ant.eingaenge_eu} /></label>
+                  {/if}
+                  <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
+                </form>
+              {/if}
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
@@ -467,6 +501,7 @@
     {/if}
     {#if fest}
       <h3 class="titel">{t('vw.ab2.fest', { jahr: fest.geschaeftsjahr })}</h3>
+      {#if fest.einberufung}<p class="note" data-testid="einberufung">{fest.einberufung}</p>{/if}
       <blockquote class="beschluss" data-testid="feststellungsbeschluss">{fest.text}</blockquote>
       <p class="actions left">
         <button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(fest!.text).then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button>
@@ -736,8 +771,16 @@
           {#if id === 'bank'}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as b (b.bankkonto_id)}<option value={b.bankkonto_id}>{b.name}</option>{/each}</select></label>{/if}
           {#if id === 'adresse'}
             <label class="field"><span>{t('vw.an.anschrift')}</span><input bind:value={af.anschrift} required /></label>
-            <label class="field"><span>{t('vw.an.ab')}</span><input type="date" bind:value={af.ereignis_am} required /></label>
             <label class="check"><input type="checkbox" bind:checked={sitz} /> <span>{t('vw.an.sitz')}</span></label>
+            {#if sitz}
+              <label class="field"><span use:tip={t('vw.v3.gl.tip')}>{t('vw.v3.gl')}</span><input type="date" bind:value={verl.geschaeftsleitung_verlegt_am} /></label>
+              <label class="field"><span use:tip={t('vw.v3.sitz.tip')}>{t('vw.v3.sitz')}</span><input type="date" bind:value={verl.sitz_eingetragen_am} /></label>
+              <label class="field"><span use:tip={t('vw.v3.beschluss.tip')}>{t('vw.v3.beschluss')}</span><input type="date" bind:value={verl.beschlossen_am} /></label>
+              <label class="field"><span>{t('vw.v3.neuersitz')}</span><input bind:value={verl.neuer_sitz} /></label>
+              <label class="field"><span>{t('vw.v3.neuesfa')}</span><input bind:value={verl.neues_finanzamt} /></label>
+            {:else}
+              <label class="field"><span>{t('vw.an.ab')}</span><input type="date" bind:value={af.ereignis_am} required /></label>
+            {/if}
           {/if}
           {#if id === 'nachricht'}
             <label class="field"><span>{t('vw.an.betreff')}</span><input bind:value={af.betreff} required /></label>

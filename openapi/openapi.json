@@ -2259,6 +2259,7 @@
           },
           "eingaenge_eu": {
             "default": null,
+            "description": "The statistical value of goods received from other member states, as above.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -2268,6 +2269,7 @@
           },
           "erloese_nichtunternehmer_eu": {
             "default": null,
+            "description": "Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other\nmember states, net: the larger of the year before and the running year.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -2284,8 +2286,21 @@
               "null"
             ]
           },
+          "kuenstlersozialabgabe_grundlage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KsaGrundlage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Which rule of § 24 KSVG applies: abs1 (publisher, agency, advertising for others; no limit) or\nabs2 (own advertising or use; only above the limit)."
+          },
           "versendungen_eu": {
             "default": null,
+            "description": "The statistical value of goods sent to other member states, sales or not: the larger of the\nyear before and the running year.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -3626,14 +3641,18 @@
           },
           {
             "additionalProperties": false,
-            "description": "Änderung der Adresse, with the day of the event (a change of seat or management, § 137 AO).",
+            "description": "Änderung der Adresse with the day it applies from. With `sitzverlegung` the notice of § 137 AO\ndrafted from the move recorded in the master data (stammdaten.setzen, sitzverlegung); its days\nreplace `ereignis_am`.",
             "properties": {
               "anschrift": {
                 "type": "string"
               },
               "ereignis_am": {
+                "default": null,
                 "format": "date",
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "formular": {
                 "const": "adresse",
@@ -3646,8 +3665,7 @@
             },
             "required": [
               "formular",
-              "anschrift",
-              "ereignis_am"
+              "anschrift"
             ],
             "type": "object"
           },
@@ -14174,6 +14192,13 @@
               "number"
             ]
           },
+          "einberufung": {
+            "description": "Set when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG): the meeting is to be called.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "geschaeftsjahr": {
             "format": "int32",
             "type": "integer"
@@ -14186,6 +14211,7 @@
             "type": "array"
           },
           "gewinnvortrag_danach": {
+            "description": "The Vortrag after the year; negative: a Verlustvortrag.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -14196,6 +14222,7 @@
             "type": "string"
           },
           "jahresueberschuss": {
+            "description": "Negative: a Jahresfehlbetrag.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -18552,6 +18579,13 @@
               "null"
             ]
           },
+          "frage": {
+            "description": "What the books cannot tell: answer it with `pflichten.angaben_setzen`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hinweis": {
             "type": [
               "string",
@@ -20346,9 +20380,41 @@
           }
         ]
       },
+      "KsaGrundlage": {
+        "description": "Which rule of § 24 KSVG makes a business liable: Abs. 1 (publishers, agencies, advertising for\nothers) without a limit, Abs. 2 (own advertising, use for the own business) only above the limit\nof Satz 2.",
+        "enum": [
+          "abs1",
+          "abs2"
+        ],
+        "type": "string"
+      },
+      "KuenstlerArt": {
+        "description": "The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,\nan OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,\nBemessungsgrundlage); to a natural person or a GbR they do.",
+        "enum": [
+          "natuerliche_person",
+          "gbr",
+          "juristische_person",
+          "ohg",
+          "kg",
+          "verwertungsgesellschaft"
+        ],
+        "type": "string"
+      },
       "KuenstlerPayload": {
         "additionalProperties": false,
         "properties": {
+          "art": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KuenstlerArt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The legal form of the partner: payments to a juristische Person, OHG, KG or\nVerwertungsgesellschaft do not count (§ 25 Abs. 2 KSVG). Left out: counted."
+          },
           "geschaeftspartner_id": {
             "format": "uuid",
             "type": "string"
@@ -30007,6 +30073,56 @@
         ],
         "type": "object"
       },
+      "Sitzverlegung": {
+        "additionalProperties": false,
+        "description": "The days of a move as given in `stammdaten.setzen`.",
+        "properties": {
+          "beschlossen_am": {
+            "default": null,
+            "description": "The day the Gesellschafter resolved to move the seat. It starts no Frist: the change of the\nGesellschaftsvertrag takes effect only with its entry (§ 54 Abs. 3 GmbHG).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geschaeftsleitung_verlegt_am": {
+            "default": null,
+            "description": "The day the management actually works at the new Anschrift (§ 10 AO).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "neuer_sitz": {
+            "default": null,
+            "description": "The new seat (town) as in the Gesellschaftsvertrag.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "neues_finanzamt": {
+            "default": null,
+            "description": "The Finanzamt at the new place of management, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sitz_eingetragen_am": {
+            "default": null,
+            "description": "The day the new seat was entered in the Handelsregister.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Skonto": {
         "additionalProperties": false,
         "description": "The agreed cash discount: `prozent` of the gross amount when paid within `tage` days of the\nBelegdatum (no `tage`: the terms state no period).",
@@ -30483,14 +30599,17 @@
               "null"
             ]
           },
-          "sitzverlegung_am": {
+          "sitzverlegung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sitzverlegung"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": null,
-            "description": "The day the seat or the management moved, when the new Anschrift is such a move: it raises\nthe one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,\nand the Änderung der Adresse drafts the notice. Days left out keep those given before; the\nAnschrift given in the same call is the new one."
           },
           "steuernummer": {
             "default": null,
@@ -30602,14 +30721,17 @@
               "null"
             ]
           },
-          "sitzverlegung_am": {
+          "sitzverlegung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sitzverlegung"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": null,
-            "description": "The day the seat or the management moved, when the new Anschrift is such a move: it raises\nthe one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,\nand the Änderung der Adresse drafts the notice. Days left out keep those given before; the\nAnschrift given in the same call is the new one."
           },
           "steuernummer": {
             "default": null,
@@ -62632,7 +62754,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen.",
+        "summary": "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, the Jahresüberschuss or Jahresfehlbetrag carried forward with the Vortrag after it) and the Gesellschafter of the master data; warns when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG). A resolution with a distribution is prepared with ausschuettung.beschliessen.",
         "tags": [
           "abschluss"
         ],

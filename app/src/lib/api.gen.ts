@@ -5062,7 +5062,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen. */
+        /** The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, the Jahresüberschuss or Jahresfehlbetrag carried forward with the Vortrag after it) and the Gesellschafter of the master data; warns when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG). A resolution with a distribution is prepared with ausschuettung.beschliessen. */
         post: operations["abschluss.feststellungsbeschluss"];
         delete?: never;
         options?: never;
@@ -8720,13 +8720,30 @@ export interface components {
         AngabenPayload: {
             /** @default null */
             betriebsstaette?: boolean | null;
-            /** @default null */
+            /**
+             * @description The statistical value of goods received from other member states, as above.
+             * @default null
+             */
             eingaenge_eu?: string | number | null;
-            /** @default null */
+            /**
+             * @description Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
+             *     member states, net: the larger of the year before and the running year.
+             * @default null
+             */
             erloese_nichtunternehmer_eu?: string | number | null;
             /** @default null */
             kuenstler_entgelte_vorjahr?: string | number | null;
-            /** @default null */
+            /**
+             * @description Which rule of § 24 KSVG applies: abs1 (publisher, agency, advertising for others; no limit) or
+             *     abs2 (own advertising or use; only above the limit).
+             * @default null
+             */
+            kuenstlersozialabgabe_grundlage?: components["schemas"]["KsaGrundlage"] | null;
+            /**
+             * @description The statistical value of goods sent to other member states, sales or not: the larger of the
+             *     year before and the running year.
+             * @default null
+             */
             versendungen_eu?: string | number | null;
             /** @default null */
             versicherte_beschaeftigte_vorjahr?: boolean | null;
@@ -9162,8 +9179,11 @@ export interface components {
             formular: "bankverbindung";
         } | {
             anschrift: string;
-            /** Format: date */
-            ereignis_am: string;
+            /**
+             * Format: date
+             * @default null
+             */
+            ereignis_am?: string | null;
             /** @constant */
             formular: "adresse";
             /** @default false */
@@ -12562,12 +12582,16 @@ export interface components {
         };
         Feststellungsbeschluss: {
             bilanzsumme: string | number;
+            /** @description Set when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG): the meeting is to be called. */
+            einberufung?: string | null;
             /** Format: int32 */
             geschaeftsjahr: number;
             /** @description The Gesellschafter of the master data who resolve. */
             gesellschafter: string[];
+            /** @description The Vortrag after the year; negative: a Verlustvortrag. */
             gewinnvortrag_danach: string | number;
             hinweis: string;
+            /** @description Negative: a Jahresfehlbetrag. */
             jahresueberschuss: string | number;
             /**
              * @description The text to print and sign; record the day and the signed document with the Feststellung of
@@ -13937,6 +13961,8 @@ export interface components {
         KalenderEintrag: {
             /** Format: date */
             datum?: string | null;
+            /** @description What the books cannot tell: answer it with `pflichten.angaben_setzen`. */
+            frage?: string | null;
             hinweis?: string | null;
             id: string;
             norm: string;
@@ -14449,7 +14475,27 @@ export interface components {
             krankenkassen: components["schemas"]["KrankenkasseZeile"][];
         };
         Krankenversicherung: "privat" | "pflicht" | "freiwillig_firmenzahler" | "freiwillig_selbstzahler" | "keine";
+        /**
+         * @description Which rule of § 24 KSVG makes a business liable: Abs. 1 (publishers, agencies, advertising for
+         *     others) without a limit, Abs. 2 (own advertising, use for the own business) only above the limit
+         *     of Satz 2.
+         * @enum {string}
+         */
+        KsaGrundlage: "abs1" | "abs2";
+        /**
+         * @description The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,
+         *     an OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,
+         *     Bemessungsgrundlage); to a natural person or a GbR they do.
+         * @enum {string}
+         */
+        KuenstlerArt: "natuerliche_person" | "gbr" | "juristische_person" | "ohg" | "kg" | "verwertungsgesellschaft";
         KuenstlerPayload: {
+            /**
+             * @description The legal form of the partner: payments to a juristische Person, OHG, KG or
+             *     Verwertungsgesellschaft do not count (§ 25 Abs. 2 KSVG). Left out: counted.
+             * @default null
+             */
+            art?: components["schemas"]["KuenstlerArt"] | null;
             /** Format: uuid */
             geschaeftspartner_id: string;
             /**
@@ -17582,6 +17628,38 @@ export interface components {
             /** @description Bearer token for REST, CLI and the browser cookie. Shown once. */
             token: string;
         };
+        /** @description The days of a move as given in `stammdaten.setzen`. */
+        Sitzverlegung: {
+            /**
+             * Format: date
+             * @description The day the Gesellschafter resolved to move the seat. It starts no Frist: the change of the
+             *     Gesellschaftsvertrag takes effect only with its entry (§ 54 Abs. 3 GmbHG).
+             * @default null
+             */
+            beschlossen_am?: string | null;
+            /**
+             * Format: date
+             * @description The day the management actually works at the new Anschrift (§ 10 AO).
+             * @default null
+             */
+            geschaeftsleitung_verlegt_am?: string | null;
+            /**
+             * @description The new seat (town) as in the Gesellschaftsvertrag.
+             * @default null
+             */
+            neuer_sitz?: string | null;
+            /**
+             * @description The Finanzamt at the new place of management, when known.
+             * @default null
+             */
+            neues_finanzamt?: string | null;
+            /**
+             * Format: date
+             * @description The day the new seat was entered in the Handelsregister.
+             * @default null
+             */
+            sitz_eingetragen_am?: string | null;
+        };
         /**
          * @description The agreed cash discount: `prozent` of the gross amount when paid within `tage` days of the
          *     Belegdatum (no `tage`: the terms state no period).
@@ -17707,12 +17785,12 @@ export interface components {
             /** @default null */
             registernummer?: string | null;
             /**
-             * Format: date
-             * @description The day the seat or the management moved, when the new Anschrift is such a move: it raises
-             *     the one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.
+             * @description A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
+             *     and the Änderung der Adresse drafts the notice. Days left out keep those given before; the
+             *     Anschrift given in the same call is the new one.
              * @default null
              */
-            sitzverlegung_am?: string | null;
+            sitzverlegung?: components["schemas"]["Sitzverlegung"] | null;
             /** @default null */
             steuernummer?: string | null;
             /**
@@ -17766,12 +17844,12 @@ export interface components {
             /** @default null */
             registernummer?: string | null;
             /**
-             * Format: date
-             * @description The day the seat or the management moved, when the new Anschrift is such a move: it raises
-             *     the one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.
+             * @description A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
+             *     and the Änderung der Adresse drafts the notice. Days left out keep those given before; the
+             *     Anschrift given in the same call is the new one.
              * @default null
              */
-            sitzverlegung_am?: string | null;
+            sitzverlegung?: components["schemas"]["Sitzverlegung"] | null;
             /** @default null */
             steuernummer?: string | null;
             /**

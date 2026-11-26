@@ -21,7 +21,7 @@ wert = "4.9"
 norm = "Künstlersozialabgabe-Verordnung 2026; Tabelle der Künstlersozialkasse"
 [eintrag.quelle]
 url = "https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/kuenstlersozialabgabe"
-abgerufen_am = 2026-11-23
+abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "kuenstlersozialabgabe_satz_2027"
@@ -34,7 +34,10 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "kuenstlersozialabgabe_grenze"
 wert = "1000"
-norm = "§ 24 Abs. 2 Satz 2 KSVG: Entgelte eines Kalenderjahres über 1.000 Euro (Eigenwerbung, Nutzung)"
+norm = "§ 24 Abs. 2 Satz 2 KSVG: nur für Unternehmer nach Abs. 2 (Eigenwerbung, Nutzung), Entgelte eines Kalenderjahres über 1.000 Euro; nach Abs. 1 ohne Grenze. Entgelte nach § 25 Abs. 1 und 2 KSVG: gezahlt im Kalenderjahr, ohne Umsatzsteuer, nicht an juristische Personen, OHG, KG, Verwertungsgesellschaften"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ksvg/__24.html"
+abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "kuenstlersozialabgabe_vorauszahlung_bis"
@@ -71,10 +74,10 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "oss_schwelle"
 wert = "10000"
-norm = "§ 3c Abs. 4 UStG nach dem BZSt: Schwellenwert 10.000 Euro im Kalenderjahr"
+norm = "§ 3c Abs. 4, § 3a Abs. 5 Satz 3 UStG: Fernverkäufe und Leistungen nach § 3a Abs. 5 Satz 2 an Nichtunternehmer in anderen Mitgliedstaaten, netto, im Vorjahr nicht über und im laufenden Jahr nicht über 10.000 Euro"
 [eintrag.quelle]
-url = "https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/One-Stop-Shop_EU/one_stop_shop_eu_node.html"
-abgerufen_am = 2026-11-23
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3c.html"
+abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "oss_termine"
@@ -87,18 +90,18 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "intrastat_versendung"
 wert = "1000000"
-norm = "§ 14 Abs. 5 AHStatG mit den Anmeldeschwellen ab Januar 2025 (Destatis)"
+norm = "§ 32 Abs. 1 AHStatDV, § 14 Abs. 2, 4 und 5 AHStatG: Statistischer Wert der Versendungen im Vorjahr oder laufenden Jahr über 1 Million Euro, je Verkehrsrichtung"
 [eintrag.quelle]
-url = "https://www.destatis.de/DE/Themen/Wirtschaft/Aussenhandel/anmeldeschwellen-2025.html"
-abgerufen_am = 2026-11-23
+url = "https://www.gesetze-im-internet.de/ahstatdv_2022/__32.html"
+abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "intrastat_eingang"
 wert = "3000000"
-norm = "§ 14 Abs. 5 AHStatG mit den Anmeldeschwellen ab Januar 2025 (Destatis)"
+norm = "§ 32 Abs. 1 AHStatDV, § 14 Abs. 2, 4 und 5 AHStatG: Statistischer Wert der Eingänge im Vorjahr oder laufenden Jahr über 3 Millionen Euro, je Verkehrsrichtung"
 [eintrag.quelle]
-url = "https://www.destatis.de/DE/Themen/Wirtschaft/Aussenhandel/anmeldeschwellen-2025.html"
-abgerufen_am = 2026-11-23
+url = "https://www.gesetze-im-internet.de/ahstatdv_2022/__32.html"
+abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "feststellung_monate_klein"
