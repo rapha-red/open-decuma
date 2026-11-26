@@ -10034,6 +10034,27 @@
               "null"
             ]
           },
+          "gewinnermittlung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gewinnermittlung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the profit is determined today; null: not stated yet, asked with the proposal."
+          },
+          "gewinnermittlung_vorschlag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gewinnermittlung"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kleinunternehmer": {
             "type": [
               "boolean",
@@ -71966,7 +71987,7 @@
             "cookie": []
           }
         ],
-        "summary": "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.",
+        "summary": "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.",
         "tags": [
           "steuern"
         ],

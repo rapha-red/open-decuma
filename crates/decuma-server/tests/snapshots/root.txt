@@ -796,7 +796,7 @@ Commands:
   stammdaten.verlauf
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
   steuern.einstellungen
-          The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
+          The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
   steuerzahlung.abgleichen

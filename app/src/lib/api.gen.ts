@@ -7340,7 +7340,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since. */
+        /** The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since. */
         post: operations["steuern.einstellungen"];
         delete?: never;
         options?: never;
@@ -11092,6 +11092,9 @@ export interface components {
         EinstellungenAusgabe: {
             besteuerungsart?: string | null;
             finanzamt?: string | null;
+            /** @description How the profit is determined today; null: not stated yet, asked with the proposal. */
+            gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
+            gewinnermittlung_vorschlag?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             /** @description offen, ja or nein. */
             organkreis: string;

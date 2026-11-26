@@ -1308,6 +1308,9 @@ pub struct EinstellungenAusgabe {
     pub organkreis_bis: Option<NaiveDate>,
     pub sondervorauszahlungen: Vec<SvzZeile>,
     pub unter_altem_wert: Vec<AlterWert>,
+    /// How the profit is determined today; null: not stated yet, asked with the proposal.
+    pub gewinnermittlung: Option<decuma_mandant::mandant::Gewinnermittlung>,
+    pub gewinnermittlung_vorschlag: Option<decuma_mandant::mandant::Gewinnermittlung>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1319,7 +1322,7 @@ pub struct Einstellungen;
 
 impl Command for Einstellungen {
     const NAME: &'static str = "steuern.einstellungen";
-    const DESCRIPTION: &'static str = "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.";
+    const DESCRIPTION: &'static str = "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = EinstellungenAusgabe;
@@ -1356,7 +1359,11 @@ impl Command for Einstellungen {
             }
         }
         let o = crate::organkreis(ctx).await?;
+        let gewinnermittlung = decuma_mandant::mandant::gewinnermittlung(ctx, heute).await?;
+        let gewinnermittlung_vorschlag = decuma_mandant::mandant::gewinnermittlung_vorschlag(ctx).await?;
         Ok(EinstellungenAusgabe {
+            gewinnermittlung,
+            gewinnermittlung_vorschlag,
             voranmeldungszeitraum: v.vaz(heute),
             besteuerungsart: v.am("besteuerungsart", heute),
             kleinunternehmer: v.am("kleinunternehmer", heute),

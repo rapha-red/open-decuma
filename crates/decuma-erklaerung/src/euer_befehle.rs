@@ -111,14 +111,16 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
     let sp = ctx.sprache;
     let bis = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
-    if decuma_mandant::mandant::gewinnermittlung(ctx, bis).await? != Some(Gewinnermittlung::Einnahmenueberschuss) {
-        return Err(Error::new(
+    match decuma_mandant::mandant::gewinnermittlung(ctx, bis).await? {
+        Some(Gewinnermittlung::Einnahmenueberschuss) => {}
+        None => return Err(decuma_mandant::mandant::gewinnermittlung_fehlt(ctx).await?),
+        Some(Gewinnermittlung::Bilanz) => return Err(Error::new(
             Code::NotAllowed,
             "this Betrieb keeps a balance sheet; the Einnahmenüberschussrechnung is for a Betrieb that determines its profit by it",
         )
         .de("Dieser Betrieb bilanziert; die Einnahmenüberschussrechnung gibt es nur für einen Betrieb, der seinen Gewinn so ermittelt.")
         .next("Use the Jahresabschluss and the E-Bilanz of the year.")
-        .next_de("Jahresabschluss und E-Bilanz des Jahres nutzen"));
+        .next_de("Jahresabschluss und E-Bilanz des Jahres nutzen")),
     }
     let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
     let (art, mitteilung): (Option<String>, Option<NaiveDate>) =

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Steuern > Einstellungen as sentences: Umsatzsteuer, Besteuerungsart, Finanzamt and
+  // Steuern > Einstellungen as sentences: Umsatzsteuer, Besteuerungsart, Gewinnermittlung, Finanzamt and
   // Steuernummer (on the company card), the Land of the Finanzamt and the Dauerfristverlängerung
   // (master data with a valid-from date), the way, the Sondervorauszahlung of a monthly filer with
   // Dauerfristverlängerung, and the Meldungen transmitted under a value that changed since.
@@ -77,6 +77,8 @@
       error = x
     }
   }
+  type Gewinn = NonNullable<Einstellungen['gewinnermittlung']>
+  const gewinn = (v: Gewinn) => setzen({ gueltig_ab: heute(), gewinnermittlung: v })
   const berater = (an: boolean) => setzen({ gueltig_ab: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
   const monatlichMitDfv = $derived(e?.voranmeldungszeitraum === 'monat' && stand?.dauerfristverlaengerung === true)
 </script>
@@ -93,6 +95,26 @@
       <span class="row-label">{t('einst.art')}</span>
       <span class="row-value">{art}</span>
       <a class="link-btn" href="#/konto/unternehmen/ust">{t('aktion.aendern')}</a>
+    </li>
+    <li class="row">
+      <span class="row-label"><span class="term" use:tip={t('einst.gewinn.tip')}>{t('einst.gewinn')}</span></span>
+      {#if e.gewinnermittlung_vorschlag === 'bilanz'}
+        <span class="row-value">{t('einst.gewinn.fest')}</span>
+        <span></span>
+      {:else}
+        <label class="row-value">
+          <span class="sr">{t('einst.gewinn')}</span>
+          <select value={e.gewinnermittlung ?? ''} disabled={busy} onchange={(x) => gewinn(x.currentTarget.value as Gewinn)}>
+            {#if !e.gewinnermittlung}<option value="">{t('einst.gewinn.offen')}</option>{/if}
+            {#each ['einnahmenueberschuss', 'bilanz'] as const as g (g)}<option value={g}>{t(`wert.gewinn.${g}`)}</option>{/each}
+          </select>
+        </label>
+        {#if !e.gewinnermittlung && e.gewinnermittlung_vorschlag}
+          <button type="button" class="link-btn" disabled={busy} onclick={() => gewinn(e!.gewinnermittlung_vorschlag!)}>{t('einst.gewinn.vorschlag', { wert: t(`wert.gewinn.${e.gewinnermittlung_vorschlag}`) })}</button>
+        {:else}
+          <span></span>
+        {/if}
+      {/if}
     </li>
     <li class="row">
       <span class="row-label">{t('einst.fa')}</span>

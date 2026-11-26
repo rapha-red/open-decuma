@@ -65,6 +65,7 @@ test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei M
 
 // The shell's navigation follows what the onboarding created: a natürliche Person with a Betrieb
 // (Freiberufler, Gewerbe) keeps books like a company; only a household without one gets the private part.
+// A Selbstständige confirms the proposed Einnahmenüberschussrechnung; a GmbH or UG is not asked (Bilanz).
 const BUECHER = ['Startseite', 'Eingang', 'Einnahmen', 'Ausgaben', 'Steuern', 'Belege', 'Auswertungen', 'Lohn']
 for (const [pfad, art, form, desktop, phone] of [
   ['GmbH', /^Unternehmen/, 'GmbH', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
@@ -84,9 +85,11 @@ for (const [pfad, art, form, desktop, phone] of [
     await page.getByLabel('Vorname', { exact: true }).fill('Erika')
     await page.getByLabel('Nachname', { exact: true }).fill('Muster')
     await page.getByRole('button', { name: 'Weiter' }).click()
+    const selbst = art?.source === '^Selbstständig'
     if (art) {
       await page.getByLabel(/^Name (des Unternehmens|deines Betriebs)$/).fill('Muster ' + pfad)
       await page.getByRole('button', { name: 'Weiter' }).click()
+      if (selbst) await page.getByRole('button', { name: /^Einnahmenüberschussrechnung · Vorschlag/ }).click()
       await page.getByRole('button', { name: 'Ja', exact: true }).click()
       await page.getByRole('button', { name: /^Jedes Quartal/ }).click()
     }
@@ -95,6 +98,9 @@ for (const [pfad, art, form, desktop, phone] of [
     const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
     await expect(links).toHaveCount((isMobile ? phone : desktop).length)
     expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? phone : desktop)
+    const m = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen[0].mandant_id
+    const e = (await api(page.request, 'queries', 'steuern.einstellungen', {}, { 'Decuma-Mandant': m })).body
+    if (art) expect(e.gewinnermittlung).toBe(selbst ? 'einnahmenueberschuss' : 'bilanz')
   })
 }
 

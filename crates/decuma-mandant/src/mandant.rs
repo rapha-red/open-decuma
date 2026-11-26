@@ -726,6 +726,44 @@ pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Ge
     v.map(serde_json::from_value).transpose().map_err(internal)
 }
 
+/// The proposal while the Gewinnermittlung is unset (kb jahresabschluss/euer-und-anlage-aveuer.md,
+/// "Wer die Einnahmenüberschussrechnung nutzen darf"): `bilanz` for a Kapitalgesellschaft (no
+/// choice); the Einnahmenüberschussrechnung for a natürliche Person, which a Freiberufler may always
+/// use and a Gewerbetreibender without Buchführungspflicht until the Finanzamt's notice; the
+/// person confirms it. None for a Personengesellschaft.
+pub fn vorschlag(art: Mandantenart, rf: Option<Rechtsform>) -> Option<Gewinnermittlung> {
+    if rf.is_some_and(Rechtsform::kapitalgesellschaft) {
+        Some(Gewinnermittlung::Bilanz)
+    } else if art == Mandantenart::NatuerlichePerson {
+        Some(Gewinnermittlung::Einnahmenueberschuss)
+    } else {
+        None
+    }
+}
+
+pub async fn gewinnermittlung_vorschlag(ctx: &mut Ctx) -> Result<Option<Gewinnermittlung>, Error> {
+    let (art, rf) = roh(ctx).await?;
+    Ok(vorschlag(art, rf))
+}
+
+/// The Rückfrage for an unset Gewinnermittlung, with the proposal: an unset value is asked, never
+/// read as either way.
+pub async fn gewinnermittlung_fehlt(ctx: &mut Ctx) -> Result<Error, Error> {
+    let e = Error::new(
+        Code::Conflict,
+        "how this Betrieb determines its profit is not stated yet",
+    )
+    .de("Wie dieser Betrieb den Gewinn ermittelt, ist noch nicht angegeben.");
+    Ok(match gewinnermittlung_vorschlag(ctx).await? {
+        Some(Gewinnermittlung::Einnahmenueberschuss) => e
+            .next("Confirm the proposal, the Einnahmenüberschussrechnung, or choose bilanz: stammdaten.ab_setzen with gewinnermittlung (in the app: Steuern > Einstellungen).")
+            .next_de("Vorschlag Einnahmenüberschussrechnung unter Steuern > Einstellungen bestätigen oder Bilanz wählen"),
+        _ => e
+            .next("State it: stammdaten.ab_setzen with gewinnermittlung einnahmenueberschuss or bilanz (in the app: Steuern > Einstellungen).")
+            .next_de("Gewinnermittlung unter Steuern > Einstellungen angeben"),
+    })
+}
+
 pub struct StammdatenAbSetzen;
 
 impl Command for StammdatenAbSetzen {
@@ -940,6 +978,12 @@ impl Command for StammdatenAbSetzen {
             let ab = match feld {
                 "kleinunternehmer" => ku_ab,
                 "voranmeldungszeitraum" => vaz_ab,
+                // The first answer, given "from today" (onboarding, Steuern > Einstellungen), is how
+                // the profit is determined: it holds from 1 January of the previous year, whose
+                // return is the one still open.
+                "gewinnermittlung" if !hat_wert && p.gueltig_ab == ctx.heute() => {
+                    NaiveDate::from_ymd_opt(ctx.heute().year() - 1, 1, 1).unwrap_or(p.gueltig_ab)
+                }
                 _ => p.gueltig_ab,
             };
             let res = sqlx::query(

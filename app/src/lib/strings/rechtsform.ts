@@ -1,5 +1,7 @@
 // Texts of the Rechtsform (D-273): the list, the question in onboarding and in Konto > Unternehmen,
-// Gewerbebetrieb or freiberuflich per Betrieb of a natürliche Person.
+// Gewerbebetrieb or freiberuflich per Betrieb of a natürliche Person; the Gewinnermittlung (onboarding,
+// Steuern > Einstellungen; kb jahresabschluss/euer-und-anlage-aveuer.md, "Wer die
+// Einnahmenüberschussrechnung nutzen darf").
 type Entry = { de: string; en: string; quelle?: string }
 
 export const RECHTSFORM = {
@@ -20,6 +22,18 @@ export const RECHTSFORM = {
   'ob.taetigkeit.frage': { de: 'Ist es ein Gewerbe oder eine freiberufliche Tätigkeit?', en: 'Is it a trade or a freelance profession?' },
   'ob.taetigkeit.steht': { de: 'Im Fragebogen zur steuerlichen Erfassung, den du dem Finanzamt zu Beginn geschickt hast.', en: 'In the questionnaire for tax registration you sent to the Finanzamt at the start.' },
   'ob.taetigkeit.warum': { de: 'Davon hängt die Einkunftsart in deiner Gewinnermittlung ab.', en: 'It decides the kind of income in your profit determination.' },
+  'ob.gewinn.frage': { de: 'Wie ermittelst du deinen Gewinn?', en: 'How do you determine your profit?' },
+  'ob.gewinn.vorschlag': { de: 'Vorschlag', en: 'Suggested' },
+  'ob.gewinn.warum': { de: 'Freiberufler und Gewerbetreibende ohne Buchführungspflicht können ihren Gewinn mit der Einnahmenüberschussrechnung ermitteln. Eine GmbH oder UG bilanziert immer.', en: 'Freiberufler and traders without a duty to keep books may determine their profit with the Einnahmenüberschussrechnung. A GmbH or UG always draws up a Bilanz.' },
+  'wert.gewinn.einnahmenueberschuss': { de: 'Einnahmenüberschussrechnung', en: 'Einnahmenüberschussrechnung (cash-basis accounts)' },
+  'wert.gewinn.einnahmenueberschuss.zeile': { de: 'Einnahmen minus Ausgaben, ohne Bilanz.', en: 'Income minus expenses, without a balance sheet.' },
+  'wert.gewinn.bilanz': { de: 'Bilanz', en: 'Bilanz (balance sheet)' },
+  'wert.gewinn.bilanz.zeile': { de: 'Mit Jahresabschluss: Bilanz und GuV.', en: 'With annual accounts: balance sheet and profit and loss.' },
+  'einst.gewinn': { de: 'Gewinnermittlung', en: 'Gewinnermittlung (profit method)' },
+  'einst.gewinn.tip': { de: 'Wie der Gewinn am Jahresende ermittelt wird: mit der Einnahmenüberschussrechnung oder mit Bilanz und GuV.', en: 'How the profit is determined at the end of the year: with the Einnahmenüberschussrechnung or with a balance sheet and profit and loss.' },
+  'einst.gewinn.offen': { de: 'Noch nicht angegeben', en: 'Not stated yet' },
+  'einst.gewinn.vorschlag': { de: 'Vorschlag übernehmen: {wert}', en: 'Take the suggestion: {wert}' },
+  'einst.gewinn.fest': { de: 'Bilanz: Eine GmbH oder UG bilanziert immer.', en: 'Bilanz: a GmbH or UG always draws up a balance sheet.' },
   'ta.gewerbebetrieb': { de: 'Gewerbe', en: 'Trade (Gewerbebetrieb)' },
   'ta.freiberuflich': { de: 'Freiberuflich', en: 'Freelance (freiberuflich)' },
   'ta.fehlt': { de: 'Gewerbe oder freiberuflich?', en: 'Trade or freelance?' },
