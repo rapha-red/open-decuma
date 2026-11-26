@@ -7350,6 +7350,12 @@
           "bezeichnung": {
             "type": "string"
           },
+          "formularzeile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "nr": {
             "format": "uint32",
             "minimum": 0,
@@ -10815,6 +10821,18 @@
             "default": null,
             "description": "Without it the Buchung is booked as noch offen, with a warning."
           },
+          "e_rechnung_weg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormWeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer\nrests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused."
+          },
           "eigenbeleg": {
             "anyOf": [
               {
@@ -14081,6 +14099,21 @@
           {
             "const": "kleinst",
             "description": "§ 266 Abs. 1 Satz 4, § 275 Abs. 5 HGB.",
+            "type": "string"
+          }
+        ]
+      },
+      "FormWeg": {
+        "description": "The way the person names for Vorsteuer from an invoice that should have been an e-invoice\n(BMF vom 15.10.2024, Rn. 58 and 59; the third way, the corrected e-invoice, is\n`auf_berichtigung_warten`).",
+        "oneOf": [
+          {
+            "const": "objektiver_nachweis",
+            "description": "The material conditions of the deduction are proven otherwise (Rn. 58).",
+            "type": "string"
+          },
+          {
+            "const": "uebergangsregel_angenommen",
+            "description": "You could assume that the issuer used a transition of § 27 Abs. 38 UStG (Rn. 59).",
             "type": "string"
           }
         ]
@@ -24078,6 +24111,39 @@
         ],
         "type": "object"
       },
+      "MitbenutzungEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Nutzungsart"
+          },
+          "unternehmensanteil": {
+            "description": "Business use in percent.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zuordnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zuordnung2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For an object: ganz, anteilig or keine."
+          }
+        },
+        "required": [
+          "art",
+          "unternehmensanteil"
+        ],
+        "type": "object"
+      },
       "Mitglied": {
         "properties": {
           "gesamt": {
@@ -24567,6 +24633,21 @@
           "nutzung"
         ],
         "type": "object"
+      },
+      "Nutzungsart": {
+        "description": "What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,\n\"Zwei Arten von Eingangsleistungen\").",
+        "oneOf": [
+          {
+            "const": "laufend",
+            "description": "A service or a consumable (telephone contract, electricity, fuel): only the business share\nis supplied for the business (Aufteilungsgebot, Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE).",
+            "type": "string"
+          },
+          {
+            "const": "gegenstand",
+            "description": "One object (notebook, telephone system): the Zuordnungswahlrecht (Abschnitt 15.2c Abs. 2\nSatz 1 Nr. 2 Buchst. b UStAE).",
+            "type": "string"
+          }
+        ]
       },
       "NutzungsdauerAendern": {
         "additionalProperties": false,
@@ -34770,6 +34851,19 @@
         ],
         "type": "object"
       },
+      "WirtschaftsgutEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "selbstaendig_nutzbar": {
+            "description": "Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "selbstaendig_nutzbar"
+        ],
+        "type": "object"
+      },
       "Woche": {
         "properties": {
           "ausgaenge": {
@@ -35164,6 +35258,13 @@
         "properties": {
           "bezeichnung": {
             "type": "string"
+          },
+          "formularzeile": {
+            "description": "The line of the official form, where known for the year (rule data `abschluss`\n`formularzeilen`), e.g. \"Anlage GK, Zeile 11\".",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "herkunft": {
             "description": "berechnet, angabe, markierung or rechenschritt.",
@@ -35624,6 +35725,18 @@
               "null"
             ]
           },
+          "mitbenutzung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MitbenutzungEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Also used privately (an Einzelunternehmer only): what is used, the business share and, for\nan object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md)."
+          },
           "netto": {
             "default": null,
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -35660,6 +35773,18 @@
               "string",
               "null"
             ]
+          },
+          "wirtschaftsgut": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WirtschaftsgutEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its\ncost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset\nfor the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md)."
           }
         },
         "type": "object"
@@ -36933,6 +37058,26 @@
           "posten"
         ],
         "type": "object"
+      },
+      "Zuordnung2": {
+        "description": "The assignment of an object used partly privately to the business.",
+        "oneOf": [
+          {
+            "const": "ganz",
+            "description": "Wholly to the business: full Vorsteuer, the private use is an unentgeltliche Wertabgabe.",
+            "type": "string"
+          },
+          {
+            "const": "anteilig",
+            "description": "To the extent of the business use: Vorsteuer for that share, no Wertabgabe.",
+            "type": "string"
+          },
+          {
+            "const": "keine",
+            "description": "Not at all: no Vorsteuer.",
+            "type": "string"
+          }
+        ]
       },
       "Zurueckgenommen": {
         "properties": {

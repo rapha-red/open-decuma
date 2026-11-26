@@ -10164,6 +10164,7 @@ export interface components {
         /** @description One entry of the input sheet: the line of the scheme, its label and the value. */
         Blattzeile: {
             bezeichnung: string;
+            formularzeile?: string | null;
             /** Format: uint32 */
             nr?: number | null;
             wert: string;
@@ -11377,6 +11378,12 @@ export interface components {
              * @default null
              */
             bezahlt?: components["schemas"]["Bezahlt"] | null;
+            /**
+             * @description An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
+             *     rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+             * @default null
+             */
+            e_rechnung_weg?: components["schemas"]["FormWeg"] | null;
             /** @default null */
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /** @default null */
@@ -12315,6 +12322,12 @@ export interface components {
             regel_id: string;
         };
         Form: "gross" | "klein" | "kleinst";
+        /**
+         * @description The way the person names for Vorsteuer from an invoice that should have been an e-invoice
+         *     (BMF vom 15.10.2024, Rn. 58 and 59; the third way, the corrected e-invoice, is
+         *     `auf_berichtigung_warten`).
+         */
+        FormWeg: "objektiver_nachweis" | "uebergangsregel_angenommen";
         Format: ("json" | "csv" | "pdf") | "xlsx";
         Formular: {
             /** Format: date */
@@ -15442,6 +15455,16 @@ export interface components {
             email: string;
             neues_passwort: string;
         };
+        MitbenutzungEingabe: {
+            art: components["schemas"]["Nutzungsart"];
+            /** @description Business use in percent. */
+            unternehmensanteil: string | number;
+            /**
+             * @description For an object: ganz, anteilig or keine.
+             * @default null
+             */
+            zuordnung?: components["schemas"]["Zuordnung2"] | null;
+        };
         Mitglied: {
             gesamt: string | number;
             krankenversicherung: string | number;
@@ -15592,6 +15615,11 @@ export interface components {
         NutzungPayload: {
             nutzung: components["schemas"]["Nutzung"];
         };
+        /**
+         * @description What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
+         *     "Zwei Arten von Eingangsleistungen").
+         */
+        Nutzungsart: "laufend" | "gegenstand";
         NutzungsdauerAendern: {
             /** Format: uuid */
             anlage_id: string;
@@ -18880,6 +18908,10 @@ export interface components {
             /** Format: int32 */
             jahr: number;
         };
+        WirtschaftsgutEingabe: {
+            /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to. */
+            selbstaendig_nutzbar: boolean;
+        };
         Woche: {
             ausgaenge: string | number;
             /** @description The balance at the end of the week. */
@@ -19009,6 +19041,11 @@ export interface components {
         /** @description One line of a scheme as shown and as entered. */
         Zeile3: {
             bezeichnung: string;
+            /**
+             * @description The line of the official form, where known for the year (rule data `abschluss`
+             *     `formularzeilen`), e.g. "Anlage GK, Zeile 11".
+             */
+            formularzeile?: string | null;
             /** @description berechnet, angabe, markierung or rechenschritt. */
             herkunft: string;
             /**
@@ -19175,6 +19212,12 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
+            /**
+             * @description Also used privately (an Einzelunternehmer only): what is used, the business share and, for
+             *     an object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md).
+             * @default null
+             */
+            mitbenutzung?: components["schemas"]["MitbenutzungEingabe"] | null;
             /** @default null */
             netto?: string | number | null;
             /**
@@ -19192,6 +19235,13 @@ export interface components {
              * @default null
              */
             steuerschluessel?: string | null;
+            /**
+             * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
+             *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
+             *     for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
+             * @default null
+             */
+            wirtschaftsgut?: components["schemas"]["WirtschaftsgutEingabe"] | null;
         };
         ZeileFelder: {
             brutto?: components["schemas"]["Feld4"] | null;
@@ -19593,6 +19643,8 @@ export interface components {
             /** Format: uuid */
             zuordnung_id: string;
         };
+        /** @description The assignment of an object used partly privately to the business. */
+        Zuordnung2: "ganz" | "anteilig" | "keine";
         Zurueckgenommen: {
             /** Format: uint */
             abgleiche: number;
