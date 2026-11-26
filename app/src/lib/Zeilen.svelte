@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { cent, dezimal } from './buch'
+  import { cent, dezimal, eingabe, type Belegdaten } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
   export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
@@ -7,6 +7,12 @@
   export const frageOffen = (zeilen: Zeile[], liste: { schluessel: string; nachfrage?: string | null }[]) =>
     zeilen.some((z) => !z.satz && !!liste.find((k) => k.schluessel === z.kategorie)?.nachfrage)
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
+  const text = (x: { wert: unknown } | null | undefined) => (x?.wert == null ? '' : String(x.wert))
+  /** The lines of stored Belegdaten as typed lines; a Beleg read with only its gross amount gives one line. */
+  export function zeilenAus(fd: Belegdaten['felder'] | null | undefined): Zeile[] {
+    const z = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
+    return !z.length && fd?.brutto ? [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }] : z
+  }
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
@@ -20,7 +26,7 @@
   // typing; the sums stand below. Konto and Steuerschlüssel only in the Profi-Ansicht.
   import { t } from './i18n.svelte'
   import { app } from './app.svelte'
-  import { eingabe, geld, steuerVon, nettoVon, type Kategorie } from './buch'
+  import { geld, steuerVon, nettoVon, type Kategorie } from './buch'
   import Icon from './Icon.svelte'
   import { query } from './api'
 
