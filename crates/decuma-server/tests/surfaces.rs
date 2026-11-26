@@ -216,11 +216,22 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();
+    // One client for the probes (a client per call costs ~30 ms of set-up each).
+    let client = reqwest::Client::new();
     for e in registry(&["beispiel"]).iter() {
         let kind = if e.kind == Kind::Command { "commands" } else { "queries" };
         // A body that is no envelope: a known name is refused as invalid after its lookup, an unknown
         // one as unknown_command, and nothing executes.
-        let (_, body) = post(&i.url, &format!("/v1/{kind}/{}", e.name), &human(), json!("x"), None).await;
+        let body: Value = client
+            .post(format!("{}/v1/{kind}/{}", i.url, e.name))
+            .bearer_auth(human())
+            .json(&json!("x"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         if body["code"] != "unknown_command" {
             rest.insert(e.name.to_string());
         }
