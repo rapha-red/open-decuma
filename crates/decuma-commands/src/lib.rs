@@ -1262,10 +1262,13 @@ impl Executor {
         let payload = redact(&call.payload, entry.secret);
         if let Some(key) = &call.idempotency_key {
             if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
-                return Err(
-                    Error::new(Code::Validation, format!("{} takes no idempotency key", entry.name))
-                        .de("Dieser Aufruf nimmt keinen Idempotency-Key."),
-                );
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("{} takes no Idempotency-Key: only Commands that are safe to repeat by key take one", entry.name),
+                )
+                .de(format!("{} nimmt keinen Idempotency-Key: nur Commands, die sich per Schlüssel sicher wiederholen lassen, nehmen einen.", entry.name))
+                .next("Send the call without the Idempotency-Key header; the Commands that take one list it as a parameter in the OpenAPI document (/v1/openapi.json).")
+                .next_de("Sende den Aufruf ohne den Header Idempotency-Key; welche Commands einen nehmen, steht als Parameter im OpenAPI-Dokument (/v1/openapi.json)."));
             }
             let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "select payload, result from {prefix}command_log

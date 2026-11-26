@@ -71,7 +71,37 @@ impl I {
         self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p).await
     }
     async fn gmbh(&self) -> (String, String) {
-        let email = "inhaberin@example.org";
+        let t = self.konto("inhaberin@example.org").await;
+        let (s, r) = self
+            .post(
+                "/v1/commands/mandant.anlegen",
+                Some(&t),
+                None,
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.setzen",
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
+        )
+        .await;
+        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+            .await;
+        (t, m)
+    }
+    /// A confirmed Account with the second factor, signed in: its token.
+    async fn konto(&self, email: &str) -> String {
         self.post(
             "/v1/commands/account.registrieren",
             None,
@@ -100,33 +130,7 @@ impl I {
         decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        let (s, r) = self
-            .post(
-                "/v1/commands/mandant.anlegen",
-                Some(&t),
-                None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
-            )
-            .await;
-        assert_eq!(s, 200, "{r}");
-        let m = r["mandant_id"].as_str().unwrap().to_string();
-        self.ok(
-            &t,
-            &m,
-            "stammdaten.setzen",
-            json!({ "steuernummer": "Muster-Steuernummer" }),
-        )
-        .await;
-        self.ok(
-            &t,
-            &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
-        )
-        .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
-            .await;
-        (t, m)
+        t
     }
 }
 
@@ -870,6 +874,76 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     let (tg, mg) = i.gmbh().await;
     let (s, r) = i.query(&tg, &mg, "euer.lesen", json!({ "jahr": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+}
+
+/// An unset Gewinnermittlung is asked with the proposal, never read as a balance sheet (kb
+/// jahresabschluss/euer-und-anlage-aveuer.md, "Wer die Einnahmenüberschussrechnung nutzen darf"):
+/// a Freiberufler gets the Rückfrage with the Einnahmenüberschussrechnung as proposal. The first
+/// answer holds from the first Wirtschaftsjahr in Decuma: not for a year before it, but for a
+/// year whose Buchungen are kept here.
+#[tokio::test]
+async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let t = i.konto("freiberufler@example.org").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/mandant.anlegen",
+            Some(&t),
+            None,
+            json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.anlegen",
+            json!({ "bezeichnung": "Muster Design", "person_id": r["personen"][0], "taetigkeitsart": "freiberuflich" }),
+        )
+        .await["id"]
+        .clone();
+    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(!r.to_string().contains("bilanziert"), "{r}");
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("Vorschlag Einnahmenüberschussrechnung"),
+        "{r}"
+    );
+    let e = i.query(&t, &m, "steuern.einstellungen", json!({})).await.1;
+    assert_eq!(
+        (&e["gewinnermittlung"], &e["gewinnermittlung_vorschlag"]),
+        (&Value::Null, &json!("einnahmenueberschuss")),
+        "{e}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2027-03-01", "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    assert_eq!(
+        i.query(&t, &m, "steuern.einstellungen", json!({})).await.1["gewinnermittlung"],
+        "einnahmenueberschuss"
+    );
+    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 409, "2026 lies before Decuma: still asked {r}");
+    i.ok(
+        &t,
+        &m,
+        "buchung.buchen",
+        json!({ "betrieb_id": b, "datum": "2026-06-01", "text": "Rechnung", "zeilen": [
+            { "konto": "1200", "seite": "soll", "betrag": "100.00" }, { "konto": "9000", "seite": "haben", "betrag": "100.00" }],
+            "eigenbeleg": { "begruendung": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
+    )
+    .await;
+    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "2026 is kept in Decuma now: {r}");
 }
 
 /// The warning buchfuehrungsgrenze_ueberschritten (catalog ja-euer-018 to -020; kb

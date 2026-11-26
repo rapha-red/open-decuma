@@ -160,13 +160,47 @@ impl Regeln {
 
 /// A Wirtschaftsjahr without the rule data of its year-end.
 pub fn ohne_regeln(jahr: i32, kennung: &str) -> Error {
+    // The plain name of what waits for the rules; the internal id of the rule set never reaches
+    // the user.
+    let (en, de) = match kennung {
+        "euer" => ("The Einnahmenüberschussrechnung", "Die Einnahmenüberschussrechnung"),
+        "ebilanz" => ("The E-Bilanz", "Die E-Bilanz"),
+        "erklaerung" => ("The tax returns", "Die Steuererklärungen"),
+        "gwg" => (
+            "The write-off of low-value assets",
+            "Die Abschreibung geringwertiger Wirtschaftsgüter",
+        ),
+        _ => ("The Jahresabschluss", "Den Jahresabschluss"),
+    };
     Error::new(
         Code::Conflict,
-        format!("the year-end of {jahr} cannot be prepared yet: the rules for {kennung} of that year are not loaded"),
+        format!("{en} of {jahr} cannot be prepared yet: the rules of that year are not loaded"),
     )
     .de(format!(
-        "Den Jahresabschluss {jahr} kann Decuma noch nicht vorbereiten: Die Regeln für {kennung} dieses Jahres sind nicht geladen."
+        "{de} {jahr} kann Decuma noch nicht vorbereiten: Die Regeln dieses Jahres sind nicht geladen."
     ))
     .next("Update Decuma to a release that carries the rules of this year.")
     .next_de("Aktualisiere Decuma auf eine Version mit den Regeln dieses Jahres.")
+}
+
+#[cfg(test)]
+mod ohne_regeln_tests {
+    /// No internal id of a rule set reaches the user (UI check onboard-fix: "Regeln für euer").
+    #[test]
+    fn names_what_waits_never_the_id() {
+        for k in [
+            "euer",
+            "ebilanz",
+            "erklaerung",
+            "gwg",
+            "ertragsteuern",
+            "groessenklassen",
+            "nutzungsdauer",
+            "jahresabschluss",
+        ] {
+            let e = super::ohne_regeln(2025, k);
+            let text = format!("{} {}", e.message, e.message_de.unwrap_or_default());
+            assert!(!text.contains(k), "{k}: {text}");
+        }
+    }
 }
