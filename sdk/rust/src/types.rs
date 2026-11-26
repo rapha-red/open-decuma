@@ -1078,6 +1078,18 @@ pub enum Antwort {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AntwortVorschlag {
+    /// The answer code to preselect: kein_beleg or beleg_folgt (bankumsatz_ohne_beleg), a
+    /// Kategorie key (kategorie_waehlen).
+    pub antwort: String,
+    pub grund: String,
+    pub kategorie: String,
+    /// The Kategorie's sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kategorie_text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnwendenPayload {
     /// The analyse_hash of umstieg.analyse that the person looked at.
     pub analyse_hash: String,
@@ -3249,6 +3261,11 @@ pub struct EingangRueckfrage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monat: Option<String>,
     pub rueckfrage_id: uuid::Uuid,
+    /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
+    /// 0045) with its reason in the reader's language; it takes effect only when the person
+    /// answers with it (bankumsatz.klaeren with the Eigenbeleg, rueckfrage.beantworten).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<AntwortVorschlag>,
     /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
     /// kurs.erfassen and this rueckfrage_id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3278,6 +3295,10 @@ pub struct EingangVorschlag {
     /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
+    /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
+    /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herkunft: Option<Vec<Herkunft>>,
     pub satz: String,
 }
 
@@ -5518,6 +5539,22 @@ pub struct HashPayload {
     pub hash: String,
 }
 
+/// Where the Kategorie of a line of a Vorschlag came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "quelle")]
+pub enum Herkunft {
+    /// As read from the Beleg.
+    #[serde(rename = "gelesen")]
+    Gelesen {},
+    /// Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,
+    /// `betrag`).
+    #[serde(rename = "entscheidung")]
+    Entscheidung { gruende: Vec<String> },
+    /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
+    #[serde(rename = "gewaehlt")]
+    Gewaehlt {},
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HinweisNorm {
     pub norm: String,
@@ -6105,8 +6142,11 @@ pub struct Kategorie {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KategorieVorschlagEntschieden {
     pub ergebnis: KategorieVorschlagErgebnis,
+    /// The first of `rueckfrage_ids` (kept for older clients).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rueckfrage_id: Option<uuid::Uuid>,
+    /// Every Rückfrage the decision opened or annotated (one per uncertain line of a Beleg).
+    pub rueckfrage_ids: Vec<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -6117,6 +6157,8 @@ pub enum KategorieVorschlagErgebnis {
     Rueckfrage,
     #[serde(rename = "nichts")]
     Nichts,
+    #[serde(rename = "beleg_fehlt")]
+    BelegFehlt,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10923,6 +10965,11 @@ pub struct UmsatzId {
     pub umsatz_id: uuid::Uuid,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UmsatzPayload {
+    pub umsatz_id: uuid::Uuid,
+}
+
 /// One page of a list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Umsatzliste {
@@ -12739,6 +12786,8 @@ pub type BankumsaetzePassendeZuordnenPayload = PassendePayload;
 pub type BankumsaetzePassendeZuordnenOutput = Passende;
 pub type BankumsaetzeVorgelegtEntscheidenPayload = VorgelegtEntscheidung;
 pub type BankumsaetzeVorgelegtEntscheidenOutput = VorgelegtEntschieden;
+pub type BankumsatzKategorieVorschlagenPayload = UmsatzPayload;
+pub type BankumsatzKategorieVorschlagenOutput = KategorieVorschlagEntschieden;
 pub type BankumsatzKlaerenPayload = AbgleichKlaerenPayload;
 pub type BankumsatzKlaerenOutput = AbgleichGeklaert;
 pub type BankumsatzLoesenPayload = UmsatzId;
@@ -13932,6 +13981,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
         self.command("bankumsaetze.vorgelegt_entscheiden", payload, opts).await
+    }
+    /// Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).
+    pub async fn bankumsatz_kategorie_vorschlagen(
+        &self,
+        payload: &UmsatzPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<KategorieVorschlagEntschieden>, crate::Error> {
+        self.command("bankumsatz.kategorie_vorschlagen", payload, opts).await
     }
     /// Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
     pub async fn bankumsatz_klaeren(
@@ -15719,7 +15776,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
     }
-    /// Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
+    /// Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).
     pub async fn vorgang_kategorie_vorschlagen(
         &self,
         payload: &VorgangPayload,

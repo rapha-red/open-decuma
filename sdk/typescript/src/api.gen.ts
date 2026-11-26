@@ -889,6 +889,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bankumsatz.kategorie_vorschlagen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln). */
+        post: operations["bankumsatz.kategorie_vorschlagen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankumsatz.klaeren": {
         parameters: {
             query?: never;
@@ -4621,7 +4638,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln). */
+        /** Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln). */
         post: operations["vorgang.kategorie_vorschlagen"];
         delete?: never;
         options?: never;
@@ -8826,6 +8843,17 @@ export interface components {
         };
         /** @enum {string} */
         Antwort: "beleg_folgt" | "kein_beleg" | "privat";
+        AntwortVorschlag: {
+            /**
+             * @description The answer code to preselect: kein_beleg or beleg_folgt (bankumsatz_ohne_beleg), a
+             *     Kategorie key (kategorie_waehlen).
+             */
+            antwort: string;
+            grund: string;
+            kategorie: string;
+            /** @description The Kategorie's sentence. */
+            kategorie_text?: string | null;
+        };
         AnwendenPayload: {
             /** @description The analyse_hash of umstieg.analyse that the person looked at. */
             analyse_hash: string;
@@ -10961,6 +10989,12 @@ export interface components {
             /** Format: uuid */
             rueckfrage_id: string;
             /**
+             * @description bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
+             *     0045) with its reason in the reader's language; it takes effect only when the person
+             *     answers with it (bankumsatz.klaeren with the Eigenbeleg, rueckfrage.beantworten).
+             */
+            vorschlag?: components["schemas"]["AntwortVorschlag"] | null;
+            /**
              * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
              *     kurs.erfassen and this rueckfrage_id.
              */
@@ -10984,6 +11018,11 @@ export interface components {
             erfassung: components["schemas"]["Erfassung"];
             /** @description Why this is proposed, in one plain line; none for a Vorschlag from the reading alone. */
             grund?: string | null;
+            /**
+             * @description Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
+             *     from it in the reader's language. Empty for a Vorschlag from the reading alone.
+             */
+            herkunft?: components["schemas"]["Herkunft"][];
             satz: string;
         };
         EingangZugeordnet: {
@@ -13125,6 +13164,18 @@ export interface components {
             /** @description SHA-256 of the content, hex. */
             hash: string;
         };
+        /** @description Where the Kategorie of a line of a Vorschlag came from. */
+        Herkunft: {
+            /** @constant */
+            quelle: "gelesen";
+        } | {
+            gruende: string[];
+            /** @constant */
+            quelle: "entscheidung";
+        } | {
+            /** @constant */
+            quelle: "gewaehlt";
+        };
         HinweisNorm: {
             norm: string;
             quelle_url: string;
@@ -13669,10 +13720,15 @@ export interface components {
         };
         KategorieVorschlagEntschieden: {
             ergebnis: components["schemas"]["KategorieVorschlagErgebnis"];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The first of `rueckfrage_ids` (kept for older clients).
+             */
             rueckfrage_id?: string | null;
+            /** @description Every Rückfrage the decision opened or annotated (one per uncertain line of a Beleg). */
+            rueckfrage_ids: string[];
         };
-        KategorieVorschlagErgebnis: "vorgeschlagen" | "rueckfrage" | "nichts";
+        KategorieVorschlagErgebnis: "vorgeschlagen" | "rueckfrage" | "nichts" | "beleg_fehlt";
         KategorienPayload: {
             /** Format: date */
             datum: string;
@@ -18320,6 +18376,10 @@ export interface components {
             /** Format: uuid */
             umsatz_id: string;
         };
+        UmsatzPayload: {
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         /** @description One page of a list. */
         Umsatzliste: {
             /**
@@ -22042,6 +22102,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VorgelegtEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bankumsatz.kategorie_vorschlagen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["UmsatzPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KategorieVorschlagEntschieden"];
                 };
             };
             /** @description Problem */

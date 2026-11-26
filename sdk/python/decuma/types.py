@@ -678,6 +678,13 @@ class AntragSonstigeNachricht(TypedDict):
     text: str
 
 
+class AntwortVorschlag(TypedDict):
+    antwort: str
+    grund: str
+    kategorie: str
+    kategorie_text: NotRequired[str | None]
+
+
 class AnwendenPayload(TypedDict):
     analyse_hash: str
     umstieg_id: str
@@ -1971,6 +1978,7 @@ class EingangRueckfrage(TypedDict):
     frage: str
     monat: NotRequired[str | None]
     rueckfrage_id: str
+    vorschlag: NotRequired[AntwortVorschlag | None]
     waehrung: NotRequired[str | None]
     zeilen: list[VorgelegteZeile]
     zustand: str
@@ -1989,6 +1997,7 @@ class EingangVorschlag(TypedDict):
     "A Vorschlag: the sentence, and the capture that \"Passt\" books."
     erfassung: Erfassung
     grund: NotRequired[str | None]
+    herkunft: NotRequired[list[Herkunft]]
     satz: str
 
 
@@ -3375,6 +3384,22 @@ class HashPayload(TypedDict):
     hash: str
 
 
+class HerkunftGelesen(TypedDict):
+    "As read from the Beleg."
+    quelle: Literal["gelesen"]
+
+
+class HerkunftEntscheidung(TypedDict):
+    "Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,\n`betrag`)."
+    gruende: list[str]
+    quelle: Literal["entscheidung"]
+
+
+class HerkunftGewaehlt(TypedDict):
+    "Chosen by the person in the Rückfrage `kategorie_waehlen`."
+    quelle: Literal["gewaehlt"]
+
+
 class HinweisNorm(TypedDict):
     norm: str
     quelle_url: str
@@ -3753,6 +3778,7 @@ class Kategorie(TypedDict):
 class KategorieVorschlagEntschieden(TypedDict):
     ergebnis: KategorieVorschlagErgebnis
     rueckfrage_id: NotRequired[str | None]
+    rueckfrage_ids: list[str]
 
 
 class KategorienPayload(TypedDict):
@@ -6708,6 +6734,10 @@ class UmsatzId(TypedDict):
     umsatz_id: str
 
 
+class UmsatzPayload(TypedDict):
+    umsatz_id: str
+
+
 class Umsatzliste(TypedDict):
     "One page of a list."
     alle: int
@@ -7819,10 +7849,11 @@ Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
+Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
 KasseArt = Literal["betriebseinnahme", "betriebsausgabe", "privateinlage", "kassendifferenz", "storno", "privatentnahme", "geldtransit", "tagesabschluss"]
-KategorieVorschlagErgebnis = Literal["vorgeschlagen", "rueckfrage", "nichts"]
+KategorieVorschlagErgebnis = Literal["vorgeschlagen", "rueckfrage", "nichts", "beleg_fehlt"]
 Kind = Literal["command", "query"]
 Kodierung = Literal["utf-8", "iso-8859-1", "windows-1252"]
 Konfession = Literal["ev", "rk"]
@@ -7968,6 +7999,8 @@ BankumsaetzePassendeZuordnenPayload = PassendePayload
 BankumsaetzePassendeZuordnenOutput = Passende
 BankumsaetzeVorgelegtEntscheidenPayload = VorgelegtEntscheidung
 BankumsaetzeVorgelegtEntscheidenOutput = VorgelegtEntschieden
+BankumsatzKategorieVorschlagenPayload = UmsatzPayload
+BankumsatzKategorieVorschlagenOutput = KategorieVorschlagEntschieden
 BankumsatzKlaerenPayload = AbgleichKlaerenPayload
 BankumsatzKlaerenOutput = AbgleichGeklaert
 BankumsatzLoesenPayload = UmsatzId
@@ -8957,6 +8990,10 @@ class Methods:
         "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer."
         return self.command("bankumsaetze.vorgelegt_entscheiden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def bankumsatz_kategorie_vorschlagen(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KategorieVorschlagEntschieden:
+        "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln)."
+        return self.command("bankumsatz.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bankumsatz_klaeren(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbgleichGeklaert:
         "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
         return self.command("bankumsatz.klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -9834,7 +9871,7 @@ class Methods:
         return self.command("voranmeldungszeitraum.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def vorgang_kategorie_vorschlagen(self, payload: VorgangPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KategorieVorschlagEntschieden:
-        "Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln)."
+        "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln)."
         return self.command("vorgang.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def vorgang_ohne_buchung_erledigen(self, payload: ErledigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgangZustand:
