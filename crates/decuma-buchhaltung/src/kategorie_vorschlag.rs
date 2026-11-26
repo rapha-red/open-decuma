@@ -69,6 +69,25 @@ pub fn grund_text(g: Gegenstand, codes: &[String], s: Sprache) -> String {
     format!("{} {liste}", s.pick("proposed from", "vorgeschlagen anhand von"))
 }
 
+/// The reason of a proposed answer of a Rückfrage in the reader's language: what it rests on and,
+/// for beleg_folgt, that the Kategorie needs the Rechnung.
+pub fn antwort_grund(
+    g: Gegenstand,
+    antwort: &str,
+    kategorie_text: Option<&str>,
+    codes: &[String],
+    s: Sprache,
+) -> String {
+    let grund = grund_text(g, codes, s);
+    match (antwort, kategorie_text) {
+        ("beleg_folgt", Some(k)) => match s {
+            Sprache::De => format!("{grund}; für „{k}“ braucht es die Rechnung"),
+            Sprache::En => format!("{grund}; \"{k}\" needs the invoice"),
+        },
+        _ => grund,
+    }
+}
+
 /// Whether the decision port may propose a Kategorie booked with this Steuerschlüssel: an expense
 /// that needs no further fact from the person (`nachfrage`, Bewirtung) with an ordinary input
 /// treatment (no tax owed by the recipient, no Zusammenfassende Meldung: such a treatment is a
@@ -258,7 +277,7 @@ pub enum Ergebnis {
     /// to check).
     Nichts,
     /// A debit without Beleg whose Kategorie needs one (Vorsteuer only from a Rechnung): its
-    /// Rückfrage asks for the Beleg as it is.
+    /// Rückfrage proposes the answer beleg_folgt.
     BelegFehlt,
 }
 
@@ -266,7 +285,10 @@ pub enum Ergebnis {
 #[schemars(rename = "KategorieVorschlagEntschieden")]
 pub struct Entschieden {
     pub ergebnis: Ergebnis,
+    /// The first of `rueckfrage_ids` (kept for older clients).
     pub rueckfrage_id: Option<Uuid>,
+    /// Every Rückfrage the decision opened or annotated (one per uncertain line of a Beleg).
+    pub rueckfrage_ids: Vec<Uuid>,
 }
 
 /// The consumer of the outbox issues it after the Regeln had their turn.
@@ -283,6 +305,7 @@ impl Command for KategorieVorschlagen {
         let nichts = Entschieden {
             ergebnis: Ergebnis::Nichts,
             rueckfrage_id: None,
+            rueckfrage_ids: vec![],
         };
         let Some((beleg, betrieb, f)) = lage(ctx, p.vorgang_id, false).await? else {
             return Ok(nichts);
@@ -340,9 +363,9 @@ impl Command for KategorieVorschlagen {
                 Entscheid::Gewaehlt { option, gruende, .. } => {
                     entschieden.push((i, option, Herkunft::Entscheidung { gruende }))
                 }
-                Entscheid::Rueckfrage { grund } => {
+                Entscheid::Rueckfrage { grund, beste } => {
                     tracing::info!(vorgang = %p.vorgang_id, zeile = i + 1, "decision port: {grund}");
-                    offen.push((i, menge));
+                    offen.push((i, menge, beste));
                 }
             }
         }
@@ -351,6 +374,7 @@ impl Command for KategorieVorschlagen {
                 true => Entschieden {
                     ergebnis: Ergebnis::Vorgeschlagen,
                     rueckfrage_id: None,
+                    rueckfrage_ids: vec![],
                 },
                 false => nichts,
             });
@@ -358,8 +382,8 @@ impl Command for KategorieVorschlagen {
         // A Rückfrage for each uncertain line only; the confident lines wait in it until the last
         // answer makes the split Vorschlag.
         let runde = Uuid::new_v4();
-        let mut erste = None;
-        for (i, menge) in offen {
+        let mut ids = vec![];
+        for (i, menge, beste) in offen {
             let z = &f.zeilen[i];
             let texte: std::collections::BTreeMap<_, _> =
                 menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
@@ -396,14 +420,22 @@ impl Command for KategorieVorschlagen {
                     "runde": runde,
                     "zeile": i,
                     "entschieden": entschieden,
+                    // The most probable Kategorie below the threshold, preselected for the person.
+                    "vorschlag": beste.map(|(k, gruende)| json!({
+                        "antwort": k,
+                        "kategorie": k,
+                        "kategorie_text": texte.get(k.as_str()),
+                        "gruende": gruende,
+                    })),
                 }),
             )
             .await?;
-            erste.get_or_insert(id);
+            ids.push(id);
         }
         Ok(Entschieden {
             ergebnis: Ergebnis::Rueckfrage,
-            rueckfrage_id: erste,
+            rueckfrage_id: ids.first().copied(),
+            rueckfrage_ids: ids,
         })
     }
 }
@@ -468,6 +500,7 @@ impl Command for BankumsatzKategorieVorschlagen {
         let nichts = Entschieden {
             ergebnis: Ergebnis::Nichts,
             rueckfrage_id: None,
+            rueckfrage_ids: vec![],
         };
         let offen: Option<(Uuid, Uuid)> = sqlx::query_as(
             "select r.id, v.betrieb_id from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
@@ -516,13 +549,18 @@ impl Command for BankumsatzKategorieVorschlagen {
         };
         let (entscheid, verbrauch) = entscheidung.fragen(&frage).await;
         verbrauch_melden(ctx, json!({ "umsatz_id": u.umsatz_id }), verbrauch);
+        let text = |k: &str| alle.iter().find(|x| x.schluessel == k).map(|x| x.satz.clone());
         let (ergebnis, vorschlag) = match entscheid {
             Entscheid::Gewaehlt { option, gruende, .. } if ohne_beleg.iter().any(|k| k.schluessel == option) => (
                 Ergebnis::Vorgeschlagen,
-                json!({ "antwort": "kein_beleg", "kategorie": option, "gruende": gruende }),
+                json!({ "antwort": "kein_beleg", "kategorie_text": text(&option), "kategorie": option, "gruende": gruende }),
             ),
-            Entscheid::Gewaehlt { .. } => (Ergebnis::BelegFehlt, serde_json::Value::Null),
-            Entscheid::Rueckfrage { grund } => {
+            // Vorsteuer only from the Rechnung: the proposal is to bring the Beleg.
+            Entscheid::Gewaehlt { option, gruende, .. } => (
+                Ergebnis::BelegFehlt,
+                json!({ "antwort": "beleg_folgt", "kategorie_text": text(&option), "kategorie": option, "gruende": gruende }),
+            ),
+            Entscheid::Rueckfrage { grund, .. } => {
                 tracing::info!(umsatz = %u.umsatz_id, "decision port: {grund}");
                 (Ergebnis::Rueckfrage, serde_json::Value::Null)
             }
@@ -536,6 +574,7 @@ impl Command for BankumsatzKategorieVorschlagen {
         Ok(Entschieden {
             ergebnis,
             rueckfrage_id: Some(rid),
+            rueckfrage_ids: vec![rid],
         })
     }
 }

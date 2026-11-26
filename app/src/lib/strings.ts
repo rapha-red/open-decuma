@@ -1255,6 +1255,7 @@ export const S = {
   'abgleich.von_hand': { de: 'Zahlung, die von Hand erfasst war', en: 'A payment recorded by hand' },
   'abgleich.posten_ansehen': { de: 'Offenen Posten ansehen', en: 'View the open item' },
   'abgleich.zum_vorgang': { de: 'Zum Vorgang im Eingang', en: 'To the Vorgang in the Inbox' },
+  'rueckfrage.vorschlag': { de: 'Vorschlag: {was} ({grund}). Du bestätigst ihn mit der Antwort.', en: 'Proposal: {was} ({grund}). You confirm it with your answer.' },
   'abgleich.beleg_folgt': { de: 'Der Beleg folgt. Lade ihn hoch und ordne ihn hier zu.', en: 'The Beleg follows. Upload it and link it here.' },
   'abgleich.kandidaten': { de: 'Passt zu', en: 'Matches' },
   'abgleich.keine_kandidaten': { de: 'Keine Vorschläge', en: 'No proposals' },

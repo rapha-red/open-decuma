@@ -1096,6 +1096,14 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
         r[0]["frage"],
         "Welche Kategorie passt zu Zeile 2 dieses Belegs (53,50 €)?"
     );
+    // The most probable Kategorie below the threshold is preselected; the person confirms.
+    assert_eq!(
+        (
+            r[0]["vorschlag"]["antwort"].as_str(),
+            r[0]["vorschlag"]["grund"].as_str()
+        ),
+        (Some("buerobedarf"), Some("vorgeschlagen anhand der Angaben des Belegs"))
+    );
     let a = i
         .ok(
             &t,
@@ -1231,7 +1239,7 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     assert_eq!(r["art"], "bankumsatz_ohne_beleg", "{v}");
     assert_eq!(
         r["vorschlag"],
-        json!({ "antwort": "kein_beleg", "kategorie": "versicherung", "grund": "vorgeschlagen anhand von Empfänger und Verwendungszweck" })
+        json!({ "antwort": "kein_beleg", "kategorie": "versicherung", "kategorie_text": "Versicherung für den Betrieb", "grund": "vorgeschlagen anhand von Empfänger und Verwendungszweck" })
     );
     let gefragt = i.entscheidung.gefragt();
     let optionen = &gefragt[0].optionen;
@@ -1267,12 +1275,24 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
         en["rueckfragen"][0]["vorschlag"]["grund"],
         "proposed from the payee and the payment reference"
     );
-    // A Kategorie that needs a Beleg: the Rückfrage as it is, without a proposal.
+    // A Kategorie that needs a Beleg: the proposal is to bring the Rechnung.
     i.entscheidung.danach(antwort(&[("telefon_internet", 0.97)]));
     let (_, v) = i
         .umsatz_allein(&t, &m, "2026-03-28", "-59.50", "Muster Telefon GmbH", "Rechnung März")
         .await;
-    assert!(v["rueckfragen"][0]["vorschlag"].is_null(), "{v}");
+    assert_eq!(
+        (
+            v["rueckfragen"][0]["vorschlag"]["antwort"].as_str(),
+            v["rueckfragen"][0]["vorschlag"]["grund"].as_str()
+        ),
+        (
+            Some("beleg_folgt"),
+            Some(
+                "vorgeschlagen anhand der Angaben des Bankumsatzes; für „Telefon, Mobilfunk und Internet“ braucht es die Rechnung"
+            )
+        ),
+        "{v}"
+    );
     // Unsure: the Rückfrage as it is.
     i.entscheidung.danach(antwort(&[("beitraege", 0.3)]));
     let (_, v) = i

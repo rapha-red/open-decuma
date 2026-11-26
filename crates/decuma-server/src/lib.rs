@@ -400,7 +400,7 @@ impl App {
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
         // The model ports (ADR 0045), off by default: `http` is the generic chat-completions
         // provider configured by DECUMA_LESUNG_* / DECUMA_ENTSCHEIDUNG_*; `decuma dev` offers the
-        // OCR fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
+        // OCR fake with DECUMA_LESUNG=fake and the decision fake with DECUMA_ENTSCHEIDUNG=fake. Without a provider a Beleg is stored unread.
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let chat = |p: &str| decuma_ports::chat::ChatCompletions::from_vars(p, env).map(Arc::new);
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
@@ -424,7 +424,25 @@ impl App {
                     port: p,
                 })
             }
-            other => bail!("DECUMA_ENTSCHEIDUNG={other:?}: this build has no such decision provider (http)"),
+            // The fake under `decuma dev` answers what PUT /dev/entscheidung queued, else nothing.
+            "fake" if dev => {
+                let schwelle = env("DECUMA_ENTSCHEIDUNG_THRESHOLD")
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| (0.0..=1.0).contains(v))
+                    .ok_or_else(|| {
+                        anyhow::anyhow!("DECUMA_ENTSCHEIDUNG=fake needs DECUMA_ENTSCHEIDUNG_THRESHOLD (0 to 1)")
+                    })?;
+                let fake = Arc::new(decuma_ports::EntscheidungFake::default());
+                services
+                    .with(decuma_ports::Entscheidung {
+                        port: fake.clone(),
+                        schwelle,
+                    })
+                    .with_arc(fake)
+            }
+            other => bail!(
+                "DECUMA_ENTSCHEIDUNG={other:?}: this build has no such decision provider (http, or fake under decuma dev)"
+            ),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_HINWEISQUELLE=fake. Without one only rule Hinweise exist.
@@ -608,6 +626,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
             Router::new()
                 .route("/dev/lesung", get(dateien::lesung_liste))
                 .route("/dev/lesung/{hash}", put(dateien::lesung_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::EntscheidungFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/entscheidung", put(dateien::entscheidung_setzen))
                 .with_state(fake),
         );
     }

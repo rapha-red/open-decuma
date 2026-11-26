@@ -367,10 +367,13 @@
         {#if offen}
           <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
             <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
+            {#if offen.vorschlag}{@const vs = offen.vorschlag}
+              <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.antwort === 'beleg_folgt' ? null : vs.kategorie_text) ?? offen.antworten.find((x) => x.code === vs.antwort)?.text ?? vs.antwort, grund: vs.grund })}</p>
+            {/if}
             {#if offen.art === 'bankumsatz_ohne_beleg'}
               {#if umsatz}
                 <span class="actions left">
-                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class="btn" disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
+                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class={offen.vorschlag?.antwort === 'beleg_folgt' ? 'btn primary' : 'btn'} disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
                   <a class="btn" href={dorthin(`/ausgaben/zahlungen/${umsatz}`)}>{t('vorgang.im_abgleich')}</a>
                 </span>
               {/if}
@@ -438,7 +441,7 @@
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
-                {#each offen.antworten as a (a.code)}<button type="button" class="btn" disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+                {#each offen.antworten as a (a.code)}<button type="button" class={offen.vorschlag?.antwort === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.vorschlag?.antwort === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
               </div>
             {/if}
           </div>
