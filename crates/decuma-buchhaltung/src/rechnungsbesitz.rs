@@ -162,7 +162,12 @@ impl Command for Offen {
             let receipt_asked = crate::regeln::besitz_entscheidet(&tage);
             let supply = (leistung.is_none()
                 && supply_confirmed(ctx, beleg_id).await?.is_none()
-                && !crate::supply_date::question(belegdatum, f.belegart.as_ref().map(|x| x.wert), f.brutto_gesamt())
+                && !crate::supply_date::question(
+                    belegdatum,
+                    f.belegart.as_ref().map(|x| x.wert),
+                    f.brutto_gesamt(),
+                    crate::rechnungspruefung::kleinbetrag_grenze(ctx, belegdatum).await?,
+                )
                     .only_same_month)
                 .then_some(belegdatum);
             if !receipt_asked && supply.is_none() {

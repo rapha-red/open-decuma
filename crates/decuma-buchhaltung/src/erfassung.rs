@@ -676,7 +676,8 @@ pub(crate) async fn erfassen(
             match (leistung, tage.rechnung) {
                 (None, Some(r)) => {
                     let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
-                    return Err(crate::supply_date::question(r, d.belegart, brutto).error(n, &regel.bezeichnung));
+                    let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, r).await?;
+                    return Err(crate::supply_date::question(r, d.belegart, brutto, grenze).error(n, &regel.bezeichnung));
                 }
                 (Some(l), Some(r)) if bezahlt_sofort && crate::supply_date::prepaid_open(l, r) => {
                     match e.prepaid_period {

@@ -47,9 +47,10 @@ pub struct Question {
     pub only_same_month: bool,
 }
 
-pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Option<Betrag>) -> Question {
+/// `grenze`: the limit of a small-amount invoice on that day (rechnungspruefung::kleinbetrag_grenze).
+pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Option<Betrag>, grenze: Betrag) -> Question {
     let klein = matches!(belegart, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis))
-        || brutto.is_some_and(|b| b <= crate::rechnungspruefung::KLEINBETRAG);
+        || brutto.is_some_and(|b| b <= grenze);
     Question {
         proposal: belegdatum,
         only_same_month: !klein,
