@@ -1,0 +1,51 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 2 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"): the German labels of the
+# positions abschluss-ebilanz_nachtrag_2 adds (taxonomy 6.9, label linkbase de-gaap-ci-2025-04-01-label-de.xml,
+# role label), written by scripts/ebilanz-taxonomie.py bezeichnungen.
+art = "abschluss"
+kennung = "ebilanz_bezeichnung_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory"
+typ = "bezeichnung"
+bezeichnung = "Vorräte"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.advPaymPaid"
+typ = "bezeichnung"
+bezeichnung = "Vorräte, geleistete Anzahlungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.finishedAndMerch"
+typ = "bezeichnung"
+bezeichnung = "fertige Erzeugnisse und Waren"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.inProgress"
+typ = "bezeichnung"
+bezeichnung = "unfertige Erzeugnisse, unfertige Leistungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.inventory.material"
+typ = "bezeichnung"
+bezeichnung = "Roh-, Hilfs- und Betriebsstoffe"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym"
+typ = "bezeichnung"
+bezeichnung = "geleistete Anzahlungen und Anlagen im Bau, geleistete Anzahlungen auf Sachanlagen"
+

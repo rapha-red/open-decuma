@@ -164,13 +164,16 @@ async fn no_entry_for_land_or_assets_under_construction() {
         ("0215", "Unbebautes Grundstück Muster"),
         ("0705", "Anlage im Bau Muster"),
     ] {
-        i.ok(
-            &t,
-            &m,
-            "konto.anlegen",
-            json!({ "nummer": nummer, "art": "aktiv", "bezeichnung": bezeichnung }),
-        )
-        .await;
+        // 0705 (A. II. 4.) is a Konto of the Kontenrahmen Nachtrag 2 (Anzahlung auf Grundstücke).
+        if nummer == "0215" {
+            i.ok(
+                &t,
+                &m,
+                "konto.anlegen",
+                json!({ "nummer": nummer, "art": "aktiv", "bezeichnung": bezeichnung }),
+            )
+            .await;
+        }
         let (s, kauf) = i.buchen(&t, &m, "2026-07-01", nummer, "1800", "50000.00").await;
         assert_eq!(s, 200, "{kauf}");
         let neu = json!({ "buchung_id": kauf["buchung_id"], "bezeichnung": bezeichnung, "lieferung": "2026-07-01" });
