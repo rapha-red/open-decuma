@@ -1108,7 +1108,10 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
             r[0]["vorschlag"]["antwort"].as_str(),
             r[0]["vorschlag"]["grund"].as_str()
         ),
-        (Some("fachliteratur"), Some("vorgeschlagen anhand der Angaben des Belegs"))
+        (
+            Some("fachliteratur"),
+            Some("vorgeschlagen anhand der Angaben des Belegs")
+        )
     );
     assert!(r[0]["antworten"].as_array().unwrap().len() > 1, "{r:?}");
     let a = i
@@ -1161,7 +1164,10 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
     let gebucht = i
         .ok(&t, &m, "buchung.erfassen", v["vorschlag"]["erfassung"].clone())
         .await;
-    assert!(gebucht["buchung_id"].is_string(), "the split Vorschlag books: {gebucht}");
+    assert!(
+        gebucht["buchung_id"].is_string(),
+        "the split Vorschlag books: {gebucht}"
+    );
     i.ende().await;
 }
 

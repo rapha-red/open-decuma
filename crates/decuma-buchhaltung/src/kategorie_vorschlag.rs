@@ -129,7 +129,8 @@ async fn menge(
         .filter(|k| {
             schluessel(k).into_iter().any(|key| {
                 plan.regel(key).is_ok_and(|r| {
-                    vorschlagbar(k, r, ohne_beleg, satz_gelesen) && journal::zulassen(r, status, &plan.schluessel).is_ok()
+                    vorschlagbar(k, r, ohne_beleg, satz_gelesen)
+                        && journal::zulassen(r, status, &plan.schluessel).is_ok()
                 }) && plan.konto_der_regel(k.konto_fuer(key)).is_ok()
             })
         })
@@ -536,7 +537,15 @@ impl Command for BankumsatzKategorieVorschlagen {
         )
         .await?;
         // The Kategorien that need a Beleg are options too: a confident one asks for the Beleg.
-        let alle = menge(ctx, betrieb, tag, |k| k.steuerschluessel.values().collect(), false, false).await?;
+        let alle = menge(
+            ctx,
+            betrieb,
+            tag,
+            |k| k.steuerschluessel.values().collect(),
+            false,
+            false,
+        )
+        .await?;
         if ohne_beleg.is_empty() {
             return Ok(nichts);
         }

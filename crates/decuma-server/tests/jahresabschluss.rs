@@ -1273,8 +1273,9 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
     let fa = l["tax_offices"].as_array().unwrap();
     assert!(fa.len() > 600, "{}", fa.len());
     assert!(
-        fa.iter()
-            .any(|f| f["bufa_number"] == "9198" && f["test"] == true && f["name"].as_str().is_some_and(|n| !n.is_empty())),
+        fa.iter().any(|f| f["bufa_number"] == "9198"
+            && f["test"] == true
+            && f["name"].as_str().is_some_and(|n| !n.is_empty())),
         "{l}"
     );
     let (s, r) = i

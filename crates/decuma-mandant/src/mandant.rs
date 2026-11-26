@@ -921,13 +921,12 @@ impl Command for StammdatenAbSetzen {
         if let Some(b) = &p.bundesfinanzamtsnummer {
             let fa = crate::steuernummer::finanzaemter(ctx).await?;
             if !fa.is_empty() && !fa.iter().any(|f| &f.bufa == b) {
-                return Err(Error::new(
-                    Code::Validation,
-                    format!("{b} is no Finanzamt supported by ELSTER"),
-                )
-                .de(format!("{b} ist kein Finanzamt, das ELSTER kennt."))
-                .next("Choose the Finanzamt from tax_office.list.")
-                .next_de("Wähle das Finanzamt aus der Liste."));
+                return Err(
+                    Error::new(Code::Validation, format!("{b} is no Finanzamt supported by ELSTER"))
+                        .de(format!("{b} ist kein Finanzamt, das ELSTER kennt."))
+                        .next("Choose the Finanzamt from tax_office.list.")
+                        .next_de("Wähle das Finanzamt aus der Liste."),
+                );
             }
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {

@@ -7,6 +7,8 @@
 //! `verwaltung finanzaemter`, written by scripts/finanzaemter.py from the standalone ELSTER download).
 
 use decuma_commands::{Command, Ctx, Error, Kind};
+
+use crate::mandant::Leer;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -30,14 +32,8 @@ pub async fn finanzaemter(ctx: &mut Ctx) -> Result<Vec<Finanzamt>, Error> {
     )
     .fetch_optional(ctx.db())
     .await?;
-    Ok(inhalt
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default())
+    Ok(inhalt.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
 }
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "TaxOfficeList")]
@@ -119,13 +115,13 @@ impl Fehler {
 
 /// The 13-digit number: a number of 13 digits is taken as it is, else the Bescheid's way of the
 /// Land is read (`land`: its code), or with the Bundesfinanzamtsnummer `bufa` a number without
-/// Finanzamt (`BBB/UUUUP`). Every result passes [`pruefen`] against the list `fa`.
+/// Finanzamt (`BBB/UUUUP`). Every result passes [`pruefen`] against the list `aemter`.
 pub fn elster(
     eingabe: &str,
     land: Option<&str>,
     bufa: Option<&str>,
     r: &[Land],
-    fa: &[Finanzamt],
+    aemter: &[Finanzamt],
 ) -> Result<String, Fehler> {
     if eingabe
         .chars()
@@ -135,7 +131,7 @@ pub fn elster(
     }
     let z: String = eingabe.chars().filter(char::is_ascii_digit).collect();
     if z.len() == 13 {
-        pruefen(&z, r, fa)?;
+        pruefen(&z, r, aemter)?;
         return Ok(z);
     }
     let l = land.and_then(|k| r.iter().find(|l| l.kennung == k));
@@ -143,7 +139,7 @@ pub fn elster(
         // Bezirk, Unterscheidungsnummer and Prüfziffer without the Finanzamt: eight digits.
         if z.len() == 8 && l.is_none_or(|l| b.starts_with(&l.vorsatz)) {
             let nr = format!("{b}0{z}");
-            pruefen(&nr, r, fa)?;
+            pruefen(&nr, r, aemter)?;
             return Ok(nr);
         }
     }
@@ -168,7 +164,7 @@ pub fn elster(
                 if nr.len() != 13 {
                     return Err(Fehler::Schreibweise);
                 }
-                pruefen(&nr, r, fa)?;
+                pruefen(&nr, r, aemter)?;
                 return Ok(nr);
             }
         }
@@ -194,7 +190,9 @@ pub fn pruefen(nr: &str, r: &[Land], fa: &[Finanzamt]) -> Result<(), Fehler> {
         return Err(Fehler::Formal("die fünfte Stelle ist 0"));
     }
     if !fa.is_empty() && !fa.iter().any(|f| f.bufa == nr[..4]) {
-        return Err(Fehler::Formal("die Bundesfinanzamtsnummer steht nicht in der Liste der Finanzämter"));
+        return Err(Fehler::Formal(
+            "die Bundesfinanzamtsnummer steht nicht in der Liste der Finanzämter",
+        ));
     }
     // The Länder whose Landesnummer and Finanzamtsnummer make these four digits.
     let laender: Vec<&Land> = r
