@@ -573,6 +573,12 @@ async fn kassennamen(ctx: &mut Ctx, teile: &[Abschnitt]) -> Result<std::collecti
     Ok(out)
 }
 
+/// The UV-Jahresmeldung and the Lohnnachweis of a year: 16 February of the next year (§ 28a Abs. 2a,
+/// § 99 Abs. 1 SGB IV).
+pub fn uv_frist(jahr: i32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(jahr + 1, 2, 16).unwrap()
+}
+
 /// Six weeks after a day (§§ 6, 8 Abs. 1 DEÜV; kb: 01.01.2026 gives 12.02.2026).
 fn sechs_wochen(t: NaiveDate) -> NaiveDate {
     t + Days::new(42)
@@ -921,7 +927,7 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                 titel: format!("UV-Jahresmeldung {jahr} {name}"),
                 formular: "UV-Jahresmeldung (an Deutsche Rentenversicherung)".into(),
                 empfaenger: "Deutsche Rentenversicherung".into(),
-                frist: NaiveDate::from_ymd_opt(jahr + 1, 2, 16),
+                frist: Some(uv_frist(jahr)),
                 norm: "§ 28a Abs. 2a SGB IV".into(),
                 felder: vec![
                     feld("Abgabegrund", Some("92".into())),
@@ -948,7 +954,7 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
             titel: format!("Lohnnachweis zur Unfallversicherung {jahr}"),
             formular: "UV-Lohnnachweis (an BG oder Unfallkasse)".into(),
             empfaenger: "Unfallversicherungsträger".into(),
-            frist: NaiveDate::from_ymd_opt(jahr + 1, 2, 16),
+            frist: Some(uv_frist(jahr)),
             norm: "§ 99 Abs. 1 SGB IV".into(),
             felder: vec![
                 feld("Unternehmensnummer", uv_nr.clone()),

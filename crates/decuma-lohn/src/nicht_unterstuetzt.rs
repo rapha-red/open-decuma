@@ -73,7 +73,7 @@ pub fn liste(formular: &[Value], sp: Sprache) -> Vec<UnsupportedCase> {
 /// The generated documentation (German, as the kb and the forms are).
 pub fn markdown(formular: &[Value]) -> String {
     let mut s = String::from(
-        "# Lohn: Fälle, die das Produkt nicht abrechnet\n\nGenerated from `crates/decuma-lohn/src/nicht_unterstuetzt.rs` and `regelwerk/formulardefinition-lsta-2026-01-01.toml` by `cargo test -p decuma-lohn` (UPDATE_SNAPSHOTS=1 rewrites it); the query `payroll.unsupported_cases` and the Lohn screen show the same list. Each case is refused where it occurs, with a next step; an agent settles it outside the product and does not work around the refusal.\n\n## Fälle\n\n| Schlüssel | Fall |\n|---|---|\n",
+        "# Lohn: Fälle, die das Produkt nicht abrechnet\n\nGenerated from `crates/decuma-lohn/src/nicht_unterstuetzt.rs` and `regelwerk/formulardefinition-lsta-2026-01-01.toml` by `cargo test -p decuma-lohn` (UPDATE_SNAPSHOTS=1 rewrites it); the query `payroll.unsupported_cases` and the Lohn screen show the same list. Each case is refused where it occurs, with a next step; an agent settles it outside the product and does not work around the refusal. An agent never operates the SV-Meldeportal: it may be filled by hand only (Nutzungsbedingungen des Portals); the prepared reports are for a person to type in.\n\n## Fälle\n\n| Schlüssel | Fall |\n|---|---|\n",
     );
     for x in liste(formular, Sprache::De).iter().filter(|x| x.kind == "case") {
         s.push_str(&format!("| {} | {} |\n", x.key, x.text));

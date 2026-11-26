@@ -42,21 +42,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Beitrag zur Unfallversicherung\"."
 
 [[abweichung]]
-id = "fristen-sv-011"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresmeldung\"."
-
-[[abweichung]]
-id = "fristen-sv-012"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnnachweis zur Unfallversicherung\"."
-
-[[abweichung]]
-id = "fristen-sv-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Anmeldung zur Sozialversicherung\"."
-
-[[abweichung]]
 id = "fristen-ustva-015"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Tag der Zahlung\"."
