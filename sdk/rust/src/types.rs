@@ -489,7 +489,7 @@ pub struct AccountRef {
 pub struct AccountRegistrierenPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anzeigename: Option<String>,
-    /// The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+    /// The code of an Einrichtungslink (`decuma setup-link`): creates the Account while
     /// registration is closed, with the address counted as confirmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub einrichtungscode: Option<String>,
@@ -13617,7 +13617,7 @@ impl crate::Client {
         self.command("account.wiederherstellungscodes_erzeugen", payload, opts)
             .await
     }
-    /// Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).
+    /// Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma reset-access on the server).
     pub async fn account_zugang_zuruecksetzen(
         &self,
         payload: &EinrichtungEmailPayload,
@@ -14635,7 +14635,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Uebertragen>, crate::Error> {
         self.command("inhaberschaft.uebertragen", payload, opts).await
     }
-    /// Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
+    /// Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma setup-link on the server).
     pub async fn installation_einrichtungscode_erzeugen(
         &self,
         payload: &Leer,

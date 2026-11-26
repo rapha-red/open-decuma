@@ -46,7 +46,7 @@ To create the first account, open this one-time link in your browser. Anyone who
 The link is printed only when the output is a terminal; in a log it would let whoever reads it create the account. Otherwise, and whenever you need a new one (it works 10 minutes and once):
 
 ```sh
-docker compose exec decuma decuma einrichtungslink
+docker compose exec decuma decuma setup-link
 ```
 
 The page behind the link creates the first account (e-mail and password; no confirmation mail, the link proves you have the server), offers the second factor and continues with your first Mandant. The second factor can wait; Decuma asks for it before a Freigabe, a password change, a new API-Schlüssel or a deletion.
@@ -122,7 +122,7 @@ docker compose cp decuma:/usr/local/bin/decuma ./decuma
 export DECUMA_URL=http://127.0.0.1:8080 DECUMA_API_KEY=<token>
 ./decuma mandant.get
 ./decuma file.store --media-type application/pdf --content @rechnung.pdf    # upload by path
-./decuma datei-laden <hash> --ziel kopie.pdf                                  # download to a path
+./decuma download <hash> --to kopie.pdf                                  # download to a path
 ./decuma mcp                                                                  # MCP on stdin/stdout
 ```
 
@@ -153,7 +153,7 @@ New persons join through an invitation from the Inhaber of a Mandant (Konto > Te
 - A forgotten password: the person enters the e-mail address and one of the recovery codes of the second factor, or the operator makes a one-time reset link (printed only to a terminal; the second factor and the recovery codes stay):
 
 ```sh
-docker compose exec decuma decuma zugang-zuruecksetzen erika@example.com
+docker compose exec decuma decuma reset-access erika@example.com
 ```
 
 ## By hand with Docker Compose
@@ -170,7 +170,7 @@ DECUMA_PUBLIC_URL=https://decuma.example.com
 EOF2
 docker compose up -d --build
 curl -fsS http://127.0.0.1:8080/health
-docker compose exec decuma decuma einrichtungslink
+docker compose exec decuma decuma setup-link
 ```
 
 Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_BIND` and `DECUMA_PORT` change address and port); point the reverse proxy there. `DECUMA_PUBLIC_URL` must be https unless it is an address of this machine or the home network: `serve` refuses plain http on a public address. Optional variables (`DECUMA_TIME_ZONE`, `DECUMA_STORAGE`, `AWS_*`, `DECUMA_SMTP_*`, `DECUMA_EMAIL_*`, `DECUMA_REGISTRATION`, `DECUMA_FLAGS`, `DECUMA_LINK_*`, `DECUMA_BUILD_JOBS`) are passed to the server only when `.env` sets them.
@@ -199,7 +199,7 @@ DECUMA_OWNER_DATABASE_URL=postgres://decuma_owner:...@localhost/decuma decuma mi
 DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_STORAGE=file:/var/lib/decuma/ablage decuma serve
 ```
 
-`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. The first account: `decuma einrichtungslink` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
+`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
 
 ## Configuration
 

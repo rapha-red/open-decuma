@@ -24,7 +24,7 @@ VERSION = DOC["info"]["version"]
 # the instance later does not break an older SDK.
 SKIP = {"Problem"}
 OP = re.compile(r"^/v1/(commands|queries)/([a-z0-9_.]+)$")
-FILES = {"/v1/files", "/v1/files/{ref}"}  # `hochladen` and `datei` of the hand-written cores
+FILES = {"/v1/files", "/v1/files/{ref}"}  # `upload` and `datei` of the hand-written cores
 RUST_KEYWORDS = set(
     "as async await box break const continue crate do dyn else enum extern false final fn for if impl in let loop "
     "macro match mod move mut override priv pub ref return self static struct super trait true try type typeof "
@@ -462,12 +462,12 @@ class Python:
             if o["kind"] == "commands":
                 methods.append(
                     f"    def {o['method']}(self, {arg}, *, idempotency_key: str | None = None, "
-                    f"begruendung: str | None = None) -> {r}:"
+                    f"rationale: str | None = None) -> {r}:"
                 )
                 methods.append(f"        {json.dumps(o['summary'], ensure_ascii=False)}")
                 methods.append(
                     f'        return self.command("{o["name"]}", payload, idempotency_key=idempotency_key, '
-                    "begruendung=begruendung)"
+                    "rationale=rationale)"
                 )
             else:
                 methods.append(f"    def {o['method']}(self, {arg}) -> {r}:")

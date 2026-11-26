@@ -40,8 +40,8 @@
   const gehostet = $derived(app.links.gehostet === true)
   const ohneMail = $derived(app.links.zustellung === 'protokoll')
   const dev = $derived(app.links.zustellung === 'dev_post')
-  const LINK_BEFEHL = 'docker compose exec decuma decuma einrichtungslink'
-  const resetBefehl = $derived(`docker compose exec decuma decuma zugang-zuruecksetzen ${/^\S+@\S+\.\S+$/.test(email.trim()) ? email.trim() : t('sh.fp.platz')}`)
+  const LINK_BEFEHL = 'docker compose exec decuma decuma setup-link'
+  const resetBefehl = $derived(`docker compose exec decuma decuma reset-access ${/^\S+@\S+\.\S+$/.test(email.trim()) ? email.trim() : t('sh.fp.platz')}`)
   const kopieren = async (text: string) => {
     await navigator.clipboard?.writeText(text)
     toast(t('toast.kopiert'))

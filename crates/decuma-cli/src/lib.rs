@@ -184,7 +184,7 @@ pub use decuma_commands::inline_schema;
 const RESERVED: &[&str] = &[
     "payload",
     "payload-file",
-    "begruendung",
+    "rationale",
     "idempotency-key",
     "mandant",
     "output",
@@ -320,15 +320,15 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
             }
             if e.kind == Kind::Query {
                 cmd = cmd.arg(
-                    Arg::new("ausgabe")
-                        .long("ausgabe")
+                    Arg::new("out")
+                        .long("out")
                         .help("With --format csv, xlsx or pdf: write the exported file to this path"),
                 );
             }
             if e.kind == Kind::Command {
                 cmd = cmd.arg(
-                    Arg::new("begruendung")
-                        .long("begruendung")
+                    Arg::new("rationale")
+                        .long("rationale")
                         .help("Why you issue this Command; stored in the Verlauf"),
                 );
             }
@@ -454,11 +454,11 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
     };
     let mut client = Client::new(m.get_one::<String>("url").unwrap(), token, mandant);
     client.sprache = sprache_aus_lang();
-    let begruendung = m.try_get_one::<String>("begruendung").ok().flatten().cloned();
+    let begruendung = m.try_get_one::<String>("rationale").ok().flatten().cloned();
     let key = m.try_get_one::<String>("idempotency-key").ok().flatten().cloned();
     match client.call(entry.kind, name, payload, begruendung, key).await {
         Ok(mut v) => {
-            if let Some(pfad) = m.try_get_one::<String>("ausgabe").ok().flatten() {
+            if let Some(pfad) = m.try_get_one::<String>("out").ok().flatten() {
                 use base64::Engine;
                 let Some(bytes) = v["file"]["content"]
                     .as_str()

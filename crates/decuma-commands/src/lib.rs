@@ -37,11 +37,13 @@ pub enum Freigabeklasse {
     ExternalCommunication,
     /// The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the
     /// Freigaberichtlinie; an API-Schlüssel needs ledger_write for it.
+    #[serde(rename = "bulk_correction")]
     Sammelkorrektur,
     /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register;
     /// Verwaltung 1, D-255): its Freigabe and "eingereicht am". Its own row of the
     /// Freigaberichtlinie, open to an API-Schlüssel or the Agent, never to a Regel. Not a Meldung:
     /// the Freigabe of a Meldung stays a human's whatever this row says.
+    #[serde(rename = "submission")]
     Einreichung,
 }
 

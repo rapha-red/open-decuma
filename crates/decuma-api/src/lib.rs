@@ -379,9 +379,9 @@ pub fn openapi(registry: &Registry) -> Value {
             "x-decuma": {
                 "kind": e.kind,
                 "scope": e.scope,
-                "approval_class": e.freigabeklasse,
+                "approvalClass": e.freigabeklasse,
                 "idempotent": e.idempotent,
-                "humanInhaberOnly": e.human_inhaber_only,
+                "humanOwnerOnly": e.human_inhaber_only,
                 "secondFactor": e.zweiter_faktor,
                 "flag": e.flag,
             },
@@ -417,8 +417,8 @@ pub fn openapi(registry: &Registry) -> Value {
         "/v1/files/{ref}".into(),
         json!({ "get": {
             "operationId": "dateien.laden",
-            "summary": "Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path>",
-            "tags": ["dateien"],
+            "summary": "Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma download <ref> --to <path>",
+            "tags": ["files"],
             "security": [{ "bearer": [] }, { "cookie": [] }],
             "parameters": [
                 { "name": "ref", "in": "path", "required": true, "schema": { "type": "string" } },

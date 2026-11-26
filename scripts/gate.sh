@@ -17,7 +17,7 @@ STEP_PREFIX=gate STEP_STOP=1 STEP_LOGS=target/gate-logs
 step leakguard python3 scripts/leakguard.py --all
 step fmt cargo fmt --all --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
-step regelwerk cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
+step regelwerk cargo run -q -p decuma-server --bin decuma -- check-rule-data regelwerk
 step regelwerk-versionen python3 scripts/regelwerk-versionen.py
 # The local oracles (scripts/orakel/) need java or docker; without them the format cases that use
 # them are listed as skipped.

@@ -286,7 +286,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server). */
+        /** Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma reset-access on the server). */
         post: operations["account.zugang_zuruecksetzen"];
         delete?: never;
         options?: never;
@@ -2428,7 +2428,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server). */
+        /** Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma setup-link on the server). */
         post: operations["installation.einrichtungscode_erzeugen"];
         delete?: never;
         options?: never;
@@ -4959,7 +4959,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path> */
+        /** Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma download <ref> --to <path> */
         get: operations["dateien.laden"];
         put?: never;
         post?: never;
@@ -8248,7 +8248,7 @@ export interface components {
             /** @default null */
             anzeigename?: string | null;
             /**
-             * @description The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+             * @description The code of an Einrichtungslink (`decuma setup-link`): creates the Account while
              *     registration is closed, with the address counted as confirmed.
              * @default null
              */

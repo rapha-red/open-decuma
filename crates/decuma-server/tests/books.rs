@@ -325,7 +325,7 @@ async fn path_of_the_goal_over_rest_and_cli_without_a_reading_port() {
     ]);
     let zurueck = dir.join("zurueck.pdf");
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args(["datei-laden", d["hash"].as_str().unwrap(), "--ziel"])
+        .args(["download", d["hash"].as_str().unwrap(), "--to"])
         .arg(&zurueck)
         .env("DECUMA_URL", &i.url)
         .env("DECUMA_API_KEY", &key)

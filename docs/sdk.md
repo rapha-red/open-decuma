@@ -10,7 +10,7 @@ From a checkout (the SDKs are not on a package index yet):
 |---|---|---|
 | Python 3.11+ | `pip install ./sdk/python` (no dependency) | `Decuma.from_env().journal_list({"per_page": 5})` |
 | TypeScript, Node 22.18+ | `(cd sdk/typescript && npm ci)` builds `dist/`, then `npm install <checkout>/sdk/typescript` | `await Decuma.fromEnv().query('journal.list', { pro_seite: 5 })` |
-| Rust | `decuma-sdk = { path = "<checkout>/sdk/rust" }` | `Client::from_env()?.journal_list(&abfrage).await?` |
+| Rust | `decuma-sdk = { path = "<checkout>/sdk/rust" }` | `Client::from_env()?.journal_list(&params).await?` |
 
 The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` (README, "Build on it").
 
@@ -18,18 +18,18 @@ The examples in `sdk/*/examples/` run from the checkout without installing. A lo
 
 | What | Python | TypeScript | Rust |
 |---|---|---|---|
-| Client | `Decuma(url, token=, mandant=, sprache=, timeout=)` | `new Decuma(url, {token, mandant, sprache, timeout})` | `Client::new(url).token(..).mandant(..).sprache(..).timeout(..)` |
+| Client | `Decuma(url, token=, mandant=, language=, timeout=)` | `new Decuma(url, {token, mandant, language, timeout})` | `Client::new(url).token(..).mandant(..).language(..).timeout(..)` |
 | From the environment | `Decuma.from_env()` | `Decuma.fromEnv()` | `Client::from_env()` |
-| Sign a person in | `d.anmelden(email, passwort, code=None)` | `await d.anmelden(email, passwort, code?)` | `client.anmelden(email, passwort, code).await?` |
+| Sign a person in | `d.sign_in(email, password, code=None)` | `await d.sign_in(email, password, code?)` | `client.sign_in(email, password, code).await?` |
 
 `from_env` reads `DECUMA_URL` (default `http://127.0.0.1:8080`) and `DECUMA_API_KEY`, as the CLI does.
 
 Two kinds of credential, both sent as `Authorization: Bearer`:
 
 - **API-Schlüssel**: for a harness. Bound to one Mandant (no `Decuma-Mandant`), limited to the Freigabeklassen it was created with (without any it only reads: queries and exports, no other Command; ADR 0047), never able to do what is for a human only. A person creates it (`api_key.create`, second factor required) and sees the secret once.
-- **Session**: for a person. `anmelden` keeps the token; a session works on every Mandant of the person, so set `mandant` (`Decuma-Mandant`) before a Mandant call. Use a session to set a harness up (create the key, set the Freigaberichtlinie), not to run it.
+- **Session**: for a person. `sign_in` keeps the token; a session works on every Mandant of the person, so set `mandant` (`Decuma-Mandant`) before a Mandant call. Use a session to set a harness up (create the key, set the Freigaberichtlinie), not to run it.
 
-`sprache` (`de` or `en`) chooses the language of `detail`, `next_step` and warning texts.
+`language` (`de` or `en`) chooses the language of `detail`, `next_step` and warning texts.
 
 ## Commands, queries, types
 
@@ -37,7 +37,7 @@ Every change is a Command, every read a query; both are called by their name, or
 
 Every schema of the document has an explicit, stable name (`BefehlPruefung`, `JournalGebucht`, `ListeEreigniszeile`; a test refuses a name the generator would number). On top, per operation: `<Operation>Payload` and `<Operation>Output` in Python and Rust (`BefehlPruefenPayload`, `BefehlPruefenOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
 
-Options of a Command call: `begruendung` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
+Options of a Command call: `rationale` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
 
 ## Tools: what may I call, would this call work
 
@@ -51,7 +51,7 @@ Options of a Command call: `begruendung` (why; stored in the Command-Log) and `i
 
 ## Errors
 
-A refusal is a `Problem`: `status`, `code` (a string, so a code of a later instance still arrives), `detail`, `next_step` (both in `sprache`), `needs_human`, and the whole body (`body`). Nothing was executed.
+A refusal is a `Problem`: `status`, `code` (a string, so a code of a later instance still arrives), `detail`, `next_step` (both in `language`), `needs_human`, and the whole body (`body`). Nothing was executed.
 
 | `code` | `status` | What a harness does |
 |---|---|---|
@@ -77,17 +77,17 @@ Every Command an Agent issues needs a non-empty Begründung (`validation` otherw
 
 ## Lists
 
-Every list query takes the same `Listenabfrage` (`text`, `von`, `bis`, `filter`, `sortierung`, `seite`, `pro_seite` up to 500, `format`) and answers one page: `zeilen`, `gesamt` (after the filters), `alle`, `seite`, `pro_seite`. To read all rows of a list use the iterator, which asks page after page:
+Every list query takes the same `Listenabfrage` (`text`, `von`, `bis`, `filter`, `sortierung`, `seite`, `pro_seite` up to 500, `format`) and answers one page: `rows`, `gesamt` (after the filters), `alle`, `seite`, `pro_seite`. To read all rows of a list use the iterator, which asks page after page:
 
-- Python: `for zeile in d.zeilen("journal.list", {"filter": {...}})`
-- TypeScript: `for await (const zeile of d.zeilen('journal.list', {...}))`
-- Rust: `let rows: Vec<types::Buchung> = client.zeilen("journal.list", &abfrage).await?`
+- Python: `for zeile in d.rows("journal.list", {"filter": {...}})`
+- TypeScript: `for await (const zeile of d.rows('journal.list', {...}))`
+- Rust: `let rows: Vec<types::Buchung> = client.rows("journal.list", &params).await?`
 
-The `format` values `csv`, `xlsx` and `pdf` return the file in `datei` (`dateiname`, `medientyp`, `inhalt`) for one query as it is, not per page.
+The `format` values `csv`, `xlsx` and `pdf` return the file in `datei` (`dateiname`, `media_type`, `content`) for one query as it is, not per page.
 
 ## Files
 
-`hochladen_pfad(pfad)` (`hochladenPfad`, `hochladen_pfad`) stores one file unchanged in the Belegablage and returns its SHA-256 `hash`. The media type follows the extension (`.pdf`, `.jpg`, `.png`, `.webp`, `.heic`, `.xml`) unless passed; the instance checks that the content is what it claims. `hochladen(bytes, medientyp)` is the same for bytes in memory. Then `beleg.deliver {seiten: [hash, ...]}` turns the stored pages into a Beleg, and `datei(hash)` returns a stored file or an export (the `download_url` of `mandant.export` ends in its reference).
+`upload_path(path)` (`uploadPath`, `upload_path`) stores one file unchanged in the Belegablage and returns its SHA-256 `hash`. The media type follows the extension (`.pdf`, `.jpg`, `.png`, `.webp`, `.heic`, `.xml`) unless passed; the instance checks that the content is what it claims. `upload(bytes, media_type)` is the same for bytes in memory. Then `beleg.deliver {seiten: [hash, ...]}` turns the stored pages into a Beleg, and `datei(hash)` returns a stored file or an export (the `download_url` of `mandant.export` ends in its reference).
 
 ## Events and webhooks
 
@@ -95,9 +95,9 @@ Every change leaves Events in the outbox. `event.types` lists the types with the
 
 A delivery is `POST <url>` with the body `{id, typ, at, daten}` and the header `Decuma-Signatur: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`. Check it with the SDK on the raw bytes you received, before parsing anything else:
 
-- Python: `ereignis = webhook_pruefen(geheimnis, header, body)` raises `ValueError`
-- TypeScript: `const ereignis = await webhookPruefen(geheimnis, header, body)` rejects
-- Rust: `webhook_pruefen(geheimnis, header, body, jetzt)` returns `Err(WebhookFehler)`
+- Python: `ereignis = verify_webhook(secret, header, body)` raises `ValueError`
+- TypeScript: `const ereignis = await verifyWebhook(secret, header, body)` rejects
+- Rust: `verify_webhook(secret, header, body, now)` returns `Err(WebhookError)`
 
 A wrong signature, a changed body and a delivery more than five minutes old (replay) are refused. The result is the Event; `typ` stays a string, so an Event type a later version adds, such as the usage report of a reading provider (`reading.usage`), arrives like any other: route on `typ`, ignore what you do not know. Answer with a 2xx within 10 seconds; a failed delivery is retried with a growing delay and a webhook that fails three times in a row is paused (`webhook.paused`). Delivery is at least once: deduplicate on `id`.
 

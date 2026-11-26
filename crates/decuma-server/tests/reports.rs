@@ -690,7 +690,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         "2026-06-30",
         "--format",
         "xlsx",
-        "--ausgabe",
+        "--out",
         pfad.to_str().unwrap(),
         "--output",
         "json",

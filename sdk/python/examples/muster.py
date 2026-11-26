@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run from a ch
 from decuma import Decuma  # noqa: E402
 
 d = Decuma(os.environ.get("DECUMA_URL", "http://127.0.0.1:8080"))
-d.token = d.session_sign_in({"email": "erika.muster@example.com", "password": "muster-passwort-2026"})["token"]
+d.token = d.session_sign_in({"email": "erika.muster@example.com", "password": "muster-password-2026"})["token"]
 for m in d.mandant_list()["rows"]:
     d.mandant = m["mandant_id"]
     j = d.journal_list()

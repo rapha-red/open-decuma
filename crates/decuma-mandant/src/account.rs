@@ -109,7 +109,7 @@ pub struct RegistrierenPayload {
     #[serde(default)]
     #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
-    /// The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+    /// The code of an Einrichtungslink (`decuma setup-link`): creates the Account while
     /// registration is closed, with the address counted as confirmed.
     #[serde(default)]
     pub einrichtungscode: Option<String>,

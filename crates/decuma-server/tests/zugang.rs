@@ -2291,7 +2291,7 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     assert!(
-        r["next_step"].as_str().unwrap().contains("decuma einrichtungslink"),
+        r["next_step"].as_str().unwrap().contains("decuma setup-link"),
         "{r}"
     );
     // Nobody but the installation makes a code.

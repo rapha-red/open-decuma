@@ -15,8 +15,8 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
         Freigabeklasse::Filing => "filing",
         Freigabeklasse::Money => "money",
         Freigabeklasse::ExternalCommunication => "external_communication",
-        Freigabeklasse::Sammelkorrektur => "sammelkorrektur",
-        Freigabeklasse::Einreichung => "einreichung",
+        Freigabeklasse::Sammelkorrektur => "bulk_correction",
+        Freigabeklasse::Einreichung => "submission",
     }
 }
 
