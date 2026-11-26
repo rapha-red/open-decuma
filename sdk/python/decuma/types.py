@@ -96,6 +96,7 @@ class AbgleichKlaerenPayload(TypedDict):
     antwort: Antwort
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     kategorie: NotRequired[str | None]
+    prepayment_for: NotRequired[PrepaymentFor | None]
     steuersatz: NotRequired[Decimal | str | None]
     umsatz_id: str
 
@@ -8970,7 +8971,7 @@ class Methods:
         return self.command("bankumsaetze.vorgelegt_entscheiden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankumsatz_klaeren(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbgleichGeklaert:
-        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
+        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
         return self.command("bankumsatz.klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankumsatz_loesen(self, payload: UmsatzId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geloest:

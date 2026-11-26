@@ -898,7 +898,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
+        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bankumsatz.klaeren"];
         delete?: never;
         options?: never;
@@ -7942,7 +7942,7 @@ export interface components {
             umsatz_id: string;
         };
         AbgleichGrund: {
-            /** @description betrag, rechnungsnummer, name, iban, datum. */
+            /** @description betrag, rechnungsnummer, anzahlungsrechnung, name, iban, datum. */
             code: string;
             text: string;
         };
@@ -7952,6 +7952,13 @@ export interface components {
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /** @default null */
             kategorie?: string | null;
+            /**
+             * @description With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.
+             *     It is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into
+             *     the same Vorgang later moves its tax share to the Vorsteuer.
+             * @default null
+             */
+            prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
             /** @default null */
             steuersatz?: string | number | null;
             /** Format: uuid */

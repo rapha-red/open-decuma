@@ -1768,11 +1768,13 @@ impl Command for Klaeren {
         };
         let buchung_id = match p.antwort {
             Antwort::BelegFolgt => {
-                eingang::zustand_setzen(ctx, vorgang, "neu").await?;
-                match p.prepayment_for {
+                let id = match p.prepayment_for {
                     Some(pf) => Some(crate::anzahlung::vorab_buchen(ctx, &u, &konto, vorgang, pf).await?),
                     None => None,
-                }
+                };
+                // The Vorgang waits for the Beleg, also with the Anzahlung booked.
+                eingang::zustand_setzen(ctx, vorgang, "neu").await?;
+                id
             }
             Antwort::KeinBeleg => {
                 let kategorie = p.kategorie.clone().ok_or_else(|| {

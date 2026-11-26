@@ -162,7 +162,7 @@ pub struct AbgleichGeklaert {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AbgleichGrund {
-    /// betrag, rechnungsnummer, name, iban, datum.
+    /// betrag, rechnungsnummer, anzahlungsrechnung, name, iban, datum.
     pub code: String,
     pub text: String,
 }
@@ -174,6 +174,11 @@ pub struct AbgleichKlaerenPayload {
     pub eigenbeleg: Option<EigenbelegEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kategorie: Option<String>,
+    /// With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.
+    /// It is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into
+    /// the same Vorgang later moves its tax share to the Vorsteuer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepayment_for: Option<PrepaymentFor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<rust_decimal::Decimal>,
     pub umsatz_id: uuid::Uuid,
@@ -13996,7 +14001,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
         self.command("bankumsaetze.vorgelegt_entscheiden", payload, opts).await
     }
-    /// Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
+    /// Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
     pub async fn bankumsatz_klaeren(
         &self,
         payload: &AbgleichKlaerenPayload,
