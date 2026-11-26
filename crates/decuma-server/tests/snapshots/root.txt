@@ -841,6 +841,8 @@ Commands:
           Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day.
   sv_meldung.zuruecknehmen
           Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
+  tax_office.list
+          The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer and name in the exact wording, test Finanzämter marked; source and data date in the rule data verwaltung finanzaemter.
   team.liste
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
   umsatzsteuer.nicht_faellig_umbuchen

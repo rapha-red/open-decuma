@@ -96,6 +96,7 @@ class AbgleichKlaerenPayload(TypedDict):
     antwort: Antwort
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     kategorie: NotRequired[str | None]
+    prepayment_for: NotRequired[PrepaymentFor | None]
     steuersatz: NotRequired[Decimal | str | None]
     umsatz_id: str
 
@@ -734,6 +735,14 @@ class AnwendenPayload(TypedDict):
     umstieg_id: str
 
 
+class AnzahlungAbzug(TypedDict):
+    "An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):\nthe Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received."
+    net: Decimal | str
+    number: str
+    received_until: str
+    tax: Decimal | str
+
+
 class ArbeitnehmerAenderung(TypedDict):
     arbeitnehmer_id: str
     gueltig_ab: str
@@ -916,6 +925,7 @@ class Aussetzung(TypedDict):
 class AusstellenPayload(TypedDict):
     rechnung_id: str
     rechnungsdatum: NotRequired[str | None]
+    unrelated_anzahlungen: NotRequired[bool]
 
 
 class Austritt(TypedDict):
@@ -2406,12 +2416,15 @@ class Erfassung(TypedDict):
     betrieb_id: NotRequired[str | None]
     bewirtung: NotRequired[Bewirtung | None]
     bezahlt: NotRequired[Bezahlt | None]
+    deducted_on_invoice: NotRequired[Decimal | str | None]
     e_rechnung_weg: NotRequired[FormWeg | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     erstattet: NotRequired[bool | None]
     erstattung: NotRequired[bool]
     geschaeftspartner_id: NotRequired[str | None]
     gesellschafter_id: NotRequired[str | None]
+    prepayment_for: NotRequired[PrepaymentFor | None]
+    prepayments: NotRequired[list[str] | None]
     text: NotRequired[str | None]
     vorgang_id: NotRequired[str | None]
 
@@ -5798,7 +5811,9 @@ class RahmenPayload(TypedDict):
 
 class Rechnung(TypedDict):
     absender: Absender
+    amount_due: Decimal | str
     angebot_id: NotRequired[str | None]
+    anzahlungen: list[str]
     art: str
     ausgestellt_am: NotRequired[str | None]
     ausgestellt_von: NotRequired[Any]
@@ -5806,6 +5821,7 @@ class Rechnung(TypedDict):
     bezug: NotRequired[RechnungBezug | None]
     buchung_id: NotRequired[str | None]
     dateien: list[RechnungDatei]
+    deductions: list[AnzahlungAbzug]
     eigene_nummer: bool
     empfaenger_unternehmer: NotRequired[bool | None]
     erstellt_am: str
@@ -5826,14 +5842,18 @@ class Rechnung(TypedDict):
     positionen: list[Position]
     posten_id: NotRequired[str | None]
     quelle: NotRequired[str | None]
+    received_on: NotRequired[str | None]
     rechnung_id: str
     rechnungsdatum: NotRequired[str | None]
     serie_id: NotRequired[str | None]
+    service_time_not_agreed: bool
+    settled_by: NotRequired[str | None]
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
     summen: Summen
     teilleistungen: bool
     text: NotRequired[str | None]
+    unsettled_anzahlungen: list[str]
     wirksam_am: NotRequired[str | None]
     zahlungstermin_vereinbart: bool
     zahlungsziel_tage: NotRequired[int | None]
@@ -5856,12 +5876,16 @@ class RechnungDatei(TypedDict):
 
 class RechnungEingabe(TypedDict):
     angebot_id: NotRequired[str | None]
+    anzahlungen: NotRequired[list[str]]
+    art: NotRequired[Rechnungsart | None]
     betrieb_id: NotRequired[str | None]
     kunde_id: str
     leistungsdatum: NotRequired[str | None]
     leistungszeitraum: NotRequired[Leistungszeitraum | None]
     positionen: list[PositionEingabe]
+    received_on: NotRequired[str | None]
     rechnung_id: NotRequired[str | None]
+    service_time_not_agreed: NotRequired[bool]
     teilleistungen: NotRequired[bool]
     text: NotRequired[str | None]
     zahlungstermin_vereinbart: NotRequired[bool]
@@ -6764,6 +6788,17 @@ class Tat(TypedDict):
     ergebnis: str
     objekt: RegelObjekt
     seq: NotRequired[int | None]
+
+
+class TaxOffice(TypedDict):
+    "A Finanzamt supported by ELSTER: its Bundesfinanzamtsnummer and its name in the exact wording."
+    bufa_number: str
+    name: str
+    test: NotRequired[bool]
+
+
+class TaxOfficeList(TypedDict):
+    tax_offices: list[TaxOffice]
 
 
 class TeamAngenommen(TypedDict):
@@ -8117,8 +8152,10 @@ OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
+PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
 ProduktArt = Literal["leistung", "lieferung"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
+Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
 Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
 RechtstexteArt = Literal["agb", "datenschutz", "avv"]
 RegelArt = Literal["kontierungsregel", "automatisierung", "webhook_aktion"]
@@ -8136,7 +8173,7 @@ UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
 Vorzeichen = VorzeichenImBetrag | VorzeichenKennzeichen
-ZahlungArt = Literal["forderung", "verbindlichkeit"]
+ZahlungArt = Literal["forderung", "verbindlichkeit", "anzahlung"]
 ZahlungWeg = Literal["bank", "bar", "privat_ausgelegt"]
 Zeitanteil = Literal["monate_mit_abgangsmonat", "monate_ohne_abgangsmonat", "tage"]
 Zugriffsart = Literal["teammitglied", "berater"]
@@ -9008,6 +9045,8 @@ SteuerzahlungenPlanPayload = ZahlungsplanJahrPayload
 SteuerzahlungenPlanOutput = Plan
 SucheOutput = SucheAusgabe
 SvMeldungListeOutput = SvMeldungen
+TaxOfficeListPayload = Leer
+TaxOfficeListOutput = TaxOfficeList
 TeamListePayload = Listenabfrage
 TeamListeOutput = ListeTeamzeile
 UmsatzsteuererklaerungLesenPayload = ErklaerungJahrPayload
@@ -9268,7 +9307,7 @@ class Methods:
         return self.command("bankumsatz.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankumsatz_klaeren(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbgleichGeklaert:
-        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
+        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
         return self.command("bankumsatz.klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankumsatz_loesen(self, payload: UmsatzId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geloest:
@@ -10846,6 +10885,10 @@ class Methods:
     def sv_meldung_liste(self, payload: SvMeldungListePayload) -> SvMeldungen:
         "The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal."
         return self.query("sv_meldung.liste", payload)
+
+    def tax_office_list(self, payload: Leer | None = None) -> TaxOfficeList:
+        "The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer and name in the exact wording, test Finanzämter marked; source and data date in the rule data verwaltung finanzaemter."
+        return self.query("tax_office.list", payload)
 
     def team_liste(self, payload: Listenabfrage | None = None) -> ListeTeamzeile:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."

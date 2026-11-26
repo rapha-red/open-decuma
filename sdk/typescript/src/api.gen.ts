@@ -932,7 +932,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
+        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bankumsatz.klaeren"];
         delete?: never;
         options?: never;
@@ -7672,6 +7672,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/tax_office.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer and name in the exact wording, test Finanzämter marked; source and data date in the rule data verwaltung finanzaemter. */
+        post: operations["tax_office.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/team.liste": {
         parameters: {
             query?: never;
@@ -8146,7 +8163,7 @@ export interface components {
             umsatz_id: string;
         };
         AbgleichGrund: {
-            /** @description betrag, rechnungsnummer, name, iban, datum. */
+            /** @description betrag, rechnungsnummer, anzahlungsrechnung, name, iban, datum. */
             code: string;
             text: string;
         };
@@ -8156,6 +8173,13 @@ export interface components {
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /** @default null */
             kategorie?: string | null;
+            /**
+             * @description With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.
+             *     It is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into
+             *     the same Vorgang later moves its tax share to the Vorsteuer.
+             * @default null
+             */
+            prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
             /** @default null */
             steuersatz?: string | number | null;
             /** Format: uuid */
@@ -9155,6 +9179,17 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        /**
+         * @description An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):
+         *     the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
+         */
+        AnzahlungAbzug: {
+            net: string | number;
+            number: string;
+            /** Format: date */
+            received_until: string;
+            tax: string | number;
+        };
         ArbeitnehmerAenderung: {
             /** Format: uuid */
             arbeitnehmer_id: string;
@@ -9417,6 +9452,12 @@ export interface components {
              * @default null
              */
             rechnungsdatum?: string | null;
+            /**
+             * @description The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
+             *     settled: none of them belongs to this supply.
+             * @default false
+             */
+            unrelated_anzahlungen?: boolean;
         };
         Austritt: {
             /** Format: uuid */
@@ -11973,6 +12014,11 @@ export interface components {
              */
             bezahlt?: components["schemas"]["Bezahlt"] | null;
             /**
+             * @description The gross the invoice itself deducts as paid in advance (BT-113), if any.
+             * @default null
+             */
+            deducted_on_invoice?: string | number | null;
+            /**
              * @description An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
              *     rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
              * @default null
@@ -12000,6 +12046,20 @@ export interface components {
              * @default null
              */
             gesellschafter_id?: string | null;
+            /**
+             * @description A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
+             *     amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie
+             *     (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
+             * @default null
+             */
+            prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
+            /**
+             * @description A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
+             *     settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
+             *     asked (Rückfrage `anzahlung_zugehoerig`).
+             * @default null
+             */
+            prepayments?: string[] | null;
             /** @default null */
             text?: string | null;
             /**
@@ -16978,6 +17038,12 @@ export interface components {
             posten_id: string;
             rest: string | number;
         };
+        /**
+         * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
+         *     on until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung,
+         *     welches Konto"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+         */
+        PrepaymentFor: ("building" | "machinery" | "equipment") | "goods" | "intangible_asset" | "land" | "service";
         PrivatAngabePayload: {
             /** @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn. */
             art: string;
@@ -17252,8 +17318,12 @@ export interface components {
         };
         Rechnung: {
             absender: components["schemas"]["Absender"];
+            /** @description The gross less the Anzahlungen deducted. */
+            amount_due: string | number;
             /** Format: uuid */
             angebot_id?: string | null;
+            /** @description schluss: the Anzahlungsrechnungen named; anzahlung: the Schlussrechnung that settled it. */
+            anzahlungen: string[];
             art: string;
             /** Format: date-time */
             ausgestellt_am?: string | null;
@@ -17268,6 +17338,8 @@ export interface components {
             /** Format: uuid */
             buchung_id?: string | null;
             dateien: components["schemas"]["RechnungDatei"][];
+            /** @description schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today). */
+            deductions: components["schemas"]["AnzahlungAbzug"][];
             eigene_nummer: boolean;
             /** @description steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE). */
             empfaenger_unternehmer?: boolean | null;
@@ -17297,12 +17369,17 @@ export interface components {
             /** Format: uuid */
             posten_id?: string | null;
             quelle?: string | null;
+            /** Format: date */
+            received_on?: string | null;
             /** Format: uuid */
             rechnung_id: string;
             /** Format: date */
             rechnungsdatum?: string | null;
             /** Format: uuid */
             serie_id?: string | null;
+            service_time_not_agreed: boolean;
+            /** Format: uuid */
+            settled_by?: string | null;
             /** Format: uuid */
             storniert_durch?: string | null;
             /** Format: uuid */
@@ -17310,6 +17387,11 @@ export interface components {
             summen: components["schemas"]["Summen"];
             teilleistungen: boolean;
             text?: string | null;
+            /**
+             * @description An Entwurf of a Rechnung: the Anzahlungsrechnungen of its Kunde with money received and not
+             *     settled; issuing asks whether one belongs to this supply (`unrelated_anzahlungen`).
+             */
+            unsettled_anzahlungen: string[];
             /** Format: date */
             wirksam_am?: string | null;
             zahlungstermin_vereinbart: boolean;
@@ -17337,6 +17419,19 @@ export interface components {
              */
             angebot_id?: string | null;
             /**
+             * @description schluss: the Anzahlungsrechnungen of this order.
+             * @default []
+             */
+            anzahlungen?: string[];
+            /**
+             * @description rechnung (default), anzahlung (an Anzahlungsrechnung: `leistungsdatum` or
+             *     `leistungszeitraum` is the expected time of the supply, § 31 Abs. 4 UStDV) or schluss (a
+             *     Schlussrechnung deducting the Anzahlungen received on `anzahlungen`, § 14 Abs. 5 UStG).
+             *     rechnung.entwurf_aendern keeps the kind unless one is given.
+             * @default null
+             */
+            art?: components["schemas"]["Rechnungsart"] | null;
+            /**
              * Format: uuid
              * @default null
              */
@@ -17352,11 +17447,24 @@ export interface components {
             leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
             positionen: components["schemas"]["PositionEingabe"][];
             /**
+             * Format: date
+             * @description anzahlung: the payment it bills was already received on this day (§ 14 Abs. 4 Satz 1 Nr. 6
+             *     UStG): before the invoice date it stands in the Rechnung and in BT-7; the payment itself is
+             *     recorded as usual (zahlung.erfassen, Bankumsatz).
+             * @default null
+             */
+            received_on?: string | null;
+            /**
              * Format: uuid
              * @description Only for rechnung.entwurf_aendern.
              * @default null
              */
             rechnung_id?: string | null;
+            /**
+             * @description anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).
+             * @default false
+             */
+            service_time_not_agreed?: boolean;
             /**
              * @description The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
              *     executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
@@ -17516,6 +17624,8 @@ export interface components {
             /** Format: int32 */
             zahlungsziel_tage?: number | null;
         };
+        /** @enum {string} */
+        Rechnungsart: "rechnung" | "anzahlung" | "schluss";
         RechnungspruefungBelegPayload: {
             /** Format: uuid */
             beleg_id: string;
@@ -18839,6 +18949,19 @@ export interface components {
              */
             seq?: number | null;
         };
+        /** @description A Finanzamt supported by ELSTER: its Bundesfinanzamtsnummer and its name in the exact wording. */
+        TaxOffice: {
+            bufa_number: string;
+            name: string;
+            /**
+             * @description A test Finanzamt of ELSTER (only for test filings).
+             * @default false
+             */
+            test?: boolean;
+        };
+        TaxOfficeList: {
+            tax_offices: components["schemas"]["TaxOffice"][];
+        };
         TeamAngenommen: {
             /** Format: uuid */
             mandant_id: string;
@@ -20097,8 +20220,7 @@ export interface components {
             /** Format: uuid */
             zahlung_id: string;
         };
-        /** @enum {string} */
-        ZahlungArt: "forderung" | "verbindlichkeit";
+        ZahlungArt: ("forderung" | "verbindlichkeit") | "anzahlung";
         ZahlungEingabe: {
             /**
              * Format: uuid
@@ -38795,6 +38917,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SvMeldungen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_office.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxOfficeList"];
                 };
             };
             /** @description Problem */
