@@ -3396,33 +3396,33 @@
       "AnzahlungAbzug": {
         "description": "An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):\nthe Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.",
         "properties": {
-          "netto": {
+          "net": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
           },
-          "nummer": {
+          "number": {
             "type": "string"
           },
-          "steuer": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "vereinnahmt_am": {
+          "received_until": {
             "format": "date",
             "type": "string"
+          },
+          "tax": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
           }
         },
         "required": [
-          "nummer",
-          "vereinnahmt_am",
-          "netto",
-          "steuer"
+          "number",
+          "received_until",
+          "net",
+          "tax"
         ],
         "type": "object"
       },
@@ -27366,22 +27366,16 @@
       },
       "Rechnung": {
         "properties": {
-          "abgerechnet_durch": {
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "absender": {
             "$ref": "#/components/schemas/Absender"
           },
-          "abzuege": {
-            "description": "schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today).",
-            "items": {
-              "$ref": "#/components/schemas/AnzahlungAbzug"
-            },
-            "type": "array"
+          "amount_due": {
+            "description": "The gross less the Anzahlungen deducted.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
           },
           "angebot_id": {
             "format": "uuid",
@@ -27423,6 +27417,13 @@
           "dateien": {
             "items": {
               "$ref": "#/components/schemas/RechnungDatei"
+            },
+            "type": "array"
+          },
+          "deductions": {
+            "description": "schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today).",
+            "items": {
+              "$ref": "#/components/schemas/AnzahlungAbzug"
             },
             "type": "array"
           },
@@ -27494,9 +27495,6 @@
           "kunde": {
             "$ref": "#/components/schemas/Geschaeftspartner"
           },
-          "leistung_nicht_vereinbart": {
-            "type": "boolean"
-          },
           "leistungsdatum": {
             "format": "date",
             "type": [
@@ -27567,6 +27565,16 @@
               "null"
             ]
           },
+          "service_time_not_agreed": {
+            "type": "boolean"
+          },
+          "settled_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "storniert_durch": {
             "format": "uuid",
             "type": [
@@ -27598,14 +27606,6 @@
             "type": [
               "string",
               "null"
-            ]
-          },
-          "zahlbetrag": {
-            "description": "The gross less the Anzahlungen deducted.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
             ]
           },
           "zahlungstermin_vereinbart": {
@@ -27650,9 +27650,9 @@
           "teilleistungen",
           "zahlungstermin_vereinbart",
           "anzahlungen",
-          "leistung_nicht_vereinbart",
-          "abzuege",
-          "zahlbetrag"
+          "service_time_not_agreed",
+          "deductions",
+          "amount_due"
         ],
         "type": "object"
       },
@@ -27723,11 +27723,6 @@
             "format": "uuid",
             "type": "string"
           },
-          "leistung_nicht_vereinbart": {
-            "default": false,
-            "description": "anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).",
-            "type": "boolean"
-          },
           "leistungsdatum": {
             "default": null,
             "format": "date",
@@ -27761,6 +27756,11 @@
               "string",
               "null"
             ]
+          },
+          "service_time_not_agreed": {
+            "default": false,
+            "description": "anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).",
+            "type": "boolean"
           },
           "teilleistungen": {
             "default": false,

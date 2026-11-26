@@ -59,13 +59,13 @@
   type Art = 'rechnung' | 'anzahlung' | 'schluss'
   const eigeneArt = !start || ['rechnung', 'anzahlung', 'schluss'].includes(start.art)
   let art = $state<Art>(eigeneArt && start ? (start.art as Art) : 'rechnung')
-  let nichtVereinbart = $state(!!start?.leistung_nicht_vereinbart)
+  let nichtVereinbart = $state(!!start?.service_time_not_agreed)
   let anzahlungen = $state<string[]>(start?.anzahlungen ?? [])
   let offeneAnz = $state<Rechnungszeile[]>([])
   $effect(() => {
     if (art !== 'schluss' || !kunde) return
     liste<Rechnungszeile>('rechnung.liste', { filter: { art: ['anzahlung'], kunde_id: [kunde] }, sort: 'nummer', seite: 1, pro: 100 }).then(
-      (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'abgerechnet'].includes(x.zustand) || anzahlungen.includes(x.rechnung_id))),
+      (l) => (offeneAnz = l.rows.filter((x) => !['entwurf', 'storniert', 'settled'].includes(x.zustand) || anzahlungen.includes(x.rechnung_id))),
       () => {},
     )
   })
@@ -98,7 +98,7 @@
     text: text.trim() ? text : undefined,
     art: eigeneArt ? art : undefined,
     anzahlungen: art === 'schluss' && anzahlungen.length ? anzahlungen : undefined,
-    leistung_nicht_vereinbart: art === 'anzahlung' && nichtVereinbart ? true : undefined,
+    service_time_not_agreed: art === 'anzahlung' && nichtVereinbart ? true : undefined,
   })
 
   // ---- keeping the Entwurf on the instance while typing ----

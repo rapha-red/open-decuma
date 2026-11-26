@@ -683,6 +683,14 @@ class AnwendenPayload(TypedDict):
     umstieg_id: str
 
 
+class AnzahlungAbzug(TypedDict):
+    "An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):\nthe Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received."
+    net: Decimal | str
+    number: str
+    received_until: str
+    tax: Decimal | str
+
+
 class ArbeitnehmerAenderung(TypedDict):
     arbeitnehmer_id: str
     gueltig_ab: str
@@ -5577,13 +5585,16 @@ class RahmenPayload(TypedDict):
 
 class Rechnung(TypedDict):
     absender: Absender
+    amount_due: Decimal | str
     angebot_id: NotRequired[str | None]
+    anzahlungen: list[str]
     art: str
     ausgestellt_am: NotRequired[str | None]
     ausgestellt_von: NotRequired[Any]
     betrieb_id: str
     buchung_id: NotRequired[str | None]
     dateien: list[RechnungDatei]
+    deductions: list[AnzahlungAbzug]
     eigene_nummer: bool
     empfaenger_unternehmer: NotRequired[bool | None]
     erstellt_am: str
@@ -5607,6 +5618,8 @@ class Rechnung(TypedDict):
     rechnung_id: str
     rechnungsdatum: NotRequired[str | None]
     serie_id: NotRequired[str | None]
+    service_time_not_agreed: bool
+    settled_by: NotRequired[str | None]
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
     summen: Summen
@@ -5628,12 +5641,15 @@ class RechnungDatei(TypedDict):
 
 class RechnungEingabe(TypedDict):
     angebot_id: NotRequired[str | None]
+    anzahlungen: NotRequired[list[str]]
+    art: NotRequired[Rechnungsart | None]
     betrieb_id: NotRequired[str | None]
     kunde_id: str
     leistungsdatum: NotRequired[str | None]
     leistungszeitraum: NotRequired[Leistungszeitraum | None]
     positionen: list[PositionEingabe]
     rechnung_id: NotRequired[str | None]
+    service_time_not_agreed: NotRequired[bool]
     teilleistungen: NotRequired[bool]
     text: NotRequired[str | None]
     zahlungstermin_vereinbart: NotRequired[bool]
@@ -7828,6 +7844,7 @@ PartnerRolle = Literal["kunde", "lieferant"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 ProduktArt = Literal["leistung", "lieferung"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
+Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
 Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
 RechtstexteArt = Literal["agb", "datenschutz", "avv"]
 RegelArt = Literal["kontierungsregel", "automatisierung", "webhook_aktion"]
@@ -7845,7 +7862,7 @@ UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
 Vorzeichen = VorzeichenImBetrag | VorzeichenKennzeichen
-ZahlungArt = Literal["forderung", "verbindlichkeit"]
+ZahlungArt = Literal["forderung", "verbindlichkeit", "anzahlung"]
 ZahlungWeg = Literal["bank", "bar", "privat_ausgelegt"]
 Zeitanteil = Literal["monate_mit_abgangsmonat", "monate_ohne_abgangsmonat", "tage"]
 Zugriffsart = Literal["teammitglied", "berater"]

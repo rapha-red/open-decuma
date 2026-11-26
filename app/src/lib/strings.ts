@@ -1307,7 +1307,7 @@ export const S = {
   'op.zustand.offen': { de: 'offen', en: 'open' },
   'op.zustand.ausgeglichen': { de: 'ausgeglichen', en: 'settled' },
   'op.zustand.guthaben': { de: 'Guthaben', en: 'credit' },
-  'op.zustand.abgerechnet': { de: 'abgerechnet', en: 'settled by the Schlussrechnung' },
+  'op.zustand.settled': { de: 'settled', en: 'settled by the Schlussrechnung' },
   'op.anzahlung': { de: 'Angeforderte Anzahlung', en: 'Requested prepayment' },
   'op.betrag': { de: 'Betrag', en: 'Amount' },
   'op.gezahlt.label': { de: 'Gezahlt', en: 'Paid' },

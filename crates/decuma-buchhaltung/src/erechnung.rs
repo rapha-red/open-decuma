@@ -66,10 +66,10 @@ pub struct Zeile {
 #[derive(Clone, Debug, Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AnzahlungAbzug")]
 pub struct Abzug {
-    pub nummer: String,
-    pub vereinnahmt_am: NaiveDate,
-    pub netto: Betrag,
-    pub steuer: Betrag,
+    pub number: String,
+    pub received_until: NaiveDate,
+    pub net: Betrag,
+    pub tax: Betrag,
 }
 
 impl Abzug {
@@ -79,11 +79,11 @@ impl Abzug {
         let d = |b: Betrag| crate::rechnung::betrag_text(b);
         format!(
             "Abzüglich Anzahlung gemäß Anzahlungsrechnung {}, vereinnahmt bis {}: {} EUR, darin Entgelt {} EUR und Umsatzsteuer {} EUR.",
-            self.nummer,
-            self.vereinnahmt_am.format("%d.%m.%Y"),
-            d(self.netto + self.steuer),
-            d(self.netto),
-            d(self.steuer)
+            self.number,
+            self.received_until.format("%d.%m.%Y"),
+            d(self.net + self.tax),
+            d(self.net),
+            d(self.tax)
         )
     }
 }
@@ -112,13 +112,13 @@ pub struct Beleg {
     pub notizen: Vec<String>,
     /// A Schlussrechnung (380): the Anzahlungen deducted, in BT-113 and BT-22.
     #[serde(default)]
-    pub abzuege: Vec<Abzug>,
+    pub deductions: Vec<Abzug>,
 }
 
 impl Beleg {
     /// BT-113: the gross of the Anzahlungen deducted.
     pub fn vorausbezahlt(&self) -> Betrag {
-        self.abzuege.iter().map(|a| a.netto + a.steuer).sum()
+        self.deductions.iter().map(|a| a.net + a.tax).sum()
     }
 }
 
@@ -270,7 +270,7 @@ fn gruppen(b: &Beleg, x: bool) -> Result<Vec<Gruppe>, Error> {
     }
     // BR-CO-16: BT-115 = BT-112 - BT-113; only a 380 deducts, and never more than its total.
     let brutto: Betrag = g.iter().map(|x| x.basis + x.steuer).sum();
-    if !b.abzuege.is_empty() && (b.typ != "380" || b.vorausbezahlt() > brutto) {
+    if !b.deductions.is_empty() && (b.typ != "380" || b.vorausbezahlt() > brutto) {
         return Err(validation(
             "the Anzahlungen deducted exceed the total of the Schlussrechnung",
             "Die abgezogenen Anzahlungen übersteigen den Gesamtbetrag der Schlussrechnung.",
@@ -370,7 +370,7 @@ fn notizen(b: &Beleg) -> Vec<String> {
         n.push(format!("Bezug auf die Rechnung {nr} vom {}.", d.format("%d.%m.%Y")));
     }
     n.extend(b.notizen.iter().cloned());
-    n.extend(b.abzuege.iter().map(Abzug::text));
+    n.extend(b.deductions.iter().map(Abzug::text));
     n
 }
 
@@ -598,7 +598,7 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
     w.attr("cbc:LineExtensionAmount", "currencyID", "EUR", &betrag(s.netto));
     w.attr("cbc:TaxExclusiveAmount", "currencyID", "EUR", &betrag(s.netto));
     w.attr("cbc:TaxInclusiveAmount", "currencyID", "EUR", &betrag(s.brutto));
-    if !b.abzuege.is_empty() {
+    if !b.deductions.is_empty() {
         w.attr("cbc:PrepaidAmount", "currencyID", "EUR", &betrag(b.vorausbezahlt()));
     }
     w.attr(
@@ -854,7 +854,7 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     w.el("ram:TaxBasisTotalAmount", &betrag(s.netto));
     w.attr("ram:TaxTotalAmount", "currencyID", "EUR", &betrag(s.steuer));
     w.el("ram:GrandTotalAmount", &betrag(s.brutto));
-    if !b.abzuege.is_empty() {
+    if !b.deductions.is_empty() {
         w.el("ram:TotalPrepaidAmount", &betrag(b.vorausbezahlt()));
     }
     w.el("ram:DuePayableAmount", &betrag(s.brutto - b.vorausbezahlt()));

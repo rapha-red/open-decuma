@@ -43,7 +43,7 @@
 
   const zustellung = $derived(r?.zustellungen.at(-1))
   const versendbar = $derived(!!r && ['ausgestellt', 'nicht_zugestellt', 'gesendet', 'ueberfaellig'].includes(r.zustand) && r.art !== 'storno')
-  const folgbar = $derived(!!r && r.art !== 'storno' && !r.storniert_durch && !r.korrigiert_durch && !['storniert', 'abgerechnet'].includes(r.zustand))
+  const folgbar = $derived(!!r && r.art !== 'storno' && !r.storniert_durch && !r.korrigiert_durch && !['storniert', 'settled'].includes(r.zustand))
 
   async function herunterladen() {
     error = null
@@ -148,7 +148,7 @@
             {#if r.korrektur_von}<div><dt>{t('re.korrektur_von')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.korrektur_von}>{t('re.original')}</a></dd></div>{/if}
             {#if r.storniert_durch}<div><dt>{t('re.storniert_durch')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.storniert_durch}>{t('re.art.storno')}</a></dd></div>{/if}
             {#if r.korrigiert_durch}<div><dt>{t('re.korrigiert_durch')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.korrigiert_durch}>{t('re.art.korrektur')}</a></dd></div>{/if}
-            {#if r.abgerechnet_durch}<div><dt>{t('re.abgerechnet_durch')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.abgerechnet_durch}>{t('re.art.schluss')}</a></dd></div>{/if}
+            {#if r.settled_by}<div><dt>{t('re.settled_by')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.settled_by}>{t('re.art.schluss')}</a></dd></div>{/if}
             {#if r.buchung_id}<div><dt>{t('op.buchung')}</dt><dd><a href={'#/auswertungen/journal/' + r.buchung_id}>{t('re.zur_buchung')}</a></dd></div>{/if}
           </dl>
           {#if r.naechster_schritt.code !== 'keiner'}

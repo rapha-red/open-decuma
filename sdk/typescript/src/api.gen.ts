@@ -8832,6 +8832,17 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        /**
+         * @description An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):
+         *     the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
+         */
+        AnzahlungAbzug: {
+            net: string | number;
+            number: string;
+            /** Format: date */
+            received_until: string;
+            tax: string | number;
+        };
         ArbeitnehmerAenderung: {
             /** Format: uuid */
             arbeitnehmer_id: string;
@@ -16551,8 +16562,12 @@ export interface components {
         };
         Rechnung: {
             absender: components["schemas"]["Absender"];
+            /** @description The gross less the Anzahlungen deducted. */
+            amount_due: string | number;
             /** Format: uuid */
             angebot_id?: string | null;
+            /** @description schluss: the Anzahlungsrechnungen named; anzahlung: the Schlussrechnung that settled it. */
+            anzahlungen: string[];
             art: string;
             /** Format: date-time */
             ausgestellt_am?: string | null;
@@ -16562,6 +16577,8 @@ export interface components {
             /** Format: uuid */
             buchung_id?: string | null;
             dateien: components["schemas"]["RechnungDatei"][];
+            /** @description schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today). */
+            deductions: components["schemas"]["AnzahlungAbzug"][];
             eigene_nummer: boolean;
             /** @description steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE). */
             empfaenger_unternehmer?: boolean | null;
@@ -16597,6 +16614,9 @@ export interface components {
             rechnungsdatum?: string | null;
             /** Format: uuid */
             serie_id?: string | null;
+            service_time_not_agreed: boolean;
+            /** Format: uuid */
+            settled_by?: string | null;
             /** Format: uuid */
             storniert_durch?: string | null;
             /** Format: uuid */
@@ -16625,6 +16645,19 @@ export interface components {
              */
             angebot_id?: string | null;
             /**
+             * @description schluss: the Anzahlungsrechnungen of this order.
+             * @default []
+             */
+            anzahlungen?: string[];
+            /**
+             * @description rechnung (default), anzahlung (an Anzahlungsrechnung: `leistungsdatum` or
+             *     `leistungszeitraum` is the expected time of the supply, § 31 Abs. 4 UStDV) or schluss (a
+             *     Schlussrechnung deducting the Anzahlungen received on `anzahlungen`, § 14 Abs. 5 UStG).
+             *     rechnung.entwurf_aendern keeps the kind unless one is given.
+             * @default null
+             */
+            art?: components["schemas"]["Rechnungsart"] | null;
+            /**
              * Format: uuid
              * @default null
              */
@@ -16645,6 +16678,11 @@ export interface components {
              * @default null
              */
             rechnung_id?: string | null;
+            /**
+             * @description anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).
+             * @default false
+             */
+            service_time_not_agreed?: boolean;
             /**
              * @description The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
              *     executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
@@ -16804,6 +16842,8 @@ export interface components {
             /** Format: int32 */
             zahlungsziel_tage?: number | null;
         };
+        /** @enum {string} */
+        Rechnungsart: "rechnung" | "anzahlung" | "schluss";
         RechnungspruefungBelegPayload: {
             /** Format: uuid */
             beleg_id: string;
@@ -19251,8 +19291,7 @@ export interface components {
             /** Format: uuid */
             zahlung_id: string;
         };
-        /** @enum {string} */
-        ZahlungArt: "forderung" | "verbindlichkeit";
+        ZahlungArt: ("forderung" | "verbindlichkeit") | "anzahlung";
         ZahlungEingabe: {
             /**
              * Format: uuid

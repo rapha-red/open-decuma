@@ -331,32 +331,6 @@ norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Z
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
 
 [[eintrag]]
-schluessel = "skr04.3250"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "3250"
-soll = "bs.eqLiab.liab.advPaym"
-haben = "bs.eqLiab.liab.advPaym"
-taxonomie = "6.9"
-# Not in the kb table yet (open point of the Anzahlungsrechnung, #124): the taxonomy's position for
-# § 266 Abs. 3 C. 3. HGB, erhaltene Anzahlungen auf Bestellungen; no other side named by the kb.
-norm = "§ 266 Abs. 3 C. 3. HGB; taxonomy 6.9 position bs.eqLiab.liab.advPaym"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
-
-[[eintrag]]
-schluessel = "skr03.1710"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "1710"
-soll = "bs.eqLiab.liab.advPaym"
-haben = "bs.eqLiab.liab.advPaym"
-taxonomie = "6.9"
-# Not in the kb table yet (open point of the Anzahlungsrechnung, #124): the taxonomy's position for
-# § 266 Abs. 3 C. 3. HGB, erhaltene Anzahlungen auf Bestellungen; no other side named by the kb.
-norm = "§ 266 Abs. 3 C. 3. HGB; taxonomy 6.9 position bs.eqLiab.liab.advPaym"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
-
-[[eintrag]]
 schluessel = "skr04.3300"
 typ = "zuordnung"
 kontenrahmen = "skr04"

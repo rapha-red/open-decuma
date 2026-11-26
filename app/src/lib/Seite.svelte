@@ -36,17 +36,17 @@
       </dl>
     </div>
     <p class="a4-titel">{titel} {r.nummer ?? ''}</p>
-    {#if r.art === 'anzahlung'}<p>{t(r.leistung_nicht_vereinbart ? 'seite.leistung.offen' : 'seite.anzahlung.satz')}</p>{/if}
+    {#if r.art === 'anzahlung'}<p>{t(r.service_time_not_agreed ? 'seite.leistung.offen' : 'seite.anzahlung.satz')}</p>{/if}
     <table>
       <tbody>
         {#each r.positionen as p (p.pos)}<tr><td>{p.menge} {p.einheit} × {p.bezeichnung}</td><td>{geld(p.netto)}</td></tr>{/each}
         <tr class="sub"><td>{t('seite.netto')}</td><td>{geld(r.summen.netto)}</td></tr>
         {#each r.summen.steuer as s (s.satz)}{#if Number(s.satz) > 0}<tr><td>{t('seite.ust', { satz: String(s.satz) })}</td><td>{geld(s.steuer)}</td></tr>{/if}{/each}
         <tr class="tot"><td>{t('seite.summe')}</td><td>{geld(r.summen.brutto)}</td></tr>
-        {#each r.abzuege as a (a.nummer)}
-          <tr><td>{t('seite.abzug', { nr: a.nummer })}<br /><small>{t('seite.abzug.detail', { datum: datum(a.vereinnahmt_am), netto: geld(a.netto), steuer: geld(a.steuer) })}</small></td><td>{geld(-((cent(String(a.netto)) ?? 0) + (cent(String(a.steuer)) ?? 0)))}</td></tr>
+        {#each r.deductions as a (a.number)}
+          <tr><td>{t('seite.abzug', { nr: a.number })}<br /><small>{t('seite.abzug.detail', { datum: datum(a.received_until), netto: geld(a.net), steuer: geld(a.tax) })}</small></td><td>{geld(-((cent(String(a.net)) ?? 0) + (cent(String(a.tax)) ?? 0)))}</td></tr>
         {/each}
-        {#if r.abzuege.length}<tr class="tot"><td>{t('seite.zahlbetrag')}</td><td data-testid="zahlbetrag">{geld(r.zahlbetrag)}</td></tr>{/if}
+        {#if r.deductions.length}<tr class="tot"><td>{t('seite.amount_due')}</td><td data-testid="amount_due">{geld(r.amount_due)}</td></tr>{/if}
       </tbody>
     </table>
     {#if r.faellig_am}<p>{t('seite.zahlbar', { datum: datum(r.faellig_am) })}</p>{/if}

@@ -18,9 +18,33 @@ use crate::journal::{self, Neu, Rolle, Seite, Zeile};
 use crate::rechnung::{Position, Roh};
 use crate::{betrieb, regeln, validation};
 
-/// SKR04 Konto of the Anzahlungen received (kb accounting/konten-je-funktion-skr03-skr04.md:
-/// 3250, SKR03 1710, Passiva C. 3.).
-const ERHALTENE_ANZAHLUNGEN: &str = "3250";
+/// The Konto of the Anzahlungen received (kb accounting/konten-je-funktion-skr03-skr04.md: SKR04
+/// 3250, SKR03 1710, Passiva C. 3.). Not in the Kontenrahmen rule data, whose loaded versions never
+/// change (ADR 0016): the first receipt adds it as an own Konto of the Betrieb (konto.anlegen), in
+/// the range of passiva.C.3 of the Gliederung.
+pub(crate) async fn konto_sichern(ctx: &mut Ctx, datum: NaiveDate) -> Result<String, Error> {
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, datum, false).await?;
+    let nummer = if plan.version.kennung == "skr03" {
+        "1710"
+    } else {
+        "3250"
+    };
+    if !plan.konten.contains_key(nummer) {
+        use decuma_commands::Command as _;
+        crate::journal::KontoAnlegen::handle(
+            crate::journal::KontoNeu {
+                betrieb_id: Some(b),
+                nummer: nummer.into(),
+                art: "passiv".into(),
+                bezeichnung: "Erhaltene Anzahlungen auf Bestellungen".into(),
+            },
+            ctx,
+        )
+        .await?;
+    }
+    Ok(nummer.into())
+}
 
 fn zeile(konto: String, seite: Seite, betrag: Betrag) -> Zeile {
     Zeile {
@@ -88,6 +112,7 @@ pub(crate) async fn zahlungszeilen(
     datum: NaiveDate,
 ) -> Result<Vec<Zeile>, Error> {
     pruefen(ctx, positionen, datum).await?;
+    let anzahlungen = konto_sichern(ctx, datum).await?;
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, datum, false).await?;
     let ab = plan.schluessel_ab;
@@ -118,7 +143,7 @@ pub(crate) async fn zahlungszeilen(
             .clone()
             .ok_or_else(|| crate::internal(format!("{key} without a tax Konto")))?;
         for (konto, wert, rolle) in [
-            (plan.konto_der_regel(ERHALTENE_ANZAHLUNGEN)?, ba, Rolle::Basis),
+            (anzahlungen.clone(), ba, Rolle::Basis),
             (plan.konto_der_regel(&konto_steuer)?, st, Rolle::Steuer),
         ] {
             if wert.is_zero() {
@@ -172,7 +197,7 @@ pub(crate) async fn erhalten(
 /// The Anzahlungen a Schlussrechnung deducts, as of `bis`: those of the Anzahlungsrechnungen it
 /// names on which something was received (an unpaid one is not deducted: § 14 Abs. 5 Satz 2 UStG,
 /// op-anzahlung-002).
-pub(crate) async fn abzuege(ctx: &mut Ctx, r: &Roh, bis: NaiveDate) -> Result<Vec<Abzug>, Error> {
+pub(crate) async fn deductions(ctx: &mut Ctx, r: &Roh, bis: NaiveDate) -> Result<Vec<Abzug>, Error> {
     let mut out = vec![];
     for id in &r.anzahlungen {
         let a = crate::rechnung::roh(ctx, *id).await?;
@@ -182,10 +207,10 @@ pub(crate) async fn abzuege(ctx: &mut Ctx, r: &Roh, bis: NaiveDate) -> Result<Ve
         };
         let summe = |rolle: &str| zeilen.iter().filter(|z| z.2 == rolle).map(|z| z.4).sum::<Betrag>();
         out.push(Abzug {
-            nummer,
-            vereinnahmt_am: am,
-            netto: summe("basis"),
-            steuer: summe("steuer"),
+            number: nummer,
+            received_until: am,
+            net: summe("basis"),
+            tax: summe("steuer"),
         });
     }
     Ok(out)

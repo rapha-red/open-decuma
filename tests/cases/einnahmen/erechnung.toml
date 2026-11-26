@@ -1094,7 +1094,7 @@ nummer = "RE-2026-0020"
 rechnungsdatum = "2026-05-31"
 faellig_am = "2026-06-14"
 leistungsdatum = "2026-05-31"
-abzuege = [{ nummer = "RE-2026-0010", vereinnahmt_am = "2026-03-22", netto = "2000.00", steuer = "380.00" }]
+deductions = [{ number = "RE-2026-0010", received_until = "2026-03-22", net = "2000.00", tax = "380.00" }]
 [fall.gegeben.beleg.absender]
 name = "Muster GmbH"
 strasse = "Musterstraße 1"
@@ -1140,7 +1140,7 @@ nummer = "RE-2026-0020"
 rechnungsdatum = "2026-05-31"
 faellig_am = "2026-06-14"
 leistungsdatum = "2026-05-31"
-abzuege = [{ nummer = "RE-2026-0010", vereinnahmt_am = "2026-03-22", netto = "2000.00", steuer = "380.00" }]
+deductions = [{ number = "RE-2026-0010", received_until = "2026-03-22", net = "2000.00", tax = "380.00" }]
 [fall.gegeben.beleg.absender]
 name = "Muster GmbH"
 strasse = "Musterstraße 1"
@@ -1186,7 +1186,7 @@ nummer = "RE-2026-0020"
 rechnungsdatum = "2026-05-31"
 faellig_am = "2026-06-14"
 leistungsdatum = "2026-05-31"
-abzuege = [{ nummer = "RE-2026-0010", vereinnahmt_am = "2026-03-22", netto = "2000.00", steuer = "380.00" }]
+deductions = [{ number = "RE-2026-0010", received_until = "2026-03-22", net = "2000.00", tax = "380.00" }]
 [fall.gegeben.beleg.absender]
 name = "Muster GmbH"
 strasse = "Musterstraße 1"
@@ -1232,7 +1232,7 @@ nummer = "RE-2026-0020"
 rechnungsdatum = "2026-05-31"
 faellig_am = "2026-06-14"
 leistungsdatum = "2026-05-31"
-abzuege = [{ nummer = "RE-2026-0010", vereinnahmt_am = "2026-03-22", netto = "2000.00", steuer = "380.00" }]
+deductions = [{ number = "RE-2026-0010", received_until = "2026-03-22", net = "2000.00", tax = "380.00" }]
 [fall.gegeben.beleg.absender]
 name = "Muster GmbH"
 strasse = "Musterstraße 1"

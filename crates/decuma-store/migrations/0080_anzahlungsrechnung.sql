@@ -8,7 +8,7 @@ alter table rechnung drop constraint rechnung_art_check;
 alter table rechnung add constraint rechnung_art_check
   check (art in ('rechnung', 'storno', 'korrektur', 'berichtigung', 'anzahlung', 'schluss'));
 alter table rechnung add column anzahlungen uuid[] not null default '{}';
-alter table rechnung add column leistung_nicht_vereinbart boolean not null default false;
+alter table rechnung add column service_time_not_agreed boolean not null default false;
 alter table rechnung add column beleg_id uuid references beleg;
 
 alter table zahlung drop constraint zahlung_posten_id_fkey;

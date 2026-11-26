@@ -2064,9 +2064,9 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
         )
         .await;
     assert_eq!(s["summen"]["brutto"], "7140.00");
-    assert_eq!(s["abzuege"][0]["netto"], "2000.00", "{s}");
-    assert_eq!(s["abzuege"][0]["steuer"], "380.00", "{s}");
-    assert_eq!(s["zahlbetrag"], "4760.00");
+    assert_eq!(s["deductions"][0]["net"], "2000.00", "{s}");
+    assert_eq!(s["deductions"][0]["tax"], "380.00", "{s}");
+    assert_eq!(s["amount_due"], "4760.00");
     assert_eq!(s["offen"], "4760.00");
     let pdf = s["dateien"]
         .as_array()
@@ -2088,7 +2088,7 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
         .await;
     assert_eq!(
         (a["zustand"].as_str(), a["offen"].as_str()),
-        (Some("abgerechnet"), Some("0.00")),
+        (Some("settled"), Some("0.00")),
         "{a}"
     );
     assert_eq!(kz(&i, &t, &m, "ustva-2026-05", "81").await, "4000");
@@ -2119,7 +2119,12 @@ async fn anzahlungsrechnung_ohne_zahlung() {
     let k = i.kunde(&t, &m, json!({})).await;
     let pos = |netto: &str| json!([{ "bezeichnung": "Beratungsprojekt Einführung", "menge": "1", "einheit": "pauschal", "preis_netto": netto, "kategorie": "erloes_inland_19" }]);
     let e = i
-        .ok(&t, &m, "rechnung.entwurf_anlegen", json!({ "art": "anzahlung", "kunde_id": k, "leistung_nicht_vereinbart": true, "positionen": pos("2000.00") }))
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "art": "anzahlung", "kunde_id": k, "service_time_not_agreed": true, "positionen": pos("2000.00") }),
+        )
         .await;
     let a = i
         .ok(

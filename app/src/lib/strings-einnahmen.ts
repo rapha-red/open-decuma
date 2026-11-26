@@ -127,8 +127,8 @@ export const EINNAHMEN = {
   're.art.anzahlung': { de: 'Anzahlungsrechnung', en: 'Anzahlungsrechnung (prepayment invoice)' },
   're.art.schluss': { de: 'Schlussrechnung', en: 'Schlussrechnung (final invoice)' },
   're.art': { de: 'Art', en: 'Kind' },
-  're.zustand.abgerechnet': { de: 'abgerechnet', en: 'settled by the Schlussrechnung' },
-  're.abgerechnet_durch': { de: 'Abgerechnet in', en: 'Settled in' },
+  're.zustand.settled': { de: 'settled', en: 'settled by the Schlussrechnung' },
+  're.settled_by': { de: 'Abgerechnet in', en: 'Settled in' },
   're.leistung.voraussichtlich': { de: 'Leistung voraussichtlich am', en: 'Service expected on' },
   're.leistung.nicht_vereinbart': { de: 'Zeitpunkt der Leistung noch nicht vereinbart', en: 'Time of the service not agreed yet' },
   're.anzahlungen': { de: 'Anzahlungsrechnungen dieses Auftrags', en: 'Anzahlungsrechnungen of this order' },
@@ -141,7 +141,7 @@ export const EINNAHMEN = {
   'seite.anzahlung.satz': { de: 'Anzahlung vor Ausführung der Leistung.', en: 'Prepayment before the service.' },
   'seite.abzug': { de: 'Abzüglich Anzahlung {nr}', en: 'Less prepayment {nr}' },
   'seite.abzug.detail': { de: 'vereinnahmt bis {datum}; Entgelt {netto}, Umsatzsteuer {steuer}', en: 'received by {datum}; net {netto}, VAT {steuer}' },
-  'seite.zahlbetrag': { de: 'Zahlbetrag', en: 'Amount due' },
+  'seite.amount_due': { de: 'Zahlbetrag', en: 'Amount due' },
 
   // Rechnungen: editor
   're.nummer_spaeter': { de: 'Die Nummer kommt beim Ausstellen.', en: 'The number comes with issuing.' },

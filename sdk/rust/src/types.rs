@@ -1084,6 +1084,16 @@ pub struct AnwendenPayload {
     pub umstieg_id: uuid::Uuid,
 }
 
+/// An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):
+/// the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnzahlungAbzug {
+    pub net: rust_decimal::Decimal,
+    pub number: String,
+    pub received_until: chrono::NaiveDate,
+    pub tax: rust_decimal::Decimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ArbeitnehmerAenderung {
     pub arbeitnehmer_id: uuid::Uuid,
@@ -9034,8 +9044,12 @@ pub struct RahmenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Rechnung {
     pub absender: Absender,
+    /// The gross less the Anzahlungen deducted.
+    pub amount_due: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angebot_id: Option<uuid::Uuid>,
+    /// schluss: the Anzahlungsrechnungen named; anzahlung: the Schlussrechnung that settled it.
+    pub anzahlungen: Vec<uuid::Uuid>,
     pub art: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ausgestellt_am: Option<chrono::DateTime<chrono::Utc>>,
@@ -9045,6 +9059,8 @@ pub struct Rechnung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buchung_id: Option<uuid::Uuid>,
     pub dateien: Vec<RechnungDatei>,
+    /// schluss: the Anzahlungen deducted (received up to the Rechnungsdatum, an Entwurf: today).
+    pub deductions: Vec<AnzahlungAbzug>,
     pub eigene_nummer: bool,
     /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9083,6 +9099,9 @@ pub struct Rechnung {
     pub rechnungsdatum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub serie_id: Option<uuid::Uuid>,
+    pub service_time_not_agreed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_by: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storniert_durch: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9112,6 +9131,15 @@ pub struct RechnungDatei {
 pub struct RechnungEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angebot_id: Option<uuid::Uuid>,
+    /// schluss: the Anzahlungsrechnungen of this order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anzahlungen: Option<Vec<uuid::Uuid>>,
+    /// rechnung (default), anzahlung (an Anzahlungsrechnung: `leistungsdatum` or
+    /// `leistungszeitraum` is the expected time of the supply, § 31 Abs. 4 UStDV) or schluss (a
+    /// Schlussrechnung deducting the Anzahlungen received on `anzahlungen`, § 14 Abs. 5 UStG).
+    /// rechnung.entwurf_aendern keeps the kind unless one is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<Rechnungsart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub kunde_id: uuid::Uuid,
@@ -9123,6 +9151,9 @@ pub struct RechnungEingabe {
     /// Only for rechnung.entwurf_aendern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnung_id: Option<uuid::Uuid>,
+    /// anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_time_not_agreed: Option<bool>,
     /// The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
     /// executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9277,6 +9308,16 @@ pub struct Rechnungsangaben {
     pub naechste_nummer: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zahlungsziel_tage: Option<i32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Rechnungsart {
+    #[serde(rename = "rechnung")]
+    Rechnung,
+    #[serde(rename = "anzahlung")]
+    Anzahlung,
+    #[serde(rename = "schluss")]
+    Schluss,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11856,6 +11897,8 @@ pub enum ZahlungArt {
     Forderung,
     #[serde(rename = "verbindlichkeit")]
     Verbindlichkeit,
+    #[serde(rename = "anzahlung")]
+    Anzahlung,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
