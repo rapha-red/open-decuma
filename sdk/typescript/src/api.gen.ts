@@ -9084,6 +9084,12 @@ export interface components {
              * @default null
              */
             rechnungsdatum?: string | null;
+            /**
+             * @description The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
+             *     settled: none of them belongs to this supply.
+             * @default false
+             */
+            unrelated_anzahlungen?: boolean;
         };
         Austritt: {
             /** Format: uuid */
@@ -11577,6 +11583,11 @@ export interface components {
              * @default null
              */
             bezahlt?: components["schemas"]["Bezahlt"] | null;
+            /**
+             * @description The gross the invoice itself deducts as paid in advance (BT-113), if any.
+             * @default null
+             */
+            deducted_on_invoice?: string | number | null;
             /** @default null */
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /** @default null */
@@ -11599,6 +11610,20 @@ export interface components {
              * @default null
              */
             gesellschafter_id?: string | null;
+            /**
+             * @description A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
+             *     amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie
+             *     (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
+             * @default null
+             */
+            prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
+            /**
+             * @description A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
+             *     settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
+             *     asked (Rückfrage `anzahlung_zugehoerig`).
+             * @default null
+             */
+            prepayments?: string[] | null;
             /** @default null */
             text?: string | null;
             /**
@@ -16288,6 +16313,12 @@ export interface components {
             posten_id: string;
             rest: string | number;
         };
+        /**
+         * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
+         *     on until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung,
+         *     welches Konto"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+         */
+        PrepaymentFor: ("building" | "machinery" | "equipment") | "goods" | "intangible_asset" | "land" | "service";
         PrivatAngabePayload: {
             /** @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn. */
             art: string;
@@ -16608,6 +16639,8 @@ export interface components {
             /** Format: uuid */
             posten_id?: string | null;
             quelle?: string | null;
+            /** Format: date */
+            received_on?: string | null;
             /** Format: uuid */
             rechnung_id: string;
             /** Format: date */
@@ -16624,6 +16657,11 @@ export interface components {
             summen: components["schemas"]["Summen"];
             teilleistungen: boolean;
             text?: string | null;
+            /**
+             * @description An Entwurf of a Rechnung: the Anzahlungsrechnungen of its Kunde with money received and not
+             *     settled; issuing asks whether one belongs to this supply (`unrelated_anzahlungen`).
+             */
+            unsettled_anzahlungen: string[];
             /** Format: date */
             wirksam_am?: string | null;
             zahlungstermin_vereinbart: boolean;
@@ -16672,6 +16710,14 @@ export interface components {
             /** @default null */
             leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
             positionen: components["schemas"]["PositionEingabe"][];
+            /**
+             * Format: date
+             * @description anzahlung: the payment it bills was already received on this day (§ 14 Abs. 4 Satz 1 Nr. 6
+             *     UStG): before the invoice date it stands in the Rechnung and in BT-7; the payment itself is
+             *     recorded as usual (zahlung.erfassen, Bankumsatz).
+             * @default null
+             */
+            received_on?: string | null;
             /**
              * Format: uuid
              * @description Only for rechnung.entwurf_aendern.

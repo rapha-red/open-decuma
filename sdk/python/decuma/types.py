@@ -862,6 +862,7 @@ class Aussetzung(TypedDict):
 class AusstellenPayload(TypedDict):
     rechnung_id: str
     rechnungsdatum: NotRequired[str | None]
+    unrelated_anzahlungen: NotRequired[bool]
 
 
 class Austritt(TypedDict):
@@ -2332,11 +2333,14 @@ class Erfassung(TypedDict):
     betrieb_id: NotRequired[str | None]
     bewirtung: NotRequired[Bewirtung | None]
     bezahlt: NotRequired[Bezahlt | None]
+    deducted_on_invoice: NotRequired[Decimal | str | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     erstattet: NotRequired[bool | None]
     erstattung: NotRequired[bool]
     geschaeftspartner_id: NotRequired[str | None]
     gesellschafter_id: NotRequired[str | None]
+    prepayment_for: NotRequired[PrepaymentFor | None]
+    prepayments: NotRequired[list[str] | None]
     text: NotRequired[str | None]
     vorgang_id: NotRequired[str | None]
 
@@ -5615,6 +5619,7 @@ class Rechnung(TypedDict):
     positionen: list[Position]
     posten_id: NotRequired[str | None]
     quelle: NotRequired[str | None]
+    received_on: NotRequired[str | None]
     rechnung_id: str
     rechnungsdatum: NotRequired[str | None]
     serie_id: NotRequired[str | None]
@@ -5625,6 +5630,7 @@ class Rechnung(TypedDict):
     summen: Summen
     teilleistungen: bool
     text: NotRequired[str | None]
+    unsettled_anzahlungen: list[str]
     wirksam_am: NotRequired[str | None]
     zahlungstermin_vereinbart: bool
     zahlungsziel_tage: NotRequired[int | None]
@@ -5648,6 +5654,7 @@ class RechnungEingabe(TypedDict):
     leistungsdatum: NotRequired[str | None]
     leistungszeitraum: NotRequired[Leistungszeitraum | None]
     positionen: list[PositionEingabe]
+    received_on: NotRequired[str | None]
     rechnung_id: NotRequired[str | None]
     service_time_not_agreed: NotRequired[bool]
     teilleistungen: NotRequired[bool]
@@ -7842,6 +7849,7 @@ OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
+PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
 ProduktArt = Literal["leistung", "lieferung"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]

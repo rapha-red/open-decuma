@@ -4218,6 +4218,11 @@
               "string",
               "null"
             ]
+          },
+          "unrelated_anzahlungen": {
+            "default": false,
+            "description": "The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not\nsettled: none of them belongs to this supply.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11442,6 +11447,16 @@
             "default": null,
             "description": "Without it the Buchung is booked as noch offen, with a warning."
           },
+          "deducted_on_invoice": {
+            "default": null,
+            "description": "The gross the invoice itself deducts as paid in advance (BT-113), if any.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "eigenbeleg": {
             "anyOf": [
               {
@@ -11480,6 +11495,30 @@
             "format": "uuid",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "prepayment_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepaymentFor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the\namount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie\n(kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1)."
+          },
+          "prepayments": {
+            "default": null,
+            "description": "A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it\nsettles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:\nasked (Rückfrage `anzahlung_zugehoerig`).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -26442,6 +26481,39 @@
         ],
         "type": "object"
       },
+      "PrepaymentFor": {
+        "description": "What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands\non until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe \"Anzahlung,\nwelches Konto\"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).",
+        "oneOf": [
+          {
+            "enum": [
+              "building",
+              "machinery",
+              "equipment"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "goods",
+            "description": "Waren, Roh-, Hilfs- und Betriebsstoffe (Vorräte, B.I.4).",
+            "type": "string"
+          },
+          {
+            "const": "intangible_asset",
+            "description": "An immaterial asset of the Anlagevermögen, for example bought software (A.I.4).",
+            "type": "string"
+          },
+          {
+            "const": "land",
+            "description": "Sachanlagen (A.II.4) by kind.",
+            "type": "string"
+          },
+          {
+            "const": "service",
+            "description": "A sonstige Leistung that becomes an expense on its supply (B.II.4).",
+            "type": "string"
+          }
+        ]
+      },
       "PrivatAngabePayload": {
         "additionalProperties": false,
         "properties": {
@@ -27547,6 +27619,13 @@
               "null"
             ]
           },
+          "received_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rechnung_id": {
             "format": "uuid",
             "type": "string"
@@ -27601,6 +27680,13 @@
               "null"
             ]
           },
+          "unsettled_anzahlungen": {
+            "description": "An Entwurf of a Rechnung: the Anzahlungsrechnungen of its Kunde with money received and not\nsettled; issuing asks whether one belongs to this supply (`unrelated_anzahlungen`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "wirksam_am": {
             "format": "date",
             "type": [
@@ -27651,6 +27737,7 @@
           "zahlungstermin_vereinbart",
           "anzahlungen",
           "service_time_not_agreed",
+          "unsettled_anzahlungen",
           "deductions",
           "amount_due"
         ],
@@ -27747,6 +27834,15 @@
               "$ref": "#/components/schemas/PositionEingabe"
             },
             "type": "array"
+          },
+          "received_on": {
+            "default": null,
+            "description": "anzahlung: the payment it bills was already received on this day (§ 14 Abs. 4 Satz 1 Nr. 6\nUStG): before the invoice date it stands in the Rechnung and in BT-7; the payment itself is\nrecorded as usual (zahlung.erfassen, Bankumsatz).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "rechnung_id": {
             "default": null,

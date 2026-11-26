@@ -885,7 +885,9 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     }
     w.el("ram:DuePayableAmount", &betrag(s.brutto - b.vorausbezahlt()));
     w.zu("ram:SpecifiedTradeSettlementHeaderMonetarySummation");
-    for (nr, d) in b.bezug.iter().chain(&b.preceding) {
+    // The CII schema (D16B) takes one InvoiceReferencedDocument in the header (KoSIT:
+    // cvc-complex-type.2.4.a on a second): the first Anzahlungsrechnung; every one is named in BT-22.
+    if let Some((nr, d)) = b.bezug.iter().chain(&b.preceding).next() {
         w.auf("ram:InvoiceReferencedDocument");
         w.el("ram:IssuerAssignedID", nr);
         w.auf("ram:FormattedIssueDateTime");

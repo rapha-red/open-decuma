@@ -837,7 +837,7 @@ pub(crate) async fn erfassen(
             ctx,
             vorgang,
             crate::anzahlung::ZUGEHOERIG,
-            &["gehoert_dazu", "gehoert_nicht_dazu"],
+            &["anzahlung_gehoert_dazu", "anzahlung_gehoert_nicht_dazu"],
             serde_json::json!({
                 "frage_de": format!("Gehört die Anzahlung über {liste} an diesen Lieferanten zu dieser Rechnung?"),
                 "frage_en": format!("Does the Anzahlung of {liste} to this supplier belong to this invoice?"),

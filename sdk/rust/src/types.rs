@@ -1338,6 +1338,10 @@ pub struct AusstellenPayload {
     pub rechnung_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsdatum: Option<chrono::NaiveDate>,
+    /// The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
+    /// settled: none of them belongs to this supply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unrelated_anzahlungen: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3846,6 +3850,9 @@ pub struct Erfassung {
     /// Without it the Buchung is booked as noch offen, with a warning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bezahlt: Option<Bezahlt>,
+    /// The gross the invoice itself deducts as paid in advance (BT-113), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deducted_on_invoice: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eigenbeleg: Option<EigenbelegEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3860,6 +3867,16 @@ pub struct Erfassung {
     /// der Betrag erstattet?" (false: Einlage; true is refused).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter_id: Option<uuid::Uuid>,
+    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
+    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie
+    /// (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepayment_for: Option<PrepaymentFor>,
+    /// A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
+    /// settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
+    /// asked (Rückfrage `anzahlung_zugehoerig`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepayments: Option<Vec<uuid::Uuid>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8775,6 +8792,27 @@ pub struct PostenStand {
     pub rest: rust_decimal::Decimal,
 }
 
+/// What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
+/// on until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung,
+/// welches Konto"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PrepaymentFor {
+    #[serde(rename = "building")]
+    Building,
+    #[serde(rename = "machinery")]
+    Machinery,
+    #[serde(rename = "equipment")]
+    Equipment,
+    #[serde(rename = "goods")]
+    Goods,
+    #[serde(rename = "intangible_asset")]
+    IntangibleAsset,
+    #[serde(rename = "land")]
+    Land,
+    #[serde(rename = "service")]
+    Service,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrivatAngabePayload {
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.
@@ -9094,6 +9132,8 @@ pub struct Rechnung {
     pub posten_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quelle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received_on: Option<chrono::NaiveDate>,
     pub rechnung_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsdatum: Option<chrono::NaiveDate>,
@@ -9110,6 +9150,9 @@ pub struct Rechnung {
     pub teilleistungen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// An Entwurf of a Rechnung: the Anzahlungsrechnungen of its Kunde with money received and not
+    /// settled; issuing asks whether one belongs to this supply (`unrelated_anzahlungen`).
+    pub unsettled_anzahlungen: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wirksam_am: Option<chrono::NaiveDate>,
     pub zahlungstermin_vereinbart: bool,
@@ -9148,6 +9191,11 @@ pub struct RechnungEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     pub positionen: Vec<PositionEingabe>,
+    /// anzahlung: the payment it bills was already received on this day (§ 14 Abs. 4 Satz 1 Nr. 6
+    /// UStG): before the invoice date it stands in the Rechnung and in BT-7; the payment itself is
+    /// recorded as usual (zahlung.erfassen, Bankumsatz).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received_on: Option<chrono::NaiveDate>,
     /// Only for rechnung.entwurf_aendern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnung_id: Option<uuid::Uuid>,

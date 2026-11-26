@@ -2273,7 +2273,7 @@ async fn endrechnung_des_lieferanten() {
             &t,
             &m,
             "rueckfrage.beantworten",
-            json!({ "rueckfrage_id": rf, "antwort": "gehoert_dazu" }),
+            json!({ "rueckfrage_id": rf, "antwort": "anzahlung_gehoert_dazu" }),
         )
         .await;
     assert!(a["buchung_id"].is_string(), "{a}");

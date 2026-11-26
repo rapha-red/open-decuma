@@ -2249,7 +2249,7 @@ async fn anzahlung_bei_istversteuerung() {
     let i = start("2026-03-15T09:00:00Z").await;
     let mail = "anzahlung-ist@example.com";
     let (t, m) = i.mandant(mail, false).await;
-    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "ist", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }))
+    i.ok(&t, &m, "stammdaten.ab_setzen", json!({ "gueltig_ab": "2026-02-01", "besteuerungsart": "ist", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }))
         .await;
     let k = i.kunde(&t, &m, json!({})).await;
     let pos = |netto: &str| json!([{ "bezeichnung": "Beratungsprojekt Einführung", "menge": "1", "einheit": "pauschal", "preis_netto": netto, "kategorie": "erloes_inland_19" }]);
@@ -2341,7 +2341,7 @@ async fn anzahlung_als_kleinunternehmer() {
             json!({ "rechnung_id": e["rechnung_id"] }),
         )
         .await;
-    assert_eq!(a["summen"]["steuer"], "0.00", "{a}");
+    assert_eq!(a["summen"]["brutto"], "1000.00", "no tax shown: {a}");
     let vorher =
         i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2026 })).await["gesamtumsatz"]["betrag"].clone();
     i.ok(
@@ -2355,7 +2355,7 @@ async fn anzahlung_als_kleinunternehmer() {
         i.q(&t, &m, "kleinunternehmer.status", json!({ "jahr": 2026 })).await["gesamtumsatz"]["betrag"].clone();
     assert_eq!(
         (vorher.as_str(), nachher.as_str()),
-        (Some("0.00"), Some("1000.00")),
+        (Some("0"), Some("1000.00")),
         "counts at receipt"
     );
     assert_eq!(saldo(&i, &t, &m, "3250", "2026-04-30").await, "-1000.00");

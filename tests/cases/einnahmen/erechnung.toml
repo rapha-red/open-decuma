@@ -1405,7 +1405,7 @@ geschrieben = true
 [[fall]]
 id = "einnahmen.erechnung.schluss_bg3_cii"
 titel = "Schlussrechnung mit zwei Anzahlungsrechnungen, eine unbezahlt: je eine BG-3 (CII)"
-klasse = "The same in CII: one ram:InvoiceReferencedDocument per Anzahlungsrechnung."
+klasse = "The same in CII: the schema (D16B) takes one ram:InvoiceReferencedDocument in the header, so the first Anzahlungsrechnung; each one is named in BT-22."
 quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#4.5 Anzahlungsrechnung und Endrechnung"
 norm = "§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE; XRechnung 3.0.2 BG-3"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"

@@ -1299,8 +1299,8 @@ fn antwort_text(code: &str, s: Sprache) -> String {
             "Ich übernehme die Salden zum Stichtag aus meiner bisherigen Buchführung",
         ),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
-        "gehoert_dazu" => s.pick("Yes, it belongs to this invoice", "Ja, sie gehört zu dieser Rechnung"),
-        "gehoert_nicht_dazu" => s.pick("No, it belongs to another order", "Nein, sie gehört zu einem anderen Auftrag"),
+        "anzahlung_gehoert_dazu" => s.pick("Yes, it belongs to this invoice", "Ja, sie gehört zu dieser Rechnung"),
+        "anzahlung_gehoert_nicht_dazu" => s.pick("No, it belongs to another order", "Nein, sie gehört zu einem anderen Auftrag"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
         "nachtrag" => s.pick("There is a Nachtrag", "Nachtrag liegt vor"),
         "einmalig" => s.pick("A one-off deviation", "Einmalige Abweichung"),
@@ -2209,7 +2209,7 @@ impl Command for RueckfrageBeantworten {
                             .bind(p.rueckfrage_id)
                             .fetch_one(ctx.db())
                             .await?;
-                    e.prepayments = Some(if p.antwort == "gehoert_dazu" {
+                    e.prepayments = Some(if p.antwort == "anzahlung_gehoert_dazu" {
                         k.and_then(|k| serde_json::from_value(k).ok()).unwrap_or_default()
                     } else {
                         vec![]

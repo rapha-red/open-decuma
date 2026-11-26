@@ -23,13 +23,15 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import Zeilen, { frageOffen, leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
 
+  type Bestellt = 'service' | 'goods' | 'intangible_asset' | 'equipment' | 'machinery' | 'building' | 'land'
+  const BESTELLT: Bestellt[] = ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land']
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
   const umsatzId = route.query.umsatz
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service', abgesetzt: '' })
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '' })
   let zeilen = $state<Zeile[]>([leereZeile()])
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -148,7 +150,7 @@
           <p class="quiet">{t('erfassen.anzahlung.l')}</p>
           <label class="field"><span>{t('erfassen.anzahlung.was')}</span>
             <select bind:value={f.bestellt} data-testid="bestellt">
-              {#each ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land'] as k (k)}<option value={k}>{t(`erfassen.anzahlung.${k}` as Key)}</option>{/each}
+              {#each BESTELLT as k (k)}<option value={k}>{t(`erfassen.anzahlung.${k}` as Key)}</option>{/each}
             </select>
           </label>
         {:else}
