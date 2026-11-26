@@ -172,4 +172,6 @@ DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key> python3 sdk/python/e
 
 `scripts/sdk.sh test` starts the instance, passes the printed address and key, and runs the three examples; each asserts its own outcomes (one refused proposal, one executed, one stop at `needs_human`, one Buchung in the Journal even after a second run) and exits non-zero otherwise.
 
+A reading or decision provider of your own plugs in the same way or as a port: `docs/ports.md`.
+
 What the loop leaves to you: where proposals come from, how a tool result and a `Problem` are shown to the model, how long a human may take. Those are the harness; the application layer only guarantees that nothing a harness does bypasses the Freigaberichtlinie, the Begründung, the idempotency or the log.

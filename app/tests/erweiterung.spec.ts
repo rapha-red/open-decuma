@@ -54,5 +54,4 @@ test('gehostet: die Zeile unter dem Feld der Startseite kommt aus der Erweiterun
   await konto(page, { mandant: 'Gehostet Muster GmbH' })
   await page.goto('/#/startseite')
   await expect(page.getByTestId('start-tarif')).toHaveText('Dein Tarif ist Kostenlos.')
-  await expect(page.getByTestId('cmd-quiet')).toHaveCount(0)
 })

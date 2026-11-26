@@ -402,32 +402,23 @@ impl App {
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
             .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen))
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
-        // The model ports (ADR 0045), off by default: `http` is the generic chat-completions
-        // provider configured by DECUMA_LESUNG_* / DECUMA_ENTSCHEIDUNG_*; `decuma dev` offers the
-        // OCR fake with DECUMA_READING=fake and the decision fake with DECUMA_DECISION=fake. Without a provider a Beleg is stored unread.
+        // The model ports (ADR 0045, 0049): the open build ships no provider. An embedding build
+        // registers its own (docs/ports.md); `decuma dev` offers the fakes with DECUMA_READING=fake
+        // and DECUMA_DECISION=fake. Without a provider a Beleg is stored unread and no decision
+        // is asked.
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        let chat = |p: &str| decuma_ports::chat::ChatCompletions::from_vars(p, env).map(Arc::new);
-        let lesung = std::env::var("DECUMA_READING").unwrap_or_default();
-        let services = match (lesung.as_str(), dev) {
+        let services = match (std::env::var("DECUMA_READING").unwrap_or_default().as_str(), dev) {
             ("", _) => services,
-            ("http", _) => services.with(Lesung(chat("DECUMA_READING").map_err(anyhow::Error::msg)?)),
             ("fake", true) => {
                 let fake = Arc::new(LesungFake::default());
                 services.with(Lesung(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_READING={other:?}: this build has no such reading provider (http, or fake under decuma dev)"
+                "DECUMA_READING={other:?}: this build has no reading provider; the fake runs only under decuma dev (docs/ports.md)"
             ),
         };
         let services = match std::env::var("DECUMA_DECISION").unwrap_or_default().as_str() {
             "" => services,
-            "http" => {
-                let p = chat("DECUMA_DECISION").map_err(anyhow::Error::msg)?;
-                services.with(decuma_ports::Entscheidung {
-                    schwelle: p.schwelle(),
-                    port: p,
-                })
-            }
             // The fake under `decuma dev` answers what PUT /dev/entscheidung queued, else nothing.
             "fake" if dev => {
                 let schwelle = env("DECUMA_DECISION_THRESHOLD")
@@ -443,7 +434,7 @@ impl App {
                     .with_arc(fake)
             }
             other => bail!(
-                "DECUMA_DECISION={other:?}: this build has no such decision provider (http, or fake under decuma dev)"
+                "DECUMA_DECISION={other:?}: this build has no decision provider; the fake runs only under decuma dev (docs/ports.md)"
             ),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma

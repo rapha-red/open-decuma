@@ -1,8 +1,7 @@
-//! Ports: the small traits through which an installation reaches outside itself, each with an
-//! open provider (ADR 0008): the mail port, the OCR port, the decision port and the generic
-//! chat-completions provider for both (`chat`, ADR 0045).
-
-pub mod chat;
+//! Ports: the small traits through which an installation reaches outside itself (ADR 0008). Mail
+//! and transmission have open providers; the model ports (reading, decision, Hinweise) ship only
+//! their typed contracts and deterministic fakes, the provider is the operator's (ADR 0049,
+//! docs/ports.md).
 
 use std::future::Future;
 use std::pin::Pin;
@@ -185,7 +184,7 @@ pub struct Seite {
 /// product can meter it. Every field is the provider's own count; none is computed here.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Verbrauch {
-    /// Billing units as the provider counts them (tokens for a chat-completions endpoint).
+    /// Billing units as the provider counts them (tokens, pages, calls).
     pub einheiten: u64,
     /// Cost as the provider reported it, in its billing currency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,9 +203,9 @@ pub struct Lesergebnis {
     pub verbrauch: Option<Verbrauch>,
 }
 
-/// The OCR port: reads the fields of a Beleg. Providers: the fake of `decuma dev` and the generic
-/// chat-completions provider (`chat::ChatCompletions`). `Err` is a reading that failed; the
-/// Beleg is then stored unread, as without a provider.
+/// The OCR port: reads the fields of a Beleg. The open build ships only the fake of `decuma dev`;
+/// a provider is the operator's (docs/ports.md). `Err` is a reading that failed; the Beleg is then
+/// stored unread, as without a provider.
 pub trait Lesen: Send + Sync {
     fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, String>>;
 }
