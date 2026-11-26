@@ -1,6 +1,6 @@
 # ADR 0045: Model ports: decision port, usage report, generic chat-completions provider
 
-Status: accepted (2026-11-25), issue #39 (decision port and generic HTTP provider; spike #4 stays open for the comparison of implementations).
+Status: accepted (2026-11-25), issue #39 (decision port and generic HTTP provider; spike #4 stays open for the comparison of implementations). The generic chat-completions provider, its configuration (`DECUMA_LESUNG=http`, `DECUMA_ENTSCHEIDUNG=http` and their variables) and its live test are superseded by ADR 0049 (2026-11-26): the ports, usage report, failure handling and the first consumer stay.
 
 ## Context
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The one field of the Startseite (D-155, D-166): search in Vorgänge, Belege and Buchungen, open a
   // screen by its command, drop Belege on it. Paperclip and camera lead to the scanning view. The
-  // open edition has no questions to a model; a quiet line says where those come from (D-011). A hosted
-  // build says what its Tarif includes instead (`ErweiterungEinschub`, place `startseite.befehlsfeld`).
+  // open edition promises no model feature (ADR 0049); a hosted build may say what its Tarif includes
+  // (`ErweiterungEinschub`, place `startseite.befehlsfeld`).
   import { MediaQuery } from 'svelte/reactivity'
   import { query, type Schemas } from './api'
   import { t } from './i18n.svelte'
@@ -90,7 +90,7 @@
     </ul>
   {/if}
   {#if frage.length >= 2}<p class="small"><a href={'#/suche/' + encodeURIComponent(frage)}>{t('cmd.alle', { q: frage })}</a></p>{/if}
-  {#if app.links.gehostet}<ErweiterungEinschub ort="startseite.befehlsfeld" daten={{}} />{:else}<p class="quiet small" data-testid="cmd-quiet">{t('cmd.quiet')}</p>{/if}
+  {#if app.links.gehostet}<ErweiterungEinschub ort="startseite.befehlsfeld" daten={{}} />{/if}
 </div>
 
 <style>

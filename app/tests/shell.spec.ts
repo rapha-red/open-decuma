@@ -14,7 +14,7 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
   await expect(feld).toBeVisible()
-  await expect(page.getByText('Fragen und das automatische Lesen von Belegen gibt es in den gehosteten Tarifen.')).toBeVisible()
+  await expect(page.getByText(/gehosteten Tarifen/)).toHaveCount(0) // no AI promise in the open edition (ADR 0049)
   await a11y(page)
   await keinQuerscrollen(page)
   // a command

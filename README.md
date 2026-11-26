@@ -9,7 +9,7 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 ## Principles
 
 - **The user is the declarant.** Every filing is transmitted under the user's own ELSTER access after an explicit release step. OpenDecuma is a tool for the user's own affairs; it provides general information, not individual tax advice.
-- **Deterministic first.** Bookkeeping and filing logic is rule-based and testable. Optional non-deterministic steps (OCR, matching suggestions) plug in through open, provider-agnostic ports.
+- **Deterministic first.** Bookkeeping and filing logic is rule-based and testable. No AI feature is built in: optional non-deterministic steps (OCR, matching suggestions) plug in through open, provider-agnostic ports you implement (`docs/ports.md`).
 - **Agents use the same command layer as the UI.** No hidden paths; every write is logged with its rationale.
 - **Primary sources.** Every rule the software encodes carries its primary source (statute, BMF, ELSTER) with retrieval date.
 

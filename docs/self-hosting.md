@@ -92,9 +92,9 @@ DECUMA_EMAIL_DOMAIN=belege.example.com
 
 The domain needs an MX record pointing to this machine, and port 25 must be reachable (many home and cloud providers block it; then put a relay in front and set `DECUMA_EMAIL_AUTHSERV_ID`).
 
-### Without an OCR port
+### Reading Belege and decisions
 
-The open build reads no Beleg by itself: without a reading port (OCR), every Beleg is captured by typing its lines (or by an agent that reads it). An E-Rechnung is read from its structure.
+The open build ships no model provider and reads no Beleg by itself (ADR 0049): every Beleg is captured by typing its lines (or by an agent that reads it), and an E-Rechnung is read from its structure. To add a reading or decision step of your own, implement its port or run a service against the SDK: `docs/ports.md`.
 
 ## CLI and MCP against a Compose install
 
@@ -229,7 +229,6 @@ Everything comes from the environment.
 | `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_SEITEN` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
-| `DECUMA_LESUNG`, `DECUMA_ENTSCHEIDUNG` | `serve` | Model steps, off by default (ADR 0045): `http` reads Belege (`DECUMA_LESUNG`) or answers decision questions (`DECUMA_ENTSCHEIDUNG`) through an OpenAI-compatible chat-completions endpoint of your choice. Each then needs `<VAR>_URL` (base address; the server posts to `<URL>/chat/completions`), `<VAR>_MODEL`, `<VAR>_THRESHOLD` (0 to 1: a field read below it is marked "bitte prüfen", a decision below it becomes a Rückfrage) and optionally `<VAR>_API_KEY` and `<VAR>_EXTRA_FIELDS` (a JSON object added to every request body, such as a data-policy field your endpoint accepts). Belege and their content go to that endpoint. Without it a Beleg is stored unread and entered by hand |
 
 ## Backups
 
