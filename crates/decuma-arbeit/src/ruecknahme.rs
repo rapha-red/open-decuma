@@ -1112,7 +1112,7 @@ async fn vorpruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, actor: &Actor) -> R
         let darf: bool = sqlx::query_scalar(
             "select exists(select 1 from mandant where inhaber_account_id = $1)
                  or exists(select 1 from zugriff where mitglied = $1 and zustand = 'erteilt' and not nur_lesen
-                           and coalesce((rechte->>'freigabe')::boolean, false))",
+                           and coalesce((rechte->>'release')::boolean, false))",
         )
         .bind(account_id.0)
         .fetch_one(ctx.db())
