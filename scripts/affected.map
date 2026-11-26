@@ -3,7 +3,7 @@
 # The first matching line wins. Without a line: a changed spec selects itself; a strings file selects
 # through its changed keys; other app sources walk up their importers to a screen a spec visits
 # (`/name` in a route) or to a file listed here. Anything else selects every spec, and the plan says why.
-# The full gate of the merge train still runs every spec: this map only orders the agent loop.
+# L1 runs the desktop project only; the gate runs every spec on both projects with GATE_PLAYWRIGHT=1.
 
 app/src/lib/reiter.ts erweiterung daten
 app/src/lib/Glosse.svelte zugang

@@ -12,13 +12,13 @@ Run the smallest level that proves your change; a narrow change never runs the w
 | L0 | `scripts/test.sh check [base]` | after every edit | seconds once built |
 | L1 | `scripts/test.sh affected [base]` | before every commit you report, instead of the full gate | minutes |
 | domain loop | `scripts/test.sh quick` | while changing domain logic or rule data | seconds |
-| L2 | `scripts/test.sh full` (the gate) | once per merge train, by the orchestrator only | tens of minutes |
+| L2 | `scripts/test.sh full` (the gate; browser tests with `GATE_PLAYWRIGHT=1`) | once per merge train, by the orchestrator only | tens of minutes |
 | L3 | `scripts/test.sh szenarien`, `scripts/test.sh oracles` | nightly and before a release; oracles also when L1 selects them | minutes |
 
 `base` defaults to `origin/main`; the selection takes `git diff base...HEAD` plus uncommitted and untracked files.
 
 - **L0**: `cargo fmt --check`, clippy (`-D warnings`, all targets) of the changed crates, `npm run check` when `app/` or `openapi/` changed. When `regelwerk/` changed: `scripts/regelwerk-versionen.py`, which fails when a file keeps the version id (art, kennung, gueltig_ab) of a version on base with other content: a loaded version never changes (ADR 0016), a correction gets a new version id. When the selection changed: `scripts/affected.py selftest`.
-- **L1**: L0, then with cargo nextest the tests of every changed crate and every workspace crate depending on it (from `cargo metadata`, dev-dependencies included; a change only to an integration test file runs that test binary alone; a data file under `tests/` or `openapi/` runs the test targets that name its path); the case runner when `decuma-meldung` is affected or `tests/cases/` or `regelwerk/` changed; the Regelwerk check when `regelwerk/` changed; the oracles when `regelwerk/` or `tests/cases/golden/` changed (a format writer whose output changed has a changed golden file); the Playwright specs the change reaches (below).
+- **L1**: L0, then with cargo nextest the tests of every changed crate and every workspace crate depending on it (from `cargo metadata`, dev-dependencies included; a change only to an integration test file runs that test binary alone; a data file under `tests/` or `openapi/` runs the test targets that name its path); the case runner when `decuma-meldung` is affected or `tests/cases/` or `regelwerk/` changed; the Regelwerk check when `regelwerk/` changed; the oracles when `regelwerk/` or `tests/cases/golden/` changed (a format writer whose output changed has a changed golden file); the Playwright specs the change reaches (below), on the desktop project only: the phone project (390 px) runs in L2 (`GATE_PLAYWRIGHT=1`); `PW_PHONE=1` adds it to L1 when you changed layout.
 - `AFFECTED_PLAN=1 scripts/test.sh affected` prints the selection with the reason per path and runs nothing (under a second).
 - Every step prints one line, `affected: <step> ok 41s, <summary>` or `affected: <step> FAILED 41s, log target/affected/<step>.log` after the failing tests by name; the last line is `affected: all N steps ok` or `affected: FAILED: <steps>`. Put the plan and these lines in your report; never judge a run by a wrapper's exit code or a `| tail` alone.
 
@@ -29,5 +29,5 @@ Implemented in `scripts/affected.py`. A changed spec selects itself. A path with
 ## Rules
 
 - PostgreSQL: `DECUMA_DEV_POSTGRES_URL` (default `postgres://postgres:postgres@127.0.0.1:55432/postgres`). Test databases are copies of a migrated template; leftovers older than six hours are dropped automatically.
-- Playwright: `PW_WORKERS` (default 2 in L1). A seeded instance with a fixed clock starts from a seeded template in about 2 s.
+- Playwright: `PW_WORKERS` (default 2 in L1); L1 desktop only (`PW_PHONE=1` for both projects). A seeded instance with a fixed clock starts from a seeded template in about 2 s.
 - The full gate stays the merge criterion: L1 is the agent's evidence, not a replacement for L2.
