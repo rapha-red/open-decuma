@@ -33,6 +33,8 @@ case "${1:-quick}" in
   full) exec scripts/gate.sh ;;
   sdk) . scripts/step.sh; step sdk-check scripts/sdk.sh check; step sdk-test scripts/sdk.sh test; step_end ;;
   selfhost) exec scripts/selfhost-check.sh ;;
+  # SEPA pain.001: the DK schema through scripts/orakel/sepa-pruefen.py, run by the Python in
+  # DECUMA_ORAKEL_PYTHON (a virtual environment with xmlschema; default python3).
   # E-Bilanz: Arelle 2.47.5 (DECUMA_ARELLE or arelleCmdLine on the PATH) with the taxonomy 6.9 fetched
   # by scripts/ebilanz-taxonomie.py; without it the E-Bilanz cases print the reason and run the pre-check only.
   oracles) . scripts/step.sh; step oracles env DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases; step_end ;;

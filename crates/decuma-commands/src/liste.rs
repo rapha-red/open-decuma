@@ -55,6 +55,7 @@ pub struct Listenabfrage {
 
 /// One page of a list.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Liste{T}")]
 pub struct Liste<T> {
     pub zeilen: Vec<T>,
     /// Rows after the filters.

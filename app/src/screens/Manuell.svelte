@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // The manual Buchung of the Profi-Ansicht: an Entwurf with free lines that becomes a Buchung by
   // `buchung.buchen`. Soll equals Haben is enforced in the form; the evidence is a Beleg or
   // "Eigenbeleg erstellen" with a required Begründung. A line with a Steuerschlüssel is a gross
@@ -70,11 +71,11 @@
       <fieldset class="zeile">
         <legend>{t('erfassen.zeile_n', { n: i + 1 })}</legend>
         <div class="satz">
-          <label class="field"><span>{t('journal.konto')}</span><input list="konten" bind:value={z.konto} required /></label>
+          <label class="field"><span><Glosse text={t('journal.konto')} imLink /></span><input list="konten" bind:value={z.konto} required /></label>
           <label class="field"><span>{t('manuell.seite')}</span><select bind:value={z.seite}><option value="soll">{t('journal.soll')}</option><option value="haben">{t('journal.haben')}</option></select></label>
           <label class="field"><span>{t('manuell.betrag')}</span><input inputmode="decimal" bind:value={z.betrag} required /></label>
           <label class="field">
-            <span>{t('buchung.steuerschluessel')}</span>
+            <span><Glosse text={t('buchung.steuerschluessel')} /></span>
             <select bind:value={z.steuerschluessel}>
               <option value="">{t('manuell.ohne_steuer')}</option>
               {#each schluessel as s (s.schluessel)}<option value={s.schluessel}>{s.schluessel} · {s.bezeichnung}</option>{/each}
@@ -95,8 +96,8 @@
     {/each}
     <p><button type="button" class="link-btn" onclick={() => zeilen.push({ konto: '', seite: differenz > 0 ? 'haben' : 'soll', betrag: '', steuerschluessel: '' })}>{t('manuell.zeile_hinzu')}</button></p>
     <dl class="summen">
-      <div><dt>{t('journal.soll')}</dt><dd>{geld(summe('soll'))}</dd></div>
-      <div><dt>{t('journal.haben')}</dt><dd>{geld(summe('haben'))}</dd></div>
+      <div><dt><Glosse text={t('journal.soll')} /></dt><dd>{geld(summe('soll'))}</dd></div>
+      <div><dt><Glosse text={t('journal.haben')} /></dt><dd>{geld(summe('haben'))}</dd></div>
     </dl>
     {#if differenz !== 0}<p class="note" role="status">{t('manuell.differenz', { betrag: geld(Math.abs(differenz)), seite: differenz > 0 ? t('journal.haben') : t('journal.soll') })}</p>{/if}
 

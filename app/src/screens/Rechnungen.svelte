@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   import { untrack } from 'svelte'
   // Einnahmen > Rechnungen: every Rechnung with its state, the sums of what is open and overdue.
   // Below the list: "neu" (the editor), "hochladen" (an own Rechnung), "angaben" (Rechnungsangaben)
@@ -38,8 +39,8 @@
   {#snippet cell(r, c)}
     {#if c.key === 'nummer'}<a href={`${basis}/${r.rechnung_id}`}><strong>{c.value(r)}</strong></a>
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}">{c.value(r)}</span>
-    {:else}{c.value(r)}{/if}
+    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}"><Glosse text={c.value(r)} /></span>
+    {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
   {#snippet foot(p)}
     {@const s = p.roh as { summe_offen: string; summe_ueberfaellig: string }}

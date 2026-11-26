@@ -36,7 +36,7 @@ export class Problem extends Error {
   next_step?: string
   body: Record<string, unknown>
   constructor(status: number, body: { code?: string; title?: string; detail?: string; next_step?: string }) {
-    super(`${body.code ?? 'internal'}: ${body.detail ?? body.title ?? ''}`)
+    super(`${body.code ?? 'internal'}: ${body.detail ?? body.title ?? ''}${body.next_step ? ` Next: ${body.next_step}` : ''}`)
     this.code = body.code ?? 'internal'
     this.status = status
     this.detail = body.detail

@@ -119,8 +119,7 @@ impl Command for LsbLesen {
         let mut monate = Vec::new();
         let mut pauschal = false;
         let mut stand: Option<Stand> = None;
-        let (mut brutto, mut lst, mut soli, mut kist) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
-        let [mut rv_ag, mut rv_an, mut kv, mut zb, mut pv, mut kl, mut av] = [Decimal::ZERO; 7];
+        let mut jahr = Vec::new();
         for (m, e, ein) in laeufe(ctx, b, p.jahr).await? {
             let Some(x) = abrechnung(&e, nr) else { continue };
             if !x["minijob"].is_null() {
@@ -135,17 +134,7 @@ impl Command for LsbLesen {
                 .find(|q| q["arbeitnehmer_id"] == p.arbeitnehmer_id.to_string())
                 .and_then(|q| serde_json::from_value(q["stand"].clone()).ok())
                 .or(stand);
-            brutto += d(&x["brutto"]);
-            lst += d(&x["lohnsteuer"]);
-            soli += d(&x["solidaritaetszuschlag"]);
-            kist += d(&x["kirchensteuer"]);
-            rv_ag += zweig(x, "arbeitgeber", &["Rentenversicherung"]);
-            rv_an += zweig(x, "arbeitnehmer", &["Rentenversicherung"]);
-            kv += zweig(x, "arbeitnehmer", &["Krankenversicherung"]);
-            zb += zweig(x, "arbeitnehmer", &["Zusatzbeitrag"]);
-            pv += zweig(x, "arbeitnehmer", &["Pflegeversicherung"]);
-            kl += zweig(x, "arbeitnehmer", &["ZuschlagKinderlose"]);
-            av += zweig(x, "arbeitnehmer", &["Arbeitslosenversicherung"]);
+            jahr.push(x.clone());
         }
         let (Some(erster), Some(letzter), Some(stand)) = (monate.first(), monate.last(), stand) else {
             return Err(if pauschal {
@@ -172,48 +161,11 @@ impl Command for LsbLesen {
         let kalender = fristen::kalender(ctx).await?;
         let k = kalender.iter().find(|k| k.ab <= feb && feb <= k.bis);
         let frist = fristen::verschieben(feb, k.zip(land)).0;
-        let z = |nr: &str, bez: &str, betrag: Decimal| LsbZeile {
-            nr: nr.into(),
-            bezeichnung: bez.into(),
-            betrag: Some(betrag),
-            bestandteile: vec![],
-        };
-        let mut zeilen = vec![
-            z("3", "Bruttoarbeitslohn einschl. Sachbezüge", brutto),
-            z("4", "Einbehaltene Lohnsteuer von 3.", lst),
-            z("5", "Einbehaltener Solidaritätszuschlag von 3.", soli),
-            z("6", "Einbehaltene Kirchensteuer des Arbeitnehmers von 3.", kist),
-        ];
-        if !rv_ag.is_zero() {
-            zeilen.push(z("22a", "Arbeitgeberanteil zur gesetzlichen Rentenversicherung", rv_ag));
-        }
-        if !rv_an.is_zero() {
-            zeilen.push(z(
-                "23a",
-                "Arbeitnehmeranteil zur gesetzlichen Rentenversicherung",
-                rv_an,
-            ));
-        }
-        let teile = !(kv + zb + pv + kl).is_zero();
-        if !(kv + zb).is_zero() {
-            zeilen.push(LsbZeile {
-                nr: "25".into(),
-                bezeichnung: "Arbeitnehmerbeiträge zur gesetzlichen Krankenversicherung".into(),
-                betrag: None,
-                bestandteile: vec![("allgemeiner Beitrag".into(), kv), ("Zusatzbeitrag".into(), zb)],
-            });
-        }
-        if !(pv + kl).is_zero() {
-            zeilen.push(LsbZeile {
-                nr: "26".into(),
-                bezeichnung: "Arbeitnehmerbeiträge zur sozialen Pflegeversicherung".into(),
-                betrag: None,
-                bestandteile: vec![("Beitrag".into(), pv), ("Beitragszuschlag für Kinderlose".into(), kl)],
-            });
-        }
-        if !av.is_zero() {
-            zeilen.push(z("27", "Arbeitnehmerbeiträge zur Arbeitslosenversicherung", av));
-        }
+        let pflicht = matches!(
+            stand.sv.krankenversicherung,
+            crate::sv::Krankenversicherung::Pflicht | crate::sv::Krankenversicherung::Keine
+        );
+        let (zeilen, teile) = nummern(&jahr, stand.lohnsteuer.konfession.is_some(), pflicht);
         Ok(Lohnsteuerbescheinigung {
             arbeitnehmer_id: p.arbeitnehmer_id,
             personalnummer: nr,
@@ -229,13 +181,106 @@ impl Command for LsbLesen {
             zeilen,
             rueckfrage: teile.then(|| {
                 sp.pick(
-                    "Numbers 25 and 26 show their parts apart. Which parts belong into the number depends on your case: enter the number from these parts, and ask the Finanzamt of the Betriebsstätte if in doubt.",
-                    "Die Nummern 25 und 26 zeigen ihre Teile getrennt. Welche Teile in die Nummer gehören, hängt von deinem Fall ab: trag die Nummer aus diesen Teilen ein und frag im Zweifel beim Betriebsstättenfinanzamt nach.",
+                    "For a voluntarily or privately insured person numbers 25 and 26 show their parts apart. Which parts belong into the number depends on your case: enter the number from these parts, and ask the Finanzamt of the Betriebsstätte if in doubt.",
+                    "Bei freiwillig oder privat Versicherten zeigen die Nummern 25 und 26 ihre Teile getrennt. Welche Teile in die Nummer gehören, hängt von deinem Fall ab: trag die Nummer aus diesen Teilen ein und frag im Zweifel beim Betriebsstättenfinanzamt nach.",
                 )
                 .into()
             }),
         })
     }
+}
+
+/// Numbers 3 to 6 and 22 to 27 of the Lohnsteuerbescheinigung from the Abrechnungen of the year
+/// as stored (kb lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, "Lohnsteuerbescheinigung",
+/// BMF-Schreiben of 05.09.2024): yearly sums; a number without an amount stays empty, never 0;
+/// number 6 only with a Kirchensteuermerkmal; 24 empty for the compulsorily insured; 25 with the
+/// Zusatzbeitrag, 26 with the Beitragszuschlag für Kinderlose (§ 58 Abs. 1 Satz 3 SGB XI);
+/// Umlagen nowhere. For a voluntarily or privately insured person (`pflichtversichert` false) 25
+/// and 26 are shown by their parts and the second value says a Rückfrage is due. The product has no
+/// input for tax-free pay, refunded contributions or Versorgungsbezüge, the other cases of the
+/// Rückfrage.
+pub fn nummern(jahr: &[Value], kirchensteuer: bool, pflichtversichert: bool) -> (Vec<LsbZeile>, bool) {
+    let summe = |f: &dyn Fn(&Value) -> Decimal| jahr.iter().map(f).sum::<Decimal>();
+    let an = |namen: &'static [&'static str]| summe(&|a| zweig(a, "arbeitnehmer", namen));
+    let z = |nr: &str, bez: &str, betrag: Decimal| LsbZeile {
+        nr: nr.into(),
+        bezeichnung: bez.into(),
+        betrag: Some(betrag),
+        bestandteile: vec![],
+    };
+    let (kv, zb, pv, kl) = (
+        an(&["Krankenversicherung"]),
+        an(&["Zusatzbeitrag"]),
+        an(&["Pflegeversicherung"]),
+        an(&["ZuschlagKinderlose"]),
+    );
+    let mut zeilen = vec![
+        z(
+            "3",
+            "Bruttoarbeitslohn einschl. Sachbezüge",
+            summe(&|a| d(&a["brutto"])),
+        ),
+        z("4", "Einbehaltene Lohnsteuer von 3.", summe(&|a| d(&a["lohnsteuer"]))),
+        z(
+            "5",
+            "Einbehaltener Solidaritätszuschlag von 3.",
+            summe(&|a| d(&a["solidaritaetszuschlag"])),
+        ),
+    ];
+    if kirchensteuer {
+        zeilen.push(z(
+            "6",
+            "Einbehaltene Kirchensteuer des Arbeitnehmers von 3.",
+            summe(&|a| d(&a["kirchensteuer"])),
+        ));
+    }
+    let rv_ag = summe(&|a| zweig(a, "arbeitgeber", &["Rentenversicherung"]));
+    if !rv_ag.is_zero() {
+        zeilen.push(z("22a", "Arbeitgeberanteil zur gesetzlichen Rentenversicherung", rv_ag));
+    }
+    let rv_an = an(&["Rentenversicherung"]);
+    if !rv_an.is_zero() {
+        zeilen.push(z(
+            "23a",
+            "Arbeitnehmeranteil zur gesetzlichen Rentenversicherung",
+            rv_an,
+        ));
+    }
+    let mut teile = false;
+    for (nr, bez, x, y, nx, ny) in [
+        (
+            "25",
+            "Arbeitnehmerbeiträge zur gesetzlichen Krankenversicherung",
+            kv,
+            zb,
+            "allgemeiner Beitrag",
+            "Zusatzbeitrag",
+        ),
+        (
+            "26",
+            "Arbeitnehmerbeiträge zur sozialen Pflegeversicherung",
+            pv,
+            kl,
+            "Beitrag",
+            "Beitragszuschlag für Kinderlose",
+        ),
+    ] {
+        if (x + y).is_zero() {
+            continue;
+        }
+        teile |= !pflichtversichert;
+        zeilen.push(LsbZeile {
+            nr: nr.into(),
+            bezeichnung: bez.into(),
+            betrag: pflichtversichert.then_some(x + y),
+            bestandteile: vec![(nx.into(), x), (ny.into(), y)],
+        });
+    }
+    let av = an(&["Arbeitslosenversicherung"]);
+    if !av.is_zero() {
+        zeilen.push(z("27", "Arbeitnehmerbeiträge zur Arbeitslosenversicherung", av));
+    }
+    (zeilen, teile)
 }
 
 // ---------- SV-Meldeportal ----------
@@ -256,6 +301,8 @@ pub struct SvFeld {
     pub feld: String,
     /// None: the product does not hold it; the person enters it in the portal.
     pub wert: Option<String>,
+    /// A proposal the person confirms before typing it (see the report's `rueckfrage`).
+    pub vorschlag: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -270,6 +317,8 @@ pub struct SvMeldung {
     pub empfaenger: String,
     pub frist: Option<NaiveDate>,
     pub felder: Vec<SvFeld>,
+    /// What the person settles before typing: a proposed value to confirm, a value to enter.
+    pub rueckfrage: Option<String>,
     pub vermerk: Option<Vermerk>,
 }
 
@@ -299,7 +348,76 @@ fn feld(f: &str, w: Option<String>) -> SvFeld {
     SvFeld {
         feld: f.into(),
         wert: w,
+        vorschlag: false,
     }
+}
+
+/// The Arbeitsentgelt of a report in full euro: cents above 49 up, below 50 down (§ 5 Abs. 4
+/// DEÜV), applied to the sum of the period (kb lohn/meldungen-zur-sozialversicherung.md,
+/// "Gemeldetes Arbeitsentgelt und Meldezeitraum").
+pub fn entgelt_melden(summe: Decimal) -> Decimal {
+    summe.round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+}
+
+/// The Entgelt a report proposes: the pension base of the period (the run capped it monthly),
+/// rounded; none without pension insurance (`rv_basis` zero), where the kb holds no rule.
+pub fn meldung_entgelt(rv_basis: Decimal) -> Option<Decimal> {
+    (!rv_basis.is_zero()).then(|| entgelt_melden(rv_basis))
+}
+
+/// A report on a person in a calendar year: Abgabegrund, period (no end for an Anmeldung) and
+/// Frist (§§ 6, 8, 10 DEÜV; six weeks with the same weekday, § 26 SGB X with §§ 187, 188 BGB).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Personenmeldung {
+    pub art: SvArt,
+    pub grund: &'static str,
+    pub von: NaiveDate,
+    pub bis: Option<NaiveDate>,
+    pub frist: NaiveDate,
+}
+
+/// The Anmeldung, Abmeldung or Jahresmeldung due for a person employed from `beginn` to `ende` in
+/// `jahr` (`dezember`: a run of December is settled). An Abmeldung within the year replaces the
+/// Jahresmeldung; a period covers at most the calendar year (§ 5 Abs. 3 DEÜV).
+pub fn personenmeldungen(
+    jahr: i32,
+    beginn: NaiveDate,
+    ende: Option<NaiveDate>,
+    dezember: bool,
+) -> Vec<Personenmeldung> {
+    let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
+    let dez = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap();
+    let mut out = vec![];
+    if (jan..=dez).contains(&beginn) {
+        out.push(Personenmeldung {
+            art: SvArt::Anmeldung,
+            grund: "10",
+            von: beginn,
+            bis: None,
+            frist: sechs_wochen(beginn),
+        });
+    }
+    let von = beginn.max(jan);
+    match ende {
+        Some(e) if (jan..=dez).contains(&e) => out.push(Personenmeldung {
+            art: SvArt::Abmeldung,
+            grund: "30",
+            von,
+            bis: Some(e),
+            frist: sechs_wochen(e),
+        }),
+        Some(e) if e < dez => {}
+        _ if dezember && beginn <= dez => out.push(Personenmeldung {
+            art: SvArt::Jahresmeldung,
+            grund: "50",
+            von,
+            bis: Some(dez),
+            // § 10 DEÜV: at the latest by 15 February of the following year.
+            frist: NaiveDate::from_ymd_opt(jahr + 1, 2, 15).unwrap(),
+        }),
+        _ => {}
+    }
+    out
 }
 
 /// Six weeks after a day (§§ 6, 8 Abs. 1 DEÜV; kb: 01.01.2026 gives 12.02.2026).
@@ -317,7 +435,8 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
     for (m, e, _) in &laeufe {
         let w = crate::befehle::werte(ctx, crate::befehle::monatsende(*m)).await?;
         for (key, felder) in e["beitragsnachweise"].as_object().into_iter().flatten() {
-            let (name, sitz) = einzugsstelle(ctx, key, &w).await?;
+            let st = einzugsstelle(ctx, key, &w, crate::befehle::monatsende(*m), false).await?;
+            let (name, sitz) = (st.name, st.sitz);
             let minijob = key == "Minijob-Zentrale";
             let mut f = vec![
                 feld("Einzugsstelle", Some(name.clone())),
@@ -347,6 +466,7 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
                         .map(|t| t.beitragsnachweis_bis)
                 }),
                 felder: f,
+                rueckfrage: None,
                 vermerk: None,
             });
         }
@@ -362,8 +482,9 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
     .bind(b)
     .fetch_all(ctx.db())
     .await?;
-    let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
+    let sp = ctx.sprache;
     let dez = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap();
+    let bnr = einstellungen(ctx, b, dez).await?.and_then(|e| e.betriebsnummer);
     for (id, nr, name, s) in personen {
         let s: Stand = serde_json::from_value(s).map_err(internal)?;
         let minijob = s.art == crate::monat::Art::Minijob;
@@ -387,23 +508,32 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
             .unwrap_or_default(),
             None => String::new(),
         };
-        // The keys and the pay as the runs settled them.
+        // The keys and the pay as the runs settled them: the Entgelt subject to pension
+        // insurance (capped by the run; a Minijob's pay when pension contributions were paid on it).
         let mut gruppe = None;
-        let mut pgr = None;
-        let mut entgelt = Decimal::ZERO;
+        let mut pgr = s.personengruppe.clone();
+        let (mut rv, mut kv, mut pv, mut av) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
         let mut dezember = false;
         for (m, e, _) in &laeufe {
             let Some(a) = abrechnung(e, nr) else { continue };
             gruppe = a["beitraege"]["beitragsgruppe"].as_str().map(String::from).or(gruppe);
-            pgr = a["minijob"]["personengruppe"].as_str().map(String::from).or(pgr);
-            let rv = zweig(a, "bemessungsgrundlage", &["Rentenversicherung"]);
-            entgelt += if rv.is_zero() {
-                zweig(a, "bemessungsgrundlage", &["Krankenversicherung"])
+            if pgr.is_none() {
+                pgr = a["minijob"]["personengruppe"].as_str().map(String::from);
+            }
+            if a["minijob"].is_object() {
+                if d(&a["minijob"]["rentenversicherung_gesamt"]) > Decimal::ZERO {
+                    rv += d(&a["brutto"]);
+                }
             } else {
-                rv
-            };
+                rv += zweig(a, "bemessungsgrundlage", &["Rentenversicherung"]);
+            }
+            kv += zweig(a, "bemessungsgrundlage", &["Krankenversicherung"]);
+            pv += zweig(a, "bemessungsgrundlage", &["Pflegeversicherung"]);
+            av += zweig(a, "bemessungsgrundlage", &["Arbeitslosenversicherung"]);
             dezember |= m.month() == 12;
         }
+        let pgr_vorschlag = pgr.is_none();
+        let pgr = pgr.unwrap_or_else(|| "101".into());
         let portal = None;
         let kopf = |grund: &str| {
             vec![
@@ -411,67 +541,80 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
                 feld("Name, Vorname", Some(name.clone())),
                 feld("Versicherungsnummer", portal.clone()),
                 feld("Geburtsdatum", s.geburtsdatum.map(tag)),
-                feld("Betriebsnummer des Beschäftigungsbetriebs", portal.clone()),
+                feld("Betriebsnummer des Beschäftigungsbetriebs", bnr.clone()),
                 feld("Einzugsstelle", Some(empfaenger.clone())),
-                feld("Personengruppe", pgr.clone()),
+                SvFeld {
+                    feld: "Personengruppe".into(),
+                    wert: Some(pgr.clone()),
+                    vorschlag: pgr_vorschlag,
+                },
                 feld("Beitragsgruppe", gruppe.clone()),
                 feld("Tätigkeitsschlüssel", portal.clone()),
             ]
         };
-        let mut neu = |schluessel: String, art, titel: String, frist, felder| {
+        let pgr_frage = pgr_vorschlag.then(|| {
+            sp.pick(
+                "Personengruppe 101 applies only when no other group fits (for example Auszubildende, Werkstudenten, Altersrentner, Altersteilzeit): confirm it or enter the right one in the person's master data.",
+                "Personengruppe 101 gilt nur, wenn keine andere Gruppe passt (zum Beispiel Auszubildende, Werkstudenten, Altersrentner, Altersteilzeit): bestätige sie oder trag die richtige in den Stammdaten der Person ein.",
+            )
+        });
+        for pm in personenmeldungen(jahr, s.beginn, s.ende, dezember) {
+            let mut f = kopf(pm.grund);
+            let mut fragen: Vec<&str> = pgr_frage.into_iter().collect();
+            let (schluessel, titel) = match pm.art {
+                SvArt::Anmeldung => {
+                    f.push(feld("Beginn der Beschäftigung", Some(tag(pm.von))));
+                    f.push(feld("Anschrift", None));
+                    f.push(feld("Staatsangehörigkeit", None));
+                    (format!("an-{id}"), format!("Anmeldung {name}"))
+                }
+                art => {
+                    f.push(feld(
+                        "Zeitraum",
+                        Some(format!("{} bis {}", tag(pm.von), tag(pm.bis.unwrap_or(pm.von)))),
+                    ));
+                    // Without pension insurance the Entgelt to report is not settled by a rule the
+                    // product holds: no value, the bases per branch, the person enters it.
+                    f.push(feld(
+                        "Beitragspflichtiges Arbeitsentgelt",
+                        meldung_entgelt(rv).map(|x| x.to_string()),
+                    ));
+                    if meldung_entgelt(rv).is_none() {
+                        for (z, x) in [
+                            ("Krankenversicherung", kv),
+                            ("Pflegeversicherung", pv),
+                            ("Arbeitslosenversicherung", av),
+                        ] {
+                            if !x.is_zero() {
+                                f.push(feld(
+                                    &format!("Beitragspflichtiges Entgelt {z} im Zeitraum"),
+                                    Some(euro(x)),
+                                ));
+                            }
+                        }
+                        fragen.push(sp.pick(
+                            "For a person without pension insurance the Entgelt is not proposed: the Entgelte subject to contributions per branch are shown; enter the value as your Einzugsstelle asks.",
+                            "Für eine Person ohne Rentenversicherungspflicht wird das Entgelt nicht vorgeschlagen: die beitragspflichtigen Entgelte je Zweig stehen darunter; trag den Wert nach den Vorgaben deiner Einzugsstelle ein.",
+                        ));
+                    }
+                    if art == SvArt::Abmeldung {
+                        (format!("ab-{id}"), format!("Abmeldung {name}"))
+                    } else {
+                        (format!("jm-{jahr}-{id}"), format!("Jahresmeldung {jahr} {name}"))
+                    }
+                }
+            };
             out.push(SvMeldung {
                 schluessel,
-                art,
+                art: pm.art,
                 titel,
                 formular: "SV-Meldungen (Allgemein, Knappschaft, See)".into(),
                 empfaenger: empfaenger.clone(),
-                frist: Some(frist),
-                felder,
+                frist: Some(pm.frist),
+                felder: f,
+                rueckfrage: (!fragen.is_empty()).then(|| fragen.join(" ")),
                 vermerk: None,
-            })
-        };
-        if (jan..=dez).contains(&s.beginn) {
-            let mut f = kopf("10");
-            f.push(feld("Beginn der Beschäftigung", Some(tag(s.beginn))));
-            f.push(feld("Anschrift", None));
-            f.push(feld("Staatsangehörigkeit", None));
-            neu(
-                format!("an-{id}"),
-                SvArt::Anmeldung,
-                format!("Anmeldung {name}"),
-                sechs_wochen(s.beginn),
-                f,
-            );
-        }
-        let von = s.beginn.max(jan);
-        match s.ende {
-            Some(ende) if (jan..=dez).contains(&ende) => {
-                let mut f = kopf("30");
-                f.push(feld("Zeitraum", Some(format!("{} bis {}", tag(von), tag(ende)))));
-                f.push(feld("Beitragspflichtiges Arbeitsentgelt", Some(euro(entgelt))));
-                neu(
-                    format!("ab-{id}"),
-                    SvArt::Abmeldung,
-                    format!("Abmeldung {name}"),
-                    sechs_wochen(ende),
-                    f,
-                );
-            }
-            Some(ende) if ende < dez => {}
-            _ if dezember && s.beginn <= dez => {
-                let mut f = kopf("50");
-                f.push(feld("Zeitraum", Some(format!("{} bis {}", tag(von), tag(dez)))));
-                f.push(feld("Beitragspflichtiges Arbeitsentgelt", Some(euro(entgelt))));
-                // § 10 DEÜV: at the latest by 15 February of the following year.
-                neu(
-                    format!("jm-{jahr}-{id}"),
-                    SvArt::Jahresmeldung,
-                    format!("Jahresmeldung {jahr} {name}"),
-                    NaiveDate::from_ymd_opt(jahr + 1, 2, 15).unwrap(),
-                    f,
-                );
-            }
-            _ => {}
+            });
         }
     }
     let vermerke: Vec<(Uuid, String, NaiveDate)> = sqlx::query_as(

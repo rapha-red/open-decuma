@@ -137,7 +137,7 @@
     </ul>
     <button type="button" class="btn" onclick={() => (ueberall = true)}>{t('sitzungen.ueberall')}</button>
   </section>
-  <p><a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a> · <a href="#/konto/unternehmen/daten">{t('daten.account.aktion')}</a></p>
+  <p><a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a> · <a href="#/konto/du/loeschen">{t('daten.account.aktion')}</a></p>
 </Sheet>
 {/if}
 

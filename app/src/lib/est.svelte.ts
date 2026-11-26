@@ -5,7 +5,7 @@ import { command, query, Problem, mandantHeader, type Schemas, type Warnung } fr
 import { lang } from './i18n.svelte'
 import { cent, dezimal } from './buch'
 
-export type Erklaerung = Schemas['Erklaerung']
+export type Erklaerung = Schemas['PrivatErklaerung']
 export type Angabe = Schemas['AngabeInfo']
 export type Rechnung = Schemas['EstRechnung']
 export type EstMeldung = Schemas['EstMeldung']

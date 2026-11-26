@@ -16,7 +16,7 @@
 
   const zurueck = '#/konto/unternehmen'
   let konten = $state<Bankkonto[]>([])
-  let wege = $state<Schemas['Weg'][]>([])
+  let wege = $state<Schemas['BankWeg'][]>([])
   let profile = $state<Bankprofil[]>([])
   let error = $state<unknown>(null)
   const laden = () =>

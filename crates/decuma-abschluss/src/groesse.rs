@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "GroesseKlasse")]
 #[serde(rename_all = "snake_case")]
 pub enum Klasse {
     Kleinst,
@@ -18,6 +19,7 @@ pub enum Klasse {
 
 /// The marks at one Stichtag.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "GroesseMerkmale")]
 pub struct Merkmale {
     /// Aktiva A to E, without a Fehlbetrag under § 268 Abs. 3 HGB (§ 267 Abs. 4a HGB).
     pub bilanzsumme: Betrag,

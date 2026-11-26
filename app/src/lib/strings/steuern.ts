@@ -22,4 +22,9 @@ export const STEUERN = {
   'vw.do.an': { de: 'Anträge ansehen', en: 'View the Anträge' },
   'vw.do.gruendung': { de: 'Checkliste ansehen', en: 'View the checklist' },
   'steuern.offene_ustva': { de: '{n} {n?Voranmeldung ist|Voranmeldungen sind} noch nicht übermittelt oder als extern abgegeben vermerkt', en: '{n} {n?Voranmeldung is|Voranmeldungen are} not transmitted yet or noted as filed elsewhere' },
+  'meldungen.suchen': { de: 'Meldungen durchsuchen', en: 'Search the Meldungen' },
+  'meldungen.art': { de: 'Art', en: 'Kind' },
+  'meldungen.art.ustva': { de: 'Voranmeldungen', en: 'Voranmeldungen' },
+  'meldungen.art.zm': { de: 'Zusammenfassende Meldungen', en: 'Zusammenfassende Meldungen' },
+  'meldungen.art.jahr': { de: 'Jahresabschluss und Jahreserklärungen', en: 'Jahresabschluss and annual returns' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>

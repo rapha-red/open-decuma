@@ -8,14 +8,12 @@ use decuma_commands::{Command, Ctx, Error};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
 use decuma_mandant::voranmeldungszeitraum::abweichung;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 pub const ART: &str = "voranmeldungszeitraum";
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Geprueft {

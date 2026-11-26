@@ -1,0 +1,43 @@
+# Ported by scripts/katalog-port.py from `testfaelle/bankformate/pain001.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "bank-pain001-001"
+quelle_kb = "kb/banking/sepa-ueberweisung-pain001.md, Abschnitte „Ergebnis“, „Pflichtangaben und Prüfungen“ und „Anwendung“"
+norm = "Anlage 3 DFÜ-Abkommen Version 26.11, Kapitel 2.1 und 2.2.1; Schema pain.001.001.09_GBIC_5"
+orakel = "Schema pain.001.001.09_GBIC_5.xsd (DK-TVS_SEPA_GBIC_5zzglISO_Originale), SHA-256 d64da6e1553cf8dd38f98818fe3234fb79daec792d0a69483a1ab8e90dec8b8c"
+gegeben = { format = "pain.001", auftraggeber = { name = "Muster GmbH", konto = "MUSTERKONTO-GMBH", bic = "" }, zahlungen = [{ nr = 1, ausfuehrung = "2026-01-30", empfaenger = "Martin Muster", konto = "MUSTERKONTO-1", betrag = "4698.50", verwendungszweck = "Lohn/Gehalt Januar 2026" }, { nr = 2, ausfuehrung = "2026-01-30", empfaenger = "Anna Beispiel", konto = "MUSTERKONTO-2", betrag = "3059.68", verwendungszweck = "Lohn/Gehalt Januar 2026" }, { nr = 3, ausfuehrung = "2026-02-10", empfaenger = "Finanzamt Musterstadt", konto = "MUSTERKONTO-FA", betrag = "2154.32", verwendungszweck = "StNr <Steuernummer> Lohnsteuer 01/2026" }] }
+erwartet = { ergebnis = "angenommen", namespace = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.09", kodierung = "UTF-8 ohne BOM", gruppe = { anzahl = 3, kontrollsumme = "9912.50" }, sammler = [{ ausfuehrung = "2026-01-30", zahlungen = [1, 2], anzahl = 2, kontrollsumme = "7758.18", dienstleistung = "SEPA", entgeltregel = "SLEV", auftraggeberbank = "NOTPROVIDED" }, { ausfuehrung = "2026-02-10", zahlungen = [3], anzahl = 1, kontrollsumme = "2154.32", dienstleistung = "SEPA", entgeltregel = "SLEV", auftraggeberbank = "NOTPROVIDED" }], entgeltregel_auf_einzelzahlung = false, verwendungszweck_element = "Ustrd", schema = "gültig" }
+
+[[fall]]
+id = "bank-pain001-002"
+quelle_kb = "kb/banking/sepa-ueberweisung-pain001.md, Abschnitte „Zeichensatz und Längen“ und „Folgen für die Software“"
+norm = "Anlage 3 DFÜ-Abkommen Version 26.11, Kapitel 2.1 „Zeichensatz“"
+orakel = "eigene Prüfung des Programms vor dem Schreiben (das Schema prüft den Zeichenvorrat nicht)"
+gegeben = { format = "pain.001", feld = "Name des Empfängers", eingaben = [{ nr = 1, wert = "Anna Beispiel" }, { nr = 2, wert = "Jürgen Weiß" }, { nr = 3, wert = "Müller & Söhne GmbH" }, { nr = 4, wert = "Muster (Filiale 2), Lohn 100%" }, { nr = 5, wert = "José García" }, { nr = 6, wert = "Muster €-Konto" }, { nr = 7, wert = "   " }] }
+erwartet = { ergebnis = [{ nr = 1, ergebnis = "angenommen", geschrieben = "Anna Beispiel" }, { nr = 2, ergebnis = "angenommen", geschrieben = "Jürgen Weiß" }, { nr = 3, ergebnis = "angenommen", geschrieben = "Müller & Söhne GmbH" }, { nr = 4, ergebnis = "angenommen", geschrieben = "Muster (Filiale 2), Lohn 100%" }, { nr = 5, ergebnis = "abgelehnt", regel = "Zeichen außerhalb des Zeichenvorrats", zeichen = ["é", "í"] }, { nr = 6, ergebnis = "abgelehnt", regel = "Zeichen außerhalb des Zeichenvorrats", zeichen = ["€"] }, { nr = 7, ergebnis = "abgelehnt", regel = "Textfeld nur aus Leerzeichen" }] }
+
+[[fall]]
+id = "bank-pain001-003"
+quelle_kb = "kb/banking/sepa-ueberweisung-pain001.md, Abschnitte „Zeichensatz und Längen“, „Schema und Beispiele“ und „Folgen für die Software“"
+norm = "Anlage 3 DFÜ-Abkommen Version 26.11, Kapitel 2.1 „Namen für beteiligte Parteien“, 2.2.1.6 und 2.2.1.7; Schema pain.001.001.09_GBIC_5 (Max140Text_SCT_SCTinst, Max140Text, ActiveOrHistoricCurrencyAndAmount_SCT_SCTinst)"
+orakel = "Schema pain.001.001.09_GBIC_5.xsd, SHA-256 d64da6e1553cf8dd38f98818fe3234fb79daec792d0a69483a1ab8e90dec8b8c"
+gegeben = { format = "pain.001", beispiel = "bank-pain001-001, Zahlung 2 abgewandelt", eingaben = [{ nr = 1, feld = "Name des Empfängers", laenge = 70 }, { nr = 2, feld = "Name des Empfängers", laenge = 71 }, { nr = 3, feld = "Verwendungszweck", laenge = 140 }, { nr = 4, feld = "Verwendungszweck", laenge = 141 }, { nr = 5, feld = "Betrag", wert = "0.00" }, { nr = 6, feld = "Betrag", wert = "999999999.99" }, { nr = 7, feld = "Betrag", wert = "1000000000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, ergebnis = "angenommen" }, { nr = 2, ergebnis = "abgelehnt", regel = "Name länger als 70 Zeichen" }, { nr = 3, ergebnis = "angenommen" }, { nr = 4, ergebnis = "abgelehnt", regel = "Verwendungszweck länger als 140 Zeichen" }, { nr = 5, ergebnis = "keine Überweisung", regel = "Betrag 0,00" }, { nr = 6, ergebnis = "angenommen" }, { nr = 7, ergebnis = "abgelehnt", regel = "Betrag über 999.999.999,99" }] }
+
+[[fall]]
+id = "bank-pain001-004"
+quelle_kb = "kb/banking/sepa-ueberweisung-pain001.md, Abschnitte „Pflichtangaben und Prüfungen“, „Zeichensatz und Längen“ und „Schema und Beispiele“"
+norm = "Anlage 3 DFÜ-Abkommen Version 26.11, Kapitel 2.1 (Prüfung von IBAN, CtrlSum, NbOfTxs; Schrägstriche) und 2.3.1.1"
+orakel = "Schema pain.001.001.09_GBIC_5.xsd für Nr. 2; eigene Prüfung des Programms für Nr. 3 bis 6"
+gegeben = { format = "pain.001", beispiel = "bank-pain001-001", eingaben = [{ nr = 1, feld = "EndToEndId", wert = "LOHN-2026-01-2" }, { nr = 2, feld = "EndToEndId", wert = "LOHN_2026_01_2" }, { nr = 3, feld = "EndToEndId", wert = "/LOHN-2026-01-2" }, { nr = 4, feld = "EndToEndId", wert = "LOHN//2026-01-2" }, { nr = 5, feld = "CtrlSum der Gruppe", wert = "9912.49" }, { nr = 6, feld = "IBAN des Empfängers", wert = "Prüfziffer um eins verändert" }] }
+erwartet = { ergebnis = [{ nr = 1, ergebnis = "angenommen" }, { nr = 2, ergebnis = "abgelehnt", regel = "Kennung außerhalb des Musters" }, { nr = 3, ergebnis = "abgelehnt", regel = "Kennung beginnt oder endet mit Schrägstrich" }, { nr = 4, ergebnis = "abgelehnt", regel = "Kennung enthält zwei Schrägstriche" }, { nr = 5, ergebnis = "abgelehnt", regel = "Kontrollsumme ungleich Summe der Beträge" }, { nr = 6, ergebnis = "abgelehnt", regel = "IBAN-Prüfziffer" }] }
+
+[[fall]]
+id = "bank-pain001-005"
+quelle_kb = "kb/banking/sepa-ueberweisung-pain001.md, Abschnitte „Ergebnis“ und „Version und Schema“"
+norm = "Anlage 3 DFÜ-Abkommen Version 26.11, Kapitel 2.1; DK, SEPA-Formatversionen Version 2.0 vom 24.09.2026"
+orakel = "Schema pain.001.001.09_GBIC_5.xsd, SHA-256 d64da6e1553cf8dd38f98818fe3234fb79daec792d0a69483a1ab8e90dec8b8c"
+gegeben = { format = "pain.001", eingaben = [{ nr = 1, namespace = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.09" }, { nr = 2, namespace = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03" }] }
+erwartet = { ergebnis = [{ nr = 1, ergebnis = "geschrieben", schema = "gültig" }, { nr = 2, ergebnis = "nicht erzeugt", schema = "ungültig gegen GBIC_5" }] }

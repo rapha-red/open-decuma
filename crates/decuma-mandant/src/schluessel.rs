@@ -21,6 +21,7 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "SchluesselAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
     pub bezeichnung: String,
@@ -142,9 +143,7 @@ pub async fn anlegen(p: &AnlegenPayload, app: Option<&str>, ctx: &mut Ctx) -> Re
     Ok((id, secret))
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Info {
@@ -239,6 +238,7 @@ impl Command for Liste {
 }
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SchluesselIdPayload")]
 #[serde(deny_unknown_fields)]
 pub struct IdPayload {
     pub id: Uuid,

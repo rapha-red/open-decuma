@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Konto > Team: one table of the people with a Zugriff and the pending invitations, the control to
   // restrict or revoke in the row; a row opens the detail sheet with the switches and what the person
   // did; "Zugriff erteilen" is a sheet. Who may give a Freigabe stays with the Inhaber.
@@ -205,7 +206,7 @@
   {#snippet cell(z, c)}
     {#if c.key === 'name' && person_(z)}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}{' '}<span class="quiet small">{z.email}</span>{/if}
     {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.art !== 'einladung'}{' '}<span class="quiet small">{z.email}</span>{/if}
-    {:else}{c.value(z)}{/if}
+    {:else}<Glosse text={c.value(z)} />{/if}
   {/snippet}
   {#snippet actions(z)}
     <span class="actions left">

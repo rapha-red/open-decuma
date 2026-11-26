@@ -18,6 +18,7 @@ step leakguard python3 scripts/leakguard.py --all
 step fmt cargo fmt --all --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 step regelwerk cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
+step regelwerk-versionen python3 scripts/regelwerk-versionen.py
 # The local oracles (scripts/orakel/) need java or docker; without them the format cases that use
 # them are listed as skipped.
 if command -v java >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then

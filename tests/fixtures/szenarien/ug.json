@@ -10,16 +10,6 @@
  "als": "account",
  "auf": "mandant",
  "zeit": "2026-01-05T09:00:00Z",
- "offen": [
-  {
-   "befund": "Bilanz: Konto 3806 shows 570.00 on the aktiva side though its balance is 0",
-   "verweis": "ja-abschluss-044, ticket ust-ist"
-  },
-  {
-   "befund": "Bilanz: Konto 3806 shows 570.00 on the passiva side though its balance is 0",
-   "verweis": "ja-abschluss-044, ticket ust-ist"
-  }
- ],
  "schritte": [
   {"command": "account.registrieren", "payload": {"email": "gruenderin.apps@example.com", "passwort": "szenario-passwort-2026", "anzeigename": "Beispiel Apps UG (haftungsbeschränkt)"}, "merke": {"account": "account_id"}},
   {"als": "system", "command": "account.email_bestaetigt_markieren", "payload": {}, "konto": "account"},
@@ -199,6 +189,8 @@
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026}},
   {"als": "account", "auf": "mandant", "command": "jahresabschluss.aufstellen", "payload": {"jahr": 2026}, "merke": {"ja2026": "hash"}},
   {"als": "account", "auf": "mandant", "command": "jahresabschluss.feststellung_vermerken", "payload": {"jahr": 2026, "hash": "$ja2026", "beschluss_am": "2027-03-10"}, "zeit": "2027-03-10T09:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "meldung.angabe_setzen", "payload": {"meldungsart": "koerperschaftsteuererklaerung", "jahr": 2026, "zeile": "verlustvortrag", "wert": "0.00", "grund": "Gründungsjahr"}, "zeit": "2027-03-10T09:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "meldung.angabe_setzen", "payload": {"meldungsart": "gewerbesteuererklaerung", "jahr": 2026, "zeile": "fehlbetrag", "wert": "0.00", "grund": "Gründungsjahr"}, "zeit": "2027-03-10T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "jahr.festschreiben", "payload": {"jahr": 2026, "bestaetigt": true, "grund": "Rechnung F-2026 erst im Januar bezahlt"}, "zeit": "2027-03-11T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBTeW50aGV0aXNjaGVyIEJlbGVnOiBCZWlzcGllbCBFbnR3aWNrbHVuZyBHbWJIIEUtMjAyNy0zCiUlRU9GCg=="}, "zeit": "2027-03-20T09:00:00Z", "merke": {"h47": "hash"}},
   {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "payload": {"seiten": ["$h47"], "kanal": "app"}, "merke": {"b47": "beleg_id", "v47": "vorgang_id"}},

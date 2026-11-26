@@ -17,10 +17,10 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 
 | Path | Holds |
 |---|---|
-| `crates/` | The Rust workspace: `decuma-core` (money, ids, clock), `decuma-store` (PostgreSQL, migrations, isolation suite), `decuma-server` (the `decuma` binary) |
-| `openapi/`, `sdk/` | OpenAPI document and SDKs, Apache-2.0 |
+| `crates/` | The Rust workspace: `decuma-core` (money, ids, clock), `decuma-commands` (the command layer), `decuma-store` (PostgreSQL, migrations, isolation suite), one crate per domain, `decuma-api`, `decuma-cli` and `decuma-mcp` (the surfaces), `decuma-server` (the `decuma` binary) |
+| `openapi/`, `sdk/` | OpenAPI document and SDKs (Python, TypeScript, Rust; `docs/sdk.md`), Apache-2.0 |
 | `docs/adr/` | Architecture and product decisions |
-| `scripts/` | Repository tooling (`leakguard.py`) |
+| `scripts/` | Repository tooling (`test.sh`, `leakguard.py`) |
 | `tests/` | Tests with synthetic data only |
 | `.claude/skills/` | Agent skills: `port-knowledge` |
 
@@ -33,16 +33,39 @@ sh deploy/setup.sh      # checks the machine, asks four questions, starts Decuma
 
 Needs Docker with Compose; no account anywhere and no service of the maintainer. `docs/self-hosting.md` covers the setup, the manual way, backups, TLS and upgrades.
 
-## Run it locally for development
+## Build on it: first calls in five minutes
 
-Needs Rust and a local PostgreSQL 16 whose superuser URL is in `DECUMA_DEV_POSTGRES_URL`, for example a container: `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres postgres:16` with `DECUMA_DEV_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres`.
+Needs Rust, Docker (for PostgreSQL 16) and `curl`. The first build takes 5 to 15 minutes; later starts take seconds.
 
 ```sh
-cargo run -- dev --seed muster-gmbh      # throwaway instance on a free port; prints address and database
-cargo test --workspace                   # every test runs against throwaway local databases
+git clone https://github.com/rapha-red/open-decuma decuma && cd decuma
+docker run -d --name decuma-pg -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
+export DECUMA_DEV_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres
+cargo run -- dev --seed muster-gmbh
 ```
 
-A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016. `docs/self-hosting.md` covers a full installation (the setup script, Docker Compose by hand or the binary, configuration, backups, TLS, upgrades).
+`decuma dev` starts a throwaway instance (own database, dropped on exit) with the synthetic Muster GmbH and prints `api-key`, `address` and a ready `first call` line. In a second terminal, with those two values:
+
+```sh
+export DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key>
+
+# REST: every Command is POST /v1/commands/<name>, every query POST /v1/queries/<name>, body {"payload": {...}}
+curl -s -X POST "$DECUMA_URL/v1/queries/journal.liste" -H "Authorization: Bearer $DECUMA_API_KEY" \
+  -H 'Content-Type: application/json' -d '{"payload": {"pro_seite": 5}}'
+
+# CLI: one subcommand per Command and query; --help shows its payload fields
+target/debug/decuma journal.liste --pro-seite 5
+
+# SDKs (Python, TypeScript, Rust): an agent loop that dry-runs, executes and stops for a human
+python3 sdk/python/examples/agent.py
+
+# MCP: stdio for a local client, or Streamable HTTP at $DECUMA_URL/mcp with the same bearer
+target/debug/decuma mcp
+```
+
+Where to go next: `docs/sdk.md` (SDKs, errors, idempotency, events by webhook or by polling, the agent loop), `$DECUMA_URL/v1/openapi.json` (every operation with its schemas), `decuma --help`. A refusal is `application/problem+json` with a stable `code`, a `detail` and a `next_step` that says what to do.
+
+`cargo test --workspace` runs every test against throwaway databases on the same PostgreSQL; `scripts/test.sh` has the faster levels. A server installation runs `decuma migrate` (owner role, `DECUMA_OWNER_DATABASE_URL`) and `decuma serve` (application role, `DECUMA_DATABASE_URL`); the roles are described in ADR 0016. `docs/self-hosting.md` covers a full installation (the setup script, Docker Compose by hand or the binary, configuration, backups, TLS, upgrades).
 
 ## Verification
 

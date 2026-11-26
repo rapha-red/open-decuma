@@ -47,8 +47,11 @@ async function ersterPfad(page: Page, en = false) {
   await expect(page.getByRole('heading', { name: L('Hallo, Erika.', 'Hello, Erika.') })).toBeVisible()
   await a11y(page)
   await page.goto('/#/konto/unternehmen')
-  const steuernummer = page.locator('.fact', { hasText: L('Steuernummer', 'Steuernummer (tax number)') })
+  const steuernummer = page.locator('.fact', { hasText: 'Steuernummer' })
   await expect(steuernummer.locator('dd.missing')).toBeVisible()
+  // English keeps the German term with its gloss as the tooltip, and names the tab "Company"
+  await expect(steuernummer.locator('dt')).toHaveText('Steuernummer')
+  await expect(page.getByRole('navigation', { name: L('Konto', 'Account') }).getByRole('link').first()).toHaveText(L('Unternehmen', 'Company'))
   await expect(page.locator('.fact', { hasText: L('Rechtsform', 'Legal form') })).toContainText('GmbH')
   await a11y(page)
   await keinQuerscrollen(page)

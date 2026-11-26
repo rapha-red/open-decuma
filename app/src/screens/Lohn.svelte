@@ -3,6 +3,7 @@
   // Zahlungen of a month, the Lohnsteuer-Anmeldungen and the reports for the SV-Meldeportal with the
   // set-up of the one lohnsteuerliche Betriebsstätte, the Jahresende (Lohnsteuerbescheinigung, Jahresmeldung). Only for a
   // person with "Sieht Lohn" (D-267); the instance refuses every payroll query to anyone else.
+  import { reiter } from '../lib/reiter'
   import { t } from '../lib/i18n.svelte'
   import { route, seg } from '../lib/router.svelte'
   import { siehtLohn } from '../lib/lohn'
@@ -28,7 +29,7 @@
   {:else if !siehtLohn()}
     <p class="note">{t('lohn.kein_recht')}</p>
   {:else}
-    <nav class="tabs" aria-label={t('nav.lohn')}>
+    <nav class="tabs" use:reiter aria-label={t('nav.lohn')}>
       {#each TABS as k (k)}<a href={'#/lohn/' + k} aria-current={tab === k ? 'page' : undefined}>{t(`lohn.tab.${k}`)}</a>{/each}
     </nav>
     {#if unbekannt}

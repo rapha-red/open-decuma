@@ -696,6 +696,22 @@ input[type='file']::file-selector-button {
 .tabs.sub {
   margin-bottom: var(--s4);
 }
+/* phone (prototype): edge to edge, tight gaps; a row that still does not fit wraps (lib/reiter.ts) */
+@media (max-width: 760px) {
+  .tabs {
+    gap: 0 var(--s1);
+    margin-inline: calc(-1 * var(--s4));
+    padding-inline: var(--s2);
+    scrollbar-width: none;
+  }
+  .tabs a {
+    padding: 0 var(--s2);
+  }
+  .tabs.umbruch {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
 .section-title {
   margin-top: var(--s2);
 }

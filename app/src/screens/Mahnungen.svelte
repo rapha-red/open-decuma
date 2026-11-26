@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   import { untrack } from 'svelte'
   // Einnahmen > Mahnungen: the overdue Rechnungen with level, next step and the sum with fees and
   // interest; one Rechnung's case (`/mahnungen/<rechnung_id>`) with every action and its history;
@@ -141,8 +142,8 @@
   {#snippet cell(z, c)}
     {#if c.key === 'nummer'}<a href={`${basis}/${z.rechnung_id}`}><strong>{c.value(z)}</strong></a>
     {:else if c.key === 'offen'}<span class="betrag">{c.value(z)}</span>
-    {:else if c.key === 'stufe'}<span class="status" class:attn={z.stufe !== '0'}>{c.value(z)}</span>
-    {:else}{c.value(z)}{/if}
+    {:else if c.key === 'stufe'}<span class="status" class:attn={z.stufe !== '0'}><Glosse text={c.value(z)} /></span>
+    {:else}<Glosse text={c.value(z)} />{/if}
   {/snippet}
 </Table>
 <p class="quiet small unter">{t('ma.kommen')} <a href="#/einnahmen/rechnungen">{t('ein.tab.rechnungen')}</a></p>

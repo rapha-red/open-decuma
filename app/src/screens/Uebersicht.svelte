@@ -37,7 +37,7 @@
         ] as const)
       : [],
   )
-  const delta = (k: Schemas['Kennzahl']) => (n(k.vergleich) ? `${n(k.veraenderung) >= 0 ? '+' : '−'}${Math.abs(Math.round((n(k.veraenderung) / Math.abs(n(k.vergleich))) * 1000) / 10).toLocaleString(document.documentElement.lang)} %` : geld(k.veraenderung))
+  const delta = (k: Schemas['AuswertungKennzahl']) => (n(k.vergleich) ? `${n(k.veraenderung) >= 0 ? '+' : '−'}${Math.abs(Math.round((n(k.veraenderung) / Math.abs(n(k.vergleich))) * 1000) / 10).toLocaleString(document.documentElement.lang)} %` : `${n(k.veraenderung) > 0 ? '+' : ''}${geld(k.veraenderung)}`)
 
   const mon = $derived(u?.monate ?? [])
   const maxM = $derived(Math.max(1, ...mon.map((m) => Math.max(n(m.ertrag), -n(m.aufwand)))))
@@ -53,8 +53,8 @@
 
   /** The month a pointer or the keyboard is on: its values stand in the line below the chart. */
   let sel = $state<{ c: 'm' | 'l'; i: number } | null>(null)
-  const mText = (m: Schemas['Monat']) => t('ch.monat.t', { month: langMonat(m.monat), a: geld(m.ertrag), b: geld(String(m.aufwand).replace(/^-/, '')), c: geld(m.ergebnis) })
-  const lText = (m: Schemas['Monat']) => t('ch.liq.t', { month: langMonat(m.monat), a: geld(m.liquiditaet) })
+  const mText = (m: Schemas['AuswertungMonat']) => t('ch.monat.t', { month: langMonat(m.monat), a: geld(m.ertrag), b: geld(String(m.aufwand).replace(/^-/, '')), c: geld(m.ergebnis) })
+  const lText = (m: Schemas['AuswertungMonat']) => t('ch.liq.t', { month: langMonat(m.monat), a: geld(m.liquiditaet) })
 </script>
 
 <Refusal {error} />

@@ -1,7 +1,9 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Steuern with the tabs Fristen (a time axis of the Meldezeiträume with Frist, state and next
   // step), Meldungen (every Meldung grouped by year, filters by year and state, the most important
   // step above) and Einstellungen (sentences). Any other segment is one Meldung.
+  import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { query } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
@@ -113,7 +115,12 @@
   const fJahr = $derived(route.query['f.jahr'] ?? '')
   const fZustand = $derived(route.query['f.zustand'] ?? '')
   const jahre = $derived([...new Set([...zeilen.map((z) => z.jahr), ...jahresZeilen.map((z) => String(z.jahr))])].sort((a, b) => b.localeCompare(a)))
-  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
+  const fArt = $derived(route.query['f.art'] ?? '')
+  const fText = $derived((route.query.q ?? '').toLowerCase())
+  const ARTEN = ['ustva', 'zm', 'jahr'] as const
+  const passt = (art: string, titel: string) => (!fArt || art === fArt) && (!fText || titel.toLowerCase().includes(fText))
+  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.bezeichnung)))
+  const filterAktiv = $derived(!!(fJahr || fZustand || fArt || fText))
   // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
   const sort = $derived(route.query.sort ?? '')
   const SORT: Record<string, (z: Meldungszeile) => string | number> = {
@@ -133,7 +140,7 @@
   }
   const sortBy = (k: string) => setQuery({ sort: sort === k ? '-' + k : sort === '-' + k ? undefined : k })
   const ariaSort = (k: string) => (sort === k ? 'ascending' : sort === '-' + k ? 'descending' : undefined)
-  const jGefiltert = $derived(jahresZeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
+  const jGefiltert = $derived(jahresZeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand) && passt('jahr', z.titel)))
   /** Per year: the yearly returns and the Jahresabschluss first, then the Voranmeldungen. */
   const gruppen = $derived(jahre.map((j) => [j, jGefiltert.filter((z) => String(z.jahr) === j), sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, a, b]) => a.length || b.length))
   let zu = $state<Record<string, boolean>>({})
@@ -141,7 +148,7 @@
 </script>
 
 {#snippet tabNav()}
-  <nav class="tabs" aria-label={t('nav.steuern')}>
+  <nav class="tabs" use:reiter aria-label={t('nav.steuern')}>
     {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
     {#if ja}<a href="#/steuern/jahresabschluss" aria-current={s[1] === 'jahresabschluss' ? 'page' : undefined} use:tip={t('steuern.jahresabschluss.tip')}>{t('steuern.jahresabschluss')}</a>{/if}
   </nav>
@@ -175,7 +182,7 @@
                   {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
-                {#if f.dauerfristverlaengerung}<p class="quiet klein">{t('frist.dfv')}</p>{/if}
+                {#if f.dauerfristverlaengerung}<p class="quiet klein"><Glosse text={t('frist.dfv')} /></p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
                 <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>
@@ -193,6 +200,13 @@
     {:else if tab === 'meldungen'}
       {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
       <div class="toolbar">
+        <input class="search" type="search" aria-label={t('meldungen.suchen')} placeholder={t('tabelle.suchen.platzhalter')} value={route.query.q ?? ''} oninput={(e) => setQuery({ q: e.currentTarget.value || undefined })} />
+        <label class="field inline"><span class="sr">{t('meldungen.art')}</span>
+          <select value={fArt} onchange={(e) => setQuery({ 'f.art': e.currentTarget.value || undefined })}>
+            <option value="">{t('meldungen.art')}: {t('tabelle.alle')}</option>
+            {#each ARTEN as a (a)}<option value={a}>{t(`meldungen.art.${a}` as Key)}</option>{/each}
+          </select>
+        </label>
         <label class="field inline"><span class="sr">{t('meldungen.jahr')}</span>
           <select value={fJahr} onchange={(e) => setQuery({ 'f.jahr': e.currentTarget.value || undefined })}>
             <option value="">{t('meldungen.jahr')}: {t('tabelle.alle')}</option>
@@ -205,7 +219,7 @@
             {#each ZUSTAENDE as z}<option value={z}>{zustandText(z)}</option>{/each}
           </select>
         </label>
-        <span class="quiet treffer" aria-live="polite">{fJahr || fZustand ? t('tabelle.n_von_m', { n: gefiltert.length + jGefiltert.length, m: zeilen.length + jahresZeilen.length }) : t('tabelle.n', { n: zeilen.length + jahresZeilen.length })}</span>
+        <span class="quiet treffer" aria-live="polite">{filterAktiv ? t('tabelle.n_von_m', { n: gefiltert.length + jGefiltert.length, m: zeilen.length + jahresZeilen.length }) : t('tabelle.n', { n: zeilen.length + jahresZeilen.length })}</span>
       </div>
       {#snippet kopf(k: string, label: string, num = false, tipText?: string)}
         <th scope="col" class:num aria-sort={ariaSort(k)}>

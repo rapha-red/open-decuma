@@ -33,9 +33,38 @@ def say(s=""):
     print(s, file=sys.stderr)
 
 
+# Self-check (scripts/affected.sh check runs it when the selection changed): path -> selection.
+SELFTEST = [
+    ("app/tests/zm.spec.ts", dict(specs={"zm"})),
+    ("app/src/screens/Lohn.svelte", dict(specs={"lohn"})),
+    ("app/src/lib/Refusal.svelte", dict(specs={"shell", "mandant", "screens"})),
+    ("app/src/App.svelte", dict(specs={"shell", "mandant"})),
+    ("docs/verification.md", dict(specs=set(), nextest="")),
+    ("crates/decuma-lohn/src/lib.rs", dict(specs=set(), tested={"package(decuma-lohn)", "package(decuma-server)"}, cases="1")),
+    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), nextest_build="-p decuma-server --test filing", cases="0")),
+    ("unbekannt/datei.txt", dict(specs="all")),
+]
+if level == "selftest":
+    bad = []
+    for path, want in SELFTEST:
+        out = subprocess.run([sys.executable, __file__, "affected", base], cwd=ROOT, capture_output=True, text=True, env={**os.environ, "AFFECTED_FILES": path})
+        got = dict(shlex.split(line)[0].split("=", 1) for line in out.stdout.splitlines())
+        specs = set(got.get("specs", "").split())
+        for k, v in want.items():
+            ok = {
+                "specs": lambda: specs == v or (v == "all" and len(specs) > 20),
+                "tested": lambda: all(x in got.get("nextest", "") for x in v),
+            }.get(k, lambda: got.get(k) == v)()
+            if not ok:
+                bad.append(f"{path}: {k} expected {v}, got {got.get(k)}")
+    print("\n".join(bad) or f"affected selftest: {len(SELFTEST)} paths ok")
+    sys.exit(1 if bad else 0)
+
 mb = sh("git", "merge-base", base, "HEAD").strip()
 untracked = set(sh("git", "ls-files", "--others", "--exclude-standard").splitlines())
 files = sorted(set(sh("git", "diff", "--name-only", mb).splitlines()) | untracked)
+if os.environ.get("AFFECTED_FILES"):  # the self-check: these paths instead of the diff
+    files, untracked = sorted(os.environ["AFFECTED_FILES"].split()), set()
 
 
 def changed_lines(f):

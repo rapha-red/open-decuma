@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The section Ausgaben: the tabs Zahlungen, Wiederkehrend (Fixkosten), Kasse and Lieferanten.
+  // The section Ausgaben: the tabs Übersicht, Eingangsrechnungen, Zahlungen, Wiederkehrend
+  // (Fixkosten), Kasse and Lieferanten.
   // Upload a Beleg is the one primary action of every tab; the bank file import is next to it.
   import { t } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
@@ -10,6 +11,8 @@
   import Partner from './Partner.svelte'
   import Kasse from './Kasse.svelte'
   import Fixkosten from './Fixkosten.svelte'
+  import Bereichsuebersicht from './Bereichsuebersicht.svelte'
+  import Eingangsrechnungen from './Eingangsrechnungen.svelte'
   const s = $derived(seg())
 </script>
 
@@ -22,7 +25,11 @@
     </div>
   </div>
   <AusgabenTabs />
-  {#if s[1] === 'lieferanten'}
+  {#if s[1] === 'uebersicht'}
+    <Bereichsuebersicht seite="ausgaben" />
+  {:else if s[1] === 'eingangsrechnungen'}
+    <Eingangsrechnungen />
+  {:else if s[1] === 'lieferanten'}
     <Partner rolle="lieferant" id={s[2]} />
   {:else if s[1] === 'kasse'}
     <Kasse />

@@ -157,6 +157,7 @@ pub struct RechnungDatei {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RechnungZustellung")]
 pub struct Zustellung {
     pub zustellung_id: Uuid,
     pub weg: String,
@@ -1658,6 +1659,7 @@ impl Command for EntwurfLoeschen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RechnungInhalt")]
 pub struct Inhalt {
     pub medientyp: String,
     /// base64.
@@ -2986,6 +2988,7 @@ impl Command for Ausstellen {
 /// Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
 /// "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RechnungGrund")]
 #[serde(rename_all = "snake_case")]
 pub enum Grund {
     /// a: price or service changed afterwards (§ 17 UStG); needs the day of the change.

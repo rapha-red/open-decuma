@@ -253,6 +253,24 @@ pub fn umsatzsteuer(
     u
 }
 
+/// Umsatzsteuer nicht fällig against the open Forderungen under Istversteuerung (kb
+/// jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 3), tolerance zero:
+/// per Konto „nicht fällig“ its Haben balance (`konten`) and the tax of the open Forderungen on it
+/// (`offen`). Returns every Konto with a balance or an open item: (Konto, balance, tax of the items).
+pub fn nicht_faellig(konten: &[(String, Betrag)], offen: &[(String, Betrag)]) -> Vec<(String, Betrag, Betrag)> {
+    let mut je: BTreeMap<&str, (Betrag, Betrag)> = BTreeMap::new();
+    for (k, s) in konten {
+        je.entry(k).or_default().0 += *s;
+    }
+    for (k, s) in offen {
+        je.entry(k).or_default().1 += *s;
+    }
+    je.into_iter()
+        .filter(|(_, (a, b))| !a.is_zero() || !b.is_zero())
+        .map(|(k, (a, b))| (k.to_string(), a, b))
+        .collect()
+}
+
 /// Why the close of a year with open checks is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verweigert {

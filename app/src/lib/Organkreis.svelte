@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from './Glosse.svelte'
   // The Rückfrage before the first Voranmeldung: does the company belong to an Organkreis? It stands
   // above everything else and blocks the Freigabe until answered. "Nein" is recorded once; "Ja" asks
   // from which day (and until which, if it ended), then gets one calm sentence; a period that
@@ -55,7 +56,7 @@
   </section>
 {:else if m.organkreis === 'wechsel'}
   <section class="note attn organ" aria-labelledby="organ-wechsel">
-    <p id="organ-wechsel" class="status attn">{t('organ.rueckfrage')}</p>
+    <p id="organ-wechsel" class="status attn"><Glosse text={t('organ.rueckfrage')} /></p>
     <p>{m.freigabe_fehlt?.text} <button type="button" class="link-btn" onclick={() => (nochmal = true)}>{t('organ.aendern')}</button></p>
   </section>
 {:else if m.organkreis === 'ja'}

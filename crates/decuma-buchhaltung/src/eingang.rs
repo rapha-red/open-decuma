@@ -138,6 +138,7 @@ fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangDateiPayload")]
 #[serde(deny_unknown_fields)]
 pub struct DateiPayload {
     pub medientyp: String,
@@ -191,6 +192,7 @@ pub enum Zustand {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "Belegfeld{T}")]
 #[serde(deny_unknown_fields)]
 pub struct Feld<T> {
     pub wert: T,
@@ -532,6 +534,7 @@ pub struct EinliefernPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangEingeliefert")]
 pub struct Eingeliefert {
     pub einlieferung_id: Uuid,
     pub beleg_id: Uuid,
@@ -844,6 +847,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
 
 /// A Vorschlag: the sentence, and the capture that "Passt" books.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangVorschlag")]
 pub struct Vorschlag {
     pub satz: String,
     /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
@@ -868,9 +872,7 @@ pub struct EingangEinstellungen {
     pub dubletten: Dubletten,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Einstellungen;
 
@@ -912,6 +914,7 @@ impl Command for EinstellungenSetzen {
 // ---------- reading the Eingang ----------
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangSchritt")]
 pub struct Schritt {
     /// erfassen, pruefen, buchen, beantworten, korrigieren or keiner.
     pub code: String,
@@ -955,12 +958,16 @@ pub struct Vorgangszeile {
     pub rueckfrage_offen: bool,
     pub beleg_ids: Vec<Uuid>,
     pub erstellt_von: Value,
+    /// The Kategorie of the first line of the Belegdaten (kategorie.liste names it).
+    pub kategorie: Option<String>,
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    pub quelle: Option<String>,
 }
 
 const EINGANG: Spalten = Spalten {
     text: &["zeile"],
     datum: Some("erstellt_am"),
-    kategorien: &["zustand"],
+    kategorien: &["zustand", "quelle", "kategorie"],
     sortierbar: &["erstellt_am", "betrag", "zustand"],
     csv: Some(&[
         "vorgang_id",
@@ -970,6 +977,8 @@ const EINGANG: Spalten = Spalten {
         "waehrung",
         "erstellt_am",
         "rueckfrage_offen",
+        "kategorie",
+        "quelle",
     ]),
 };
 
@@ -983,6 +992,7 @@ type VorgangRow = (
     Option<DateTime<Utc>>,
     bool,
     Option<Value>,
+    Option<String>,
     Option<String>,
 );
 
@@ -1036,7 +1046,10 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
            (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
-           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1)
+           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
+           case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
+             (select case e.kanal when 'app' then 'upload' when 'email' then 'email' when 'datei_import' then 'bank' else 'api' end
+              from beleg b join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
@@ -1046,7 +1059,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     let mut zeilen: Vec<Vorgangszeile> = rows
         .into_iter()
         .map(
-            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext)| {
+            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext, quelle)| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
                 let bz = bezug.unwrap_or(Value::Null);
@@ -1080,6 +1093,12 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     rueckfrage_offen: offen,
                     beleg_ids: belege.unwrap_or_default(),
                     erstellt_von,
+                    kategorie: f
+                        .zeilen
+                        .first()
+                        .and_then(|z| z.kategorie.as_ref())
+                        .map(|k| k.wert.clone()),
+                    quelle,
                 }
             },
         )
@@ -1245,6 +1264,7 @@ impl Command for BelegLesen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangRueckfrage")]
 pub struct Rueckfrage {
     pub rueckfrage_id: Uuid,
     pub art: String,
@@ -1353,6 +1373,7 @@ pub struct Vorgang {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangVorgangId")]
 #[serde(deny_unknown_fields)]
 pub struct VorgangId {
     pub vorgang_id: Uuid,
@@ -1537,7 +1558,15 @@ pub struct Belegzeile {
     pub aussteller: Option<String>,
     pub belegdatum: Option<NaiveDate>,
     pub rechnungsnummer: Option<String>,
+    /// The gross amount of the Belegdaten.
     pub brutto: Option<Betrag>,
+    /// A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,
+    /// Forderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the
+    /// Belegdaten carry no gross amount (read as net lines).
+    pub betrag_gebucht: Option<Betrag>,
+    /// A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was
+    /// paid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.
+    pub zahlung: Option<String>,
     /// gebucht, ohne_buchung, erledigt or abgelegt (a Mandant without Betrieb).
     pub status: String,
     /// For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet.
@@ -1551,7 +1580,7 @@ pub struct Belegzeile {
 const BELEGE: Spalten = Spalten {
     text: &["aussteller", "rechnungsnummer", "nummer"],
     datum: Some("eingang_am"),
-    kategorien: &["status", "belegart"],
+    kategorien: &["status", "belegart", "zahlung"],
     sortierbar: &["eingang_am", "belegdatum", "brutto", "nummer"],
     csv: Some(&[
         "nummer",
@@ -1561,6 +1590,8 @@ const BELEGE: Spalten = Spalten {
         "belegdatum",
         "rechnungsnummer",
         "brutto",
+        "betrag_gebucht",
+        "zahlung",
         "status",
         "warum_offen",
     ]),
@@ -1598,12 +1629,35 @@ impl Command for BelegeListe {
         )
         .fetch_all(ctx.db())
         .await?;
+        // The money side of the Buchungen: what the Beleg was about; the Posten say whether it is paid.
+        let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.7.first().copied()).collect();
+        let mut geld = Default::default();
+        let mut posten = vec![];
+        if !gebucht.is_empty() {
+            geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
+            posten = crate::zahlung::alle(ctx, NaiveDate::MAX, None).await?;
+        }
         let zeilen = rows
             .into_iter()
             .map(
                 |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen)| {
                     let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                    let art = if eigen.is_some() {
+                        Some(Belegart::Eigenbeleg)
+                    } else {
+                        f.belegart.as_ref().map(|x| x.wert)
+                    };
+                    let rechnungsartig = !matches!(art, Some(Belegart::Eigenbeleg | Belegart::Kontoauszug));
+                    let buchung = buchungen.first().filter(|_| rechnungsartig);
+                    let bewegt = buchung.and_then(|b| geld.get(b));
                     let brutto = f.brutto_gesamt();
+                    let betrag_gebucht = bewegt.map(|g| g.0.max(g.1)).filter(|b| !b.is_zero());
+                    let zahlung = buchung.and_then(|b| match posten.iter().find(|p| p.buchung_id == *b) {
+                        Some(p) if p.rest <= Betrag::ZERO => Some("bezahlt"),
+                        Some(p) if p.rest < p.betrag => Some("teilweise"),
+                        Some(_) => Some("offen"),
+                        None => bewegt.filter(|g| g.2).map(|_| "bezahlt"),
+                    });
                     let status = if !buchungen.is_empty() {
                         "gebucht"
                     } else if vorgang_id.is_none() && eigen.is_none() {
@@ -1625,15 +1679,13 @@ impl Command for BelegeListe {
                         beleg_id: id,
                         nummer,
                         eingang_am,
-                        belegart: if eigen.is_some() {
-                            Some(Belegart::Eigenbeleg)
-                        } else {
-                            f.belegart.map(|x| x.wert)
-                        },
+                        belegart: art,
+                        zahlung: zahlung.map(String::from),
                         aussteller: f.aussteller.map(|x| x.wert),
                         belegdatum: f.belegdatum.map(|x| x.wert),
                         rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
                         brutto,
+                        betrag_gebucht,
                         naechste_schritte: if status == "ohne_buchung" {
                             ["buchen", "zuordnen", "nicht_relevant"].map(String::from).to_vec()
                         } else {
@@ -1654,6 +1706,7 @@ impl Command for BelegeListe {
 // ---------- closing, joining, assigning ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangGrund")]
 #[serde(rename_all = "snake_case")]
 pub enum Grund {
     KeinGeschaeftsvorfall,
@@ -1761,6 +1814,7 @@ impl Command for OhneBuchungErledigen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangZuordnenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ZuordnenPayload {
     pub beleg_id: Uuid,
@@ -1768,6 +1822,7 @@ pub struct ZuordnenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangZugeordnet")]
 pub struct Zugeordnet {
     pub beleg_id: Uuid,
     pub buchung_id: Uuid,
@@ -1925,6 +1980,7 @@ impl Command for Zusammenfuehren {
 // ---------- Rückfrage ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangAntwortPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AntwortPayload {
     pub rueckfrage_id: Uuid,
@@ -2164,6 +2220,7 @@ pub struct RueckfrageId {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangZurueckgezogen")]
 pub struct Zurueckgezogen {
     pub rueckfrage_id: Uuid,
     pub vorgang_id: Uuid,

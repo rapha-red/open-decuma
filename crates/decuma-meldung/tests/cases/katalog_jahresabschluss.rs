@@ -1687,6 +1687,99 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push("netting or SolZ Konto".into());
             }
         }
+        // The loss carried forward in the provision: where it comes from, then the taxes.
+        "ja-steuer-034" | "ja-steuer-035" | "ja-steuer-036" | "ja-steuer-037" => {
+            let y = i(g, "jahr").ok_or("jahr")? as i32;
+            let leer = Value::Table(Default::default());
+            let vj = g.get("vorjahr_im_programm").unwrap_or(&leer);
+            let berechnet = vj.get("erklaerung_2026_berechnet").and_then(Value::as_bool) == Some(true);
+            let erkl = |k: &str| b(vj, k).filter(|_| berechnet);
+            let bescheid = g.get("feststellungsbescheid_2026").unwrap_or(&leer);
+            let gruendung = i(g, "gruendungsjahr") == Some(y as i64);
+            let (vk, pk) = steuern::vortrag(
+                gruendung,
+                b(bescheid, "verbleibender_verlustvortrag"),
+                erkl("verbleibender_verlustvortrag_laut_erklaerung"),
+            );
+            let (vg, pg) = steuern::vortrag(
+                gruendung,
+                b(bescheid, "vortragsfaehiger_fehlbetrag"),
+                erkl("vortragsfaehiger_fehlbetrag_laut_erklaerung"),
+            );
+            let saetze = jahr(y).saetze;
+            let rechne = |vk, vg| {
+                steuern::berechnen(
+                    &Eingaben {
+                        ergebnis_vor_ertragsteuern: b(g, "ergebnis_vor_ertragsteuern").unwrap(),
+                        hebesatz: b(g, "hebesatz_prozent"),
+                        verlustvortrag: vk,
+                        fehlbetrag: vg,
+                        ..Default::default()
+                    },
+                    &saetze,
+                )
+            };
+            let werte = |erg: &steuern::Ergebnis| -> Vec<(&str, Option<Betrag>)> {
+                let gw = erg.gewerbesteuer.as_ref();
+                vec![
+                    ("verlustabzug", erg.verlustabzug),
+                    ("einkommen", erg.zu_versteuerndes_einkommen),
+                    ("koerperschaftsteuer", erg.koerperschaftsteuer),
+                    ("solidaritaetszuschlag", erg.solidaritaetszuschlag),
+                    ("gewerbeertrag", gw.map(|x| x.gewerbeertrag)),
+                    ("steuermessbetrag", gw.map(|x| x.steuermessbetrag)),
+                    ("gewerbesteuer", gw.and_then(|x| x.steuer)),
+                    (
+                        "rueckstellung_koerperschaftsteuer",
+                        erg.rueckstellung_koerperschaftsteuer,
+                    ),
+                    (
+                        "rueckstellung_solidaritaetszuschlag",
+                        erg.rueckstellung_solidaritaetszuschlag,
+                    ),
+                    ("rueckstellung_gewerbesteuer", erg.rueckstellung_gewerbesteuer),
+                ]
+            };
+            let vergleichen = |e: &Value, erg: &steuern::Ergebnis, diff: &mut Vec<String>| {
+                for (k, w) in werte(erg) {
+                    if let Some(x) = b(e, k).filter(|x| Some(*x) != w) {
+                        diff.push(format!("{k}: expected {x}, engine {w:?}"));
+                    }
+                }
+            };
+            let keine_rueckstellung = |erg: &steuern::Ergebnis| {
+                erg.rueckstellung_koerperschaftsteuer.is_none() && erg.rueckstellung_gewerbesteuer.is_none()
+            };
+            if ablehnung {
+                // Asked, nothing proposed (not the Jahresfehlbetrag of the books), no provision.
+                if vk.is_some() || vg.is_some() || pk.is_some() || pg.is_some() || !keine_rueckstellung(&rechne(vk, vg))
+                {
+                    diff.push(format!("engine used {vk:?} {vg:?}, proposed {pk:?} {pg:?}"));
+                }
+            } else {
+                let e = e.ok_or("erwartet")?;
+                if s(e, "art") == Some("gefragt") {
+                    let v = &e["vorschlag"];
+                    if vk.is_some() || vg.is_some() || !keine_rueckstellung(&rechne(vk, vg)) {
+                        diff.push("computed before the confirmation".into());
+                    }
+                    if (pk, pg)
+                        != (
+                            b(v, "verlustvortrag_koerperschaftsteuer"),
+                            b(v, "fehlbetrag_gewerbesteuer"),
+                        )
+                    {
+                        diff.push(format!("proposal: engine {pk:?} {pg:?}"));
+                    }
+                    vergleichen(&e["nach_bestaetigung"], &rechne(pk, pg), &mut diff);
+                } else {
+                    if vk.is_none() || vg.is_none() || pk.is_some() || pg.is_some() {
+                        diff.push(format!("asked: engine used {vk:?} {vg:?}, proposed {pk:?} {pg:?}"));
+                    }
+                    vergleichen(e, &rechne(vk, vg), &mut diff);
+                }
+            }
+        }
         id if id.starts_with("ja-steuer-") => {
             return Err("Not built: the schemes of Körperschaftsteuer and Gewerbesteuer with additions, reductions and loss deduction belong to Year-end 2 (#132)".into());
         }
@@ -2319,6 +2412,191 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     if b(e, k).is_some_and(|x| x != w) {
                         diff.push(format!("{kr} {k}: engine {w}"));
                     }
+                }
+            }
+        }
+        // Istversteuerung: the tax of the unpaid Rechnung on „nicht fällig“, the checks, the closing
+        // entry and the move at the payment, in both Kontenrahmen.
+        "ja-abschluss-044" => {
+            let e = e.ok_or("erwartet")?;
+            let re = arr(g, "vorgaenge_2026")
+                .iter()
+                .find(|v| i(v, "nr") == Some(3))
+                .ok_or("vorgang 3")?;
+            let rechnung_tag = tag(re, "rechnungsdatum").unwrap();
+            let zahlung_tag = tag(&arr(re, "zahlungen")[0], "datum").unwrap();
+            let stichtag = tag(g, "bilanzstichtag").unwrap();
+            for (kennung, sk) in [
+                ("skr04", "salden_skr04_vor_abschluss"),
+                ("skr03", "salden_skr03_vor_abschluss"),
+            ] {
+                let mut p = plan(kennung);
+                p.schluessel = r.schluessel.clone();
+                let k = |nr: &str| p.konto_der_regel(nr).unwrap();
+                let zeile = |konto: String, seite, betrag: &str, rolle: Option<journal::Rolle>| journal::Zeile {
+                    konto,
+                    seite,
+                    betrag: betrag.parse().unwrap(),
+                    steuerschluessel: rolle.map(|_| "UST_19".into()),
+                    steuerschluessel_ab: rolle.map(|_| r.schluessel_ab),
+                    rolle,
+                    meldedatum: rolle.map(|_| rechnung_tag),
+                    bei_zahlung: false,
+                    leistung_meldedatum: None,
+                    kostenstelle_id: None,
+                };
+                let mut rechnung = vec![
+                    zeile(
+                        p.konto_der_rolle("forderungen").unwrap(),
+                        journal::Seite::Soll,
+                        "3570.00",
+                        None,
+                    ),
+                    zeile(k("4400"), journal::Seite::Haben, "3000.00", Some(journal::Rolle::Basis)),
+                    zeile(k("3806"), journal::Seite::Haben, "570.00", Some(journal::Rolle::Steuer)),
+                ];
+                journal::nicht_faellig_buchen(&p, &mut rechnung, |_| true);
+                let erw = &e[format!("buchung_rechnung_{kennung}").as_str()];
+                let steuer = &rechnung[2];
+                let nf = s(&arr(erw, "haben")[1], "konto").unwrap();
+                if steuer.konto != nf || steuer.meldedatum.is_some() || rechnung[1].meldedatum != Some(rechnung_tag) {
+                    diff.push(format!(
+                        "{kennung} Rechnung: engine {} {:?}",
+                        steuer.konto, steuer.meldedatum
+                    ));
+                }
+                // The checks on the balances before the closing entry.
+                let sa = |nr: &str| b(&g[sk], &k(nr)).unwrap_or_default();
+                let ust = -(sa("3806") + sa("3816"));
+                let ev = &e["erloesverprobung"];
+                if -sa("4400") * Betrag::new(19, 2) != ust || b(ev, "umsatzsteuer_plus_nicht_faellig") != Some(ust) {
+                    diff.push(format!("{kennung} Erlösverprobung: engine {ust}"));
+                }
+                let basis = &g["voranmeldungen_uebermittelt"];
+                let meldungen = vec![
+                    pruefen::Voranmeldung {
+                        meldung: "2026-01 bis 2026-11".into(),
+                        kz83: b(&basis[0], "summe_kz83").unwrap(),
+                        kz83_heute: b(&basis[0], "summe_kz83").unwrap(),
+                        faellig: Some(stichtag),
+                        uebermittelt: true,
+                        gezahlt: None,
+                    },
+                    pruefen::Voranmeldung {
+                        meldung: "2026-12".into(),
+                        kz83: b(&basis[1], "kz83").unwrap(),
+                        kz83_heute: b(&basis[1], "kz83").unwrap(),
+                        faellig: tag(&basis[1], "faellig"),
+                        uebermittelt: true,
+                        gezahlt: None,
+                    },
+                ];
+                // The Steuerkonten of the check: the Konten "nicht fällig" are not among them.
+                let steuerkonten: Betrag = p
+                    .konten
+                    .values()
+                    .filter(|x| x.art == "steuer" && x.seitenwechsel.as_deref() == Some("saldiert_finanzamt"))
+                    .filter(|x| {
+                        !["3820", "3830", "3840"]
+                            .iter()
+                            .any(|n| p.konto_der_regel(n).ok().as_ref() == Some(&x.nummer))
+                    })
+                    .map(|x| b(&g[sk], &x.nummer).unwrap_or_default())
+                    .sum();
+                let u = pruefen::umsatzsteuer(
+                    stichtag,
+                    stichtag,
+                    steuerkonten,
+                    sa("3820"),
+                    Betrag::ZERO,
+                    &meldungen,
+                    None,
+                );
+                let (an, ge) = (
+                    &e["angemeldet_gegen_steuerkonten"],
+                    &e["gezahlt_gegen_vorauszahlungskonten"],
+                );
+                if Some(u.vorauszahlungssoll) != b(an, "vorauszahlungssoll")
+                    || Some(u.saldo_steuerkonten) != b(an, "saldo_steuerkonten_ohne_nicht_faellig")
+                    || Some(u.differenz_angemeldet) != b(an, "differenz")
+                    || Some(u.schuld_laut_buechern) != b(ge, "schuld_laut_buechern")
+                    || Some(u.am_stichtag_noch_nicht_faellig) != b(ge, "am_stichtag_noch_nicht_faellig")
+                    || !u.stimmt
+                {
+                    diff.push(format!("{kennung} Umsatzsteuer: engine {u:?}"));
+                }
+                let nfo = &e["nicht_faellig_gegen_offene_posten"];
+                let je = pruefen::nicht_faellig(&[(k("3816"), -sa("3816"))], &[(steuer.konto.clone(), steuer.betrag)]);
+                if je
+                    != [(
+                        k("3816"),
+                        b(nfo, "saldo_nicht_faellig").unwrap(),
+                        b(nfo, "steuer_offener_ist_forderungen").unwrap(),
+                    )]
+                {
+                    diff.push(format!("{kennung} nicht fällig: engine {je:?}"));
+                }
+                // The closing entry leaves "nicht fällig" standing; Bilanz B.2, carried forward.
+                let ust_salden: Vec<(String, Betrag)> = p
+                    .konten
+                    .values()
+                    .filter(|x| {
+                        x.art == "steuer"
+                            && x.seitenwechsel.as_deref() == Some("saldiert_finanzamt")
+                            && x.nummer != k("3840")
+                    })
+                    .filter_map(|x| b(&g[sk], &x.nummer).map(|v| (x.nummer.clone(), v)))
+                    .collect();
+                let (ab, _) = buchungen::umsatzsteuer_abschluss(&ust_salden, &k("3840"));
+                diff.extend(gleiche_buchung(&ab, &e[format!("abschlussbuchung_{kennung}").as_str()]).err());
+                let konto = &p.konten[&k("3816")];
+                if konto.position.as_deref() != Some("passiva.B.2")
+                    || konto.position_gegenseite.as_deref() != Some("aktiva.B.II.4")
+                {
+                    diff.push(format!("{kennung} 3816 position {:?}", konto.position));
+                }
+                // The payment moves the tax to the Umsatzsteuer Konto, dated the credit.
+                let ist: Vec<(journal::Zeile, decuma_buchhaltung::zahlung::Zaehlt)> = rechnung[1..]
+                    .iter()
+                    .map(|z| {
+                        (
+                            journal::Zeile {
+                                meldedatum: z.meldedatum.or(z.leistung_meldedatum),
+                                ..z.clone()
+                            },
+                            decuma_buchhaltung::zahlung::Zaehlt::Ist,
+                        )
+                    })
+                    .collect();
+                let anteile = decuma_buchhaltung::zahlung::ist_anteile_aus(
+                    &ist,
+                    Betrag::ZERO,
+                    b(&arr(re, "zahlungen")[0], "brutto").unwrap(),
+                    b(re, "brutto").unwrap(),
+                    zahlung_tag,
+                    &journal::nicht_faellig(&p),
+                )
+                .map_err(|x| x.message)?;
+                let bz = &e[format!("buchung_zahlung_{kennung}").as_str()]
+                    .as_array()
+                    .ok_or("buchung_zahlung")?[1];
+                let (so, ha) = (&arr(bz, "soll")[0], &arr(bz, "haben")[0]);
+                let erwartet = vec![
+                    format!("{} Soll {} None", s(so, "konto").unwrap(), s(so, "betrag").unwrap()),
+                    format!(
+                        "{} Haben {} Some({})",
+                        s(ha, "konto").unwrap(),
+                        s(ha, "betrag").unwrap(),
+                        s(bz, "meldedatum").unwrap()
+                    ),
+                ];
+                let umbuchung: Vec<String> = anteile
+                    .iter()
+                    .filter(|z| z.rolle != Some(journal::Rolle::Basis) && z.konto != k("4400"))
+                    .map(|z| format!("{} {:?} {} {:?}", z.konto, z.seite, z.betrag, z.meldedatum))
+                    .collect();
+                if umbuchung != erwartet {
+                    diff.push(format!("{kennung} Zahlung: engine {umbuchung:?}"));
                 }
             }
         }

@@ -36,6 +36,7 @@ pub struct Vorauszahlung {
 
 /// What is recorded of a Bescheid besides its head.
 #[derive(Clone, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheideAngaben")]
 #[serde(deny_unknown_fields)]
 pub struct Angaben {
     /// The day of posting when it differs from the date of the Bescheid.
@@ -88,6 +89,7 @@ pub struct ErfassenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheideZahlung")]
 pub struct Zahlung {
     /// The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag).
     pub steuer: String,
@@ -338,6 +340,7 @@ impl Command for Erfassen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheideIdPayload")]
 #[serde(deny_unknown_fields)]
 pub struct IdPayload {
     pub id: Uuid,
@@ -358,9 +361,7 @@ impl Command for Lesen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Liste;
 

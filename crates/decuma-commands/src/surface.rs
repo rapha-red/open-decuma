@@ -61,16 +61,11 @@ async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
     let (actor, target) = (ctx.actor.clone(), ctx.target);
     // An API-Schlüssel also reaches the few Account queries opened to it (the Kanzlei view).
     let schluessel = matches!(actor, crate::Actor::ApiSchluessel { .. });
-    let mut names = Vec::new();
-    for e in registry
+    let entries = registry
         .iter()
         .filter(|e| e.scope == Scope::Mandant || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name)))
-    {
-        if policy.visible(ctx.db(), &actor, target, e).await {
-            names.push(e.name);
-        }
-    }
-    names
+        .collect();
+    policy.visible(ctx.db(), &actor, target, entries).await
 }
 
 /// One tool of the catalogue: a Command or query with its schemas and marks.
@@ -128,6 +123,7 @@ impl Command for Werkzeuge {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BefehlPruefenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PruefenPayload {
     /// The Command, for example `buchung.erfassen`.
@@ -138,6 +134,7 @@ pub struct PruefenPayload {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BefehlPruefenErgebnis")]
 #[serde(rename_all = "snake_case")]
 pub enum Ergebnis {
     /// It would execute now, for you, without anyone's confirmation.
@@ -149,6 +146,7 @@ pub enum Ergebnis {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BefehlPruefung")]
 pub struct Pruefung {
     pub ergebnis: Ergebnis,
     pub freigabeklasse: Option<Freigabeklasse>,
@@ -172,9 +170,11 @@ impl Command for BefehlPruefen {
     async fn handle(p: PruefenPayload, ctx: &mut Ctx) -> Result<Pruefung, Error> {
         let sichtbar = sichtbar(ctx).await;
         let registry = ctx.registry.clone();
+        // A Command the caller cannot use is checked like executing it, so the dry run answers with
+        // the same refusal (ADR 0047); only one that does not exist here is unknown.
         let entry = registry
             .get(&p.befehl)
-            .filter(|e| e.kind == Kind::Command && sichtbar.contains(&e.name))
+            .filter(|e| e.kind == Kind::Command && e.scope == ctx.target.scope())
             .ok_or_else(|| {
                 Error::new(Code::UnknownCommand, format!("unknown command: {}", p.befehl))
                     .de(format!("Unbekannter Befehl: {}", p.befehl))
@@ -199,7 +199,16 @@ impl Command for BefehlPruefen {
                         idempotency_key: None,
                         begruendung: p.begruendung,
                     };
-                    crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await
+                    match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await {
+                        Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
+                            Code::NotAllowed,
+                            format!("{} is not one of your tools", entry.name),
+                        )
+                        .de(format!("{} kannst du hier nicht ausführen.", entry.name))
+                        .next("List your tools with zugang.werkzeuge.")
+                        .next_de("Deine Werkzeuge listet zugang.werkzeuge.")),
+                        r => r,
+                    }
                 }
             },
         };

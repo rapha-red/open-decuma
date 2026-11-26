@@ -86,12 +86,14 @@ pub struct Berichtsabfrage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungZeitraum")]
 pub struct Zeitraum {
     pub von: NaiveDate,
     pub bis: NaiveDate,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungHinweis")]
 pub struct Hinweis {
     pub code: String,
     pub text: String,
@@ -1086,6 +1088,7 @@ impl Command for Guv {
 // ---------- Bilanz ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungErgebnis")]
 pub struct Ergebnis {
     pub wert: Betrag,
     pub vergleich: Betrag,
@@ -2009,7 +2012,7 @@ pub struct Liquiditaet;
 
 impl Command for Liquiditaet {
     const NAME: &'static str = "bericht.liquiditaet";
-    const DESCRIPTION: &'static str = "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.";
+    const DESCRIPTION: &'static str = "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.";
     const KIND: Kind = Kind::Query;
     type Payload = Berichtsabfrage;
     type Output = LiquiditaetAusgabe;
@@ -2091,8 +2094,24 @@ impl Command for Liquiditaet {
         if let Ok(z) = decuma_meldung::befehle::steuerzahlungen(ctx, heute, ende).await {
             posten.extend(steuerposten(&z));
         }
-        if let Ok(z) = decuma_lohn::anmeldung::steuerzahlungen(ctx, b.betrieb, heute, ende).await {
-            posten.extend(steuerposten(&z));
+        // Payroll: every item of a settled month not recorded or matched as paid (net wages and
+        // contributions as Verbindlichkeiten, the Lohnsteuer with the taxes), overdue ones today.
+        if let Ok(z) = decuma_lohn::zahlung::offene_posten(ctx, b.betrieb, ende).await {
+            posten.extend(z.into_iter().map(|x| {
+                Zahlungsposten {
+                    art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer {
+                        "meldung"
+                    } else {
+                        "verbindlichkeit"
+                    }
+                    .into(),
+                    datum: x.faellig.unwrap_or(ende).max(start),
+                    betrag: x.betrag,
+                    text: x.empfaenger,
+                    posten_id: None,
+                    meldung: None,
+                }
+            }));
         }
         posten.sort_by_key(|p| p.datum);
         let mut stand = bestand.betrag;
@@ -2170,6 +2189,7 @@ impl Command for Liquiditaet {
 // ---------- Übersicht ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungKennzahl")]
 pub struct Kennzahl {
     pub wert: Betrag,
     pub vergleich: Betrag,
@@ -2185,6 +2205,7 @@ pub struct Kennzahlen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungMonat")]
 pub struct Monat {
     pub monat: String,
     pub ertrag: Betrag,

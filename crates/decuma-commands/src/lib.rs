@@ -556,6 +556,9 @@ pub trait Command: Send + Sync + 'static {
     /// Transferticket, a released or filed Einreichung). An installation that limits functions
     /// keeps these open, so a function can always be halted and nothing is left half done.
     const ANHALTEN: bool = false;
+    /// Only hands out existing data as a download (an export): reading, so a credential that only
+    /// reads (an API-Schlüssel without Freigabeklassen, ADR 0047) may run it. No Freigabeklasse.
+    const NUR_LESEND: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -592,6 +595,8 @@ pub struct Entry {
     pub bei_nachfrage: Option<&'static str>,
     /// `Command::ANHALTEN`.
     pub anhalten: bool,
+    /// `Command::NUR_LESEND`.
+    pub nur_lesend: bool,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -627,8 +632,17 @@ pub fn aus_serde(e: serde_json::Error) -> Error {
     };
     Error::new(Code::Validation, text)
         .de(de)
-        .next("Correct the field named above: its allowed values and fields are in decuma <command> --help and the OpenAPI document (/v1/openapi.json).")
-        .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder stehen in decuma <befehl> --help und im OpenAPI-Dokument (/v1/openapi.json).")
+        .next("Correct the field named above: the payload of <command> is described by `decuma <command> --help` and by the operation <command> in the OpenAPI document (/v1/openapi.json).")
+        .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder von <befehl> stehen in `decuma <befehl> --help` und im OpenAPI-Dokument (/v1/openapi.json).")
+}
+
+/// Names the Command in the next step of a payload refusal, where [`aus_serde`] can only say
+/// `<command>`.
+fn fuer_befehl(mut e: Error, name: &str) -> Error {
+    for n in [&mut e.next_step, &mut e.next_step_de].into_iter().flatten() {
+        *n = n.replace("<command>", name).replace("<befehl>", name);
+    }
+    e
 }
 
 /// A payload or output schema with every subschema inlined (JSON Schema 2020-12), as the CLI,
@@ -642,14 +656,16 @@ pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) 
 
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
-        C::Payload::deserialize(v).map(|_| ()).map_err(aus_serde)
+        C::Payload::deserialize(v)
+            .map(|_| ())
+            .map_err(|e| fuer_befehl(aus_serde(e), C::NAME))
     }
     fn betrag<C: Command>(v: &Value) -> Option<Betrag> {
         C::Payload::deserialize(v).ok().as_ref().and_then(C::betrag)
     }
     fn run<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
         Box::pin(async move {
-            let payload: C::Payload = serde_json::from_value(v).map_err(aus_serde)?;
+            let payload: C::Payload = serde_json::from_value(v).map_err(|e| fuer_befehl(aus_serde(e), C::NAME))?;
             let out = C::handle(payload, ctx).await?;
             serde_json::to_value(out).map_err(|e| Error::new(Code::Internal, e.to_string()))
         })
@@ -672,6 +688,7 @@ pub fn entry<C: Command>() -> Entry {
         freigabe_ort: C::FREIGABE_ORT,
         bei_nachfrage: C::BEI_NACHFRAGE,
         anhalten: C::ANHALTEN,
+        nur_lesend: C::NUR_LESEND,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -1038,17 +1055,22 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target, entry);
         Box::pin(async { Ok(()) })
     }
-    /// Whether the Actor could ever execute the entry on the target; a Command that only needs
-    /// a human's confirmation stays visible. Filters the MCP tools.
+    /// Of these entries, the names the Actor could ever execute on the target; a Command that
+    /// only needs a human's confirmation stays visible. Filters the MCP tools. One call per list,
+    /// so an implementation reads what it needs once.
     fn visible<'a>(
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
         target: Target,
-        entry: &'a Entry,
-    ) -> BoxFuture<'a, bool> {
+        entries: Vec<&'a Entry>,
+    ) -> BoxFuture<'a, Vec<&'static str>> {
         let _ = (db, target);
-        let v = !entry.human_inhaber_only || matches!(actor, Actor::Human { .. });
+        let v = entries
+            .into_iter()
+            .filter(|e| !e.human_inhaber_only || matches!(actor, Actor::Human { .. }))
+            .map(|e| e.name)
+            .collect();
         Box::pin(async move { v })
     }
 }

@@ -1,6 +1,5 @@
 //! The own cases of the year-end (tests/cases/jahresabschluss/): the Steuerrückstellungen with a
-//! loss carried forward and the proposal of the Vortrag from the previous year's books, against the
-//! pure module decuma_abschluss::steuern with the rule data of the year.
+//! loss carried forward, against the pure module decuma_abschluss::steuern with the rule data of the year.
 
 use decuma_abschluss::steuern::{self, Eingaben};
 use decuma_core::Betrag;
@@ -22,24 +21,7 @@ pub fn fall(f: &crate::Fall, _: &Regeln) -> Result<crate::Gedeckt, String> {
     let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
     let r = crate::katalog_jahresabschluss::jahr(jahr);
     let s = &r.saetze;
-    let ist: Vec<(&str, Option<Betrag>)> = if g.get("vorjahr_vortrag").is_some() {
-        let e = wert(g, "vorjahr_ergebnis_vor_ertragsteuern")?.ok_or("vorjahr_ergebnis_vor_ertragsteuern")?;
-        let v = wert(g, "vorjahr_vortrag")?.ok_or("vorjahr_vortrag")?;
-        let rueck = g
-            .get("vorjahr_ruecktrag_moeglich")
-            .and_then(Value::as_bool)
-            .ok_or("vorjahr_ruecktrag_moeglich")?;
-        vec![
-            (
-                "vorschlag_koerperschaftsteuer",
-                steuern::verbleibend(v, e, &s.verlustabzug, rueck),
-            ),
-            (
-                "vorschlag_gewerbesteuer",
-                steuern::verbleibend(v, e, &s.gewerbeverlust, false),
-            ),
-        ]
-    } else {
+    let ist: Vec<(&str, Option<Betrag>)> = {
         let erg = steuern::berechnen(
             &Eingaben {
                 ergebnis_vor_ertragsteuern: wert(g, "ergebnis_vor_ertragsteuern")?.ok_or("ergebnis")?,

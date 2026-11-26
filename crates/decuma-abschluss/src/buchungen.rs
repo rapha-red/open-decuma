@@ -10,6 +10,7 @@ use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BuchungenArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     /// Follows from a rule; posted after one confirmation.
@@ -22,6 +23,7 @@ pub enum Art {
 
 /// A question of judgement the product flags and never decides (the text is the Command's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BuchungenMarkierung")]
 #[serde(rename_all = "snake_case")]
 pub enum Markierung {
     /// Interest and terms of a loan from a Gesellschafter: arm's length or a hidden distribution.
@@ -43,6 +45,7 @@ pub enum Markierung {
 
 /// One line of a Buchungssatz.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BuchungenZeile")]
 pub struct Zeile {
     pub konto: String,
     /// "soll" or "haben".

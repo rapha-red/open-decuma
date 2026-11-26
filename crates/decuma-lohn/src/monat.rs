@@ -63,6 +63,7 @@ impl Funktion {
 
 /// One line of a Buchungssatz: Soll or Haben of one Funktion.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MonatZeile")]
 pub struct Zeile {
     pub nr: u32,
     pub soll: bool,
@@ -72,6 +73,7 @@ pub struct Zeile {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MonatArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     Angestellte,
@@ -124,6 +126,7 @@ pub struct Abrechnung {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Monat")]
 pub struct Monat {
     pub abrechnungen: Vec<Abrechnung>,
     /// Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.

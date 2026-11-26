@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from './Glosse.svelte'
   // One Frist in one line: the day, how far away, the Schonfrist mark,
   // and, when the day is today or passed, the consequence in one line. Nothing is blocked.
   // Without a Zahllast (refund or zero) there is no payment, so no Schonfrist.
@@ -16,7 +17,7 @@
   <span>{t('frist.faellig', { datum: datum(frist.abgabe_bis) })}</span>
   <span class="quiet">{wann}</span>
   {#if !kurz}
-    {#if frist.dauerfristverlaengerung}<span class="quiet">· {t('frist.dfv')}</span>{/if}
+    {#if frist.dauerfristverlaengerung}<span class="quiet">· <Glosse text={t('frist.dfv')} /></span>{/if}
     {#if verschoben}<span class="quiet">· {t('frist.verschoben', { grund: verschoben })}</span>{/if}
     {#if frist.schonfrist_bis && zahllast}<button type="button" class="mark term" use:tip={t('frist.schonfrist.tip')} data-testid="schonfrist">{t('frist.schonfrist', { datum: datum(frist.schonfrist_bis) })}</button>{/if}
   {/if}

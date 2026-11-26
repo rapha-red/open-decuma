@@ -396,8 +396,8 @@ def ug():
                      ("rueckstellung_abschlusskosten", {"betrag": "800.00"})]:
             s("abschluss.angabe", {"jahr": jahr, "schluessel": k, "wert": w}, zeit=zeit)
         if jahr == 2027:
-            # The loss carried forward is asked; Decuma proposes the loss of its own 2026 books (a
-            # founding year: no carry-back, nothing earlier), the person confirms it.
+            # The loss carried forward is asked; Decuma proposes the remaining amount of its own returns
+            # of 2026 (a founding year: no carry-back, nothing earlier), the person confirms it.
             s("abschluss.vorschlaege", {"jahr": jahr}, abfrage=True, erwartet={
                 "vorschlaege[schluessel=koerperschaftsteuer]/zustand": "frage",
                 "vorschlaege[schluessel=koerperschaftsteuer]/frage/vorschlag": "16895.00",
@@ -442,8 +442,12 @@ def ug():
                 abschluss(2026, True, "2027-03-09")
                 s("jahresabschluss.feststellung_vermerken", {"jahr": 2026, "hash": "$ja2026", "beschluss_am": "2027-03-10"},
                   zeit="2027-03-10")
-                # The Umsatzsteuer check stays open under Istversteuerung (finding of the scenario runs: the tax
-                # of the unpaid December invoice is on the Konten but in no Voranmeldung of 2026).
+                # The returns of 2026 in Decuma: no loss carried into the founding year.
+                for art, zeile in [("koerperschaftsteuererklaerung", "verlustvortrag"), ("gewerbesteuererklaerung", "fehlbetrag")]:
+                    s("meldung.angabe_setzen", {"meldungsart": art, "jahr": 2026, "zeile": zeile, "wert": "0.00",
+                                                "grund": "Gründungsjahr"}, zeit="2027-03-10")
+                # The tax of the unpaid December invoice stands on "Umsatzsteuer nicht fällig" (Passiva B.2),
+                # in no Voranmeldung of 2026 (ja-abschluss-044).
                 s("jahr.festschreiben", {"jahr": 2026, "bestaetigt": True, "grund": "Rechnung F-2026 erst im Januar bezahlt"},
                   zeit="2027-03-11")
             # The Finanzamt refunds each quarter of 2026 (more Vorsteuer than Umsatzsteuer while the app grows).
@@ -479,14 +483,6 @@ def ug():
     s("jahresabschluss.feststellung_vermerken", {"jahr": 2027, "hash": "$ja2027", "beschluss_am": "2028-03-15"}, zeit="2028-03-15")
     s("jahr.festschreiben", {"jahr": 2027, "bestaetigt": True, "grund": "Voranmeldungen 2027 von Hand in Mein ELSTER abgegeben"},
       zeit="2028-03-16")
-    # Expected open (not built here): the unpaid Ist tax of F-2026 belongs on a Konto of tax not yet
-    # due and moves to 3806 at the payment (catalog case ja-abschluss-044, kb
-    # umsatzsteuer/soll-und-istversteuerung.md; follow-up ticket ust-ist). Until then the lines on 3806
-    # without a Besteuerungszeitraum show on both sides of the Bilanz at the end.
-    g.d["offen"] = [{"befund": "Bilanz: Konto 3806 shows 570.00 on the aktiva side though its balance is 0",
-                     "verweis": "ja-abschluss-044, ticket ust-ist"},
-                    {"befund": "Bilanz: Konto 3806 shows 570.00 on the passiva side though its balance is 0",
-                     "verweis": "ja-abschluss-044, ticket ust-ist"}]
     g.schreiben("ug")
 
 

@@ -293,12 +293,14 @@ async fn account_zu(ctx: &mut Ctx, email: &str) -> Result<Option<(AccountId, Spr
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EmailPayload")]
 #[serde(deny_unknown_fields)]
 pub struct EmailPayload {
     pub email: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EmailTokenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct TokenPayload {
     /// The token from the link.
@@ -408,9 +410,7 @@ impl Command for PasswortZuruecksetzen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// The installation marks an address as confirmed: the seed, and an operator's own job. No
 /// REST credential is the installation, so a person cannot use it.

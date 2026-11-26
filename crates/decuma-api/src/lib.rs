@@ -97,8 +97,8 @@ pub const BODY_LIMIT: usize = 40 * 1024 * 1024;
 
 pub fn router(api: Api) -> Router {
     Router::new()
-        .route("/v1/commands/{name}", post(command))
-        .route("/v1/queries/{name}", post(query))
+        .route("/v1/commands/{name}", post(command).fallback(nur_post))
+        .route("/v1/queries/{name}", post(query).fallback(nur_post))
         .route("/v1/openapi.json", get(openapi_route))
         // A file sent base64 inside a Command (datei.ablegen from CLI, MCP or an agent).
         .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))
@@ -151,6 +151,60 @@ pub fn problem(e: &Error, sprache: Sprache, web: bool) -> Response {
         body.to_string(),
     )
         .into_response()
+}
+
+/// Another method than POST on a Command or query.
+async fn nur_post(Path(name): Path<String>, headers: HeaderMap) -> Response {
+    let e = Error::new(Code::Validation, format!("{name} is called with POST, not with another method"))
+        .de(format!("{name} wird mit POST aufgerufen, nicht mit einer anderen Methode."))
+        .next("POST a JSON body {\"payload\": {...}} (or no body) with Authorization: Bearer <token> to this path; the operations are listed in /v1/openapi.json.")
+        .next_de("Sende per POST einen JSON-Body {\"payload\": {...}} (oder keinen) mit Authorization: Bearer <Token> an diesen Pfad; die Operationen stehen in /v1/openapi.json.");
+    let (detail, next_step) = e.texte(accept_language(&headers).unwrap_or_default(), is_web(&headers));
+    let body = json!({
+        "type": "urn:decuma:problem:validation", "title": "validation", "status": 405, "code": "validation",
+        "detail": detail, "next_step": next_step, "next_command": null,
+    });
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [
+            (header::CONTENT_TYPE, "application/problem+json"),
+            (header::ALLOW, "POST"),
+        ],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// A name that does not exist as this kind: the other kind's path when it exists there,
+/// otherwise the names of the same area.
+fn unbekannt(registry: &Registry, kind: Kind, name: &str) -> Error {
+    if let Some(other) = registry.get(name) {
+        let (art, art_de) = match other.kind {
+            Kind::Command => ("a Command", "ein Command"),
+            Kind::Query => ("a query", "eine Abfrage"),
+        };
+        return Error::new(Code::UnknownCommand, format!("{name} is {art}: POST {}", path(other)))
+            .de(format!("{name} ist {art_de}: POST {}", path(other)))
+            .next(format!("Call POST {}.", path(other)))
+            .next_de(format!("Rufe POST {} auf.", path(other)));
+    }
+    let bereich = name.split('.').next().unwrap_or(name);
+    let aehnlich: Vec<&str> = registry
+        .iter()
+        .filter(|e| e.kind == kind && e.name.split('.').next() == Some(bereich))
+        .map(|e| e.name)
+        .take(12)
+        .collect();
+    let e =
+        Error::new(Code::UnknownCommand, format!("unknown: {name}")).de(format!("Diesen Befehl gibt es nicht: {name}"));
+    if aehnlich.is_empty() {
+        return e;
+    }
+    let liste = aehnlich.join(", ");
+    e.next(format!(
+        "Did you mean one of {liste}? Everything is listed in /v1/openapi.json."
+    ))
+    .next_de(format!("Meintest du {liste}? Alles steht in /v1/openapi.json."))
 }
 
 async fn command(State(api): State<Api>, Path(name): Path<String>, headers: HeaderMap, body: Bytes) -> Response {
@@ -210,17 +264,32 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
     let asked = accept_language(headers);
     let mut sprache = asked.unwrap_or_default();
     let result = async {
-        let entry = api.exec.registry.get(name).filter(|e| e.kind == kind).ok_or_else(|| {
-            Error::new(Code::UnknownCommand, format!("unknown: {name}"))
-                .de(format!("Diesen Befehl gibt es nicht: {name}"))
-        })?;
+        let entry = api
+            .exec
+            .registry
+            .get(name)
+            .filter(|e| e.kind == kind)
+            .ok_or_else(|| unbekannt(&api.exec.registry, kind, name))?;
         let envelope: Envelope = if body.is_empty() {
             Envelope {
                 payload: empty(),
                 begruendung: None,
             }
         } else {
-            serde_json::from_slice(body).map_err(decuma_commands::aus_serde)?
+            serde_json::from_slice(body).map_err(|e| {
+                let unknown = e.to_string().contains("unknown field");
+                let e = decuma_commands::aus_serde(e);
+                if !unknown {
+                    return e;
+                }
+                // The most common first mistake: the payload's fields at the top of the body.
+                e.next(format!(
+                    "The body is {{\"payload\": {{...}}, \"begruendung\": \"...\"}}: put the fields of {name} under \"payload\"."
+                ))
+                .next_de(format!(
+                    "Der Body ist {{\"payload\": {{...}}, \"begruendung\": \"...\"}}: die Felder von {name} gehören unter \"payload\"."
+                ))
+            })?
         };
         let caller = if entry.scope == Scope::Installation {
             Caller {

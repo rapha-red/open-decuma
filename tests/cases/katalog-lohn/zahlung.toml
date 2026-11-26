@@ -1,0 +1,38 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/zahlung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-zahlung-001"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Wann eine Zahlung als entrichtet gilt“ (§ 225 AO, Verwendungszweck); kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Zahlung an die Einzugsstelle: Weg, Bankverbindung, Verwendungszweck“"
+norm = "§ 225 AO; § 3 Abs. 1 BVV; Veröffentlichungen der Einzugsstellen"
+gegeben = { jahr = 2026, arbeitgeber = { name = "Muster GmbH", betriebsnummer = "12345678", steuernummer = "<Steuernummer>" }, einzugsstellen = [{ name = "Muster-Krankenkasse", lastschriftmandat = false, bankverbindung = "von der Person eingetragen" }], abrechnung = { zeitraum = "2026-01", beitraege_und_umlagen = "2277.50", lohnsteuer_anmeldung_kz_83 = "2154.32" } }
+erwartet = { zahlungen = [{ empfaenger = "Muster-Krankenkasse", bankverbindung_aus = "Stammdaten der Einzugsstelle", verwendungszweck = "12345678 Januar 2026", betrag = "2277.50", faellig = "2026-01-28" }, { empfaenger = "Finanzamt", bankverbindung_aus = "Stammdaten des Finanzamts", verwendungszweck = "StNr <Steuernummer> Lohnsteuer 01/2026", betrag = "2154.32", faellig = "2026-02-10" }] }
+
+[[fall]]
+id = "lohn-zahlung-002"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Zahlung an die Einzugsstelle: Weg, Bankverbindung, Verwendungszweck“ (Minijob-Zentrale)"
+norm = "§ 28i SGB IV; Minijob-Zentrale, Beitragszahlung und Fristen (Verwendungszweck)"
+gegeben = { jahr = 2027, arbeitgeber = { betriebsnummer = "12345678" }, abrechnung = { zeitraum = "2027-01" }, varianten = [{ nr = 1, an_minijob_zentrale = ["Minijob", "Knappschaft"], betrag_minijob = "300.00", betrag_knappschaft = "1000.00", lastschriftmandat = false }, { nr = 2, an_minijob_zentrale = ["Minijob"], betrag_minijob = "300.00", lastschriftmandat = false }] }
+erwartet = { ergebnis = [{ nr = 1, zahlungen = [{ empfaenger = "Deutsche Rentenversicherung Knappschaft-Bahn-See (Minijob-Zentrale)", bankverbindung_aus = "Regeldaten mit Quelle", verwendungszweck = "12345678 FKMJ Januar 2027", betrag = "300.00" }, { empfaenger = "Deutsche Rentenversicherung Knappschaft-Bahn-See (Minijob-Zentrale)", bankverbindung_aus = "Regeldaten mit Quelle", verwendungszweck = "12345678 FKAG Januar 2027", betrag = "1000.00" }] }, { nr = 2, zahlungen = [{ empfaenger = "Deutsche Rentenversicherung Knappschaft-Bahn-See (Minijob-Zentrale)", bankverbindung_aus = "Regeldaten mit Quelle", verwendungszweck = "12345678 Januar 2027", betrag = "300.00" }] }] }
+
+[[fall]]
+id = "lohn-zahlung-003"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Zahlung an die Einzugsstelle: Weg, Bankverbindung, Verwendungszweck“; kb/lohn/lohnkonten-skr03-skr04.md, Abschnitt „Folgen für die Software“ (Zahlungsposten der Lohnabrechnung)"
+norm = "§ 3 Abs. 1 Nr. 3 BVV"
+gegeben = { jahr = 2026, einzugsstellen = [{ name = "Muster-Krankenkasse", lastschriftmandat = true }], abrechnung = { zeitraum = "2026-01", beitraege_und_umlagen = "2277.50" } }
+erwartet = { ueberweisungen = 0, erwartete_abbuchung = { empfaenger = "Muster-Krankenkasse", betrag = "2277.50", tag = "2026-01-28" }, tag_der_zahlung = "2026-01-28" }
+
+[[fall]]
+id = "lohn-zahlung-004"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitte „Zahlung an die Einzugsstelle: Weg, Bankverbindung, Verwendungszweck“ und „Folgen für die Software“"
+norm = "§ 28h Abs. 1 SGB IV; § 3 Abs. 1 BVV"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, arbeitgeber = { betriebsnummer = "12345678" }, einzugsstellen = [{ name = "Muster-Krankenkasse", lastschriftmandat = false, bankverbindung = "" }], abrechnung = { zeitraum = "2026-01", beitraege_und_umlagen = "2277.50" } }
+
+[[fall]]
+id = "lohn-zahlung-005"
+quelle_kb = "kb/lohn/lohnkonten-skr03-skr04.md, Abschnitt „Folgen für die Software“ (Zahlungsposten der Lohnabrechnung); kb/lohn/beispiel-muster-gmbh-lohn-2026.md, Abschnitt „Das Jahr 2026“"
+norm = "§ 41a EStG; § 23 Abs. 1 SGB IV; GoBD Rz. 94"
+gegeben = { jahr = 2026, verweis = "lohn-muster-002, Dezember 2026", bankumsaetze_zugeordnet = [{ datum = "2026-12-28", betrag = "-2277.50", posten = "Beiträge und Umlagen Dezember, Muster-Krankenkasse" }, { datum = "2026-12-30", betrag = "-4698.50", posten = "Nettolohn Dezember, Martin Muster" }, { datum = "2026-12-30", betrag = "-3059.68", posten = "Nettolohn Dezember, Anna Beispiel" }], stichtag = "2026-12-31" }
+erwartet = { offene_posten = [{ posten = "Lohnsteuer und Kirchensteuer Dezember 2026", betrag = "2154.32", faellig = "2027-01-11" }], salden = { verbindlichkeiten_aus_lohn_und_gehalt = "0.00", verbindlichkeiten_soziale_sicherheit = "0.00", verbindlichkeiten_lohnsteuer_und_kirchensteuer = "2154.32" }, summe_offene_posten_gleich_saldo = true, liquiditaet_offen = [{ posten = "Lohnsteuer und Kirchensteuer Dezember 2026", betrag = "2154.32", faellig = "2027-01-11" }] }

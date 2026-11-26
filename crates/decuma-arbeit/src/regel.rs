@@ -20,6 +20,7 @@ use crate::ereignisse::{self, Typ};
 pub const MAX_TIEFE: i64 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     Kontierungsregel,
@@ -310,6 +311,7 @@ async fn im_rahmen(ctx: &mut Ctx, r: &RegelDaten) -> Result<(), Error> {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
     pub regel: RegelDaten,
@@ -346,6 +348,7 @@ impl Command for Anlegen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelAendernPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
     pub regel_id: Uuid,
@@ -437,6 +440,7 @@ impl Command for Aktivieren {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelPausierenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PausierenPayload {
     pub regel_id: Uuid,
@@ -540,6 +544,7 @@ impl Command for RegelListe {
 // ---------- test run ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelFall")]
 pub struct Fall {
     pub event_id: Uuid,
     pub at: DateTime<Utc>,
@@ -670,6 +675,7 @@ impl Command for Testen {
 // ---------- what a Regel did ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelObjekt")]
 pub struct Objekt {
     pub buchung_id: Option<Uuid>,
     pub vorgang_id: Option<Uuid>,
@@ -759,6 +765,7 @@ impl Command for Verlauf {
 // ---------- drafts ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelVorgangId")]
 #[serde(deny_unknown_fields)]
 pub struct VorgangId {
     pub vorgang_id: Uuid,
@@ -883,9 +890,7 @@ pub struct Vorlage {
     pub satz: String,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// The shipped Regeln: created with regel.anlegen, off until switched on.
 pub struct Vorlagen;
@@ -936,6 +941,7 @@ impl Command for Vorlagen {
 // ---------- pending confirmations ----------
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelVormerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VormerkenPayload {
     pub regel_id: Uuid,
@@ -1077,6 +1083,7 @@ pub struct BestaetigungPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelEntschieden")]
 pub struct Entschieden {
     pub bestaetigung_id: Uuid,
     pub zustand: String,

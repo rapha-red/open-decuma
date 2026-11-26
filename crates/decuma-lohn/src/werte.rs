@@ -24,6 +24,9 @@ pub enum Status {
     Offen,
     /// A parameter on the reservation list: used, never shown as such.
     Vorbehalt,
+    /// A value proposed to the person: used only after the person confirmed it (or another one)
+    /// for the year ([`Werte::bestaetigen`]).
+    Vorschlag,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -135,6 +138,27 @@ impl Werte {
                 e.wert.clone().ok_or_else(|| fehlt(self.jahr, schluessel))
             }
             _ => Err(fehlt(self.jahr, schluessel)),
+        }
+    }
+
+    /// The proposed value of an entry with status `vorschlag`.
+    pub fn vorschlag(&self, schluessel: &str) -> Option<Decimal> {
+        self.eintraege
+            .get(schluessel)
+            .filter(|e| e.status == Status::Vorschlag)
+            .and_then(|e| e.wert.as_deref())
+            .and_then(|w| w.parse().ok())
+    }
+
+    /// The value a person confirmed for a proposed entry: from now on it is used like a final one.
+    pub fn bestaetigen(&mut self, schluessel: &str, wert: Decimal) {
+        if let Some(e) = self
+            .eintraege
+            .get_mut(schluessel)
+            .filter(|e| e.status == Status::Vorschlag)
+        {
+            e.wert = Some(wert.to_string());
+            e.status = Status::Endgueltig;
         }
     }
 

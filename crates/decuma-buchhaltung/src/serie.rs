@@ -384,6 +384,7 @@ pub struct SerieEingabe {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SerieLauf")]
 pub struct Lauf {
     pub datum: NaiveDate,
     pub rechnung_id: Option<Uuid>,
@@ -771,6 +772,7 @@ impl Command for SerieListe {
 }
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SerieAusfuehrenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AusfuehrenPayload {
     pub serie_id: Uuid,
@@ -875,6 +877,7 @@ pub struct FaelligerLauf {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SerieFaellig")]
 pub struct Faellig {
     pub laeufe: Vec<FaelligerLauf>,
     /// The due dates of recurring expenses (Fixkosten) without an expected expense yet.

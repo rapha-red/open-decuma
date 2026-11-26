@@ -1,6 +1,7 @@
 <script lang="ts">
   // Konto > Unternehmen: the company card with what is still missing, the questionnaire as
   // topics, Daten and the Mandanten of the Account. Every fact and topic opens its sheet.
+  import Glosse from '../lib/Glosse.svelte'
   import { query } from '../lib/api'
   import { app, flag } from '../lib/app.svelte'
   import { t, monat } from '../lib/i18n.svelte'
@@ -108,7 +109,7 @@
           <dl class="facts">
             {#each facts as [label, value, feld, thema] (label)}
               <div class="fact">
-                <dt>{t(label)}</dt>
+                <dt><Glosse text={t(label)} gross /></dt>
                 <!-- the value, or a dash; what to enter is the link's tooltip, never the value -->
                 <dd class:missing={!value}>{#if value}<a href={`#/konto/unternehmen/${thema}`}>{value}</a>{:else}<a href={`#/konto/unternehmen/${thema}`} use:tip={fehlt(feld) || t(`leer.${feld}` as Key)}>–<span class="sr"> {fehlt(feld) || t(`leer.${feld}` as Key)}</span></a>{/if}</dd>
               </div>
@@ -117,8 +118,11 @@
           {#if bereit.length}
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
-                <li class:attn={!b.bereit}>
-                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : b.fehlend.length ? t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ') }) : b.grund || b.naechster_schritt}
+                {@const ja = b.meldung === 'jahresabschluss'}
+                {@const was = b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ')}
+                {@const meldung = ja ? '' : t(`meldung.${b.meldung}` as Key)}
+                <li class:attn={!b.bereit} data-testid={'bereit-' + b.meldung}>
+                  <Glosse text={b.bereit ? t(ja ? 'bereit.ja.jahresabschluss' : 'bereit.ja', { meldung }) : b.fehlend.length ? t(ja ? 'bereit.fehlt.jahresabschluss' : 'bereit.fehlt', { meldung, was }) : b.grund || b.naechster_schritt} />
                 </li>
               {/each}
             </ul>
@@ -138,8 +142,8 @@
           {#each THEMEN[g] as th (th)}
             <li>
               <a class="row" href={`#/konto/unternehmen/${th}`}>
-                <span class="row-label" use:tip={t(`thema.${th}.tip` as Key)}>{t(`thema.${th}` as Key)}</span>
-                <span class="row-value">{themaWert(th)}</span>
+                <span class="row-label" use:tip={t(`thema.${th}.tip` as Key)}><Glosse text={t(`thema.${th}` as Key)} imLink gross /></span>
+                <span class="row-value"><Glosse text={themaWert(th)} imLink gross /></span>
                 <Icon name="right" size={16} />
               </a>
             </li>

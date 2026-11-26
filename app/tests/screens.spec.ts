@@ -53,7 +53,7 @@ test('Rückfrage ohne Beleg: Anfangssaldo in deutscher Schreibweise, kein leeres
 test('Erfassen: eine Kategorie, die nach der Steuer fragt, bucht erst mit der Antwort und zeigt bis dahin nur brutto', async ({ page }) => {
   await konto(page, { mandant: 'Porto Muster GmbH' })
   await page.goto('/#/eingang/neu')
-  await page.getByLabel('Kategorie').selectOption({ label: 'Porto und Versand' })
+  await page.getByRole('dialog').getByLabel('Kategorie').selectOption({ label: 'Porto und Versand' })
   const frage = page.getByTestId('nachfrage')
   await expect(frage).toContainText('Decuma bucht erst mit deiner Antwort')
   await expect(page.getByLabel('Netto')).toHaveCount(0)

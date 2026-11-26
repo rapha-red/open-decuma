@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from './Glosse.svelte'
   // The input sheet: the values of a released Meldungsstand in the line order of the official form,
   // as the form expects them, each with "Kopieren". On the phone every row reads in two lines. A field
   // the record does not carry (`eingeben: false`: the tax of lines 13, 14, 25, 26, lines 37, 45, 48)
@@ -21,7 +22,7 @@
 </script>
 
 <dl class="kopf">
-  <div><dt>{t('hand.steuernummer')}</dt><dd class="mono">{blatt.steuernummer}</dd></div>
+  <div><dt><Glosse text={t('hand.steuernummer')} /></dt><dd class="mono">{blatt.steuernummer}</dd></div>
   <div><dt>{t('hand.zeitraum')}</dt><dd>{blatt.zeitraum.bezeichnung}</dd></div>
   <div><dt>{t('fr.hash', { hash: '' }).trim()}</dt><dd class="mono">{hash}</dd></div>
 </dl>

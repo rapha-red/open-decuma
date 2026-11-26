@@ -200,6 +200,7 @@ async fn liste(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Pruefvermerk>, Error>
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "PruefvermerkMeldungPayload")]
 #[serde(deny_unknown_fields)]
 pub struct MeldungPayload {
     pub meldung: String,
@@ -241,9 +242,7 @@ pub struct KanzleiZeile {
     pub naechste_frist: Option<NaechsteFrist>,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// What waits in the Mandant of the transaction for the person.
 async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {

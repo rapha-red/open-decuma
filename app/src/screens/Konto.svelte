@@ -1,6 +1,7 @@
 <script lang="ts">
   // Konto with its groups as tabs (routes): Unternehmen (or Privat), Team, Automatisierung, Du.
   // A team member without "Verwalten" sees Du only; with it, Team stays the Inhaber's.
+  import { reiter } from '../lib/reiter'
   import { query } from '../lib/api'
   import { app, verwaltet, inhaber } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
@@ -43,7 +44,7 @@
     <h1>{t('konto.titel')}</h1>
     <p class="quiet">{[app.mandant?.anzeigename, app.account?.anzeigename].filter(Boolean).join(' · ')}</p>
   </div>
-  <nav class="tabs gruppen" aria-label={t('konto.titel')}>
+  <nav class="tabs gruppen" use:reiter aria-label={t('konto.titel')}>
     {#each tabs as [k, label, hint] (k)}
       <a href={`#/konto/${k}`} aria-current={s[1] === k ? 'page' : undefined} use:tip={hint}>{label}</a>
     {/each}

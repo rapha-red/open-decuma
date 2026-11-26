@@ -19,8 +19,8 @@
   const ZU = $derived(href('/lohn/abrechnungen', { monat: route.query.monat }))
 
   let personen = $state<Arbeitnehmer[]>([])
-  let lauf = $state<Schemas['Lauf'] | null>(null)
-  let vorschau = $state<Schemas['Monat2'] | null>(null)
+  let lauf = $state<Schemas['LohnLauf'] | null>(null)
+  let vorschau = $state<Schemas['Monat'] | null>(null)
   let error = $state<unknown>(null)
   let geladen = $state(false)
   let warnungen = $state<{ code: string; text: string }[]>([])
@@ -43,7 +43,7 @@
     }
   }
   laden()
-  const ergebnis = $derived(lauf ? (lauf.ergebnis as Schemas['Monat2']) : vorschau)
+  const ergebnis = $derived(lauf ? (lauf.ergebnis as Schemas['Monat']) : vorschau)
   const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
   const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.arbeitnehmer_id
   const summe = (k: 'brutto' | 'lohnsteuer' | 'solidaritaetszuschlag' | 'kirchensteuer' | 'arbeitnehmeranteil' | 'nettolohn' | 'gesamtkosten') =>

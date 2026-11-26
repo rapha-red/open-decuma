@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // One report of the Auswertungen, computed by the instance from the Journal for the URL period:
   // SuSa as a table, GuV, Bilanz, BWA and Kostenstellen as trees, Liquidität eight weeks ahead.
   // Every amount leads on into the drill-down (Drill.svelte); the notes of the report stand as one
@@ -16,7 +17,7 @@
   type Tab = 'susa' | 'guv' | 'bilanz' | 'bwa' | 'kostenstellen' | 'liquiditaet'
   let { tab, kopf = $bindable() }: { tab: Tab; kopf?: { von: string; bis: string; vergleich: { von: string; bis: string } | null } | null } = $props()
 
-  type Antwort = { zeitraum: { von: string; bis: string }; vergleich?: { von: string; bis: string } | null; hinweise: Schemas['Hinweis'][] }
+  type Antwort = { zeitraum: { von: string; bis: string }; vergleich?: { von: string; bis: string } | null; hinweise: Schemas['AuswertungHinweis'][] }
   let r = $state<(Antwort & Record<string, unknown>) | null>(null)
   let error = $state<unknown>(null)
   const name = $derived(`bericht.${tab}` as const)
@@ -80,7 +81,7 @@
   let menu = $state(false)
   async function exportieren(format: 'csv' | 'xlsx' | 'pdf') {
     menu = false
-    const x = (await query(name, abfrage({ format }))) as { datei?: Schemas['Datei'] | null }
+    const x = (await query(name, abfrage({ format }))) as { datei?: Schemas['ExportDatei'] | null }
     if (!x.datei) return
     const bytes = Uint8Array.from(atob(x.datei.inhalt), (c) => c.charCodeAt(0))
     speichern(new Blob([bytes], { type: x.datei.medientyp }), x.datei.dateiname)
@@ -134,8 +135,8 @@
           {#if app.profi}<th scope="col">{t('kontenplan.konto')}</th>{/if}
           <th scope="col">{t('kontenplan.bezeichnung')}</th>
           <th scope="col" class="num">{t('au.eb')}</th>
-          <th scope="col" class="num">{t('journal.soll')}</th>
-          <th scope="col" class="num">{t('journal.haben')}</th>
+          <th scope="col" class="num"><Glosse text={t('journal.soll')} /></th>
+          <th scope="col" class="num"><Glosse text={t('journal.haben')} /></th>
           <th scope="col" class="num">{t('au.saldo')}</th>
         </tr>
       </thead>
@@ -145,8 +146,8 @@
             {#if app.profi}<td class="mono" data-label={t('kontenplan.konto')}>{z.konto}</td>{/if}
             <td class="first"><a href={kontoHref(z.konto)}>{z.bezeichnung}</a></td>
             <td class="num" data-label={t('au.eb')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('au.eb')}:&nbsp;</span>{geld(z.anfangswert)}</a></td>
-            <td class="num" data-label={t('journal.soll')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('journal.soll')}:&nbsp;</span>{geld(z.soll)}</a></td>
-            <td class="num" data-label={t('journal.haben')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('journal.haben')}:&nbsp;</span>{geld(z.haben)}</a></td>
+            <td class="num" data-label={t('journal.soll')}><a href={kontoHref(z.konto)}><span class="m-lab"><Glosse text={t('journal.soll')} imLink />:&nbsp;</span>{geld(z.soll)}</a></td>
+            <td class="num" data-label={t('journal.haben')}><a href={kontoHref(z.konto)}><span class="m-lab"><Glosse text={t('journal.haben')} imLink />:&nbsp;</span>{geld(z.haben)}</a></td>
             <td class="num amount"><a href={kontoHref(z.konto)}>{geld(z.saldo)}</a></td>
           </tr>
         {/each}
