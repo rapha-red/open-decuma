@@ -2235,7 +2235,12 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
             &t,
             &m,
             &k,
-            &[("2026-03-22", "-2380.00", "Beratung Muster KG", "Anzahlung auf Bestellung")],
+            &[(
+                "2026-03-22",
+                "-2380.00",
+                "Beratung Muster KG",
+                "Anzahlung auf Bestellung",
+            )],
         )
         .await;
     let a = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await;

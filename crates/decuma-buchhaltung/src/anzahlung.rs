@@ -685,7 +685,10 @@ pub(crate) async fn vorab_buchen(
             text: format!("Anzahlung {}, Rechnung folgt", u.name.clone().unwrap_or_default())
                 .trim_end()
                 .to_string(),
-            zeilen: vec![zeile(konto, Seite::Soll, betrag), zeile(bank.into(), Seite::Haben, betrag)],
+            zeilen: vec![
+                zeile(konto, Seite::Soll, betrag),
+                zeile(bank.into(), Seite::Haben, betrag),
+            ],
             belege: vec![u.beleg_id],
             vorgang: Some(vorgang),
             storno_von: None,

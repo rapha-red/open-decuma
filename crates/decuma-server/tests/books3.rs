@@ -2224,11 +2224,20 @@ async fn anzahlungsrechnung_ohne_zahlung() {
         "{l}"
     );
     assert!(
-        kd["gruende"].as_array().unwrap().iter().any(|g| g["code"] == "anzahlungsrechnung"),
+        kd["gruende"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["code"] == "anzahlungsrechnung"),
         "{kd}"
     );
-    i.ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u, "posten": [s["posten_id"]] }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u, "posten": [s["posten_id"]] }),
+    )
+    .await;
     let s2 = i
         .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": s["rechnung_id"] }))
         .await;
