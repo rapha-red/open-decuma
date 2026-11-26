@@ -187,7 +187,10 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
   await expect(page.getByTestId('ja-laedt')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText(/\b[A-Z]+_[A-Z0-9_]+\b/)
   await expect(page.getByTestId('pruefung-schluessel')).toHaveCount(0)
-  await page.getByLabel('Profi-Ansicht').click()
+  // Profi-Ansicht on (remembered per Account in the browser; on the phone its switch sits in the closed menu)
+  const konto = (await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })).body.account_id // synthetic seed password, leakguard: allow
+  await page.evaluate((id) => localStorage.setItem(`decuma.profi.${id}`, '1'), konto)
+  await page.reload()
   await expect(page.getByTestId('pruefung-schluessel').first()).toHaveText(/^[A-Z]+_[A-Z0-9_]+$/)
   const am = (await api(page.request, 'queries', 'abschluss.arbeitsmappe', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
   const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')

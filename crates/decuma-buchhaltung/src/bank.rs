@@ -515,15 +515,14 @@ impl Command for BankkontoListe {
         }
         // The main account first (the one on the bank Konto of the Kontenplan), so a screen that
         // preselects the first one pays from it, not from a Tagesgeld account.
+        let betriebe: std::collections::BTreeSet<Uuid> = bankkonten.iter().map(|k| k.betrieb_id).collect();
         let mut haupt = std::collections::HashMap::new();
-        for k in &bankkonten {
-            if !haupt.contains_key(&k.betrieb_id) {
-                let konto = plan(ctx, k.betrieb_id, ctx.heute(), false)
-                    .await
-                    .and_then(|p| p.konto_der_rolle("bank"))
-                    .ok();
-                haupt.insert(k.betrieb_id, konto);
-            }
+        for b in betriebe {
+            let konto = plan(ctx, b, ctx.heute(), false)
+                .await
+                .and_then(|p| p.konto_der_rolle("bank"))
+                .ok();
+            haupt.insert(b, konto);
         }
         bankkonten.sort_by_key(|k| haupt[&k.betrieb_id].as_deref() != Some(k.konto.as_str()));
         let s = ctx.sprache;
