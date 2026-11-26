@@ -70,8 +70,8 @@
     f.belegdatum = text(fd?.belegdatum)
     f.leistungsdatum = text(fd?.leistungsdatum)
     f.rechnungsnummer = text(fd?.rechnungsnummer)
-    f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
-    f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
+    f.erhalten = v?.proposal?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
+    f.bezahlt = (v?.proposal?.erfassung.paid as Bezahlt) ?? 'noch_offen'
     zeilen = zeilenAus(fd)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
     if (v?.state === 'neu' && beleg && !fd && !privat()) {
@@ -131,7 +131,7 @@
   // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
   const KOPF = ['aussteller', 'belegdatum', 'leistungsdatum', 'rechnungsnummer'] as const
   const pruefen = $derived(KOPF.filter((k) => fe[k]?.zustand === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
-  const zeilenPruefen = $derived((bd?.felder.rows ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.zustand === 'bitte_pruefen')) && !bestaetigt.zeilen)
+  const zeilenPruefen = $derived((bd?.felder.zeilen ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.zustand === 'bitte_pruefen')) && !bestaetigt.zeilen)
 
   /** The record before the current one, for "korrigiert" and the earlier value. */
   const vorher = $derived<Belegdaten | null>(bd?.replaced ? (beleg?.history.find((x) => x.id === bd.replaced) ?? null) : null)
@@ -140,7 +140,7 @@
     const alt = text((vorher.felder as Record<string, Feld<unknown> | undefined>)[k])
     return alt !== text(fe[k]) ? alt || '–' : null
   }
-  const zeilenAlt = $derived(vorher && JSON.stringify(vorher.felder.rows ?? []) !== JSON.stringify(bd?.felder.rows ?? []) ? vorher.felder.rows ?? [] : null)
+  const zeilenAlt = $derived(vorher && JSON.stringify(vorher.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []) ? vorher.felder.zeilen ?? [] : null)
 
   function eingabeDaten() {
     return {
@@ -365,14 +365,14 @@
       {#if v}
         {#if offen}
           <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
-            <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
-            {#if offen.vorschlag}{@const vs = offen.vorschlag}
-              <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.antwort === 'beleg_folgt' ? null : vs.kategorie_text) ?? offen.antworten.find((x) => x.code === vs.antwort)?.text ?? vs.antwort, grund: vs.grund })}</p>
+            <p><span class="label">{t('naechster.label')}</span> {offen.question}</p>
+            {#if offen.proposal}{@const vs = offen.proposal}
+              <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.answer === 'beleg_folgt' ? null : vs.kategorie_text) ?? offen.antworten.find((x) => x.code === vs.answer)?.text ?? vs.answer, grund: vs.reason })}</p>
             {/if}
-            {#if offen.art === 'bankumsatz_ohne_beleg'}
+            {#if offen.kind === 'bankumsatz_ohne_beleg'}
               {#if umsatz}
                 <span class="actions left">
-                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class={offen.vorschlag?.antwort === 'beleg_folgt' ? 'btn primary' : 'btn'} disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
+                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class={offen.proposal?.answer === 'beleg_folgt' ? 'btn primary' : 'btn'} disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
                   <a class="btn" href={dorthin(`/ausgaben/zahlungen/${umsatz}`)}>{t('vorgang.im_abgleich')}</a>
                 </span>
               {/if}
@@ -440,7 +440,7 @@
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
-                {#each offen.antworten as a (a.code)}<button type="button" class={offen.vorschlag?.antwort === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.vorschlag?.antwort === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+                {#each offen.antworten as a (a.code)}<button type="button" class={offen.proposal?.answer === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.proposal?.answer === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
               </div>
             {/if}
           </div>

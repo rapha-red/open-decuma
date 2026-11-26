@@ -57,7 +57,7 @@
     p = null
     const gesucht = id
     // The form shows once the record has arrived, so nothing typed before is overwritten by it.
-    query('business_partner.get', { geschaeftspartner_id: id! }).then(
+    query('business_partner.get', { business_partner_id: id! }).then(
       (r) => {
         if (gesucht !== id) return
         p = r as typeof p

@@ -154,7 +154,7 @@ export const VERWALTUNG = {
   'vw.gruendung.lead': { de: 'Was nach der Gründung bis wann zu tun ist.', en: 'What is due after the founding, by when.' },
   'vw.gruendung.beurkundung': { de: 'Beurkundung', en: 'Notarisation' },
   'vw.gruendung.eintragung': { de: 'Eintragung im Handelsregister', en: 'Entry in the commercial register' },
-  'vw.gruendung.beginn': { de: 'Beginn der Tätigkeit', en: 'Start of business' },
+  'vw.gruendung.start': { de: 'Beginn der Tätigkeit', en: 'Start of business' },
   'vw.gruendung.fertig': { de: 'Gründung abschließen', en: 'Complete the founding' },
   'vw.ab.bis': { de: 'bis', en: 'by' },
   'vw.post.art': { de: 'Art des Bescheids', en: 'Kind of Bescheid' },

@@ -80,9 +80,9 @@
     const abschluss = (j: number) =>
       query('closing.workbook', { year: j }).then(
         (am): JahrZeile => {
-          const n = am.schritte.filter((x) => x.zustand === 'erledigt').length
-          const z = am.naechster_schritt
-          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', stand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.schritte.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
+          const n = am.steps.filter((x) => x.state === 'erledigt').length
+          const z = am.next_step
+          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.steps.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', stand: n === am.steps.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.steps.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
         },
         () => null,
       )
@@ -124,7 +124,7 @@
   const fText = $derived((route.query.q ?? '').toLowerCase())
   const ARTEN = ['ustva', 'zm', 'jahr'] as const
   const passt = (art: string, titel: string) => (!fArt || art === fArt) && (!fText || titel.toLowerCase().includes(fText))
-  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || standKey(z.zustand, z.aktion.code) === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.bezeichnung)))
+  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.year) === fJahr) && (!fZustand || standKey(z.state, z.action.code) === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.name)))
   const filterAktiv = $derived(!!(fJahr || fZustand || fArt || fText))
   // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
   const sort = $derived(route.query.sort ?? '')
@@ -153,7 +153,7 @@
   // whose step is the Freigabe), in the order of the work; the Jahresabschluss row shows its steps,
   // not a state, so it offers none.
   const REIHE = ['offen', 'entwurf', 'bereit', 'wartet_auf_jahresabschluss', 'freigegeben', 'berichtigung_noetig', 'uebermittelt', 'entfaellt']
-  const ZUSTAENDE = $derived(REIHE.filter((k) => k === fZustand || zeilen.some((z) => standKey(z.zustand, z.aktion.code) === k) || jahresZeilen.some((z) => z.stand === k && !z.key.startsWith('ja-'))))
+  const ZUSTAENDE = $derived(REIHE.filter((k) => k === fZustand || zeilen.some((z) => standKey(z.state, z.action.code) === k) || jahresZeilen.some((z) => z.stand === k && !z.key.startsWith('ja-'))))
 </script>
 
 {#snippet tabNav()}

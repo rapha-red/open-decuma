@@ -194,7 +194,7 @@
       {:else if m.state === 'alle_stufen_gesendet'}
         <p class="note">{t('ma.alle')}</p>
       {/if}
-      {#if posten && ['offen', 'ausgesetzt', 'alle_stufen_gesendet'].includes(m.zustand)}
+      {#if posten && ['offen', 'ausgesetzt', 'alle_stufen_gesendet'].includes(m.state)}
         <div class="actions left"><button type="button" class="btn" data-testid="ausfall" onclick={() => (ausfall = true)}>{t('opd.aus.do')}</button></div>
         <Forderungsausfall bind:open={ausfall} postenId={posten} betrag={m.offen} ondone={laden} />
       {/if}

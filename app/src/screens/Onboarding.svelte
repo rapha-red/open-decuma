@@ -13,7 +13,7 @@
   import Icon from '../lib/Icon.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
-  type Nutzung = NonNullable<NonNullable<typeof app.account>['nutzung']>
+  type Nutzung = NonNullable<NonNullable<typeof app.account>['usage']>
   type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'gewinn' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
   // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
@@ -131,12 +131,12 @@
       if (avv) await command('account.accept_legal_texts', { texts: [{ kind: 'avv', version: avv.version }] })
       const r = await command(
         'mandant.create',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
+        { display_name: anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, persons: personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
-      if (a.art === 'selbst') await command('betrieb.create', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
-      if (a.gewinn) await command('master_data.set_from', { gueltig_ab: heute(), gewinnermittlung: a.gewinn })
+      if (a.art === 'selbst') await command('betrieb.create', { name: a.name.trim(), person_id: r.persons[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
+      if (a.gewinn) await command('master_data.set_from', { valid_from: heute(), gewinnermittlung: a.gewinn })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
       if (a.beginn) await command('master_data.set_from', { valid_from: a.beginn, taetigkeit_beginn: true })
       // The stated period holds for the calendar year; the backend dates it (D-274).

@@ -18,7 +18,7 @@
   const ZAHLUNG = ['offen', 'teilweise', 'bezahlt', 'ohne_posten']
   const PRUEFUNG = ['ok', 'fehlgeschlagen', 'nicht_geprueft']
   const cols: Col<Z>[] = [
-    { key: 'lieferant', label: t('er.lieferant'), value: (z) => z.lieferant ?? z.buchungstext ?? t('er.ohne_lieferant') },
+    { key: 'lieferant', label: t('er.lieferant'), value: (z) => z.supplier ?? z.buchungstext ?? t('er.ohne_lieferant') },
     { key: 'rechnungsnummer', label: t('er.nummer'), value: (z) => z.rechnungsnummer ?? '' },
     { key: 'belegdatum', label: t('er.datum'), sort: true, date: true, value: (z) => datum(z.belegdatum) },
     { key: 'check', label: t('er.pruefung'), tip: t('er.pruefung.tip'), options: PRUEFUNG.map((x) => [x, t(`er.pruefung.${x}` as Key)]), value: (z) => t(`er.pruefung.${z.check}` as Key) },
@@ -35,8 +35,8 @@
 
 <Table label={t('er.tab')} columns={cols} liste="incoming_invoice.list" csv="eingangsrechnungen.csv" {reload}>
   {#snippet cell(z, c)}
-    {#if c.key === 'lieferant'}{#if z.vorgang_id}<a href={offen(z.vorgang_id)}>{c.value(z)}</a>{:else}{c.value(z)}{/if}{#if z.rueckfrage_offen || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
-      {#if z.ohne_belegdaten}<br /><span class="status attn small" data-testid="er-ohne-belegdaten">{t('er.ohne_belegdaten')}</span>{#if z.vorgang_id}{' '}<a class="small" href={offen(z.vorgang_id)}>{t('er.belegdaten_ergaenzen')}</a>{/if}{/if}
+    {#if c.key === 'lieferant'}{#if z.case_id}<a href={offen(z.case_id)}>{c.value(z)}</a>{:else}{c.value(z)}{/if}{#if z.question_open || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
+      {#if z.ohne_belegdaten}<br /><span class="status attn small" data-testid="er-ohne-belegdaten">{t('er.ohne_belegdaten')}</span>{#if z.case_id}{' '}<a class="small" href={offen(z.case_id)}>{t('er.belegdaten_ergaenzen')}</a>{/if}{/if}
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(z)}</span>
     {:else if c.key === 'payment'}<span class="status" class:an={z.payment === 'bezahlt'} class:attn={z.payment === 'offen'} data-testid="er-zahlung"><Glosse text={c.value(z)} /></span>
     {:else if c.key === 'check'}<span class="status" class:attn={z.check === 'fehlgeschlagen'}><Glosse text={c.value(z)} /></span>

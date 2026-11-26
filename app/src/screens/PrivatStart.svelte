@@ -24,7 +24,7 @@
 
 <Refusal error={est.error} />
 {#if app.info?.betriebe.length}
-  <p class="small" data-testid="hh-betriebe"><span class="term" use:tip={t('bt.tip')}>{t('bt.zeile', { namen: app.info.betriebe.map((b) => b.bezeichnung).join(', ') })}</span> · <a href="#/konto/unternehmen/betriebe">{t('bt.alle')}</a></p>
+  <p class="small" data-testid="hh-betriebe"><span class="term" use:tip={t('bt.tip')}>{t('bt.zeile', { namen: app.info.betriebe.map((b) => b.name).join(', ') })}</span> · <a href="#/konto/unternehmen/betriebe">{t('bt.alle')}</a></p>
 {/if}
 {#if e && n}
   <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />

@@ -77,7 +77,7 @@
     void schritt
     const j = jahr
     if (!s[2]) return
-    query('closing.workbook', { jahr: j }).then(
+    query('closing.workbook', { year: j }).then(
       (x) => j === jahr && ((am = x), (error = null)),
       (e) => j === jahr && ((am = null), (error = e)),
     )
@@ -353,7 +353,7 @@
         {#each am.checks as p, i (i)}
           <li data-testid="pruefung-{p.schluessel}">
             <span class="status {STAND[p.stand]}">{t(`ja.p.${p.stand}` as Key)}</span>
-            <span>{p.text}{#if app.profi && p.steuerschluessel}{' '}<span class="quiet mono" data-testid="pruefung-schluessel">{p.steuerschluessel}</span>{/if}{#if p.markierung}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.markierung}` as Key)}</span>{/if}
+            <span>{p.text}{#if app.profi && p.steuerschluessel}{' '}<span class="quiet mono" data-testid="pruefung-schluessel">{p.steuerschluessel}</span>{/if}{#if p.marker}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.marker}` as Key)}</span>{/if}
               {#if p.posten.length}<ul class="posten">{#each p.posten as x, k (k)}<li>{x}</li>{/each}</ul>{/if}
               {#if p.next_step}<span class="small schritt"><strong>{t('ja.p.naechster')}</strong> {p.next_step}</span>{/if}</span>
             {#if p.stand !== 'geprueft' && ort(p.city) && !gesperrt}<a class="btn" href={ort(p.city)}>{t('ja.p.oeffnen')}</a>{/if}

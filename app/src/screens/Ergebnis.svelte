@@ -27,7 +27,7 @@
   type Name = 'aussteller' | 'belegdatum' | 'brutto' | 'kategorie'
   const feld = (n: Name): Feld<string> | undefined => {
     const f = gelesen as Record<string, Feld<string> | undefined> | null
-    if (n === 'kategorie') return (gelesen?.rows?.[0]?.category as Feld<string> | undefined) ?? undefined
+    if (n === 'kategorie') return (gelesen?.zeilen?.[0]?.kategorie as Feld<string> | undefined) ?? undefined
     return f?.[n]
   }
   // What the person typed or confirmed, per field; a field to check needs "Stimmt" or a value.
@@ -61,11 +61,11 @@
     busy = true
     error = null
     try {
-      const z = gelesen?.rows ?? []
+      const z = gelesen?.zeilen ?? []
       const brutto = dezimal(cent(werte.brutto)!)
       // One line: the gross amount as typed decides; several lines stay as read.
       const zeilen = z.length > 1
-        ? z.map((l: (typeof z)[number]) => ({ category: (l.category?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
+        ? z.map((l: (typeof z)[number]) => ({ category: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
         : [{ category: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
       const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,

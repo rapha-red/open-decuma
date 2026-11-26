@@ -61,7 +61,7 @@
         {#if info.requested.length}
           <label class="check"><input type="radio" name="v-art" value={true} bind:group={schreiben} />{t('verbinden.schreiben')}</label>
           {#if schreiben}
-            <Freigabeklassen bind:gewaehlt={klassen} angeboten={info.angefragt} nie={{ filing: t('klasse.filing.nie_app') }} />
+            <Freigabeklassen bind:gewaehlt={klassen} angeboten={info.requested} nie={{ filing: t('klasse.filing.nie_app') }} />
           {/if}
         {/if}
       </fieldset>

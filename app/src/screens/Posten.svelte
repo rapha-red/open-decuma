@@ -82,10 +82,10 @@
 <Sheet title={p?.text ?? t('op.titel')} sub={p ? `${t(p.kind === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit')} · ${t(`op.zustand.${p.state}` as Key)}` : undefined} {close} {trail}>
   {#if p}
     <dl class="facts eins">
-      <div class="fact"><dt>{t('op.betrag')}</dt><dd class="betrag">{geld(p.betrag)}</dd></div>
-      <div class="fact"><dt>{t('op.gezahlt.label')}</dt><dd class="betrag">{geld(p.gezahlt)}</dd></div>
-      <div class="fact"><dt>{t('op.rest')}</dt><dd class="betrag" data-testid="rest">{geld(p.rest)}</dd></div>
-      <div class="fact"><dt>{t('op.datum')}</dt><dd>{datum(p.datum)}{p.leistungsdatum && p.leistungsdatum !== p.datum ? ` · ${t('beleg.feld.leistungsdatum')} ${datum(p.leistungsdatum)}` : ''}</dd></div>
+      <div class="fact"><dt>{t('op.betrag')}</dt><dd class="betrag">{geld(p.amount)}</dd></div>
+      <div class="fact"><dt>{t('op.gezahlt.label')}</dt><dd class="betrag">{geld(p.paid)}</dd></div>
+      <div class="fact"><dt>{t('op.rest')}</dt><dd class="betrag" data-testid="rest">{geld(p.remainder)}</dd></div>
+      <div class="fact"><dt>{t('op.datum')}</dt><dd>{datum(p.date)}{p.leistungsdatum && p.leistungsdatum !== p.date ? ` · ${t('beleg.feld.leistungsdatum')} ${datum(p.leistungsdatum)}` : ''}</dd></div>
       {#if ausgebucht}<div class="fact"><dt>{t('opd.aus')}</dt><dd><a href={href(`/auswertungen/journal/${ausgebucht.buchung_id}`)} data-testid="ausfall">{geld(ausgebucht.betrag)} · {datum(ausgebucht.datum)}</a></dd></div>{/if}
       <div class="fact"><dt>{t('op.alter')}</dt><dd>{t('op.tage', { n: p.alter_tage })}</dd></div>
       <div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.number })}</a></dd></div>
@@ -129,13 +129,13 @@
         {/if}
       </form>
     {/if}
-    {#if p.art === 'forderung' && p.zustand === 'offen' && !erfassen}
+    {#if p.kind === 'forderung' && p.state === 'offen' && !erfassen}
       <section class="note" data-testid="ausfall">
         <p><strong>{t('opd.aus')}</strong>: {t('opd.aus.when')}</p>
         <p class="small quiet">{t('opd.aus.tip')}</p>
         <div><button type="button" class="btn" onclick={() => (ausfall = true)}>{t('opd.aus.do')}</button></div>
       </section>
-      <Forderungsausfall bind:open={ausfall} postenId={postenId} betrag={p.rest} ondone={() => (zaehlen(), laden())} />
+      <Forderungsausfall bind:open={ausfall} postenId={postenId} betrag={p.remainder} ondone={() => (zaehlen(), laden())} />
     {/if}
     <Warnungen {warnungen} />
     <Refusal {error} />
