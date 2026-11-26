@@ -137,7 +137,7 @@ pub fn plan_voll(
         None => return out,
     };
     let mut rest = a.anschaffungskosten;
-    let mut jahr = wj_jahr(a.lieferung, wj_monat);
+    let jahr = wj_jahr(a.lieferung, wj_monat);
     let vorher = monat_im_wj(a.lieferung, wj_monat);
     // Years left including the current one; none for a rate (until the book value is zero).
     let mut verbleibend = satz.is_none().then_some(a.jahre + u32::from(vorher > 0));
@@ -147,7 +147,9 @@ pub fn plan_voll(
         .map(|n| wj_jahr(n.datum, wj_monat))
         .max()
         .unwrap_or(jahr);
-    for _ in 0..200 {
+    let erstes = jahr;
+    // ponytail: at most 200 years, a bound for a rate of 0,5 percent.
+    for jahr in erstes..erstes + 200 {
         let neu: Vec<&Nachtrag> = nachtraege
             .iter()
             .filter(|n| wj_jahr(n.datum, wj_monat) == jahr)
@@ -169,7 +171,6 @@ pub fn plan_voll(
             break;
         }
         verbleibend = verbleibend.map(|v| v.saturating_sub(1).max(1));
-        jahr += 1;
         betrag = runden(jahresbetrag, r);
     }
     out

@@ -35,10 +35,11 @@ pub struct WertabgabeZeile {
 
 type Row = (Uuid, Uuid, String, Betrag, Betrag, i32, NaiveDate, String);
 
-async fn alle(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<WertabgabeZeile>, Error> {
+/// The Wertabgaben of a Betrieb, or of every Betrieb of the Mandant.
+async fn alle(ctx: &mut Ctx, betrieb: Option<Uuid>) -> Result<Vec<WertabgabeZeile>, Error> {
     let rows: Vec<Row> = sqlx::query_as(
         "select id, buchung_id, bezeichnung, netto, privat, monate, erster_monat, gegenkonto from wertabgabe
-          where betrieb_id = $1 order by erster_monat, erfasst_am",
+          where $1::uuid is null or betrieb_id = $1 order by erster_monat, erfasst_am",
     )
     .bind(betrieb)
     .fetch_all(ctx.db())
@@ -86,7 +87,7 @@ impl Command for WertabgabeListe {
     type Output = Vec<WertabgabeZeile>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<WertabgabeZeile>, Error> {
         let b = betrieb(ctx, None).await?;
-        alle(ctx, b).await
+        alle(ctx, Some(b)).await
     }
 }
 
@@ -131,7 +132,7 @@ impl Command for WertabgabeBuchen {
         let b = betrieb(ctx, None).await?;
         let bis = p.bis.unwrap_or_else(|| ctx.heute());
         let mut out = vec![];
-        for z in alle(ctx, b).await? {
+        for z in alle(ctx, Some(b)).await? {
             let w = crate::ausgaben::Wertabgabe {
                 netto: z.netto,
                 privat: z.privat,
@@ -226,8 +227,7 @@ impl Command for WertabgabeBuchen {
 /// The months of every Wertabgabe that ended up to `bis` and are not booked, for the checks of a
 /// Voranmeldung (a period with such a month is not complete).
 pub async fn offen_bis(ctx: &mut Ctx, bis: NaiveDate) -> Result<Vec<(String, NaiveDate)>, Error> {
-    let b = betrieb(ctx, None).await?;
-    Ok(alle(ctx, b)
+    Ok(alle(ctx, None)
         .await?
         .into_iter()
         .flat_map(|z| {

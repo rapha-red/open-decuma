@@ -11,6 +11,10 @@ use std::collections::BTreeSet;
 /// `report`: rows of a management report; no filing value, no Bilanz or GuV position.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "abschluss-ebilanz_nachtrag_1-2025-01-01",
+        "gated like the E-Bilanz it adds to: the rows of the asset Konten from the kb, those of the Abschreibung Konten 6200, 6221, 6222 from the taxonomy's row names (open question to the kb); a Konto without a row refuses the run",
+    ),
+    (
         "abschluss-ebilanz-2025-01-01",
         "gated: positions below the sums chosen from the taxonomy and not run against the official check; a Konto without a row refuses the run, the data file is offered only without an open question and is never said to have passed an official check",
     ),

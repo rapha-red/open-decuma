@@ -911,7 +911,7 @@ fn gebaeude_pruefen(
     })?;
     // The year of acquisition: full months with the month of acquisition, the person confirms.
     // Acquired in the first month of the Wirtschaftsjahr: the whole year counts, nothing to ask.
-    let voll = (p.lieferung.month() + 12 - j.wj_monat) % 12 == 0;
+    let voll = (p.lieferung.month() + 12 - j.wj_monat).is_multiple_of(12);
     let erstes = match p.erstes_jahr.as_deref() {
         Some("volle_monate_mit_anschaffungsmonat") => Some("volle_monate_mit_anschaffungsmonat".to_string()),
         Some(x) => {

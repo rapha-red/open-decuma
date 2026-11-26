@@ -2032,8 +2032,8 @@ fn mitbenutzung_abgelehnt(n: usize, code: &str) -> Error {
             format!("line {n}: a use by a Gesellschafter who is no natürliche Person or who pays for it is not booked by Decuma (Mindestbemessungsgrundlage, § 10 Abs. 5 Satz 1 Nr. 1 UStG)"),
             format!("Zeile {n}: Die Nutzung durch einen Gesellschafter, der keine natürliche Person ist oder dafür zahlt, bucht Decuma nicht selbst (Mindestbemessungsgrundlage, § 10 Abs. 5 Satz 1 Nr. 1 UStG)."),
         )
-        .next("That depends on your case. Clarify it with your tax advice and book it by hand (buchung.buchen).")
-        .next_de("Das hängt von deinem Fall ab. Kläre das mit deiner Steuerberatung und buche es von Hand."),
+        .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.buchen).")
+        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche es von Hand."),
         "zuordnung" => validation(
             format!("line {n}: say how the object is assigned to the business: ganz, anteilig or keine"),
             format!("Zeile {n}: Gib an, wie der Gegenstand dem Unternehmen zugeordnet ist: ganz, anteilig oder gar nicht."),

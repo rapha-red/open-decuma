@@ -665,6 +665,9 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     .await;
     let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
     assert!(eb.to_string().contains("Überleitungsrechnung"), "{eb}");
+    // The correction a second later is the newest answer.
+    let jetzt = decuma_core::Clock::now(&*i._clock);
+    i._clock.set(jetzt + chrono::Duration::seconds(1));
     i.ok(
         &t,
         &m,
