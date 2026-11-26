@@ -74,7 +74,7 @@ function schreiben(art: string, bezug: string | null, patch: Record<string, unkn
   const e = est.e
   if (!e) return Promise.resolve(null)
   const a = angaben(e, art, bezug, aufwand)[0]
-  const basis = art === 'lohnsteuerbescheinigung' ? { bruttoarbeitslohn: '0' } : art === 'aufwand' ? { art: aufwand, amount: '0' } : {}
+  const basis = art === 'lohnsteuerbescheinigung' ? { bruttoarbeitslohn: '0' } : art === 'aufwand' ? { art: aufwand, betrag: '0' } : {}
   const werte = { ...basis, ...((a?.werte as object) ?? {}), ...patch }
   const beleg_ids = [...(a?.beleg_ids ?? []), ...(beleg ? [beleg] : [])]
   return tun(() => command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))

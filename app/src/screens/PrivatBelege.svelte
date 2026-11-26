@@ -38,7 +38,7 @@
   }
   const wert = (b: B) => {
     const w = angabe(b)?.werte as Record<string, string> | undefined
-    return w?.amount ?? w?.bruttoarbeitslohn ?? w?.gewinn ?? w?.jahresbetrag ?? null
+    return w?.betrag ?? w?.bruttoarbeitslohn ?? w?.gewinn ?? w?.jahresbetrag ?? null
   }
 
   let ziel = $state('')
@@ -74,7 +74,7 @@
   function uebernehmen(b: B) {
     const a = angabe(b)
     if (!a) return
-    const werte = { ...(a.werte as object), ...Object.fromEntries(b.read.map((g) => [g.feld === 'betrag' ? 'amount' : g.feld, String(g.wert)])) }
+    const werte = { ...(a.werte as object), ...Object.fromEntries(b.read.map((g) => [g.feld, String(g.wert)])) }
     tun(() => command('input.set', { year: JAHR, id: a.id, kind: a.kind, ...(a.bezug ? { bezug: a.bezug } : {}), werte, origin: 'beleg', beleg_ids: a.beleg_ids }))
   }
   const label = (g: B['read'][number]) => (g.number ? t(`es.f.lsb.nr${g.number.split(',')[0]}` as Key) + (g.number.includes(',') ? ` (Nr. ${g.number})` : '') : t('eb.g.betrag'))
