@@ -24,6 +24,7 @@
   const s = $derived(seg())
   const tab = $derived(s[1] === 'ohne-buchung' ? 'ohne-buchung' : 'alle')
   const STATUS = ['gebucht', 'ohne_buchung', 'erledigt', 'abgelegt']
+  const ZAHLUNG = ['bezahlt', 'teilweise', 'offen']
   const ARTEN = ['rechnung', 'kleinbetragsrechnung', 'fahrausweis', 'vertrag', 'sonstiges', 'eigenbeleg']
   const name = (b: B) => b.aussteller || t('beleg.nummer', { n: b.nummer })
   const cols = $derived<Col<B>[]>([
@@ -36,6 +37,7 @@
         ]),
     { key: 'belegdatum', label: t('beleg.feld.belegdatum'), sort: true, value: (b: B) => datum(b.belegdatum) },
     { key: 'eingang_am', label: t('belege.eingang'), sort: true, date: true, value: (b: B) => datum(b.eingang_am) },
+    ...(privat() ? [] : [{ key: 'zahlung', label: t('belege.zahlung'), options: ZAHLUNG.map((x) => [x, t(`belege.zahlung.${x}` as Key)] as [string, string]), value: (b: B) => (b.zahlung ? t(`belege.zahlung.${b.zahlung}` as Key) : '') }]),
     { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto) },
   ])
   let anzahl = $state<number | null>(null)
@@ -103,6 +105,7 @@
         {:else if c.key === 'brutto'}<span class="betrag">{c.value(b)}</span>
         {:else if c.key === 'warum_offen'}<span class="status" class:attn={b.warum_offen === 'rueckfrage_offen'}>{c.value(b)}</span>
         {:else if c.key === 'status'}<span class="status" class:an={b.status === 'ohne_buchung'}>{c.value(b)}</span>
+        {:else if c.key === 'zahlung'}{#if b.zahlung}<span class="status" class:attn={b.zahlung === 'offen'} class:an={b.zahlung === 'teilweise'} data-testid="beleg-zahlung">{c.value(b)}</span>{/if}
         {:else}{c.value(b)}{/if}
       {/snippet}
       {#snippet actions(b)}

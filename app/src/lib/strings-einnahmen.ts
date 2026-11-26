@@ -6,6 +6,7 @@ export const EINNAHMEN = {
   'nav.einnahmen.tip': { de: 'Rechnungen, Angebote, Mahnungen, Kunden und Produkte', en: 'Invoices, quotes, reminders, customers and products' },
   'nav.ausgaben': { de: 'Ausgaben', en: 'Expenses' },
   'nav.ausgaben.tip': { de: 'Zahlungen und Lieferanten', en: 'Payments and suppliers' },
+  'ein.tab.uebersicht': { de: 'Übersicht', en: 'Overview' },
   'ein.tab.rechnungen': { de: 'Rechnungen', en: 'Invoices' },
   'ein.tab.angebote': { de: 'Angebote', en: 'Angebote' },
   'ein.tab.wiederkehrend': { de: 'Wiederkehrend', en: 'Recurring' },

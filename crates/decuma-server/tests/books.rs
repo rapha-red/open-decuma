@@ -1537,11 +1537,28 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
         ((Some("119.00"), Some("bezahlt")), (Some("119.00"), Some("offen"))),
         "{l}"
     );
+    // An invoice the Mandant wrote is no Eingangsrechnung.
+    let c = i.beleg(&t, &m, "Eigene Rechnung").await;
+    let mut aus = netto(&c, "noch_offen");
+    aus["belegdaten"]["zeilen"][0]["kategorie"] = json!("erloes_inland_19");
+    i.ok(&t, &m, "buchung.erfassen", aus).await;
+    let er = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    assert_eq!(er["gesamt"], 2, "{er}");
     let e = i.q(&t, &m, "eingang.liste", json!({})).await;
+    let mut k: Vec<_> = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| (z["kategorie"].as_str().unwrap(), z["quelle"].as_str().unwrap()))
+        .collect();
+    k.sort();
     assert_eq!(
-        (e["zeilen"][0]["kategorie"].as_str(), e["zeilen"][0]["quelle"].as_str()),
-        (Some("buerobedarf"), Some("api")),
-        "{e}"
+        k,
+        [
+            ("buerobedarf", "api"),
+            ("buerobedarf", "api"),
+            ("erloes_inland_19", "api")
+        ]
     );
     let felder = |r: &Value| {
         r[1]["fehlend"]
@@ -1554,7 +1571,10 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
     assert_eq!(
         (r[1]["meldung"].as_str(), felder(&r)),
-        (Some("jahresabschluss"), vec!["registergericht".to_string(), "registernummer".into()]),
+        (
+            Some("jahresabschluss"),
+            vec!["registergericht".to_string(), "registernummer".into()]
+        ),
         "{r}"
     );
     i.ok(
