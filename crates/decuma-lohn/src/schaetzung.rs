@@ -173,8 +173,21 @@ async fn monat(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<(Option<Verfahren
     Ok((Some(v), out))
 }
 
-/// The Beitragsschätzung of a month with the Restbeitrag of the previous one.
+/// The Beitragsschätzung of a month with the Restbeitrag of the previous one; warns of the Restbeitrag.
 pub(crate) async fn schaetzung(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Schaetzung, Error> {
+    let s = berechnen(ctx, b, m).await?;
+    if s.lines.iter().any(|l| !l.restbeitrag_previous_month.is_zero()) {
+        ctx.warn(
+            "restbeitrag_aus_vormonat",
+            "A Restbeitrag of the previous month is due with this month's contributions on its third-last Bankarbeitstag (§ 23 Abs. 1 Satz 2 SGB IV).",
+            "Ein Restbeitrag aus dem Vormonat ist mit den Beiträgen dieses Monats am drittletzten Bankarbeitstag fällig (§ 23 Abs. 1 Satz 2 SGB IV).",
+        );
+    }
+    Ok(s)
+}
+
+/// The Beitragsschätzung of a month with the Restbeitrag of the previous one.
+pub(crate) async fn berechnen(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Schaetzung, Error> {
     let (procedure, jetzt) = monat(ctx, b, m).await?;
     let (_, vorher) = monat(ctx, b, m - Months::new(1)).await?;
     let rest = |r: &Roh| r.actual.zip(r.estimate).map(|(a, e)| a - e);
@@ -207,13 +220,6 @@ pub(crate) async fn schaetzung(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<S
                 note: None,
             });
         }
-    }
-    if lines.iter().any(|l| !l.restbeitrag_previous_month.is_zero()) {
-        ctx.warn(
-            "restbeitrag_aus_vormonat",
-            "A Restbeitrag of the previous month is due with this month's contributions on its third-last Bankarbeitstag (§ 23 Abs. 1 Satz 2 SGB IV).",
-            "Ein Restbeitrag aus dem Vormonat ist mit den Beiträgen dieses Monats am drittletzten Bankarbeitstag fällig (§ 23 Abs. 1 Satz 2 SGB IV).",
-        );
     }
     Ok(Schaetzung {
         monat: m.format("%Y-%m").to_string(),

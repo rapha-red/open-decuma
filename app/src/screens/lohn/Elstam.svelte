@@ -14,12 +14,14 @@
   let warnungen = $state<{ code: string; text: string }[]>([])
   let busy = $state(false)
   const zahl = (s: string) => s.trim().replace(/\./g, '').replace(',', '.')
-  const f = $state({ am: heute(), quelle: '', ab: '', klasse: '1', zkf: '0', konf: '', basis: '0' })
+  const f = $state({ am: heute(), quelle: '', ab: '', klasse: '1', zkf: '0', konf: '', basis: '0', fbJahr: '0', fbMonat: '0' })
   $effect(() => {
     f.klasse = String(lohnsteuer.steuerklasse)
     f.zkf = String(lohnsteuer.kinderfreibetraege ?? '0')
     f.konf = lohnsteuer.konfession ?? ''
     f.basis = String(lohnsteuer.private_basisbeitraege_monat ?? '0')
+    f.fbJahr = String(lohnsteuer.freibetrag_jahr ?? '0')
+    f.fbMonat = String(lohnsteuer.freibetrag_monat ?? '0')
   })
   async function laden() {
     verlauf = (await query('elstam.list', { arbeitnehmer_id: id })).retrievals
@@ -38,7 +40,7 @@
         retrieved_on: f.am,
         source: f.quelle.trim() || t('lohn.el.quelle.vorgabe'),
         valid_from: f.ab || null,
-        lohnsteuer: { ...lohnsteuer, steuerklasse: +f.klasse, kinderfreibetraege: zahl(f.zkf), konfession: (f.konf || null) as Schemas['Konfession'] | null, private_basisbeitraege_monat: zahl(f.basis) },
+        lohnsteuer: { ...lohnsteuer, steuerklasse: +f.klasse, kinderfreibetraege: zahl(f.zkf), konfession: (f.konf || null) as Schemas['Konfession'] | null, private_basisbeitraege_monat: zahl(f.basis), freibetrag_jahr: zahl(f.fbJahr), freibetrag_monat: zahl(f.fbMonat) },
       })
       warnungen = r.warnungen ?? []
       toast(t(r.changed ? 'lohn.el.neu' : 'lohn.el.gleich'))
@@ -62,6 +64,8 @@
     <label class="field"><span>{t('lohn.p.zkf')}</span><input bind:value={f.zkf} inputmode="decimal" autocomplete="off" /></label>
     <label class="field"><span>{t('lohn.p.konfession')}</span><select bind:value={f.konf}><option value="">{t('lohn.konf.keine')}</option><option value="ev">{t('lohn.konf.ev')}</option><option value="rk">{t('lohn.konf.rk')}</option></select></label>
     <label class="field"><span>{t('lohn.p.basis')}</span><input bind:value={f.basis} inputmode="decimal" autocomplete="off" /></label>
+    <label class="field"><span>{t('lohn.el.fb.jahr')}</span><input bind:value={f.fbJahr} inputmode="decimal" autocomplete="off" data-testid="fb-jahr" /></label>
+    <label class="field"><span>{t('lohn.el.fb.monat')}</span><input bind:value={f.fbMonat} inputmode="decimal" autocomplete="off" /></label>
     <label class="field"><span>{t('lohn.el.ab')}</span><input type="date" bind:value={f.ab} /></label>
     <Refusal error={fehler} />
     <Warnungen {warnungen} />

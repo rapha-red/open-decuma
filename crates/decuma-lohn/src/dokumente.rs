@@ -43,6 +43,57 @@ fn betrag(x: Decimal) -> String {
     format!("{:.2}", x.round_dp(2))
 }
 
+/// Steuertage and Sozialversicherungstage of § 1 Abs. 1 Nr. 6 EBV (kb lohnsteuer-anmeldung-und-
+/// bescheinigungen.md, "Was die Verordnung offen lässt", Nr. 1): 30 for a full month (§ 1 Abs. 1
+/// BVV, H 39b.5 LStH), else the calendar days of the employment in the month.
+pub fn steuertage(monat: NaiveDate, beginn: NaiveDate, ende: Option<NaiveDate>) -> u32 {
+    let (erster, letzter) = (monat.with_day(1).unwrap(), monatsende(monat));
+    let von = beginn.max(erster);
+    let bis = ende.map_or(letzter, |e| e.min(letzter));
+    if von == erster && bis == letzter {
+        30
+    } else {
+        (bis - von).num_days().max(-1) as u32 + 1
+    }
+}
+
+/// The person is under 23 in the month: not after the month of the 23rd birthday (§ 55 Abs. 3
+/// Satz 1 SGB XI).
+pub fn unter_23(geburtsdatum: NaiveDate, monat: NaiveDate) -> bool {
+    let g = geburtsdatum + chrono::Months::new(23 * 12);
+    (g.year(), g.month()) >= (monat.year(), monat.month())
+}
+
+/// The Kennziffer zur Pflegeversicherung (§ 1 Abs. 1 Nr. 9 EBV; kb, Nr. 2): 0 for the Zuschlag of
+/// the childless, 1 to 5 for the children under 25 (at most 5, also under 23); the Verordnung gives
+/// no number for a proven Elterneigenschaft without a child under 25 or for the childless under 23:
+/// words only, no number.
+pub fn pv_kennziffer(kinderlos_ueber_23: bool, kinder_unter_25: u32, unter_23: bool) -> String {
+    if kinder_unter_25 > 0 {
+        kinder_unter_25.min(5).to_string()
+    } else if kinderlos_ueber_23 {
+        "0 (Beitragszuschlag für Kinderlose)".into()
+    } else if unter_23 {
+        "ohne Beitragszuschlag für Kinderlose".into()
+    } else {
+        "Elterneigenschaft nachgewiesen".into()
+    }
+}
+
+/// Freibetrag and Hinzurechnungsbetrag of the ELStAM by year and month (§ 1 Abs. 1 Nr. 7 EBV, "nach
+/// Jahr und Monat"; kb, Nr. 3), those that are set.
+pub fn freibetrag_items(m: &Merkmale) -> Vec<(&'static str, Decimal)> {
+    [
+        ("Steuerfreibetrag Jahr", m.freibetrag_jahr),
+        ("Steuerfreibetrag Monat", m.freibetrag_monat),
+        ("Hinzurechnungsbetrag Jahr", m.hinzurechnungsbetrag_jahr),
+        ("Hinzurechnungsbetrag Monat", m.hinzurechnungsbetrag_monat),
+    ]
+    .into_iter()
+    .filter(|x| !x.1.is_zero())
+    .collect()
+}
+
 /// The items of § 1 EBV for one person and month, in the order of the Verordnung; an item that does
 /// not apply to the person is absent (Übergangsbereich, Mehrfachbeschäftigung, further Bezüge: not
 /// settled by the run).
@@ -97,11 +148,10 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
         "Abrechnungszeitraum",
         format!("{} bis {}", k.monat.format("%d.%m.%Y"), ende.format("%d.%m.%Y")),
     );
-    // A run settles whole months only: the days of the month for the tax (the kb's proposal for the
-    // Lohnsteuertage), 30 Sozialversicherungstage (§ 1 BVV).
-    push("Abs. 1 Nr. 6", "Steuertage", ende.day().to_string());
+    let tage = steuertage(k.monat, s.beginn, s.ende).to_string();
+    push("Abs. 1 Nr. 6", "Steuertage", tage.clone());
     if sv {
-        push("Abs. 1 Nr. 6", "Sozialversicherungstage", "30".into());
+        push("Abs. 1 Nr. 6", "Sozialversicherungstage", tage);
     }
     if !minijob {
         let m = &s.lohnsteuer;
@@ -123,15 +173,8 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
                 None => "keines".into(),
             },
         );
-        if !m.freibetrag_monat.is_zero() {
-            push("Abs. 1 Nr. 7", "Steuerfreibetrag Monat", betrag(m.freibetrag_monat));
-        }
-        if !m.hinzurechnungsbetrag_monat.is_zero() {
-            push(
-                "Abs. 1 Nr. 7",
-                "Hinzurechnungsbetrag Monat",
-                betrag(m.hinzurechnungsbetrag_monat),
-            );
+        for (label, x) in freibetrag_items(m) {
+            push("Abs. 1 Nr. 7", label, betrag(x));
         }
         push(
             "Abs. 1 Nr. 7",
@@ -155,13 +198,10 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
         push(
             "Abs. 1 Nr. 9",
             "Kennziffer zur Pflegeversicherung",
-            if s.sv.kinderlos_ueber_23 {
-                "0 (Beitragszuschlag für Kinderlose)".into()
-            } else if s.sv.kinder_unter_25 > 0 {
-                s.sv.kinder_unter_25.min(5).to_string()
-            } else {
-                "ohne Beitragszuschlag für Kinderlose".into()
-            },
+            // Without the day of birth it is not known whether the person is under 23: left empty.
+            s.geburtsdatum
+                .map(|g| pv_kennziffer(s.sv.kinderlos_ueber_23, s.sv.kinder_unter_25, unter_23(g, k.monat)))
+                .unwrap_or_default(),
         );
     }
     let wirkung = if minijob {

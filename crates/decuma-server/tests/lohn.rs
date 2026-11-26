@@ -893,6 +893,35 @@ async fn beitragsschaetzung_restbeitrag() {
         (gesamt(7000.0) - gesamt(6000.0)),
         "{r}"
     );
+    // The Beitragsnachweis of March reports the estimate, the Restbeitrag of February and their sum
+    // (§ 9 Abs. 1 Nr. 10 BVV; catalog case lohn-sv-023).
+    let sv = i.q(&t, &m, "sv_meldung.liste", json!({ "jahr": 2026 })).await.1;
+    let bn = sv["meldungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["schluessel"] == "bn-2026-03-00000001")
+        .unwrap_or_else(|| panic!("{sv}"));
+    let wert = |f: &str| {
+        bn["felder"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|y| y["feld"] == f)
+            .unwrap()["wert"]
+            .clone()
+    };
+    let euro = |x: rust_decimal::Decimal| json!(format!("{x:.2}").replace('.', ","));
+    let vorher = gesamt(6000.0) - gesamt(5000.0);
+    assert_eq!(
+        (
+            wert("Voraussichtliche Beiträge"),
+            wert("Restbeitrag Vormonat"),
+            wert("Summe")
+        ),
+        (euro(gesamt(6000.0)), euro(vorher), euro(gesamt(6000.0) + vorher)),
+        "{bn}"
+    );
     i.ende().await;
 }
 
@@ -2105,7 +2134,7 @@ async fn midijob_minijob_limit_and_gf_salary() {
         json!({ "art": "geschaeftsfuehrer", "beginn": "2020-01-01", "arbeitslohn": lohn,
                 "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-01-05", "gesellschafter": true,
                 "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
-                "status_herkunft": "bescheid" })
+                "status_herkunft": "bescheid", "statusfeststellung": { "date": "2019-12-01", "beschaeftigter": false } })
     };
     let r = i
         .ok(
@@ -2352,7 +2381,9 @@ async fn sv_occasions_checklist_and_unsupported() {
         "{ab}"
     );
     assert_eq!(wert(ab, "Einzugsstelle"), "Muster-Krankenkasse");
-    assert!(ab["frist"].is_null(), "{ab}");
+    // § 12 Abs. 4, § 6 DEÜV: with the first run after the change (April, paid 30.04.), at the latest
+    // six weeks after it (13.05.).
+    assert_eq!(ab["frist"], "2026-04-30", "{ab}");
     let an = mel(&format!("an-{anna}-2026-04-01"));
     assert_eq!(
         (wert(an, "Abgabegrund"), wert(an, "Einzugsstelle")),

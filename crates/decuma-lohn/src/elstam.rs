@@ -40,7 +40,7 @@ pub struct Record;
 
 impl Command for Record {
     const NAME: &'static str = "elstam.record";
-    const DESCRIPTION: &'static str = "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day of the retrieval and the source. Every retrieval stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).";
+    const DESCRIPTION: &'static str = "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).";
     type Payload = RecordPayload;
     type Output = Recorded;
     async fn handle(p: RecordPayload, ctx: &mut Ctx) -> Result<Recorded, Error> {
@@ -121,7 +121,7 @@ pub struct List;
 
 impl Command for List {
     const NAME: &'static str = "elstam.list";
-    const DESCRIPTION: &'static str = "The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.";
+    const DESCRIPTION: &'static str = "The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.";
     const KIND: Kind = Kind::Query;
     type Payload = ListPayload;
     type Output = Retrievals;

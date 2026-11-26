@@ -7843,8 +7843,14 @@ pub struct LohnsteuerMerkmale {
     /// Faktor with three decimals (Steuerklasse IV only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faktor: Option<rust_decimal::Decimal>,
+    /// The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
+    /// und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freibetrag_jahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freibetrag_monat: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hinzurechnungsbetrag_jahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hinzurechnungsbetrag_monat: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15275,7 +15281,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Einspruch>, crate::Error> {
         self.command("einspruch.vorbereiten", payload, opts).await
     }
-    /// Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day of the retrieval and the source. Every retrieval stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).
+    /// Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).
     pub async fn elstam_record(
         &self,
         payload: &RecordPayload,
@@ -17107,7 +17113,7 @@ impl crate::Client {
     pub async fn einreichung_liste(&self, payload: &Leer) -> Result<Vec<Einreichung>, crate::Error> {
         self.query("einreichung.liste", payload).await
     }
-    /// The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.
+    /// The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.
     pub async fn elstam_list(&self, payload: &ListPayload) -> Result<Retrievals, crate::Error> {
         self.query("elstam.list", payload).await
     }
@@ -17410,7 +17416,7 @@ impl crate::Client {
     pub async fn offener_posten_lesen(&self, payload: &PostenId) -> Result<OffenerPosten, crate::Error> {
         self.query("offener_posten.lesen", payload).await
     }
-    /// The payroll calendar of a year: per month the retrieval of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste.
+    /// The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste.
     pub async fn payroll_calendar(&self, payload: &CalendarPayload) -> Result<Calendar, crate::Error> {
         self.query("payroll.calendar", payload).await
     }

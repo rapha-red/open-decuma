@@ -1764,7 +1764,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day of the retrieval and the source. Every retrieval stays in the history; changed Merkmale become a new state from their day (refused inside a settled month). */
+        /** Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month). */
         post: operations["elstam.record"];
         delete?: never;
         options?: never;
@@ -6031,7 +6031,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from. */
+        /** The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from. */
         post: operations["elstam.list"];
         delete?: never;
         options?: never;
@@ -7204,7 +7204,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The payroll calendar of a year: per month the retrieval of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste. */
+        /** The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste. */
         post: operations["payroll.calendar"];
         delete?: never;
         options?: never;
@@ -15805,8 +15805,16 @@ export interface components {
              * @default null
              */
             faktor?: string | number | null;
+            /**
+             * @description The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
+             *     und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+             * @default 0
+             */
+            freibetrag_jahr?: string | number;
             /** @default 0 */
             freibetrag_monat?: string | number;
+            /** @default 0 */
+            hinzurechnungsbetrag_jahr?: string | number;
             /** @default 0 */
             hinzurechnungsbetrag_monat?: string | number;
             /** @default 0 */

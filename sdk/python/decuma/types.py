@@ -4733,7 +4733,9 @@ class LohnsteuerMerkmale(TypedDict):
     "Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG)."
     andere_konfession: NotRequired[bool]
     faktor: NotRequired[Decimal | str | None]
+    freibetrag_jahr: NotRequired[Decimal | str]
     freibetrag_monat: NotRequired[Decimal | str]
+    hinzurechnungsbetrag_jahr: NotRequired[Decimal | str]
     hinzurechnungsbetrag_monat: NotRequired[Decimal | str]
     kinderfreibetraege: NotRequired[Decimal | str]
     kirchensteuer_kappung: NotRequired[bool]
@@ -9669,7 +9671,7 @@ class Methods:
         return self.command("einspruch.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def elstam_record(self, payload: RecordPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Recorded:
-        "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day of the retrieval and the source. Every retrieval stays in the history; changed Merkmale become a new state from their day (refused inside a settled month)."
+        "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month)."
         return self.command("elstam.record", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def email_empfangen(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Empfangen:
@@ -10665,7 +10667,7 @@ class Methods:
         return self.query("einreichung.liste", payload)
 
     def elstam_list(self, payload: ListPayload) -> Retrievals:
-        "The history of the ELStAM retrievals of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from."
+        "The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from."
         return self.query("elstam.list", payload)
 
     def email_empfang_lesen(self, payload: Leer | None = None) -> EmailEinstellungen:
@@ -10941,7 +10943,7 @@ class Methods:
         return self.query("offener_posten.lesen", payload)
 
     def payroll_calendar(self, payload: CalendarPayload) -> Calendar:
-        "The payroll calendar of a year: per month the retrieval of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste."
+        "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste."
         return self.query("payroll.calendar", payload)
 
     def payroll_checklist(self, payload: ChecklistPayload | None = None) -> Checklist:

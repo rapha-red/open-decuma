@@ -460,6 +460,9 @@ impl Wechsel {
             (Wechsel::Krankenkasse, false) => Some("31"),
             (Wechsel::Beitragsgruppe, true) => Some("12"),
             (Wechsel::Beitragsgruppe, false) => Some("32"),
+            // Anlage 1: a change of the Personengruppe without a change of the Beitragsgruppe.
+            (Wechsel::Personengruppe, true) => Some("13"),
+            (Wechsel::Personengruppe, false) => Some("33"),
             _ => None,
         }
     }
@@ -479,6 +482,9 @@ pub struct Abschnitt {
     pub anfang: Option<Wechsel>,
     /// How it ended: None for the end of the employment (or still running).
     pub folge: Option<Wechsel>,
+    /// The day the Frist of the change runs from when it is not `von`: the day the application for
+    /// the exemption of a Minijob from the pension insurance reached the employer.
+    pub meldetag: Option<NaiveDate>,
 }
 
 /// The person has a duty to report in this state (§ 28a SGB IV): a Minijob, or any branch insured
@@ -496,9 +502,33 @@ pub fn meldepflichtig(s: &Stand) -> bool {
 /// segment starts where the Einzugsstelle, the Beitragsgruppe, the Personengruppe or the side of
 /// the Geringfügigkeitsgrenze changes (§ 12 Abs. 1, § 8 Abs. 3 DEÜV).
 pub fn abschnitte(staende: &[(NaiveDate, Stand)]) -> Vec<Abschnitt> {
+    // The exemption of a Minijob from the pension insurance applied for after the start splits its
+    // state: a change of the Beitragsgruppe from the month of receipt (kb minijob-und-midijob.md).
+    // ponytail: splits the state that is current at the exemption only; a later state carries the flag.
+    let mut geteilt: Vec<(NaiveDate, Stand, Option<NaiveDate>)> = vec![];
+    for (i, (ab, s)) in staende.iter().enumerate() {
+        let von = if i == 0 { s.beginn } else { *ab };
+        match s
+            .rv_befreit_ab()
+            .filter(|x| *x > von && s.art == crate::monat::Art::Minijob)
+        {
+            Some(x) => {
+                geteilt.push((
+                    *ab,
+                    Stand {
+                        von_rv_befreit: false,
+                        ..s.clone()
+                    },
+                    None,
+                ));
+                geteilt.push((x, s.clone(), s.rv_exemption_received_on));
+            }
+            None => geteilt.push((*ab, s.clone(), None)),
+        }
+    }
     let mut out: Vec<Abschnitt> = vec![];
     let mut offen = false;
-    for (i, (ab, s)) in staende.iter().enumerate() {
+    for (i, (ab, s, meldetag)) in geteilt.iter().enumerate() {
         let von = if i == 0 { s.beginn } else { *ab };
         if !meldepflichtig(s) {
             if offen && let Some(l) = out.last_mut() {
@@ -526,6 +556,7 @@ pub fn abschnitte(staende: &[(NaiveDate, Stand)]) -> Vec<Abschnitt> {
             personengruppe: s.personengruppe.clone(),
             anfang: None,
             folge: None,
+            meldetag: *meldetag,
         };
         match out.last_mut().filter(|_| offen) {
             Some(l) => {
@@ -586,6 +617,18 @@ pub fn uv_frist(jahr: i32) -> NaiveDate {
     NaiveDate::from_ymd_opt(jahr + 1, 2, 16).unwrap()
 }
 
+/// The Frist of an Ab- and Anmeldung on a change (§ 12 Abs. 4, § 6 DEÜV): the Lohnzahlung of the
+/// first run on or after the day, at the latest six weeks after it.
+pub fn aenderung_frist(tag: NaiveDate, laeufe: &[(NaiveDate, Value, Value)]) -> NaiveDate {
+    laeufe
+        .iter()
+        .filter_map(|(_, _, ein)| ein["lohnzahlung"].as_str()?.parse::<NaiveDate>().ok())
+        .filter(|l| *l >= tag)
+        .chain([sechs_wochen(tag)])
+        .min()
+        .unwrap()
+}
+
 /// Six weeks after a day (§§ 6, 8 Abs. 1 DEÜV; kb: 01.01.2026 gives 12.02.2026).
 fn sechs_wochen(t: NaiveDate) -> NaiveDate {
     t + Days::new(42)
@@ -635,6 +678,20 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
             }
             if minijob {
                 f.push(feld("Steuernummer des Arbeitgebers", stnr.clone()));
+            }
+            // Beitragsschätzung (§ 23 Abs. 1 SGB IV, § 9 Abs. 1 Nr. 10 BVV; kb sozialversicherung-
+            // beitraege.md): what is reported is the voraussichtliche Höhe plus the Restbeitrag of the
+            // previous month.
+            if let Some(z) = crate::schaetzung::berechnen(ctx, b, *m)
+                .await?
+                .lines
+                .into_iter()
+                .find(|z| &z.einzugsstelle == key)
+                && let Some(est) = z.estimate
+            {
+                f.push(feld("Voraussichtliche Beiträge", Some(euro(est))));
+                f.push(feld("Restbeitrag Vormonat", Some(euro(z.restbeitrag_previous_month))));
+                f.push(feld("Summe", Some(euro(est + z.restbeitrag_previous_month))));
             }
             out.push(SvMeldung {
                 schluessel: format!("bn-{}-{key}", m.format("%Y-%m")),
@@ -783,27 +840,32 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                     SvArt::Abmeldung => t.folge,
                     _ => None,
                 };
-                // § 8 Abs. 3 DEÜV: across the Geringfügigkeitsgrenze an Ab- and an Anmeldung within the
-                // Frist of § 6 (six weeks from the change); § 12 Abs. 1 DEÜV names no Frist the kb holds.
+                // A change (§ 8 Abs. 3, § 12 Abs. 1 and 4 DEÜV): an Ab- and an Anmeldung within the Frist
+                // of § 6, with the first following payroll run, at the latest six weeks after the change
+                // (for the exemption of a Minijob: after the application reached the employer).
                 let (grund, frist, norm) = match wechsel {
                     None => (Some(pm.grund), Some(pm.frist), pm.norm()),
-                    Some(Wechsel::Geringfuegigkeit) => {
-                        let tag_wechsel = if pm.art == SvArt::Abmeldung {
+                    Some(w) => {
+                        let neu = if pm.art == SvArt::Abmeldung {
+                            teile.get(i + 1)
+                        } else {
+                            Some(t)
+                        };
+                        let tag = neu.and_then(|n| n.meldetag).or(if pm.art == SvArt::Abmeldung {
                             pm.bis.map(|b| b + Days::new(1))
                         } else {
                             Some(pm.von)
-                        };
+                        });
                         (
-                            None,
-                            tag_wechsel.map(sechs_wochen),
-                            "§ 28a Abs. 1 Nr. 18 SGB IV, § 8 Abs. 3 DEÜV",
+                            w.grund(pm.art == SvArt::Anmeldung),
+                            tag.map(|x| aenderung_frist(x, &laeufe)),
+                            if w == Wechsel::Geringfuegigkeit {
+                                "§ 28a Abs. 1 Nr. 18 SGB IV, § 8 Abs. 3 DEÜV"
+                            } else {
+                                "§ 28a Abs. 1 SGB IV, § 12 Abs. 1 und 4 DEÜV"
+                            },
                         )
                     }
-                    Some(w) => (
-                        w.grund(pm.art == SvArt::Anmeldung),
-                        None,
-                        "§ 28a Abs. 1 SGB IV, § 12 Abs. 1 DEÜV",
-                    ),
                 };
                 let mut f = kopf(grund, t, &gruppe);
                 let mut fragen: Vec<&str> = vec![];
@@ -812,8 +874,8 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
                 }
                 if wechsel.is_some() {
                     fragen.push(sp.pick(
-                        "A change in the employment: an Abmeldung and an Anmeldung are due. Choose the Abgabegrund in the portal where none is shown; the Frist follows the next payroll run where none is shown.",
-                        "Eine Änderung im Beschäftigungsverhältnis: eine Abmeldung und eine Anmeldung sind abzugeben. Wähle den Abgabegrund im Portal, wo keiner steht; ohne angezeigte Frist gib die Meldung mit der nächsten Lohnabrechnung ab.",
+                        "A change in the employment: an Abmeldung and an Anmeldung are due with the next payroll run, at the latest six weeks after the change. Choose the Abgabegrund in the portal where none is shown.",
+                        "Eine Änderung im Beschäftigungsverhältnis: eine Abmeldung und eine Anmeldung sind mit der nächsten Lohnabrechnung abzugeben, spätestens sechs Wochen nach der Änderung. Wähle den Abgabegrund im Portal, wo keiner steht.",
                     ));
                 }
                 let (schluessel, titel) = match pm.art {
@@ -929,6 +991,8 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
             .filter(|(_, x)| x.art == crate::monat::Art::Minijob && x.von_rv_befreit)
             .find_map(|(_, x)| x.rv_exemption_received_on)
             .filter(|e| (jan..=dez).contains(e))
+            // After the start the exemption is a change of the Beitragsgruppe (Ab- and Anmeldung 32/12).
+            .filter(|e| e.with_day(1).unwrap() <= teile[0].von)
         {
             out.push(SvMeldung {
                 schluessel: format!("rvb-{id}"),

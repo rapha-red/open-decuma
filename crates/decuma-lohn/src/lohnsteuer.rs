@@ -44,6 +44,12 @@ pub struct Merkmale {
     pub freibetrag_monat: Decimal,
     #[serde(default)]
     pub hinzurechnungsbetrag_monat: Decimal,
+    /// The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
+    /// und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+    #[serde(default)]
+    pub freibetrag_jahr: Decimal,
+    #[serde(default)]
+    pub hinzurechnungsbetrag_jahr: Decimal,
     /// Monthly Beiträge zur privaten Basiskranken- und Pflege-Pflichtversicherung (§ 39 Abs. 4 Nr. 4 Buchst. b EStG).
     #[serde(default)]
     pub private_basisbeitraege_monat: Decimal,

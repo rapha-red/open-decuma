@@ -208,8 +208,8 @@ pub fn midijob_umlagen(w: &Werte, u: &sv::Umlagen, be: Decimal) -> Result<(Decim
 /// pay lies above the Geringfügigkeitsgrenze, and whether one lies above twice the limit
 /// (§ 8 Abs. 1b SGB IV; kb minijob-und-midijob.md, "Geringfügigkeitsgrenze"). `entgelte` are the
 /// states by their first day, ordered; the state at a month's end holds for the month.
-// ponytail: the Zeitjahr is taken as the twelve months ending with the month settled; the kb does
-// not define it further (question filed), the result only warns and holds the run.
+// The Zeitjahr: the twelve months ending with the month assessed (Geringfügigkeits-Richtlinien vom
+// 05.01.2026, 3.1.3; case lohn-mini-006).
 pub fn ueberschreitungen(
     entgelte: &[(chrono::NaiveDate, Decimal)],
     monat: chrono::NaiveDate,

@@ -28,8 +28,7 @@ fn eintrag(
     art: &str,
     titel: String,
     (von, bis): (NaiveDate, NaiveDate),
-    abgabe_bis: NaiveDate,
-    zahlung_bis: Option<NaiveDate>,
+    (abgabe_bis, zahlung_bis): (NaiveDate, Option<NaiveDate>),
     norm: &str,
     erledigt: bool,
 ) -> Frist {
@@ -157,8 +156,7 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
                 Sprache::En => format!("Retrieve the ELStAM changes {monat}"),
             },
             (m, ende),
-            ende,
-            None,
+            (ende, None),
             "§ 39e Abs. 5 EStG",
             alle_abgerufen,
         ));
@@ -183,8 +181,7 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
                 BEITRAGSNACHWEIS,
                 format!("Beitragsnachweis {monat}, {}", st.name),
                 (m, ende),
-                t.beitragsnachweis_bis,
-                Some(t.faellig),
+                (t.beitragsnachweis_bis, Some(t.faellig)),
                 "§ 28f Abs. 3, § 23 Abs. 1 SGB IV",
                 erledigt,
             ));
@@ -236,8 +233,7 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
             SV_MELDUNG,
             x.titel.clone(),
             (jan, NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap()),
-            frist,
-            None,
+            (frist, None),
             &x.norm,
             x.vermerk.is_some(),
         ));
@@ -264,7 +260,7 @@ pub struct CalendarQuery;
 
 impl Command for CalendarQuery {
     const NAME: &'static str = "payroll.calendar";
-    const DESCRIPTION: &'static str = "The payroll calendar of a year: per month the retrieval of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste.";
+    const DESCRIPTION: &'static str = "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste.";
     const KIND: Kind = Kind::Query;
     type Payload = CalendarPayload;
     type Output = Calendar;

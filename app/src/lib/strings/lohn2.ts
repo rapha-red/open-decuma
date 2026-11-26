@@ -11,6 +11,8 @@ export const LOHN2 = {
   'lohn.k.lage.erledigt': { de: 'erledigt', en: 'done' },
   'lohn.el.titel': { de: 'ELStAM eintragen', en: 'Record ELStAM' },
   'lohn.el.zeile': { de: 'Ruf die Merkmale im amtlichen Portal ab und trag sie hier ein, jeden Monat vor der Abrechnung. Decuma speichert jeden Abruf mit Tag und Quelle.', en: 'Retrieve the Merkmale in the official portal and record them here, every month before the run. Decuma keeps every retrieval with its day and source.' },
+  'lohn.el.fb.jahr': { de: 'Freibetrag im Jahr', en: 'Freibetrag per year' },
+  'lohn.el.fb.monat': { de: 'Freibetrag im Monat', en: 'Freibetrag per month' },
   'lohn.el.am': { de: 'Abgerufen am', en: 'Retrieved on' },
   'lohn.el.quelle': { de: 'Quelle', en: 'Source' },
   'lohn.el.quelle.vorgabe': { de: 'Mein ELSTER, Arbeitgeberfunktionen', en: 'Mein ELSTER, Arbeitgeberfunktionen' },

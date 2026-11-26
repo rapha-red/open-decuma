@@ -240,7 +240,8 @@
     <Refusal error={kontoFehler} />
     {#if schein}
       <p class="small quiet">{t('lohn.eb.zeile')}</p>
-      <div class="table">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region is reached by keyboard) -->
+      <div class="table" tabindex="0" role="region" aria-label={t('lohn.eb')}>
         <table class="eb" aria-label={t('lohn.eb')}>
           <thead><tr><th scope="col">{t('lohn.eb.vorschrift')}</th><th scope="col">{t('lohn.eb.angabe')}</th><th scope="col" class="num">{t('lohn.eb.wert')}</th></tr></thead>
           <tbody>

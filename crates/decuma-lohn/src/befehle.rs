@@ -401,6 +401,17 @@ pub struct ArbeitnehmerId {
     pub personalnummer: i32,
 }
 
+impl Stand {
+    /// A Minijob exempt from the pension insurance: from the first day of the month the application
+    /// reached the employer, at the earliest the start (§ 6 Abs. 4 SGB VI; kb minijob-und-midijob.md).
+    pub fn rv_befreit_ab(&self) -> Option<NaiveDate> {
+        self.von_rv_befreit.then(|| {
+            self.rv_exemption_received_on
+                .map_or(self.beginn, |r| r.with_day(1).unwrap().max(self.beginn))
+        })
+    }
+}
+
 fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     lohnsteuer::pruefen(&s.lohnsteuer)?;
     if let Some(i) = &s.iban {
@@ -1102,7 +1113,7 @@ async fn daten_am(
             einzugsstelle,
             umlagen,
             wohnsitz_land: s.wohnsitz_land.clone(),
-            von_rv_befreit: s.von_rv_befreit,
+            von_rv_befreit: s.rv_befreit_ab().is_some_and(|ab| ab <= m),
         };
         personen.push((id, name, s, person));
     }
