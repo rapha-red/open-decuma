@@ -63,6 +63,41 @@ test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei M
   await expect(page.getByRole('combobox', { name: 'Mandant' })).toBeVisible()
 })
 
+// The shell's navigation follows what the onboarding created: a natürliche Person with a Betrieb
+// (Freiberufler, Gewerbe) keeps books like a company; only a household without one gets the private part.
+const BUECHER = ['Startseite', 'Eingang', 'Einnahmen', 'Ausgaben', 'Steuern', 'Belege', 'Auswertungen', 'Lohn']
+for (const [pfad, art, form, desktop, phone] of [
+  ['GmbH', /^Unternehmen/, 'GmbH', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['UG', /^Unternehmen/, 'UG (haftungsbeschränkt)', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['Freiberufler', /^Selbstständig/, 'Freiberuflich', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['Gewerbe-Einzelunternehmen', /^Selbstständig/, 'Gewerbe', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['Haushalt', null, null, ['Startseite', 'Steuererklärung', 'Belege'], ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr']],
+] as const) {
+  test(`Onboarding ${pfad}: die Navigation zeigt, was zu dieser Art gehört`, async ({ page, isMobile }) => {
+    await konto(page)
+    await page.goto('/#/start')
+    await page.getByRole('button', { name: art ? 'Für mein Unternehmen' : 'Für meinen Privathaushalt' }).click()
+    if (art) {
+      await page.getByRole('button', { name: art }).click()
+      await page.getByRole('button', { name: form!, exact: true }).click()
+    }
+    await page.getByLabel('Vorname', { exact: true }).fill('Erika')
+    await page.getByLabel('Nachname', { exact: true }).fill('Muster')
+    await page.getByRole('button', { name: 'Weiter' }).click()
+    if (art) {
+      await page.getByLabel(/^Name (des Unternehmens|deines Betriebs)$/).fill('Muster ' + pfad)
+      await page.getByRole('button', { name: 'Weiter' }).click()
+      await page.getByRole('button', { name: 'Ja', exact: true }).click()
+      await page.getByRole('button', { name: /^Jedes Quartal/ }).click()
+    }
+    await page.getByRole('button', { name: art ? 'Unternehmen anlegen' : 'Haushalt anlegen' }).click()
+    await page.getByRole('link', { name: 'In die App' }).click()
+    const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
+    await expect(links).toHaveCount((isMobile ? phone : desktop).length)
+    expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? phone : desktop)
+  })
+}
+
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
   await page.goto('/#/konto/unternehmen/ust')
