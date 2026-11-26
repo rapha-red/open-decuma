@@ -1909,7 +1909,9 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     .iter()
                     .filter(|(a, k, ab, _)| *a == Art::Grenze && k == "kleinbetragsrechnung" && *ab <= leistung)
                     .max_by_key(|x| x.2)
-                    .map_or(rp::KLEINBETRAG_OHNE_REGEL, |(_, _, _, v)| betrag(v[0]["betrag"].as_str().unwrap()));
+                    .map_or(rp::KLEINBETRAG_OHNE_REGEL, |(_, _, _, v)| {
+                        betrag(v[0]["betrag"].as_str().unwrap())
+                    });
                 let brutto = betrag(s(b, "brutto").ok_or("brutto")?);
                 let x = rp::pruefen(&bon(s(b, "brutto").unwrap()), brutto, grenze);
                 let want = nr(e, n)?;

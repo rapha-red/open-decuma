@@ -34,7 +34,10 @@ pub async fn kleinbetrag_grenze(ctx: &mut Ctx, tag: chrono::NaiveDate) -> Result
 
 /// The day whose limit applies to Belegdaten `f`: the day of the supply, else the Belegdatum.
 pub fn pruef_tag(f: &Felder, heute: chrono::NaiveDate) -> chrono::NaiveDate {
-    f.leistungsdatum.as_ref().or(f.belegdatum.as_ref()).map_or(heute, |x| x.wert)
+    f.leistungsdatum
+        .as_ref()
+        .or(f.belegdatum.as_ref())
+        .map_or(heute, |x| x.wert)
 }
 
 /// One requirement and whether the Belegdaten state it.
