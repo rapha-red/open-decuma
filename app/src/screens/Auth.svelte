@@ -86,7 +86,7 @@
     e.preventDefault()
     return run(async () => {
       try {
-        await command('session.sign_in', { email, password })
+        await command('session.sign_in', { email, password: passwort })
         await angemeldet()
       } catch (p) {
         // `validation` on sign-in means the second factor is on and the code is missing: the code
@@ -112,11 +112,11 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.register', { email, password, rechtstexte_angenommen: agb })
+      await command('account.register', { email, password: passwort, rechtstexte_angenommen: agb })
       merk.email = email
       // Without SMTP the operator's open registration counts the address as confirmed: straight in.
       if (ohneMail) {
-        await command('session.sign_in', { email, password })
+        await command('session.sign_in', { email, password: passwort })
         return angemeldet()
       }
       go('/registrieren/bestaetigen')
@@ -127,8 +127,8 @@
   const einrichten = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.register', { email, password, einrichtungscode: route.query.code })
-      await command('session.sign_in', { email, password })
+      await command('account.register', { email, password: passwort, einrichtungscode: route.query.code })
+      await command('session.sign_in', { email, password: passwort })
       merk.passwort = passwort
       app.links.eingerichtet = true
       go('/einrichtung/zweiter-faktor')

@@ -33,7 +33,7 @@
           ['umsatz', u.kennzahlen.umsatz, href(`${B}/guv`, q)],
           ['ergebnis', u.kennzahlen.result, href(`${B}/guv`, q)],
           ['liq', u.kennzahlen.liquiditaet, href(`${B}/liquiditaet`, q)],
-          ['ford', u.kennzahlen.offene_forderungen, href(`${B}/offene-posten`, { stichtag: u.period.bis, 'f.art': 'forderung' })],
+          ['ford', u.kennzahlen.offene_forderungen, href(`${B}/offene-posten`, { stichtag: u.period.bis, 'f.kind': 'forderung' })],
         ] as const)
       : [],
   )
@@ -45,7 +45,7 @@
   const inZ = (ym: string) => !!u && ym + '-01' >= u.period.von.slice(0, 8) + '01' && ym <= u.period.bis.slice(0, 7)
   const aufw = $derived(u?.groesste_aufwendungen ?? [])
   const maxA = $derived(Math.max(1, ...aufw.map((a) => Math.abs(n(a.wert)))))
-  type Klasse = { klasse: string; anzahl: number; summe: string }
+  type Klasse = { klasse: string; count: number; total: string }
   const alter = $derived((u?.offene_posten.altersklassen ?? []) as Klasse[])
   const ust = $derived(u?.umsatzsteuer ?? [])
   const maxU = $derived(Math.max(1, ...ust.map((x) => Math.abs(n(x.zahllast)))))
@@ -139,7 +139,7 @@
       <ul class="hrows">
         {#each alter as a (a.klasse)}
           <li><a href={href(`${B}/offene-posten`, { stichtag: u.period.bis, 'f.altersklasse': a.klasse })}>
-            <span class="lab long">{t(`op.alter.${a.klasse}` as Key)}</span><span class="two"><i class="hb e" style:width={w(n(a.summe), Math.max(1, ...alter.map((x) => n(x.summe))))}></i></span><span class="num">{geld(a.summe)}</span>
+            <span class="lab long">{t(`op.alter.${a.klasse}` as Key)}</span><span class="two"><i class="hb e" style:width={w(n(a.total), Math.max(1, ...alter.map((x) => n(x.total))))}></i></span><span class="num">{geld(a.total)}</span>
           </a></li>
         {/each}
       </ul>

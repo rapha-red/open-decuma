@@ -48,12 +48,12 @@
     const j = Number(heute().slice(0, 4))
     Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('frist.list', { year: jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
       ([l, ...fs]) => {
-        const zeilen = l.zeilen
-        meldungSchritt = l.naechster_schritt && !['keiner', 'zahlen', 'erstattung'].includes(l.naechster_schritt.code) && !freigabeFremd(l.naechster_schritt) ? l.naechster_schritt : null
+        const zeilen = l.rows
+        meldungSchritt = l.next_step && !['keiner', 'zahlen', 'erstattung'].includes(l.next_step.code) && !freigabeFremd(l.next_step) ? l.next_step : null
         const offen = fs
           .flat()
           .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
-          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
+          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.state !== 'uebermittelt' && z?.state !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
           .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
         ueberfaellig = offen.filter(({ f }) => f.lage === 'abgelaufen')
         const kommend = offen.filter(({ f }) => f.lage !== 'abgelaufen')

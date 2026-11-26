@@ -17,6 +17,8 @@
 
   const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
   const PFLICHT = ['buchungstag', 'betrag']
+  /** The API name of a column field. */
+  const api = (k: string) => (k === 'betrag' ? 'amount' : k)
   // The order of DATUMSFORMATE in crates/decuma-buchhaltung/src/bankformat.rs; the type is generated from it.
   const DATUMSFORMATE: Profil['datumsformat'][] = ['TT.MM.JJJJ', 'JJJJ-MM-TT', 'TT.MM.JJ', 'TT-MM-JJJJ', 'TT-MM-JJ', 'TT/MM/JJJJ', 'TT/MM/JJ', 'JJJJ/MM/TT', 'JJJJ.MM.TT', 'MM/TT/JJJJ']
   /** The profile being edited: `id` empty for a new one (a copy). */
@@ -32,8 +34,8 @@
       p,
       kopf: (p.ueberschriften ?? []).join(p.trennzeichen),
       ohne: !!p.ohne_ueberschriften,
-      spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.columns[k] == null ? '' : String(p.columns[k])])),
-      vz: p.vorzeichen.kind === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.column), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
+      spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.columns[api(k) as keyof Profil['columns']] == null ? '' : String(p.columns[api(k) as keyof Profil['columns']])])),
+      vz: p.vorzeichen.kind === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.spalte), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
     }
   }
 
@@ -50,12 +52,12 @@
       tausendertrenner: form.p.tausendertrenner || null,
       ueberschriften: form.ohne ? null : form.kopf.split(form.p.trennzeichen).map((x) => x.trim()),
       ohne_ueberschriften: form.ohne || undefined,
-      columns: Object.fromEntries(SPALTEN.map((k) => [k, zahl(form!.spalten[k])])) as Profil['columns'],
+      columns: Object.fromEntries(SPALTEN.map((k) => [api(k), zahl(form!.spalten[k])])) as Profil['columns'],
       vorzeichen: form.vz.art === 'kennzeichen' ? { kind: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { kind: 'im_betrag' },
     }
     try {
-      if (form.id) await command('bank_profile.update', { profile_id: form.id, name: form.name.trim(), profile })
-      else await command('bank_profile.create', { name: form.name.trim(), profile })
+      if (form.id) await command('bank_profile.update', { profile_id: form.id, name: form.name.trim(), profile: profil })
+      else await command('bank_profile.create', { name: form.name.trim(), profile: profil })
       toast(t('toast.gespeichert'))
       form = null
       await laden()

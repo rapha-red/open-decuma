@@ -18,10 +18,10 @@
   const cols: Col<Posten>[] = [
     { key: 'text', label: t('op.wer'), main: true, value: (p) => p.text },
     { key: 'rechnungsnummer', label: t('op.beleg'), value: (p) => p.rechnungsnummer ?? '' },
-    { key: 'datum', label: t('op.datum'), sort: true, value: (p) => datum(p.date) },
-    { key: 'art', label: t('op.richtung'), options: [['forderung', t('op.forderung')], ['verbindlichkeit', t('op.verbindlichkeit')]], value: (p) => t(p.kind === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit') },
+    { key: 'date', label: t('op.datum'), sort: true, value: (p) => datum(p.date) },
+    { key: 'kind', label: t('op.richtung'), options: [['forderung', t('op.forderung')], ['verbindlichkeit', t('op.verbindlichkeit')]], value: (p) => t(p.kind === 'forderung' ? 'op.forderung' : 'op.verbindlichkeit') },
     { key: 'altersklasse', label: t('op.alter'), options: ALTERSKLASSEN.map((k) => [k, t(`op.alter.${k}` as Key)]), value: (p) => t(`op.alter.${p.altersklasse}` as Key) },
-    { key: 'rest', label: t('op.rest'), sort: true, num: true, value: (p) => geld(p.kind === 'verbindlichkeit' ? `-${p.remainder}` : p.remainder) },
+    { key: 'remainder', label: t('op.rest'), sort: true, num: true, value: (p) => geld(p.kind === 'verbindlichkeit' ? `-${p.remainder}` : p.remainder) },
   ]
   let summen = $state<Postensummen | null>(null)
   let reload = $state(0)
@@ -40,15 +40,15 @@
   <ul class="plain alter" aria-label={t('op.filter')}>
     {#each summen.altersklassen as k (k.klasse)}
       {@const an = route.query['f.altersklasse'] === k.klasse}
-      <li><button type="button" class="chip" aria-pressed={an} onclick={() => setQuery({ 'f.altersklasse': an ? undefined : k.klasse, seite: undefined })}><span class="quiet">{t(`op.alter.${k.klasse}` as Key)}</span> <strong>{k.anzahl}</strong> <span class="betrag">{geld(k.summe)}</span></button></li>
+      <li><button type="button" class="chip" aria-pressed={an} onclick={() => setQuery({ 'f.altersklasse': an ? undefined : k.klasse, seite: undefined })}><span class="quiet">{t(`op.alter.${k.klasse}` as Key)}</span> <strong>{k.count}</strong> <span class="betrag">{geld(k.total)}</span></button></li>
     {/each}
   </ul>
 {/if}
-<Table label={t('auswertungen.offene_posten')} columns={cols} liste="open_item.list" csv="offene-posten.csv" fest={{ zustand: ['offen', 'guthaben'] }} bis={stichtag} {reload} onpage={(p) => (summen = p.roh as Postensummen)}>
+<Table label={t('auswertungen.offene_posten')} columns={cols} liste="open_item.list" csv="offene-posten.csv" fest={{ state: ['offen', 'guthaben'] }} bis={stichtag} {reload} onpage={(p) => (summen = p.roh as Postensummen)}>
   {#snippet cell(p, c)}
     {#if c.key === 'text'}<a href={zeigen(p.posten_id)}>{p.text}</a>{#if p.state === 'guthaben'}<br /><span class="quiet small">{t('op.guthaben')}</span>{/if}
-    {:else if c.key === 'rest'}<span class="betrag">{c.value(p)}</span>
-    {:else if c.key === 'art'}<span class="status" class:attn={p.kind === 'verbindlichkeit'} class:an={p.kind === 'forderung'}><Glosse text={c.value(p)} /></span>
+    {:else if c.key === 'remainder'}<span class="betrag">{c.value(p)}</span>
+    {:else if c.key === 'kind'}<span class="status" class:attn={p.kind === 'verbindlichkeit'} class:an={p.kind === 'forderung'}><Glosse text={c.value(p)} /></span>
     {:else}<Glosse text={c.value(p)} />{/if}
   {/snippet}
   {#snippet foot(p)}

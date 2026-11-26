@@ -22,7 +22,7 @@
       {#if st.kleinunternehmer}{t('klein.ja', { jahr: st.year })}{:else if st.wechsel}{t(`klein.wechsel.${st.wechsel.reason}` as Key, { datum: datum(st.wechsel.date) })}{:else}{t('klein.nein', { jahr: st.year })}{/if}
     </h3>
     {#if st.question && st.question.state === 'offen'}
-      <p class="naechster attn"><span><span class="label">{t('naechster.label')}</span> {st.question.question} <a href="#/eingang?f.zustand=rueckfrage">{t('klein.rueckfrage')}</a></span></p>
+      <p class="naechster attn"><span><span class="label">{t('naechster.label')}</span> {st.question.question} <a href="#/eingang?f.state=rueckfrage">{t('klein.rueckfrage')}</a></span></p>
     {/if}
     {#if !kurz}
       <dl class="facts">

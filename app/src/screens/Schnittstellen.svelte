@@ -20,7 +20,7 @@
   const tab = $derived(TABS.includes(s[3]) ? s[3] : 'schluessel')
   const STATUS = ['zugestellt', 'fehlgeschlagen', 'offen', 'ohne_webhook']
   const cols: Col<Schemas['Ereigniszeile']>[] = [
-    { key: 'typ', label: t('ereignis.typ'), value: (e) => e.type, options: [] },
+    { key: 'type', label: t('ereignis.typ'), value: (e) => e.type, options: [] },
     { key: 'at', label: t('ereignis.zeit'), sort: true, date: true, value: (e) => datum(e.at, true) },
     { key: 'status', label: t('ereignis.status'), options: STATUS.map((x) => [x, t(`ereignis.status.${x}` as Key)]), value: (e) => t(`ereignis.status.${e.status}` as Key) },
     { key: 'seq', label: t('ereignis.nr'), sort: true, value: (e) => String(e.seq) },
@@ -28,7 +28,7 @@
   let anzahl = $state<number | null>(null)
   let typen = $state<[string, string][]>([])
   query('event.types', {}).then((x) => (typen = x.map((y) => [y.type, y.type])), () => {})
-  const ereignisCols = $derived(cols.map((c) => (c.key === 'typ' ? { ...c, options: typen } : c)))
+  const ereignisCols = $derived(cols.map((c) => (c.key === 'type' ? { ...c, options: typen } : c)))
   const befehle = $derived([
     ['CLI', `decuma login --url ${location.origin} --email ${app.account?.email ?? ''}`],
     ['MCP', `claude mcp add decuma --env DECUMA_URL=${location.origin} --env DECUMA_API_KEY=<API-Schlüssel> -- decuma mcp`],

@@ -25,9 +25,9 @@
   const cols = $derived<Col<Angebot>[]>([
     { key: 'nummer', label: t('re.nummer'), value: (a) => a.number || a.name || t('an.ohne_nummer') },
     { key: 'kunde', label: t('re.kunde'), value: (a) => a.customer },
-    { key: 'datum', label: t('re.datum'), sort: true, date: true, value: (a) => datum(a.date) },
-    { key: 'gueltig_bis', label: t('an.gueltig'), sort: true, value: (a) => datum(a.valid_until) },
-    { key: 'zustand', label: t('re.stand'), options: STATUS.map((s) => [s, t(`an.s.${s}` as Key)]), value: (a) => (a.invoice_id ? t('an.s.abgerechnet') : t(`an.s.${a.state}` as Key)) },
+    { key: 'date', label: t('re.datum'), sort: true, date: true, value: (a) => datum(a.date) },
+    { key: 'valid_until', label: t('an.gueltig'), sort: true, value: (a) => datum(a.valid_until) },
+    { key: 'state', label: t('re.stand'), options: STATUS.map((s) => [s, t(`an.s.${s}` as Key)]), value: (a) => (a.invoice_id ? t('an.s.abgerechnet') : t(`an.s.${a.state}` as Key)) },
     { key: 'netto', label: t('re.netto'), sort: true, value: (a) => geld(a.netto) },
   ])
   let reload = $state(0)
@@ -115,7 +115,7 @@
   {#snippet cell(r, c)}
     {#if c.key === 'nummer'}<a href={`#${basis}/${r.quote_id}`}><strong>{c.value(r)}</strong></a>
     {:else if c.key === 'netto'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.state)}"><Glosse text={c.value(r)} /></span>
+    {:else if c.key === 'state'}<span class="status {punkt(r.state)}"><Glosse text={c.value(r)} /></span>
     {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
 </Table>
@@ -175,7 +175,7 @@
           </div>
         </div>
       {/if}
-      {#each a.pages as h, i (h)}<button type="button" class="btn" onclick={() => original({ hash: h, medientyp: 'application/pdf' }, `angebot-${a!.number ?? i + 1}`)}><Icon name="runterladen" size={18} />{t('an.dokument')}</button>{/each}
+      {#each a.pages as h, i (h)}<button type="button" class="btn" onclick={() => original({ hash: h, media_type: 'application/pdf' }, `angebot-${a!.number ?? i + 1}`)}><Icon name="runterladen" size={18} />{t('an.dokument')}</button>{/each}
     {/if}
     <Refusal {error} />
     {#snippet foot()}

@@ -72,7 +72,7 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.proposal?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.proposal?.erfassung.paid as Bezahlt) ?? 'noch_offen'
-    zeilen = (fd?.rows ?? []).map((z) => ({ kategorie: text(z.category), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
+    zeilen = (fd?.rows ?? []).map((z) => ({ kategorie: text(z.category), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { cost_center_id?: string | null }).cost_center_id ?? undefined }))
     if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
     if (v?.state === 'neu' && beleg && !fd && !privat()) {
@@ -88,7 +88,7 @@
   // Regel that booked it is named with its link.
   const von = $derived((v?.posted_by ?? null) as { kind: string; id?: string } | null)
   let durchRegel = $state<{ id: string; name: string } | null>(null)
-  let vorschlagRegel = $state<{ regel: Schemas['RegelDaten']; satz: string } | null>(null)
+  let vorschlagRegel = $state<{ rule: Schemas['RegelDaten']; satz: string } | null>(null)
   let regelNeu = $state<string | null>(null)
   const weg = (id: string) => `decuma.immer_so.${id}`
   $effect(() => {
@@ -119,7 +119,7 @@
   }
   const immerSo = () =>
     tun(async () => {
-      const regel = vorschlagRegel!.regel
+      const regel = vorschlagRegel!.rule
       const probe = await query('rule.test', { rule: regel })
       const r = await command('rule.create', { rule: regel })
       await command('rule.activate', { rule_id: r.rule_id, pruefsumme: probe.pruefsumme })
@@ -131,8 +131,8 @@
   const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.state !== 'erledigt_ohne_buchung')
   // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
   const KOPF = ['aussteller', 'belegdatum', 'leistungsdatum', 'rechnungsnummer'] as const
-  const pruefen = $derived(KOPF.filter((k) => fe[k]?.zustand === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
-  const zeilenPruefen = $derived((bd?.felder.rows ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.zustand === 'bitte_pruefen')) && !bestaetigt.zeilen)
+  const pruefen = $derived(KOPF.filter((k) => fe[k]?.state === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
+  const zeilenPruefen = $derived((bd?.felder.rows ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.state === 'bitte_pruefen')) && !bestaetigt.zeilen)
 
   /** The record before the current one, for "korrigiert" and the earlier value. */
   const vorher = $derived<Belegdaten | null>(bd?.replaced ? (beleg?.history.find((x) => x.id === bd.replaced) ?? null) : null)
@@ -152,7 +152,7 @@
       // The currency as read: a foreign amount is converted at the official monthly rate.
       waehrung: text(fe.waehrung) || undefined,
       rechnung_erhalten_am: f.erhalten || undefined,
-      zeilen: zeilen.map(zeileEingabe),
+      rows: zeilen.map(zeileEingabe),
     }
   }
 
@@ -183,7 +183,7 @@
   const buchen = () =>
     tun(async () => {
       const r = await command('buchung.record', { case_id: v!.case_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
       zaehlen()
@@ -244,12 +244,12 @@
       let nachtrag
       if (antwort === 'nachtrag') {
         const { hash } = await hochladen(nachtragDatei![0])
-        const b = await command('beleg.deliver', { seiten: [hash], kanal: 'app' } as never)
+        const b = await command('beleg.deliver', { pages: [hash], channel: 'app' })
         const netto = dez(nt.netto)
         const steuer = dez(nt.steuer)
-        nachtrag = { beleg_id: (b as { beleg_id: string }).beleg_id, belegdatum: nt.belegdatum, netto, steuer, steuersatz: netto ? dez(nt.steuersatz) : undefined }
+        nachtrag = { beleg_id: b.beleg_id, belegdatum: nt.belegdatum, netto, steuer, steuersatz: netto ? dez(nt.steuersatz) : undefined }
       }
-      const r = await command('recurring_expense.clarify_deviation', { rueckfrage_id: offen!.question_id, antwort, nachtrag } as never)
+      const r = await command('recurring_expense.clarify_deviation', { question_id: offen!.question_id, answer: antwort, nachtrag })
       zaehlen()
       if ((r as { buchung_id?: string }).buchung_id) toast(t('toast.gebucht'), rueckgaengig((r as { buchung_id: string }).buchung_id))
       await laden()
@@ -271,7 +271,7 @@
   const speichern = (buchenAuch = false) =>
     tun(async () => {
       const r = await command('beleg_data.correct', { beleg_id: beleg!.beleg_id, belegdaten: eingabeDaten(), korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t(r.buchung_id ? 'toast.korrektur_gebucht' : 'toast.korrektur'))
       korrigieren = false
       f.begruendung = ''
@@ -290,7 +290,7 @@
     tun(async () => {
       const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
       const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.period ?? '') }), r.next_step ?? ''].join(' ').trim())
       zaehlen()
       await laden()
@@ -318,7 +318,7 @@
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
                   {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.source === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.source === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.state}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>
@@ -334,12 +334,12 @@
     <div>
       {#if beleg}<Dokument seiten={beleg.pages} name={`beleg-${beleg.number}`} />{/if}
       {#if beleg?.eigenbeleg}
-        {@const eb = beleg.eigenbeleg as { nummer: string; empfaenger: string; zweck: string; begruendung: string }}
+        {@const eb = beleg.eigenbeleg as { number: string; empfaenger: string; zweck: string; rationale: string }}
         <dl class="facts eigen">
-          <div class="fact"><dt><Glosse text={t('eigenbeleg.titel')} /></dt><dd>{eb.nummer}</dd></div>
+          <div class="fact"><dt><Glosse text={t('eigenbeleg.titel')} /></dt><dd>{eb.number}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.empfaenger')}</dt><dd>{eb.empfaenger}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.zweck')}</dt><dd>{eb.zweck}</dd></div>
-          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{eb.begruendung}</dd></div>
+          <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{eb.rationale}</dd></div>
         </dl>
       {/if}
       {#if andere}
@@ -484,7 +484,7 @@
             {:else if !v.buchungen.length}<p class="quiet">{t('vorgang.antwort.ohne_buchung')}</p>{/if}
           </div>
         {/each}
-        {#if v.done && !nachRueckfrage}<p>{t('vorgang.done', { grund: t(`grund.${v.done.reason}` as Key) })}{v.done.note ? ` · ${v.done.note}` : ''}</p>{/if}
+        {#if v.done && !nachRueckfrage}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.done.reason}` as Key) })}{v.done.note ? ` · ${v.done.note}` : ''}</p>{/if}
       {/if}
 
       {#if bd || (bearbeitbar && beleg)}

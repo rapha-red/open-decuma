@@ -103,9 +103,9 @@
     {#each blatt as z, i (i)}
       <li>
         <span class="mono quiet">{z.nr ?? ''}</span>
-        <span>{z.bezeichnung}</span>
+        <span>{z.name}</span>
         <span class="num mono">{z.wert}</span>
-        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.bezeichnung })}>{t('hand.kopieren')}</button>{/if}
+        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.name })}>{t('hand.kopieren')}</button>{/if}
       </li>
     {/each}
   </ol>
@@ -123,7 +123,7 @@
       <dl class="facts">
         {#if letzte}
           <div class="fact"><dt>{t('fertig.ticket')}</dt><dd class="mono" data-testid="transferticket">{letzte.transferticket ?? ''}</dd></div>
-          {#if letzte.uebermittelt_am}<div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.uebermittelt_am)}</dd></div>{/if}
+          {#if letzte.transmitted_on}<div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.transmitted_on)}</dd></div>{/if}
         {/if}
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</dd></div>
         {#if ergebnis && j.art !== 'euer'}<div class="fact"><dt>{t(Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen')}</dt><dd><strong>{ergebnis}</strong></dd></div>{/if}
@@ -165,8 +165,8 @@
       {/if}
       {#if abweicht}
         <section class="note attn">
-          {#each m.differenzen as d (d.zeitraum + d.feld)}<p class="small">{t('je.abstimmung.differenz', { zeitraum: d.zeitraum, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
-          {#each m.zm as d (d.zeitraum)}<p class="small">{t('je.abstimmung.zm', { zeitraum: d.zeitraum, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+          {#each m.differenzen as d (d.period + d.feld)}<p class="small">{t('je.abstimmung.differenz', { zeitraum: d.period, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+          {#each m.zm as d (d.period)}<p class="small">{t('je.abstimmung.zm', { zeitraum: d.period, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
           <label class="check"><input type="checkbox" bind:checked={abweichung} /> <span>{t('je.abstimmung.bestaetigt')}</span></label>
         </section>
       {/if}

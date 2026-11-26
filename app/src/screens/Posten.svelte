@@ -65,7 +65,7 @@
       erfassen = false
       mit = []
       await laden()
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
     } catch (err) {
       error = err
     } finally {

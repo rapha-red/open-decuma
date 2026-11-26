@@ -20,7 +20,7 @@
   const ARTEN = ['human', 'api_schluessel', 'regel', 'agent', 'system']
   const OBJEKTE = ['buchung', 'beleg', 'vorgang', 'posten', 'bankumsatz', 'bankkonto', 'meldung', 'kostenstelle', 'api_schluessel', 'stammdaten']
   const cols: Col<E>[] = [
-    { key: 'zeit', label: t('log.zeit'), sort: true, date: true, value: (e) => datum(e.time, true) },
+    { key: 'time', label: t('log.zeit'), sort: true, date: true, value: (e) => datum(e.time, true) },
     { key: 'satz', label: t('log.was'), main: true, value: (e) => e.satz },
     { key: 'actor_art', label: t('log.actor'), options: ARTEN.map((a) => [a, t(`log.actor.${a}` as Key)]), value: (e) => e.actor.name },
     { key: 'begruendung', label: t('log.begruendung.spalte'), value: (e) => e.rationale ?? '' },

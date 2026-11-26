@@ -19,10 +19,10 @@
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
   const KLASSEN: Schemas['Freigabeklasse'][] = ['ledger_write', 'money', 'external_communication', 'filing']
   const cols: Col<K>[] = [
-    { key: 'bezeichnung', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.name} (${t('schluessel.app')})` : k.name) },
+    { key: 'name', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.name} (${t('schluessel.app')})` : k.name) },
     { key: 'freigabeklassen', label: t('schluessel.darf'), tip: t('term.freigabeklasse.tip'), value: (k) => k.approval_classes.map((f) => t(`klasse.${f}` as Key)).join(', ') || t('schluessel.nur_lesen') },
-    { key: 'erstellt_am', label: t('schluessel.erstellt'), sort: true, date: true, value: (k) => datum(k.created_at) },
-    { key: 'gueltig_bis', label: t('schluessel.gueltig_bis'), sort: true, value: (k) => (k.valid_until ? datum(k.valid_until) : t('schluessel.unbegrenzt')) },
+    { key: 'created_at', label: t('schluessel.erstellt'), sort: true, date: true, value: (k) => datum(k.created_at) },
+    { key: 'valid_until', label: t('schluessel.gueltig_bis'), sort: true, value: (k) => (k.valid_until ? datum(k.valid_until) : t('schluessel.unbegrenzt')) },
     { key: 'status', label: t('schluessel.status'), options: ['aktiv', 'widerrufen', 'abgelaufen'].map((s) => [s, t(`schluessel.status.${s}` as Key)]), value: (k) => t(`schluessel.status.${k.status}` as Key) },
   ]
 

@@ -21,7 +21,7 @@ export function jahrMeldung(id: string): { art: Art; jahr: number } | null {
 export type Zeile = { schluessel: string; nr: number | null; text: string; wert: string | null; herkunft: string; kennzahl?: string | null }
 export type Frage = { schluessel: string; frage: string; norm: string }
 export type Marke = { schluessel: string; titel: string; norm: string; ausloeser: string[] }
-export type Differenz = { zeitraum: string; feld: string; gemeldet: string; buecher: string; differenz: string }
+export type Differenz = { period: string; feld: string; gemeldet: string; buecher: string; difference: string }
 export type Sicht = {
   art: Art
   jahr: number
@@ -46,14 +46,14 @@ export type Sicht = {
   zm: Differenz[]
   /** E-Bilanz only: the checks of the run. */
   kontrollen: { pruefung: string; ok: boolean }[]
-  abgegeben: { version: number; weg: string; transferticket: string | null; uebermittelt_am: string | null }[]
+  abgegeben: { version: number; weg: string; transferticket: string | null; transmitted_on: string | null }[]
   /** The warnings of the reading (for example buchfuehrungsgrenze_ueberschritten of the EÜR). */
   warnungen: Warnung[]
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Roh = any
-const lesenRoh = (art: Art, jahr: number) => query(`${NAMEN[art]}.lesen` as never, { jahr } as never) as Promise<Roh>
+const lesenRoh = (art: Art, jahr: number) => query(`${NAMEN[art]}.get` as never, { year: jahr } as never) as Promise<Roh>
 
 export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
   const r = await lesenRoh(art, jahr)
@@ -62,73 +62,73 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
       art,
       jahr,
       meldung: r.meldung,
-      zustand: r.zustand,
+      zustand: r.state,
       berichtigung: r.berichtigung,
-      zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.feld, nr: z.zeile, text: z.bezeichnung, wert: z.wert, herkunft: 'berechnet', kennzahl: z.kennzahl })),
+      zeilen: r.rows.map((z: Roh) => ({ schluessel: z.feld, nr: z.zeile, text: z.name, wert: z.wert, herkunft: 'berechnet', kennzahl: z.kennzahl })),
       rueckfragen: [],
       markierungen: [],
       abschluss: r.abschluss,
       frist: r.frist,
       fristName: '',
-      naechster: r.naechster_schritt,
+      naechster: r.next_step,
       ausgelassen: r.nicht_unterstuetzt.map((n: string[]) => n[0]),
       nichtUnterstuetzt: null,
       stand_hash: r.stand_hash,
       offen: r.abstimmung.offen,
       differenzen: r.abstimmung.differenzen,
-      zm: r.zusammenfassende_meldungen.filter((d: Differenz) => Number(d.differenz) !== 0),
+      zm: r.zusammenfassende_meldungen.filter((d: Differenz) => Number(d.difference) !== 0),
       kontrollen: [],
-      abgegeben: r.uebermittelt,
-      warnungen: r.warnungen ?? [],
+      abgegeben: r.transmitted,
+      warnungen: r.warnings ?? [],
     }
   }
   return {
     art,
     jahr,
     meldung: r.meldung,
-    zustand: r.zustand,
+    zustand: r.state,
     berichtigung: r.berichtigung,
-    zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.schluessel, nr: z.nr, text: z.bezeichnung, wert: z.wert, herkunft: z.herkunft })),
-    rueckfragen: r.rueckfragen,
-    markierungen: r.markierungen,
+    zeilen: r.rows.map((z: Roh) => ({ schluessel: z.key, nr: z.nr, text: z.name, wert: z.wert, herkunft: z.origin })),
+    rueckfragen: r.questions.map((q: Roh) => ({ schluessel: q.key, frage: q.question, norm: q.norm })),
+    markierungen: r.markers.map((m: Roh) => ({ schluessel: m.key, titel: m.title, norm: m.norm, ausloeser: m.trigger })),
     abschluss: r.abschluss,
     frist: r.frist,
     fristName: r.frist_bezeichnung,
-    naechster: r.naechster_schritt,
+    naechster: r.next_step,
     ausgelassen: [],
     nichtUnterstuetzt: r.nicht_unterstuetzt,
     stand_hash: r.stand_hash,
     offen: [],
     differenzen: [],
     zm: [],
-    abgegeben: r.uebermittelt,
-    kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
-    warnungen: r.warnungen ?? [],
+    abgegeben: r.transmitted,
+    kontrollen: art === 'ebilanz' ? (r.bericht?.checks ?? []) : [],
+    warnungen: r.warnings ?? [],
   }
 }
 
-export type Blattzeile = { nr: number | null; bezeichnung: string; wert: string }
+export type Blattzeile = { nr: number | null; name: string; wert: string }
 export type Warnung = { code: string; text: string }
 
 const run = (name: string, p: unknown) => command(name as never, p as never) as Promise<Roh>
 
 export async function freigeben(art: Art, jahr: number, hash: string, extra: { markierungen_gesehen?: boolean; abweichungen_bestaetigt?: boolean }) {
-  const r = await run(`${NAMEN[art]}.freigeben`, { jahr, hash, geprueft: true, ...(art === 'ust' ? { abweichungen_bestaetigt: !!extra.abweichungen_bestaetigt } : { markierungen_gesehen: !!extra.markierungen_gesehen }) })
-  return (r.warnungen ?? []) as Warnung[]
+  const r = await run(`${NAMEN[art]}.release`, { year: jahr, hash, checked: true, ...(art === 'ust' ? { abweichungen_bestaetigt: !!extra.abweichungen_bestaetigt } : { markierungen_gesehen: !!extra.markierungen_gesehen }) })
+  return (r.warnings ?? []) as Warnung[]
 }
 /** Starts the Übermittlung by hand: the input sheet in the order of the scheme. */
 export async function uebermitteln(art: Art, jahr: number): Promise<{ blatt: Blattzeile[]; warnungen: Warnung[] }> {
-  const r = await run(`${NAMEN[art]}.uebermitteln`, { jahr })
+  const r = await run(`${NAMEN[art]}.transmit`, { year: jahr })
   const roh: Roh[] = r.eingabeblatt
   return {
-    blatt: roh.map((z) => (Array.isArray(z) ? { nr: z[0], bezeichnung: z[1], wert: z[2] } : z)),
-    warnungen: r.warnungen ?? [],
+    blatt: roh.map((z) => (Array.isArray(z) ? { nr: z[0], name: z[1], wert: z[2] } : z)),
+    warnungen: r.warnings ?? [],
   }
 }
-export const vermerken = (art: Art, jahr: number, transferticket: string) => run(`${NAMEN[art]}.als_uebermittelt_vermerken`, { jahr, transferticket })
-export const extern = (art: Art, jahr: number, transferticket: string, uebermittelt_am: string) => run(`${NAMEN[art]}.extern_erfassen`, { jahr, transferticket, uebermittelt_am })
+export const vermerken = (art: Art, jahr: number, transferticket: string) => run(`${NAMEN[art]}.mark_as_transmitted`, { year: jahr, transferticket })
+export const extern = (art: Art, jahr: number, transferticket: string, uebermittelt_am: string) => run(`${NAMEN[art]}.record_external`, { year: jahr, transferticket, transmitted_on: uebermittelt_am })
 export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknown, grund: string) =>
-  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], jahr, zeile, wert, grund })
+  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], year: jahr, zeile, wert, reason: grund })
 /** What `filing.set_input` takes as true or false instead of an amount. */
 export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'investitionsabzug', 'steuerfrei']
 

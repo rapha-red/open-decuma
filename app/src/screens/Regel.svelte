@@ -93,7 +93,7 @@
   const entwurf = $derived.by((): { daten: Daten | null; fehler: string | null } => {
     try {
       const bedingung = bedingungJson !== null ? JSON.parse(bedingungJson) : leaves.length === 0 ? null : leaves.length === 1 ? { feld: leaves[0].feld, op: leaves[0].op, wert: wertVon(leaves[0]) } : { alle: leaves.map((l) => ({ feld: l.feld, op: l.op, wert: wertVon(l) })) }
-      return { daten: { name: name.trim(), art, ausloeser, bedingung, aktion: { command: befehl.trim(), payload: JSON.parse(payload || '{}') } } as Daten, fehler: null }
+      return { daten: { name: name.trim(), kind: art, trigger: ausloeser, condition: bedingung, action: { command: befehl.trim(), payload: JSON.parse(payload || '{}') } } as Daten, fehler: null }
     } catch {
       return { daten: null, fehler: t('regel.json.fehler') }
     }
@@ -148,7 +148,7 @@
       if (!regel) return
       const pruefsumme = probe && probe.pruefsumme === regel.pruefsumme ? probe.pruefsumme : undefined
       const r = an ? await command('rule.activate', { rule_id: regel.rule_id, pruefsumme }) : await command('rule.pause', { rule_id: regel.rule_id })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       regel = r
       geaendert()
     }).finally(() => regel && laden())

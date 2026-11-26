@@ -36,7 +36,7 @@
     unbekannt: false,
     steuer: '',
   })
-  let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; grund: string } | null>(null)
+  let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; reason: string } | null>(null)
   const jahr = Number(heute().slice(0, 4))
   const neu = $derived(!!a.beginn && Number(a.beginn.slice(0, 4)) === jahr)
   // The question comes once, before the first Mandant (D-290); the answer is an Account setting.
@@ -119,9 +119,9 @@
     error = null
     try {
       const natuerlich = a.art === 'selbst' || a.art === 'privat'
-      const personen = natuerlich ? [{ vorname: a.vorname.trim(), nachname: a.nachname.trim() }] : []
-      if (a.art === 'privat' && a.zweite) personen.push({ vorname: a.vorname2.trim(), nachname: a.nachname2.trim() })
-      const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
+      const personen = natuerlich ? [{ first_name: a.vorname.trim(), last_name: a.nachname.trim() }] : []
+      if (a.art === 'privat' && a.zweite) personen.push({ first_name: a.vorname2.trim(), last_name: a.nachname2.trim() })
+      const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.first_name} ${p.last_name}`).join(' und ') : a.name.trim()
       // A business accepts the AV-Vertrag first: the server waits for it on the Mandant's Commands.
       if (avv) await command('account.accept_legal_texts', { texts: [{ kind: 'avv', version: avv.version }] })
       const r = await command(
@@ -276,7 +276,7 @@
         </form>
         {#if vorschlag}
           <p role="status"><strong>{t('ob.vorschlag.ergebnis', { wert: t(`wert.vaz.${vorschlag.voranmeldungszeitraum}` as Key) })}</strong></p>
-          <p>{vorschlag.grund}</p>
+          <p>{vorschlag.reason}</p>
           <button type="button" class="btn primary" onclick={() => ((a.vaz = vorschlag!.voranmeldungszeitraum), weiter())}>{t('ob.vorschlag.uebernehmen')}</button>
         {/if}
       {:else if schritt === 'fertig'}

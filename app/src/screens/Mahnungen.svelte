@@ -31,15 +31,15 @@
   const ladeMw = () => query('dunning.settings', {}).then((m) => (mw = m), () => {})
   ladeMw()
   let summe = $state<string | number>(0)
-  let kunden = $state<{ geschaeftspartner_id: string; name: string }[]>([])
-  alle<{ geschaeftspartner_id: string; name: string }>('business_partner.list', { filter: { role: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+  let kunden = $state<{ business_partner_id: string; name: string }[]>([])
+  alle<{ business_partner_id: string; name: string }>('business_partner.list', { filter: { role: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   const cols = $derived<Col<Mahnzeile>[]>([
-    { key: 'nummer', label: t('ma.rechnung'), value: (z) => z.number ?? '' },
+    { key: 'number', label: t('ma.rechnung'), value: (z) => z.number ?? '' },
     { key: 'kunde', label: t('re.kunde'), value: (z) => z.customer },
-    { key: 'faellig_am', label: t('re.faellig'), sort: true, date: true, value: (z) => datum(z.due_on) },
+    { key: 'due_on', label: t('re.faellig'), sort: true, date: true, value: (z) => datum(z.due_on) },
     { key: 'tage_ueberfaellig', label: t('ma.tage'), sort: true, value: (z) => String(z.tage_ueberfaellig) },
-    { key: 'stufe', label: t('ma.stufe'), options: ['0', '1', '2', '3', '4'].map((s) => [s, s === '0' ? t('ma.stufe.keine') : t('ma.stufe.n', { n: s })]), value: (z) => (z.level === '0' || !z.level ? t('ma.stufe.keine') : t('ma.stufe.n', { n: z.level })) },
-    { key: 'kunde_id', label: t('re.kunde'), hidden: true, combo: kunden.length > 12, options: kunden.map((k) => [k.geschaeftspartner_id, k.name] as [string, string]), value: () => '' },
+    { key: 'level', label: t('ma.stufe'), options: ['0', '1', '2', '3', '4'].map((s) => [s, s === '0' ? t('ma.stufe.keine') : t('ma.stufe.n', { n: s })]), value: (z) => (z.level === '0' || !z.level ? t('ma.stufe.keine') : t('ma.stufe.n', { n: z.level })) },
+    { key: 'customer_id', label: t('re.kunde'), hidden: true, combo: kunden.length > 12, options: kunden.map((k) => [k.business_partner_id, k.name] as [string, string]), value: () => '' },
     { key: 'schritt', label: t('ma.schritt'), value: (z) => z.next_step.text + (z.next_step.date ? ` · ${datum(z.next_step.date)}` : '') },
     { key: 'offen', label: t('ma.offen'), sort: true, value: (z) => geld(z.offen) },
   ])
@@ -54,7 +54,7 @@
   async function automatisch(an: boolean) {
     if (!mw) return
     try {
-      mw = await command('dunning.configure', { stufen: mw.stufen, verzugszinsen: mw.verzugszinsen, absender_email: mw.sender_email, vor_dem_senden_bestaetigen: mw.vor_dem_senden_bestaetigen, automatisch_erstellen: an } as never)
+      mw = await command('dunning.configure', { stufen: mw.stufen, verzugszinsen: mw.verzugszinsen, sender_email: mw.sender_email, vor_dem_senden_bestaetigen: mw.vor_dem_senden_bestaetigen, automatisch_erstellen: an })
       toast(t('ma.gespeichert'))
     } catch (e) {
       error = e
@@ -83,8 +83,8 @@
   async function tun(f: () => Promise<unknown>, ok: string) {
     error = null
     try {
-      const r = (await f()) as { warnungen?: Warnung[] }
-      warnungen = r?.warnungen ?? []
+      const r = (await f()) as { warnings?: Warnung[] }
+      warnungen = r?.warnings ?? []
       toast(ok)
       await laden()
     } catch (e) {
@@ -138,11 +138,11 @@
   </div>
 {/if}
 {#if !fall}<Refusal {error} />{/if}
-<Table label={t('ein.tab.mahnungen')} columns={cols} liste="dunning_notice.list" csv="mahnungen.csv" {reload} onpage={(p) => (summe = (p.roh as { summe: string }).summe)}>
+<Table label={t('ein.tab.mahnungen')} columns={cols} liste="dunning_notice.list" csv="mahnungen.csv" {reload} onpage={(p) => (summe = (p.roh as { total: string }).total)}>
   {#snippet cell(z, c)}
-    {#if c.key === 'nummer'}<a href={`${basis}/${z.invoice_id}`}><strong>{c.value(z)}</strong></a>
+    {#if c.key === 'number'}<a href={`${basis}/${z.invoice_id}`}><strong>{c.value(z)}</strong></a>
     {:else if c.key === 'offen'}<span class="betrag">{c.value(z)}</span>
-    {:else if c.key === 'stufe'}<span class="status" class:attn={z.level !== '0'}><Glosse text={c.value(z)} /></span>
+    {:else if c.key === 'level'}<span class="status" class:attn={z.level !== '0'}><Glosse text={c.value(z)} /></span>
     {:else}<Glosse text={c.value(z)} />{/if}
   {/snippet}
 </Table>

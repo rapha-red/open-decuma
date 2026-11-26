@@ -70,7 +70,7 @@
   const erfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('bescheid.record', { ...form, year: Number(form.jahr) })
+      const b = await command('bescheid.record', { steuerart: form.steuerart, year: Number(form.jahr), kind: form.art, date: form.datum, bekanntgabeweg: form.bekanntgabeweg })
       formAuf = false
       location.hash = `#/steuern/verwaltung/post/${b.id}`
     }, t('toast.gespeichert'))
@@ -83,7 +83,7 @@
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
   const vermerken = (schluessel: string) => tun(() => command('tax_payment.record', { year: jahr, key: schluessel, paid_on: bezahlt[schluessel] || heute(), bank_account_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
-  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { year: jahr, key: schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
+  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { year: jahr, key: schluessel, umsatz_id, ...(offen ? { paid_on: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
 
   // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
@@ -152,13 +152,13 @@
   })
   const antragDaten = (f: string) =>
     f === 'fristverlaengerung'
-      ? { steuerart: af.steuerart, jahr: Number(af.jahr), bis: af.bis, begruendung: af.begruendung }
+      ? { steuerart: af.steuerart, year: Number(af.jahr), bis: af.bis, rationale: af.begruendung }
       : f === 'vorauszahlung_anpassen'
-        ? { steuerart: af.steuerart, jahr: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), begruendung: af.begruendung }
+        ? { steuerart: af.steuerart, year: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), rationale: af.begruendung }
         : f === 'bankverbindung'
           ? { bankkonto_id: konto }
           : f === 'adresse'
-            ? { anschrift: af.anschrift, ereignis_am: af.ereignis_am, sitzverlegung: sitz }
+            ? { postal_address: af.anschrift, event_on: af.ereignis_am, sitzverlegung: sitz }
             : { betreff: af.betreff, text: af.text }
   const antragVorbereiten = (ev: SubmitEvent) => {
     ev.preventDefault()
@@ -188,7 +188,7 @@
 
   // ---------- Gründung ----------
   let gruendung = $state<Schemas['Gruendungscheckliste'] | null>(null)
-  let gt = $state({ beurkundung: '', eintragung: '', beginn: '' })
+  let gt = $state({ beurkundung: '', eintragung: '', start: '' })
   const gruendungSetzen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(() => command('formation.start', Object.fromEntries(Object.entries(gt).filter(([, v]) => v))), t('toast.gespeichert'))
@@ -385,8 +385,8 @@
     <p class="lead">{t('vw.gruendung.lead')}</p>
     {#if gruendung}
       <form class="inline-form" onsubmit={gruendungSetzen}>
-        {#each ['beurkundung', 'eintragung', 'beginn'] as const as k}
-          <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={gruendung.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
+        {#each ['beurkundung', 'eintragung', 'start'] as const as k}
+          <label class="field"><span>{t(`vw.gruendung.${k === 'start' ? 'beginn' : k}` as Key)}</span><input type="date" value={gruendung.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
         {/each}
         <button class="btn" class:primary={!gruendung.in_gruendung} disabled={busy}>{t('aktion.speichern')}</button>
       </form>

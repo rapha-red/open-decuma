@@ -69,11 +69,11 @@
   }
   const vollstaendig = (z: Zeile) => !!z.produkt_id || !!z.bezeichnung.trim()
   const eingabeVon = () => ({
-    kunde_id: kunde,
+    customer_id: kunde,
     positionen: zeilen.flatMap((z, i) => (vollstaendig(z) ? [{ z, i }] : [])).map(({ z, i }) => {
       const c = cent(z.preis)
-      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: z.menge || '1', preis_netto: c === null ? undefined : dezimal(c), kategorie: wahl[i] || undefined }
-      return { bezeichnung: z.bezeichnung.trim(), menge: z.menge || '1', einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), kategorie: z.kategorie || undefined }
+      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: z.menge || '1', preis_netto: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
+      return { name: z.bezeichnung.trim(), menge: z.menge || '1', einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
     }),
     leistungsdatum: zeitraum ? undefined : leistungsdatum || undefined,
     leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
@@ -92,7 +92,7 @@
       const json = JSON.stringify(e)
       if (!kunde || !e.positionen.length || json === gespeichert) return
       try {
-        r = r ? await command('invoice.update_draft', { rechnung_id: r.invoice_id, ...e } as never) : await command('invoice.create_draft', e as never)
+        r = r ? await command('invoice.update_draft', { invoice_id: r.invoice_id, ...e }) : await command('invoice.create_draft', e)
         gespeichert = json
         error = null
       } catch (err) {
@@ -127,7 +127,7 @@
   async function ausstellen() {
     await bereit()
     const a = await command('invoice.issue', { invoice_id: r!.invoice_id }, { idempotencyKey: `ausstellen-${r!.invoice_id}` })
-    let w: Warnung[] = a.warnungen ?? []
+    let w: Warnung[] = a.warnings ?? []
     if (frage === 'senden') {
       try {
         const s = await command('invoice.send', { invoice_id: r!.invoice_id })

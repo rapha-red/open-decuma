@@ -84,7 +84,7 @@
   })
   const namen = $state<Record<string, string>>({})
   // Konten of the Gewinnrücklagen (Passiva A.III), for the Einstellung of the resolution
-  let ruecklagenkonten = $state<{ nummer: string; bezeichnung: string }[]>([])
+  let ruecklagenkonten = $state<{ number: string; name: string }[]>([])
   query('chart_of_accounts.get', {}).then((p) => {
     const alle = p.klassen.flatMap((k) => k.konten)
     alle.forEach((k) => (namen[k.number] = k.name))
@@ -104,11 +104,11 @@
     return { text: t(`ja.ns.${n}` as Key), action: t(`ja.s.${n}` as Key), href: `#${base}/${n}`, attn: n === 'vorbereiten' }
   })
 
-  async function tun(f: () => Promise<{ warnungen?: Warnung[] } | unknown>, ok?: string) {
+  async function tun(f: () => Promise<{ warnings?: Warnung[] } | unknown>, ok?: string) {
     aktionError = null
     try {
-      const r = (await f()) as { warnungen?: Warnung[] } | null
-      warn = r?.warnungen
+      const r = (await f()) as { warnings?: Warnung[] } | null
+      warn = r?.warnings
       if (ok) toast(ok)
       neu++
       return r
@@ -163,14 +163,14 @@
   $effect(() => {
     void neu
     if (schritt !== 'bilanz' && schritt !== 'feststellen') return
-    const p = { jahr, vorschau: schritt === 'bilanz' && vorschau && offeneEintraege && !gesperrt, ...(form ? { form } : {}) }
+    const p = { year: jahr, preview: schritt === 'bilanz' && vorschau && offeneEintraege && !gesperrt, ...(form ? { form } : {}) }
     query('jahresabschluss.get', p).then(
       (x) => (ja = x),
       (e) => ((ja = null), (aktionError = e)),
     )
   })
-  type K = { position: string; bezeichnung: string; wert: string | number; vergleich: string | number; summe: boolean; kinder: K[]; konten: Knoten['konten']; davon?: Knoten['davon'] }
-  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: k.bezeichnung, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
+  type K = { position: string; name: string; wert: string | number; vergleich: string | number; total: boolean; kinder: K[]; konten: Knoten['konten']; davon?: Knoten['davon'] }
+  const baum = (k: K): Knoten => ({ id: k.position, name: k.name, wert: k.wert, vergleich: k.vergleich, summe: k.total, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
   const kontoHref = (k: string) => href(`${base}/bilanz/${k}`, zr)
   const cols = $derived<[string, string?]>([datum(`${jahr}-12-31`), datum(`${jahr - 1}-12-31`)])
   let baumAuf = $state<Record<string, boolean>>({})
@@ -496,7 +496,7 @@
                   <label for="f-rk"><span use:tip={t('ja.f.ruecklagenkonto.tip')}>{t('ja.f.ruecklagenkonto')}</span></label>
                   <select id="f-rk" bind:value={ruecklagenkonto} required>
                     <option value="" disabled>{t('ja.f.ruecklagenkonto.wahl')}</option>
-                    {#each ruecklagenkonten as k (k.nummer)}<option value={k.nummer}>{k.nummer} {k.bezeichnung}</option>{/each}
+                    {#each ruecklagenkonten as k (k.number)}<option value={k.number}>{k.number} {k.name}</option>{/each}
                   </select>
                 </div>
               {/if}
@@ -535,7 +535,7 @@
         <h2>{t('jw.pruef')}</h2>
         <ul class="plain checks">
           {#each vorBlock as x (x.step)}
-            <li><span class="status" class:an={x.state === 'erledigt'} class:attn={x.state !== 'erledigt'}>{t(x.state === 'erledigt' ? 'ja.p.geprueft' : 'ja.p.offen')}</span><span>{t('jw.p.step', { schritt: t(`ja.s.${x.step}` as Key), text: x.text })}</span>{#if x.state !== 'erledigt'}<a class="btn" href={`#${base}/${x.step}`}>{t('ja.p.oeffnen')}</a>{/if}</li>
+            <li><span class="status" class:an={x.state === 'erledigt'} class:attn={x.state !== 'erledigt'}>{t(x.state === 'erledigt' ? 'ja.p.geprueft' : 'ja.p.offen')}</span><span>{t('jw.p.schritt', { schritt: t(`ja.s.${x.step}` as Key), text: x.text })}</span>{#if x.state !== 'erledigt'}<a class="btn" href={`#${base}/${x.step}`}>{t('ja.p.oeffnen')}</a>{/if}</li>
           {/each}
           {#if sv}<li><span class="status" class:an={sv.summe_soll === sv.summe_haben} class:attn={sv.summe_soll !== sv.summe_haben}>{t(sv.summe_soll === sv.summe_haben ? 'ja.p.geprueft' : 'ja.p.offen')}</span><span>{t('jw.p.vortrag', { soll: geld(sv.summe_soll), haben: geld(sv.summe_haben) })}</span></li>{/if}
         </ul>
@@ -629,7 +629,7 @@
 
 <Confirm bind:open={frage} title={t('jw.fest.q', { jahr })} action={t('jw.fest.do', { jahr })} disabled={offen.length > 0 && (!bestaetigt || !festGrund.trim())} onconfirm={async () => {
   const r = await command('year.festschreiben', offen.length ? { year: jahr, bestaetigt, reason: festGrund.trim() } : { year: jahr })
-  warn = r.warnungen
+  warn = r.warnings
   toast(t('jw.fest.done', { jahr }))
   neu++
 }}>

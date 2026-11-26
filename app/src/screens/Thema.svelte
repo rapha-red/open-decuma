@@ -51,7 +51,7 @@
   let wjMonat = $state(a.wj)
   let giltAb = $state(heute())
   // The values of the fields of this sheet by date, newest first: what stays for earlier dates.
-  type Eintrag = { feld: string; gueltig_ab: string; wert: unknown; erfasst_am: string }
+  type Eintrag = { feld: string; valid_from: string; wert: unknown; recorded_at: string }
   const AB: Record<string, string[]> = { ust: ['kleinunternehmer', 'voranmeldungszeitraum', 'besteuerungsart', 'taetigkeit_beginn', 'kleinunternehmer_verzicht', 'gesamtumsatz_vorjahr'], wirtschaftsjahr: ['wirtschaftsjahr_beginn_monat'] }
   let verlauf = $state<Eintrag[]>([])
   // Tätigkeitsbeginn (it decides the year of foundation and its lower limit), a Stammdatum of the
@@ -72,7 +72,7 @@
       // The Beginn is the Stammdatum of the Betrieb (the earliest one).
       beginn = beginnVorher = info.betriebe.map((b) => b.taetigkeit_beginn).filter((d): d is string => !!d).sort()[0] ?? ''
       verzicht = verzichtVorher = verlauf.some((e) => e.feld === 'kleinunternehmer_verzicht' && e.wert === true)
-      const v = verlauf.find((e) => e.feld === 'gesamtumsatz_vorjahr' && e.gueltig_ab === `${jahr}-01-01`)
+      const v = verlauf.find((e) => e.feld === 'gesamtumsatz_vorjahr' && e.valid_from === `${jahr}-01-01`)
       vorjahr = vorjahrVorher = v ? eingabe(cent(String(v.wert))) : ''
     })
   ladeVerlauf()
@@ -127,6 +127,8 @@
     register: ['registergericht', 'registernummer'],
     personen: ['steuernummer', 'finanzamt'],
   }
+  /** The API name of a form field. */
+  const api = (k: string) => ({ anzeigename: 'display_name', strasse: 'street', plz: 'postal_code', ort: 'city' } as Record<string, string>)[k] ?? k
   // I-26: after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung.
   let idGrund = $state('')
   const identitaetGeaendert = $derived(
@@ -160,7 +162,7 @@
           if (ust === 'ja' && vaz && vaz !== stand?.voranmeldungszeitraum) p.voranmeldungszeitraum = vaz as Stand['voranmeldungszeitraum']
           if (ust === 'ja' && art && art !== stand?.besteuerungsart) p.besteuerungsart = art as Stand['besteuerungsart']
         } else if (Number(wjMonat) !== stand?.wirtschaftsjahr_beginn_monat) p.wirtschaftsjahr_beginn_monat = Number(wjMonat)
-        if (Object.keys(p).length > 1) warnungen = (await command('master_data.set_from', p)).warnungen
+        if (Object.keys(p).length > 1) warnungen = (await command('master_data.set_from', p)).warnings
         else if (!gesendet) return go(zurueck)
         ladeVerlauf()
         geaendert()
@@ -196,11 +198,11 @@
           await command('person.create', { first_name: vorname.trim(), last_name: nachname.trim() })
           vorname = nachname = ''
         }
-        const vorher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? info.display_name : (info[k] ?? null)]))
-        const nachher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
+        const vorher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? info.display_name : ((info as Record<string, unknown>)[api(k)] ?? null)]))
+        const nachher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
           const r = await command('master_data.set', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
-          warnungen = r.warnungen
+          warnungen = r.warnings
           // A change in place can be taken back: the earlier values are set again (before the first
           // Meldung; after it a change of the identity is a recorded change with its reason).
           if (identitaetGeaendert) toast(t('toast.gespeichert'))
@@ -375,8 +377,8 @@
       <section class="verlauf" aria-labelledby="verlauf-h">
         <h3 id="verlauf-h">{t('verlauf.titel')}</h3>
         <ul class="plain">
-          {#each verlauf as e (e.feld + e.gueltig_ab)}
-            <li><span class="quiet">{t('verlauf.ab', { datum: datum(e.gueltig_ab) })}</span> {t(e.feld === 'taetigkeit_beginn' ? 'feld.taetigkeit_beginn' : e.feld === 'kleinunternehmer_verzicht' ? 'feld.verzicht' : (`fakt.${e.feld === 'kleinunternehmer' ? 'kleinunternehmer' : e.feld === 'voranmeldungszeitraum' ? 'vaz' : e.feld === 'besteuerungsart' ? 'besteuerungsart' : 'wirtschaftsjahr'}` as Key))}: {wertText(e)}</li>
+          {#each verlauf as e (e.feld + e.valid_from)}
+            <li><span class="quiet">{t('verlauf.ab', { datum: datum(e.valid_from) })}</span> {t(e.feld === 'taetigkeit_beginn' ? 'feld.taetigkeit_beginn' : e.feld === 'kleinunternehmer_verzicht' ? 'feld.verzicht' : (`fakt.${e.feld === 'kleinunternehmer' ? 'kleinunternehmer' : e.feld === 'voranmeldungszeitraum' ? 'vaz' : e.feld === 'besteuerungsart' ? 'besteuerungsart' : 'wirtschaftsjahr'}` as Key))}: {wertText(e)}</li>
           {:else}<li class="quiet">{t('verlauf.leer')}</li>{/each}
         </ul>
       </section>

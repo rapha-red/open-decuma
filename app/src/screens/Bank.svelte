@@ -41,7 +41,7 @@
     try {
       const saldo = dezimal(cent(form.anfangssaldo) ?? 0)
       const iban = form.iban.replace(/\s/g, '').toUpperCase()
-      let r: { warnungen?: Warnung[] }
+      let r: { warnings?: Warnung[] }
       if (!form.id) r = await command('bank_account.create', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
       else {
         const k = konten.find((x) => x.bank_account_id === form!.id)!
@@ -55,7 +55,7 @@
         })
       }
       toast(t('toast.gespeichert'))
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       form = null
       await laden()
     } catch (err) {

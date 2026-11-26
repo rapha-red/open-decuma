@@ -41,11 +41,11 @@ export async function laden(): Promise<Erklaerung | null> {
 }
 
 /** Runs a Command and reads the Erklärung again; the warnings of the Command stay visible. */
-export async function tun<T>(f: () => Promise<T & { warnungen?: Warnung[] }>): Promise<T | null> {
+export async function tun<T>(f: () => Promise<T & { warnings?: Warnung[] }>): Promise<T | null> {
   est.error = null
   try {
     const r = await f()
-    est.warnungen = r?.warnungen ?? []
+    est.warnungen = r?.warnings ?? []
     await laden()
     return r
   } catch (x) {
@@ -74,7 +74,7 @@ function schreiben(art: string, bezug: string | null, patch: Record<string, unkn
   const e = est.e
   if (!e) return Promise.resolve(null)
   const a = angaben(e, art, bezug, aufwand)[0]
-  const basis = art === 'lohnsteuerbescheinigung' ? { bruttoarbeitslohn: '0' } : art === 'aufwand' ? { art: aufwand, betrag: '0' } : {}
+  const basis = art === 'lohnsteuerbescheinigung' ? { bruttoarbeitslohn: '0' } : art === 'aufwand' ? { art: aufwand, amount: '0' } : {}
   const werte = { ...basis, ...((a?.werte as object) ?? {}), ...patch }
   const beleg_ids = [...(a?.beleg_ids ?? []), ...(beleg ? [beleg] : [])]
   return tun(() => command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))

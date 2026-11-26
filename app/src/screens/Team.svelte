@@ -32,7 +32,7 @@
 
   const cols: Col<Z>[] = [
     { key: 'name', label: t('team.person'), sort: true, value: (z) => z.name || z.email },
-    { key: 'art', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
+    { key: 'kind', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
     { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.kind === 'einladung' ? t(z.state === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.state === 'widerrufen' ? t('team.widerrufen') : z.permissions_text.charAt(0).toUpperCase() + z.permissions_text.slice(1)) },
     { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.kind === 'einladung' ? t('team.bis', { datum: datum(z.laeuft_ab_am) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
   ]
@@ -173,7 +173,7 @@
     detailFehler = null
     try {
       const x = await command('access.set_permissions', { access_id: person.access_id, permissions: r })
-      warnungen = x.warnungen ?? []
+      warnungen = x.warnings ?? []
       person = { ...person, ...x }
       toast(t('toast.gespeichert'))
       neu()
@@ -296,7 +296,7 @@
       {:else if person.nur_lesen}
         <p>{t('team.ist_nur_lesen')} <button type="button" class="link-btn" onclick={() => detailNurLesen(false)}>{t('team.rechte_geben')}</button></p>
       {:else}
-        {#key person.permissions}<Rechte rechte={{ verwalten: !!person.permissions.verwalten, freigabe: !!person.permissions.release, lohn: !!person.permissions.lohn }} freigabeFest={!inhaber()} berater={person.kind === 'berater'} onchange={setzen} />{/key}
+        {#key person.permissions}<Rechte rechte={{ verwalten: !!person.permissions.verwalten, release: !!person.permissions.release, lohn: !!person.permissions.lohn }} freigabeFest={!inhaber()} berater={person.kind === 'berater'} onchange={setzen} />{/key}
         <p class="quiet">{t('team.sofort')}</p>
       {/if}
       <Warnungen {warnungen} />

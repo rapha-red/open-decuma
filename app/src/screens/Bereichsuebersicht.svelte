@@ -43,7 +43,7 @@
       <span class="label">{t(k('summe'), { jahr: u.period.von.slice(0, 4) })}</span>
       <span class="hero-betrag">{geld(summe)}</span>
     </a>
-    <a class="zahl" href={href('/auswertungen/offene-posten', { 'f.art': ein ? 'forderung' : 'verbindlichkeit' })} data-testid="bu-offen">
+    <a class="zahl" href={href('/auswertungen/offene-posten', { 'f.kind': ein ? 'forderung' : 'verbindlichkeit' })} data-testid="bu-offen">
       <span class="label">{t(k('offen'))}</span>
       <span class="zweit">{geld(offen)}</span>
     </a>

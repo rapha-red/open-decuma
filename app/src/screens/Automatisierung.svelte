@@ -23,9 +23,9 @@
   const cols: Col<R>[] = [
     { key: 'satz', label: t('regel.satz'), main: true, value: (r) => r.satz },
     { key: 'name', label: t('regel.name'), sort: true, value: (r) => r.name },
-    { key: 'art', label: t('regel.art'), tip: t('regel.art.tip'), options: ['kontierungsregel', 'automatisierung', 'webhook_aktion'].map((a) => [a, t(`regel.art.${a}` as Key)]), value: (r) => t(`regel.art.${r.kind}` as Key) },
-    { key: 'aktiv', label: t('regel.zustand'), options: [['true', t('regel.an')], ['false', t('rule.paused')]], value: (r) => (r.active ? t('regel.an') : t('rule.paused')) },
-    { key: 'geaendert_am', label: t('regel.geaendert'), sort: true, value: (r) => datum(r.changed_at) },
+    { key: 'kind', label: t('regel.art'), tip: t('regel.art.tip'), options: ['kontierungsregel', 'automatisierung', 'webhook_aktion'].map((a) => [a, t(`regel.art.${a}` as Key)]), value: (r) => t(`regel.art.${r.kind}` as Key) },
+    { key: 'active', label: t('regel.zustand'), options: [['true', t('regel.an')], ['false', t('rule.paused')]], value: (r) => (r.active ? t('regel.an') : t('rule.paused')) },
+    { key: 'changed_at', label: t('regel.geaendert'), sort: true, value: (r) => datum(r.changed_at) },
   ]
   let reload = $state(0)
   let error = $state<unknown>(null)
@@ -36,7 +36,7 @@
     warnungen = []
     try {
       const x = an ? await command('rule.activate', { rule_id: r.rule_id }) : await command('rule.pause', { rule_id: r.rule_id })
-      warnungen = x.warnungen ?? []
+      warnungen = x.warnings ?? []
       toast(t(an ? 'regel.eingeschaltet' : 'regel.pausiert.ok'))
     } catch (e) {
       error = e

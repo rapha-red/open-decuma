@@ -31,7 +31,7 @@
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
   const antwort = $state<Record<string, { k: string; art: string; bez: string; netto: string; steuer: string }>>({})
-  let schluessel = $state<{ schluessel: string; bezeichnung: string }[]>([])
+  let schluessel = $state<{ key: string; name: string }[]>([])
   const jahr = Number(heute().slice(0, 4))
   const w = $state({ quelle: 'datev' as (typeof QUELLEN)[number], art: 'laufendes_jahr' as 'jahresbeginn' | 'laufendes_jahr', monat: Math.max(1, Number(heute().slice(5, 7)) - 1) })
 
@@ -44,15 +44,15 @@
   }
   $effect(() => {
     laden().catch((e) => (error = e))
-    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = (r as unknown as { eintraege: { schluessel: string; bezeichnung: string }[] }).eintraege), () => {})
+    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.entries), () => {})
   })
 
-  async function tun(f: () => Promise<{ warnungen?: Warnung[] } | unknown>, ok?: string) {
+  async function tun(f: () => Promise<{ warnings?: Warnung[] } | unknown>, ok?: string) {
     busy = true
     error = null
     try {
-      const r = (await f()) as { warnungen?: Warnung[] }
-      warnungen = r?.warnungen ?? []
+      const r = (await f()) as { warnings?: Warnung[] }
+      warnungen = r?.warnings ?? []
       await laden()
       if (ok) toast(ok)
       return true
@@ -99,10 +99,10 @@
   }
   async function beantworten(q: Analyse['questions'][number]) {
     const x = antwort[q.kind + q.key]
-    if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.key, steuerschluessel: x.k || null } as never))
-    else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.key, steuerschluessel: x.k || null } as never))
+    if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.key, steuerschluessel: x.k || null }))
+    else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.key, steuerschluessel: x.k || null }))
     else if (q.kind === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.key, kind: x.art, name: x.bez }))
-    else await tun(() => command('migration.answer_row', { umstieg_id: id!, datei: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? x.steuer.replace(',', '.') : null } as never))
+    else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? x.steuer.replace(',', '.') : null }))
   }
   const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
 
@@ -123,7 +123,7 @@
         .map(([k, v]) => [k, v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v]),
     )
   async function melden(meldung: string, art: 'extern_abgegeben' | 'nicht_abgegeben') {
-    const p = art === 'nicht_abgegeben' ? { umstieg_id: id!, meldung, antwort: art } : { umstieg_id: id!, meldung, antwort: art, uebermittelt_am: ext.am, transferticket: ext.ticket, werte: werte(ext.werte) }
+    const p = art === 'nicht_abgegeben' ? { umstieg_id: id!, meldung, answer: art } : { umstieg_id: id!, meldung, answer: art, transmitted_on: ext.am, transferticket: ext.ticket, werte: werte(ext.werte) }
     if (await tun(() => command('migration.answer_filing', p))) erfassen = ''
   }
   const fehlt = $derived(a?.meldungen.filter((m) => !m.answer).length ?? 0)
@@ -138,7 +138,7 @@
   const angewendet = $derived(a?.state === 'angewendet')
   async function anwenden() {
     const r = await command('migration.apply', { umstieg_id: id!, analyse_hash: a!.analyse_hash })
-    warnungen = r.warnungen ?? []
+    warnungen = r.warnings ?? []
     await laden()
     toast(t('um.f.done'))
   }
@@ -227,7 +227,7 @@
               <span>{q.file ? t('um.c.zeile', { datei: q.file, zeile: q.zeile ?? '' }) + ': ' : ''}{q.text}</span>
               <span class="antwort">
                 {#if q.kind === 'bu' || q.kind === 'konto_steuer'}
-                  <select aria-label={t('um.c.schluessel')} bind:value={x.k}><option value="">{t('um.c.ohne')}</option>{#each schluessel as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}</select>
+                  <select aria-label={t('um.c.schluessel')} bind:value={x.k}><option value="">{t('um.c.ohne')}</option>{#each schluessel as k (k.key)}<option value={k.key}>{k.name}</option>{/each}</select>
                 {:else if q.kind === 'konto'}
                   <select aria-label={t('um.c.art')} bind:value={x.art}>{#each ARTEN as k (k)}<option value={k}>{t(`um.ka.${k}` as Key)}</option>{/each}</select>
                   <input class="input" aria-label={t('um.c.bezeichnung')} placeholder={t('um.c.bezeichnung')} bind:value={x.bez} />

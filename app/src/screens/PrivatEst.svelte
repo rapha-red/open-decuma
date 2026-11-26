@@ -247,15 +247,15 @@
                 {@render janein('zuschuss-' + p.id, (ihr ? p.name + ': ' : '') + (punkt(e, 'vorsorge_zuschuss_frage', p.id)?.text ?? t('es.frage')), feld(vorsorge(p.id), 'zuschuss'), (v) => setze('vorsorge', p.id, { zuschuss: v }))}
               {/if}
             {/each}
-            {@render geldfeld('betrag:sonstige', 'haftpflicht', aufwand('sonstige_vorsorge'), (v) => setze('aufwand', null, { betrag: v }, 'sonstige_vorsorge'))}
+            {@render geldfeld('amount:sonstige', 'haftpflicht', aufwand('sonstige_vorsorge'), (v) => setze('aufwand', null, { amount: v }, 'sonstige_vorsorge'))}
             {@render merke(t('es.vo.nicht'))}
           {:else if id === 'kinder'}
             {#each kinder as k (k.id)}
-              {@const w = k.werte as { name: string; monate?: number }}
+              {@const w = k.werte as { name: string; months?: number }}
               <section class="person">
                 <h2>{w.name}</h2>
-                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
-                {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
+                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { date_of_birth?: string }).date_of_birth ?? ''} onchange={(ev) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, date_of_birth: ev.currentTarget.value || null } }))} /></label>
+                {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.months ?? 12), (x) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, months: Math.min(12, x) } })), t('es.monate'), w.name)}
                 <button type="button" class="btn" onclick={() => tun(() => command('private.remove_master_record', { id: k.id }))}>{t('es.ki.entfernen', { name: w.name })}</button>
               </section>
             {/each}
@@ -269,12 +269,12 @@
                 <select id="kibe-kind" value={feld(aufwand('kinderbetreuung'), 'kind')} onchange={(ev) => setze('aufwand', null, { kind: ev.currentTarget.value || null }, 'kinderbetreuung')}><option value=""></option>{#each kinder as k (k.id)}<option value={k.id}>{(k.werte as { name: string }).name}</option>{/each}</select>
               </label>
             {/if}
-            {@render geldfeld('betrag:kibe', 'hort', aufwand('kinderbetreuung'), (v) => setze('aufwand', null, { betrag: v }, 'kinderbetreuung'))}
+            {@render geldfeld('amount:kibe', 'hort', aufwand('kinderbetreuung'), (v) => setze('aufwand', null, { amount: v }, 'kinderbetreuung'))}
             <label class="check"><input type="checkbox" checked={feld(aufwand('kinderbetreuung'), 'ueberweisung') !== 'false'} onchange={(ev) => setze('aufwand', null, { ueberweisung: ev.currentTarget.checked }, 'kinderbetreuung')} /> <span>{t('es.f.ueberweisung')}</span></label>
             {@render merke(t('es.ki.vor'))}
             {@render merke(t('es.ki.fall'), true)}
           {:else if id === 'spenden'}
-            {@render geldfeld('betrag:spende', 'spenden', aufwand('spende'), (v) => setze('aufwand', null, { betrag: v }, 'spende'))}
+            {@render geldfeld('amount:spende', 'spenden', aufwand('spende'), (v) => setze('aufwand', null, { amount: v }, 'spende'))}
             <div class="spalten">
               {#each e.persons as p (p.id)}
                 {@render geldfeld(`kirchensteuer_gezahlt:${p.id}`, 'kirchensteuer', vorsorge(p.id), (v) => setze('vorsorge', p.id, { kirchensteuer_gezahlt: v }), p.name)}
@@ -283,13 +283,13 @@
             {@render merke(t('es.sp.weitere'))}
           {:else if id === 'haushalt'}
             {#each [['haushaltsnahe_dienstleistung', 'haushaltsnah'], ['handwerker', 'handwerker']] as const as [art, k] (art)}
-              {@render geldfeld(`betrag:${art}`, k, aufwand(art), (v) => setze('aufwand', null, { betrag: v }, art))}
+              {@render geldfeld(`amount:${art}`, k, aufwand(art), (v) => setze('aufwand', null, { amount: v }, art))}
               <label class="check"><input type="checkbox" checked={feld(aufwand(art), 'ueberweisung') !== 'false'} onchange={(ev) => setze('aufwand', null, { ueberweisung: ev.currentTarget.checked }, art)} /> <span>{t('es.f.ueberweisung')}</span><span class="sr"> {t(`es.f.${k}` as Key)}</span></label>
             {/each}
             {@render merke(t('es.ha.vor'))}
             {@render merke(t('es.ha.fall'), true)}
           {:else if id === 'agb'}
-            {@render geldfeld('betrag:krankheit', 'krankheit', aufwand('krankheitskosten'), (v) => setze('aufwand', null, { betrag: v }, 'krankheitskosten'))}
+            {@render geldfeld('amount:krankheit', 'krankheit', aufwand('krankheitskosten'), (v) => setze('aufwand', null, { amount: v }, 'krankheitskosten'))}
             {@render merke(t('es.ag.fall'), true)}
             {@render merke(t('es.ag.ohne'))}
           {:else}

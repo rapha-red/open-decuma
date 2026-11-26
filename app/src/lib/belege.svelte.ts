@@ -29,7 +29,7 @@ export async function liefern(k: Karte, seiten: File[]) {
     for (const f of seiten) hashes.push((await hochladen(f)).hash)
     const r = await command('beleg.deliver', { pages: hashes, channel: 'app' }, { idempotencyKey: crypto.randomUUID() })
     k.ergebnis = r
-    k.warnungen = r.warnungen
+    k.warnungen = r.warnings
     k.stand = 'erhalten'
   } catch (e) {
     k.error = e

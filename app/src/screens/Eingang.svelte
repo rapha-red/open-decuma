@@ -34,11 +34,11 @@
   const kat = (k: string | null | undefined) => (k ? (kats.find((x) => x.key === k)?.satz ?? k) : '')
   const cols = $derived<Col<Z>[]>([
     { key: 'zeile', label: t('eingang.was'), value: (z) => z.zeile },
-    { key: 'kategorie', label: t('eingang.kategorie'), combo: true, options: kats.map((k) => [k.key, k.satz] as [string, string]), value: (z) => kat(z.category) },
-    { key: 'quelle', label: t('eingang.quelle'), options: QUELLEN.map((x) => [x, t(`eingang.quelle.${x}` as Key)]), value: (z) => (z.source ? t(`eingang.quelle.${z.source}` as Key) : '') },
-    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (z) => geld(z.amount, z.waehrung) },
-    { key: 'zustand', label: t('eingang.stand'), sort: true, options: ZUSTAENDE.map((x) => [x, t(`zustand.${x}` as Key)]), value: (z) => t(`zustand.${z.state}` as Key) },
-    { key: 'erstellt_am', label: t('eingang.eingegangen'), sort: true, date: true, value: (z) => datum(z.created_at) },
+    { key: 'category', label: t('eingang.kategorie'), combo: true, options: kats.map((k) => [k.key, k.satz] as [string, string]), value: (z) => kat(z.category) },
+    { key: 'source', label: t('eingang.quelle'), options: QUELLEN.map((x) => [x, t(`eingang.quelle.${x}` as Key)]), value: (z) => (z.source ? t(`eingang.quelle.${z.source}` as Key) : '') },
+    { key: 'amount', label: t('eingang.betrag'), sort: true, num: true, value: (z) => geld(z.amount, z.waehrung) },
+    { key: 'state', label: t('eingang.stand'), sort: true, options: ZUSTAENDE.map((x) => [x, t(`zustand.${x}` as Key)]), value: (z) => t(`zustand.${z.state}` as Key) },
+    { key: 'created_at', label: t('eingang.eingegangen'), sort: true, date: true, value: (z) => datum(z.created_at) },
   ])
   // Bulk: the Vorschläge of the shown page that are selected; each is booked as it is proposed.
   let zeilen = $state<Z[]>([])
@@ -123,8 +123,8 @@
   <Table label={t('nav.eingang')} columns={cols} liste="inbox.list" csv="eingang.csv" {reload} onpage={(p) => ((anzahl = p.gesamt), (zeilen = p.rows), (wahl = wahl.filter((id) => p.rows.some((r) => r.case_id === id))))}>
     {#snippet cell(z, c)}
       {#if c.key === 'zeile'}{#if z.state === 'vorgeschlagen'}<input class="wahl" type="checkbox" aria-label={t('eingang.bulk.eine', { was: z.zeile })} bind:group={wahl} value={z.case_id} />{/if}<a href={offen(z.case_id)}>{z.zeile}</a>
-      {:else if c.key === 'betrag'}<span class="betrag">{c.value(z)}</span>
-      {:else if c.key === 'zustand'}<span class="status" class:attn={z.state === 'rueckfrage'} class:an={z.state === 'vorgeschlagen' || z.state === 'gelesen'}><Glosse text={c.value(z)} /></span>
+      {:else if c.key === 'amount'}<span class="betrag">{c.value(z)}</span>
+      {:else if c.key === 'state'}<span class="status" class:attn={z.state === 'rueckfrage'} class:an={z.state === 'vorgeschlagen' || z.state === 'gelesen'}><Glosse text={c.value(z)} /></span>
       {:else}<Glosse text={c.value(z)} />{/if}
     {/snippet}
     {#snippet actions(z)}
