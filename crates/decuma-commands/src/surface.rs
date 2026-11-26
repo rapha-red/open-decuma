@@ -59,7 +59,7 @@ impl Command for AccessFlags {
 pub struct Befehle;
 
 impl Command for Befehle {
-    const NAME: &'static str = "zugang.befehle";
+    const NAME: &'static str = "access.commands";
     const DESCRIPTION: &'static str =
         "List the Commands and queries you can use on this Mandant (MCP tools follow it).";
     const KIND: Kind = Kind::Query;
@@ -70,7 +70,7 @@ impl Command for Befehle {
     }
 }
 
-/// The Commands and queries the caller can use on this Mandant: what `zugang.befehle` names.
+/// The Commands and queries the caller can use on this Mandant: what `access.commands` names.
 async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
     let registry = ctx.registry.clone();
     let policy = ctx.policy.clone();
@@ -88,16 +88,21 @@ async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Werkzeug {
     pub name: String,
+    #[serde(rename = "kind")]
     pub art: Kind,
+    #[serde(rename = "description")]
     pub beschreibung: String,
     /// The row of the Freigaberichtlinie that decides a Command; none for queries and
     /// administration.
+    #[serde(rename = "approval_class")]
     pub freigabeklasse: Option<Freigabeklasse>,
     /// Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it.
+    #[serde(rename = "human_only")]
     pub nur_mensch: bool,
     /// Accepts an idempotency key.
     pub idempotent: bool,
     /// A Begründung is required when an Agent issues it (every Command).
+    #[serde(rename = "rationale_required")]
     pub begruendung_pflicht: bool,
     pub payload_schema: Value,
     pub output_schema: Value,
@@ -123,8 +128,8 @@ impl Werkzeug {
 pub struct Werkzeuge;
 
 impl Command for Werkzeuge {
-    const NAME: &'static str = "zugang.werkzeuge";
-    const DESCRIPTION: &'static str = "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen.";
+    const NAME: &'static str = "access.tools";
+    const DESCRIPTION: &'static str = "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with command.check.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Werkzeug>;
@@ -142,10 +147,12 @@ impl Command for Werkzeuge {
 #[schemars(rename = "BefehlPruefenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PruefenPayload {
-    /// The Command, for example `buchung.erfassen`.
+    /// The Command, for example `buchung.record`.
+    #[serde(rename = "command")]
     pub befehl: String,
     pub payload: Value,
     #[serde(default)]
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
 }
 
@@ -164,7 +171,9 @@ pub enum Ergebnis {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BefehlPruefung")]
 pub struct Pruefung {
+    #[serde(rename = "result")]
     pub ergebnis: Ergebnis,
+    #[serde(rename = "approval_class")]
     pub freigabeklasse: Option<Freigabeklasse>,
     pub code: Option<String>,
     pub detail: Option<String>,
@@ -178,7 +187,7 @@ pub struct Pruefung {
 pub struct BefehlPruefen;
 
 impl Command for BefehlPruefen {
-    const NAME: &'static str = "befehl.pruefen";
+    const NAME: &'static str = "command.check";
     const DESCRIPTION: &'static str = "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.";
     const KIND: Kind = Kind::Query;
     type Payload = PruefenPayload;
@@ -194,8 +203,8 @@ impl Command for BefehlPruefen {
             .ok_or_else(|| {
                 Error::new(Code::UnknownCommand, format!("unknown command: {}", p.befehl))
                     .de(format!("Unbekannter Befehl: {}", p.befehl))
-                    .next("List your tools with zugang.werkzeuge.")
-                    .next_de("Deine Werkzeuge listet zugang.werkzeuge.")
+                    .next("List your tools with access.tools.")
+                    .next_de("Deine Werkzeuge listet access.tools.")
             });
         let policy = ctx.policy.clone();
         let (actor, target, pool) = (ctx.actor.clone(), ctx.target, ctx.pool.clone());
@@ -221,8 +230,8 @@ impl Command for BefehlPruefen {
                             format!("{} is not one of your tools", entry.name),
                         )
                         .de(format!("{} kannst du hier nicht ausführen.", entry.name))
-                        .next("List your tools with zugang.werkzeuge.")
-                        .next_de("Deine Werkzeuge listet zugang.werkzeuge.")),
+                        .next("List your tools with access.tools.")
+                        .next_de("Deine Werkzeuge listet access.tools.")),
                         r => r,
                     }
                 }
