@@ -178,12 +178,12 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   // the Eröffnungsbilanz: shown once booked, as PDF and as E-Bilanz file
   await expect(page.getByTestId('eroeffnungsbilanz-keine')).toBeVisible()
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  ok(await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, zeilen: [{ konto: '1800', seite: 'soll', betrag: '25000.00' }, { konto: '2900', seite: 'haben', betrag: '25000.00' }] }, h))
+  ok(await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', seite: 'soll', amount: '25000.00' }, { konto: '2900', seite: 'haben', amount: '25000.00' }] }, h))
   // without a Steuernummer no file yet: the refusal stands beside the button (ja-ebilanz-040)
   await page.reload()
   await page.getByTestId('eb-xbrl').click()
   await expect(page.locator('#eb-fehler')).toContainText('Nach Erhalt der Steuernummer übermitteln')
-  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '5400081508159', strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '5400081508159', street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
   await page.reload()
   await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('25.000,00')
   await expect(page.getByTestId('eb-weg')).toContainText('das Senden folgt, wenn der Weg über ERiC verfügbar ist')
@@ -210,7 +210,7 @@ test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermitte
   const h = { 'Decuma-Mandant': mandant! }
   expect((await api(page.request, 'commands', 'formation.start', { beurkundung: '2027-01-04' }, h)).status).toBe(200)
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, zeilen: [{ konto: '1800', seite: 'soll', betrag: '25000.00' }, { konto: '2900', seite: 'haben', betrag: '25000.00' }] }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', seite: 'soll', amount: '25000.00' }, { konto: '2900', seite: 'haben', amount: '25000.00' }] }, h)).status).toBe(200)
   await page.goto('/#/steuern/verwaltung/gruendung')
   await expect(page.getByTestId('fb-weg')).toContainText('übermittelt den Fragebogen für dich')
   await expect(page.getByTestId('eb-weg')).toContainText('übermittelt die E-Bilanz daraus für dich')
