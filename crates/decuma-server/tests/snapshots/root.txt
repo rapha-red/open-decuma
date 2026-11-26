@@ -552,7 +552,7 @@ Commands:
   jahresabschluss.record_feststellung
           Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.
   journal.list
-          The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
+          The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.
   kapitalertragsteuer_anmeldung.get
           The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.
   kapitalertragsteuer_anmeldung.mark_as_transmitted

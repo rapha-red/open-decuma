@@ -1040,3 +1040,146 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
         "{r}"
     );
 }
+
+/// R-F-09 with kb legal/unternehmer-mehrere-betriebe.md, "Folgen für die Software": a natürliche
+/// Person with two Betriebe files one Umsatzsteuer-Voranmeldung over both (§ 2 Abs. 1 Satz 2 UStG,
+/// Abschnitt 2.7 Abs. 1 UStAE) and one Einnahmenüberschussrechnung per Betrieb (Anleitung zur
+/// Anlage EÜR 2025: "Für jeden Betrieb ist eine separate Anlage EÜR zu übermitteln"), each from its
+/// own Journal; without betrieb_id a query reads the main Betrieb (the first one), and the Belege
+/// and the Journal filter by Betrieb.
+#[tokio::test]
+async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let t = i.konto("zwei@example.org").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let person = r["persons"][0].clone();
+    let mut b = vec![];
+    for (name, art) in [("Muster Design", "freiberuflich"), ("Muster Handel", "gewerbebetrieb")] {
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "betrieb.create",
+                json!({ "name": name, "person_id": person, "taetigkeitsart": art }),
+            )
+            .await;
+        b.push(r["id"].as_str().unwrap().to_string());
+    }
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
+            "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
+    for (betrieb, text, netto) in [(&b[0], "AR-D", "1000.00"), (&b[1], "AR-H", "500.00")] {
+        let d: Value = i
+            .http
+            .post(format!("{}/v1/files", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {text}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let beleg = i
+            .ok(
+                &t,
+                &m,
+                "beleg.deliver",
+                json!({ "pages": [d["hash"]], "betrieb_id": betrieb }),
+            )
+            .await;
+        i.ok(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": betrieb, "paid": "bank", "belegdaten": {
+                "belegart": "rechnung", "aussteller": text, "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-10",
+                "rechnungsnummer": text, "rechnung_erhalten_am": "2026-03-10",
+                "rows": [{ "category": "erloes_inland_19", "netto": netto, "steuersatz": "19" }] } }),
+        )
+        .await;
+    }
+    // Umsatzsteuer: the Unternehmer's, one Voranmeldung over both Betriebe.
+    let (s, v) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(s, 200, "{v}");
+    let kz81 = v["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == "81")
+        .unwrap();
+    assert_eq!(kz81["gemeldet"], "1500", "{kz81}");
+    // Einkommensteuer: one Einnahmenüberschussrechnung per Betrieb, from its own Journal.
+    let zeile = |e: &Value, nr: u64| {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["nr"] == nr)
+            .map(|z| z["wert"].clone())
+    };
+    let mut euer = vec![];
+    for p in [
+        json!({ "year": 2026 }),
+        json!({ "year": 2026, "betrieb_id": b[0] }),
+        json!({ "year": 2026, "betrieb_id": b[1] }),
+    ] {
+        let (s, e) = i.query(&t, &m, "euer.get", p).await;
+        assert_eq!(s, 200, "{e}");
+        euer.push((e["meldung"].clone(), zeile(&e, 8), zeile(&e, 15)));
+    }
+    assert_eq!(
+        euer,
+        [
+            (json!("euer-2026"), Some(json!("3")), Some(json!("1000.00"))),
+            (json!("euer-2026"), Some(json!("3")), Some(json!("1000.00"))),
+            (
+                json!(format!("euer-2026-{}", b[1])),
+                Some(json!("2")),
+                Some(json!("500.00"))
+            ),
+        ]
+    );
+    // The other yearly returns are not per Betrieb here.
+    let (s, r) = i
+        .query(
+            &t,
+            &m,
+            "gewerbesteuererklaerung.get",
+            json!({ "year": 2026, "betrieb_id": b[1] }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    // Belege and Journal filter by Betrieb.
+    for liste in ["beleg.list", "journal.list"] {
+        let (s, l) = i
+            .query(&t, &m, liste, json!({ "filter": { "betrieb_id": [b[1]] } }))
+            .await;
+        assert_eq!((s, &l["total"]), (200, &json!(1)), "{liste}: {l}");
+    }
+}

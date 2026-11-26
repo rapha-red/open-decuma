@@ -125,7 +125,8 @@ async fn betrieb_anlegen(
 ) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
     sqlx::query(
-        "insert into betrieb (mandant_id, id, person_id, bezeichnung, angelegt_am, taetigkeitsart) values ($1, $2, $3, $4, $5, $6)",
+        "insert into betrieb (mandant_id, id, person_id, bezeichnung, angelegt_am, taetigkeitsart, haupt)
+         values ($1, $2, $3, $4, $5, $6, not exists(select 1 from betrieb))",
     )
     .bind(mandant.0)
     .bind(id)
@@ -440,6 +441,7 @@ pub struct MandantInfo {
     pub zugang: std::collections::BTreeMap<String, NaiveDate>,
     #[serde(rename = "persons")]
     pub personen: Vec<PersonInfo>,
+    /// The main Betrieb first (the one a call without betrieb_id acts on), then by creation.
     pub betriebe: Vec<BetriebInfo>,
     /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
     pub bilanzbericht: bool,
@@ -498,7 +500,7 @@ impl Command for Lesen {
         let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>, bool)> = sqlx::query_as(
             "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart, buchfuehrungspflicht_mitteilung_am,
                     exists(select 1 from buchung where buchung.betrieb_id = betrieb.id)
-             from betrieb order by angelegt_am, id",
+             from betrieb order by haupt desc, angelegt_am, id",
         )
                 .fetch_all(ctx.db())
                 .await?;

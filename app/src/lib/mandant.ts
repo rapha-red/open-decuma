@@ -29,6 +29,14 @@ export const THEMEN: Record<Gruppe, Thema[]> = {
   privat: ['personen', 'betriebe'],
 }
 
+/** The topics of a Mandant. A household with a Betrieb is an Unternehmer and answers the
+ * Umsatzsteuer questions too: they are the Person's, over all its Betriebe (§ 2 Abs. 1 UStG; kb
+ * legal/unternehmer-mehrere-betriebe.md). */
+export const themen = (m: Pick<MandantInfo, 'mandantenart' | 'betriebe' | 'haushalt'>): Thema[] => {
+  const g = gruppe(m)
+  return g === 'privat' && m.betriebe.length ? ['ust', ...THEMEN.privat] : THEMEN[g]
+}
+
 /** The sheet in which a master datum is entered. */
 export function themaVon(feld: string, g: Gruppe): Thema {
   if (['voranmeldungszeitraum', 'besteuerungsart', 'kleinunternehmer'].includes(feld)) return 'ust'

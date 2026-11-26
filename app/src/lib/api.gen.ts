@@ -5538,7 +5538,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps. */
+        /** Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb. */
         post: operations["beleg.list"];
         delete?: never;
         options?: never;
@@ -6762,7 +6762,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line. */
+        /** The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line. */
         post: operations["journal.list"];
         delete?: never;
         options?: never;
@@ -10439,6 +10439,11 @@ export interface components {
             belegart?: components["schemas"]["Belegart"] | null;
             /** Format: date */
             belegdatum?: string | null;
+            /**
+             * Format: uuid
+             * @description The Betrieb of its Vorgang or Buchung (filter `betrieb_id`); none while it has neither.
+             */
+            betrieb_id?: string | null;
             /** @description The gross amount of the Belegdaten. */
             brutto?: string | number | null;
             buchung_ids: string[];
@@ -14576,6 +14581,12 @@ export interface components {
             version: number;
         };
         JahrMeldungExternPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+             * @default null
+             */
+            betrieb_id?: string | null;
             transferticket: string;
             /** Format: date */
             transmitted_on: string;
@@ -14591,6 +14602,12 @@ export interface components {
             year: number;
         };
         JahrMeldungFreigebenPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+             * @default null
+             */
+            betrieb_id?: string | null;
             /** @description "Ich habe die Werte geprüft". */
             checked: boolean;
             /** @description `stand_hash` of the Meldung the person saw. */
@@ -14610,6 +14627,12 @@ export interface components {
             release_id: string;
         };
         JahrMeldungJahrPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.
+             * @default null
+             */
+            betrieb_id?: string | null;
             /** Format: int32 */
             year: number;
         };
@@ -14621,6 +14644,12 @@ export interface components {
             trigger: string[];
         };
         JahrMeldungVermerkenPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+             * @default null
+             */
+            betrieb_id?: string | null;
             transferticket: string;
             /** Format: int32 */
             year: number;
@@ -16716,6 +16745,7 @@ export interface components {
             tombstone: string;
         };
         MandantInfo: {
+            /** @description The main Betrieb first (the one a call without betrieb_id acts on), then by creation. */
             betriebe: components["schemas"]["BetriebInfo"][];
             /** @description Betriebsnummer of the Bundesagentur für Arbeit (§ 18i SGB IV). */
             betriebsnummer?: string | null;

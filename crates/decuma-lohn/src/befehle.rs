@@ -120,12 +120,13 @@ pub async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
 }
 
 pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by angelegt_am, id")
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by haupt desc, angelegt_am, id")
         .fetch_all(ctx.db())
         .await?;
     match (id, ids.as_slice()) {
         (Some(i), all) if all.contains(&i) => Ok(i),
-        (None, [one]) => Ok(*one),
+        // Without betrieb_id: the main Betrieb, as in the Journal (decuma_buchhaltung::betrieb).
+        (None, [main, ..]) => Ok(*main),
         (_, []) => Err(
             Error::new(Code::NotAllowed, "this Mandant has no Betrieb and therefore no payroll")
                 .de("Hier gibt es keinen Betrieb und damit keine Lohnabrechnung."),

@@ -226,7 +226,7 @@
       {:else if app.meiner?.kind === 'teammitglied'}
         <p class="als-team"><strong>{t('shell.als_team', { mandant: app.meiner.mandant_anzeigename })}</strong> · <span use:tip={t('recht.freigabe.tip')}>{t(app.meiner.freigabe_erlaubt ? 'shell.freigabe_ja' : 'shell.freigabe_nein')}</span></p>
       {/if}
-      {#key app.mandant?.mandant_id}
+      {#key `${app.mandant?.mandant_id}/${app.betrieb}`}
         {#if !seiteVon(route.path) && !known(route.path)}
           <section class="page">
             <h1>{t('notfound.titel')}</h1>

@@ -239,10 +239,13 @@ pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error 
     Error::new(Code::Validation, en).de(de)
 }
 
-/// The Betrieb a Journal Command acts on: the given one, or the only one. A Mandant without a
-/// Betrieb ("Privat") has no Journal; every Journal Command refuses it with `not_allowed`.
+/// The Betrieb a Journal Command acts on: the given one, else the main Betrieb (`haupt`, the first one
+/// created; R-F-09). A natürliche Person keeps one Journal, Kontenplan and Gewinnermittlung per
+/// Betrieb (kb legal/unternehmer-mehrere-betriebe.md, "Folgen für die Software"); the Umsatzsteuer
+/// is the Unternehmer's over all his Betriebe and never asks for one. A Mandant without a Betrieb
+/// ("Privat") has no Journal; every Journal Command refuses it with `not_allowed`.
 pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by angelegt_am, id")
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by haupt desc, angelegt_am, id")
         .fetch_all(ctx.db())
         .await?;
     match (id, ids.as_slice()) {
@@ -255,11 +258,7 @@ pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
         .next_de("Lege Belege ab und lade sie herunter; gebucht wird, sobald ein Betrieb angelegt ist.")),
         (Some(i), all) if all.contains(&i) => Ok(i),
         (Some(_), _) => Err(not_found("Betrieb", "Diesen Betrieb")),
-        (None, [one]) => Ok(*one),
-        (None, _) => Err(validation(
-            "this Mandant has several Betriebe; give betrieb_id",
-            "Es gibt mehrere Betriebe; gib betrieb_id an.",
-        )),
+        (None, [main, ..]) => Ok(*main),
     }
 }
 

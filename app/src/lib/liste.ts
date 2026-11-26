@@ -1,6 +1,6 @@
 // The list queries share one parameter schema (Listenabfrage) and one answer (Liste), so the
 // table and an API caller get the same rows; the CSV export is the same query with a format.
-import { query, type Schemas } from './api'
+import { query, nachBetrieb, type Schemas } from './api'
 import type { ListParams, Page } from './Table.svelte'
 
 export type ListName = 'team.list' | 'rule.list' | 'webhook.deliveries' | 'event.list' | 'notification.list' | 'confirmation.list' | 'mandant.list' | 'api_key.list' | 'session.list' | 'inbox.list' | 'beleg.list' | 'journal.list' | 'bank_transaction.list' | 'open_item.list' | 'business_partner.list' | 'product.list' | 'invoice.list' | 'quote.list' | 'recurring_invoice.list' | 'dunning_notice.list' | 'history.list' | 'cost_center.list' | 'recurring_expense.list' | 'incoming_invoice.list'
@@ -21,7 +21,13 @@ export function abfrage(p: Partial<ListParams>, format?: 'csv' | 'xlsx' | 'pdf')
 
 export async function liste<T>(name: ListName, p: Partial<ListParams>): Promise<Page<T>> {
   const r = (await query(name, abfrage(p))) as unknown as Liste<T>
-  return { rows: r.rows, gesamt: r.all, gefiltert: r.total, roh: r }
+  let alle = r.all
+  // In one Betrieb of several, "all" means the Betrieb's rows (asked once more when filters narrow them).
+  if (nachBetrieb(name)) {
+    const eng = p.q || p.von || p.bis || (p.filter && Object.keys(p.filter).length)
+    alle = eng ? ((await query(name, { per_page: 1 })) as unknown as Liste<T>).total : r.total
+  }
+  return { rows: r.rows, gesamt: alle, gefiltert: r.total, roh: r }
 }
 
 /** Every row of the list as the instance builds the CSV, saved as a file. */
