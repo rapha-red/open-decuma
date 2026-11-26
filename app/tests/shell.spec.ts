@@ -14,7 +14,8 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
   await expect(feld).toBeVisible()
-  await expect(page.getByText('Fragen und das automatische Lesen von Belegen gibt es in den gehosteten Tarifen.')).toBeVisible()
+  // The test instance reads Belege (DECUMA_LESUNG=fake): no line about the hosted plans.
+  await expect(page.getByTestId('cmd-quiet')).toHaveCount(0)
   await a11y(page)
   await keinQuerscrollen(page)
   // a command
@@ -32,6 +33,16 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   await page.getByRole('link', { name: 'Belege scannen' }).first().click()
   await expect(page).toHaveURL(/#\/startseite\/scannen$/)
+})
+
+test('Startseite selbst gehostet ohne Leseport: die Zeile sagt, dass Fragen und das Lesen von Belegen in den gehosteten Tarifen kommen', async ({ page }) => {
+  await page.route('**/v1/queries/installation.links', async (r) => {
+    const echt = await r.fetch()
+    await r.fulfill({ response: echt, json: { ...(await echt.json()), lesung: false } })
+  })
+  await muster(page)
+  await page.goto('/#/startseite')
+  await expect(page.getByTestId('cmd-quiet')).toHaveText('Fragen und das automatische Lesen von Belegen gibt es in den gehosteten Tarifen.')
 })
 
 test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nächster Schritt und keine Entwarnung', async ({ page }) => {
@@ -54,11 +65,11 @@ test('Zu erledigen: die Zahl am Tab ist die Zahl der Zeilen; gleiche Regel-Frage
   await expect(zeilen.first()).toBeVisible()
   const tab = page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: /^Zu erledigen/ })
   await expect(tab.locator('.count')).toHaveText(String(await zeilen.count()))
-  // the seed holds twelve identical asks of one Regel: one row, with its count
+  // the seed holds sixteen identical asks of one Regel (one per Buchung): one row, with its count
   const regel = page.getByTestId('bestaetigung')
   await expect(regel).toHaveCount(1)
-  await expect(regel).toContainText('12 Mal')
-  await expect(regel.getByRole('button', { name: 'Alle 12 ablehnen' })).toBeVisible()
+  await expect(regel).toContainText('16 Mal')
+  await expect(regel.getByRole('button', { name: 'Alle 16 ablehnen' })).toBeVisible()
   // Rückfragen first
   await expect(zeilen.first().locator('.status')).toContainText('Rückfrage')
   await a11y(page)
@@ -90,7 +101,7 @@ test('Benachrichtigungen: jede Zeile hat „Öffnen“, das zum Ziel führt; die
     expect(w).toBeGreaterThanOrEqual(18)
   }
   await zeile.getByRole('button', { name: /Öffnen/ }).click()
-  await expect(page).toHaveURL(/#\/steuern\//)
+  await expect(page).toHaveURL(/#\/eingang\//)
 })
 
 test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang steht nur in der Leiste unten', async ({ page, isMobile }) => {

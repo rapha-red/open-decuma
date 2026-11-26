@@ -65,3 +65,16 @@ jahr = 2026
 steuer = "1500"
 erwartet = "quartal"
 hinweis_befreiung = true
+
+# The end of the suspension (Satz 6) is rule data (`verwaltung gruendung`, `neugruender_aussetzung_bis`,
+# kb verwaltung/gruendung-steuerliche-erfassung.md "Erste Voranmeldungen: Regel für Neugründer"): a test
+# version that extends it to 2027 turns the founder of 2026 in 2027 back to the expected tax.
+[[fall]]
+name = "Gründung 2026, Folgejahr 2027, Aussetzung bis 2027 verlängert (Testversion der Regeldaten)"
+norm = "§ 18 Abs. 2 Satz 6 UStG"
+jahr = 2027
+beginn = "2026-03-01"
+steuer = "500"
+aussetzung_bis = 2027
+erwartet = "quartal"
+hinweis_befreiung = true

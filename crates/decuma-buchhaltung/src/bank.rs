@@ -500,7 +500,7 @@ pub struct BankkontoListe;
 
 impl Command for BankkontoListe {
     const NAME: &'static str = "bankkonto.liste";
-    const DESCRIPTION: &'static str = "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).";
+    const DESCRIPTION: &'static str = "The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Bankkonten;
@@ -513,6 +513,18 @@ impl Command for BankkontoListe {
         for r in rows {
             bankkonten.push(voll(ctx, r).await?);
         }
+        // The main account first (the one on the bank Konto of the Kontenplan), so a screen that
+        // preselects the first one pays from it, not from a Tagesgeld account.
+        let betriebe: std::collections::BTreeSet<Uuid> = bankkonten.iter().map(|k| k.betrieb_id).collect();
+        let mut haupt = std::collections::HashMap::new();
+        for b in betriebe {
+            let konto = plan(ctx, b, ctx.heute(), false)
+                .await
+                .and_then(|p| p.konto_der_rolle("bank"))
+                .ok();
+            haupt.insert(b, konto);
+        }
+        bankkonten.sort_by_key(|k| haupt[&k.betrieb_id].as_deref() != Some(k.konto.as_str()));
         let s = ctx.sprache;
         Ok(Bankkonten {
             bankkonten,

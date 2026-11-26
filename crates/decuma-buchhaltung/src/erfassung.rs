@@ -38,7 +38,37 @@ pub struct ZeileErfassung {
     /// Leistungsdatum of the Beleg.
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
+    /// Also used privately (an Einzelunternehmer only): what is used, the business share and, for
+    /// an object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md).
+    #[serde(default)]
+    pub mitbenutzung: Option<MitbenutzungEingabe>,
+    /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
+    /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
+    /// for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
+    #[serde(default)]
+    pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
 }
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MitbenutzungEingabe {
+    pub art: crate::ausgaben::Nutzungsart,
+    /// Business use in percent.
+    pub unternehmensanteil: Betrag,
+    /// For an object: ganz, anteilig or keine.
+    #[serde(default)]
+    pub zuordnung: Option<crate::ausgaben::Zuordnung>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WirtschaftsgutEingabe {
+    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
+    pub selbstaendig_nutzbar: bool,
+}
+
+/// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
+pub const GWG_RUECKFRAGE: &str = "gwg_wahl_des_jahres";
 
 /// The Belegdaten as a person or a caller types them.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -185,6 +215,10 @@ pub struct Erfassung {
     /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
     #[serde(default)]
     pub berichtigung_zugang: Option<NaiveDate>,
+    /// An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
+    /// rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+    #[serde(default)]
+    pub e_rechnung_weg: Option<crate::rechnungspruefung::FormWeg>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -312,6 +346,20 @@ pub(crate) async fn erfassen(
         None
     };
     let heute = ctx.heute();
+    // Mixed use is booked for an Einzelunternehmer only (verdict 5c).
+    let natuerlich = if d.zeilen.iter().any(|z| z.mitbenutzung.is_some()) {
+        decuma_mandant::mandant::rechtsform(ctx).await?.is_none()
+    } else {
+        false
+    };
+    // Assets: the limits and the choice of the Wirtschaftsjahr of the delivery.
+    let anschaffung = d.leistungsdatum.unwrap_or(belegdatum);
+    let gwg = if d.zeilen.iter().any(|z| z.wirtschaftsgut.is_some()) {
+        Some(gwg_jahr(ctx, betrieb, anschaffung).await?)
+    } else {
+        None
+    };
+    let mut gwg_frage: Option<i32> = None;
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
     let mut brutto_summe = Betrag::ZERO;
@@ -427,7 +475,17 @@ pub(crate) async fn erfassen(
                 ),
             ));
         }
+        let mb = z
+            .mitbenutzung
+            .as_ref()
+            .map(|m| crate::ausgaben::mitbenutzung(natuerlich, m.art, m.unternehmensanteil, m.zuordnung))
+            .transpose()
+            .map_err(|c| mitbenutzung_abgelehnt(n, c))?;
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?
+            && !matches!(
+                mb,
+                Some(crate::ausgaben::Mitbenutzung::OhneVorsteuer | crate::ausgaben::Mitbenutzung::Privat)
+            )
             && !e.auf_berichtigung_warten
             && empfaenger_antwort != Some(crate::rechnungspruefung::EmpfaengerAntwort::FuerUnsAndererEmpfaenger);
         if e.erstattung && regel.meldezeitraum != "keine" {
@@ -482,6 +540,25 @@ pub(crate) async fn erfassen(
                 ..tage
             },
         )?;
+        // The cost of an asset: net, plus the Vorsteuer that is not deductible (§ 9b Abs. 1 EStG).
+        let anlage = match (&z.wirtschaftsgut, &gwg) {
+            (Some(w), Some((jahr, g, wahl))) => {
+                let ak = a.netto + if abziehbar { Betrag::ZERO } else { a.steuer };
+                let b = if !w.selbstaendig_nutzbar && ak > g.aufwand {
+                    Ok(crate::anlage::Behandlung::Anlage)
+                } else {
+                    crate::anlage::einordnen(ak, *wahl, g)
+                };
+                match b {
+                    Ok(b) => Some(b),
+                    Err(_) => {
+                        gwg_frage = Some(*jahr);
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
         teile.push(Teil {
             schluessel: key.clone(),
             ist_brutto,
@@ -489,13 +566,13 @@ pub(crate) async fn erfassen(
             betrag,
             a,
         });
-        zusatz.push((n, z.clone(), regel.clone(), empfaenger));
+        zusatz.push((n, z.clone(), regel.clone(), empfaenger, mb, anlage));
     }
     if ohne_rechnung {
         journal::warnen_ohne_rechnung(ctx);
     }
     journal::je_rechnung(&plan, &mut teile)?;
-    for (a, (n, z, regel, empfaenger)) in teile.into_iter().map(|t| t.a).zip(zusatz) {
+    for (a, (n, z, regel, empfaenger, mb, anlage)) in teile.into_iter().map(|t| t.a).zip(zusatz) {
         // Consistency of what was typed: net, tax and gross against each other and the rate.
         if let Some(satz) = regel.satz {
             let soll_steuer = regeln::steuer_aus_netto(a.netto, satz);
@@ -541,6 +618,22 @@ pub(crate) async fn erfassen(
         let mut a = a;
         if z.kategorie.as_deref() == Some("bewirtung") {
             bewirtung_aufteilen(&e, &mut a.zeilen, plan.konto_der_regel("6644")?)?;
+        }
+        if let Some(k) = anlage.and_then(|b| {
+            b.konten()
+                .map(|k| k.0)
+                .or((b == crate::anlage::Behandlung::Anlage).then_some("0690"))
+        }) {
+            // kb hardware-gwg-nutzungsdauer.md, "Konten und Buchung": the stock Konto of the treatment.
+            let konto = plan.konto_der_regel(k)?;
+            for x in &mut a.zeilen {
+                if matches!(x.rolle, Some(journal::Rolle::Basis | journal::Rolle::NichtAbziehbar)) {
+                    x.konto = konto.clone();
+                }
+            }
+        }
+        if let Some(m) = mb {
+            mitbenutzung_aufteilen(&mut a.zeilen, m, plan.konto_der_regel("2101")?);
         }
         zeilen.extend(a.zeilen);
     }
@@ -694,12 +787,13 @@ pub(crate) async fn erfassen(
             .next("Book it without Vorsteuer (VST_KEINE), or ask the supplier for the invoice.")
             .next_de("Buche ohne Vorsteuer (VST_KEINE) oder fordere die Rechnung beim Lieferanten an."));
         }
+        let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, belegdatum).await?;
         if let Some((en, de)) =
-            crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe))
+            crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe, grenze))
         {
             ctx.warn("rechnungsangabe_fehlt", &en, &de);
         }
-        if let Some((en, de)) = crate::rechnungspruefung::kleinbetrag_ueberschritten(d.belegart, brutto_summe) {
+        if let Some((en, de)) = crate::rechnungspruefung::kleinbetrag_ueberschritten(d.belegart, brutto_summe, grenze) {
             ctx.warn("kleinbetrag_ueberschritten", &en, &de);
         }
     }
@@ -731,6 +825,7 @@ pub(crate) async fn erfassen(
         sqlx::query("update vorgang set vorschlag = $2 where id = $1")
             .bind(vorgang)
             .bind(json(&Vorschlag {
+                herkunft: vec![],
                 satz,
                 grund: None,
                 erfassung: e.clone(),
@@ -773,6 +868,7 @@ pub(crate) async fn erfassen(
                 sqlx::query("update vorgang set vorschlag = $2 where id = $1")
                     .bind(vorgang)
                     .bind(json(&Vorschlag {
+                        herkunft: vec![],
                         grund: None,
                         satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
                         erfassung: e.clone(),
@@ -818,6 +914,54 @@ pub(crate) async fn erfassen(
             }
             None => {}
         }
+    }
+
+    if let Some(jahr) = gwg_frage {
+        sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+            .bind(vorgang)
+            .bind(json(&Vorschlag {
+                herkunft: vec![],
+                grund: None,
+                satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
+                erfassung: e.clone(),
+            })?)
+            .execute(ctx.db())
+            .await?;
+        let g = gwg.as_ref().map(|x| x.1).expect("limits read with the asset");
+        let r = eingang::rueckfrage_anlegen(
+            ctx,
+            vorgang,
+            GWG_RUECKFRAGE,
+            &["sofortabzug", "sammelposten"],
+            serde_json::json!({
+                "frage_de": format!("Wirtschaftsgüter über {} bis {} netto: Sofortabzug (bis {}) oder Sammelposten für {jahr}? Die Wahl gilt für alle Wirtschaftsgüter des Jahres.", DE.eur(g.aufwand), DE.eur(g.sammelposten), DE.eur(g.gwg)),
+                "frage_en": format!("Assets above {} up to {} net: immediate write-off (up to {}) or Sammelposten for {jahr}? The choice holds for every asset of the year.", g.aufwand, g.sammelposten, g.gwg),
+                "betrieb_id": betrieb,
+                "jahr": jahr,
+            }),
+        )
+        .await?;
+        return Ok(Erfasst {
+            buchung_id: None,
+            nummer: None,
+            vorgang_id: vorgang,
+            beleg_id: beleg,
+            belegdaten_id,
+            rueckfrage_id: Some(r),
+        });
+    }
+    if vorsteuer_aus_rechnung
+        && felder.belegart.as_ref().map(|x| x.wert) != Some(Belegart::Eigenbeleg)
+        && let Some(r) = aussteller_pruefen(ctx, &e, &d, &felder, vorgang, beleg, belegdatum, brutto_summe).await?
+    {
+        return Ok(Erfasst {
+            buchung_id: None,
+            nummer: None,
+            vorgang_id: vorgang,
+            beleg_id: beleg,
+            belegdaten_id,
+            rueckfrage_id: Some(r),
+        });
     }
 
     let text = e.text.clone().unwrap_or_else(|| {
@@ -948,6 +1092,151 @@ async fn empfaenger_befund(
         &[&a, &b],
         Some(eigene.as_str()),
     ))
+}
+
+/// The issuer's seat and the e-invoice format before German tax from an invoice is taken as
+/// Vorsteuer (#124). The seat: the Geschäftspartner's, else the answer to `lieferant_sitz`, else
+/// at home unless the invoice shows signs of an issuer abroad, which raise the Rückfrage (its id is
+/// returned). An issuer abroad is refused: German tax shown by him is no Vorsteuer and the recipient
+/// owes the tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer
+/// Rechnung aus dem Ausland"). An issuer at home who had to send an e-invoice and did not: refused
+/// unless the person waits for the e-invoice or names the way of Rn. 58 or 59 (kb
+/// accounting/e-rechnung.md, "Vorsteuerabzug bei falschem Format").
+#[allow(clippy::too_many_arguments)]
+async fn aussteller_pruefen(
+    ctx: &mut Ctx,
+    e: &Erfassung,
+    d: &BelegdatenEingabe,
+    felder: &Felder,
+    vorgang: Uuid,
+    beleg: Uuid,
+    belegdatum: NaiveDate,
+    brutto: Betrag,
+) -> Result<Option<Uuid>, Error> {
+    use crate::partner::Sitz;
+    use crate::rechnungspruefung::{self as rp, Formbefund, SitzAntwort};
+    let partner: Option<String> = match e.geschaeftspartner_id {
+        Some(g) => {
+            sqlx::query_scalar("select sitz from geschaeftspartner where id = $1")
+                .bind(g)
+                .fetch_optional(ctx.db())
+                .await?
+        }
+        None => None,
+    };
+    let sitz = match partner.as_deref() {
+        Some("eu") => Sitz::Eu,
+        Some("drittland") => Sitz::Drittland,
+        Some(_) => Sitz::Inland,
+        None => match antwort(ctx, vorgang, rp::SITZ_RUECKFRAGE)
+            .await?
+            .as_deref()
+            .and_then(SitzAntwort::aus)
+        {
+            Some(SitzAntwort::Inland) => Sitz::Inland,
+            Some(SitzAntwort::Eu) => Sitz::Eu,
+            Some(SitzAntwort::Drittland) => Sitz::Drittland,
+            None if rp::ausland_moeglich(felder) => {
+                let wer = d.aussteller.clone().unwrap_or_else(|| "der Aussteller".into());
+                sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                    .bind(vorgang)
+                    .bind(json(&Vorschlag {
+                        herkunft: vec![],
+                        grund: None,
+                        satz: format!("{}, {brutto} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
+                        erfassung: e.clone(),
+                    })?)
+                    .execute(ctx.db())
+                    .await?;
+                let r = eingang::rueckfrage_anlegen(
+                    ctx,
+                    vorgang,
+                    rp::SITZ_RUECKFRAGE,
+                    &SitzAntwort::CODES,
+                    serde_json::json!({
+                        "frage_de": format!("Die Rechnung weist deutsche Umsatzsteuer aus, könnte aber aus dem Ausland kommen. Wo ist {wer} für diese Leistung ansässig?"),
+                        "frage_en": format!("The invoice shows German tax but may come from abroad. Where is {wer} established for this service?"),
+                    }),
+                )
+                .await?;
+                return Ok(Some(r));
+            }
+            None => Sitz::Inland,
+        },
+    };
+    if sitz != Sitz::Inland {
+        let (wo, wo_de) = if sitz == Sitz::Eu {
+            ("another member state", "in einem anderen EU-Staat")
+        } else {
+            ("a third country", "außerhalb der EU")
+        };
+        return Err(validation(
+            format!("the issuer sits in {wo}: German tax on its invoice is no Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2 UStAE); you owe the tax as the recipient (§ 13b UStG)"),
+            format!("Der Aussteller ist {wo_de} ansässig: Deutsche Steuer auf seiner Rechnung ist keine Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2 UStAE); die Steuer schuldest du als Leistungsempfänger (§ 13b UStG)."),
+        )
+        .next(format!("Choose the Kategorie for a service from {wo}; if the invoice shows German tax, ask the issuer for an invoice without it."))
+        .next_de(format!("Wähle die Kategorie für eine Leistung von {wo_de}; weist die Rechnung deutsche Steuer aus, fordere eine Rechnung ohne sie an.")));
+    }
+    if e.auf_berichtigung_warten {
+        return Ok(None);
+    }
+    let strukturiert: bool =
+        sqlx::query_scalar("select exists(select 1 from belegdaten where beleg_id = $1 and quelle = 'struktur')")
+            .bind(beleg)
+            .fetch_one(ctx.db())
+            .await?;
+    let u = crate::rechnung::uebergang(ctx, belegdatum).await?;
+    let leistung = d.leistungsdatum.unwrap_or(belegdatum);
+    let jahr = chrono::Datelike::year(&leistung);
+    match (
+        rp::format_befund(&u, true, d.belegart, strukturiert, leistung, belegdatum, brutto),
+        e.e_rechnung_weg,
+    ) {
+        (Formbefund::Pflicht, None) => Err(validation(
+            format!("this invoice is no e-invoice although the issuer had to send one (service of {jahr}, § 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG); in principle it gives no Vorsteuer (BMF of 15.10.2024, Rn. 56)"),
+            format!("Diese Rechnung ist keine E-Rechnung, obwohl der Aussteller eine schicken musste (Leistung aus {jahr}, § 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG); dem Grunde nach gibt sie keinen Vorsteuerabzug (BMF vom 15.10.2024, Rn. 56)."),
+        )
+        .next("Request the e-invoice and book with auf_berichtigung_warten until it arrives, book without Vorsteuer, or name the way: e_rechnung_weg objektiver_nachweis (Rn. 58) or uebergangsregel_angenommen (Rn. 59).")
+        .next_de("Fordere die E-Rechnung an und buche bis dahin mit „auf berichtigte Rechnung warten“, buche ohne Vorsteuer, oder gib an, dass die Voraussetzungen des Abzugs anders nachgewiesen sind oder du von einer Übergangsregel des Ausstellers ausgehen konntest.")),
+        (Formbefund::Pflicht, Some(w)) => {
+            let (en, de) = match w {
+                rp::FormWeg::ObjektiverNachweis => (
+                    "the material conditions are proven otherwise (BMF of 15.10.2024, Rn. 58)",
+                    "die Voraussetzungen des Abzugs sind anders nachgewiesen (BMF vom 15.10.2024, Rn. 58)",
+                ),
+                rp::FormWeg::UebergangsregelAngenommen => (
+                    "you could assume a transition of § 27 Abs. 38 UStG for the issuer (BMF of 15.10.2024, Rn. 59)",
+                    "du konntest von einer Übergangsregel des § 27 Abs. 38 UStG für den Aussteller ausgehen (BMF vom 15.10.2024, Rn. 59)",
+                ),
+            };
+            ctx.warn(
+                "e_rechnung_fehlt",
+                &format!("The invoice is no e-invoice although one was due; Vorsteuer taken because {en}. Keep the evidence with the Beleg."),
+                &format!("Die Rechnung ist keine E-Rechnung, obwohl eine fällig war; Vorsteuer abgezogen, weil {de}. Bewahre den Nachweis beim Beleg auf."),
+            );
+            Ok(None)
+        }
+        (Formbefund::Umsatzgrenze, _) => {
+            ctx.warn(
+                "e_rechnung_umsatzgrenze",
+                &format!("For a service of {jahr} the issuer may send another invoice than an e-invoice only if his Gesamtumsatz of the previous year was at most {} (§ 27 Abs. 38 Nr. 2 UStG). Unless you know otherwise, you may rely on it (BMF of 15.10.2024, Rn. 59).", u.nr_2.umsatz_vorjahr_bis.unwrap_or_default()),
+                &format!("Für eine Leistung aus {jahr} darf der Aussteller eine andere als eine E-Rechnung nur schicken, wenn sein Gesamtumsatz im Vorjahr höchstens {} betrug (§ 27 Abs. 38 Nr. 2 UStG). Weißt du nichts anderes, darfst du davon ausgehen (BMF vom 15.10.2024, Rn. 59).", DE.eur(u.nr_2.umsatz_vorjahr_bis.unwrap_or_default())),
+            );
+            Ok(None)
+        }
+        (Formbefund::Frei, _) => Ok(None),
+    }
+}
+
+/// The latest answer to a Rückfrage of kind `art` on a Vorgang.
+async fn antwort(ctx: &mut Ctx, vorgang: Uuid, art: &str) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar(
+        "select antwort from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'beantwortet' order by beantwortet_am desc limit 1",
+    )
+    .bind(vorgang)
+    .bind(art)
+    .fetch_optional(ctx.db())
+    .await?)
 }
 
 /// The answer given to `empfaenger_weicht_ab` on the Vorgang of this capture.
@@ -1081,7 +1370,7 @@ pub struct BelegdatenKorrigieren;
 
 impl Command for BelegdatenKorrigieren {
     const NAME: &'static str = "belegdaten.korrigieren";
-    const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.";
+    const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = KorrekturPayload;
@@ -1102,7 +1391,10 @@ impl Command for BelegdatenKorrigieren {
         .bind(p.beleg_id)
         .fetch_optional(ctx.db())
         .await?;
-        if aktiv.is_some() && !p.korrektur_buchen {
+        // Posted by hand (no capture behind it): the Belegdaten complete the Beleg and change no
+        // Buchung, so nothing is asked and nothing is posted.
+        let von_hand = aktiv.as_ref().is_some_and(|a| a.1.is_none());
+        if aktiv.is_some() && !von_hand && !p.korrektur_buchen {
             return Err(Error::new(
                 Code::Conflict,
                 "this Beleg is booked: saving the correction posts a Korrektur (Storno and new Buchung)",
@@ -1121,7 +1413,7 @@ impl Command for BelegdatenKorrigieren {
         let begruendung = ctx.begruendung().map(str::to_owned);
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
-        let Some((alt, erfassung, vorgang)) = aktiv else {
+        let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
             return Ok(Korrigiert {
                 belegdaten_id,
                 storno_id: None,
@@ -1299,6 +1591,7 @@ async fn kurs_fehlt(
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
         .bind(vorgang)
         .bind(json(&Vorschlag {
+            herkunft: vec![],
             grund: None,
             satz: format!("{}, {w}", e.belegdaten.aussteller.as_deref().unwrap_or("Beleg")),
             erfassung: vs,
@@ -1331,6 +1624,121 @@ async fn kurs_fehlt(
 /// A Bewirtung: occasion and participants are required; the net amount splits into 70 percent
 /// deductible (the Kategorie's Konto) and 30 percent not deductible (6644), the Vorsteuer stays in
 /// full (§ 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG; § 15 Abs. 1a Satz 2 UStG; Abschnitt 15.6 Abs. 6 UStAE).
+/// The Wirtschaftsjahr of the delivery, the GWG limits of its day and the choice of that year.
+async fn gwg_jahr(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    tag: NaiveDate,
+) -> Result<(i32, crate::anlage::Grenzen, Option<crate::anlage::Wahl>), Error> {
+    use crate::anlage::{Grenzen, Rundung, Wahl};
+    let jahr = crate::sperre::wj_jahr(tag, crate::sperre::wj_monat(ctx, tag).await?);
+    let v = regeln::version(ctx, "grenze", "gwg", tag).await?;
+    let wert = |s: &str, f: &str| {
+        v.inhalt
+            .iter()
+            .find(|e| e["schluessel"] == s)
+            .and_then(|e| e[f].as_str())
+            .map(str::to_string)
+    };
+    let zahl = |s: &str| -> Result<Betrag, Error> {
+        wert(s, "betrag")
+            .and_then(|x| x.parse().ok())
+            .ok_or_else(|| internal(format!("grenze gwg {s}")))
+    };
+    let g = Grenzen {
+        aufwand: zahl("aufwand")?,
+        gwg: zahl("gwg")?,
+        sammelposten: zahl("sammelposten")?,
+        rundung: wert("rundung_fuenftel", "wert")
+            .as_deref()
+            .and_then(Rundung::aus)
+            .unwrap_or(Rundung::Kaufmaennisch),
+    };
+    let w: Option<String> = sqlx::query_scalar("select wahl from gwg_wahl where betrieb_id = $1 and jahr = $2")
+        .bind(betrieb)
+        .bind(jahr)
+        .fetch_optional(ctx.db())
+        .await?;
+    let wahl = match w.as_deref() {
+        Some("sofortabzug") => Some(Wahl::Sofortabzug),
+        Some("sammelposten") => Some(Wahl::Sammelposten),
+        _ => None,
+    };
+    Ok((jahr, g, wahl))
+}
+
+/// The refusal of a line used partly privately, by the code of [`crate::ausgaben::mitbenutzung`].
+fn mitbenutzung_abgelehnt(n: usize, code: &str) -> Error {
+    match code {
+        "gesellschaft" => validation(
+            format!("line {n}: the private use at a company is not booked by Decuma: whether it is Entgelt, Arbeitslohn or a verdeckte Gewinnausschüttung is a person's decision"),
+            format!("Zeile {n}: Die private Nutzung bei einer Gesellschaft bucht Decuma nicht selbst: ob Entgelt, Arbeitslohn oder verdeckte Gewinnausschüttung, entscheidet eine Person."),
+        )
+        .next("Book the Beleg without mitbenutzung and record the private use separately.")
+        .next_de("Buche den Beleg ohne Angabe zur privaten Nutzung und halte die private Nutzung gesondert fest."),
+        "ganz" => validation(
+            format!("line {n}: an object wholly assigned to the business gives full Vorsteuer, and its private use is taxed in every period as an unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG); the capture does not book that"),
+            format!("Zeile {n}: Ein ganz zugeordneter Gegenstand gibt die volle Vorsteuer, seine private Nutzung wird in jedem Zeitraum als unentgeltliche Wertabgabe versteuert (§ 3 Abs. 9a Nr. 1 UStG); das bucht die Erfassung nicht."),
+        )
+        .next("Give zuordnung anteilig or keine, or book the Beleg without mitbenutzung and the Wertabgabe of each period by hand (buchung.buchen).")
+        .next_de("Gib die Zuordnung „anteilig“ oder „keine“ an, oder buche den Beleg ohne Angabe zur privaten Nutzung und die Wertabgabe jedes Zeitraums von Hand."),
+        "zuordnung" => validation(
+            format!("line {n}: say how the object is assigned to the business: ganz, anteilig or keine"),
+            format!("Zeile {n}: Gib an, wie der Gegenstand dem Unternehmen zugeordnet ist: ganz, anteilig oder gar nicht."),
+        ),
+        _ => validation(
+            format!("line {n}: the business share is a percentage from 0 to 100"),
+            format!("Zeile {n}: Der unternehmerische Anteil liegt zwischen 0 und 100 Prozent."),
+        ),
+    }
+}
+
+/// Splits the lines of a capture used partly privately: the business share stays on its Konto and
+/// as Vorsteuer, the rest is a withdrawal on `entnahme` (kb gemischte-nutzung, "Fragt nach").
+fn mitbenutzung_aufteilen(zeilen: &mut Vec<Zeile>, m: crate::ausgaben::Mitbenutzung, entnahme: String) {
+    use crate::ausgaben::Mitbenutzung as M;
+    use journal::Rolle as R;
+    let privat = |x: &mut Zeile| {
+        x.konto = entnahme.clone();
+        x.rolle = None;
+        x.steuerschluessel = None;
+        x.steuerschluessel_ab = None;
+        x.meldedatum = None;
+        x.kostenstelle_id = None;
+    };
+    match m {
+        M::OhneVorsteuer => {}
+        M::Privat => {
+            for x in zeilen
+                .iter_mut()
+                .filter(|x| matches!(x.rolle, Some(R::Basis | R::NichtAbziehbar)))
+            {
+                privat(x);
+            }
+        }
+        M::Anteilig(p) => {
+            let Some(i) = zeilen.iter().position(|x| x.rolle == Some(R::Basis)) else {
+                return;
+            };
+            let j = zeilen
+                .iter()
+                .position(|x| matches!(x.rolle, Some(R::Vorsteuer | R::NichtAbziehbar)));
+            let (n, v, rest) =
+                crate::ausgaben::anteil_aufteilen(zeilen[i].betrag, j.map_or(Betrag::ZERO, |j| zeilen[j].betrag), p);
+            zeilen[i].betrag = n;
+            if let Some(j) = j {
+                zeilen[j].betrag = v;
+            }
+            if rest > Betrag::ZERO {
+                let mut x = zeilen[i].clone();
+                privat(&mut x);
+                x.betrag = rest;
+                zeilen.push(x);
+            }
+        }
+    }
+}
+
 fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: String) -> Result<(), Error> {
     let ok = e
         .bewirtung

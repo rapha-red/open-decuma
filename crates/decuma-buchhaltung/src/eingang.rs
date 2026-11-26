@@ -799,6 +799,8 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 steuerschluessel: None,
                 kostenstelle_id: None,
                 leistungsdatum: None,
+                mitbenutzung: None,
+                wirtschaftsgut: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -810,9 +812,11 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
     Some(Vorschlag {
         satz,
         grund: None,
+        herkunft: vec![],
         erfassung: Erfassung {
             auf_berichtigung_warten: false,
             berichtigung_zugang: None,
+            e_rechnung_weg: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,
@@ -854,6 +858,23 @@ pub struct Vorschlag {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
     pub erfassung: Erfassung,
+    /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
+    /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub herkunft: Vec<Herkunft>,
+}
+
+/// Where the Kategorie of a line of a Vorschlag came from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "quelle", rename_all = "snake_case")]
+pub enum Herkunft {
+    /// As read from the Beleg.
+    Gelesen,
+    /// Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,
+    /// `betrag`).
+    Entscheidung { gruende: Vec<String> },
+    /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
+    Gewaehlt,
 }
 
 // ---------- settings ----------
@@ -998,7 +1019,7 @@ type VorgangRow = (
 
 impl Felder {
     /// The gross amount: as read for the whole Beleg, else the sum of its lines.
-    fn brutto_gesamt(&self) -> Option<Betrag> {
+    pub(crate) fn brutto_gesamt(&self) -> Option<Betrag> {
         self.brutto.as_ref().map(|b| b.wert).or_else(|| {
             let z: Vec<Betrag> = self
                 .zeilen
@@ -1281,6 +1302,22 @@ pub struct Rueckfrage {
     /// kurs.erfassen and this rueckfrage_id.
     pub waehrung: Option<String>,
     pub monat: Option<String>,
+    /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
+    /// 0045) with its reason in the reader's language; it takes effect only when the person
+    /// answers with it (bankumsatz.klaeren with the Eigenbeleg, rueckfrage.beantworten).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<AntwortVorschlag>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AntwortVorschlag {
+    /// The answer code to preselect: kein_beleg or beleg_folgt (bankumsatz_ohne_beleg), a
+    /// Kategorie key (kategorie_waehlen).
+    pub antwort: String,
+    pub kategorie: String,
+    /// The Kategorie's sentence.
+    pub kategorie_text: Option<String>,
+    pub grund: String,
 }
 
 fn antwort_text(code: &str, s: Sprache) -> String {
@@ -1328,6 +1365,23 @@ fn antwort_text(code: &str, s: Sprache) -> String {
             "The previous year did not exceed the limit",
             "Der Vorjahresumsatz lag nicht über der Grenze",
         ),
+        "wir_sind_gemeint" => s.pick(
+            "We are meant; only spelling or address differ",
+            "Wir sind gemeint, nur Schreibweise oder Anschrift weichen ab",
+        ),
+        "fuer_uns_anderer_empfaenger" => s.pick(
+            "The service was for us; the invoice names someone else",
+            "Die Leistung war für uns, die Rechnung nennt jemand anderen",
+        ),
+        "nicht_fuer_uns" => s.pick("The service was not for us", "Die Leistung war nicht für uns"),
+        "inland" => s.pick(
+            "In Germany, or through a German establishment with German tax",
+            "Im Inland, oder über eine inländische Niederlassung mit deutscher Steuer",
+        ),
+        "eu" => s.pick("In another EU member state", "In einem anderen EU-Staat"),
+        "drittland" => s.pick("Outside the EU", "Außerhalb der EU"),
+        "sofortabzug" => s.pick("Immediate write-off", "Sofortabzug"),
+        "sammelposten" => s.pick("Sammelposten (pool)", "Sammelposten"),
         other => other,
     }
     .into()
@@ -1441,53 +1495,74 @@ impl Command for VorgangLesen {
         let um = umsatz_bezug(&bezug0);
         let rueckfragen = rf
             .into_iter()
-            .map(|(id, art, antworten, zustand, antwort, andere, bezug)| Rueckfrage {
-                rueckfrage_id: id,
-                frage: match art.as_str() {
-                    "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?").into(),
-                    "bankumsatz_ohne_beleg" if bezug.as_ref().and_then(umsatz_bezug).is_some() => {
-                        let z = bezug
-                            .as_ref()
-                            .and_then(umsatz_bezug)
-                            .map(|(w, b, d)| umsatz_zeile(s, &w, b, d))
-                            .unwrap_or_default();
-                        s.pick(
+            .map(|(id, art, antworten, zustand, antwort, andere, bezug)| {
+                let bank = art == "bankumsatz_ohne_beleg";
+                Rueckfrage {
+                    rueckfrage_id: id,
+                    frage: match art.as_str() {
+                        "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?").into(),
+                        "bankumsatz_ohne_beleg" if bezug.as_ref().and_then(umsatz_bezug).is_some() => {
+                            let z = bezug
+                                .as_ref()
+                                .and_then(umsatz_bezug)
+                                .map(|(w, b, d)| umsatz_zeile(s, &w, b, d))
+                                .unwrap_or_default();
+                            s.pick(
                             &format!("This Bankumsatz ({z}) has no Beleg and no Offener Posten. What is it?"),
                             &format!(
                                 "Zu diesem Bankumsatz ({z}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?"
                             ),
                         )
                         .to_string()
-                    }
-                    _ => bezug
-                        .as_ref()
-                        .and_then(|b| b[s.pick("frage_en", "frage_de")].as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                },
-                art,
-                antworten: antworten
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|a| a.as_str())
-                    .map(|c| Schritt {
-                        code: c.into(),
-                        text: bezug
+                        }
+                        _ => bezug
                             .as_ref()
-                            .and_then(|b| b["antwort_texte"][c].as_str())
-                            .map_or_else(|| antwort_text(c, s), String::from),
-                    })
-                    .collect(),
-                zustand,
-                antwort,
-                andere_beleg_id: andere,
-                zeilen: bezug
-                    .as_ref()
-                    .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
-                    .unwrap_or_default(),
-                waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
-                monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
+                            .and_then(|b| b[s.pick("frage_en", "frage_de")].as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                    },
+                    art,
+                    antworten: antworten
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|a| a.as_str())
+                        .map(|c| Schritt {
+                            code: c.into(),
+                            text: bezug
+                                .as_ref()
+                                .and_then(|b| b["antwort_texte"][c].as_str())
+                                .map_or_else(|| antwort_text(c, s), String::from),
+                        })
+                        .collect(),
+                    zustand,
+                    antwort,
+                    andere_beleg_id: andere,
+                    zeilen: bezug
+                        .as_ref()
+                        .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
+                        .unwrap_or_default(),
+                    waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
+                    monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
+                    vorschlag: bezug.as_ref().and_then(|b| {
+                        use crate::kategorie_vorschlag::{Gegenstand, antwort_grund};
+                        let v = &b["vorschlag"];
+                        let codes: Vec<String> = serde_json::from_value(v["gruende"].clone()).unwrap_or_default();
+                        let antwort = v["antwort"].as_str()?;
+                        let kategorie_text = v["kategorie_text"].as_str();
+                        let g = if bank {
+                            Gegenstand::Bankumsatz
+                        } else {
+                            Gegenstand::Beleg
+                        };
+                        Some(AntwortVorschlag {
+                            antwort: antwort.into(),
+                            kategorie: v["kategorie"].as_str()?.into(),
+                            kategorie_text: kategorie_text.map(String::from),
+                            grund: antwort_grund(g, antwort, kategorie_text, &codes, s),
+                        })
+                    }),
+                }
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
@@ -1532,7 +1607,14 @@ impl Command for VorgangLesen {
             erstellt_am,
             erstellt_von,
             belege,
-            vorschlag: vorschlag.and_then(|v| serde_json::from_value(v).ok()),
+            vorschlag: vorschlag
+                .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
+                .map(|mut v| {
+                    if !v.herkunft.is_empty() {
+                        v.grund = crate::kategorie_vorschlag::vorschlag_grund(&v.herkunft, s);
+                    }
+                    v
+                }),
             rueckfragen,
             buchungen: buchungen
                 .into_iter()
@@ -2157,6 +2239,22 @@ impl Command for RueckfrageBeantworten {
             .execute(ctx.db())
             .await?;
         let mut buchung_id = None;
+        if art == crate::erfassung::GWG_RUECKFRAGE {
+            // The choice holds for every asset of the year (§ 6 Abs. 2a Satz 5 EStG); a choice made
+            // meanwhile stays.
+            sqlx::query(
+                "insert into gwg_wahl (mandant_id, betrieb_id, jahr, wahl, erfasst_am)
+                 select $1, (r.bezug->>'betrieb_id')::uuid, (r.bezug->>'jahr')::int, $3, $4 from rueckfrage r
+                 where r.id = $2 and not exists (select 1 from gwg_wahl w
+                   where w.betrieb_id = (r.bezug->>'betrieb_id')::uuid and w.jahr = (r.bezug->>'jahr')::int)",
+            )
+            .bind(ctx.target.id())
+            .bind(p.rueckfrage_id)
+            .bind(&p.antwort)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
@@ -2184,9 +2282,19 @@ impl Command for RueckfrageBeantworten {
         } else if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && p.antwort == "nicht_fuer_uns" {
             // No Beleg of the business (verdict 7a): closed without a Buchung.
             erledigen(ctx, vorgang, "kein_beleg_des_betriebs", None).await?;
+        } else if art == crate::rechnungspruefung::SITZ_RUECKFRAGE && p.antwort != "inland" {
+            // An issuer abroad: the capture with German Vorsteuer is not booked; the person books
+            // again with the Kategorie of a service from abroad (§ 13b UStG).
+            let z = ruhezustand(ctx, vorgang).await?;
+            zustand_setzen(ctx, vorgang, z).await?;
+            ctx.warn(
+                "aussteller_im_ausland",
+                "The issuer sits abroad: book the invoice again with the Kategorie for a service from abroad; German tax on it is no Vorsteuer.",
+                "Der Aussteller sitzt im Ausland: Erfasse die Rechnung neu mit der Kategorie für eine Leistung aus dem Ausland; deutsche Steuer darauf ist keine Vorsteuer.",
+            );
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
-            crate::kategorie_vorschlag::beantworten(ctx, vorgang, &p.antwort).await?;
+            crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;

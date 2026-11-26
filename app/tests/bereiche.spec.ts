@@ -12,20 +12,76 @@ async function muster(page: Page) {
   return m.body.zeilen.find((x: { anzeigename: string }) => x.anzeigename === 'Muster GmbH').mandant_id as string
 }
 
-test('Ausgaben und Einnahmen: die Übersicht zeigt das Jahr bis heute und das Offene, die Eingangsrechnungen nur erhaltene Rechnungen', async ({ page }) => {
-  await muster(page)
+test('Ausgaben und Einnahmen: die Übersicht zeigt das Jahr bis heute und das Offene, die Eingangsrechnungen nur erhaltene Rechnungen und alles, was noch zu bezahlen ist', async ({ page }) => {
+  const mandant = await muster(page)
   await page.goto('/#/ausgaben')
   await expect(page).toHaveURL(/#\/ausgaben\/uebersicht$/)
   await expect(page.getByTestId('bu-summe')).toContainText('€')
-  await expect(page.getByTestId('bu-offen')).toContainText('€')
+  // "Noch zu bezahlen" is the open rest of the Eingangsrechnungen, those booked without Belegdaten included.
+  const er = (await api(page.request, 'queries', 'eingangsrechnung.liste', { pro_seite: 100 }, { 'Decuma-Mandant': mandant })).body.zeilen as { rest: string | null }[]
+  const summe = er.reduce((s, z) => s + Math.round(Number(z.rest ?? 0) * 100), 0) / 100
+  await expect(page.getByTestId('bu-offen')).toContainText(summe.toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €')
   await a11y(page)
   await keinQuerscrollen(page)
   await page.getByRole('navigation', { name: 'Ausgaben' }).getByRole('link', { name: 'Eingangsrechnungen' }).click()
   await expect(page.getByTestId('er-zahlung').first()).toBeVisible()
+  await expect(page.getByTestId('er-ohne-belegdaten').first()).toBeVisible()
   // The Muster GmbH's own invoices (AR-…) are Einnahmen, never Eingangsrechnungen.
   await expect(page.getByRole('table')).not.toContainText('AR-2026-')
   await page.goto('/#/einnahmen')
   await expect(page.getByTestId('bu-summe')).toContainText('Erträge')
+})
+
+test('Meldungen: der Filter Stand bietet jeden Stand, den die Liste zeigt, und filtert genau danach', async ({ page }) => {
+  await muster(page)
+  await page.goto('/#/steuern/meldungen')
+  const stand = page.locator('select').filter({ has: page.locator('option', { hasText: 'Stand: Alle' }) })
+  // every row but the Jahresabschluss, whose cell counts its steps
+  const zellen = page.locator('tr[data-testid^="zeile-"]:not([data-testid^="zeile-ja-"]) td[data-label="Stand"]')
+  const staende = async () => [...new Set((await zellen.allInnerTexts()).map((x) => x.trim()))].sort()
+  const angeboten = async () => (await stand.locator('option').allInnerTexts()).slice(1).sort()
+  // the Voranmeldungen and the yearly rows arrive by separate queries: wait for both kinds
+  await expect.poll(staende).toEqual(expect.arrayContaining(['bereit zur Freigabe', 'wartet auf den Jahresabschluss']))
+  const gezeigt = await staende()
+  expect(await angeboten()).toEqual(gezeigt)
+  for (const s of ['bereit zur Freigabe', 'wartet auf den Jahresabschluss']) {
+    await stand.selectOption({ label: s })
+    await expect.poll(staende).toEqual([s])
+  }
+})
+
+test('Lohn > Zahlungen: bezahlt wird vom Geschäftskonto (dem Konto auf dem Bankkonto des Kontenplans), nicht vom Tagesgeld', async ({ page }) => {
+  await muster(page)
+  await page.goto('/#/lohn/zahlungen')
+  await expect(page.getByLabel('Bezahlt vom Bankkonto').locator('option:checked')).toHaveText('Geschäftskonto')
+})
+
+test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüssel nur in der Profi-Ansicht, englische Prüftexte mit englischen Beträgen', async ({ page }) => {
+  const mandant = await muster(page)
+  // the seeded Muster GmbH: its year 2026 carries the Verprobung per Steuerschlüssel
+  await page.route('**/v1/queries/abschluss.arbeitsmappe', async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500))
+    await r.continue()
+  })
+  await page.goto('/#/steuern/jahresabschluss/2026/vorbereiten')
+  await expect(page.getByTestId('ja-laedt')).toBeVisible()
+  const pruefungen = page.locator('[data-testid^="pruefung-"]')
+  await expect(pruefungen.first()).toBeVisible()
+  await expect(page.getByTestId('ja-laedt')).toHaveCount(0)
+  await expect(page.locator('main')).not.toContainText(/\b[A-Z]+_[A-Z0-9_]+\b/)
+  await expect(page.getByTestId('pruefung-schluessel')).toHaveCount(0)
+  // Profi-Ansicht on (remembered per Account in the browser; on the phone its switch sits in the closed menu)
+  const konto = (await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })).body.account_id // synthetic seed password, leakguard: allow
+  await page.evaluate((id) => localStorage.setItem(`decuma.profi.${id}`, '1'), konto)
+  await page.reload()
+  await expect(page.getByTestId('pruefung-schluessel').first()).toHaveText(/^[A-Z]+_[A-Z0-9_]+$/)
+  const am = (await api(page.request, 'queries', 'abschluss.arbeitsmappe', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
+  const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
+  // every amount in English format with its currency: "EUR 1,379.10", never "1.379,10" or "5000.00"
+  expect(texte).not.toMatch(/\d\.\d{3},\d{2}/)
+  const betraege = [...texte.matchAll(/(EUR )?-?\d[\d,]*\.\d{2}\b/g)]
+  expect(betraege.length).toBeGreaterThan(0)
+  expect(betraege.filter((m) => !m[1]).map((m) => m[0])).toEqual([])
 })
 
 test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; die Kategorie steht in der Zeile', async ({ page }) => {

@@ -14,10 +14,10 @@
   import Confirm from '../lib/Confirm.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Empty from '../lib/Empty.svelte'
+  import Freigabeklassen from '../lib/Freigabeklassen.svelte'
 
   type K = Schemas['Info'] & { status: 'aktiv' | 'widerrufen' | 'abgelaufen' }
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
-  const KLASSEN: Schemas['Freigabeklasse'][] = ['ledger_write', 'money', 'external_communication', 'filing']
   const cols: Col<K>[] = [
     { key: 'bezeichnung', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.bezeichnung} (${t('schluessel.app')})` : k.bezeichnung) },
     { key: 'freigabeklassen', label: t('schluessel.darf'), tip: t('term.freigabeklasse.tip'), value: (k) => k.freigabeklassen.map((f) => t(`klasse.${f}` as Key)).join(', ') || t('schluessel.nur_lesen') },
@@ -97,9 +97,7 @@
         <fieldset>
           <legend use:tip={t('term.freigabeklasse.tip')}>{t('schluessel.darf')}</legend>
           <p class="quiet">{t('schluessel.lesen_immer')}</p>
-          {#each KLASSEN as k (k)}
-            <label class="check"><input type="checkbox" value={k} bind:group={klassen} /><span use:tip={t(`klasse.${k}.tip` as Key)}>{t(`klasse.${k}` as Key)}</span></label>
-          {/each}
+          <Freigabeklassen bind:gewaehlt={klassen} />
         </fieldset>
         <div class="field"><label for="k-bis">{t('schluessel.gueltig_bis')}</label><input id="k-bis" type="date" bind:value={bis} /><span class="quiet">{t('schluessel.bis.hinweis')}</span></div>
         <Refusal {error} />

@@ -14,6 +14,7 @@ import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { USTREST } from './strings/ustrest.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
+import { VERWALTUNG2 } from './strings/verwaltung2.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
 import { VERBINDEN } from './strings/verbinden.ts'
@@ -21,6 +22,7 @@ import { SHELL } from './strings/shell.ts'
 import { BUECHER } from './strings/buecher.ts'
 import { STEUERN } from './strings/steuern.ts'
 import { BERICHTE } from './strings/berichte.ts'
+import { BOOKS5 } from './strings/books5.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -558,8 +560,9 @@ export const S = {
   'fa.regel': { de: 'Regel', en: 'Regel' },
   'fa.agent': { de: 'Agent', en: 'Agent' },
   'fa.api_schluessel': { de: 'API-Schlüssel', en: 'API-Schlüssel' },
-  'klasse.filing': { de: 'Meldungen vorbereiten', en: 'Prepare Meldungen' },
-  'klasse.filing.tip': { de: 'Meldungen vorbereiten. Die Freigabe gibt nur ein Mensch.', en: 'Prepare Meldungen (filings). Only a human gives the Freigabe.' },
+  'klasse.filing': { de: 'Meldungen übermitteln', en: 'Transmit Meldungen' },
+  'klasse.filing.tip': { de: 'Freigegebene Meldungen übermitteln oder als abgegeben vermerken. Die Freigabe gibt nur ein Mensch.', en: 'Transmit released Meldungen or record them as filed. Only a human gives the Freigabe.' },
+  'klasse.filing.nie_app': { de: 'Nie für eine verbundene App: Meldungen übermittelst du selbst oder ein API-Schlüssel, den du dafür anlegst.', en: 'Never for a connected app: you transmit Meldungen yourself or with an API-Schlüssel you create for it.' },
 
   // du
   'du.daten': { de: 'Persönliche Daten', en: 'Personal details' },
@@ -1086,7 +1089,7 @@ export const S = {
   'fr.danach': { de: 'Danach trägst du die Werte in Mein ELSTER ein und gibst das Transferticket ein.', en: 'Afterwards you type the values into Mein ELSTER and enter the Transferticket.' },
   'fr.fehlt.offen': { de: 'Bestätige erst, dass du ohne die offenen Vorgänge freigibst.', en: 'Confirm first that you release without the open Vorgänge.' },
   'fr.fehlt.bank': { de: 'Gib für jeden ungeklärten Bankumsatz an, warum du die Meldung ohne ihn freigibst.', en: 'For every unresolved Bankumsatz, say why you release the Meldung without it.' },
-  'fr.bank': { de: '{n} Bankumsätze dieses Zeitraums sind nicht geklärt; was sie an der Meldung ändern, ist unbekannt.', en: '{n} Bankumsätze of this period are not resolved; what they change in the Meldung is unknown.' },
+  'fr.bank': { de: '{n} {n?Bankumsatz|Bankumsätze} dieses Zeitraums {n?ist|sind} nicht geklärt; was {n?er|sie} an der Meldung {n?ändert|ändern}, ist unbekannt.', en: '{n} {n?Bankumsatz|Bankumsätze} of this period {n?is|are} not resolved; what {n?it changes|they change} in the Meldung is unknown.' },
   'fr.bank.grund': { de: 'Warum gibst du die Meldung ohne diesen Bankumsatz frei?', en: 'Why do you release the Meldung without this Bankumsatz?' },
   'fr.fehlt.geprueft': { de: 'Bestätige erst, dass du die Werte geprüft hast.', en: 'Confirm first that you have checked the values.' },
   'fr.veraltet': { de: 'Seit deiner Freigabe hat sich ein Wert geändert. Das Eingabeblatt ist veraltet; gib die Meldung neu frei.', en: 'A value changed since your Freigabe. The input sheet is outdated; release the Meldung again.' },
@@ -1255,6 +1258,7 @@ export const S = {
   'abgleich.von_hand': { de: 'Zahlung, die von Hand erfasst war', en: 'A payment recorded by hand' },
   'abgleich.posten_ansehen': { de: 'Offenen Posten ansehen', en: 'View the open item' },
   'abgleich.zum_vorgang': { de: 'Zum Vorgang im Eingang', en: 'To the Vorgang in the Inbox' },
+  'rueckfrage.vorschlag': { de: 'Vorschlag: {was} ({grund}). Du bestätigst ihn mit der Antwort.', en: 'Proposal: {was} ({grund}). You confirm it with your answer.' },
   'abgleich.beleg_folgt': { de: 'Der Beleg folgt. Lade ihn hoch und ordne ihn hier zu.', en: 'The Beleg follows. Upload it and link it here.' },
   'abgleich.kandidaten': { de: 'Passt zu', en: 'Matches' },
   'abgleich.keine_kandidaten': { de: 'Keine Vorschläge', en: 'No proposals' },
@@ -1984,11 +1988,13 @@ export const S = {
   ...USTREST,
   ...VERBINDEN,
   ...VERWALTUNG,
+  ...VERWALTUNG2,
   ...RECHTSTEXTE,
   ...SHELL,
   ...BUECHER,
   ...STEUERN,
   ...BERICHTE,
+  ...BOOKS5,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

@@ -22,7 +22,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, zeileEingabe, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
@@ -72,8 +72,7 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
-    zeilen = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
-    if (!zeilen.length && fd?.brutto) zeilen = [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }]
+    zeilen = zeilenAus(fd)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
     if (v?.zustand === 'neu' && beleg && !fd && !privat()) {
       f.belegdatum ||= heute()
@@ -367,10 +366,13 @@
         {#if offen}
           <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
             <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
+            {#if offen.vorschlag}{@const vs = offen.vorschlag}
+              <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.antwort === 'beleg_folgt' ? null : vs.kategorie_text) ?? offen.antworten.find((x) => x.code === vs.antwort)?.text ?? vs.antwort, grund: vs.grund })}</p>
+            {/if}
             {#if offen.art === 'bankumsatz_ohne_beleg'}
               {#if umsatz}
                 <span class="actions left">
-                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class="btn" disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
+                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class={offen.vorschlag?.antwort === 'beleg_folgt' ? 'btn primary' : 'btn'} disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
                   <a class="btn" href={dorthin(`/ausgaben/zahlungen/${umsatz}`)}>{t('vorgang.im_abgleich')}</a>
                 </span>
               {/if}
@@ -438,7 +440,7 @@
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
-                {#each offen.antworten as a (a.code)}<button type="button" class="btn" disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+                {#each offen.antworten as a (a.code)}<button type="button" class={offen.vorschlag?.antwort === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.vorschlag?.antwort === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
               </div>
             {/if}
           </div>
@@ -488,7 +490,7 @@
       {/if}
 
       {#if bd || (bearbeitbar && beleg)}
-        <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
+        <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht && bd ? (korrekturFrage = true) : speichern())}>
           <h3><Glosse text={t('vorgang.belegdaten')} /></h3>
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
@@ -534,8 +536,9 @@
       {#if !gebucht && v.zustand !== 'erledigt_ohne_buchung'}
         <button type="button" class="btn" onclick={() => (erledigenFrage = true)}>{t('vorgang.ohne_buchung')}</button>
       {/if}
-      {#if bearbeitbar && bd}
-        <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t('vorgang.korrektur_speichern')}</button>
+      {#if bearbeitbar && (bd || gebucht)}
+        <!-- booked without Belegdaten (by hand): saving them completes the Beleg, no Buchung changes -->
+        <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t(bd ? 'vorgang.korrektur_speichern' : 'er.belegdaten_speichern')}</button>
       {/if}
       {#if bearbeitbar && !gebucht && zeilen.length && !offen}
         <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen || frageOffen(zeilen, liste) || (leer && zeilen.every((z) => !z.brutto && !z.netto))} onclick={buchen}>{t(leer ? 'belege.buchen' : 'karte.passt')}</button>

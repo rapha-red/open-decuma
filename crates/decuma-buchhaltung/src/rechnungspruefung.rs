@@ -10,9 +10,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::eingang::{Belegart, Felder};
 
-/// The limit of a small-amount invoice: gross total at most 250 euro (§ 33 Satz 1 UStDV, "nicht
-/// übersteigt": 250.00 is one, 250.01 is not).
-pub const KLEINBETRAG: Betrag = Betrag::from_parts(25000, 0, 0, false, 2);
+/// The limit of a small-amount invoice on day `tag` (rule data `grenze` `kleinbetragsrechnung`, § 33
+/// Satz 1 UStDV, "nicht übersteigt": the limit itself is one, a cent above is not).
+pub async fn kleinbetrag_grenze(ctx: &mut Ctx, tag: chrono::NaiveDate) -> Result<Betrag, Error> {
+    let v = crate::regeln::version(ctx, "grenze", "kleinbetragsrechnung", tag).await?;
+    v.inhalt
+        .iter()
+        .find(|e| e["schluessel"] == "gesamtbetrag")
+        .and_then(|e| e["betrag"].as_str()?.parse().ok())
+        .ok_or_else(|| crate::internal("grenze kleinbetragsrechnung gesamtbetrag"))
+}
 
 /// One requirement and whether the Belegdaten state it.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -43,9 +50,10 @@ fn da(f: &Option<crate::eingang::Feld<String>>) -> bool {
     f.as_ref().is_some_and(|x| !x.wert.trim().is_empty())
 }
 
-/// The requirements of the Belegdaten `f` of an invoice of `brutto` euro in total.
-pub fn pruefen(f: &Felder, brutto: Betrag) -> Ergebnis {
-    let klein = brutto <= KLEINBETRAG;
+/// The requirements of the Belegdaten `f` of an invoice of `brutto` euro in total; `grenze` is the
+/// limit of a small-amount invoice ([`kleinbetrag_grenze`]).
+pub fn pruefen(f: &Felder, brutto: Betrag, grenze: Betrag) -> Ergebnis {
+    let klein = brutto <= grenze;
     let mut p = vec![];
     let mut pr = |code, ok, norm, angabe| p.push(Pruefung { code, ok, norm, angabe });
     if klein {
@@ -132,10 +140,135 @@ pub fn pruefen(f: &Felder, brutto: Betrag) -> Ergebnis {
             "Steuersatz und Steuerbetrag",
         );
     }
+    pr(
+        "steuer_nicht_zu_hoch",
+        f.zeilen.iter().all(steuer_nicht_zu_hoch),
+        "§ 14c Abs. 1 UStG; § 15 Abs. 1 Satz 1 Nr. 1 UStG",
+        "Steuerbetrag nicht höher als die gesetzlich geschuldete Steuer",
+    );
     Ergebnis {
         kleinbetrag: klein,
         pruefungen: p,
     }
+}
+
+/// A line that states its tax shows at most what its rate yields on its Entgelt: a higher amount is
+/// owed by the issuer under § 14c Abs. 1 UStG and is no Vorsteuer (Abschnitt 15.2 Abs. 1 Satz 2
+/// UStAE; kb umsatzsteuer/storno-und-14c.md, Fall b1; kb buchfuehrung/dauerschuldverhaeltnis-
+/// vertrag-als-beleg.md: "höchstens die gesetzlich geschuldete"). A line without a rate, a tax or an
+/// amount is not judged here (the data checks above name what is missing).
+pub fn steuer_nicht_zu_hoch(z: &crate::eingang::ZeileFelder) -> bool {
+    let w = |f: &Option<crate::eingang::Feld<Betrag>>| f.as_ref().map(|x| x.wert);
+    let (Some(satz), Some(steuer)) = (w(&z.steuersatz), w(&z.steuer)) else {
+        return true;
+    };
+    let gesetzlich = match (w(&z.netto), w(&z.brutto)) {
+        (Some(n), _) => crate::regeln::steuer_aus_netto(n, satz),
+        (None, Some(b)) => crate::regeln::steuer_aus_brutto(b, satz),
+        (None, None) => return true,
+    };
+    steuer <= gesetzlich
+}
+
+/// Whether the duty to issue an e-invoice reached an incoming invoice that is no e-invoice (kb
+/// accounting/e-rechnung.md, "Anwendungsbereich", "Stichtage der Ausstellungspflicht" and
+/// "Vorsteuerabzug bei falschem Format"; catalog re-eingang-013 and -014).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Formbefund {
+    /// No duty: an e-invoice, an issuer abroad, a small-amount invoice, a Fahrausweis or contract,
+    /// or a transition of § 27 Abs. 38 Nr. 1 UStG covers it.
+    Frei,
+    /// § 27 Abs. 38 Nr. 2 UStG: allowed only if the issuer's Gesamtumsatz of the previous year was
+    /// at most the limit; the recipient may rely on it unless known facts speak against it (BMF vom
+    /// 15.10.2024, Rn. 59).
+    Umsatzgrenze,
+    /// The duty applied: dem Grunde nach no Vorsteuer (BMF vom 15.10.2024, Rn. 56).
+    Pflicht,
+}
+
+/// `inland`: the issuer sits at home (both sides at home, § 14 Abs. 2 Satz 2 Nr. 1 UStG); the
+/// Mandant is the business recipient. `ausgestellt` stands for the day of transmission.
+pub fn format_befund(
+    u: &crate::rechnung::Uebergang,
+    inland: bool,
+    belegart: Option<Belegart>,
+    strukturiert: bool,
+    leistung: chrono::NaiveDate,
+    ausgestellt: chrono::NaiveDate,
+    brutto: Betrag,
+) -> Formbefund {
+    use crate::rechnung::{ERechnungLage, e_rechnung_lage};
+    if strukturiert
+        || !inland
+        || brutto <= u.kleinbetrag
+        || !matches!(belegart, None | Some(Belegart::Rechnung))
+        || leistung < u.nr_1.leistung_ab
+    {
+        return Formbefund::Frei;
+    }
+    match e_rechnung_lage(u, leistung, ausgestellt, true) {
+        ERechnungLage::Pflicht => Formbefund::Pflicht,
+        ERechnungLage::Umsatzgrenze => Formbefund::Umsatzgrenze,
+        _ => Formbefund::Frei,
+    }
+}
+
+/// Signs that the issuer may sit abroad: a USt-IdNr. of another member state (two letters other
+/// than DE in front), or amounts in another currency. They decide nothing (kb
+/// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
+/// Ausland": the seat on a card payment and the currency decide nothing); they raise the Rückfrage
+/// `lieferant_sitz` before German tax is taken as Vorsteuer.
+pub fn ausland_moeglich(f: &Felder) -> bool {
+    let id = f
+        .aussteller_steuernummer
+        .as_ref()
+        .map(|x| x.wert.trim().to_uppercase())
+        .unwrap_or_default();
+    // A USt-IdNr.: the country code, then mostly digits (synthetic: IE9999999XX). leakguard: allow
+    let laenderkennung = id.chars().take(2).all(|c| c.is_ascii_alphabetic())
+        && !id.starts_with("DE")
+        && id.chars().filter(char::is_ascii_digit).count() >= 5;
+    let waehrung = f
+        .waehrung
+        .as_ref()
+        .is_some_and(|w| !w.wert.trim().eq_ignore_ascii_case("EUR"));
+    laenderkennung || waehrung
+}
+
+/// The Rückfrage on the seat of the issuer of an invoice with German tax that may come from abroad.
+pub const SITZ_RUECKFRAGE: &str = "lieferant_sitz";
+
+/// The answers to `lieferant_sitz`, as their codes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SitzAntwort {
+    /// At home, or through a business establishment at home that takes part (its German USt-IdNr.
+    /// on the invoice), or goods from a warehouse at home with German tax: Vorsteuer Kennzahl 66.
+    Inland,
+    /// In another member state: the recipient owes the tax (§ 13b UStG).
+    Eu,
+    /// In a third country: the recipient owes the tax (§ 13b Abs. 2 Nr. 1 UStG).
+    Drittland,
+}
+
+impl SitzAntwort {
+    pub const CODES: [&'static str; 3] = ["inland", "eu", "drittland"];
+    pub fn aus(code: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::Value::String(code.into())).ok()
+    }
+}
+
+/// The way the person names for Vorsteuer from an invoice that should have been an e-invoice
+/// (BMF vom 15.10.2024, Rn. 58 and 59; the third way, the corrected e-invoice, is
+/// `auf_berichtigung_warten`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FormWeg {
+    /// The material conditions of the deduction are proven otherwise (Rn. 58).
+    ObjektiverNachweis,
+    /// You could assume that the issuer used a transition of § 27 Abs. 38 UStG (Rn. 59).
+    UebergangsregelAngenommen,
 }
 
 /// The warning text of the missing data.
@@ -280,7 +413,9 @@ pub fn berichtigung_wirkt_zurueck(f: &Felder) -> bool {
 
 /// Marks a Beleg booked without Vorsteuer as waiting for the corrected invoice (Regel 2).
 pub(crate) async fn warten(ctx: &mut Ctx, beleg: Uuid, buchung: Uuid, f: &Felder, brutto: Betrag) -> Result<(), Error> {
-    let fehlend: Vec<&str> = pruefen(f, brutto).fehlend().iter().map(|p| p.angabe).collect();
+    let tag = f.belegdatum.as_ref().map_or(ctx.heute(), |x| x.wert);
+    let grenze = kleinbetrag_grenze(ctx, tag).await?;
+    let fehlend: Vec<&str> = pruefen(f, brutto, grenze).fehlend().iter().map(|p| p.angabe).collect();
     let fehlend = if fehlend.is_empty() {
         "eine unzutreffende Angabe".to_string()
     } else {
@@ -464,7 +599,9 @@ impl Command for Lesen {
             .map_err(crate::internal)?
             .ok_or_else(|| crate::not_found("Belegdaten", "Belegdaten zu diesem Beleg"))?;
         let brutto = brutto_der_felder(&f);
-        Ok(pruefen(&f, brutto))
+        let tag = f.belegdatum.as_ref().map_or(ctx.heute(), |x| x.wert);
+        let grenze = kleinbetrag_grenze(ctx, tag).await?;
+        Ok(pruefen(&f, brutto, grenze))
     }
 }
 
@@ -487,11 +624,15 @@ pub fn brutto_der_felder(f: &Felder) -> Betrag {
 /// A document marked as a small-amount invoice above the limit: it needs every datum of § 14
 /// Abs. 4 UStG (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Kleinbetragsrechnung bis 250
 /// Euro"; § 33 Satz 1 UStDV). The warning `kleinbetrag_ueberschritten`.
-pub fn kleinbetrag_ueberschritten(b: Option<Belegart>, brutto: Betrag) -> Option<(String, String)> {
-    (b == Some(Belegart::Kleinbetragsrechnung) && brutto > KLEINBETRAG).then(|| {
+pub fn kleinbetrag_ueberschritten(b: Option<Belegart>, brutto: Betrag, grenze: Betrag) -> Option<(String, String)> {
+    (b == Some(Belegart::Kleinbetragsrechnung) && brutto > grenze).then(|| {
         (
-            format!("The invoice totals {brutto} euro, above the 250 euro of a small-amount invoice (§ 33 Satz 1 UStDV); it needs every datum of § 14 Abs. 4 UStG."),
-            format!("Die Rechnung beträgt {} €, mehr als die 250 € einer Kleinbetragsrechnung (§ 33 Satz 1 UStDV); sie braucht alle Angaben nach § 14 Abs. 4 UStG.", brutto.to_string().replace('.', ",")),
+            format!("The invoice totals {brutto} euro, above the {grenze} euro of a small-amount invoice (§ 33 Satz 1 UStDV); it needs every datum of § 14 Abs. 4 UStG."),
+            format!(
+                "Die Rechnung beträgt {}, mehr als die {} einer Kleinbetragsrechnung (§ 33 Satz 1 UStDV); sie braucht alle Angaben nach § 14 Abs. 4 UStG.",
+                crate::DE.eur(brutto),
+                crate::DE.eur(grenze)
+            ),
         )
     })
 }
@@ -504,6 +645,8 @@ pub fn keine_rechnung(b: Option<Belegart>) -> bool {
 mod tests {
     use super::*;
     use crate::eingang::{Feld, ZeileFelder, Zustand};
+
+    const G: Betrag = Betrag::from_parts(25000, 0, 0, false, 2);
 
     fn s(x: &str) -> Option<Feld<String>> {
         Some(Feld {
@@ -548,7 +691,7 @@ mod tests {
     #[test]
     fn prueft_pflichtangaben_und_kleinbetrag() {
         let b1428: Betrag = "1428.00".parse().unwrap();
-        assert!(pruefen(&voll(), b1428).fehlend().is_empty(), "re-eingang-001");
+        assert!(pruefen(&voll(), b1428, G).fehlend().is_empty(), "re-eingang-001");
         for (code, f) in [
             (
                 "name_anschrift_empfaenger",
@@ -572,7 +715,7 @@ mod tests {
                 },
             ),
         ] {
-            let e = pruefen(&f, b1428);
+            let e = pruefen(&f, b1428, G);
             assert_eq!(
                 e.fehlend().iter().map(|p| p.code).collect::<Vec<_>>(),
                 [code],
@@ -582,7 +725,7 @@ mod tests {
         let mut ohne_steuer = voll();
         ohne_steuer.zeilen[0].steuer = None;
         assert_eq!(
-            pruefen(&ohne_steuer, b1428).fehlend()[0].norm,
+            pruefen(&ohne_steuer, b1428, G).fehlend()[0].norm,
             "§ 14 Abs. 4 Satz 1 Nr. 8 UStG",
             "re-eingang-002 nr 4"
         );
@@ -598,9 +741,9 @@ mod tests {
             }],
             ..Default::default()
         };
-        let e = pruefen(&bon, "250.00".parse().unwrap());
+        let e = pruefen(&bon, "250.00".parse().unwrap(), G);
         assert!(e.kleinbetrag && e.fehlend().is_empty(), "re-eingang-003");
-        let e = pruefen(&bon, "250.01".parse().unwrap());
+        let e = pruefen(&bon, "250.01".parse().unwrap(), G);
         assert!(!e.kleinbetrag && e.fehlend().len() >= 4, "re-eingang-004");
         let ohne_satz = Felder {
             zeilen: vec![ZeileFelder {
@@ -610,7 +753,7 @@ mod tests {
             ..bon
         };
         assert_eq!(
-            pruefen(&ohne_satz, "59.50".parse().unwrap()).fehlend()[0].code,
+            pruefen(&ohne_satz, "59.50".parse().unwrap(), G).fehlend()[0].code,
             "entgelt_und_steuer",
             "re-eingang-006"
         );
@@ -620,8 +763,9 @@ mod tests {
 /// One row of the section Ausgaben > Eingangsrechnungen.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingangsrechnungszeile {
-    pub vorgang_id: Uuid,
-    pub beleg_id: Uuid,
+    /// Null for a Verbindlichkeit whose Beleg belongs to no Vorgang.
+    pub vorgang_id: Option<Uuid>,
+    pub beleg_id: Option<Uuid>,
     /// The state of the Vorgang.
     pub zustand: String,
     pub lieferant: Option<String>,
@@ -639,6 +783,10 @@ pub struct Eingangsrechnungszeile {
     pub buchung_id: Option<Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
     pub wartet_auf_berichtigung: Option<String>,
+    /// A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its
+    /// text stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.
+    pub ohne_belegdaten: bool,
+    pub buchungstext: Option<String>,
 }
 
 const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten {
@@ -663,19 +811,21 @@ type ZeileRow = (
     Uuid,
     Uuid,
     String,
-    serde_json::Value,
+    Option<serde_json::Value>,
     Option<Uuid>,
     bool,
     Option<String>,
 );
 
 /// `eingangsrechnung.liste`: every Vorgang whose Beleg is an incoming invoice (Belegart rechnung or
-/// kleinbetragsrechnung, or booked as an expense), with its payment state and the check.
+/// kleinbetragsrechnung, or booked as an expense), with its payment state and the check; and every
+/// Verbindlichkeit booked without Belegdaten, so the list holds what the Offene Posten count as
+/// still to pay.
 pub struct EingangsrechnungListe;
 
 impl Command for EingangsrechnungListe {
     const NAME: &'static str = "eingangsrechnung.liste";
-    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.";
+    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
     const KIND: Kind = Kind::Query;
     type Payload = decuma_commands::liste::Listenabfrage;
     type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;
@@ -689,7 +839,7 @@ impl Command for EingangsrechnungListe {
                exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
              (select w.fehlend from berichtigung_erwartet w where w.beleg_id = b.id and w.zugang is null)
              from vorgang v join beleg b on b.vorgang_id = v.id
-             join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+             left join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
              where b.eigenbeleg is null",
         )
         .fetch_all(ctx.db())
@@ -704,10 +854,29 @@ impl Command for EingangsrechnungListe {
             .collect();
         let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.4).collect();
         let geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
+        // ponytail: today's limit for every row; per Belegdatum once the limit ever changes.
+        let grenze = kleinbetrag_grenze(ctx, ctx.heute()).await?;
         let mut zeilen = vec![];
+        let zahlung = |posten: Option<&crate::zahlung::OffenerPosten>, buchung: Option<Uuid>| match posten {
+            // Booked and paid at once (Bank, Kasse, privat ausgelegt): no Posten.
+            None if buchung.and_then(|b| geld.get(&b)).is_some_and(|g| g.2) => "bezahlt",
+            None => "ohne_posten",
+            Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
+            Some(p) if p.rest < p.betrag => "teilweise",
+            Some(_) => "offen",
+        };
         for (vorgang, beleg, zustand, felder, buchung, rf, wartet) in rows {
-            let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
-            let posten = buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b));
+            let ohne_belegdaten = felder.is_none();
+            let f: Felder = felder
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(crate::internal)?
+                .unwrap_or_default();
+            // The Posten of this Beleg (its latest Buchung may be the payment that cites it too).
+            let posten = alle
+                .iter()
+                .find(|p| p.beleg_ids.contains(&beleg))
+                .or_else(|| buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b)));
             let art = f.belegart.as_ref().map(|x| x.wert);
             let ausgabe = posten.is_some_and(|p| p.art == crate::zahlung::Art::Verbindlichkeit);
             let ausgang = posten.is_some_and(|p| p.art == crate::zahlung::Art::Forderung)
@@ -719,34 +888,64 @@ impl Command for EingangsrechnungListe {
             }
             let brutto = Some(brutto_der_felder(&f)).filter(|b| !b.is_zero());
             let pruefung = match brutto {
-                Some(b) if pruefen(&f, b).fehlend().is_empty() => "ok",
+                Some(b) if pruefen(&f, b, grenze).fehlend().is_empty() => "ok",
                 Some(_) => "fehlgeschlagen",
                 None => "nicht_geprueft",
             };
-            let zahlung = match posten {
-                // Booked and paid at once (Bank, Kasse, privat ausgelegt): no Posten.
-                None if buchung.and_then(|b| geld.get(&b)).is_some_and(|g| g.2) => "bezahlt",
-                None => "ohne_posten",
-                Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
-                Some(p) if p.rest < p.betrag => "teilweise",
-                Some(_) => "offen",
-            };
+            let p = posten.filter(|_| ohne_belegdaten);
             zeilen.push(Eingangsrechnungszeile {
-                vorgang_id: vorgang,
-                beleg_id: beleg,
+                vorgang_id: Some(vorgang),
+                beleg_id: Some(beleg),
                 zustand,
                 lieferant: f.aussteller.map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
-                belegdatum: f.belegdatum.map(|x| x.wert),
-                brutto,
+                belegdatum: f.belegdatum.map(|x| x.wert).or(p.map(|p| p.datum)),
+                brutto: brutto.or(p.map(|p| p.betrag)),
                 waehrung: f.waehrung.map_or_else(|| "EUR".into(), |x| x.wert),
-                zahlung: zahlung.into(),
+                zahlung: zahlung(posten, buchung).into(),
                 rest: posten.map(|p| p.rest),
                 posten_id: posten.map(|p| p.posten_id),
                 pruefung: pruefung.into(),
                 rueckfrage_offen: rf,
                 buchung_id: buchung,
                 wartet_auf_berichtigung: wartet,
+                ohne_belegdaten,
+                buchungstext: p.map(|p| p.text.clone()),
+            });
+        }
+        // A Verbindlichkeit no row above holds (its Beleg has no Vorgang, or is an Eigenbeleg).
+        let gezeigt: std::collections::HashSet<Uuid> = zeilen.iter().filter_map(|z| z.posten_id).collect();
+        let rest: Vec<_> = alle
+            .iter()
+            .filter(|p| p.art == crate::zahlung::Art::Verbindlichkeit && !gezeigt.contains(&p.posten_id))
+            .collect();
+        let belege: Vec<Uuid> = rest.iter().flat_map(|p| p.beleg_ids.iter().copied()).collect();
+        let mit_daten: std::collections::HashSet<Uuid> =
+            sqlx::query_scalar("select distinct beleg_id from belegdaten where beleg_id = any($1)")
+                .bind(&belege)
+                .fetch_all(ctx.db())
+                .await?
+                .into_iter()
+                .collect();
+        for p in rest {
+            zeilen.push(Eingangsrechnungszeile {
+                vorgang_id: p.vorgang,
+                beleg_id: p.beleg_ids.first().copied(),
+                zustand: "gebucht".into(),
+                lieferant: p.aussteller.clone(),
+                rechnungsnummer: p.rechnungsnummer.clone(),
+                belegdatum: Some(p.datum),
+                brutto: Some(p.betrag),
+                waehrung: "EUR".into(),
+                zahlung: zahlung(Some(p), Some(p.buchung_id)).into(),
+                rest: Some(p.rest),
+                posten_id: Some(p.posten_id),
+                pruefung: "nicht_geprueft".into(),
+                rueckfrage_offen: false,
+                buchung_id: Some(p.buchung_id),
+                wartet_auf_berichtigung: None,
+                ohne_belegdaten: !p.beleg_ids.iter().any(|b| mit_daten.contains(b)),
+                buchungstext: Some(p.text.clone()),
             });
         }
         q.anwenden(zeilen, &SPALTEN)

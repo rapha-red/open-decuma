@@ -14,7 +14,7 @@
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
   type Nutzung = NonNullable<NonNullable<typeof app.account>['nutzung']>
-  type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
+  type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'gewinn' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
   // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
   let rahmen = $state('skr04')
@@ -29,6 +29,8 @@
     vorname2: '',
     nachname2: '',
     name: '',
+    /** The Gewinnermittlung of a Selbstständige or a Personengesellschaft; a GmbH or UG has a Bilanz. */
+    gewinn: null as 'einnahmenueberschuss' | 'bilanz' | null,
     ust: null as 'ja' | 'klein' | null,
     vaz: null as 'monat' | 'quartal' | 'befreit' | null,
     beginn: '',
@@ -54,7 +56,9 @@
     if (a.art === 'selbst') s.push('taetigkeit')
     else if (a.art !== 'privat') s.push('form')
     s.push('person')
-    if (a.art !== 'privat') s.push('name', 'ust')
+    if (a.art !== 'privat') s.push('name')
+    if (a.art === 'selbst' || a.art === 'gesellschaft') s.push('gewinn')
+    if (a.art !== 'privat') s.push('ust')
     if (a.art !== 'privat' && a.ust === 'klein') s.push('beginn')
     if (a.art !== 'privat' && a.ust !== 'klein') s.push('vaz')
     if (a.art !== 'privat' && a.ust !== 'klein' && a.unbekannt) s.push('vorschlag')
@@ -100,6 +104,7 @@
     if (s === 'taetigkeit') return t(`ta.${a.taetigkeit}` as Key)
     if (s === 'person') return [`${a.vorname} ${a.nachname}`, a.zweite ? `${a.vorname2} ${a.nachname2}` : ''].filter(Boolean).join(', ')
     if (s === 'name') return a.name
+    if (s === 'gewinn') return t(`wert.gewinn.${a.gewinn}` as Key)
     if (s === 'ust') return t(a.ust === 'klein' ? 'antwort.ust.klein' : 'antwort.ust.ja')
     if (s === 'beginn') return datum(a.beginn)
     if (s === 'vaz') return t(a.unbekannt ? 'wert.vaz.unbekannt' : (`wert.vaz.${a.vaz}` as Key))
@@ -126,11 +131,12 @@
       if (avv) await command('account.rechtstexte_annehmen', { texte: [{ art: 'avv', version: avv.version }] })
       const r = await command(
         'mandant.anlegen',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
+        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
       if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
+      if (a.gewinn) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), gewinnermittlung: a.gewinn })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
       if (a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
       // The stated period holds for the calendar year; the backend dates it (D-274).
@@ -244,6 +250,15 @@
           <div class="field"><label for="ob-name">{t(a.art === 'selbst' ? 'feld.betrieb' : 'feld.firmenname')}</label><input id="ob-name" bind:value={a.name} required autocomplete="organization" /></div>
           <button class="btn primary">{t('aktion.weiter')}</button>
         </form>
+      {:else if schritt === 'gewinn'}
+        <div class="cards">
+          {#each ['einnahmenueberschuss', 'bilanz'] as const as k (k)}
+            <button type="button" class="card-btn" onclick={() => ((a.gewinn = k), weiter())}>
+              <span><span class="card-title">{t(`wert.gewinn.${k}`)}{#if k === 'einnahmenueberschuss' && a.art === 'selbst'}<span class="quiet small">{` ·\u00a0${t('ob.gewinn.vorschlag')}`}</span>{/if}</span><span class="quiet">{t(`wert.gewinn.${k}.zeile`)}</span></span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
       {:else if schritt === 'ust'}
         <div class="cards">
           {#each [['ja', 'antwort.ust.ja', null], ['klein', 'antwort.ust.klein', 'folge.kleinunternehmer']] as const as [k, label, zeile] (k)}

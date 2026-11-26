@@ -54,8 +54,12 @@
       f = leer()
       return
     }
+    p = null
+    const gesucht = id
+    // The form shows once the record has arrived, so nothing typed before is overwritten by it.
     query('geschaeftspartner.lesen', { geschaeftspartner_id: id! }).then(
       (r) => {
+        if (gesucht !== id) return
         p = r as typeof p
         f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.kundenart ?? 'unternehmer' }
       },
@@ -135,6 +139,7 @@
 {:else if form}
   <Sheet title={p ? p.name : t(rolle === 'kunde' ? 'gp.neu.kunde' : 'gp.neu.lieferant')} close={'#' + basis} {trail}>
     {#if id === 'neu'}<p class="quiet small">{t('gp.viele')} <a href={`#${basis}/import`}>{t('gp.import')}</a></p>{/if}
+    {#if id === 'neu' || p}
     <form id="gp-form" onsubmit={speichern}>
       <label class="field"><span>{t('gp.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
       <div class="paar">
@@ -181,6 +186,7 @@
         </div>
       {/if}
     </form>
+    {:else if !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
     <Warnungen {warnungen} />
     <Refusal {error} />
     {#if p}

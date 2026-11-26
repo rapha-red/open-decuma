@@ -60,6 +60,10 @@ pub struct AnlegenPayload {
     /// The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
     #[serde(default)]
     pub kontenrahmen: Option<String>,
+    /// natürliche Person only: true for a household (it keeps the private shell when it adds a
+    /// Betrieb), false for a Selbstständige; left out, a household while it has no Betrieb.
+    #[serde(default)]
+    pub haushalt: Option<bool>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -207,6 +211,14 @@ impl Command for Anlegen {
             return Err(Error::new(Code::Validation, "only a natürliche Person has Personen")
                 .de("Nur eine natürliche Person hat Personen."));
         }
+        if !natuerlich && p.haushalt.is_some() {
+            return Err(
+                Error::new(Code::Validation, "only a natürliche Person is a household or not")
+                    .de("Nur bei einer natürlichen Person gibt es die Angabe Haushalt.")
+                    .next("Leave haushalt out.")
+                    .next_de("Lass die Angabe Haushalt weg."),
+            );
+        }
         if natuerlich && p.betrieb.is_some() {
             return Err(Error::new(
                 Code::Validation,
@@ -240,11 +252,11 @@ impl Command for Anlegen {
             (true, None) => {}
         }
         let id = MandantId::new();
-        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "personen": p.personen });
+        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "personen": p.personen, "haushalt": p.haushalt });
         ctx.set_target(Target::Mandant(id)).await?;
         sqlx::query(
-            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id, rechtsform)
-             values ($1, $2, $3, $4, $5, $6)",
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id, rechtsform, haushalt)
+             values ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(id.0)
         .bind(&p.anzeigename)
@@ -252,6 +264,7 @@ impl Command for Anlegen {
         .bind(p.mandantenart.as_str())
         .bind(account.0)
         .bind(p.rechtsform.map(Rechtsform::as_str))
+        .bind(p.haushalt)
         .execute(ctx.db())
         .await?;
         let mut personen = vec![];
@@ -385,6 +398,8 @@ pub struct MandantInfo {
     pub mandant_id: MandantId,
     pub anzeigename: String,
     pub mandantenart: Mandantenart,
+    /// natürliche Person: true for a household, false for a Selbstständige; null when not stated.
+    pub haushalt: Option<bool>,
     /// none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen).
     pub rechtsform: Option<Rechtsform>,
     /// A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.
@@ -397,6 +412,15 @@ pub struct MandantInfo {
     pub strasse: Option<String>,
     pub plz: Option<String>,
     pub ort: Option<String>,
+    /// Wirtschafts-Identifikationsnummer (§ 139c AO), given by the Finanzverwaltung.
+    pub wirtschafts_idnr: Option<String>,
+    /// Unternehmernummer of the Unfallversicherung.
+    pub unternehmernummer: Option<String>,
+    /// Betriebsnummer of the Bundesagentur für Arbeit (§ 18i SGB IV).
+    pub betriebsnummer: Option<String>,
+    /// The day each number arrived, by field (steuernummer, ust_idnr, wirtschafts_idnr,
+    /// unternehmernummer, betriebsnummer).
+    pub zugang: std::collections::BTreeMap<String, NaiveDate>,
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
     /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
@@ -437,6 +461,17 @@ impl Command for Lesen {
             .bind(id)
             .fetch_one(ctx.db())
             .await?;
+        let (wirtschafts_idnr, unternehmernummer, betriebsnummer, zugang): (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Value,
+        ) = sqlx::query_as(
+            "select wirtschafts_idnr, unternehmernummer, betriebsnummer, nummern_zugang from mandant where mandant_id = $1",
+        )
+        .bind(id)
+        .fetch_one(ctx.db())
+        .await?;
         let personen: Vec<(Uuid, String, String)> =
             sqlx::query_as("select id, vorname, nachname from person order by angelegt_am, id")
                 .fetch_all(ctx.db())
@@ -448,6 +483,10 @@ impl Command for Lesen {
         )
                 .fetch_all(ctx.db())
                 .await?;
+        let haushalt: Option<bool> = sqlx::query_scalar("select haushalt from mandant where mandant_id = $1")
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
         let heute = ctx.heute();
         let bilanz = !betriebe.is_empty() && gewinnermittlung(ctx, heute).await? == Some(Gewinnermittlung::Bilanz);
         let mandantenart = Mandantenart::parse(&art)?;
@@ -461,6 +500,7 @@ impl Command for Lesen {
             mandant_id: MandantId(id),
             anzeigename,
             mandantenart,
+            haushalt,
             rechtsform,
             steuernummer,
             ust_idnr,
@@ -470,6 +510,10 @@ impl Command for Lesen {
             strasse,
             plz,
             ort,
+            wirtschafts_idnr,
+            unternehmernummer,
+            betriebsnummer,
+            zugang: serde_json::from_value(zugang).unwrap_or_default(),
             personen: personen
                 .into_iter()
                 .map(|(id, vorname, nachname)| PersonInfo { id, vorname, nachname })
@@ -518,6 +562,23 @@ pub struct StammdatenPayload {
     pub plz: Option<String>,
     #[serde(default)]
     pub ort: Option<String>,
+    /// Wirtschafts-Identifikationsnummer; it begins with "DE" (§ 139c Abs. 1 AO).
+    #[serde(default)]
+    pub wirtschafts_idnr: Option<String>,
+    /// Unternehmernummer of the Unfallversicherung.
+    #[serde(default)]
+    pub unternehmernummer: Option<String>,
+    /// Betriebsnummer of the Bundesagentur für Arbeit.
+    #[serde(default)]
+    pub betriebsnummer: Option<String>,
+    /// The day the numbers given in this call arrived (the letter of the Finanzamt, the BZSt, the
+    /// Berufsgenossenschaft or the Bundesagentur); kept per number.
+    #[serde(default)]
+    pub zugegangen_am: Option<NaiveDate>,
+    /// The day the seat or the management moved, when the new Anschrift is such a move: it raises
+    /// the one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.
+    #[serde(default)]
+    pub sitzverlegung_am: Option<NaiveDate>,
 }
 
 /// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
@@ -584,6 +645,34 @@ impl Command for StammdatenSetzen {
                 .next_de("Gib die Steuernummer wie auf dem Bescheid an oder prüfe die 13 Ziffern."));
             }
         }
+        if p.wirtschafts_idnr
+            .as_deref()
+            .is_some_and(|w| !w.trim().is_empty() && !w.trim().starts_with("DE"))
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "a Wirtschafts-Identifikationsnummer begins with DE (§ 139c Abs. 1 AO)",
+            )
+            .de("Eine Wirtschafts-Identifikationsnummer beginnt mit DE (§ 139c Abs. 1 AO).")
+            .next("Copy it from the letter of the Finanzamt.")
+            .next_de("Übernimm sie aus dem Schreiben des Finanzamts."));
+        }
+        let zugang: serde_json::Map<String, Value> = p
+            .zugegangen_am
+            .map(|d| {
+                [
+                    ("steuernummer", &p.steuernummer),
+                    ("ust_idnr", &p.ust_idnr),
+                    ("wirtschafts_idnr", &p.wirtschafts_idnr),
+                    ("unternehmernummer", &p.unternehmernummer),
+                    ("betriebsnummer", &p.betriebsnummer),
+                ]
+                .into_iter()
+                .filter(|(_, v)| v.is_some())
+                .map(|(k, _)| (k.to_string(), json!(d)))
+                .collect()
+            })
+            .unwrap_or_default();
         // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
         let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
             || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
@@ -603,7 +692,9 @@ impl Command for StammdatenSetzen {
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
                registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer),
-               strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort)
+               strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort),
+               wirtschafts_idnr = coalesce($11, wirtschafts_idnr), unternehmernummer = coalesce($12, unternehmernummer),
+               betriebsnummer = coalesce($13, betriebsnummer), nummern_zugang = nummern_zugang || $14
              where mandant_id = $1",
         )
         .bind(ctx.target.id())
@@ -616,8 +707,30 @@ impl Command for StammdatenSetzen {
         .bind(&p.strasse)
         .bind(&p.plz)
         .bind(&p.ort)
+        .bind(&p.wirtschafts_idnr)
+        .bind(&p.unternehmernummer)
+        .bind(&p.betriebsnummer)
+        .bind(Value::Object(zugang))
         .execute(ctx.db())
         .await?;
+        if let Some(am) = p.sitzverlegung_am {
+            let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+            let anschrift = [p.strasse.as_deref(), p.plz.as_deref(), p.ort.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ");
+            sqlx::query(
+                "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, 'sitzverlegung', $3, $4, $5)",
+            )
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(json!({ "am": am, "anschrift": anschrift }))
+            .bind(actor)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
         ctx.emit("stammdaten.geaendert", json!({}));
         Ok(StammdatenGesetzt { gesetzt: p, vorher })
     }
@@ -711,18 +824,68 @@ pub enum Gewinnermittlung {
 
 /// The Gewinnermittlung on a day: always `bilanz` for a Kapitalgesellschaft (GmbH, UG: § 13 Abs. 3
 /// GmbHG, § 6 Abs. 1, § 238 Abs. 1 HGB, § 140 AO, kb jahresabschluss/euer-und-anlage-aveuer.md),
-/// else the master data; none when unset.
+/// else the master data; none when unset. The first value recorded holds from the start of the
+/// first Wirtschaftsjahr in Decuma (the year the Mandant was created, or of its earliest Buchung),
+/// so no year kept in Decuma is asked twice and no year before Decuma is claimed.
 pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Gewinnermittlung>, Error> {
     if roh(ctx).await?.1.is_some_and(Rechtsform::kapitalgesellschaft) {
         return Ok(Some(Gewinnermittlung::Bilanz));
     }
     let v: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+        "select coalesce(
+           (select wert from stammdaten_stand where feld = 'gewinnermittlung' and gueltig_ab <= $1
+             order by gueltig_ab desc limit 1),
+           (select wert from stammdaten_stand where feld = 'gewinnermittlung' and $1 >= (
+              select make_date(extract(year from a)::int - (extract(month from a)::int < m)::int, m, 1)
+              from (select least((select min(datum) from buchung), (select erstellt_am::date from mandant where mandant_id = $2)) a,
+                           coalesce((select (wert #>> '{}')::int from stammdaten_stand where feld = 'wirtschaftsjahr_beginn_monat'
+                                     order by gueltig_ab limit 1), 1) m) x)
+             order by gueltig_ab limit 1))",
     )
     .bind(tag)
+    .bind(ctx.target.id())
     .fetch_optional(ctx.db())
-    .await?;
+    .await?
+    .flatten();
     v.map(serde_json::from_value).transpose().map_err(internal)
+}
+
+/// The proposal while the Gewinnermittlung is unset (kb jahresabschluss/euer-und-anlage-aveuer.md,
+/// "Wer die Einnahmenüberschussrechnung nutzen darf"): `bilanz` for a Kapitalgesellschaft (no
+/// choice); the Einnahmenüberschussrechnung for a natürliche Person, which a Freiberufler may always
+/// use and a Gewerbetreibender without Buchführungspflicht until the Finanzamt's notice; the
+/// person confirms it. None for a Personengesellschaft.
+pub fn vorschlag(art: Mandantenart, rf: Option<Rechtsform>) -> Option<Gewinnermittlung> {
+    if rf.is_some_and(Rechtsform::kapitalgesellschaft) {
+        Some(Gewinnermittlung::Bilanz)
+    } else if art == Mandantenart::NatuerlichePerson {
+        Some(Gewinnermittlung::Einnahmenueberschuss)
+    } else {
+        None
+    }
+}
+
+pub async fn gewinnermittlung_vorschlag(ctx: &mut Ctx) -> Result<Option<Gewinnermittlung>, Error> {
+    let (art, rf) = roh(ctx).await?;
+    Ok(vorschlag(art, rf))
+}
+
+/// The Rückfrage for an unset Gewinnermittlung, with the proposal: an unset value is asked, never
+/// read as either way.
+pub async fn gewinnermittlung_fehlt(ctx: &mut Ctx) -> Result<Error, Error> {
+    let e = Error::new(
+        Code::Conflict,
+        "how this Betrieb determines its profit is not stated yet",
+    )
+    .de("Wie dieser Betrieb den Gewinn ermittelt, ist noch nicht angegeben.");
+    Ok(match gewinnermittlung_vorschlag(ctx).await? {
+        Some(Gewinnermittlung::Einnahmenueberschuss) => e
+            .next("Confirm the proposal, the Einnahmenüberschussrechnung, or choose bilanz: stammdaten.ab_setzen with gewinnermittlung (in the app: Steuern > Einstellungen).")
+            .next_de("Vorschlag Einnahmenüberschussrechnung unter Steuern > Einstellungen bestätigen oder Bilanz wählen"),
+        _ => e
+            .next("State it: stammdaten.ab_setzen with gewinnermittlung einnahmenueberschuss or bilanz (in the app: Steuern > Einstellungen).")
+            .next_de("Gewinnermittlung unter Steuern > Einstellungen angeben"),
+    })
 }
 
 pub struct StammdatenAbSetzen;
@@ -787,7 +950,7 @@ impl Command for StammdatenAbSetzen {
         }
         if p.kleinunternehmer == Some(true) {
             let verzicht: Option<NaiveDate> = sqlx::query_scalar(
-                "select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
+                "select max(gueltig_ab) from stammdaten_stand where feld = 'kleinunternehmer_verzicht' and wert = 'true'::jsonb",
             )
             .fetch_one(ctx.db())
             .await?;
@@ -811,7 +974,7 @@ impl Command for StammdatenAbSetzen {
         if p.kleinunternehmer == Some(true)
             && p.gueltig_ab == ctx.heute()
             && !sqlx::query_scalar::<_, bool>(
-                "select exists(select 1 from stammdaten_verlauf where feld = 'kleinunternehmer')",
+                "select exists(select 1 from stammdaten_stand where feld = 'kleinunternehmer')",
             )
             .fetch_one(ctx.db())
             .await?
@@ -846,7 +1009,7 @@ impl Command for StammdatenAbSetzen {
         if p.voranmeldungszeitraum.is_some()
             && p.gueltig_ab == ctx.heute()
             && !sqlx::query_scalar::<_, bool>(
-                "select exists(select 1 from stammdaten_verlauf where feld = 'voranmeldungszeitraum')",
+                "select exists(select 1 from stammdaten_stand where feld = 'voranmeldungszeitraum')",
             )
             .fetch_one(ctx.db())
             .await?
@@ -931,7 +1094,7 @@ impl Command for StammdatenAbSetzen {
         let mut frueher_geaendert = false;
         for (feld, wert) in felder.into_iter().filter(|(_, w)| !w.is_null()) {
             any = true;
-            let hat_wert: bool = sqlx::query_scalar("select exists(select 1 from stammdaten_verlauf where feld = $1)")
+            let hat_wert: bool = sqlx::query_scalar("select exists(select 1 from stammdaten_stand where feld = $1)")
                 .bind(feld)
                 .fetch_one(ctx.db())
                 .await?;
@@ -941,7 +1104,8 @@ impl Command for StammdatenAbSetzen {
                 "voranmeldungszeitraum" => vaz_ab,
                 _ => p.gueltig_ab,
             };
-            let res = sqlx::query(
+            // Set again for the same day, the newest entry wins (stammdaten_stand): a correction.
+            sqlx::query(
                 "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, $2, $3, $4, $5)",
             )
             .bind(ctx.target.id())
@@ -950,23 +1114,7 @@ impl Command for StammdatenAbSetzen {
             .bind(wert)
             .bind(ctx.now)
             .execute(ctx.db())
-            .await;
-            if let Err(sqlx::Error::Database(e)) = &res
-                && e.code().as_deref() == Some("23505")
-            {
-                return Err(Error::new(
-                    Code::Conflict,
-                    format!(
-                        "{feld} has a value from {} already; set it from another date",
-                        p.gueltig_ab
-                    ),
-                )
-                .de(format!(
-                    "Für diese Angabe gibt es schon einen Wert ab {}; setze sie ab einem anderen Tag.",
-                    p.gueltig_ab
-                )));
-            }
-            res?;
+            .await?;
         }
         if !any && p.taetigkeit_beginn != Some(true) {
             return Err(Error::new(Code::Validation, "give at least one field").de("Gib mindestens ein Feld an."));
@@ -1003,7 +1151,7 @@ impl Command for StammdatenVerlauf {
     type Output = Vec<Verlaufseintrag>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Verlaufseintrag>, Error> {
         let rows: Vec<(String, NaiveDate, Value, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "select feld, gueltig_ab, wert, erfasst_am from stammdaten_verlauf order by feld, gueltig_ab desc",
+            "select feld, gueltig_ab, wert, erfasst_am from stammdaten_stand order by feld, gueltig_ab desc",
         )
         .fetch_all(ctx.db())
         .await?;
@@ -1092,7 +1240,7 @@ impl Command for StammdatenGueltig {
     type Output = StammdatenAmTag;
     async fn handle(p: Datum, ctx: &mut Ctx) -> Result<StammdatenAmTag, Error> {
         let rows: Vec<(String, Value)> = sqlx::query_as(
-            "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
+            "select distinct on (feld) feld, wert from stammdaten_stand where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
         .bind(p.datum)
         .fetch_all(ctx.db())

@@ -96,3 +96,27 @@ test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant
   await expect(page.getByTestId('v-mandant')).toHaveText('Einzel Muster GmbH')
   await expect(page.locator('main')).not.toContainText('Mandant')
 })
+
+test('Freigabeklassen: der Schlüssel und die Zustimmung einer App zeigen dieselbe Liste; Meldungen übermittelt eine App nie, mit Grund', async ({ page }) => {
+  await page.route('**/v1/queries/installation.links', async (r) => {
+    const echt = await r.fetch()
+    await r.fulfill({ response: echt, json: { ...(await echt.json()), mcp: 'oauth' } })
+  })
+  // what an app asks for without a scope: every class it can get (the server's list without filing)
+  await page.route('**/v1/queries/oauth.anfrage', (r) =>
+    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, angefragt: ['ledger_write', 'money', 'external_communication', 'sammelkorrektur', 'einreichung'], ablehnen: 'https://example.com/nein' } }),
+  )
+  await konto(page, { mandant: 'Klassen Muster GmbH' })
+  const namen = async (feld: import('@playwright/test').Locator) => (await feld.locator('label.check:has(input[type=checkbox])').allInnerTexts()).map((x) => x.split('\n')[0].trim())
+  await page.goto('/#/konto/automatisierung/schnittstellen/schluessel/neu')
+  const dialog = page.getByRole('dialog', { name: 'Schlüssel erstellen' })
+  await expect(dialog.getByLabel('Buchen')).toBeVisible()
+  const schluessel = await namen(dialog)
+  await page.goto('/#/verbinden?client_id=c-1&redirect_uri=https://example.com/cb&state=s&code_challenge=x&code_challenge_method=S256&response_type=code')
+  await page.getByLabel('Lesen und selbst handeln bei').check()
+  const form = page.locator('#verbinden-form')
+  await expect(form.getByLabel('Buchen')).toBeVisible()
+  expect(await namen(form)).toEqual(schluessel)
+  await expect(form.getByRole('checkbox', { name: /Meldungen übermitteln/ })).toBeDisabled()
+  await expect(form.getByTestId('klasse-nie')).toHaveText('Nie für eine verbundene App: Meldungen übermittelst du selbst oder ein API-Schlüssel, den du dafür anlegst.')
+})

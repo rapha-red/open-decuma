@@ -303,14 +303,7 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
             api.auth.authenticate(headers, entry.scope, entry.public).await?
         };
         sprache = asked.or(caller.sprache).unwrap_or_default();
-        let idempotency_key = headers
-            .get(IDEMPOTENCY_KEY)
-            .map(|v| v.to_str().map(str::to_string))
-            .transpose()
-            .map_err(|_| {
-                Error::new(Code::Validation, "idempotency key is not visible ASCII")
-                    .de("Der Idempotency-Key darf nur sichtbare ASCII-Zeichen enthalten.")
-            })?;
+        let idempotency_key = headers.get(IDEMPOTENCY_KEY).map(idempotency_key).transpose()?;
         let call = Call {
             actor: caller.actor,
             session: caller.session,
@@ -329,6 +322,29 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
     }
     .await;
     (result, sprache)
+}
+
+/// The Idempotency-Key header: 1 to 255 visible ASCII characters (docs/sdk.md, Idempotency).
+fn idempotency_key(v: &HeaderValue) -> Result<String, Error> {
+    let (en, de) = match v.to_str() {
+        Err(_) => (
+            "the Idempotency-Key header holds characters other than visible ASCII".to_string(),
+            "Der Header Idempotency-Key enthält andere Zeichen als sichtbare ASCII-Zeichen.".to_string(),
+        ),
+        Ok(k) if k.trim().is_empty() => (
+            "the Idempotency-Key header is empty".into(),
+            "Der Header Idempotency-Key ist leer.".into(),
+        ),
+        Ok(k) if k.len() > 255 => (
+            format!("the Idempotency-Key header has {} characters; at most 255", k.len()),
+            format!("Der Header Idempotency-Key hat {} Zeichen; höchstens 255.", k.len()),
+        ),
+        Ok(k) => return Ok(k.to_string()),
+    };
+    Err(Error::new(Code::Validation, en)
+        .de(de)
+        .next("Send an Idempotency-Key of 1 to 255 visible ASCII characters, such as a UUID or an id of the work (a Beleg hash, a bank transaction id).")
+        .next_de("Sende einen Idempotency-Key aus 1 bis 255 sichtbaren ASCII-Zeichen, etwa eine UUID oder eine Id der Arbeit (Hash eines Belegs, Id eines Bankumsatzes)."))
 }
 
 async fn openapi_route(State(api): State<Api>) -> Json<Value> {

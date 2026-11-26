@@ -1,0 +1,26 @@
+# The Transparenzregister (Verwaltung 2, #134): the yearly fee, shown beside the yearly check of the
+# details with the Feststellung. Own version id beside `verwaltung pflichten`, whose loaded version
+# never changes (ADR 0016). Read by decuma-verwaltung::pflichten through the calendar.
+art = "verwaltung"
+kennung = "transparenzregister"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/trgebv_2020/anlage.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+# Transparenzregister (kb verwaltung/offenlegung-feststellung-transparenzregister.md, "Transparenzregister"
+# and "Anwendung"): the yearly fee for keeping the register, an entry of the calendar beside the yearly
+# check of the details with the Feststellung.
+[[eintrag]]
+schluessel = "transparenzregister_gebuehr"
+wert = "19.80"
+norm = "§ 24 Abs. 1 Satz 1 GwG mit TrGebV, Anlage Nr. 1: ab dem Gebührenjahr 2024 19,80 Euro jährlich"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/trgebv_2020/anlage.html"
+abgerufen_am = 2026-11-23

@@ -27,6 +27,8 @@ Commands:
           Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
   abschluss.arbeitsmappe
           The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
+  abschluss.feststellungsbeschluss
+          The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen.
   abschluss.vorschlaege
           The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
   abschlussbuchung.anpassen
@@ -71,6 +73,10 @@ Commands:
           Switch the second factor on with a code from the authenticator app.
   account.zweiter_faktor.einrichten
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
+  androhung.erfassen
+          Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned.
+  androhung.liste
+          The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded.
   angabe.entfernen
           Removes an Angabe; the Command-Log keeps its old value.
   angabe.setzen
@@ -142,7 +148,7 @@ Commands:
   bankkonto.anlegen
           Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it).
   bankkonto.liste
-          The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
+          The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).
   bankkonto.schliessen
           Close a Bankkonto from a day on: lines booked after it are refused from then on.
   bankprofil.aendern
@@ -159,6 +165,8 @@ Commands:
           Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
   bankumsaetze.vorgelegt_entscheiden
           Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped).
+  bankumsatz.kategorie_vorschlagen
+          Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is.
   bankumsatz.klaeren
           Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
   bankumsatz.lesen
@@ -227,6 +235,8 @@ Commands:
           One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
   bescheid.liste
           Every recorded Bescheid, newest first.
+  bescheid.vergleich
+          The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which.
   bestaetigung.ablehnen
           Decline a Command of a Regel; nothing runs.
   bestaetigung.annehmen
@@ -298,7 +308,7 @@ Commands:
   eingangsrechnung.berichtigung_erhalten
           The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer.
   eingangsrechnung.liste
-          The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
+          The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.
   einladung.annehmen
           Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
   einladung.erneut_senden
@@ -353,6 +363,8 @@ Commands:
           The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
   erklaerung.wirkung
           The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
+  eroeffnungsbilanz.buchen
+          Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs.
   ertragsteuern.lesen
           The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms.
   est.als_uebermittelt_vermerken
@@ -423,14 +435,20 @@ Commands:
           Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
   geschaeftspartner.importieren
           PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
+  geschaeftspartner.kuenstler_markieren
+          Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
   geschaeftspartner.lesen
           One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
   geschaeftspartner.liste
           Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
   gesellschafter.anlegen
           Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
+  gesellschafter.erfassen
+          Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister.
   gesellschafter.liste
           The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
+  gesellschafter.stand
+          The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.
   gewerbesteuererklaerung.als_uebermittelt_vermerken
           Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
   gewerbesteuererklaerung.extern_erfassen
@@ -447,6 +465,8 @@ Commands:
           Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
   gruendung.checkliste
           The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.
+  gruendung.fragebogen
+          Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal.
   hinweis.aus_beleg
           Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine.
   hinweis.beiseite
@@ -464,7 +484,7 @@ Commands:
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
-          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
+          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
   jahr.berichtigung_abschliessen
           Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
   jahr.berichtigung_beginnen
@@ -800,13 +820,17 @@ Commands:
   stammdaten.verlauf
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
   steuern.einstellungen
-          The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
+          The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
   steuerzahlung.abgleichen
           Links an imported Bankumsatz to a row of the payment plan.
+  steuerzahlung.empfaenger_setzen
+          Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists.
   steuerzahlung.vermerken
           Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice.
+  steuerzahlungen.ausblick
+          What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.
   steuerzahlungen.plan
           The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state.
   suche
@@ -876,7 +900,7 @@ Commands:
   voranmeldungszeitraum.vorschlag
           The Voranmeldungszeitraum the law gives for a year (§ 18 Abs.
   vorgang.kategorie_vorschlagen
-          Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
+          Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).
   vorgang.lesen
           Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen
