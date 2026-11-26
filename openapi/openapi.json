@@ -68766,7 +68766,7 @@
             "cookie": []
           }
         ],
-        "summary": "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen).",
+        "summary": "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter state offen).",
         "tags": [
           "confirmation"
         ],

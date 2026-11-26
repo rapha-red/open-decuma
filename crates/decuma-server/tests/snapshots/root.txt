@@ -272,7 +272,7 @@ Commands:
   confirmation.accept
           Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
   confirmation.list
-          Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen).
+          Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter state offen).
   confirmation.reject
           Decline a Command of a Regel; nothing runs.
   confirmation.stage

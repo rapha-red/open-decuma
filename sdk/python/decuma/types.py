@@ -10787,7 +10787,7 @@ class Methods:
         return self.query("command.check", payload)
 
     def confirmation_list(self, payload: Listenabfrage | None = None) -> ListeBestaetigung:
-        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen)."
+        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter state offen)."
         return self.query("confirmation.list", payload)
 
     def cost_center_list(self, payload: Listenabfrage | None = None) -> ListeKostenstelleZeile:

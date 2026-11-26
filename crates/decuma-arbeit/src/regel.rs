@@ -1094,7 +1094,7 @@ pub struct BestaetigungListe;
 impl Command for BestaetigungListe {
     const NAME: &'static str = "confirmation.list";
     const DESCRIPTION: &'static str =
-        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen).";
+        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter state offen).";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Bestaetigung>;

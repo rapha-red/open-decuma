@@ -1352,7 +1352,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
              (select case e.kanal when 'app' then 'upload' when 'email' then 'email' when 'datei_import' then 'bank' else 'api' end
               from beleg b join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
-           v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'
+           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie')
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())

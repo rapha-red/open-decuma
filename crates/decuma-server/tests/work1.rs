@@ -888,7 +888,7 @@ impl I {
             "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
             "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f(brutto),
             "leistung": f("Bürobedarf und Papier"),
-            "rows": zeilen,
+            "zeilen": zeilen,
         });
         self.beleg_gelesen(t, m, n, felder).await
     }
@@ -1136,7 +1136,7 @@ async fn the_decision_ignores_unrelated_doubt_and_runs_again_once_after_a_correc
     let felder = |aussteller: Value, nummer: Value| {
         json!({ "belegart": g("rechnung"), "aussteller": aussteller, "belegdatum": g("2026-04-01"),
                 "leistungsdatum": g("2026-04-01"), "rechnungsnummer": nummer, "brutto": g("119.00"),
-                "leistung": g("Bürobedarf und Papier"), "rows": zeile })
+                "leistung": g("Bürobedarf und Papier"), "zeilen": zeile })
     };
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
     let b = i

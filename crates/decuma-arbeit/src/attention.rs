@@ -451,7 +451,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
 async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
     let sp = ctx.sprache;
     let filter = |z: &[&str]| Listenabfrage {
-        filter: BTreeMap::from([("zustand".to_string(), z.iter().map(|s| s.to_string()).collect())]),
+        filter: BTreeMap::from([("state".to_string(), z.iter().map(|s| s.to_string()).collect())]),
         pro_seite: Some(500),
         ..Default::default()
     };

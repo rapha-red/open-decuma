@@ -17466,7 +17466,7 @@ impl crate::Client {
     pub async fn command_check(&self, payload: &BefehlPruefenPayload) -> Result<BefehlPruefung, crate::Error> {
         self.query("command.check", payload).await
     }
-    /// Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen).
+    /// Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter state offen).
     pub async fn confirmation_list(&self, payload: &Listenabfrage) -> Result<ListeBestaetigung, crate::Error> {
         self.query("confirmation.list", payload).await
     }

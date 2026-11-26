@@ -5827,7 +5827,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen). */
+        /** Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter state offen). */
         post: operations["confirmation.list"];
         delete?: never;
         options?: never;
