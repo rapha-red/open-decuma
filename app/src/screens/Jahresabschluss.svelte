@@ -6,7 +6,7 @@
   // Abschlussbuchungen (computed, asked, flagged; the Steuerrückstellungen last), Bilanz und GuV
   // (aufstellen; the drill-down behind every Konto), Feststellen, Offenlegen, Jahr abschließen
   // (lock, Saldenvortrag, Berichtigung, Aufbewahrung). A locked year shows the same steps read-only.
-  // Everything is computed by the instance (abschluss.arbeitsmappe and the Commands of ADR 0042).
+  // Everything is computed by the instance (closing.workbook and the Commands of ADR 0042).
   import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { command, query, Problem, type QueryResult, type Warnung } from '../lib/api'
@@ -33,10 +33,10 @@
   /** The tab bar of Steuern, which this page keeps (D-161). */
   let { tabs }: { tabs?: Snippet } = $props()
 
-  type AM = QueryResult<'abschluss.arbeitsmappe'>
+  type AM = QueryResult<'closing.workbook'>
   type VS = AM['vorschlaege'][number]
-  type JA = QueryResult<'jahresabschluss.lesen'>
-  type SV = QueryResult<'jahr.saldenvortrag'>
+  type JA = QueryResult<'jahresabschluss.get'>
+  type SV = QueryResult<'year.balance_carryforward'>
   const SCHRITTE = ['vorbereiten', 'buchungen', 'bilanz', 'feststellen', 'uebermitteln', 'jahreswechsel'] as const
   type Schritt = (typeof SCHRITTE)[number] | 'uebersicht'
   const STEUERN = ['gewerbesteuer', 'koerperschaftsteuer', 'solidaritaetszuschlag']
@@ -51,7 +51,7 @@
   $effect(() => {
     if (s[2]) return
     const j = jahr
-    query('abschluss.arbeitsmappe', { jahr: j }).then(
+    query('closing.workbook', { jahr: j }).then(
       () => go(`/steuern/jahresabschluss/${j}`),
       (e) => go(`/steuern/jahresabschluss/${e instanceof Problem && e.code === 'conflict' ? j + 1 : j}`),
     )
@@ -77,7 +77,7 @@
     void schritt
     const j = jahr
     if (!s[2]) return
-    query('abschluss.arbeitsmappe', { jahr: j }).then(
+    query('closing.workbook', { jahr: j }).then(
       (x) => j === jahr && ((am = x), (error = null)),
       (e) => j === jahr && ((am = null), (error = e)),
     )
@@ -89,7 +89,7 @@
   const namen = $state<Record<string, string>>({})
   // Konten of the Gewinnrücklagen (Passiva A.III), for the Einstellung of the resolution
   let ruecklagenkonten = $state<{ nummer: string; bezeichnung: string }[]>([])
-  query('kontenplan.lesen', {}).then((p) => {
+  query('chart_of_accounts.get', {}).then((p) => {
     const alle = p.klassen.flatMap((k) => k.konten)
     alle.forEach((k) => (namen[k.nummer] = k.bezeichnung))
     ruecklagenkonten = alle.filter((k) => k.position?.startsWith('passiva.A.III'))
@@ -120,7 +120,7 @@
       aktionError = e
     }
   }
-  const angabe = (schluessel: string, wert: unknown) => tun(() => command('abschluss.angabe', { jahr, schluessel, wert }), t('ja.b.angabe.done'))
+  const angabe = (schluessel: string, wert: unknown) => tun(() => command('closing.set_input', { jahr, schluessel, wert }), t('ja.b.angabe.done'))
 
   // ---- Überblick: dates and the size class ----
   const TERMINE = ['aufstellung', 'aufstellung_spaetestens', 'feststellung', 'offenlegung'] as const
@@ -168,7 +168,7 @@
     void neu
     if (schritt !== 'bilanz' && schritt !== 'feststellen') return
     const p = { jahr, vorschau: schritt === 'bilanz' && vorschau && offeneEintraege && !gesperrt, ...(form ? { form } : {}) }
-    query('jahresabschluss.lesen', p).then(
+    query('jahresabschluss.get', p).then(
       (x) => (ja = x),
       (e) => ((ja = null), (aktionError = e)),
     )
@@ -183,7 +183,7 @@
   const verm = $derived((ja?.werte.vermerke ?? {}) as Record<string, string | number | { betrag?: string; keine?: boolean } | null>)
   const proben = $derived(Object.entries((ja?.werte.summenproben ?? {}) as Record<string, boolean>))
   async function pdf() {
-    const x = await query('jahresabschluss.lesen', { jahr, format: 'pdf' })
+    const x = await query('jahresabschluss.get', { jahr, format: 'pdf' })
     if (!x.datei) return
     const bytes = Uint8Array.from(atob(x.datei.inhalt), (ch) => ch.charCodeAt(0))
     speichern(new Blob([bytes], { type: x.datei.medientyp }), x.datei.dateiname)
@@ -202,7 +202,7 @@
     if (!am?.jahresabschluss) return
     const r = (await tun(
       () =>
-        command('jahresabschluss.feststellung_vermerken', {
+        command('jahresabschluss.record_feststellung', {
           jahr,
           hash: am!.jahresabschluss!.hash,
           beschluss_am: beschlussAm,
@@ -224,7 +224,7 @@
   $effect(() => {
     void neu
     if (schritt !== 'jahreswechsel') return
-    query('jahr.saldenvortrag', { jahr }).then(
+    query('year.balance_carryforward', { jahr }).then(
       (x) => (sv = x),
       (e) => ((sv = null), (aktionError = e)),
     )
@@ -376,10 +376,10 @@
                 {#if x.zustand === 'gebucht'}<span class="status an">{t('ja.b.gebucht')}</span>
                 {:else if x.zustand === 'abgelehnt'}<span class="quiet">{t('ja.b.abgelehnt')}</span>
                 {:else if gesperrt}<span class="quiet">–</span>
-                {:else if x.zustand === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.anpassen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
+                {:else if x.zustand === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.adjust', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
                 {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.zustand !== 'frage' && am.vorschlaege.some((y) => !STEUERN.includes(y.schluessel) && !UG.includes(y.schluessel) && y.art !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.zustand))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
                 {:else if UG.includes(x.schluessel) && x.zustand === 'vorgeschlagen' && !x.zeilen.length}<span class="quiet">{t('ja.b.ug.wartet')}</span>
-                {:else if x.art !== 'markiert' && x.zustand === 'vorgeschlagen' && x.zeilen.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
+                {:else if x.art !== 'markiert' && x.zustand === 'vorgeschlagen' && x.zeilen.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.adopt', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
               </span>
             </div>
             {#if o}
@@ -410,7 +410,7 @@
       </ul>
       {#if !gesperrt}
         <div class="actions left cta">
-          <button type="button" class="btn primary" disabled={!berechnete.length} onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr }), t('ja.b.done', { n: berechnete.length }))}>{t('ja.b.alle', { n: berechnete.length })}</button>
+          <button type="button" class="btn primary" disabled={!berechnete.length} onclick={() => tun(() => command('abschlussbuchung.adopt', { jahr }), t('ja.b.done', { n: berechnete.length }))}>{t('ja.b.alle', { n: berechnete.length })}</button>
           <span class="small quiet">{fertig('buchungen') ? t('ja.b.fertig') : t('ja.b.alle.line')}</span>
         </div>
       {/if}
@@ -472,7 +472,7 @@
           {#if !gesperrt && (!ja.gespeichert || ja.gespeichert.ueberholt)}
             <p class="small quiet">{t('ja.auf.line')}</p>
             <div class="actions left">
-              <button type="button" class="btn primary" onclick={() => tun(() => command('jahresabschluss.aufstellen', { jahr }), t('ja.auf.done'))}>{t('ja.auf')}</button>
+              <button type="button" class="btn primary" onclick={() => tun(() => command('jahresabschluss.prepare', { jahr }), t('ja.auf.done'))}>{t('ja.auf')}</button>
             </div>
           {/if}
           {#if ja.gespeichert}<p><button type="button" class="btn" onclick={() => pdf().catch((e) => (aktionError = e))}><Icon name="runterladen" size={16} />{t('ja.pdf')}</button></p>{/if}
@@ -523,7 +523,7 @@
         <ol class="steps">
           {#each [1, 2, 3, 4] as i (i)}<li>{t(`ja.o.s${i}` as Key, { weg: weg ? t(`ja.o.${weg}` as Key) : `${t('ja.o.veroeffentlichung')}${kleinst ? ' / ' + t('ja.o.hinterlegung') : ''}` })}</li>{/each}
         </ol>
-        <form class="form" onsubmit={(e) => (e.preventDefault(), tun(() => command('jahresabschluss.offenlegung_vermerken', { jahr, weg: weg as 'hinterlegung', am: offenAm }), t('ja.o.done')))}>
+        <form class="form" onsubmit={(e) => (e.preventDefault(), tun(() => command('jahresabschluss.record_disclosure', { jahr, weg: weg as 'hinterlegung', am: offenAm }), t('ja.o.done')))}>
           <fieldset>
             <legend>{t('ja.o.weg')}</legend>
             {#each kleinst ? ['hinterlegung', 'veroeffentlichung'] : ['veroeffentlichung'] as w (w)}
@@ -598,13 +598,13 @@
               type="button"
               class="btn primary"
               onclick={async () => {
-                const r = (await tun(() => command('jahr.berichtigung_abschliessen', { jahr }), t('jw.b.ende.done'))) as { berichtigung_noetig?: unknown[]; meldungen?: unknown[] } | undefined
+                const r = (await tun(() => command('year.complete_amendment', { jahr }), t('jw.b.ende.done'))) as { berichtigung_noetig?: unknown[]; meldungen?: unknown[] } | undefined
                 if (r) noetig = (r.berichtigung_noetig ?? []).map(meldungText).filter(Boolean)
               }}>{t('jw.b.ende')}</button>
           </div>
         {:else if gesperrt}
           {#if noetig.length}<p class="note attn">{t('jw.b.noetig')} {noetig.join(', ')}</p>{/if}
-          <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('jahr.berichtigung_beginnen', { jahr, grund: grund.trim() }), t('jw.b.done')))}>
+          <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('year.start_amendment', { jahr, grund: grund.trim() }), t('jw.b.done')))}>
             <div class="field"><label for="b-grund">{t('jw.b.grund')}</label><input id="b-grund" bind:value={grund} required autocomplete="off" placeholder={t('jw.b.grund.ph')} /></div>
             <button class="btn" disabled={!grund.trim()}>{t('jw.b.do')}</button>
           </form>
@@ -634,7 +634,7 @@
 </section>
 
 <Confirm bind:open={frage} title={t('jw.fest.q', { jahr })} action={t('jw.fest.do', { jahr })} disabled={offen.length > 0 && (!bestaetigt || !festGrund.trim())} onconfirm={async () => {
-  const r = await command('jahr.festschreiben', offen.length ? { jahr, bestaetigt, grund: festGrund.trim() } : { jahr })
+  const r = await command('year.festschreiben', offen.length ? { jahr, bestaetigt, grund: festGrund.trim() } : { jahr })
   warn = r.warnungen
   toast(t('jw.fest.done', { jahr }))
   neu++

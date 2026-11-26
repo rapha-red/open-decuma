@@ -22,7 +22,7 @@
   const OFFEN = ['pauschale_fordern', 'pauschale_als_kosten', 'zinsbeginn_am_zugangstag', 'jahr_365', 'hinweis_30_tage'] as const
   let error = $state<unknown>(null)
   let busy = $state(false)
-  query('mahnwesen.einstellungen', {}).then(
+  query('dunning.settings', {}).then(
     (m) => {
       mw = m
       stufen = m.stufen.map((s) => ({ tage: s.tage, betreff: s.betreff, text: s.text, gebuehr: s.gebuehr == null ? '' : eingabe(cent(String(s.gebuehr))) }))
@@ -43,7 +43,7 @@
     busy = true
     error = null
     try {
-      const r = await command('mahnwesen.einstellen', {
+      const r = await command('dunning.configure', {
         stufen: stufen.map((s) => {
           const c = cent(s.gebuehr)
           return { tage: Number(s.tage), betreff: s.betreff, text: s.text, gebuehr: s.gebuehr.trim() ? (c === null ? s.gebuehr : dezimal(c)) : undefined }

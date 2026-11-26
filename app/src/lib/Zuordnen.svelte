@@ -15,13 +15,13 @@
   $effect(() => {
     if (!open) return
     const q = suche
-    liste<Bu>('journal.liste', { q: q || undefined, filter: { art: 'buchung' }, sort: '-nummer', seite: 1, pro: 25 }).then(
+    liste<Bu>('journal.list', { q: q || undefined, filter: { kind: 'buchung' }, sort: '-number', seite: 1, pro: 25 }).then(
       (p) => (treffer = p.rows.filter((b) => !b.storniert_durch)),
       () => (treffer = []),
     )
   })
   async function zuordnen() {
-    await command('beleg.zuordnen', { beleg_id: belegId, buchung_id: gewaehlt })
+    await command('beleg.assign', { beleg_id: belegId, buchung_id: gewaehlt })
     ondone()
   }
 </script>

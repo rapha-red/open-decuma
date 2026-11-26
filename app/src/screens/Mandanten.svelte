@@ -41,7 +41,7 @@
     try {
       const natuerlich = art === 'natuerliche_person'
       const r = await command(
-        'mandant.anlegen',
+        'mandant.create',
         { anzeigename: name.trim(), mandantenart: art, rechtsform: natuerlich || !form ? undefined : form, personen: natuerlich ? [{ vorname: vorname.trim(), nachname: nachname.trim() }] : [], kontenrahmen: natuerlich ? undefined : rahmen },
         { idempotencyKey: key },
       )
@@ -85,12 +85,12 @@
     </form>
     {#snippet foot()}
       <a class="btn" href="#/konto/unternehmen/mandanten">{t('aktion.abbrechen')}</a>
-      <button class="btn primary" form="mandant-neu" disabled={busy}>{t('mandant.anlegen')}</button>
+      <button class="btn primary" form="mandant-neu" disabled={busy}>{t('mandant.create')}</button>
     {/snippet}
   </Sheet>
 {:else}
   <Sheet title={t('mandanten.titel')} close={zurueck} {trail}>
-    <Table label={t('mandanten.titel')} columns={cols} liste="mandant.liste" csv="mandanten.csv">
+    <Table label={t('mandanten.titel')} columns={cols} liste="mandant.list" csv="mandanten.csv">
       {#snippet actions(m)}
         {#if m.mandant_id === app.mandant?.mandant_id}<span class="quiet">{t('mandanten.aktiv')}</span>
         {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.anzeigename}</span></button>{/if}

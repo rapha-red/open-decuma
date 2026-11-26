@@ -28,6 +28,7 @@ const ARTEN: [&str; 5] = [
 #[serde(deny_unknown_fields)]
 pub struct Vorauszahlung {
     pub termin: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
     #[serde(default)]
@@ -48,6 +49,7 @@ pub struct Angaben {
     /// The lines with their amounts (keys of the Bescheidzeilen: zu_versteuerndes_einkommen,
     /// koerperschaftsteuer, solidaritaetszuschlag, angerechnete_vorauszahlungen_..., abschlusszahlung_...).
     #[serde(default)]
+    #[serde(rename = "rows")]
     pub zeilen: BTreeMap<String, Betrag>,
     /// The declared values where no transmitted Meldung of the product holds them (typed).
     #[serde(default)]
@@ -76,9 +78,12 @@ pub struct Angaben {
 pub struct ErfassenPayload {
     /// koerperschaftsteuer, gewerbesteuer, umsatzsteuer, ...
     pub steuerart: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// jahresbescheid, vorauszahlungsbescheid, geaendert, gemeinde or zinsbescheid.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub bekanntgabeweg: Bekanntgabeweg,
     /// The document in the Belegablage.
@@ -93,8 +98,11 @@ pub struct ErfassenPayload {
 pub struct Zahlung {
     /// The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag).
     pub steuer: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
+    #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
 }
 
@@ -102,8 +110,11 @@ pub struct Zahlung {
 pub struct Bescheid {
     pub id: Uuid,
     pub steuerart: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub bekanntgabeweg: Bekanntgabeweg,
     pub beleg_id: Option<Uuid>,
@@ -113,6 +124,7 @@ pub struct Bescheid {
     /// The last day of the remedy: computed, or typed for a Gemeinde.
     pub frist_bis: Option<NaiveDate>,
     /// Lines that differ from the declared values.
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Zeile>,
     /// Every line compared, also where it agrees: the figures behind "no difference".
     pub verglichen: Vec<Zeile>,
@@ -123,11 +135,13 @@ pub struct Bescheid {
     /// The Meldung of the declared side, where one exists.
     pub erklaert_meldung: Option<String>,
     /// The payments it asks for, into the payment plan once confirmed.
+    #[serde(rename = "payments")]
     pub zahlungen: Vec<Zahlung>,
     /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
     pub wege: Vec<String>,
     pub bestaetigt: bool,
     pub einspruch_id: Option<Uuid>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -414,6 +428,7 @@ pub struct Vergleich {
     pub erklaert_herkunft: String,
     pub erklaert_meldung: Option<String>,
     /// One row per line: erklärt, Bescheid, Abweichung, and "folgt aus" where a formula explains it.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
     /// Differences of their own.
     pub eigene: usize,
@@ -426,7 +441,7 @@ pub struct Vergleich {
 pub struct VergleichLesen;
 
 impl Command for VergleichLesen {
-    const NAME: &'static str = "bescheid.vergleich";
+    const NAME: &'static str = "bescheid.comparison";
     const DESCRIPTION: &'static str = "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
@@ -463,7 +478,7 @@ fn warnungen(ctx: &mut Ctx, b: &Bescheid) {
                 sp.tag(e.fristende)
             );
             ctx.warn(
-                "einspruchsfrist_abgelaufen",
+                "einspruchsfrist_expired",
                 "The Einspruchsfrist has passed. Whether Wiedereinsetzung applies depends on your case.",
                 &de,
             );
@@ -474,7 +489,7 @@ fn warnungen(ctx: &mut Ctx, b: &Bescheid) {
 pub struct Erfassen;
 
 impl Command for Erfassen {
-    const NAME: &'static str = "bescheid.erfassen";
+    const NAME: &'static str = "bescheid.record";
     const DESCRIPTION: &'static str = "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.";
     type Payload = ErfassenPayload;
     type Output = Bescheid;
@@ -530,7 +545,7 @@ pub struct IdPayload {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "bescheid.lesen";
+    const NAME: &'static str = "bescheid.get";
     const DESCRIPTION: &'static str = "One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
@@ -547,7 +562,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "bescheid.liste";
+    const NAME: &'static str = "bescheid.list";
     const DESCRIPTION: &'static str = "Every recorded Bescheid, newest first.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -567,7 +582,7 @@ impl Command for Liste {
 pub struct Bestaetigen;
 
 impl Command for Bestaetigen {
-    const NAME: &'static str = "bescheid.bestaetigen";
+    const NAME: &'static str = "bescheid.confirm";
     const DESCRIPTION: &'static str = "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.";
     type Payload = IdPayload;
     type Output = Bescheid;
@@ -590,7 +605,7 @@ impl Command for Bestaetigen {
             let namen: Vec<&str> = b.abweichungen.iter().map(|z| z.bezeichnung.as_str()).collect();
             let de = format!("Bestätigt mit offenen Abweichungen: {}.", namen.join(", "));
             ctx.warn(
-                "abweichungen_offen",
+                "deviations_open",
                 &format!("Confirmed with open deviations: {}.", namen.join(", ")),
                 &de,
             );
@@ -612,6 +627,7 @@ pub struct EinspruchPayload {
 pub struct Einspruch {
     pub einreichung: einreichung::Einreichung,
     /// An Einspruch does not postpone the payment (§ 361 Abs. 1 Satz 1 AO).
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
@@ -629,7 +645,7 @@ fn bezeichnung(b: &Bescheid, sp: Sprache) -> String {
 pub struct EinspruchVorbereiten;
 
 impl Command for EinspruchVorbereiten {
-    const NAME: &'static str = "einspruch.vorbereiten";
+    const NAME: &'static str = "einspruch.prepare";
     const DESCRIPTION: &'static str = "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.";
     type Payload = EinspruchPayload;
     type Output = Einspruch;
@@ -668,7 +684,7 @@ impl Command for EinspruchVorbereiten {
     }
 }
 
-/// The Einspruchsfristen of open Bescheide for `fristen.liste`: until confirmed or an Einspruch is
+/// The Einspruchsfristen of open Bescheide for `frist.list`: until confirmed or an Einspruch is
 /// filed; a passed day stays with its consequence.
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
     let ids: Vec<Uuid> = sqlx::query_scalar(

@@ -19,12 +19,12 @@
   let blatt = $state<EstBlatt | null>(null)
   let error = $state<unknown>(null)
   let warnungen = $state<{ code: string; text: string }[]>([])
-  // Transferticket, day and next steps as est.meldung_lesen returns them, also after a reload.
+  // Transferticket, day and next steps as est.get_filing returns them, also after a reload.
   const fertig = $derived(m?.uebermittelt ?? null)
   async function laden() {
     try {
-      const x = await query('est.meldung_lesen', { meldung: id })
-      blatt = x.zustand === 'freigegeben' || druck ? await query('est.eingabeblatt', { meldung: id }).catch(() => null) : null
+      const x = await query('est.get_filing', { meldung: id })
+      blatt = x.zustand === 'freigegeben' || druck ? await query('est.input_sheet', { meldung: id }).catch(() => null) : null
       m = x
     } catch (x) {
       error = x
@@ -57,9 +57,9 @@
     busy = true
     error = null
     try {
-      const r = await command('est.freigeben', { meldung: id, hash: m.stand_hash, offene_punkte_gelesen: true, ...(zwei ? { fuer_beide: true } : {}) })
+      const r = await command('est.release', { meldung: id, hash: m.stand_hash, offene_punkte_gelesen: true, ...(zwei ? { fuer_beide: true } : {}) })
       warnungen = r.warnungen ?? []
-      await command('est.uebermitteln', { meldung: id })
+      await command('est.transmit', { meldung: id })
       await laden()
     } catch (x) {
       error = x
@@ -74,7 +74,7 @@
     busy = true
     error = null
     try {
-      await command('est.als_uebermittelt_vermerken', { meldung: id, transferticket: ticket.trim() })
+      await command('est.mark_as_transmitted', { meldung: id, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {

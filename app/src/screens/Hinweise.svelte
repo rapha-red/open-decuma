@@ -15,10 +15,10 @@
 
   async function laden() {
     const jahr = Number(heute().slice(0, 4))
-    const [{ zeilen }, ...jahre] = await Promise.all([meldungListe(), ...[jahr, jahr - 1].map((j) => query('abschluss.arbeitsmappe', { jahr: j }).then((am) => ({ j, am }), () => null))])
+    const [{ zeilen }, ...jahre] = await Promise.all([meldungListe(), ...[jahr, jahr - 1].map((j) => query('closing.workbook', { jahr: j }).then((am) => ({ j, am }), () => null))])
     // the open Meldungen, the latest first; the same note of several periods is one row
     const offen = zeilen.filter((z) => z.zustand === 'entwurf' || z.zustand === 'berichtigung_noetig').sort((a, b) => b.bis.localeCompare(a.bis)).slice(0, 8)
-    const ms = await Promise.all(offen.map((z) => lesen<Meldung>('meldung.lesen', { meldung: z.meldung }).then((m) => ({ z, m }), () => null)))
+    const ms = await Promise.all(offen.map((z) => lesen<Meldung>('filing.get', { meldung: z.meldung }).then((m) => ({ z, m }), () => null)))
     const out = new Map<string, H>()
     for (const x of ms) {
       for (const h of x?.m.hinweise ?? []) {

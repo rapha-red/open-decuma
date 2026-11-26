@@ -25,8 +25,8 @@ const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.strin
 async function mandant(page: import('@playwright/test').Page) {
   const { mandant } = await konto(page, { mandant: 'Eingang Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  const k = await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Geschäftskonto', iban: `DE00${'1'.padStart(18, '0')}`, anfangssaldo: '10000.00', eroeffnet_am: '2026-01-01' }, h)
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
+  const k = await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: `DE00${'1'.padStart(18, '0')}`, anfangssaldo: '10000.00', eroeffnet_am: '2026-01-01' }, h)
   ok(k)
   return { mandant: mandant!, h, bankkonto: k.body.bankkonto_id as string }
 }
@@ -34,7 +34,7 @@ async function mandant(page: import('@playwright/test').Page) {
 /** Debits without a Beleg or a Posten: Rückfragen. */
 async function umsaetze(page: import('@playwright/test').Page, h: H, konto: string, zeilen: [string, string, string][]) {
   const ende = zeilen.reduce((x, z) => x + Number(z[1]), 10000)
-  const r = await api(page.request, 'commands', 'bankumsaetze.einliefern', {
+  const r = await api(page.request, 'commands', 'bank_transaction.deliver', {
     bankkonto_id: konto,
     anfangssaldo: { betrag: '10000.00', datum: zeilen[0][0] },
     endsaldo: { betrag: ende.toFixed(2), datum: zeilen.at(-1)![0] },
@@ -45,10 +45,10 @@ async function umsaetze(page: import('@playwright/test').Page, h: H, konto: stri
 
 test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und den Betrag des Gegenstands; ein neuer Beleg wird im Blatt gebucht', async ({ page, isMobile }) => {
   const { mandant: m, h, bankkonto } = await mandant(page)
-  const kat = (await api(page.request, 'queries', 'kategorie.liste', { datum: '2026-03-20', richtung: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: object }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
+  const kat = (await api(page.request, 'queries', 'category.list', { datum: '2026-03-20', richtung: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: object }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
   // booked first, then a Beleg nobody read yet, then a payment without a Beleg
   const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
-  ok(await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: e.beleg_id, vorgang_id: e.vorgang_id, bezahlt: 'noch_offen', belegdaten: { belegart: 'rechnung', aussteller: 'Papier Muster KG', belegdatum: '2026-03-02', leistungsdatum: '2026-03-02', rechnungsnummer: 'PM-1', zeilen: [{ kategorie: kat.schluessel, netto: '100.00' }] } }, h))
+  ok(await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, vorgang_id: e.vorgang_id, bezahlt: 'noch_offen', belegdaten: { belegart: 'rechnung', aussteller: 'Papier Muster KG', belegdatum: '2026-03-02', leistungsdatum: '2026-03-02', rechnungsnummer: 'PM-1', zeilen: [{ kategorie: kat.schluessel, netto: '100.00' }] } }, h))
   const neu = await einliefern(page.request, m, [pdf()], 'application/pdf')
   await umsaetze(page, h, bankkonto, [['2026-03-10', '-50.00', 'Musterbank']])
 
@@ -80,7 +80,7 @@ test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und de
   if (isMobile) await keinQuerscrollen(page)
   await s.getByRole('button', { name: 'Buchen' }).click()
   await expect(page.locator('.toast')).toContainText('Gebucht.')
-  const l = await api(page.request, 'queries', 'journal.liste', {}, h)
+  const l = await api(page.request, 'queries', 'journal.list', {}, h)
   expect(l.body.gesamt).toBe(2)
 })
 

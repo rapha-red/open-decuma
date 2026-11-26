@@ -256,15 +256,19 @@ impl Definition {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Zeile {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     /// The Buchung date (never decides the period).
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     pub pos: i32,
     pub konto: String,
     pub seite: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub steuerschluessel: Option<String>,
+    #[serde(rename = "role")]
     pub rolle: Option<String>,
     pub meldedatum: Option<NaiveDate>,
     pub betrieb_id: Uuid,

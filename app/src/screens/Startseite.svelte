@@ -31,7 +31,7 @@
   let schrittDa = $state(false)
   let fristenDa = $state(false)
   if (app.mandant)
-    Promise.all([query('mandant.lesen', {}), bereitschaft()]).then(
+    Promise.all([query('mandant.get', {}), bereitschaft()]).then(
       ([i, b]) => ((info = i), (bereit = b), (schrittDa = true)),
       (e) => ((error = e), (schrittDa = true)),
     )
@@ -46,7 +46,7 @@
   let meldungSchritt = $state<Schritt | null>(null)
   if (app.mandant && !privat()) {
     const j = Number(heute().slice(0, 4))
-    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('fristen.liste', { jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
+    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('frist.list', { jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
       ([l, ...fs]) => {
         const zeilen = l.zeilen
         meldungSchritt = l.naechster_schritt && !['keiner', 'zahlen', 'erstattung'].includes(l.naechster_schritt.code) && !freigabeFremd(l.naechster_schritt) ? l.naechster_schritt : null

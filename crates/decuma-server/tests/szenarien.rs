@@ -158,12 +158,12 @@ impl Lauf {
         let mut buchungen: Vec<Value> = vec![];
         for seite in 1.. {
             let Some(j) = self
-                .q("journal.liste", json!({ "seite": seite, "pro_seite": 500 }))
+                .q("journal.list", json!({ "seite": seite, "per_page": 500 }))
                 .await
             else {
                 return;
             };
-            let z = j["zeilen"].as_array().cloned().unwrap_or_default();
+            let z = j["rows"].as_array().cloned().unwrap_or_default();
             let n = z.len();
             buchungen.extend(z);
             if n < 500 {
@@ -174,21 +174,21 @@ impl Lauf {
             }
         }
         for bu in &buchungen {
-            let (s, h) = bu["zeilen"]
+            let (s, h) = bu["rows"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .fold((Betrag::ZERO, Betrag::ZERO), |(s, h), z| {
                     if z["seite"] == "soll" {
-                        (s + b(&z["betrag"]), h)
+                        (s + b(&z["amount"]), h)
                     } else {
-                        (s, h + b(&z["betrag"]))
+                        (s, h + b(&z["amount"]))
                     }
                 });
             if s != h {
                 self.fund(format!(
                     "Buchung {} {}: Soll {s} != Haben {h}",
-                    bu["nummer"], bu["text"]
+                    bu["number"], bu["text"]
                 ));
             }
         }
@@ -198,18 +198,18 @@ impl Lauf {
                 buchungen
                     .iter()
                     .map(|bu| json!([
-                        bu["nummer"],
-                        bu["datum"],
+                        bu["number"],
+                        bu["date"],
                         bu["text"],
-                        bu["art"],
-                        bu["zeilen"]
+                        bu["kind"],
+                        bu["rows"]
                             .as_array()
                             .unwrap()
                             .iter()
                             .map(|z| json!([
                                 z["konto"],
                                 z["seite"],
-                                z["betrag"],
+                                z["amount"],
                                 z["steuerschluessel"],
                                 z["meldedatum"]
                             ]))
@@ -222,10 +222,10 @@ impl Lauf {
         // 2. Balances on day d: SuSa = Kontoblatt = Kontenplan = Journal; SuSa adds up.
         let wj = NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap();
         if let Some(susa) = self
-            .q("bericht.susa", json!({ "von": wj, "bis": d, "ohne_vergleich": true }))
+            .q("report.trial_balance", json!({ "von": wj, "bis": d, "ohne_vergleich": true }))
             .await
         {
-            let sum = &susa["summe"];
+            let sum = &susa["total"];
             if b(&sum["saldo"]) + b(&susa["vortrag"]) != Betrag::ZERO {
                 self.fund(format!(
                     "SuSa {d}: sum of balances {} + vortrag {} != 0",
@@ -239,7 +239,7 @@ impl Lauf {
                 ));
             }
             let plan = self
-                .q("kontenplan.lesen", json!({ "bis": d }))
+                .q("chart_of_accounts.get", json!({ "bis": d }))
                 .await
                 .unwrap_or_default();
             let plan_saldo: BTreeMap<String, (Betrag, String)> = plan["klassen"]
@@ -249,14 +249,14 @@ impl Lauf {
                 .flat_map(|k| k["konten"].as_array().cloned().unwrap_or_default())
                 .map(|k| {
                     (
-                        k["nummer"].as_str().unwrap().to_string(),
-                        (b(&k["saldo"]), k["art"].as_str().unwrap_or("").to_string()),
+                        k["number"].as_str().unwrap().to_string(),
+                        (b(&k["saldo"]), k["kind"].as_str().unwrap_or("").to_string()),
                     )
                 })
                 .collect();
             let erfolg = |art: &str| art == "ertrag" || art == "aufwand";
             let eb = |bu: &Value| {
-                bu["zeilen"].as_array().unwrap().iter().any(|z| {
+                bu["rows"].as_array().unwrap().iter().any(|z| {
                     plan_saldo
                         .get(z["konto"].as_str().unwrap())
                         .is_some_and(|x| x.1 == "vortrag")
@@ -267,10 +267,10 @@ impl Lauf {
             let eroeffnung = buchungen
                 .iter()
                 .filter(|bu| eb(bu))
-                .map(|bu| tag(bu["datum"].as_str().unwrap()))
+                .map(|bu| tag(bu["date"].as_str().unwrap()))
                 .filter(|t| *t <= d)
                 .max();
-            for z in susa["zeilen"].as_array().cloned().unwrap_or_default() {
+            for z in susa["rows"].as_array().cloned().unwrap_or_default() {
                 let k = z["konto"].as_str().unwrap().to_string();
                 let saldo = b(&z["saldo"]);
                 if b(&z["anfangswert"]) + b(&z["soll"]) - b(&z["haben"]) != saldo {
@@ -279,13 +279,13 @@ impl Lauf {
                 // Movements of the year from the Journal itself (opening Buchungen count as opening).
                 let (mut soll, mut haben, mut alle) = (Betrag::ZERO, Betrag::ZERO, Betrag::ZERO);
                 for bu in &buchungen {
-                    let dat = tag(bu["datum"].as_str().unwrap());
+                    let dat = tag(bu["date"].as_str().unwrap());
                     if dat > d {
                         continue;
                     }
                     let eb = eb(bu);
-                    for zz in bu["zeilen"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
-                        let w = b(&zz["betrag"]);
+                    for zz in bu["rows"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
+                        let w = b(&zz["amount"]);
                         let soll_seite = zz["seite"] == "soll";
                         if eroeffnung.is_none_or(|e| dat >= e) {
                             alle += if soll_seite { w } else { -w };
@@ -313,7 +313,7 @@ impl Lauf {
                     }
                 }
                 let von = if erfolg(&art) { json!(wj) } else { Value::Null };
-                if let Some(bl) = self.q("konto.blatt", json!({ "konto": k, "von": von, "bis": d })).await {
+                if let Some(bl) = self.q("konto.ledger_sheet", json!({ "konto": k, "von": von, "bis": d })).await {
                     // An Erfolgskonto counts from the start of the Wirtschaftsjahr.
                     let blatt = b(&bl["endsaldo"])
                         - if erfolg(&art) {
@@ -326,13 +326,13 @@ impl Lauf {
                     }
                 }
             }
-            snap.insert("susa", susa["zeilen"].clone());
+            snap.insert("susa", susa["rows"].clone());
             // 3. Opening values of a year = closing balances of the year before.
             if d.year() > self.erstes_jahr {
                 let ende = wj.pred_opt().unwrap();
-                if let Some(vj) = self.q("bericht.susa", json!({ "von": NaiveDate::from_ymd_opt(ende.year(), 1, 1), "bis": ende, "ohne_vergleich": true })).await {
+                if let Some(vj) = self.q("report.trial_balance", json!({ "von": NaiveDate::from_ymd_opt(ende.year(), 1, 1), "bis": ende, "ohne_vergleich": true })).await {
                     let saldo_von = |v: &Value, f: &str| -> BTreeMap<String, Betrag> {
-                        v["zeilen"].as_array().unwrap().iter().map(|z| (z["konto"].as_str().unwrap().to_string(), b(&z[f]))).collect()
+                        v["rows"].as_array().unwrap().iter().map(|z| (z["konto"].as_str().unwrap().to_string(), b(&z[f]))).collect()
                     };
                     let (alt, neu) = (saldo_von(&vj, "saldo"), saldo_von(&susa, "anfangswert"));
                     for k in alt.keys().chain(neu.keys()).collect::<BTreeSet<_>>() {
@@ -351,7 +351,7 @@ impl Lauf {
         }
         // 4. Bilanz: Aktiva = Passiva.
         if let Some(bil) = self
-            .q("bericht.bilanz", json!({ "bis": d, "ohne_vergleich": true }))
+            .q("report.balance_sheet", json!({ "bis": d, "ohne_vergleich": true }))
             .await
         {
             let (a, p) = (
@@ -403,10 +403,10 @@ impl Lauf {
         // declared in one period only; its Frist is the one of the Fristen list.
         let mut fristen: BTreeMap<String, Value> = BTreeMap::new();
         for jahr in 2026..=d.year() {
-            if let Some(f) = self.q("fristen.liste", json!({ "jahr": jahr })).await {
+            if let Some(f) = self.q("frist.list", json!({ "year": jahr })).await {
                 for x in f["fristen"].as_array().cloned().unwrap_or_default() {
                     if x["meldungsart"] == "umsatzsteuer_voranmeldung" {
-                        fristen.insert(x["zeitraum"]["kennung"].as_str().unwrap_or("").to_string(), x);
+                        fristen.insert(x["period"]["kennung"].as_str().unwrap_or("").to_string(), x);
                     }
                 }
             }
@@ -415,8 +415,8 @@ impl Lauf {
             .iter()
             .flat_map(|bu| {
                 let id: Uuid = bu["buchung_id"].as_str().unwrap().parse().unwrap();
-                let dat = tag(bu["datum"].as_str().unwrap());
-                bu["zeilen"]
+                let dat = tag(bu["date"].as_str().unwrap());
+                bu["rows"]
                     .as_array()
                     .unwrap()
                     .iter()
@@ -428,19 +428,19 @@ impl Lauf {
         // Under Istversteuerung a line of an invoice is declared by the line posted at its payment.
         let mut ist = false;
         for (kennung, f) in fristen.clone() {
-            let bis = f["zeitraum"]["bis"].as_str().map(tag);
+            let bis = f["period"]["bis"].as_str().map(tag);
             if bis.is_none_or(|bis| bis > d) {
                 continue;
             }
             let Some(m) = self
-                .q("meldung.lesen", json!({ "meldung": format!("ustva-{kennung}") }))
+                .q("filing.get", json!({ "meldung": format!("ustva-{kennung}") }))
                 .await
             else {
                 continue;
             };
             let (von, bis) = (
-                tag(m["zeitraum"]["von"].as_str().unwrap()),
-                tag(m["zeitraum"]["bis"].as_str().unwrap()),
+                tag(m["period"]["von"].as_str().unwrap()),
+                tag(m["period"]["bis"].as_str().unwrap()),
             );
             if m["frist"]["abgabe_bis"] != f["abgabe_bis"] {
                 self.fund(format!(
@@ -495,7 +495,7 @@ impl Lauf {
             .keys()
             .last()
             .and_then(|k| fristen.get(k))
-            .and_then(|f| f["zeitraum"]["bis"].as_str())
+            .and_then(|f| f["period"]["bis"].as_str())
             .map(tag)
         {
             let mut buchung_gemeldet: BTreeMap<Uuid, bool> = BTreeMap::new();
@@ -510,14 +510,14 @@ impl Lauf {
                     // A Buchung that carries tax (not a Kleinunternehmer or non-deductible line alone).
                     if zeilen
                         .iter()
-                        .any(|(k, (z, _))| k.0 == key.0 && (z["rolle"] == "steuer" || z["rolle"] == "vorsteuer"))
+                        .any(|(k, (z, _))| k.0 == key.0 && (z["role"] == "steuer" || z["role"] == "vorsteuer"))
                     {
                         *buchung_gemeldet.entry(key.0).or_default() |= da;
                     }
-                    if z["rolle"] == "steuer" && !da {
+                    if z["role"] == "steuer" && !da {
                         self.fund(format!(
                             "tax line {key:?} {} {} {} ({}, Meldedatum {md}) in no Voranmeldung",
-                            z["konto"], z["seite"], z["betrag"], z["steuerschluessel"]
+                            z["konto"], z["seite"], z["amount"], z["steuerschluessel"]
                         ));
                     }
                 }
@@ -542,7 +542,7 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
         .unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let roh: Value = serde_json::from_str(text).unwrap();
-    let clock = Arc::new(SettableClock::new(roh["zeit"].as_str().unwrap().parse().unwrap()));
+    let clock = Arc::new(SettableClock::new(roh["time"].as_str().unwrap().parse().unwrap()));
     let dir = std::env::temp_dir().join(format!("decuma-szenario-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", dir.display())).unwrap();
     let registry = decuma_server::registry("").unwrap();
@@ -554,7 +554,7 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
     let mut l = Lauf {
         name: name.into(),
         a,
-        roh: roh["schritte"].as_array().unwrap().clone(),
+        roh: roh["steps"].as_array().unwrap().clone(),
         als: roh["als"].as_str().unwrap().into(),
         auf: roh["auf"].as_str().unwrap().into(),
         befehle,
@@ -562,7 +562,7 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
         spur: vec![],
         gemeldet: BTreeMap::new(),
         schritt: "start".into(),
-        erstes_jahr: roh["zeit"].as_str().unwrap()[..4].parse().unwrap(),
+        erstes_jahr: roh["time"].as_str().unwrap()[..4].parse().unwrap(),
     };
     let mut monat = l.a.clock.now().date_naive().with_day(1).unwrap();
     loop {

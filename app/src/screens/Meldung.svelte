@@ -80,7 +80,7 @@
     e.preventDefault()
     pvFehler = null
     try {
-      await command('pruefvermerk.festhalten', { meldung: id, hash: m!.stand_hash, umfang, kommentar: kommentar.trim() || undefined })
+      await command('pruefvermerk.record', { meldung: id, hash: m!.stand_hash, umfang, kommentar: kommentar.trim() || undefined })
       toast(t('pv.gespeichert'))
       kommentar = ''
       pvNeu++

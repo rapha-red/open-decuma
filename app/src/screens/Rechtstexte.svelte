@@ -21,7 +21,7 @@
     busy = true
     error = null
     try {
-      await command('account.rechtstexte_annehmen', { texte: offen.map(({ art, version }) => ({ art, version })) })
+      await command('account.accept_legal_texts', { texte: offen.map(({ art, version }) => ({ art, version })) })
       await laden()
     } catch (err) {
       error = err
@@ -30,7 +30,7 @@
     }
   }
   async function abmelden() {
-    await command('sitzung.abmelden', {}).catch(() => {})
+    await command('session.sign_out', {}).catch(() => {})
     abgemeldet()
     go('/anmelden')
   }

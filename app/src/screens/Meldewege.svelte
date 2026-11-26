@@ -15,7 +15,7 @@
   let e = $state<Schemas['BenachrichtigungEinstellungen'] | null>(null)
   let error = $state<unknown>(null)
   let stand = $state<PushStand>(pushStand())
-  query('benachrichtigung.einstellungen', {}).then((x) => (e = x), (x) => (error = x))
+  query('notification.settings', {}).then((x) => (e = x), (x) => (error = x))
   const mitPush = $derived(stand !== 'aus')
 
   async function speichern(ev: SubmitEvent) {
@@ -23,7 +23,7 @@
     if (!e) return
     error = null
     try {
-      e = await command('benachrichtigung.einstellungen_setzen', { anlaesse: e.anlaesse, frist_vorlauf_tage: e.frist_vorlauf_tage })
+      e = await command('notification.set_settings', { anlaesse: e.anlaesse, frist_vorlauf_tage: e.frist_vorlauf_tage })
       toast(t('toast.gespeichert'))
       go(close)
     } catch (x) {

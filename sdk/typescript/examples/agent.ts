@@ -4,8 +4,8 @@
 //
 //   DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key> node examples/agent.ts
 //
-// The loop lists its tools (zugang.werkzeuge), asks the instance whether a proposed Command would
-// execute (befehl.pruefen), executes it with a Begründung and an idempotency key, and stops where a
+// The loop lists its tools (access.tools), asks the instance whether a proposed Command would
+// execute (command.check), executes it with a Begründung and an idempotency key, and stops where a
 // human has to decide (needs_human). Where the proposals come from (a model, a script) is not the
 // point: here they are a fixed list.
 import { Decuma, Problem, type CommandPayload } from '../src/index.ts'
@@ -15,15 +15,15 @@ if (!process.env.DECUMA_API_KEY) throw new Error('DECUMA_API_KEY: the api-key li
 
 // The Inhaber (a person, signed in) decides what the key may do alone: bookings up to 1000.00.
 const inhaber = await new Decuma(url).anmelden('erika.muster@example.com', 'muster-passwort-2026') // leakguard: allow (password of the synthetic seed)
-inhaber.mandant = (await inhaber.query('mandant.liste', {})).zeilen[0].mandant_id
-await inhaber.command('freigaberichtlinie.zelle_setzen', {
+inhaber.mandant = (await inhaber.query('mandant.list', {})).zeilen[0].mandant_id
+await inhaber.command('approval_policy.set_cell', {
   freigabeklasse: 'ledger_write',
   spalte: 'api_schluessel',
   entscheidung: 'darf_allein',
   bis_betrag: '1000.00',
 })
 
-type Buchen = CommandPayload<'buchung.buchen'>
+type Buchen = CommandPayload<'buchung.post'>
 const umbuchung = (betrag: string): Buchen => ({
   datum: '2026-01-20',
   text: 'Wechselgeld in die Kasse',
@@ -36,16 +36,16 @@ const umbuchung = (betrag: string): Buchen => ({
 
 // What a model would propose: Command, payload, why.
 const vorschlaege: [string, unknown, string][] = [
-  ['buchung.buchen', { text: 'ohne Zeilen' }, 'Ein Fehler im Vorschlag'],
-  ['buchung.buchen', umbuchung('200.00'), 'Wechselgeld fuer die Kasse'],
-  ['buchung.buchen', umbuchung('5000.00'), 'Grosse Umbuchung'],
-  ['buchung.buchen', umbuchung('50.00'), 'Wird nicht mehr erreicht'],
+  ['buchung.post', { text: 'ohne Zeilen' }, 'Ein Fehler im Vorschlag'],
+  ['buchung.post', umbuchung('200.00'), 'Wechselgeld fuer die Kasse'],
+  ['buchung.post', umbuchung('5000.00'), 'Grosse Umbuchung'],
+  ['buchung.post', umbuchung('50.00'), 'Wird nicht mehr erreicht'],
 ]
 
 const agent = Decuma.fromEnv() // the API-Schluessel is bound to one Mandant; no Decuma-Mandant needed
-const werkzeuge = new Map((await agent.query('zugang.werkzeuge')).map((w) => [w.name, w]))
-const buchen = werkzeuge.get('buchung.buchen')!
-console.log(`${werkzeuge.size} tools; buchung.buchen: ${buchen.freigabeklasse}, Begruendung required: ${buchen.begruendung_pflicht}`)
+const werkzeuge = new Map((await agent.query('access.tools')).map((w) => [w.name, w]))
+const buchen = werkzeuge.get('buchung.post')!
+console.log(`${werkzeuge.size} tools; buchung.post: ${buchen.freigabeklasse}, Begruendung required: ${buchen.begruendung_pflicht}`)
 
 const ausgang: string[] = []
 for (const [befehl, payload, begruendung] of vorschlaege) {
@@ -53,7 +53,7 @@ for (const [befehl, payload, begruendung] of vorschlaege) {
     ausgang.push('kein_werkzeug')
     continue
   }
-  const pruefung = await agent.query('befehl.pruefen', { befehl, payload, begruendung })
+  const pruefung = await agent.query('command.check', { befehl, payload, begruendung })
   if (pruefung.ergebnis === 'braucht_menschen') {
     console.log(`stop: ${befehl} needs a human: ${pruefung.next_step}`)
     ausgang.push('braucht_menschen')
@@ -67,7 +67,7 @@ for (const [befehl, payload, begruendung] of vorschlaege) {
   try {
     // The same key repeats safely: a retry after a lost answer returns this result, books nothing twice.
     const p = payload as Buchen
-    const ergebnis = await agent.command('buchung.buchen', p, { begruendung, idempotencyKey: `agent-beispiel-${p.zeilen[0].betrag}` })
+    const ergebnis = await agent.command('buchung.post', p, { begruendung, idempotencyKey: `agent-beispiel-${p.zeilen[0].betrag}` })
     console.log(`done: ${befehl} -> Buchung ${ergebnis.nummer}`)
     ausgang.push('ausgefuehrt')
   } catch (e) {
@@ -80,6 +80,6 @@ for (const [befehl, payload, begruendung] of vorschlaege) {
 if (ausgang.join() !== 'abgelehnt,ausgefuehrt,braucht_menschen') throw new Error(`unexpected outcome: ${ausgang}`)
 // The Journal is the independent witness: exactly one such Buchung, also after a second run.
 let n = 0
-for await (const b of agent.zeilen('journal.liste', { text: 'Wechselgeld in die Kasse' })) if (b.datum === '2026-01-20') n++
+for await (const b of agent.zeilen('journal.list', { text: 'Wechselgeld in die Kasse' })) if (b.datum === '2026-01-20') n++
 if (n !== 1) throw new Error(`expected one Buchung, found ${n}`)
 console.log('agent example: ok')

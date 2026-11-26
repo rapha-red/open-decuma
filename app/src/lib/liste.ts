@@ -3,7 +3,7 @@
 import { query, type Schemas } from './api'
 import type { ListParams, Page } from './Table.svelte'
 
-export type ListName = 'team.liste' | 'regel.liste' | 'webhook.zustellungen' | 'ereignis.liste' | 'benachrichtigung.liste' | 'bestaetigung.liste' | 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste' | 'eingang.liste' | 'belege.liste' | 'journal.liste' | 'bankumsatz.liste' | 'offene_posten.liste' | 'geschaeftspartner.liste' | 'produkt.liste' | 'rechnung.liste' | 'angebot.liste' | 'serie.liste' | 'mahnung.liste' | 'verlauf.liste' | 'kostenstelle.liste' | 'fixkosten.liste' | 'eingangsrechnung.liste'
+export type ListName = 'team.list' | 'rule.list' | 'webhook.deliveries' | 'event.list' | 'notification.list' | 'confirmation.list' | 'mandant.list' | 'api_key.list' | 'session.list' | 'inbox.list' | 'beleg.list' | 'journal.list' | 'bank_transaction.list' | 'open_item.list' | 'business_partner.list' | 'product.list' | 'invoice.list' | 'quote.list' | 'recurring_invoice.list' | 'dunning_notice.list' | 'history.list' | 'cost_center.list' | 'recurring_expense.list' | 'incoming_invoice.list'
 type Liste<T> = { zeilen: T[]; gesamt: number; alle: number; seite: number; pro_seite: number; csv: string | null }
 
 export function abfrage(p: Partial<ListParams>, format?: 'csv' | 'xlsx' | 'pdf'): Schemas['Listenabfrage'] {

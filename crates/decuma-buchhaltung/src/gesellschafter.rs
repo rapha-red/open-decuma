@@ -50,11 +50,11 @@ async fn mandantenart(ctx: &mut Ctx) -> Result<String, Error> {
         .await?)
 }
 
-/// `gesellschafter.anlegen`.
+/// `gesellschafter.create`.
 pub struct GesellschafterAnlegen;
 
 impl Command for GesellschafterAnlegen {
-    const NAME: &'static str = "gesellschafter.anlegen";
+    const NAME: &'static str = "gesellschafter.create";
     const DESCRIPTION: &'static str = "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = GesellschafterNeu;
@@ -83,7 +83,7 @@ impl Command for GesellschafterAnlegen {
                 "whether the Privatkonten of a Kommanditist are equity or debt follows from the Gesellschaftsvertrag; this product does not book them",
                 "Ob die Privatkonten eines Kommanditisten Eigen- oder Fremdkapital sind, folgt aus dem Gesellschaftsvertrag; dieses Produkt bucht sie nicht.",
             )
-            .next("That depends on your case. Decuma does not decide it. Book the Kommanditist's movements by hand (buchung.buchen).")
+            .next("That depends on your case. Decuma does not decide it. Book the Kommanditist's movements by hand (buchung.post).")
             .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die Vorgänge des Kommanditisten von Hand."));
         }
         let name = p.name.trim().to_string();
@@ -149,11 +149,11 @@ impl Command for GesellschafterAnlegen {
 
 pub use decuma_commands::chain::Leer;
 
-/// `gesellschafter.liste`.
+/// `gesellschafter.list`.
 pub struct GesellschafterListe;
 
 impl Command for GesellschafterListe {
-    const NAME: &'static str = "gesellschafter.liste";
+    const NAME: &'static str = "gesellschafter.list";
     const DESCRIPTION: &'static str =
         "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.";
     const KIND: Kind = Kind::Query;
@@ -195,7 +195,7 @@ pub(crate) async fn privatkonto(
             "a private booking of a Personengesellschaft names the Gesellschafter",
             "Eine Privatbuchung einer Personengesellschaft nennt den Gesellschafter.",
         )
-        .next("Name the Gesellschafter (gesellschafter.liste for gesellschafter_id, or gesellschafter.anlegen first).")
+        .next("Name the Gesellschafter (gesellschafter.list for gesellschafter_id, or gesellschafter.create first).")
         .next_de("Wähle den Gesellschafter, oder lege ihn zuerst an.")
     })?;
     let k: Option<(String, String)> =
@@ -224,7 +224,7 @@ pub(crate) async fn auslage(
             "a reimbursed outlay of a Gesellschafter needs a Konto of the liability, which is not configured",
             "Eine Auslage, die dem Gesellschafter erstattet wird, braucht ein Konto für die Verbindlichkeit; es ist nicht eingerichtet.",
         )
-        .next("That depends on your case. Decuma does not decide it. Book the outlay as Einlage (erstattet false), or book it by hand (buchung.buchen).")
+        .next("That depends on your case. Decuma does not decide it. Book the outlay as Einlage (erstattet false), or book it by hand (buchung.post).")
         .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die Auslage als Einlage (erstattet false) oder buche sie von Hand.")),
         None => Err(validation(
             "Is the amount reimbursed to the Gesellschafter? Answer with erstattet (false: it stays as Einlage)",

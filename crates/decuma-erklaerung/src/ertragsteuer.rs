@@ -80,8 +80,10 @@ pub struct Zeile {
     /// The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.
     pub nr: Option<u8>,
     pub norm: &'static str,
+    #[serde(rename = "origin")]
     pub herkunft: Herkunft,
     /// None: the line does not apply ("entfällt").
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
 }
 
@@ -92,6 +94,7 @@ pub struct Zeile {
 pub struct Markierung {
     pub schluessel: &'static str,
     pub norm: &'static str,
+    #[serde(rename = "trigger")]
     pub ausloeser: Vec<String>,
     /// (reading, amount of the line under it).
     pub varianten: Vec<(&'static str, Betrag)>,
@@ -178,8 +181,11 @@ pub struct Steuer {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ErtragsteuerErgebnis")]
 pub struct Ergebnis {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
+    #[serde(rename = "markers")]
     pub markierungen: Vec<Markierung>,
+    #[serde(rename = "questions")]
     pub rueckfragen: Vec<Rueckfrage>,
     /// R 7.1 Nr. 31: the start of the Gewerbesteuer.
     pub summe_der_einkuenfte: Betrag,
@@ -458,8 +464,11 @@ pub struct GewEingaben {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct GewErgebnis {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
+    #[serde(rename = "markers")]
     pub markierungen: Vec<Markierung>,
+    #[serde(rename = "questions")]
     pub rueckfragen: Vec<Rueckfrage>,
     pub summe_finanzierungsanteile: Betrag,
     pub hinzurechnung_8_nr_1: Betrag,

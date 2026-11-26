@@ -24,8 +24,8 @@
   const firma = $derived(app.info?.mandantenart === 'juristische_person')
   async function laden() {
     try {
-      kassen = await query('kasse.liste', {})
-      buch = kassen[0] ? await query('kassenbuch.lesen', { kasse_id: kassen[0].kasse_id }) : null
+      kassen = await query('cash_box.list', {})
+      buch = kassen[0] ? await query('cash_book.get', { kasse_id: kassen[0].kasse_id }) : null
     } catch (e) {
       error = e
     }
@@ -38,7 +38,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('kasse.anlegen', { name: neu.name.trim(), anfangsbestand: dezimal(cent(neu.anfang) ?? 0), eroeffnet_am: neu.am })
+      await command('cash_box.create', { name: neu.name.trim(), anfangsbestand: dezimal(cent(neu.anfang) ?? 0), eroeffnet_am: neu.am })
       await laden()
     } catch (err) {
       error = err
@@ -60,7 +60,7 @@
       const text = e.text.trim() || t(`kb.a.${e.art}` as Key)
       // The Eigenbeleg of a private movement or a transfer without a slip: who, what for, why no document.
       const eigenbeleg = { begruendung: t('kb.eigen.begruendung'), empfaenger: e.art === 'geldtransit' ? t('kb.eigen.bank') : app.mandant?.anzeigename ?? '', zweck: text }
-      await command('kassenbuch.eintragen', { kasse_id: buch.kasse.kasse_id, art: e.art, datum: e.datum, betrag, text, zur_bank: e.art === 'geldtransit' ? e.zurBank : undefined, eigenbeleg })
+      await command('cash_book.enter', { kasse_id: buch.kasse.kasse_id, art: e.art, datum: e.datum, betrag, text, zur_bank: e.art === 'geldtransit' ? e.zurBank : undefined, eigenbeleg })
       toast(t('toast.gespeichert'))
       e.betrag = ''
       e.text = ''
@@ -75,7 +75,7 @@
   let storno = $state<Schemas['Kassenbuch']['eintraege'][number] | null>(null)
   let stornoFrage = $state(false)
   async function stornieren() {
-    await command('kassenbuch.stornieren', { eintrag_id: storno!.eintrag_id })
+    await command('cash_book.storno', { eintrag_id: storno!.eintrag_id })
     toast(t('kb.storno.done'))
     await laden()
   }
@@ -88,7 +88,7 @@
   async function sturzPruefen(buchen: boolean) {
     sturzFehler = null
     try {
-      sturz = await command('kassensturz.erfassen', { kasse_id: buch!.kasse.kasse_id, datum: k.datum, gezaehlt: dezimal(cent(k.gezaehlt) ?? 0), buchen })
+      sturz = await command('cash_count.record', { kasse_id: buch!.kasse.kasse_id, datum: k.datum, gezaehlt: dezimal(cent(k.gezaehlt) ?? 0), buchen })
       if (buchen) {
         toast(t('kb.ks.done'))
         await laden()

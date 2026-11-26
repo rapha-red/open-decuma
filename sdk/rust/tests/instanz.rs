@@ -10,7 +10,7 @@ async fn anmelden_lesen_und_problem() {
     let url = std::env::var("DECUMA_URL").expect("DECUMA_URL");
     let anon = Client::new(&url);
     // A refusal arrives as a Problem with its stable code.
-    match anon.mandant_liste(&Default::default()).await {
+    match anon.mandant_list(&Default::default()).await {
         Err(Error::Problem(p)) => assert_eq!((p.code.as_str(), p.status), ("not_authenticated", 401)),
         other => panic!("expected not_authenticated, got {other:?}"),
     }
@@ -19,9 +19,9 @@ async fn anmelden_lesen_und_problem() {
         passwort: "muster-passwort-2026".into(), // leakguard: allow (password of the synthetic seed)
         code: None,
     };
-    let sitzung = anon.sitzung_anmelden(&anmeldung, &Default::default()).await.unwrap();
+    let sitzung = anon.session_sign_in(&anmeldung, &Default::default()).await.unwrap();
     let client = anon.token(sitzung.wert.token);
-    let mandanten = client.mandant_liste(&Default::default()).await.unwrap();
+    let mandanten = client.mandant_list(&Default::default()).await.unwrap();
     let muster = mandanten
         .zeilen
         .iter()
@@ -30,7 +30,7 @@ async fn anmelden_lesen_und_problem() {
     // Every row of the Journal deserializes into the generated types; the seed books a balanced Journal.
     let journal = client
         .mandant(muster.mandant_id)
-        .journal_liste(&Default::default())
+        .journal_list(&Default::default())
         .await
         .unwrap();
     assert!(journal.gesamt > 0);
@@ -45,11 +45,11 @@ async fn seiten_und_datei_per_pfad() {
         .anmelden("erika.muster@example.com", "muster-passwort-2026", None) // leakguard: allow (password of the synthetic seed)
         .await
         .unwrap();
-    let mandant = client.mandant_liste(&Default::default()).await.unwrap().zeilen[0].mandant_id;
+    let mandant = client.mandant_list(&Default::default()).await.unwrap().zeilen[0].mandant_id;
     let client = client.mandant(mandant);
     // Small pages give every row once, in the order of one big page.
     let alle = client
-        .journal_liste(&types::Listenabfrage {
+        .journal_list(&types::Listenabfrage {
             pro_seite: Some(500),
             ..Default::default()
         })
@@ -57,7 +57,7 @@ async fn seiten_und_datei_per_pfad() {
         .unwrap();
     let klein: Vec<types::Buchung> = client
         .zeilen(
-            "journal.liste",
+            "journal.list",
             &types::Listenabfrage {
                 pro_seite: Some(7),
                 ..Default::default()
@@ -87,12 +87,12 @@ async fn seiten_und_datei_per_pfad() {
 #[test]
 fn webhook_lieferung_pruefen() {
     // t=1700000000 and the HMAC-SHA256 of "<t>.<body>" under the secret, computed with openssl.
-    let body = br#"{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","typ":"lesung.verbrauch","at":"2026-01-20T10:00:00Z","daten":{"seiten":3}}"#;
+    let body = br#"{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","type":"reading.usage","at":"2026-01-20T10:00:00Z","daten":{"pages":3}}"#;
     let kopf = "t=1700000000,v1=d3dce255bccbe67fb18c15621146ae58d854d91b4a822c6f9c7fd843819e2037";
     let e = webhook_pruefen("whsec_test", kopf, body, 1_700_000_100).unwrap();
     assert_eq!(
-        (e.typ.as_str(), e.daten["seiten"].as_i64()),
-        ("lesung.verbrauch", Some(3))
+        (e.typ.as_str(), e.daten["pages"].as_i64()),
+        ("reading.usage", Some(3))
     );
     for (geheimnis, kopf, body, jetzt) in [
         ("whsec_anders", kopf, &body[..], 1_700_000_100),  // wrong secret

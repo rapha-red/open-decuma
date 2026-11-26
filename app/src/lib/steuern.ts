@@ -24,8 +24,8 @@ export type Formular = S['FormularAusgabe']
 export const lesen = <T>(name: QueryName, payload: unknown) => query(name, payload as never) as Promise<T>
 export const ausfuehren = command
 
-export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
-export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
+export const meldungLesen = (meldung: string) => lesen<Meldung>('filing.get', { meldung })
+export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('filing.list', { pro_seite: 500 })
 
 /** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`; none for a Frist without a Meldung (an Einspruchsfrist). */
 export function meldungVon(f: Frist): string | undefined {
@@ -90,4 +90,4 @@ export function rundung(r: Rundungsparameter) {
 }
 
 export type Zm = S['Zusammenfassende']
-export const zmLesen = (meldung: string) => query('zusammenfassende_meldung.lesen', { meldung })
+export const zmLesen = (meldung: string) => query('zusammenfassende_meldung.get', { meldung })

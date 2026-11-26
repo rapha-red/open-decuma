@@ -39,10 +39,11 @@ impl Umfang {
 pub struct FesthaltenPayload {
     /// The Meldung, as in its screen (`ustva-2026-03`).
     pub meldung: String,
-    /// The `stand_hash` of the Meldung as reviewed (meldung.lesen); refused when the values changed.
+    /// The `stand_hash` of the Meldung as reviewed (filing.get); refused when the values changed.
     pub hash: String,
     pub umfang: Umfang,
     #[serde(default)]
+    #[serde(rename = "comment")]
     pub kommentar: Option<String>,
 }
 
@@ -55,6 +56,7 @@ pub struct Pruefvermerk {
     /// SHA-256 of the reviewed Meldungsstand, hex.
     pub hash: String,
     pub umfang: Umfang,
+    #[serde(rename = "comment")]
     pub kommentar: Option<String>,
     pub name: String,
     /// The Beruf as the Berater stated it; always self-declared.
@@ -62,6 +64,7 @@ pub struct Pruefvermerk {
     pub beruf_selbst_angegeben: bool,
     /// The Actor that recorded it (the person or their API-Schlüssel).
     pub actor: Value,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
     /// The Meldung still has exactly the reviewed values.
     pub gilt_fuer_stand: bool,
@@ -85,14 +88,14 @@ async fn person(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
 fn keine_meldung(meldung: &str) -> Error {
     Error::new(Code::NotFound, format!("no Meldung {meldung} of this Mandant"))
         .de(format!("Eine Meldung {meldung} gibt es bei diesem Mandanten nicht."))
-        .next("Open the Meldung from the list of Meldungen (meldung.liste).")
+        .next("Open the Meldung from the list of Meldungen (filing.list).")
         .next_de("Öffne die Meldung aus der Liste der Meldungen.")
 }
 
 pub struct Festhalten;
 
 impl Command for Festhalten {
-    const NAME: &'static str = "pruefvermerk.festhalten";
+    const NAME: &'static str = "pruefvermerk.record";
     const DESCRIPTION: &'static str = "Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.";
     type Payload = FesthaltenPayload;
     type Output = Pruefvermerk;
@@ -209,7 +212,7 @@ pub struct MeldungPayload {
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "pruefvermerk.liste";
+    const NAME: &'static str = "pruefvermerk.list";
     const DESCRIPTION: &'static str = "The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.";
     const KIND: Kind = Kind::Query;
     type Payload = MeldungPayload;
@@ -224,6 +227,7 @@ impl Command for Liste {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct NaechsteFrist {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub abgabe_bis: NaiveDate,
 }
@@ -231,10 +235,14 @@ pub struct NaechsteFrist {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KanzleiZeile {
     pub mandant_id: MandantId,
+    #[serde(rename = "display_name")]
     pub anzeigename: String,
+    #[serde(rename = "kind")]
     pub art: Zugriffsart,
     pub beruf: Option<Beruf>,
+    #[serde(rename = "access_since")]
     pub zugriff_seit: DateTime<Utc>,
+    #[serde(rename = "questions_open")]
     pub rueckfragen_offen: i64,
     /// Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.
     pub meldungen_ohne_pruefvermerk: i64,
@@ -289,7 +297,7 @@ async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
 pub struct Kanzlei;
 
 impl Command for Kanzlei {
-    const NAME: &'static str = "kanzlei.liste";
+    const NAME: &'static str = "advisor_firm.list";
     const DESCRIPTION: &'static str = "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;

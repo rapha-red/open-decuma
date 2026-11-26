@@ -7,8 +7,8 @@ import type { Page } from '@playwright/test'
 async function mandant(page: Page) {
   const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: '000/000/00000', finanzamt: 'Finanzamt Musterstadt' }, h) // leakguard: allow
-  const kk = await api(page.request, 'commands', 'krankenkasse.anlegen', { gueltig_ab: '2026-01-01', name: 'Muster-Krankenkasse', betriebsnummer: '00000001', sitz_land: 'NW', zusatzbeitragssatz: '2.90', umlagesatz_u1: '2.00', umlagesatz_u2: '0.50' }, h)
+  await api(page.request, 'commands', 'master_data.set', { steuernummer: '000/000/00000', finanzamt: 'Finanzamt Musterstadt' }, h) // leakguard: allow
+  const kk = await api(page.request, 'commands', 'krankenkasse.create', { gueltig_ab: '2026-01-01', name: 'Muster-Krankenkasse', betriebsnummer: '00000001', sitz_land: 'NW', zusatzbeitragssatz: '2.90', umlagesatz_u1: '2.00', umlagesatz_u2: '0.50' }, h)
   expect(kk.status, JSON.stringify(kk.body)).toBe(200)
   return { h, kk: kk.body.krankenkasse_id as string }
 }
@@ -89,13 +89,13 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
 
 test('Lohn: wechselt die Belegschaft im Quartal, wartet die Freigabe auf die Zahl der Arbeitnehmer', async ({ page }) => {
   const { h, kk } = await mandant(page)
-  await api(page.request, 'commands', 'lohn.einstellungen_setzen', { gueltig_ab: '2026-01-01', einstellungen: { land: 'NW', u1_pflichtig: true, anmeldungszeitraum: 'vierteljahr' } }, h)
+  await api(page.request, 'commands', 'payroll.set_settings', { gueltig_ab: '2026-01-01', einstellungen: { land: 'NW', u1_pflichtig: true, anmeldungszeitraum: 'vierteljahr' } }, h)
   for (const [name, beginn] of [['Anna Beispiel', '2026-01-01'], ['Erika Beispiel', '2026-02-01']]) {
-    const a = await api(page.request, 'commands', 'arbeitnehmer.anlegen', { name, gueltig_ab: beginn, stand: stand(kk, beginn, '3000.00') }, h)
+    const a = await api(page.request, 'commands', 'employee.create', { name, gueltig_ab: beginn, stand: stand(kk, beginn, '3000.00') }, h)
     expect(a.status, JSON.stringify(a.body)).toBe(200)
   }
   for (const [monat, tag] of [['2026-01', '2026-01-30'], ['2026-02', '2026-02-27'], ['2026-03', '2026-03-30']]) {
-    expect((await api(page.request, 'commands', 'lohnlauf.abrechnen', { monat, lohnzahlung: tag }, h)).status).toBe(200)
+    expect((await api(page.request, 'commands', 'payroll_run.finalize', { monat, lohnzahlung: tag }, h)).status).toBe(200)
   }
   await page.goto('/#/lohn/meldungen/lsta-2026-Q1')
   const r = page.getByTestId('kz86')

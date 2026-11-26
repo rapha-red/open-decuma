@@ -108,21 +108,21 @@ impl I {
                 .json(&json!({ "payload": p }))
                 .send()
         };
-        anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
+        anon("account.register", json!({ "email": email, "password": PASSWORT }))
             .await
             .unwrap();
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         anon(
-            "account.email_bestaetigen",
+            "account.confirm_email",
             json!({ "token": link.split("token=").nth(1).unwrap() }),
         )
         .await
         .unwrap();
         let r: Value = self
             .http
-            .post(format!("{}/v1/commands/sitzung.anmelden", self.url))
-            .json(&json!({ "payload": { "email": email, "passwort": PASSWORT } }))
+            .post(format!("{}/v1/commands/session.sign_in", self.url))
+            .json(&json!({ "payload": { "email": email, "password": PASSWORT } }))
             .send()
             .await
             .unwrap()
@@ -140,17 +140,17 @@ impl I {
     async fn haushalt(&self, t: &str, name: &str) -> (String, Vec<String>) {
         let (_, r) = self
             .post(
-                "/v1/commands/mandant.anlegen",
+                "/v1/commands/mandant.create",
                 t,
                 None,
-                json!({ "anzeigename": name, "mandantenart": "natuerliche_person",
-                        "personen": [{ "vorname": "Max", "nachname": "Mustermann" }, { "vorname": "Erika", "nachname": "Mustermann" }] }),
+                json!({ "display_name": name, "mandantenart": "natuerliche_person",
+                        "persons": [{ "first_name": "Max", "last_name": "Mustermann" }, { "first_name": "Erika", "last_name": "Mustermann" }] }),
                 None,
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
-        let l = self.q(t, &m, "mandant.lesen", json!({})).await;
-        let ids = l["personen"]
+        let l = self.q(t, &m, "mandant.get", json!({})).await;
+        let ids = l["persons"]
             .as_array()
             .unwrap()
             .iter()
@@ -158,12 +158,12 @@ impl I {
             .collect();
         (m, ids)
     }
-    /// Uploads a synthetic PDF; returns its hash and the Beleg of beleg.einliefern, after `vorher`
+    /// Uploads a synthetic PDF; returns its hash and the Beleg of beleg.deliver, after `vorher`
     /// set the fakes' answers for that hash.
     async fn beleg(&self, t: &str, m: &str, text: &str, vorher: impl FnOnce(&str)) -> String {
         let r: Value = self
             .http
-            .post(format!("{}/v1/dateien", self.url))
+            .post(format!("{}/v1/files", self.url))
             .bearer_auth(t)
             .header("decuma-mandant", m)
             .header("content-type", "application/pdf")
@@ -177,7 +177,7 @@ impl I {
         let hash = r["hash"].as_str().unwrap().to_string();
         vorher(&hash);
         let b = self
-            .ok(t, m, "beleg.einliefern", json!({ "seiten": [hash], "kanal": "app" }))
+            .ok(t, m, "beleg.deliver", json!({ "pages": [hash], "channel": "app" }))
             .await;
         b["beleg_id"].as_str().unwrap().to_string()
     }
@@ -192,43 +192,43 @@ fn basis(p: &[String]) -> Vec<(&'static str, Value)> {
     let lstb = |brutto, lst, rv, kv, pv, av| json!({ "bruttoarbeitslohn": brutto, "lohnsteuer": lst, "rv_arbeitgeber": rv, "rv_arbeitnehmer": rv, "kv": kv, "pv": pv, "av": av });
     let aufwand = |art: &str, betrag: &str| {
         (
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "aufwand", "werte": { "art": art, "betrag": betrag } }),
+            "input.set",
+            json!({ "year": 2025, "kind": "aufwand", "werte": { "art": art, "betrag": betrag } }),
         )
     };
     vec![
-        ("erklaerung.anlegen", json!({ "jahr": 2025 })),
+        ("tax_return.create", json!({ "year": 2025 })),
         (
-            "privat.stamm_setzen",
-            json!({ "art": "ehe", "werte": { "verheiratet_am": "2010-06-01" } }),
+            "private.set_master_record",
+            json!({ "kind": "ehe", "werte": { "verheiratet_am": "2010-06-01" } }),
         ),
         (
-            "privat.stamm_setzen",
-            json!({ "art": "person", "bezug": p[0], "werte": { "identifikationsnummer": "IDNR-MUSTER-A" } }),
+            "private.set_master_record",
+            json!({ "kind": "person", "bezug": p[0], "werte": { "identifikationsnummer": "IDNR-MUSTER-A" } }),
         ),
         (
-            "privat.stamm_setzen",
-            json!({ "art": "person", "bezug": p[1], "werte": { "identifikationsnummer": "IDNR-MUSTER-B" } }),
+            "private.set_master_record",
+            json!({ "kind": "person", "bezug": p[1], "werte": { "identifikationsnummer": "IDNR-MUSTER-B" } }),
         ),
         (
-            "privat.stamm_setzen",
-            json!({ "art": "kind", "werte": { "name": "Kind Mustermann", "monate": 12 } }),
+            "private.set_master_record",
+            json!({ "kind": "kind", "werte": { "name": "Kind Mustermann", "monate": 12 } }),
         ),
         (
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "lohnsteuerbescheinigung", "bezug": p[0], "werte": lstb("60000.00", "10000.00", "5580.00", "4800.00", "1100.00", "780.00") }),
+            "input.set",
+            json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": p[0], "werte": lstb("60000.00", "10000.00", "5580.00", "4800.00", "1100.00", "780.00") }),
         ),
         (
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "lohnsteuerbescheinigung", "bezug": p[1], "werte": lstb("36000.00", "4500.00", "3348.00", "2900.00", "650.00", "470.00") }),
+            "input.set",
+            json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": p[1], "werte": lstb("36000.00", "4500.00", "3348.00", "2900.00", "650.00", "470.00") }),
         ),
         (
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "arbeit", "bezug": p[0], "werte": { "entfernung_km": 30, "arbeitstage": 150, "tage_zu_hause": 70, "arbeitsmittel": "200.00", "fortbildung": "500.00", "kontofuehrung": "16.00" } }),
+            "input.set",
+            json!({ "year": 2025, "kind": "arbeit", "bezug": p[0], "werte": { "entfernung_km": 30, "arbeitstage": 150, "tage_zu_hause": 70, "arbeitsmittel": "200.00", "fortbildung": "500.00", "kontofuehrung": "16.00" } }),
         ),
         (
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "arbeit", "bezug": p[1], "werte": { "entfernung_km": 8, "arbeitstage": 200, "kontofuehrung": "16.00" } }),
+            "input.set",
+            json!({ "year": 2025, "kind": "arbeit", "bezug": p[1], "werte": { "entfernung_km": 8, "arbeitstage": 200, "kontofuehrung": "16.00" } }),
         ),
         aufwand("kinderbetreuung", "3000.00"),
         aufwand("spende", "500.00"),
@@ -236,7 +236,7 @@ fn basis(p: &[String]) -> Vec<(&'static str, Value)> {
         aufwand("handwerker", "1000.00"),
         aufwand("haushaltsnahe_dienstleistung", "500.00"),
         aufwand("sonstige_vorsorge", "100.00"),
-        ("erklaerung.einstellen", json!({ "jahr": 2025, "haelftig": true })),
+        ("tax_return.configure", json!({ "year": 2025, "haelftig": true })),
     ]
 }
 
@@ -250,7 +250,7 @@ fn n(v: &Value) -> String {
 }
 
 fn codes(r: &Value) -> Vec<String> {
-    r["warnungen"]
+    r["warnings"]
         .as_array()
         .into_iter()
         .flatten()
@@ -260,13 +260,13 @@ fn codes(r: &Value) -> Vec<String> {
 
 /// Joint figures of the worked example (kb beispiel-muster-haushalt-2025.md, "Zusammenveranlagung").
 fn pruefe_basis(e: &Value) {
-    let z = &e["ergebnis"]["zusammen"];
+    let z = &e["result"]["zusammen"];
     assert_eq!(n(&z["einkommen"]), "71194", "{z}");
     assert_eq!(n(&z["festzusetzende_einkommensteuer"]), "11596");
     assert_eq!(n(&z["erstattung"]), "2904");
-    assert_eq!(n(&e["ergebnis"]["unterschied"]), "249");
-    assert_eq!(e["frist"]["art"], "antrag");
-    assert_eq!(e["frist"]["datum"], "2029-12-31");
+    assert_eq!(n(&e["result"]["unterschied"]), "249");
+    assert_eq!(e["frist"]["kind"], "antrag");
+    assert_eq!(e["frist"]["date"], "2029-12-31");
 }
 
 /// The base household entered through REST, the CLI and MCP with an API-Schlüssel yields the same
@@ -284,8 +284,8 @@ async fn the_base_household_through_rest_cli_and_mcp() {
             .cmd(
                 &t,
                 &m,
-                "api_schluessel.anlegen",
-                json!({ "bezeichnung": "Agent", "freigabeklassen": ["ledger_write"] }),
+                "api_key.create",
+                json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
             )
             .await;
         let key = k["token"].as_str().unwrap().to_string();
@@ -311,7 +311,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
                         &registry,
                         &client,
                         &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                 "params": { "name": name.replace('.', "_"), "arguments": { "payload": payload, "begruendung": "Test" } } }),
+                                 "params": { "name": name.replace('.', "_"), "arguments": { "payload": payload, "rationale": "Test" } } }),
                     )
                     .await
                     .unwrap();
@@ -319,7 +319,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
                 }
             }
         }
-        let e = i.q(&key, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+        let e = i.q(&key, &m, "tax_return.get", json!({ "year": 2025 })).await;
         pruefe_basis(&e);
         ergebnisse.push((m, e));
     }
@@ -328,13 +328,13 @@ async fn the_base_household_through_rest_cli_and_mcp() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|a| json!([a["art"], a["werte"]]).to_string())
+            .map(|a| json!([a["kind"], a["werte"]]).to_string())
             .collect();
         angaben.sort();
         (
             angaben,
-            e["ergebnis"]["zusammen"]["festzusetzende_einkommensteuer"].clone(),
-            e["einfach"]["betrag"].clone(),
+            e["result"]["zusammen"]["festzusetzende_einkommensteuer"].clone(),
+            e["einfach"]["amount"].clone(),
         )
     };
     assert_eq!(gleich(&ergebnisse[0].1), gleich(&ergebnisse[1].1));
@@ -342,7 +342,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
 
     let (m, e) = &ergebnisse[0];
     let hinweis = |code: &str| {
-        e["hinweise"]
+        e["notices"]
             .as_array()
             .unwrap()
             .iter()
@@ -357,16 +357,16 @@ async fn the_base_household_through_rest_cli_and_mcp() {
     // No provider configured: only rule-computed Hinweise, and reading for Hinweise is refused.
     assert_eq!(e["hinweis_lesung"], false);
     assert!(
-        e["hinweise"].as_array().unwrap().iter().all(|h| h["quelle"] == "regel"),
+        e["notices"].as_array().unwrap().iter().all(|h| h["quelle"] == "regel"),
         "{}",
-        e["hinweise"]
+        e["notices"]
     );
     let (s, r) = i
         .cmd(
             &t,
             m,
-            "hinweis.aus_beleg",
-            json!({ "jahr": 2025, "beleg_id": Uuid::new_v4() }),
+            "notice.create_from_beleg",
+            json!({ "year": 2025, "beleg_id": Uuid::new_v4() }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
@@ -387,14 +387,14 @@ async fn the_base_household_through_rest_cli_and_mcp() {
     );
 
     // Idempotency: the same key with another payload.
-    let p1 = json!({ "jahr": 2025, "art": "aufwand", "werte": { "art": "spende", "betrag": "10.00" } });
-    let p2 = json!({ "jahr": 2025, "art": "aufwand", "werte": { "art": "spende", "betrag": "20.00" } });
+    let p1 = json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "betrag": "10.00" } });
+    let p2 = json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "betrag": "20.00" } });
     let (s, _) = i
-        .post("/v1/commands/angabe.setzen", &t, Some(m), p1, Some("schluessel-1"))
+        .post("/v1/commands/input.set", &t, Some(m), p1, Some("schluessel-1"))
         .await;
     assert_eq!(s, 200);
     let (s, r) = i
-        .post("/v1/commands/angabe.setzen", &t, Some(m), p2, Some("schluessel-1"))
+        .post("/v1/commands/input.set", &t, Some(m), p2, Some("schluessel-1"))
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("idempotency_conflict")), "{r}");
 
@@ -409,15 +409,15 @@ async fn the_base_household_through_rest_cli_and_mcp() {
     i.ok(
         &t,
         m,
-        "angabe.setzen",
-        json!({ "jahr": 2025, "id": spende, "art": "aufwand", "werte": { "art": "spende", "betrag": "600.00" } }),
+        "input.set",
+        json!({ "year": 2025, "id": spende, "kind": "aufwand", "werte": { "art": "spende", "betrag": "600.00" } }),
     )
     .await;
     let mut db = sqlx::PgConnection::connect_with(&i.db.admin.clone().database(&i.db.name))
         .await
         .unwrap();
     let log: Vec<Value> =
-        sqlx::query_scalar("select payload from command_log where command = 'angabe.setzen' order by seq")
+        sqlx::query_scalar("select payload from command_log where command = 'input.set' order by seq")
             .fetch_all(&mut db)
             .await
             .unwrap_or_default();
@@ -449,18 +449,18 @@ async fn freigabe_ohne_mensch(weg: &str) {
         .cmd(
             &t,
             &m,
-            "api_schluessel.anlegen",
-            json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing", "ledger_write"] }),
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing", "ledger_write"] }),
         )
         .await;
     let key = k["token"].as_str().unwrap().to_string();
     let mel = json!({ "meldung": "est-2025" });
-    let l = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
+    let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
     let payload =
         json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true });
     let text = if weg == "cli" {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-            .args(["est.freigeben", "--payload", &payload.to_string(), "--output", "json"])
+            .args(["est.release", "--payload", &payload.to_string(), "--output", "json"])
             .env("DECUMA_URL", &i.url)
             .env("DECUMA_API_KEY", &key)
             .output()
@@ -472,7 +472,7 @@ async fn freigabe_ohne_mensch(weg: &str) {
             &decuma_server::registry("").unwrap(),
             &Client::new(&i.url, Some(key), None),
             &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                     "params": { "name": "est_freigeben", "arguments": { "payload": payload, "begruendung": "Test" } } }),
+                     "params": { "name": "est_release", "arguments": { "payload": payload, "rationale": "Test" } } }),
         )
         .await
         .unwrap();
@@ -482,7 +482,7 @@ async fn freigabe_ohne_mensch(weg: &str) {
     };
     assert!(text.contains("needs_human"), "{text}");
     assert!(!text.to_lowercase().contains("steuerberater"), "{text}");
-    assert_eq!(i.q(&t, &m, "est.meldung_lesen", mel).await["zustand"], "entwurf");
+    assert_eq!(i.q(&t, &m, "est.get_filing", mel).await["state"], "entwurf");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -508,11 +508,11 @@ async fn freigabe_of_the_joint_erklaerung() {
         i.ok(&t, &m, name, payload).await;
     }
     let mel = json!({ "meldung": "est-2025" });
-    let l = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
-    assert_eq!(l["zustand"], "entwurf");
-    assert_eq!(l["personen"].as_array().unwrap().len(), 2);
+    let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
+    assert_eq!(l["state"], "entwurf");
+    assert_eq!(l["persons"].as_array().unwrap().len(), 2);
     assert!(l["haftung"].as_str().unwrap().contains("§ 44 Abs. 1 AO"));
-    assert!(l["schaetzung"]["hinweis"].as_str().unwrap().starts_with("Schätzung"));
+    assert!(l["schaetzung"]["notice"].as_str().unwrap().starts_with("Schätzung"));
     let frei =
         |h: &Value| json!({ "meldung": "est-2025", "hash": h, "offene_punkte_gelesen": true, "fuer_beide": true });
 
@@ -520,44 +520,44 @@ async fn freigabe_of_the_joint_erklaerung() {
         .cmd(
             &t,
             &m,
-            "api_schluessel.anlegen",
-            json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing", "ledger_write"] }),
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing", "ledger_write"] }),
         )
         .await;
     let key = k["token"].as_str().unwrap().to_string();
     let (s, r) = i
-        .post("/v1/commands/est.freigeben", &key, None, frei(&l["stand_hash"]), None)
+        .post("/v1/commands/est.release", &key, None, frei(&l["stand_hash"]), None)
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "est.freigeben",
+            "est.release",
             json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
-    let f = i.ok(&t, &m, "est.freigeben", frei(&l["stand_hash"])).await;
+    let f = i.ok(&t, &m, "est.release", frei(&l["stand_hash"])).await;
     assert_eq!(f["hash"], l["stand_hash"]);
     assert_eq!(
-        i.q(&t, &m, "est.meldung_lesen", mel.clone()).await["zustand"],
+        i.q(&t, &m, "est.get_filing", mel.clone()).await["state"],
         "freigegeben"
     );
 
     // A Beleg added to an Angabe changes no form value: still released.
-    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     let lstb = e["angaben"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|a| a["art"] == "lohnsteuerbescheinigung")
+        .find(|a| a["kind"] == "lohnsteuerbescheinigung")
         .unwrap()
         .clone();
-    i.ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "id": lstb["id"], "art": lstb["art"], "bezug": lstb["bezug"], "werte": lstb["werte"], "beleg_ids": [Uuid::new_v4()] }))
+    i.ok(&t, &m, "input.set", json!({ "year": 2025, "id": lstb["id"], "kind": lstb["kind"], "bezug": lstb["bezug"], "werte": lstb["werte"], "beleg_ids": [Uuid::new_v4()] }))
         .await;
     assert_eq!(
-        i.q(&t, &m, "est.meldung_lesen", mel.clone()).await["zustand"],
+        i.q(&t, &m, "est.get_filing", mel.clone()).await["state"],
         "freigegeben"
     );
     // A changed value voids it.
@@ -566,24 +566,24 @@ async fn freigabe_of_the_joint_erklaerung() {
     i.ok(
         &t,
         &m,
-        "angabe.setzen",
-        json!({ "jahr": 2025, "id": lstb["id"], "art": "lohnsteuerbescheinigung", "bezug": lstb["bezug"], "werte": w }),
+        "input.set",
+        json!({ "year": 2025, "id": lstb["id"], "kind": "lohnsteuerbescheinigung", "bezug": lstb["bezug"], "werte": w }),
     )
     .await;
-    let l2 = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
+    let l2 = i.q(&t, &m, "est.get_filing", mel.clone()).await;
     assert_eq!(
-        (l2["zustand"].as_str(), l2["freigabe"]["zustand"].as_str()),
+        (l2["state"].as_str(), l2["release"]["state"].as_str()),
         (Some("entwurf"), Some("verfallen"))
     );
-    assert_eq!(i.q(&t, &m, "est.eingabeblatt", mel.clone()).await["veraltet"], true);
-    let (s, _) = i.cmd(&t, &m, "est.uebermitteln", mel.clone()).await;
+    assert_eq!(i.q(&t, &m, "est.input_sheet", mel.clone()).await["outdated"], true);
+    let (s, _) = i.cmd(&t, &m, "est.transmit", mel.clone()).await;
     assert_eq!(s, 409);
 
     // Released again, filed by hand, Transferticket.
-    i.ok(&t, &m, "est.freigeben", frei(&l2["stand_hash"])).await;
-    let u = i.ok(&t, &m, "est.uebermitteln", mel.clone()).await;
+    i.ok(&t, &m, "est.release", frei(&l2["stand_hash"])).await;
+    let u = i.ok(&t, &m, "est.transmit", mel.clone()).await;
     assert!(
-        u["eingabeblatt"]["zeilen"]
+        u["eingabeblatt"]["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -593,29 +593,29 @@ async fn freigabe_of_the_joint_erklaerung() {
         .ok(
             &t,
             &m,
-            "est.als_uebermittelt_vermerken",
+            "est.mark_as_transmitted",
             json!({ "meldung": "est-2025", "transferticket": "TT-MUSTER-1" }),
         )
         .await;
     assert!(v["wie_es_weitergeht"].as_str().unwrap().contains("Bescheid"));
     // After a reload the Meldung itself carries the Transferticket, its day and what comes next.
-    let gelesen = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
-    assert_eq!(gelesen["zustand"], "uebermittelt");
-    let u = &gelesen["uebermittelt"];
+    let gelesen = i.q(&t, &m, "est.get_filing", mel.clone()).await;
+    assert_eq!(gelesen["state"], "uebermittelt");
+    let u = &gelesen["transmitted"];
     assert_eq!(
-        (&u["transferticket"], &u["uebermittelt_am"], &u["wie_es_weitergeht"]),
-        (&v["transferticket"], &v["uebermittelt_am"], &v["wie_es_weitergeht"]),
+        (&u["transferticket"], &u["transmitted_on"], &u["wie_es_weitergeht"]),
+        (&v["transferticket"], &v["transmitted_on"], &v["wie_es_weitergeht"]),
         "{gelesen}"
     );
     w["bruttoarbeitslohn"] = json!("60200.00");
     let r = i
-        .ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "id": lstb["id"], "art": "lohnsteuerbescheinigung", "bezug": lstb["bezug"], "werte": w }))
+        .ok(&t, &m, "input.set", json!({ "year": 2025, "id": lstb["id"], "kind": "lohnsteuerbescheinigung", "bezug": lstb["bezug"], "werte": w }))
         .await;
-    assert!(codes(&r).contains(&"erklaerung_bereits_abgegeben".to_string()), "{r}");
-    let l3 = i.q(&t, &m, "est.meldung_lesen", mel).await;
-    let a = &l3["abweichungen"][0];
+    assert!(codes(&r).contains(&"tax_return_already_filed".to_string()), "{r}");
+    let l3 = i.q(&t, &m, "est.get_filing", mel).await;
+    let a = &l3["deviations"][0];
     assert_eq!(
-        (a["uebermittelt"].as_str(), a["berechnet"].as_str()),
+        (a["transmitted"].as_str(), a["berechnet"].as_str()),
         (Some("60100"), Some("60200")),
         "{l3}"
     );
@@ -635,21 +635,21 @@ async fn einzelveranlagung_has_two_meldungen() {
     i.ok(
         &t,
         &m,
-        "erklaerung.einstellen",
-        json!({ "jahr": 2025, "veranlagungsart": "einzelveranlagung_ehegatten", "aufteilung_35a_a": "0.7" }),
+        "tax_return.configure",
+        json!({ "year": 2025, "veranlagungsart": "einzelveranlagung_ehegatten", "aufteilung_35a_a": "0.7" }),
     )
     .await;
-    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     // The notified § 35a split reads back, so the screen shows what was stated.
     assert_eq!(n(&e["aufteilung_35a_a"]), "0.7", "{}", e["aufteilung_35a_a"]);
     i.ok(
         &t,
         &m,
-        "erklaerung.einstellen",
-        json!({ "jahr": 2025, "aufteilung_35a_a": null }),
+        "tax_return.configure",
+        json!({ "year": 2025, "aufteilung_35a_a": null }),
     )
     .await;
-    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     assert!(e["aufteilung_35a_a"].is_null());
     // An open section is named as the app names it, not by its key.
     let texte: Vec<&str> = e["offene_punkte"]
@@ -671,10 +671,10 @@ async fn einzelveranlagung_has_two_meldungen() {
         .collect();
     assert_eq!(namen, ["est-2025-a", "est-2025-b"]);
     let a = i
-        .q(&t, &m, "est.meldung_lesen", json!({ "meldung": "est-2025-a" }))
+        .q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" }))
         .await;
     let b = i
-        .q(&t, &m, "est.meldung_lesen", json!({ "meldung": "est-2025-b" }))
+        .q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-b" }))
         .await;
     assert_ne!(a["stand_hash"], b["stand_hash"]);
     // Half of the joint Kinderbetreuung in each Meldung.
@@ -691,22 +691,22 @@ async fn einzelveranlagung_has_two_meldungen() {
     i.ok(
         &t,
         &m,
-        "est.freigeben",
+        "est.release",
         json!({ "meldung": "est-2025-a", "hash": a["stand_hash"], "offene_punkte_gelesen": true }),
     )
     .await;
     assert_eq!(
-        i.q(&t, &m, "est.meldung_lesen", json!({ "meldung": "est-2025-a" }))
-            .await["zustand"],
+        i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" }))
+            .await["state"],
         "freigegeben"
     );
     assert_eq!(
-        i.q(&t, &m, "est.meldung_lesen", json!({ "meldung": "est-2025-b" }))
-            .await["zustand"],
+        i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-b" }))
+            .await["state"],
         "entwurf"
     );
     let (s, _) = i
-        .q_status(&t, &m, "est.meldung_lesen", json!({ "meldung": "est-2025" }))
+        .q_status(&t, &m, "est.get_filing", json!({ "meldung": "est-2025" }))
         .await;
     assert_eq!(s, 422);
     i.ende().await;
@@ -727,10 +727,10 @@ async fn refusals_warnings_and_hinweise() {
     let t = i.account("erika.regeln@example.com").await;
     let (_, g) = i
         .post(
-            "/v1/commands/mandant.anlegen",
+            "/v1/commands/mandant.create",
             &t,
             None,
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             None,
         )
         .await;
@@ -738,37 +738,37 @@ async fn refusals_warnings_and_hinweise() {
         .cmd(
             &t,
             g["mandant_id"].as_str().unwrap(),
-            "erklaerung.anlegen",
-            json!({ "jahr": 2025 }),
+            "tax_return.create",
+            json!({ "year": 2025 }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
 
     let (m, p) = i.haushalt(&t, "Haushalt").await;
-    let (s, r) = i.cmd(&t, &m, "erklaerung.anlegen", json!({ "jahr": 2026 })).await;
+    let (s, r) = i.cmd(&t, &m, "tax_return.create", json!({ "year": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let (s, _) = i
         .cmd(
             &t,
             &m,
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "aufwand", "werte": { "art": "spende", "betrag": "1.00" } }),
+            "input.set",
+            json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "betrag": "1.00" } }),
         )
         .await;
     assert_eq!(s, 422, "no Erklärung yet");
-    i.ok(&t, &m, "erklaerung.anlegen", json!({ "jahr": 2025 })).await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "erklaerung.einstellen",
-            json!({ "jahr": 2025, "veranlagungsart": "zusammenveranlagung" }),
+            "tax_return.configure",
+            json!({ "year": 2025, "veranlagungsart": "zusammenveranlagung" }),
         )
         .await;
     assert_eq!(s, 422);
     assert!(r["detail"].as_str().unwrap().contains("Ehe"), "{r}");
     let (s, r) = i
-        .cmd(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "art": "arbeit", "bezug": p[0], "werte": { "arbeitstage": 300, "tage_zu_hause": 100 } }))
+        .cmd(&t, &m, "input.set", json!({ "year": 2025, "kind": "arbeit", "bezug": p[0], "werte": { "arbeitstage": 300, "tage_zu_hause": 100 } }))
         .await;
     assert_eq!(s, 422);
     assert!(r["detail"].as_str().unwrap().contains("tage_zu_hause"), "{r}");
@@ -776,8 +776,8 @@ async fn refusals_warnings_and_hinweise() {
         .cmd(
             &t,
             &m,
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "arbeit", "bezug": Uuid::new_v4(), "werte": {} }),
+            "input.set",
+            json!({ "year": 2025, "kind": "arbeit", "bezug": Uuid::new_v4(), "werte": {} }),
         )
         .await;
     assert_eq!(s, 422, "a Person of another Mandant");
@@ -785,59 +785,59 @@ async fn refusals_warnings_and_hinweise() {
         .cmd(
             &t,
             &m,
-            "privat.stamm_setzen",
-            json!({ "art": "rente", "bezug": p[0], "werte": { "art": "basis" } }),
+            "private.set_master_record",
+            json!({ "kind": "rente", "bezug": p[0], "werte": { "art": "basis" } }),
         )
         .await;
     assert_eq!(s, 422);
     assert!(r["detail"].as_str().unwrap().contains("beginn"), "{r}");
 
     // An entry below the Arbeitnehmer-Pauschbetrag: no effect, with the amount still missing.
-    i.ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "art": "lohnsteuerbescheinigung", "bezug": p[1], "werte": { "bruttoarbeitslohn": "36000.00", "lohnsteuer": "4500.00" } }))
+    i.ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": p[1], "werte": { "bruttoarbeitslohn": "36000.00", "lohnsteuer": "4500.00" } }))
         .await;
     let r = i
-        .ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "art": "arbeit", "bezug": p[1], "werte": { "entfernung_km": 8, "arbeitstage": 200, "kontofuehrung": "16.00" } }))
+        .ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "arbeit", "bezug": p[1], "werte": { "entfernung_km": 8, "arbeitstage": 200, "kontofuehrung": "16.00" } }))
         .await;
-    let w = r["warnungen"]
+    let w = r["warnings"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["code"] == "wirkt_sich_nicht_aus")
+        .find(|w| w["code"] == "no_effect")
         .unwrap();
     assert!(w["text"].as_str().unwrap().contains("734,00 €"), "{w}");
-    let vorher = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let vorher = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     let wirkung = i
         .q(
             &t,
             &m,
-            "erklaerung.wirkung",
-            json!({ "jahr": 2025, "abschnitt": "wege" }),
+            "tax_return.effect",
+            json!({ "year": 2025, "abschnitt": "wege" }),
         )
         .await;
     assert_eq!(n(&wirkung["wirkung"]), "0");
 
     // Cash for a craftsman: warning and no effect.
     let r = i
-        .ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "art": "aufwand", "werte": { "art": "handwerker", "betrag": "1000.00", "ueberweisung": false } }))
+        .ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "handwerker", "betrag": "1000.00", "ueberweisung": false } }))
         .await;
-    assert!(codes(&r).contains(&"zahlungsweg_nicht_beguenstigt".to_string()), "{r}");
-    let bar = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
-    assert_eq!(bar["einfach"]["betrag"], vorher["einfach"]["betrag"]);
+    assert!(codes(&r).contains(&"payment_method_not_eligible".to_string()), "{r}");
+    let bar = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(bar["einfach"]["amount"], vorher["einfach"]["amount"]);
 
     // A Hinweis of the user's own agent: taken over, the estimate moves by its effect.
     let h = i
         .ok(
             &t,
             &m,
-            "hinweis.erfassen",
-            json!({ "jahr": 2025, "titel": "Spende an den Musterverein", "norm": "§ 10b EStG",
-              "vorschlag": { "art": "aufwand", "werte": { "art": "spende", "betrag": "800.00" } } }),
+            "notice.record",
+            json!({ "year": 2025, "title": "Spende an den Musterverein", "norm": "§ 10b EStG",
+              "proposal": { "kind": "aufwand", "werte": { "art": "spende", "betrag": "800.00" } } }),
         )
         .await;
-    let ueb = i.ok(&t, &m, "hinweis.uebernehmen", json!({ "id": h["id"] })).await;
+    let ueb = i.ok(&t, &m, "notice.adopt", json!({ "id": h["id"] })).await;
     assert!(ueb["angabe_id"].is_string());
-    let nach = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
-    let d = |x: &Value| x["einfach"]["betrag"].as_str().unwrap().parse::<f64>().unwrap();
+    let nach = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    let d = |x: &Value| x["einfach"]["amount"].as_str().unwrap().parse::<f64>().unwrap();
     assert!(
         (d(&nach) - d(&bar) - h["wirkung"].as_str().unwrap().parse::<f64>().unwrap()).abs() < 0.001,
         "{h} {nach}"
@@ -845,23 +845,23 @@ async fn refusals_warnings_and_hinweise() {
     i.ok(
         &t,
         &m,
-        "hinweis.beiseite",
-        json!({ "jahr": 2025, "code": "pflicht_frist" }),
+        "notice.dismiss",
+        json!({ "year": 2025, "code": "pflicht_frist" }),
     )
     .await;
-    let x = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let x = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     assert!(
-        x["hinweise"]
+        x["notices"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|h| h["code"] == "pflicht_frist" && h["zustand"] == "beiseite")
+            .any(|h| h["code"] == "pflicht_frist" && h["state"] == "beiseite")
     );
     i.ok(
         &t,
         &m,
-        "hinweis.beiseite",
-        json!({ "jahr": 2025, "code": "pflicht_frist", "zurueck": true }),
+        "notice.dismiss",
+        json!({ "year": 2025, "code": "pflicht_frist", "back": true }),
     )
     .await;
 
@@ -871,18 +871,18 @@ async fn refusals_warnings_and_hinweise() {
         .ok(
             &t,
             &m,
-            "privat.stamm_setzen",
-            json!({ "art": "rente", "bezug": p[0], "werte": { "art": "basis", "beginn": "2024-07-01" } }),
+            "private.set_master_record",
+            json!({ "kind": "rente", "bezug": p[0], "werte": { "art": "basis", "beginn": "2024-07-01" } }),
         )
         .await;
     i.ok(
         &t,
         &m,
-        "angabe.setzen",
-        json!({ "jahr": 2025, "art": "rente_jahr", "bezug": r["id"], "werte": { "jahresbetrag": "12000.00" } }),
+        "input.set",
+        json!({ "year": 2025, "kind": "rente_jahr", "bezug": r["id"], "werte": { "jahresbetrag": "12000.00" } }),
     )
     .await;
-    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     let stamm = e["stamm"]
         .as_array()
         .unwrap()
@@ -894,12 +894,12 @@ async fn refusals_warnings_and_hinweise() {
         .ok(
             &t,
             &m,
-            "privat.stamm_setzen",
-            json!({ "art": "rente", "bezug": p[1], "werte": { "art": "basis", "beginn": "2020-01-01" } }),
+            "private.set_master_record",
+            json!({ "kind": "rente", "bezug": p[1], "werte": { "art": "basis", "beginn": "2020-01-01" } }),
         )
         .await;
     let w = i
-        .ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "art": "rente_jahr", "bezug": r2["id"], "werte": { "jahresbetrag": "15000.00", "anpassungsbetrag": "1500.00" } }))
+        .ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "rente_jahr", "bezug": r2["id"], "werte": { "jahresbetrag": "15000.00", "anpassungsbetrag": "1500.00" } }))
         .await;
     assert!(codes(&w).contains(&"steuerfreier_teil_ersatzweise".to_string()), "{w}");
 
@@ -907,20 +907,20 @@ async fn refusals_warnings_and_hinweise() {
     i.ok(
         &t,
         &m,
-        "erklaerung.einstellen",
-        json!({ "jahr": 2025, "ausserhalb": ["kapitalertraege"] }),
+        "tax_return.configure",
+        json!({ "year": 2025, "ausserhalb": ["kapitalertraege"] }),
     )
     .await;
-    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
-    assert_eq!(e["unvollstaendig"], true);
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(e["incomplete"], true);
     let l = i
-        .q(&t, &m, "est.meldung_lesen", json!({ "meldung": "est-2025-a" }))
+        .q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" }))
         .await;
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "est.freigeben",
+            "est.release",
             json!({ "meldung": "est-2025-a", "hash": l["stand_hash"], "offene_punkte_gelesen": true }),
         )
         .await;
@@ -939,35 +939,35 @@ async fn a_betrieb_with_bookings_takes_no_typed_profit() {
     let i = start("2026-03-02T09:00:00Z").await;
     let t = i.account("erika.buecher@example.com").await;
     let (m, p) = i.haushalt(&t, "Haushalt mit Büchern").await;
-    i.ok(&t, &m, "erklaerung.anlegen", json!({ "jahr": 2025 })).await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
     let b = i
         .ok(
             &t,
             &m,
-            "betrieb.anlegen",
-            json!({ "bezeichnung": "Muster Handel", "person_id": p[0], "taetigkeitsart": "gewerbebetrieb" }),
+            "betrieb.create",
+            json!({ "name": "Muster Handel", "person_id": p[0], "taetigkeitsart": "gewerbebetrieb" }),
         )
         .await;
     let bookings = |l: &Value| l["betriebe"][0]["has_bookings"].clone();
-    assert_eq!(bookings(&i.q(&t, &m, "mandant.lesen", json!({})).await), json!(false));
+    assert_eq!(bookings(&i.q(&t, &m, "mandant.get", json!({})).await), json!(false));
     let beleg = i.beleg(&t, &m, "Papier Muster KG R-7", |_| {}).await;
     i.ok(
         &t,
         &m,
-        "buchung.erfassen",
+        "buchung.record",
         json!({ "beleg_id": beleg, "betrieb_id": b["id"], "belegdaten": {
             "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-01", "leistungsdatum": "2026-03-01",
             "rechnungsnummer": "R-7", "brutto": "119.00",
-            "zeilen": [{ "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } }),
+            "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } }),
     )
     .await;
-    assert_eq!(bookings(&i.q(&t, &m, "mandant.lesen", json!({})).await), json!(true));
+    assert_eq!(bookings(&i.q(&t, &m, "mandant.get", json!({})).await), json!(true));
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "angabe.setzen",
-            json!({ "jahr": 2025, "art": "gewinn", "bezug": b["id"], "werte": { "gewinn": "1000.00" } }),
+            "input.set",
+            json!({ "year": 2025, "kind": "gewinn", "bezug": b["id"], "werte": { "gewinn": "1000.00" } }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -1118,9 +1118,9 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
         "/oauth/register",
         "/oauth/revoke",
         "/v1/commands/{name}",
-        "/v1/dateien",
-        "/v1/dateien/{ref}",
-        "/v1/eingang/{mandant}",
+        "/v1/files",
+        "/v1/files/{ref}",
+        "/v1/inbox/{mandant}",
         "/v1/openapi.json",
         "/v1/queries/{name}",
     ]
@@ -1153,8 +1153,8 @@ async fn the_seeded_households() {
     let vars = decuma_server::seed(&i.app, "muster-haushalt").await.unwrap();
     let r: Value = i
         .http
-        .post(format!("{}/v1/commands/sitzung.anmelden", i.url))
-        .json(&json!({ "payload": { "email": "max.mustermann@example.com", "passwort": "muster-passwort-2026" } }))
+        .post(format!("{}/v1/commands/session.sign_in", i.url))
+        .json(&json!({ "payload": { "email": "max.mustermann@example.com", "password": "muster-passwort-2026" } }))
         .send()
         .await
         .unwrap()
@@ -1166,29 +1166,29 @@ async fn the_seeded_households() {
         .await
         .unwrap();
     let h = i
-        .q(&t, &vars["haushalt"], "erklaerung.lesen", json!({ "jahr": 2025 }))
+        .q(&t, &vars["haushalt"], "tax_return.get", json!({ "year": 2025 }))
         .await;
-    let z = &h["ergebnis"]["zusammen"];
+    let z = &h["result"]["zusammen"];
     assert_eq!(
         (n(&z["einkommen"]), n(&z["erstattung"])),
         ("78894".into(), "512".into()),
         "{z}"
     );
     assert_eq!(
-        (h["frist"]["art"].as_str(), h["frist"]["datum"].as_str()),
+        (h["frist"]["kind"].as_str(), h["frist"]["date"].as_str()),
         (Some("pflicht"), Some("2026-07-31"))
     );
     // Max is Person A (the husband); the flat is Erika's alone, so its surplus goes to Person B
     // (kb beispiel-muster-haushalt-2025-erweitert.md, Anlage V Zeile 86).
     assert!(
-        h["personen"][0]["name"].as_str().unwrap().starts_with("Max"),
+        h["persons"][0]["name"].as_str().unwrap().starts_with("Max"),
         "{}",
-        h["personen"]
+        h["persons"]
     );
     assert_eq!(
         (
-            n(&h["ergebnis"]["anlagen_v"][0]["zurechnung"][0]),
-            n(&h["ergebnis"]["anlagen_v"][0]["zurechnung"][1])
+            n(&h["result"]["anlagen_v"][0]["zurechnung"][0]),
+            n(&h["result"]["anlagen_v"][0]["zurechnung"][1])
         ),
         ("0".into(), "1700".into())
     );
@@ -1196,7 +1196,7 @@ async fn the_seeded_households() {
     assert!(h["frist"]["text"].as_str().unwrap().contains("abgelaufen"));
     // The Fristen query carries the Frist of the Erklärung (the Startseite reads it there too).
     let fl = i
-        .q(&t, &vars["haushalt"], "fristen.liste", json!({ "jahr": 2025 }))
+        .q(&t, &vars["haushalt"], "frist.list", json!({ "year": 2025 }))
         .await;
     let est: Vec<&Value> = fl["fristen"]
         .as_array()
@@ -1209,7 +1209,7 @@ async fn the_seeded_households() {
         (
             est[0]["abgabe_bis"].as_str(),
             est[0]["lage"].as_str(),
-            est[0]["zahlung_bis"].is_null()
+            est[0]["payment_until"].is_null()
         ),
         (Some("2026-07-31"), Some("abgelaufen"), true)
     );
@@ -1225,7 +1225,7 @@ async fn the_seeded_households() {
         arten.contains(&"lohnsteuerbescheinigung") && arten.contains(&"mietunterlage"),
         "{arten:?}"
     );
-    let v = &h["ergebnis"]["anlagen_v"][0]["zeilen"];
+    let v = &h["result"]["anlagen_v"][0]["zeilen"];
     assert_eq!(
         (n(&v["32"]), n(&v["83"]), n(&v["85"])),
         ("10920".into(), "9220".into(), "1700".into()),
@@ -1235,30 +1235,30 @@ async fn the_seeded_households() {
         .q(
             &t,
             &vars["haushalt"],
-            "est.meldung_lesen",
+            "est.get_filing",
             json!({ "meldung": "est-2025" }),
         )
         .await;
     let f = i
-        .ok(&t, &vars["haushalt"], "est.freigeben", json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true }))
+        .ok(&t, &vars["haushalt"], "est.release", json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true }))
         .await;
-    assert!(codes(&f).contains(&"frist_abgelaufen".to_string()), "{f}");
+    assert!(codes(&f).contains(&"frist_expired".to_string()), "{f}");
     let e = i
-        .q(&t, &vars["rentnerin"], "erklaerung.lesen", json!({ "jahr": 2025 }))
+        .q(&t, &vars["rentnerin"], "tax_return.get", json!({ "year": 2025 }))
         .await;
-    let r = &e["ergebnis"]["einzeln"][0];
+    let r = &e["result"]["einzeln"][0];
     assert_eq!(
         (n(&r["zu_versteuerndes_einkommen"]), n(&r["erstattung"])),
         ("17473".into(), "-1022".into()),
         "{r}"
     );
-    assert_eq!(e["frist"]["art"], "pflicht");
+    assert_eq!(e["frist"]["kind"], "pflicht");
     i.ende().await;
 }
 
 /// The reading ports (#130 blocks 5 and 6): a Lohnsteuerbescheinigung read by the OCR fake shows its
 /// values by number as "gelesen" or "bitte prüfen" and writes nothing until "Übernehmen"
-/// (angabe.setzen with herkunft beleg); a Hinweis the fake provider derives from a Beleg names
+/// (input.set with herkunft beleg); a Hinweis the fake provider derives from a Beleg names
 /// that Beleg, and "Übernehmen" moves the estimate by exactly its stated effect.
 #[tokio::test(flavor = "multi_thread")]
 async fn readings_through_the_ports() {
@@ -1268,13 +1268,13 @@ async fn readings_through_the_ports() {
     for (name, payload) in basis(&p) {
         i.ok(&t, &m, name, payload).await;
     }
-    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     assert_eq!(e["hinweis_lesung"], true);
     let lstb = e["angaben"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|a| a["art"] == "lohnsteuerbescheinigung" && a["bezug"] == p[0].as_str())
+        .find(|a| a["kind"] == "lohnsteuerbescheinigung" && a["bezug"] == p[0].as_str())
         .unwrap()
         .clone();
     let beleg = i
@@ -1287,11 +1287,11 @@ async fn readings_through_the_ports() {
             )
         })
         .await;
-    i.ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "id": lstb["id"], "art": lstb["art"], "bezug": lstb["bezug"], "werte": lstb["werte"], "beleg_ids": [beleg] }))
+    i.ok(&t, &m, "input.set", json!({ "year": 2025, "id": lstb["id"], "kind": lstb["kind"], "bezug": lstb["bezug"], "werte": lstb["werte"], "beleg_ids": [beleg] }))
         .await;
-    let e2 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e2 = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     assert_eq!(
-        e2["einfach"]["betrag"], e["einfach"]["betrag"],
+        e2["einfach"]["amount"], e["einfach"]["amount"],
         "a reading writes nothing"
     );
     let gelesen = &e2["belege"]
@@ -1299,7 +1299,7 @@ async fn readings_through_the_ports() {
         .unwrap()
         .iter()
         .find(|b| b["angabe_id"] == lstb["id"])
-        .unwrap()["gelesen"];
+        .unwrap()["read"];
     let w: Vec<(String, String, String, String, bool)> = gelesen
         .as_array()
         .unwrap()
@@ -1335,16 +1335,16 @@ async fn readings_through_the_ports() {
     );
     let mut werte = lstb["werte"].clone();
     werte["bruttoarbeitslohn"] = json!("60500.00");
-    i.ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "id": lstb["id"], "art": lstb["art"], "bezug": lstb["bezug"], "werte": werte, "herkunft": "beleg", "beleg_ids": [beleg] }))
+    i.ok(&t, &m, "input.set", json!({ "year": 2025, "id": lstb["id"], "kind": lstb["kind"], "bezug": lstb["bezug"], "werte": werte, "origin": "beleg", "beleg_ids": [beleg] }))
         .await;
-    let e3 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let e3 = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     let a = e3["angaben"]
         .as_array()
         .unwrap()
         .iter()
         .find(|a| a["id"] == lstb["id"])
         .unwrap();
-    assert_eq!(a["herkunft"], "beleg");
+    assert_eq!(a["origin"], "beleg");
 
     // A Hinweis from reading a Spendenquittung.
     let quittung = i
@@ -1354,7 +1354,7 @@ async fn readings_through_the_ports() {
                 vec![decuma_ports::HinweisVorschlag {
                     titel: "Spende an den Musterverein".into(),
                     norm: "§ 10b EStG".into(),
-                    vorschlag: json!({ "art": "aufwand", "werte": { "art": "spende", "betrag": "800.00" } }),
+                    vorschlag: json!({ "kind": "aufwand", "werte": { "art": "spende", "betrag": "800.00" } }),
                 }],
             )
         })
@@ -1363,13 +1363,13 @@ async fn readings_through_the_ports() {
         .ok(
             &t,
             &m,
-            "hinweis.aus_beleg",
-            json!({ "jahr": 2025, "beleg_id": quittung }),
+            "notice.create_from_beleg",
+            json!({ "year": 2025, "beleg_id": quittung }),
         )
         .await;
-    let h = &r["hinweise"][0];
-    let e4 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
-    let gespeichert = e4["hinweise"]
+    let h = &r["notices"][0];
+    let e4 = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    let gespeichert = e4["notices"]
         .as_array()
         .unwrap()
         .iter()
@@ -1382,10 +1382,10 @@ async fn readings_through_the_ports() {
     // The read query computes the same effect as the Command (it runs read-only: no write).
     assert_eq!(n(&gespeichert["wirkung"]), n(&h["wirkung"]), "{gespeichert}");
     assert_ne!(n(&h["wirkung"]), "0");
-    i.ok(&t, &m, "hinweis.uebernehmen", json!({ "id": h["id"] })).await;
-    let e5 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    i.ok(&t, &m, "notice.adopt", json!({ "id": h["id"] })).await;
+    let e5 = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     let d = |x: &Value| {
-        x["einfach"]["betrag"]
+        x["einfach"]["amount"]
             .as_str()
             .unwrap()
             .parse::<decuma_core::Betrag>()

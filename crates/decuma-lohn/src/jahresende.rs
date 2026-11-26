@@ -3,7 +3,7 @@
 //! lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, "Lohnsteuerbescheinigung"), and the reports
 //! for the SV-Meldeportal (kb lohn/meldungen-zur-sozialversicherung.md): Beitragsnachweis per
 //! Einzugsstelle and month, Anmeldung, Abmeldung, Jahresmeldung. The product transmits none of them
-//! and feeds no portal; `sv_meldung.vermerken` records that the person did.
+//! and feeds no portal; `sv_meldung.record` records that the person did.
 
 use chrono::{Datelike, Days, NaiveDate};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
@@ -55,13 +55,15 @@ fn tag(x: NaiveDate) -> String {
     x.format("%d.%m.%Y").to_string()
 }
 
-// ---------- lohnsteuerbescheinigung.lesen ----------
+// ---------- lohnsteuerbescheinigung.get ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "LohnsteuerbescheinigungPayload")]
 pub struct LsbPayload {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -70,38 +72,45 @@ pub struct LsbPayload {
 pub struct LsbZeile {
     /// The number of the official Muster.
     pub nr: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// None: the person enters it from `bestandteile` (see `rueckfrage`).
+    #[serde(rename = "amount")]
     pub betrag: Option<Decimal>,
     pub bestandteile: Vec<(String, Decimal)>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Lohnsteuerbescheinigung {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     pub personalnummer: i32,
     pub name: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// Bescheinigungszeitraum (number 1).
     pub von: NaiveDate,
     pub bis: NaiveDate,
     /// The Lohnsteuerabzugsmerkmale of the last Lohnzahlungszeitraum.
     pub merkmale: crate::lohnsteuer::Merkmale,
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     pub finanzamt: Option<String>,
     pub steuernummer: Option<String>,
     /// Last day of February of the next year, moved past a weekend or holiday (§ 93c Abs. 1 Nr. 1,
     /// § 108 Abs. 3 AO).
     pub frist: NaiveDate,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<LsbZeile>,
     /// A neutral question for the numbers shown by their parts.
+    #[serde(rename = "question")]
     pub rueckfrage: Option<String>,
 }
 
 pub struct LsbLesen;
 
 impl Command for LsbLesen {
-    const NAME: &'static str = "lohnsteuerbescheinigung.lesen";
+    const NAME: &'static str = "lohnsteuerbescheinigung.get";
     const DESCRIPTION: &'static str = "The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing.";
     const KIND: Kind = Kind::Query;
     type Payload = LsbPayload;
@@ -302,6 +311,7 @@ pub struct SvFeld {
     /// None: the product does not hold it; the person enters it in the portal.
     pub wert: Option<String>,
     /// A proposal the person confirms before typing it (see the report's `rueckfrage`).
+    #[serde(rename = "proposal")]
     pub vorschlag: bool,
 }
 
@@ -310,7 +320,9 @@ pub struct SvMeldung {
     /// Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
     /// `jm-<jahr>-<arbeitnehmer_id>`.
     pub schluessel: String,
+    #[serde(rename = "kind")]
     pub art: SvArt,
+    #[serde(rename = "title")]
     pub titel: String,
     /// The form of the SV-Meldeportal.
     pub formular: String,
@@ -318,6 +330,7 @@ pub struct SvMeldung {
     pub frist: Option<NaiveDate>,
     pub felder: Vec<SvFeld>,
     /// What the person settles before typing: a proposed value to confirm, a value to enter.
+    #[serde(rename = "question")]
     pub rueckfrage: Option<String>,
     pub vermerk: Option<Vermerk>,
 }
@@ -331,6 +344,7 @@ pub struct Vermerk {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SvMeldungen {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub meldungen: Vec<SvMeldung>,
 }
@@ -341,6 +355,7 @@ pub struct SvMeldungen {
 pub struct SvListePayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -636,7 +651,7 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
 pub struct SvListe;
 
 impl Command for SvListe {
-    const NAME: &'static str = "sv_meldung.liste";
+    const NAME: &'static str = "sv_meldung.list";
     const DESCRIPTION: &'static str = "The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal.";
     const KIND: Kind = Kind::Query;
     type Payload = SvListePayload;
@@ -656,6 +671,7 @@ impl Command for SvListe {
 pub struct SvVermerkenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub schluessel: String,
     /// The day the person sent the report in the portal.
@@ -671,7 +687,7 @@ pub struct SvVermerkt {
 pub struct SvVermerken;
 
 impl Command for SvVermerken {
-    const NAME: &'static str = "sv_meldung.vermerken";
+    const NAME: &'static str = "sv_meldung.record";
     const DESCRIPTION: &'static str = "Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
@@ -713,7 +729,7 @@ impl Command for SvVermerken {
             && let Some(f) = m.frist.filter(|f| p.am > *f)
         {
             ctx.warn(
-                "beitragsnachweis_frist_vorbei",
+                "beitragsnachweis_frist_past",
                 &format!("The Beitragsnachweis was due by {f}; without it the Einzugsstelle may estimate the pay (§ 28f Abs. 3 SGB IV)."),
                 &format!(
                     "Der Beitragsnachweis war bis {} fällig; fehlt er, kann die Einzugsstelle das Arbeitsentgelt schätzen (§ 28f Abs. 3 SGB IV).",
@@ -735,7 +751,7 @@ pub struct SvZuruecknehmenPayload {
 pub struct SvZuruecknehmen;
 
 impl Command for SvZuruecknehmen {
-    const NAME: &'static str = "sv_meldung.zuruecknehmen";
+    const NAME: &'static str = "sv_meldung.roll_back";
     const DESCRIPTION: &'static str =
         "Take back the record that a report was sent in the SV-Meldeportal; the report is open again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);

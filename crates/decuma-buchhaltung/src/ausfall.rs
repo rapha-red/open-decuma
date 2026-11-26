@@ -91,7 +91,7 @@ pub fn wertberichtigung_teilen(netto: Betrag, wertberichtigung: Betrag) -> (Betr
 }
 
 /// The Einzelwertberichtigung posted for a Forderung in an earlier year: the person's answer
-/// naming the Posten (abschluss.angabe einzelwertberichtigung with posten_id) whose closing entry
+/// naming the Posten (closing.set_input einzelwertberichtigung with posten_id) whose closing entry
 /// is posted and not replaced.
 async fn wertberichtigung(ctx: &mut Ctx, betrieb: Uuid, posten: Uuid, vor: i32) -> Result<Betrag, Error> {
     let e: Option<Option<Betrag>> = sqlx::query_scalar(
@@ -151,7 +151,9 @@ pub(crate) async fn der_posten(
 #[serde(deny_unknown_fields)]
 pub struct AusbuchenPayload {
     pub posten_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "reason")]
     pub grund: Grund,
     /// With `vorlaeufiger_verwalter`: the powers the court order names.
     #[serde(default)]
@@ -161,15 +163,16 @@ pub struct AusbuchenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Ausgebucht {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub posten_id: Uuid,
 }
 
-/// `forderung.ausbuchen`.
+/// `receivable.write_off`.
 pub struct ForderungAusbuchen;
 
 impl Command for ForderungAusbuchen {
-    const NAME: &'static str = "forderung.ausbuchen";
+    const NAME: &'static str = "receivable.write_off";
     const DESCRIPTION: &'static str = "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -189,8 +192,8 @@ impl Command for ForderungAusbuchen {
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Forderung {
             return Err(validation(
-                "only a Forderung is written off; a Verbindlichkeit is written off as such (verbindlichkeit.ausbuchen)",
-                "Ausgebucht wird nur eine Forderung; eine Verbindlichkeit buchst du als Verbindlichkeit aus (verbindlichkeit.ausbuchen).",
+                "only a Forderung is written off; a Verbindlichkeit is written off as such (payable.write_off)",
+                "Ausgebucht wird nur eine Forderung; eine Verbindlichkeit buchst du als Verbindlichkeit aus (payable.write_off).",
             ));
         }
         if p.grund == Grund::VorlaeufigerVerwalter
@@ -208,7 +211,7 @@ impl Command for ForderungAusbuchen {
         if der_posten(ctx, op.posten_id).await?.is_some() {
             return Err(Error::new(Code::Conflict, "this Forderung is written off already")
                 .de("Diese Forderung ist schon ausgebucht.")
-                .next("A payment received later posts the reversal (zahlung.erfassen).")
+                .next("A payment received later posts the reversal (payment.record).")
                 .next_de("Eine spätere Zahlung bucht die Gegenberichtigung."));
         }
         if op.rest <= Betrag::ZERO {
@@ -228,7 +231,7 @@ impl Command for ForderungAusbuchen {
                 "a Forderungsausfall under Istversteuerung is not booked by this product",
                 "Einen Forderungsausfall bei Istversteuerung bucht dieses Produkt nicht.",
             )
-            .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.buchen).")
+            .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.post).")
             .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche es von Hand."));
         }
         let mut zeilen = korrektur(ctx, &op, op.rest, p.datum, Seite::Soll, &SCHLUESSEL, |key, _| {
@@ -376,7 +379,7 @@ pub(crate) async fn nachzahlung(
 }
 
 /// The Kleindifferenz parameter of the day (rule data `grenze` `kleindifferenz`, entry `angebot`):
-/// up to it the Abgleich offers `posten.rest_erlassen`; it never clears anything by itself.
+/// up to it the Abgleich offers `open_item.write_off_remainder`; it never clears anything by itself.
 pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Result<Betrag, Error> {
     let v = crate::regeln::version(ctx, "grenze", "kleindifferenz", tag).await?;
     v.inhalt
@@ -387,8 +390,8 @@ pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Resu
 }
 
 /// After a payment: an own Forderung left with a rest within the Kleindifferenz parameter emits
-/// `posten.rest_offen` (posten_id, rest, datum of the payment). The shipped Regel
-/// `kleindifferenz_erlassen` (off by default) answers it with `posten.rest_erlassen`; a
+/// `open_item.remainder_open` (posten_id, rest, datum of the payment). The shipped Regel
+/// `kleindifferenz_erlassen` (off by default) answers it with `open_item.write_off_remainder`; a
 /// Verbindlichkeit never emits it, the supplier's waiver needs the person.
 pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveDate) -> Result<(), Error> {
     let op = zahlung::einer(ctx, posten).await?;
@@ -397,7 +400,7 @@ pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveD
         && crate::ausgaben::rest_erlassen_anbieten(op.rest, kleindifferenz_grenze(ctx, datum).await?)
     {
         ctx.emit(
-            "posten.rest_offen",
+            "open_item.remainder_open",
             serde_json::json!({ "posten_id": posten, "rest": op.rest.to_string(), "datum": datum, "art": "forderung" }),
         );
     }
@@ -409,18 +412,19 @@ pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveD
 pub struct ErlassenPayload {
     pub posten_id: Uuid,
     /// The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// Verbindlichkeit: the person confirms that the supplier waived the rest.
     #[serde(default)]
     pub lieferant_verzichtet: bool,
 }
 
-/// `posten.rest_erlassen`.
+/// `open_item.write_off_remainder`.
 pub struct RestErlassen;
 
 impl Command for RestErlassen {
-    const NAME: &'static str = "posten.rest_erlassen";
-    const DESCRIPTION: &'static str = "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen).";
+    const NAME: &'static str = "open_item.write_off_remainder";
+    const DESCRIPTION: &'static str = "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (receivable.write_off).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = ErlassenPayload;
@@ -597,7 +601,7 @@ pub(crate) async fn vorsteuer_zeilen(
     Ok(out)
 }
 
-/// `verbindlichkeit.ausbuchen`.
+/// `payable.write_off`.
 pub struct VerbindlichkeitAusbuchen;
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -605,11 +609,12 @@ pub struct VerbindlichkeitAusbuchen;
 pub struct VerbindlichkeitPayload {
     pub posten_id: Uuid,
     /// The day of the decision: the Vorsteuer is corrected in its period.
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
 impl Command for VerbindlichkeitAusbuchen {
-    const NAME: &'static str = "verbindlichkeit.ausbuchen";
+    const NAME: &'static str = "payable.write_off";
     const DESCRIPTION: &'static str = "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -629,8 +634,8 @@ impl Command for VerbindlichkeitAusbuchen {
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Verbindlichkeit {
             return Err(validation(
-                "only a Verbindlichkeit; a Forderung is written off as such (forderung.ausbuchen)",
-                "Nur eine Verbindlichkeit; eine Forderung buchst du als Forderung aus (forderung.ausbuchen).",
+                "only a Verbindlichkeit; a Forderung is written off as such (receivable.write_off)",
+                "Nur eine Verbindlichkeit; eine Forderung buchst du als Forderung aus (receivable.write_off).",
             ));
         }
         if op.vorsteuer_berichtigt.is_some() {

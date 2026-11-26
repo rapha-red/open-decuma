@@ -15,14 +15,14 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         code: None,
     };
     let sitzung = Client::new(&url)
-        .sitzung_anmelden(&anmeldung, &Default::default())
+        .session_sign_in(&anmeldung, &Default::default())
         .await?;
     let client = Client::new(&url).token(sitzung.wert.token);
-    for m in client.mandant_liste(&Default::default()).await?.zeilen {
+    for m in client.mandant_list(&Default::default()).await?.zeilen {
         let journal = client
             .clone()
             .mandant(m.mandant_id)
-            .journal_liste(&Default::default())
+            .journal_list(&Default::default())
             .await?;
         println!(
             "{}: {} Buchungen, Soll {} Haben {}",

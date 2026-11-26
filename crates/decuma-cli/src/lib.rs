@@ -106,11 +106,11 @@ impl Client {
         req
     }
 
-    /// `GET /v1/dateien/{ref}` (a file hash or a download reference, also as its path) into `ziel`.
+    /// `GET /v1/files/{ref}` (a file hash or a download reference, also as its path) into `ziel`.
     pub async fn herunterladen(&self, r: &str, ziel: &std::path::Path) -> Result<u64, Problem> {
-        let r = r.trim_start_matches("/v1/dateien/");
+        let r = r.trim_start_matches("/v1/files/");
         let resp = self
-            .send(self.http.get(format!("{}/v1/dateien/{r}", self.url)))
+            .send(self.http.get(format!("{}/v1/files/{r}", self.url)))
             .send()
             .await
             .map_err(transport)?;
@@ -143,7 +143,7 @@ impl Client {
         let mut req = self.send(
             self.http
                 .post(format!("{}/v1/{path}/{name}", self.url))
-                .json(&json!({ "payload": payload, "begruendung": begruendung })),
+                .json(&json!({ "payload": payload, "rationale": begruendung })),
         );
         if let Some(k) = idempotency_key {
             req = req.header("idempotency-key", k);
@@ -460,7 +460,7 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
         Ok(mut v) => {
             if let Some(pfad) = m.try_get_one::<String>("ausgabe").ok().flatten() {
                 use base64::Engine;
-                let Some(bytes) = v["datei"]["inhalt"]
+                let Some(bytes) = v["file"]["content"]
                     .as_str()
                     .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
                 else {
@@ -472,14 +472,14 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
                     return 1;
                 }
                 if let Some(o) = v.as_object_mut() {
-                    o.remove("datei");
+                    o.remove("file");
                     o.remove("csv");
                 }
             }
             if json_out {
                 println!("{v}");
             } else {
-                let warnungen = v.as_object_mut().and_then(|m| m.remove("warnungen"));
+                let warnungen = v.as_object_mut().and_then(|m| m.remove("warnings"));
                 println!("{}", text(&v, 0));
                 for w in warnungen.as_ref().and_then(Value::as_array).into_iter().flatten() {
                     eprintln!("warnung: {}", w["text"].as_str().unwrap_or_default());
@@ -548,8 +548,8 @@ pub async fn login(url: &str, email: &str, password: &str, code: Option<String>)
     let out = client
         .call(
             Kind::Command,
-            "sitzung.anmelden",
-            json!({ "email": email, "passwort": password, "code": code }),
+            "session.sign_in",
+            json!({ "email": email, "password": password, "code": code }),
             None,
             None,
         )
@@ -582,7 +582,7 @@ pub async fn logout(url: &str) -> Result<(), Problem> {
     let token = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
     let result = match token {
         Some(t) => Client::new(url, Some(t.trim().to_string()), None)
-            .call(Kind::Command, "sitzung.abmelden", json!({}), None, None)
+            .call(Kind::Command, "session.sign_out", json!({}), None, None)
             .await
             .map(|_| ()),
         None => Ok(()),

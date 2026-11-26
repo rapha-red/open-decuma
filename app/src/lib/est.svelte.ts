@@ -21,16 +21,16 @@ export const pfad = (s: string) => '#/privat/est/' + s
 
 export const est = $state({ e: null as Erklaerung | null, error: null as unknown, warnungen: [] as Warnung[], mandant: '' })
 
-/** Reads the Erklärung of the year; creates it on the first visit (`erklaerung.anlegen` is idempotent). */
+/** Reads the Erklärung of the year; creates it on the first visit (`tax_return.create` is idempotent). */
 export async function laden(): Promise<Erklaerung | null> {
   if (est.mandant !== mandantHeader.id) Object.assign(est, { e: null, error: null, warnungen: [], mandant: mandantHeader.id })
   try {
-    est.e = await query('erklaerung.lesen', { jahr: JAHR })
+    est.e = await query('tax_return.get', { jahr: JAHR })
   } catch (x) {
     if (x instanceof Problem && x.code === 'validation') {
       try {
-        await command('erklaerung.anlegen', { jahr: JAHR }, { idempotencyKey: `erklaerung-${JAHR}` })
-        est.e = await query('erklaerung.lesen', { jahr: JAHR })
+        await command('tax_return.create', { jahr: JAHR }, { idempotencyKey: `erklaerung-${JAHR}` })
+        est.e = await query('tax_return.get', { jahr: JAHR })
         est.error = null
       } catch (y) {
         est.error = y
@@ -77,7 +77,7 @@ function schreiben(art: string, bezug: string | null, patch: Record<string, unkn
   const basis = art === 'lohnsteuerbescheinigung' ? { bruttoarbeitslohn: '0' } : art === 'aufwand' ? { art: aufwand, betrag: '0' } : {}
   const werte = { ...basis, ...((a?.werte as object) ?? {}), ...patch }
   const beleg_ids = [...(a?.beleg_ids ?? []), ...(beleg ? [beleg] : [])]
-  return tun(() => command('angabe.setzen', { jahr: JAHR, ...(a ? { id: a.id } : {}), art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))
+  return tun(() => command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))
 }
 
 /** A value of an Angabe field as typed text (German or English decimal), or '' when absent. */
@@ -136,7 +136,7 @@ export function setDetail(on: boolean) {
 }
 
 /** The Meldungen of the Erklärung (one, or one per Person with Einzelveranlagung of spouses). */
-export const meldungenLesen = (e: Erklaerung): Promise<EstMeldung[]> => Promise.all(e.meldungen.map((m) => query('est.meldung_lesen', { meldung: m.meldung })))
+export const meldungenLesen = (e: Erklaerung): Promise<EstMeldung[]> => Promise.all(e.meldungen.map((m) => query('est.get_filing', { meldung: m.meldung })))
 
 /** "Nächster Schritt" at every state: the instance's step until the Freigabe, then the Meldungen. */
 export function naechster(e: Erklaerung, ms: EstMeldung[], t: (k: never, v?: Record<string, string | number>) => string): { text: string; href: string; action: string; attn: boolean } {

@@ -90,7 +90,7 @@
   }
   // The address the Mandant receives Belege at, for "Forward from e-mail".
   let adresse = $state<string | null | undefined>(undefined)
-  if (!privat()) query('email_empfang.lesen', {}).then((e) => (adresse = e.adresse ?? null), () => (adresse = null))
+  if (!privat()) query('email_inbound.get', {}).then((e) => (adresse = e.adresse ?? null), () => (adresse = null))
   const kopieren = async () => {
     await navigator.clipboard.writeText(adresse ?? '').catch(() => {})
     toast(t('toast.kopiert'))

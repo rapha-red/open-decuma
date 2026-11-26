@@ -16,7 +16,7 @@
 
   let { close, trail }: { close: string; trail: [string, string][] } = $props()
   let kunden = $state<Partner[]>([])
-  liste<Partner>('geschaeftspartner.liste', { filter: { rolle: ['kunde'], archiviert: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+  liste<Partner>('business_partner.list', { filter: { role: ['kunde'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
 
   let input = $state<HTMLInputElement>()
   let ziehen = $state(false)
@@ -43,7 +43,7 @@
     const c = cent(f.netto)
     try {
       const r = await command(
-        'rechnung.einliefern',
+        'invoice.deliver',
         {
           kunde_id: f.kunde_id,
           nummer: f.nummer.trim(),

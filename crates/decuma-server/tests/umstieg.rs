@@ -38,7 +38,7 @@ fn b64(b: &[u8]) -> String {
 }
 
 fn codes(r: &Value) -> Vec<String> {
-    r["warnungen"]
+    r["warnings"]
         .as_array()
         .into_iter()
         .flatten()
@@ -116,21 +116,21 @@ impl I {
                 .json(&json!({ "payload": p }))
                 .send()
         };
-        anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
+        anon("account.register", json!({ "email": email, "password": PASSWORT }))
             .await
             .unwrap();
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         anon(
-            "account.email_bestaetigen",
+            "account.confirm_email",
             json!({ "token": link.split("token=").nth(1).unwrap() }),
         )
         .await
         .unwrap();
         let r: Value = self
             .http
-            .post(format!("{}/v1/commands/sitzung.anmelden", self.url))
-            .json(&json!({ "payload": { "email": email, "passwort": PASSWORT } }))
+            .post(format!("{}/v1/commands/session.sign_in", self.url))
+            .json(&json!({ "payload": { "email": email, "password": PASSWORT } }))
             .send()
             .await
             .unwrap()
@@ -149,28 +149,28 @@ impl I {
         let t = self.account(email).await;
         let (_, r) = self
             .post(
-                "/v1/commands/mandant.anlegen",
+                "/v1/commands/mandant.create",
                 &t,
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
         self.ok(
             &t,
             &m,
-            "stammdaten.setzen",
+            "master_data.set",
             json!({ "steuernummer": "Muster-Steuernummer" }),
         )
         .await;
         self.ok(
             &t,
             &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
             .await;
         (t, m)
     }
@@ -180,40 +180,40 @@ impl I {
             .ok(
                 t,
                 m,
-                "umstieg.anlegen",
-                json!({ "art": "laufendes_jahr", "beginn": "2026-04-01" }),
+                "migration.create",
+                json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }),
             )
             .await;
         let id = u["umstieg_id"].as_str().unwrap().to_string();
         self.ok(
             t,
             m,
-            "umstieg.datei_hinzufuegen",
-            json!({ "umstieg_id": id, "name": "EXTF_Buchungsstapel_2026Q1.csv", "inhalt": b64(datei) }),
+            "migration.add_file",
+            json!({ "umstieg_id": id, "name": "EXTF_Buchungsstapel_2026Q1.csv", "content": b64(datei) }),
         )
         .await;
         self.ok(
             t,
             m,
-            "umstieg.salden_setzen",
-            json!({ "umstieg_id": id, "art": "stichtag", "salden": susa() }),
+            "migration.set_balances",
+            json!({ "umstieg_id": id, "kind": "stichtag", "salden": susa() }),
         )
         .await;
         id
     }
     async fn analyse(&self, t: &str, m: &str, id: &str) -> Value {
-        self.q(t, m, "umstieg.analyse", json!({ "umstieg_id": id })).await
+        self.q(t, m, "migration.analysis", json!({ "umstieg_id": id })).await
     }
     async fn saldo(&self, t: &str, m: &str) -> BTreeMap<String, String> {
         let s = self
             .q(
                 t,
                 m,
-                "bericht.susa",
+                "report.trial_balance",
                 json!({ "von": "2026-01-01", "bis": "2026-12-31", "ohne_vergleich": true }),
             )
             .await;
-        s["zeilen"]
+        s["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -252,8 +252,8 @@ async fn umstieg_im_laufenden_jahr() {
         .ok(
             &t,
             &m,
-            "umstieg.datei_hinzufuegen",
-            json!({ "umstieg_id": id, "name": "nochmal.csv", "inhalt": b64(&datei) }),
+            "migration.add_file",
+            json!({ "umstieg_id": id, "name": "nochmal.csv", "content": b64(&datei) }),
         )
         .await;
     assert_eq!(noch["schon_da"], true);
@@ -264,8 +264,8 @@ async fn umstieg_im_laufenden_jahr() {
         .cmd(
             &t,
             &m,
-            "umstieg.datei_hinzufuegen",
-            json!({ "umstieg_id": id, "name": "kaputt.csv", "inhalt": b64(kaputt.as_bytes()) }),
+            "migration.add_file",
+            json!({ "umstieg_id": id, "name": "kaputt.csv", "content": b64(kaputt.as_bytes()) }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
@@ -275,13 +275,13 @@ async fn umstieg_im_laufenden_jahr() {
     );
 
     let a = i.analyse(&t, &m, &id).await;
-    let fragen: Vec<(String, String)> = a["rueckfragen"]
+    let fragen: Vec<(String, String)> = a["questions"]
         .as_array()
         .unwrap()
         .iter()
         .map(|q| {
             (
-                q["art"].as_str().unwrap().into(),
+                q["kind"].as_str().unwrap().into(),
                 q["schluessel"].as_str().unwrap().into(),
             )
         })
@@ -297,36 +297,36 @@ async fn umstieg_im_laufenden_jahr() {
     // Line 12 has key 9 on two Sachkonten (6815 and 1800): which bears the net amount is asked,
     // never chosen.
     let a = i.analyse(&t, &m, &id).await;
-    let z = &a["rueckfragen"]
+    let z = &a["questions"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|q| q["art"] == "zeile")
+        .find(|q| q["kind"] == "zeile")
         .unwrap()
         .clone();
     assert_eq!(z["zeile"], 12, "{a}");
     i.ok(
         &t,
         &m,
-        "umstieg.zeile_beantworten",
-        json!({ "umstieg_id": id, "datei": z["datei"], "zeile": 12, "nettokonto": "6815" }),
+        "migration.answer_row",
+        json!({ "umstieg_id": id, "file": z["file"], "zeile": 12, "nettokonto": "6815" }),
     )
     .await;
-    assert_eq!(a["bereit"], false);
+    assert_eq!(a["ready"], false);
     i.ok(
         &t,
         &m,
-        "umstieg.konto_festlegen",
-        json!({ "umstieg_id": id, "konto": "6390", "art": "aufwand", "bezeichnung": "Sonstige Kosten (bisher)" }),
+        "migration.set_konto",
+        json!({ "umstieg_id": id, "konto": "6390", "kind": "aufwand", "name": "Sonstige Kosten (bisher)" }),
     )
     .await;
     let a = i.analyse(&t, &m, &id).await;
-    assert_eq!(a["rueckfragen"], json!([]), "{a}");
+    assert_eq!(a["questions"], json!([]), "{a}");
     let offen: Vec<&str> = a["salden"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s["zustand"] == "offen")
+        .filter(|s| s["state"] == "offen")
         .map(|s| s["konto"].as_str().unwrap())
         .collect();
     assert_eq!(offen, ["6300", "6390"], "{a}");
@@ -334,7 +334,7 @@ async fn umstieg_im_laufenden_jahr() {
         .cmd(
             &t,
             &m,
-            "umstieg.anwenden",
+            "migration.apply",
             json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
         )
         .await;
@@ -346,8 +346,8 @@ async fn umstieg_im_laufenden_jahr() {
         i.ok(
             &t,
             &m,
-            "umstieg.differenz_akzeptieren",
-            json!({ "umstieg_id": id, "konto": k, "begruendung": grund }),
+            "migration.accept_difference",
+            json!({ "umstieg_id": id, "konto": k, "rationale": grund }),
         )
         .await;
     }
@@ -370,24 +370,24 @@ async fn umstieg_im_laufenden_jahr() {
         .cmd(
             &t,
             &m,
-            "umstieg.anwenden",
+            "migration.apply",
             json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    i.ok(&t, &m, "umstieg.meldung_beantworten", json!({ "umstieg_id": id, "meldung": "ustva-2026-01", "antwort": "extern_abgegeben",
-        "uebermittelt_am": "2026-02-10", "transferticket": "Muster-Ticket-1", "werte": { "81": "10000", "66": "190.00", "83": "1710.00" } })).await;
+    i.ok(&t, &m, "migration.answer_filing", json!({ "umstieg_id": id, "meldung": "ustva-2026-01", "answer": "extern_abgegeben",
+        "transmitted_on": "2026-02-10", "transferticket": "Muster-Ticket-1", "werte": { "81": "10000", "66": "190.00", "83": "1710.00" } })).await;
     i.ok(
         &t,
         &m,
-        "umstieg.meldung_beantworten",
-        json!({ "umstieg_id": id, "meldung": "ustva-2026-02", "antwort": "nicht_abgegeben" }),
+        "migration.answer_filing",
+        json!({ "umstieg_id": id, "meldung": "ustva-2026-02", "answer": "nicht_abgegeben" }),
     )
     .await;
-    i.ok(&t, &m, "umstieg.meldung_beantworten", json!({ "umstieg_id": id, "meldung": "ustva-2026-03", "antwort": "extern_abgegeben",
-        "uebermittelt_am": "2026-04-09", "transferticket": "Muster-Ticket-3", "werte": { "66": "90.00", "83": "-90.00" } })).await;
+    i.ok(&t, &m, "migration.answer_filing", json!({ "umstieg_id": id, "meldung": "ustva-2026-03", "answer": "extern_abgegeben",
+        "transmitted_on": "2026-04-09", "transferticket": "Muster-Ticket-3", "werte": { "66": "90.00", "83": "-90.00" } })).await;
     let a = i.analyse(&t, &m, &id).await;
-    assert_eq!(a["bereit"], true, "{a}");
+    assert_eq!(a["ready"], true, "{a}");
     let hash = a["analyse_hash"].clone();
 
     // An API-Schlüssel never applies, under a policy that allows everything: REST, CLI, MCP.
@@ -398,22 +398,22 @@ async fn umstieg_im_laufenden_jahr() {
         "external_communication",
         "sammelkorrektur",
     ]
-    .map(|f| json!({ "actor_kind": "api_schluessel", "freigabeklasse": f, "entscheidung": "allow" }))
+    .map(|f| json!({ "actor_kind": "api_schluessel", "approval_class": f, "entscheidung": "allow" }))
     .to_vec();
-    i.ok(&t, &m, "freigaberichtlinie.setzen", json!({ "regeln": regeln }))
+    i.ok(&t, &m, "approval_policy.set", json!({ "rules": regeln }))
         .await;
     let k = i
         .ok(
             &t,
             &m,
-            "api_schluessel.anlegen",
-            json!({ "bezeichnung": "Agent", "freigabeklassen": ["ledger_write"] }),
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
         )
         .await;
     let key = k["token"].as_str().unwrap().to_string();
     let payload = json!({ "umstieg_id": id, "analyse_hash": hash });
     let (s, r) = i
-        .post("/v1/commands/umstieg.anwenden", &key, None, payload.clone())
+        .post("/v1/commands/migration.apply", &key, None, payload.clone())
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
     let next = r["next_step"].as_str().unwrap().to_string();
@@ -423,7 +423,7 @@ async fn umstieg_im_laufenden_jahr() {
     );
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
         .args([
-            "umstieg.anwenden",
+            "migration.apply",
             "--payload",
             &payload.to_string(),
             "--output",
@@ -441,7 +441,7 @@ async fn umstieg_im_laufenden_jahr() {
     let res = decuma_mcp::handle(
         &registry,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "umstieg_anwenden", "arguments": { "payload": payload, "begruendung": "Test" } } }),
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "migration_apply", "arguments": { "payload": payload, "rationale": "Test" } } }),
     )
     .await
     .unwrap();
@@ -458,15 +458,15 @@ async fn umstieg_im_laufenden_jahr() {
         .ok(
             &t,
             &m,
-            "umstieg.datei_hinzufuegen",
-            json!({ "umstieg_id": id, "name": "extra.csv", "inhalt": b64(extra.as_bytes()) }),
+            "migration.add_file",
+            json!({ "umstieg_id": id, "name": "extra.csv", "content": b64(extra.as_bytes()) }),
         )
         .await;
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "umstieg.anwenden",
+            "migration.apply",
             json!({ "umstieg_id": id, "analyse_hash": hash }),
         )
         .await;
@@ -478,7 +478,7 @@ async fn umstieg_im_laufenden_jahr() {
     i.ok(
         &t,
         &m,
-        "umstieg.datei_entfernen",
+        "migration.remove_file",
         json!({ "umstieg_id": id, "hash": x["hash"] }),
     )
     .await;
@@ -488,21 +488,21 @@ async fn umstieg_im_laufenden_jahr() {
         .ok(
             &t,
             &m,
-            "umstieg.anwenden",
+            "migration.apply",
             json!({ "umstieg_id": id, "analyse_hash": hash }),
         )
         .await;
     assert_eq!(r["buchungen"], 8, "{r}");
     assert_eq!(
-        codes(&r).iter().filter(|c| *c == "extern_weicht_ab").count(),
+        codes(&r).iter().filter(|c| *c == "external_differs").count(),
         1,
         "one warning per difference: {r}"
     );
-    let w = r["warnungen"]
+    let w = r["warnings"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["code"] == "extern_weicht_ab")
+        .find(|w| w["code"] == "external_differs")
         .unwrap();
     assert!(
         w["text"].as_str().unwrap().contains("Voranmeldung März 2026")
@@ -522,7 +522,7 @@ async fn umstieg_im_laufenden_jahr() {
     alt.insert("6390".into(), "300.00".into());
     assert_eq!(i.saldo(&t, &m).await, alt);
     let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
-    let log: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'umstieg.differenz_akzeptieren' and payload->>'begruendung' = $1")
+    let log: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'migration.accept_difference' and payload->>'rationale' = $1")
         .bind(grund)
         .fetch_one(&mut db)
         .await
@@ -533,24 +533,24 @@ async fn umstieg_im_laufenden_jahr() {
     i.ok(
         &t,
         &m,
-        "betrieb.datev_setzen",
+        "betrieb.set_datev",
         json!({ "beraternummer": 1001, "mandantennummer": 1 }),
     )
     .await;
     let ex = json!({ "von": "2026-01-01", "bis": "2026-03-31", "eroeffnung": true });
-    let e1 = i.ok(&t, &m, "datev.exportieren", ex.clone()).await;
-    let e2 = i.ok(&t, &m, "datev.exportieren", ex.clone()).await;
-    assert_eq!(e1["dateien"], e2["dateien"]);
+    let e1 = i.ok(&t, &m, "datev.export", ex.clone()).await;
+    let e2 = i.ok(&t, &m, "datev.export", ex.clone()).await;
+    assert_eq!(e1["files"], e2["files"]);
     let bytes = base64::engine::general_purpose::STANDARD
-        .decode(e1["dateien"][0]["inhalt"].as_str().unwrap())
+        .decode(e1["files"][0]["content"].as_str().unwrap())
         .unwrap();
     let (t2, m2) = i.gmbh("ziel@example.com").await;
     let id2 = i
         .ok(
             &t2,
             &m2,
-            "umstieg.anlegen",
-            json!({ "art": "laufendes_jahr", "beginn": "2026-04-01" }),
+            "migration.create",
+            json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }),
         )
         .await["umstieg_id"]
         .as_str()
@@ -559,8 +559,8 @@ async fn umstieg_im_laufenden_jahr() {
     i.ok(
         &t2,
         &m2,
-        "umstieg.datei_hinzufuegen",
-        json!({ "umstieg_id": id2, "name": "export.csv", "inhalt": b64(&bytes) }),
+        "migration.add_file",
+        json!({ "umstieg_id": id2, "name": "export.csv", "content": b64(&bytes) }),
     )
     .await;
     // A remembered answer that differs from the table stays in force and is listed for
@@ -569,7 +569,7 @@ async fn umstieg_im_laufenden_jahr() {
         i.ok(
             &t2,
             &m2,
-            "umstieg.zuordnen",
+            "migration.assign",
             json!({ "umstieg_id": id2, "bu": "101", "steuerschluessel": k }),
         )
         .await;
@@ -578,39 +578,39 @@ async fn umstieg_im_laufenden_jahr() {
         if n == 1 {
             assert_eq!(
                 l[0],
-                json!({ "schluessel": "101", "gemerkt": "UST_7", "tabelle": "UST_19" })
+                json!({ "schluessel": "101", "gemerkt": "UST_7", "table": "UST_19" })
             );
         }
     }
-    let z2 = i.analyse(&t2, &m2, &id2).await["rueckfragen"]
+    let z2 = i.analyse(&t2, &m2, &id2).await["questions"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|q| q["art"] == "zeile")
+        .find(|q| q["kind"] == "zeile")
         .unwrap()["zeile"]
         .clone();
     i.ok(
         &t2,
         &m2,
-        "umstieg.zeile_beantworten",
-        json!({ "umstieg_id": id2, "datei": "export.csv", "zeile": z2, "nettokonto": "6815" }),
+        "migration.answer_row",
+        json!({ "umstieg_id": id2, "file": "export.csv", "zeile": z2, "nettokonto": "6815" }),
     )
     .await;
     i.ok(
         &t2,
         &m2,
-        "umstieg.konto_festlegen",
-        json!({ "umstieg_id": id2, "konto": "6390", "art": "aufwand", "bezeichnung": "Sonstige Kosten (bisher)" }),
+        "migration.set_konto",
+        json!({ "umstieg_id": id2, "konto": "6390", "kind": "aufwand", "name": "Sonstige Kosten (bisher)" }),
     )
     .await;
     let a2 = i.analyse(&t2, &m2, &id2).await;
-    assert_eq!(a2["rueckfragen"], json!([]), "{a2}");
+    assert_eq!(a2["questions"], json!([]), "{a2}");
     let neu: BTreeMap<String, String> = {
         i.ok(
             &t2,
             &m2,
-            "umstieg.salden_setzen",
-            json!({ "umstieg_id": id2, "art": "stichtag", "salden": [] }),
+            "migration.set_balances",
+            json!({ "umstieg_id": id2, "kind": "stichtag", "salden": [] }),
         )
         .await;
         i.analyse(&t2, &m2, &id2).await["salden"]
@@ -630,20 +630,20 @@ async fn umstieg_im_laufenden_jahr() {
         .ok(
             &t,
             &m,
-            "pruefung.exportieren",
+            "check.export",
             json!({ "von": "2026-01-01", "bis": "2026-12-31" }),
         )
         .await;
     let csv = |name: &str| -> Vec<Vec<String>> {
-        let d = pr["dateien"]
+        let d = pr["files"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|d| d["dateiname"] == name)
+            .find(|d| d["file_name"] == name)
             .unwrap();
         let t = String::from_utf8(
             base64::engine::general_purpose::STANDARD
-                .decode(d["inhalt"].as_str().unwrap())
+                .decode(d["content"].as_str().unwrap())
                 .unwrap(),
         )
         .unwrap();
@@ -670,10 +670,10 @@ async fn umstieg_im_laufenden_jahr() {
             .iter()
             .any(|r| r[0] == "buchungszeile.csv" && r[2] == "betrag")
     );
-    let vd = i.ok(&t, &m, "verfahrensdokumentation.exportieren", json!({})).await;
+    let vd = i.ok(&t, &m, "verfahrensdokumentation.export", json!({})).await;
     let vd = String::from_utf8(
         base64::engine::general_purpose::STANDARD
-            .decode(vd["dateien"][0]["inhalt"].as_str().unwrap())
+            .decode(vd["files"][0]["content"].as_str().unwrap())
             .unwrap(),
     )
     .unwrap();
@@ -684,57 +684,57 @@ async fn umstieg_im_laufenden_jahr() {
     );
 
     // A Buchung before the cut lands in a period recorded as filed.
-    let eb = json!({ "begruendung": "Nachtrag", "empfaenger": "Muster GmbH", "zweck": "Test" });
-    let r = i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-01-20", "text": "Nachtrag", "eigenbeleg": eb, "leistungsdatum": "2026-01-20",
-        "zeilen": [{ "konto": "4400", "seite": "haben", "betrag": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1800", "seite": "soll", "betrag": "119.00" }] })).await;
-    assert!(codes(&r).contains(&"zeitraum_bereits_gemeldet".to_string()), "{r}");
-    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": r["buchung_id"] }))
+    let eb = json!({ "rationale": "Nachtrag", "empfaenger": "Muster GmbH", "zweck": "Test" });
+    let r = i.ok(&t, &m, "buchung.post", json!({ "date": "2026-01-20", "text": "Nachtrag", "eigenbeleg": eb, "leistungsdatum": "2026-01-20",
+        "rows": [{ "konto": "4400", "seite": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1800", "seite": "soll", "amount": "119.00" }] })).await;
+    assert!(codes(&r).contains(&"period_already_filed".to_string()), "{r}");
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
         .await;
 
     // Take back: every balance zero, the Stornos exist; a new import applies again.
-    let z = i.ok(&t, &m, "umstieg.zuruecknehmen", json!({ "umstieg_id": id })).await;
+    let z = i.ok(&t, &m, "migration.roll_back", json!({ "umstieg_id": id })).await;
     assert_eq!(z["stornos"], 8);
     assert_eq!(i.saldo(&t, &m).await, BTreeMap::new());
     let id3 = i.umstieg(&t, &m, &datei).await;
     i.ok(
         &t,
         &m,
-        "umstieg.zeile_beantworten",
-        json!({ "umstieg_id": id3, "datei": "EXTF_Buchungsstapel_2026Q1.csv", "zeile": 12, "nettokonto": "6815" }),
+        "migration.answer_row",
+        json!({ "umstieg_id": id3, "file": "EXTF_Buchungsstapel_2026Q1.csv", "zeile": 12, "nettokonto": "6815" }),
     )
     .await;
     for k in ["6300", "6390"] {
         i.ok(
             &t,
             &m,
-            "umstieg.differenz_akzeptieren",
-            json!({ "umstieg_id": id3, "konto": k, "begruendung": grund }),
+            "migration.accept_difference",
+            json!({ "umstieg_id": id3, "konto": k, "rationale": grund }),
         )
         .await;
     }
     i.ok(
         &t,
         &m,
-        "umstieg.meldung_beantworten",
-        json!({ "umstieg_id": id3, "meldung": "ustva-2026-02", "antwort": "nicht_abgegeben" }),
+        "migration.answer_filing",
+        json!({ "umstieg_id": id3, "meldung": "ustva-2026-02", "answer": "nicht_abgegeben" }),
     )
     .await;
     let a3 = i.analyse(&t, &m, &id3).await;
-    assert_eq!(a3["meldungen"][0]["antwort"], "bereits_erfasst", "{a3}");
+    assert_eq!(a3["meldungen"][0]["answer"], "bereits_erfasst", "{a3}");
     i.ok(
         &t,
         &m,
-        "umstieg.anwenden",
+        "migration.apply",
         json!({ "umstieg_id": id3, "analyse_hash": a3["analyse_hash"] }),
     )
     .await;
 
     // February, before the cut and not filed (requirements answer 2): never filed from Decuma.
     let l = i
-        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
+        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" }))
         .await;
     let (st, r) = i
-        .cmd(&t, &m, "meldung.freigeben", json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }))
+        .cmd(&t, &m, "filing.release", json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true }))
         .await;
     assert_eq!((st, r["code"].as_str()), (409, Some("conflict")), "{r}");
     assert_eq!(
@@ -753,12 +753,12 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     let i = start("2026-04-10T09:00:00Z").await;
     let (t, m) = i.gmbh("gu@example.com").await;
     // Founded in 2026: the file needs no opening entries (datev-stapel-007 does not apply).
-    let b = i.q(&t, &m, "mandant.lesen", json!({})).await["betriebe"][0]["id"].clone();
+    let b = i.q(&t, &m, "mandant.get", json!({})).await["betriebe"][0]["id"].clone();
     i.ok(
         &t,
         &m,
-        "betrieb.taetigkeit_setzen",
-        json!({ "betrieb_id": b, "beginn": "2026-01-01", "ende": null }),
+        "betrieb.set_activity",
+        json!({ "betrieb_id": b, "start": "2026-01-01", "end": null }),
     )
     .await;
     let kopf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"";
@@ -832,8 +832,8 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         .ok(
             &t,
             &m,
-            "umstieg.anlegen",
-            json!({ "art": "laufendes_jahr", "beginn": "2026-04-01" }),
+            "migration.create",
+            json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }),
         )
         .await["umstieg_id"]
         .as_str()
@@ -842,32 +842,32 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     i.ok(
         &t,
         &m,
-        "umstieg.datei_hinzufuegen",
-        json!({ "umstieg_id": id, "name": "gu.csv", "inhalt": b64(&datei) }),
+        "migration.add_file",
+        json!({ "umstieg_id": id, "name": "gu.csv", "content": b64(&datei) }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "umstieg.salden_setzen",
-        json!({ "umstieg_id": id, "art": "stichtag", "salden": [{ "konto": "10000", "saldo": "119.00" }, { "konto": "4200", "saldo": "-100.00" }, { "konto": "3806", "saldo": "-19.00" }] }),
+        "migration.set_balances",
+        json!({ "umstieg_id": id, "kind": "stichtag", "salden": [{ "konto": "10000", "saldo": "119.00" }, { "konto": "4200", "saldo": "-100.00" }, { "konto": "3806", "saldo": "-19.00" }] }),
     )
     .await;
     // The accounts of the case: unknown ones named, those with a tax meaning answered "no tax".
-    for q in i.analyse(&t, &m, &id).await["rueckfragen"].as_array().unwrap() {
+    for q in i.analyse(&t, &m, &id).await["questions"].as_array().unwrap() {
         let k = q["schluessel"].as_str().unwrap();
-        match q["art"].as_str().unwrap() {
+        match q["kind"].as_str().unwrap() {
             "konto" => {
                 i.ok(
                     &t,
                     &m,
-                    "umstieg.konto_festlegen",
-                    json!({ "umstieg_id": id, "konto": k, "art": "ertrag", "bezeichnung": format!("Konto {k}") }),
+                    "migration.set_konto",
+                    json!({ "umstieg_id": id, "konto": k, "kind": "ertrag", "name": format!("Konto {k}") }),
                 )
                 .await
             }
             "konto_steuer" => {
-                i.ok(&t, &m, "umstieg.zuordnen", json!({ "umstieg_id": id, "konto": k }))
+                i.ok(&t, &m, "migration.assign", json!({ "umstieg_id": id, "konto": k }))
                     .await
             }
             x => panic!("unexpected Rückfrage {x}"),
@@ -877,17 +877,17 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         i.ok(
             &t,
             &m,
-            "umstieg.meldung_beantworten",
-            json!({ "umstieg_id": id, "meldung": format!("ustva-2026-{mo}"), "antwort": "nicht_abgegeben" }),
+            "migration.answer_filing",
+            json!({ "umstieg_id": id, "meldung": format!("ustva-2026-{mo}"), "answer": "nicht_abgegeben" }),
         )
         .await;
     }
     let a = i.analyse(&t, &m, &id).await;
-    assert_eq!(a["bereit"], true, "{a}");
+    assert_eq!(a["ready"], true, "{a}");
     i.ok(
         &t,
         &m,
-        "umstieg.anwenden",
+        "migration.apply",
         json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
     )
     .await;
@@ -895,11 +895,11 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         .q(
             &t,
             &m,
-            "bericht.susa",
+            "report.trial_balance",
             json!({ "von": "2026-01-01", "bis": "2026-12-31", "ohne_vergleich": true }),
         )
         .await;
-    let ist: BTreeMap<String, (String, String, String)> = s["zeilen"]
+    let ist: BTreeMap<String, (String, String, String)> = s["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -934,11 +934,11 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     // (1) One report basis: the account sheet and the audit export give the same totals.
     let betrag = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
     for (k, (so, ha, _)) in &erwartet {
-        let bl = i.q(&t, &m, "konto.blatt", json!({ "konto": k })).await;
+        let bl = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": k })).await;
         let summe = |f: &str| {
             format!(
                 "{:.2}",
-                bl["zeilen"]
+                bl["rows"]
                     .as_array()
                     .unwrap()
                     .iter()
@@ -949,27 +949,27 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         assert_eq!(
             (summe("soll"), summe("haben")),
             (so.clone(), ha.clone()),
-            "konto.blatt {k}"
+            "konto.ledger_sheet {k}"
         );
     }
     let pr = i
         .ok(
             &t,
             &m,
-            "pruefung.exportieren",
+            "check.export",
             json!({ "von": "2026-01-01", "bis": "2026-12-31" }),
         )
         .await;
-    let d = pr["dateien"]
+    let d = pr["files"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|d| d["dateiname"] == "buchungszeile.csv")
+        .find(|d| d["file_name"] == "buchungszeile.csv")
         .unwrap();
     let csv = decuma_commands::export::csv_lesen(
         &String::from_utf8(
             base64::engine::general_purpose::STANDARD
-                .decode(d["inhalt"].as_str().unwrap())
+                .decode(d["content"].as_str().unwrap())
                 .unwrap(),
         )
         .unwrap(),
@@ -996,19 +996,19 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     }
     // (2) The mark on the line: the audit export and the Journal view (three marked Buchungen).
     assert_eq!(csv[1..].iter().filter(|r| r[gu] == "true").count(), 6);
-    let j = i.q(&t, &m, "journal.liste", json!({ "pro_seite": 500 })).await;
-    let markiert: Vec<String> = j["zeilen"]
+    let j = i.q(&t, &m, "journal.list", json!({ "per_page": 500 })).await;
+    let markiert: Vec<String> = j["rows"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|b| {
-            b["zeilen"]
+            b["rows"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .all(|z| z["generalumkehr"] == true)
         })
-        .map(|b| b["datum"].as_str().unwrap().to_string())
+        .map(|b| b["date"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(markiert, ["2026-03-16", "2026-03-18", "2026-03-20"]);
     // (3) The mark is immutable with the Buchung ...
@@ -1021,20 +1021,20 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     }
     // ... and the Storno of a marked Buchung reverses its effect: 4930 and 70000 stand as after the
     // original alone (Soll 119,00 on 4930, Haben 119,00 on 70000).
-    let gu_id = j["zeilen"]
+    let gu_id = j["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|b| b["datum"] == "2026-03-16")
+        .find(|b| b["date"] == "2026-03-16")
         .unwrap()["buchung_id"]
         .clone();
-    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gu_id })).await;
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": gu_id })).await;
     for (k, w) in [("4930", ("119.00", "0.00")), ("70000", ("0.00", "119.00"))] {
-        let bl = i.q(&t, &m, "konto.blatt", json!({ "konto": k })).await;
+        let bl = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": k })).await;
         let summe = |f: &str| {
             format!(
                 "{:.2}",
-                bl["zeilen"]
+                bl["rows"]
                     .as_array()
                     .unwrap()
                     .iter()
@@ -1051,13 +1051,13 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
 
     // Export keys (requirements): an own Buchung at 19 percent output tax goes out with the shortest
     // key of the table ("3"), the imported line with the key it came in with ("101").
-    let eb = json!({ "begruendung": "Barverkauf", "empfaenger": "Muster Kunde", "zweck": "Test" });
-    i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-04-15", "text": "Verkauf", "eigenbeleg": eb, "leistungsdatum": "2026-04-15",
-        "zeilen": [{ "konto": "4200", "seite": "haben", "betrag": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1200", "seite": "soll", "betrag": "119.00" }] })).await;
+    let eb = json!({ "rationale": "Barverkauf", "empfaenger": "Muster Kunde", "zweck": "Test" });
+    i.ok(&t, &m, "buchung.post", json!({ "date": "2026-04-15", "text": "Verkauf", "eigenbeleg": eb, "leistungsdatum": "2026-04-15",
+        "rows": [{ "konto": "4200", "seite": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1200", "seite": "soll", "amount": "119.00" }] })).await;
     i.ok(
         &t,
         &m,
-        "betrieb.datev_setzen",
+        "betrieb.set_datev",
         json!({ "beraternummer": 1001, "mandantennummer": 1 }),
     )
     .await;
@@ -1065,13 +1065,13 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         .ok(
             &t,
             &m,
-            "datev.exportieren",
+            "datev.export",
             json!({ "von": "2026-03-01", "bis": "2026-04-30", "eroeffnung": false }),
         )
         .await;
     let csv = String::from_utf8_lossy(
         &base64::engine::general_purpose::STANDARD
-            .decode(ex["dateien"][0]["inhalt"].as_str().unwrap())
+            .decode(ex["files"][0]["content"].as_str().unwrap())
             .unwrap(),
     )
     .to_string();

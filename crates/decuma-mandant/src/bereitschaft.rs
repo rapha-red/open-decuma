@@ -62,10 +62,14 @@ pub struct Bereitschaft {
     /// Whether the Mandant files it at all.
     pub abzugeben: bool,
     /// Why it is or is not filed, where that is not the plain rule; one sentence.
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
+    #[serde(rename = "ready")]
     pub bereit: bool,
+    #[serde(rename = "missing")]
     pub fehlend: Vec<Fehlend>,
     /// One sentence: the first missing value, or that nothing is missing.
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -167,7 +171,7 @@ async fn jahresabschluss(ctx: &mut Ctx) -> Result<Option<Bereitschaft>, Error> {
 pub struct Abfrage;
 
 impl Command for Abfrage {
-    const NAME: &'static str = "mandant.bereitschaft";
+    const NAME: &'static str = "mandant.readiness";
     const DESCRIPTION: &'static str = "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;

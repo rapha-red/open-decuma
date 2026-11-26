@@ -1,7 +1,7 @@
 <script lang="ts">
   import Glosse from '../lib/Glosse.svelte'
   // The manual Buchung of the Profi-Ansicht: an Entwurf with free lines that becomes a Buchung by
-  // `buchung.buchen`. Soll equals Haben is enforced in the form; the evidence is a Beleg or
+  // `buchung.post`. Soll equals Haben is enforced in the form; the evidence is a Beleg or
   // "Eigenbeleg erstellen" with a required Begründung. A line with a Steuerschlüssel is a gross
   // base line: the instance derives the tax lines, the form never names a tax Konto.
   import { command, query, type Schemas } from '../lib/api'
@@ -26,14 +26,14 @@
   let belege = $state<Schemas['Belegzeile'][]>([])
   let error = $state<unknown>(null)
   let busy = $state(false)
-  query('kontenplan.lesen', {}).then((p) => (konten = p.klassen.flatMap((k) => k.konten)), (e) => (error = e))
+  query('chart_of_accounts.get', {}).then((p) => (konten = p.klassen.flatMap((k) => k.konten)), (e) => (error = e))
   $effect(() => {
-    query('steuerschluessel.gueltig', { datum: f.datum || heute() }).then((r) => (schluessel = r.eintraege), () => {})
+    query('steuerschluessel.valid', { datum: f.datum || heute() }).then((r) => (schluessel = r.eintraege), () => {})
   })
   // The Kostenstelle of a line is offered once one exists (active ones only).
   let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
-  query('kostenstelle.liste', { filter: { zustand: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
-  liste<Schemas['Belegzeile']>('belege.liste', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
+  query('cost_center.list', { filter: { state: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
+  liste<Schemas['Belegzeile']>('beleg.list', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
 
   const summe = (s: 'soll' | 'haben') => zeilen.filter((z) => z.seite === s).reduce((a, z) => a + (cent(z.betrag) ?? 0), 0)
   const differenz = $derived(summe('soll') - summe('haben'))
@@ -43,7 +43,7 @@
     busy = true
     error = null
     try {
-      const r = await command('buchung.buchen', {
+      const r = await command('buchung.post', {
         datum: f.datum,
         text: f.text.trim(),
         zeilen: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, kostenstelle_id: z.kostenstelle || undefined })),

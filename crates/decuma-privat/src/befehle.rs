@@ -18,18 +18,20 @@ const Z: Decimal = Decimal::ZERO;
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "EstJahr")]
 pub struct Jahr {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct JahrOut {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 pub struct ErklaerungAnlegen;
 
 impl Command for ErklaerungAnlegen {
-    const NAME: &'static str = "erklaerung.anlegen";
+    const NAME: &'static str = "tax_return.create";
     const DESCRIPTION: &'static str = "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.";
     const IDEMPOTENT: bool = true;
     type Payload = Jahr;
@@ -52,6 +54,7 @@ impl Command for ErklaerungAnlegen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EinstellenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// einzelveranlagung, zusammenveranlagung or einzelveranlagung_ehegatten; null: the statute's default.
     #[serde(default, deserialize_with = "gesetzt")]
@@ -78,6 +81,7 @@ fn gesetzt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingestellt {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub veranlagungsart: Option<Veranlagungsart>,
     pub haelftig: bool,
@@ -87,7 +91,7 @@ pub struct Eingestellt {
 pub struct ErklaerungEinstellen;
 
 impl Command for ErklaerungEinstellen {
-    const NAME: &'static str = "erklaerung.einstellen";
+    const NAME: &'static str = "tax_return.configure";
     const DESCRIPTION: &'static str = "Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope.";
     type Payload = EinstellenPayload;
     type Output = Eingestellt;
@@ -180,21 +184,24 @@ impl Command for ErklaerungEinstellen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AbschnittPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub abschnitt: String,
+    #[serde(rename = "done")]
     pub erledigt: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AbschnittOut {
     pub abschnitt: String,
+    #[serde(rename = "done")]
     pub erledigt: bool,
 }
 
 pub struct Abschnitt;
 
 impl Command for Abschnitt {
-    const NAME: &'static str = "erklaerung.abschnitt";
+    const NAME: &'static str = "tax_return.set_section";
     const DESCRIPTION: &'static str = "Marks a section of the interview as done, or reopens it.";
     type Payload = AbschnittPayload;
     type Output = AbschnittOut;
@@ -241,6 +248,7 @@ pub struct StammPayload {
     #[serde(default)]
     pub id: Option<Uuid>,
     /// person, ehe, kind, mietobjekt, rente, betrieb.
+    #[serde(rename = "kind")]
     pub art: String,
     /// The Person (person, rente) or the Betrieb (betrieb) it belongs to.
     #[serde(default)]
@@ -279,7 +287,7 @@ async fn bezug_pruefen(ctx: &mut Ctx, tabelle: &str, id: Option<Uuid>, was: &str
 pub struct StammSetzen;
 
 impl Command for StammSetzen {
-    const NAME: &'static str = "privat.stamm_setzen";
+    const NAME: &'static str = "private.set_master_record";
     const DESCRIPTION: &'static str = "Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.";
     const IDEMPOTENT: bool = true;
     type Payload = StammPayload;
@@ -347,7 +355,7 @@ pub struct IdPayload {
 pub struct StammEntfernen;
 
 impl Command for StammEntfernen {
-    const NAME: &'static str = "privat.stamm_entfernen";
+    const NAME: &'static str = "private.remove_master_record";
     const DESCRIPTION: &'static str =
         "Removes a master record (for example a Kind) and the Angaben of every year that belong to it.";
     type Payload = IdPayload;
@@ -375,11 +383,13 @@ impl Command for StammEntfernen {
 #[schemars(rename = "PrivatAngabePayload")]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// The Angabe to replace; absent: a new one.
     #[serde(default)]
     pub id: Option<Uuid>,
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.
+    #[serde(rename = "kind")]
     pub art: String,
     /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr,
     /// rente_jahr) or the Betrieb (gewinn).
@@ -388,6 +398,7 @@ pub struct AngabePayload {
     pub werte: Value,
     /// getippt (default), beleg, hinweis, api.
     #[serde(default)]
+    #[serde(rename = "origin")]
     pub herkunft: Option<String>,
     #[serde(default)]
     pub beleg_ids: Vec<Uuid>,
@@ -515,7 +526,7 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
 }
 
 impl Command for AngabeSetzen {
-    const NAME: &'static str = "angabe.setzen";
+    const NAME: &'static str = "input.set";
     const DESCRIPTION: &'static str = "Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case.";
     const IDEMPOTENT: bool = true;
     type Payload = AngabePayload;
@@ -567,7 +578,7 @@ async fn steuerfreien_teil_festschreiben(ctx: &mut Ctx, p: &AngabePayload) -> Re
     Ok(())
 }
 
-/// The warnings of `angabe.setzen`, from the engine before and after the change.
+/// The warnings of `input.set`, from the engine before and after the change.
 async fn warnungen(
     ctx: &mut Ctx,
     p: &AngabePayload,
@@ -596,7 +607,7 @@ async fn warnungen(
             if eigene < pb {
                 let fehlt = pb - eigene;
                 ctx.warn(
-                    "wirkt_sich_nicht_aus",
+                    "no_effect",
                     &format!(
                         "Your Werbungskosten of {} are below the Arbeitnehmer-Pauschbetrag of {}; a further entry counts only above {} more (§ 9a EStG).",
                         eur(eigene, Sprache::En),
@@ -622,7 +633,7 @@ async fn warnungen(
             )
         {
             ctx.warn(
-                "zahlungsweg_nicht_beguenstigt",
+                "payment_method_not_eligible",
                 "Paid in cash: this cost counts only with an invoice and a payment to the provider's account (§ 10 Abs. 1 Nr. 5, § 35a Abs. 5 EStG); it has no effect.",
                 "Bar bezahlt: diese Kosten zählen nur mit Rechnung und Zahlung auf das Konto des Leistenden (§ 10 Abs. 1 Nr. 5, § 35a Abs. 5 EStG); sie wirken sich nicht aus.",
             );
@@ -630,14 +641,14 @@ async fn warnungen(
         if let Some(r) = rechnung {
             if a.art == AufwandArt::SonstigeVorsorge && r.sonderausgaben.sonstige_vorsorge_wirkung == Z {
                 ctx.warn(
-                    "wirkt_sich_nicht_aus",
+                    "no_effect",
                     "Further insurance contributions have no effect: the basic health and care contributions already exceed the maximum (§ 10 Abs. 4 Satz 4 EStG).",
                     "Weitere Versicherungsbeiträge wirken sich nicht aus, weil die Basisbeiträge den Höchstbetrag bereits übersteigen (§ 10 Abs. 4 Satz 4 EStG).",
                 );
             }
             if a.art == AufwandArt::Krankheitskosten && r.aussergewoehnliche_belastungen == Z {
                 ctx.warn(
-                    "wirkt_sich_nicht_aus",
+                    "no_effect",
                     &format!(
                         "Medical costs count only above {} (§ 33 Abs. 3 EStG).",
                         eur(r.zumutbare_belastung, Sprache::En)
@@ -680,7 +691,7 @@ async fn warnungen(
     }
     if p.art == "gewinn" && e.betriebe.iter().any(|b| b.gewerbesteuer.is_some() && !b.aus_bescheid) {
         ctx.warn(
-            "gewerbesteuer_aus_hebesatz",
+            "gewerbesteuer_from_hebesatz",
             "The Gewerbesteuer is computed from the profit and the Hebesatz; enter Messbetrag and Gewerbesteuer from the notices once you have them.",
             "Die Gewerbesteuer ist aus Gewinn und Hebesatz berechnet; trage Messbetrag und Gewerbesteuer aus den Bescheiden ein, sobald sie vorliegen.",
         );
@@ -691,7 +702,7 @@ async fn warnungen(
             let ende = chrono::NaiveDate::from_ymd_opt(g.jahr, 12, 31).unwrap_or(a.zeitraum_bis);
             if !a.ueberschritten && a.summe_im_zeitraum > Z && a.zeitraum_bis >= ende - chrono::Days::new(365) {
                 ctx.warn(
-                    "grenze_fast_erreicht",
+                    "limit_almost_reached",
                     &format!(
                         "Repairs since the purchase: {} net. From {} until {} they would count only through the depreciation (§ 6 Abs. 1 Nr. 1a EStG).",
                         eur(a.summe_im_zeitraum, Sprache::En),
@@ -714,7 +725,7 @@ async fn warnungen(
         .await?;
     if abgegeben {
         ctx.warn(
-            "erklaerung_bereits_abgegeben",
+            "tax_return_already_filed",
             "The Erklärung was already filed; the Meldung shows the filed and the new value side by side.",
             "Die Erklärung ist schon abgegeben; die Meldung zeigt den abgegebenen und den neuen Wert nebeneinander.",
         );
@@ -740,7 +751,7 @@ fn eigene_werbungskosten(p: &Parameter, h: &v::Person) -> Result<Decimal, decuma
 pub struct AngabeEntfernen;
 
 impl Command for AngabeEntfernen {
-    const NAME: &'static str = "angabe.entfernen";
+    const NAME: &'static str = "input.remove";
     const DESCRIPTION: &'static str = "Removes an Angabe; the Command-Log keeps its old value.";
     type Payload = IdPayload;
     type Output = IdOut;
@@ -763,6 +774,7 @@ impl Command for AngabeEntfernen {
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "EstVorschlag")]
 pub struct Vorschlag {
+    #[serde(rename = "kind")]
     pub art: String,
     #[serde(default)]
     pub bezug: Option<Uuid>,
@@ -772,9 +784,12 @@ pub struct Vorschlag {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HinweisPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "title")]
     pub titel: String,
     pub norm: String,
+    #[serde(rename = "proposal")]
     pub vorschlag: Vorschlag,
 }
 
@@ -805,7 +820,7 @@ async fn wirkung_vorschlag(ctx: &mut Ctx, jahr: i32, v: &Vorschlag) -> Result<De
 pub struct HinweisErfassen;
 
 impl Command for HinweisErfassen {
-    const NAME: &'static str = "hinweis.erfassen";
+    const NAME: &'static str = "notice.record";
     const DESCRIPTION: &'static str = "Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without).";
     type Payload = HinweisPayload;
     type Output = HinweisOut;
@@ -854,19 +869,21 @@ async fn hinweis_speichern(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AusBelegPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub beleg_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AusBelegOut {
+    #[serde(rename = "notices")]
     pub hinweise: Vec<HinweisOut>,
 }
 
 pub struct HinweisAusBeleg;
 
 impl Command for HinweisAusBeleg {
-    const NAME: &'static str = "hinweis.aus_beleg";
+    const NAME: &'static str = "notice.create_from_beleg";
     const DESCRIPTION: &'static str = "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.";
     type Payload = AusBelegPayload;
     type Output = AusBelegOut;
@@ -943,7 +960,7 @@ pub struct Uebernommen {
 pub struct HinweisUebernehmen;
 
 impl Command for HinweisUebernehmen {
-    const NAME: &'static str = "hinweis.uebernehmen";
+    const NAME: &'static str = "notice.adopt";
     const DESCRIPTION: &'static str = "Takes over a Hinweis: writes its proposed Angabe with the origin hinweis.";
     type Payload = IdPayload;
     type Output = Uebernommen;
@@ -982,6 +999,7 @@ impl Command for HinweisUebernehmen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BeiseitePayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// A stored Hinweis, or `code` for a rule Hinweis.
     #[serde(default)]
@@ -990,19 +1008,21 @@ pub struct BeiseitePayload {
     pub code: Option<String>,
     /// true: take "Nicht relevant" back.
     #[serde(default)]
+    #[serde(rename = "back")]
     pub zurueck: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstZustand")]
 pub struct Zustand {
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
 pub struct HinweisBeiseite;
 
 impl Command for HinweisBeiseite {
-    const NAME: &'static str = "hinweis.beiseite";
+    const NAME: &'static str = "notice.dismiss";
     const DESCRIPTION: &'static str = "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back.";
     type Payload = BeiseitePayload;
     type Output = Zustand;
@@ -1059,10 +1079,12 @@ pub struct Hinweis {
     pub code: Option<String>,
     /// regel, port, api.
     pub quelle: String,
+    #[serde(rename = "title")]
     pub titel: String,
     pub text: String,
     pub norm: String,
     pub wirkung: Decimal,
+    #[serde(rename = "state")]
     pub zustand: String,
     /// The Beleg a provider read for this Hinweis.
     pub beleg_id: Option<Uuid>,
@@ -1072,6 +1094,7 @@ pub struct Hinweis {
 #[schemars(rename = "EstTeil")]
 pub struct Teil {
     pub label: String,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
 }
 
@@ -1079,6 +1102,7 @@ pub struct Teil {
 #[schemars(rename = "PrivatZeile4")]
 pub struct Zeile4 {
     pub label: String,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     pub teile: Vec<Teil>,
 }
@@ -1095,10 +1119,14 @@ pub struct Schritt {
 pub struct Einfach {
     pub satz: String,
     /// None while an open point withholds the estimate (a Rückfrage, a refusal).
+    #[serde(rename = "amount")]
     pub betrag: Option<Decimal>,
     /// erstattung, nachzahlung, null.
+    #[serde(rename = "direction")]
     pub richtung: String,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile4>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
     pub vergleich: Option<String>,
 }
@@ -1107,8 +1135,10 @@ pub struct Einfach {
 #[schemars(rename = "EstFrist")]
 pub struct Frist {
     /// None while the duty cannot be determined (an open Rückfrage).
+    #[serde(rename = "date")]
     pub datum: Option<chrono::NaiveDate>,
     /// pflicht, antrag, nicht_bestimmbar.
+    #[serde(rename = "kind")]
     pub art: PflichtArt,
     pub fall: String,
     /// offen, heute, abgelaufen, unbestimmt.
@@ -1119,12 +1149,14 @@ pub struct Frist {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AbschnittStand {
     pub abschnitt: String,
+    #[serde(rename = "done")]
     pub erledigt: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BelegErwartet {
     /// The Beleg in words, in the caller's language.
+    #[serde(rename = "kind")]
     pub art: String,
     /// Its kind in the Belegablage (`Belegart`): lohnsteuerbescheinigung, versicherungsbescheinigung,
     /// spendenquittung, handwerkerrechnung, mietunterlage, rentenbescheinigung, betriebsunterlage,
@@ -1135,8 +1167,9 @@ pub struct BelegErwartet {
     /// The Belege linked to the Angabe.
     pub beleg_ids: Vec<Uuid>,
     /// What the reading port read from the newest linked Beleg, as fields of the Angabe; empty
-    /// when nothing was read. A proposal only: it becomes the Angabe by `angabe.setzen` with
+    /// when nothing was read. A proposal only: it becomes the Angabe by `input.set` with
     /// herkunft beleg ("Übernehmen").
+    #[serde(rename = "read")]
     pub gelesen: Vec<GelesenerWert>,
 }
 
@@ -1145,9 +1178,11 @@ pub struct GelesenerWert {
     /// The field of the Angabe's werte (bruttoarbeitslohn, lohnsteuer, betrag, ...).
     pub feld: String,
     /// The number on the Lohnsteuerbescheinigung, where the field has one.
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
     pub wert: Decimal,
     /// gelesen, bitte_pruefen.
+    #[serde(rename = "state")]
     pub zustand: String,
     /// The Angabe holds this value already.
     pub uebernommen: bool,
@@ -1157,12 +1192,14 @@ pub struct GelesenerWert {
 #[schemars(rename = "EstFrage")]
 pub struct Frage {
     pub key: String,
+    #[serde(rename = "question")]
     pub frage: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct MeldungName {
     pub meldung: String,
+    #[serde(rename = "persons")]
     pub personen: Vec<usize>,
     /// The duty of this Meldung and its Frist (none while it cannot be determined).
     pub pflicht: PflichtArt,
@@ -1172,23 +1209,29 @@ pub struct MeldungName {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "PrivatErklaerung")]
 pub struct Erklaerung {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub veranlagungsart: Option<Veranlagungsart>,
+    #[serde(rename = "selected")]
     pub gewaehlt: Veranlagungsart,
     pub zusammen_moeglich: bool,
     pub haelftig: bool,
     /// Under Einzelveranlagung of spouses: Person A's share of the § 35a ceilings (0 to 1) both
     /// notified; none for the half each.
     pub aufteilung_35a_a: Option<Decimal>,
+    #[serde(rename = "persons")]
     pub personen: Vec<PersonInfo>,
     pub stamm: Vec<Satz>,
     pub angaben: Vec<AngabeInfo>,
     pub abschnitte: Vec<AbschnittStand>,
+    #[serde(rename = "result")]
     pub ergebnis: Ergebnis,
     pub einfach: Einfach,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<Hinweis>,
     pub offene_punkte: Vec<Punkt>,
     /// A case outside the scope was answered yes: the estimate is incomplete.
+    #[serde(rename = "incomplete")]
     pub unvollstaendig: bool,
     /// The keys of `ausserhalb_fragen` answered with yes.
     pub ausserhalb: Vec<String>,
@@ -1200,14 +1243,14 @@ pub struct Erklaerung {
     pub schaetzung: String,
     /// Belege are kept and handed in only on request.
     pub belege_hinweis: String,
-    /// The installation has a provider for Hinweise from a reading (`hinweis.aus_beleg`).
+    /// The installation has a provider for Hinweise from a reading (`notice.create_from_beleg`).
     pub hinweis_lesung: bool,
 }
 
 pub struct ErklaerungLesen;
 
 impl Command for ErklaerungLesen {
-    const NAME: &'static str = "erklaerung.lesen";
+    const NAME: &'static str = "tax_return.get";
     const DESCRIPTION: &'static str = "The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = Jahr;
@@ -2018,6 +2061,7 @@ fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WirkungPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub abschnitt: String,
 }
@@ -2027,6 +2071,7 @@ pub struct WirkungOut {
     pub abschnitt: String,
     /// Outcome (Erstattung positive) with the Angaben of the section.
     pub mit: Decimal,
+    #[serde(rename = "without")]
     pub ohne: Decimal,
     pub wirkung: Decimal,
 }
@@ -2034,7 +2079,7 @@ pub struct WirkungOut {
 pub struct Wirkung;
 
 impl Command for Wirkung {
-    const NAME: &'static str = "erklaerung.wirkung";
+    const NAME: &'static str = "tax_return.effect";
     const DESCRIPTION: &'static str = "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = WirkungPayload;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The entry behind Anlage V, R, S and G (issue #130): a Mietobjekt with its year, a Rente with
   // its year, the profit and Hebesatz of a Betrieb without books. One form open at a time; saving
-  // writes the master record (privat.stamm_setzen), then the Angabe of the year (angabe.setzen),
+  // writes the master record (private.set_master_record), then the Angabe of the year (input.set),
   // and keeps every field of the records the form does not show. A refusal names its field
   // ("hebesatz: ..."): that input is marked and the sentence shows below the form. A Betrieb that
   // keeps its books here (has_bookings) gets no profit form, only the way to its Gewinnermittlung.
@@ -100,7 +100,7 @@
     try {
       if (anlage === 'v') {
         const alt = (saetze.find((x) => x.id === offen)?.werte ?? {}) as W
-        const s = await command('privat.stamm_setzen', {
+        const s = await command('private.set_master_record', {
           ...(neu ? {} : { id: offen }),
           art: 'mietobjekt',
           werte: {
@@ -121,12 +121,12 @@
         const fahrten = f.anzahl || f.einfache_km ? { ...((a?.werte as W | undefined)?.fahrten as W), anzahl: Number(f.anzahl || 0), einfache_km: Number(f.einfache_km || 0) } : null
         const erhaltung = erh.map((x) => ({ ...x.rest, leistung: x.leistung, netto: amt(x.netto), bezahlt: Number(x.bezahlt), verteilung_jahre: x.verteilung ? Number(x.verteilung) : null }))
         const werte = { ...(a?.werte as W), ...Object.fromEntries(['miete', 'umlagen', 'nachzahlung', 'zinsen', 'umgelegte_kosten', 'nicht_umgelegte_kosten', 'sonstige_kosten'].map((k) => [k, amt(f[k])])), fahrten, erhaltung }
-        const r = await command('angabe.setzen', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'mietobjekt_jahr', bezug: s.id, werte })
+        const r = await command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'mietobjekt_jahr', bezug: s.id, werte })
         warn = [...(s.warnungen ?? []), ...(r.warnungen ?? [])]
       } else if (anlage === 'r') {
         const alt = (saetze.find((x) => x.id === offen)?.werte ?? {}) as W
         const basis = f.art === 'basis'
-        const s = await command('privat.stamm_setzen', {
+        const s = await command('private.set_master_record', {
           ...(neu ? {} : { id: offen }),
           art: 'rente',
           bezug: f.person,
@@ -134,15 +134,15 @@
         })
         offen = s.id
         const a = jahrVon('rente_jahr', s.id)
-        const r = await command('angabe.setzen', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'rente_jahr', bezug: s.id, werte: { ...(a?.werte as W), jahresbetrag: amt(f.jahresbetrag), anpassungsbetrag: basis ? opt(f.anpassungsbetrag) : null } })
+        const r = await command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'rente_jahr', bezug: s.id, werte: { ...(a?.werte as W), jahresbetrag: amt(f.jahresbetrag), anpassungsbetrag: basis ? opt(f.anpassungsbetrag) : null } })
         warn = [...(s.warnungen ?? []), ...(r.warnungen ?? [])]
       } else {
         // the profit first: a refused figure leaves the Einkunftsart (and so the Anlage) as it was
         const g = f.einkunftsart === 'gewerbebetrieb'
         const a = jahrVon('gewinn', offen)
         const werte = { ...(a?.werte as W), gewinn: amt(f.gewinn), hebesatz: g ? opt(f.hebesatz) : null, messbetrag_bescheid: g ? opt(f.messbetrag_bescheid) : null, gewerbesteuer_bescheid: g ? opt(f.gewerbesteuer_bescheid) : null }
-        const r = await command('angabe.setzen', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'gewinn', bezug: offen, werte })
-        const s = await command('privat.stamm_setzen', { art: 'betrieb', bezug: offen, werte: { einkunftsart: f.einkunftsart } })
+        const r = await command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art: 'gewinn', bezug: offen, werte })
+        const s = await command('private.set_master_record', { art: 'betrieb', bezug: offen, werte: { einkunftsart: f.einkunftsart } })
         warn = [...(r.warnungen ?? []), ...(s.warnungen ?? [])]
         // the Betrieb now stands in the other Anlage: go there
         if (g !== (anlage === 'g')) location.hash = '#/privat/est/anlagen/' + (g ? 'g' : 's')
@@ -159,7 +159,7 @@
   async function entfernen(id: string) {
     fehler = null
     try {
-      await command('privat.stamm_entfernen', { id })
+      await command('private.remove_master_record', { id })
       offen = null
     } catch (x) {
       fehler = x

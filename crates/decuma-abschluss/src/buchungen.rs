@@ -50,6 +50,7 @@ pub struct Zeile {
     pub konto: String,
     /// "soll" or "haben".
     pub seite: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 

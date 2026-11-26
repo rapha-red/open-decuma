@@ -101,7 +101,7 @@ pub(crate) async fn erklaerung_da(ctx: &mut Ctx, jahr: i32) -> Result<(), Error>
             format!("there is no Erklärung for {jahr}"),
             format!("Für {jahr} ist keine Erklärung angelegt."),
         )
-        .next("Create it first (erklaerung.anlegen).")
+        .next("Create it first (tax_return.create).")
         .next_de("Erst die Erklärung anlegen"));
     }
     Ok(())
@@ -534,6 +534,7 @@ pub struct PersonInfo {
 #[schemars(rename = "EstSatz")]
 pub struct Satz {
     pub id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
     pub bezug: Option<Uuid>,
     pub werte: Value,
@@ -542,9 +543,11 @@ pub struct Satz {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct AngabeInfo {
     pub id: Uuid,
+    #[serde(rename = "kind")]
     pub art: String,
     pub bezug: Option<Uuid>,
     pub werte: Value,
+    #[serde(rename = "origin")]
     pub herkunft: String,
     pub beleg_ids: Vec<Uuid>,
 }
@@ -918,7 +921,7 @@ pub(crate) async fn est_frist(
     .map(Some)
 }
 
-/// `fristen.liste` of a household: the Frist of the Einkommensteuererklärung of `jahr`, when the
+/// `frist.list` of a household: the Frist of the Einkommensteuererklärung of `jahr`, when the
 /// Mandant is a natürliche Person with an Erklärung of that year.
 pub fn weitere_fristen(
     ctx: &mut Ctx,

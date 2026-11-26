@@ -15,7 +15,7 @@
   let liste = $state<Schemas['Benachrichtigung'][] | null>(null)
   let error = $state<unknown>(null)
   const laden = () =>
-    query('benachrichtigung.liste', { sortierung: '-erstellt_am', pro_seite: 100 }).then(
+    query('notification.list', { sortierung: '-created_at', pro_seite: 100 }).then(
       (r) => (liste = r.zeilen),
       (e) => (error = e),
     )
@@ -23,13 +23,13 @@
   const stand = pushStand()
 
   async function oeffnen(n: Schemas['Benachrichtigung']) {
-    if (!n.gelesen) await command('benachrichtigung.gelesen', { ids: [n.benachrichtigung_id] }).catch(() => {})
+    if (!n.gelesen) await command('notification.mark_read', { ids: [n.benachrichtigung_id] }).catch(() => {})
     glocke()
     if (n.link) go(n.link)
     else laden()
   }
   async function alleGelesen() {
-    await command('benachrichtigung.gelesen', {}).catch((e) => (error = e))
+    await command('notification.mark_read', {}).catch((e) => (error = e))
     glocke()
     laden()
   }

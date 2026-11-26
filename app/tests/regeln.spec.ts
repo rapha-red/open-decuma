@@ -7,7 +7,7 @@ const heute = () => new Date().toLocaleDateString('sv-SE')
 test('Rücknahme: pausieren, Vorschau mit Begründung, eine Bestätigung, danach Regel erneut anwenden', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Regel Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'kategorie.liste', { datum: heute(), richtung: 'ausgabe' }, h)).body.eintraege
+  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { datum: heute(), richtung: 'ausgabe' }, h)).body.eintraege
   const kat = k.find((x) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))!
   const satz = Object.keys(kat.steuerschluessel).find((s) => Number(s) === 19)!
   const beleg = async (n: string, brutto: string) => {
@@ -23,15 +23,15 @@ test('Rücknahme: pausieren, Vorschau mit Begründung, eine Bestätigung, danach
     return einliefern(page.request, mandant!, [bild])
   }
   const e0 = await beleg('K-0', '119.00')
-  const b0 = await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: e0.beleg_id, vorgang_id: e0.vorgang_id, bezahlt: 'bank',
+  const b0 = await api(page.request, 'commands', 'buchung.record', { beleg_id: e0.beleg_id, vorgang_id: e0.vorgang_id, bezahlt: 'bank',
     belegdaten: { aussteller: 'Energie Muster AG', belegdatum: heute(), leistungsdatum: heute(), rechnungsnummer: 'K-0', brutto: '119.00', zeilen: [{ kategorie: kat.schluessel, steuersatz: satz, brutto: '119.00' }] } }, h)
   expect(b0.status, JSON.stringify(b0.body)).toBe(200)
-  const entwurf = await api(page.request, 'queries', 'regel.entwurf_aus_vorgang', { vorgang_id: e0.vorgang_id }, h)
-  const regel = (await api(page.request, 'commands', 'regel.anlegen', { regel: entwurf.body.regel }, h)).body
-  expect((await api(page.request, 'commands', 'regel.aktivieren', { regel_id: regel.regel_id }, h)).status).toBe(200)
+  const entwurf = await api(page.request, 'queries', 'rule.draft_from_case', { vorgang_id: e0.vorgang_id }, h)
+  const regel = (await api(page.request, 'commands', 'rule.create', { regel: entwurf.body.regel }, h)).body
+  expect((await api(page.request, 'commands', 'rule.activate', { regel_id: regel.regel_id }, h)).status).toBe(200)
   const neue = [await beleg('K-1', '100.00'), await beleg('K-2', '130.00')]
   for (const e of neue)
-    await expect.poll(async () => (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: e.vorgang_id }, h)).body.zustand, { timeout: 15_000 }).toBe('gebucht')
+    await expect.poll(async () => (await api(page.request, 'queries', 'case.get', { vorgang_id: e.vorgang_id }, h)).body.zustand, { timeout: 15_000 }).toBe('gebucht')
 
   await page.goto(`/#/konto/automatisierung/regeln/${regel.regel_id}`)
   await expect(page.getByRole('heading', { name: regel.name })).toBeVisible()
@@ -54,7 +54,7 @@ test('Rücknahme: pausieren, Vorschau mit Begründung, eine Bestätigung, danach
   await expect(page.getByRole('button', { name: 'Regel erneut anwenden' })).toBeDisabled()
   await expect(page.getByText('Von dieser Regel gibt es nichts, was sich zurücknehmen lässt.')).toBeVisible()
   await a11y(page)
-  for (const e of neue) expect((await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: e.vorgang_id }, h)).body.zustand).not.toBe('gebucht')
+  for (const e of neue) expect((await api(page.request, 'queries', 'case.get', { vorgang_id: e.vorgang_id }, h)).body.zustand).not.toBe('gebucht')
 
   // Switched on again, the Regel books the returned Vorgänge again.
   await regelSheet.getByRole('switch').check()
@@ -79,11 +79,11 @@ test('Rücknahme mit übermitteltem Zeitraum: nichts vorgewählt, einbezogen mit
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
   const tag = heute()
   const meldung = `ustva-${tag.slice(0, 7)}`
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: `${tag.slice(0, 4)}-01-01`, voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: '12/345/67890', finanzamt: 'Finanzamt Musterstadt' }, h)) // synthetic, leakguard: allow
-  ok(await api(page.request, 'commands', 'organkreis.beantworten', { antwort: 'nein' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: `${tag.slice(0, 4)}-01-01`, voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '12/345/67890', finanzamt: 'Finanzamt Musterstadt' }, h)) // synthetic, leakguard: allow
+  ok(await api(page.request, 'commands', 'organkreis.answer', { antwort: 'nein' }, h))
   await faktorAn(page.request)
-  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'kategorie.liste', { datum: tag, richtung: 'ausgabe' }, h)).body.eintraege
+  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { datum: tag, richtung: 'ausgabe' }, h)).body.eintraege
   const kat = k.find((x) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))!
   const satz = Object.keys(kat.steuerschluessel).find((s) => Number(s) === 19)!
   const beleg = async (n: string, brutto: string) => {
@@ -99,18 +99,18 @@ test('Rücknahme mit übermitteltem Zeitraum: nichts vorgewählt, einbezogen mit
     return einliefern(page.request, mandant!, [bild])
   }
   const e0 = await beleg('Z-0', '119.00')
-  ok(await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: e0.beleg_id, vorgang_id: e0.vorgang_id, bezahlt: 'bank',
+  ok(await api(page.request, 'commands', 'buchung.record', { beleg_id: e0.beleg_id, vorgang_id: e0.vorgang_id, bezahlt: 'bank',
     belegdaten: { aussteller: 'Energie Muster AG', belegdatum: tag, leistungsdatum: tag, rechnungsnummer: 'Z-0', brutto: '119.00', zeilen: [{ kategorie: kat.schluessel, steuersatz: satz, brutto: '119.00' }] } }, h))
-  const entwurf = await api(page.request, 'queries', 'regel.entwurf_aus_vorgang', { vorgang_id: e0.vorgang_id }, h)
-  const regel = (await api(page.request, 'commands', 'regel.anlegen', { regel: entwurf.body.regel }, h)).body
-  ok(await api(page.request, 'commands', 'regel.aktivieren', { regel_id: regel.regel_id }, h))
+  const entwurf = await api(page.request, 'queries', 'rule.draft_from_case', { vorgang_id: e0.vorgang_id }, h)
+  const regel = (await api(page.request, 'commands', 'rule.create', { regel: entwurf.body.regel }, h)).body
+  ok(await api(page.request, 'commands', 'rule.activate', { regel_id: regel.regel_id }, h))
   const e1 = await beleg('Z-1', '130.00')
-  await expect.poll(async () => (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: e1.vorgang_id }, h)).body.zustand, { timeout: 15_000 }).toBe('gebucht')
-  ok(await api(page.request, 'commands', 'regel.pausieren', { regel_id: regel.regel_id }, h))
+  await expect.poll(async () => (await api(page.request, 'queries', 'case.get', { vorgang_id: e1.vorgang_id }, h)).body.zustand, { timeout: 15_000 }).toBe('gebucht')
+  ok(await api(page.request, 'commands', 'rule.pause', { regel_id: regel.regel_id }, h))
   // The period is transmitted with the values as computed.
-  const vorher = (await api(page.request, 'queries', 'meldung.lesen', { meldung }, h)).body
+  const vorher = (await api(page.request, 'queries', 'filing.get', { meldung }, h)).body
   const werte = Object.fromEntries(Object.entries(vorher.stand.werte as Record<string, string>).filter(([kz]) => /^\d+$/.test(kz) && kz !== '10'))
-  ok(await api(page.request, 'commands', 'meldung.extern_erfassen', { meldung, uebermittelt_am: tag, transferticket: 'et-ruecknahme-1', werte }, h))
+  ok(await api(page.request, 'commands', 'filing.record_external', { meldung, uebermittelt_am: tag, transferticket: 'et-ruecknahme-1', werte }, h))
 
   await page.goto(`/#/konto/automatisierung/regeln/${regel.regel_id}/ruecknahme`)
   const sheet = page.getByRole('dialog', { name: 'Alles zurücknehmen, was diese Regel gebucht hat' })
@@ -127,5 +127,5 @@ test('Rücknahme mit übermitteltem Zeitraum: nichts vorgewählt, einbezogen mit
   await keinQuerscrollen(page)
   await sheet.getByRole('button', { name: '1 Buchung zurücknehmen' }).click()
   await expect(sheet).toHaveCount(0)
-  expect((await api(page.request, 'queries', 'meldung.lesen', { meldung }, h)).body.zustand).toBe('berichtigung_noetig')
+  expect((await api(page.request, 'queries', 'filing.get', { meldung }, h)).body.zustand).toBe('berichtigung_noetig')
 })

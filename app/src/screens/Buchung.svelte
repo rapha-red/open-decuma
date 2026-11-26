@@ -22,13 +22,13 @@
   }: { buchungId: string; close: string; trail: [string, string][]; kontoHref?: (konto: string) => string; belegHref?: (belegId: string, i: number) => string } = $props()
   let b = $state<Buchung | null>(null)
   let error = $state<unknown>(null)
-  const laden = () => query('buchung.lesen', { buchung_id: buchungId }).then((x) => (b = x), (e) => (error = e))
+  const laden = () => query('buchung.get', { buchung_id: buchungId }).then((x) => (b = x), (e) => (error = e))
   laden()
 
   let frage = $state(false)
   let grund = $state('')
   async function stornieren() {
-    await command('buchung.stornieren', { buchung_id: buchungId }, { begruendung: grund.trim() || undefined })
+    await command('buchung.storno', { buchung_id: buchungId }, { begruendung: grund.trim() || undefined })
     toast(t('toast.storniert'))
     zaehlen()
     await laden()
@@ -77,11 +77,11 @@
       {#if b}<a class="link-btn" href={`#/verlauf?f.objekt_id=${b.buchung_id}`}>{t('log.dieses')}</a>{/if}
       {#if b && b.art === 'buchung' && !b.storniert_durch}
         {#if b.vorgang_id}<a class="btn" href={dorthin(`/eingang/${b.vorgang_id}`)}>{t('vorgang.korrigieren')}</a>{/if}
-        <button type="button" class="btn" onclick={() => ((grund = ''), (frage = true))}>{t('buchung.stornieren')}</button>
+        <button type="button" class="btn" onclick={() => ((grund = ''), (frage = true))}>{t('buchung.storno')}</button>
       {/if}
     {/snippet}
   </Sheet>
-  <Confirm bind:open={frage} title={t('buchung.stornieren.frage', { n: b.nummer })} action={t('buchung.stornieren')} onconfirm={stornieren}>
+  <Confirm bind:open={frage} title={t('buchung.stornieren.frage', { n: b.nummer })} action={t('buchung.storno')} onconfirm={stornieren}>
     <p>{t('buchung.stornieren.was')}</p>
     <label class="field"><span><Glosse text={t('vorgang.begruendung')} imLink /></span><input bind:value={grund} /></label>
   </Confirm>

@@ -22,6 +22,7 @@ pub struct Abstimmung {
     pub konto: String,
     pub verzeichnis: Betrag,
     pub journal: Betrag,
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
 }
 
@@ -172,7 +173,7 @@ pub struct Umsatzsteuer {
 /// transmitted counts with its amount by the books while it is not due on `heute`; once due it is
 /// left out of the Soll and listed as a difference.
 // ponytail: payments without a record are matched by sum in due order, not to a single
-// Voranmeldung; steuerzahlung.vermerken names the exact one.
+// Voranmeldung; tax_payment.record names the exact one.
 pub fn umsatzsteuer(
     stichtag: NaiveDate,
     heute: NaiveDate,

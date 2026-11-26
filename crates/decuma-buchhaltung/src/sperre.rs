@@ -68,7 +68,7 @@ pub fn gesperrt(jahr: i32) -> Error {
         "Das Jahr {jahr} ist mit seinem Jahresabschluss festgeschrieben; eine Buchung mit Datum in diesem Jahr ist nicht möglich. Jede Buchung ist ohnehin ab ihrer Erfassung geschützt; die Festschreibung des Jahres kommt hinzu."
     ))
     .next(format!(
-        "Begin the Berichtigung of the year {jahr} (jahr.berichtigung_beginnen), or book in the open year."
+        "Begin the Berichtigung of the year {jahr} (year.start_amendment), or book in the open year."
     ))
     .next_de(format!("Berichtigung des Jahres {jahr} beginnen oder im offenen Jahr buchen"))
 }
@@ -91,7 +91,7 @@ pub async fn pruefen(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate) -> Result<O
             .await?;
     if aufgestellt {
         ctx.warn(
-            "abschluss_ueberholt",
+            "closing_superseded",
             &format!("The Jahresabschluss {jahr} is aufgestellt; this Buchung makes it out of date. Prepare it again before the year is locked."),
             &format!("Der Jahresabschluss {jahr} ist aufgestellt; diese Buchung macht ihn überholt. Stelle ihn neu auf, bevor das Jahr festgeschrieben wird."),
         );
