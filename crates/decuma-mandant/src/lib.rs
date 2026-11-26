@@ -59,6 +59,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::Liste>(),
         entry::<mandant::Lesen>(),
         entry::<bereitschaft::Abfrage>(),
+        entry::<steuernummer::TaxOfficeList>(),
         entry::<fristen::Liste>(),
         entry::<voranmeldungszeitraum::VorschlagLesen>(),
         entry::<mandant::StammdatenSetzen>(),

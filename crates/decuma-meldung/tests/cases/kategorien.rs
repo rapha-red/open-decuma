@@ -200,7 +200,7 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
         .steuerschluessel
         .get("0")
         .and_then(|key| r.schluessel.iter().find(|x| &x.schluessel == key))
-        .is_some_and(|x| decuma_buchhaltung::kategorie_vorschlag::vorschlagbar(k, x, true));
+        .is_some_and(|x| decuma_buchhaltung::kategorie_vorschlag::vorschlagbar(k, x, true, false));
     if ohne_beleg != (e.behandlung == "kein Vorsteuerabzug") {
         return Err(format!(
             "{s}: proposed for a payment without Beleg: {ohne_beleg}, catalog treatment {:?}",

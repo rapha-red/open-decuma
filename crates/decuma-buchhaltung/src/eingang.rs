@@ -829,6 +829,9 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
         erfassung: Erfassung {
             auf_berichtigung_warten: false,
             berichtigung_zugang: None,
+            prepayment_for: None,
+            prepayments: None,
+            deducted_on_invoice: None,
             e_rechnung_weg: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
@@ -1378,6 +1381,8 @@ fn antwort_text(code: &str, s: Sprache) -> String {
             "Ich übernehme die Salden zum Stichtag aus meiner bisherigen Buchführung",
         ),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
+        "anzahlung_gehoert_dazu" => s.pick("Yes, it belongs to this invoice", "Ja, sie gehört zu dieser Rechnung"),
+        "anzahlung_gehoert_nicht_dazu" => s.pick("No, it belongs to another order", "Nein, sie gehört zu einem anderen Auftrag"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
         "nachtrag" => s.pick("There is a Nachtrag", "Nachtrag liegt vor"),
         "einmalig" => s.pick("A one-off deviation", "Einmalige Abweichung"),
@@ -2382,6 +2387,19 @@ impl Command for RueckfrageBeantworten {
             if let Some(v) = vorschlag.and_then(|v| serde_json::from_value::<Vorschlag>(v).ok()) {
                 let mut e = v.erfassung;
                 e.vorgang_id = Some(vorgang);
+                // The answer whether the open own Anzahlungen belong to this supplier's invoice.
+                if art == crate::anzahlung::ZUGEHOERIG {
+                    let k: Option<Value> =
+                        sqlx::query_scalar("select bezug->'kandidaten' from rueckfrage where id = $1")
+                            .bind(p.rueckfrage_id)
+                            .fetch_one(ctx.db())
+                            .await?;
+                    e.prepayments = Some(if p.antwort == "anzahlung_gehoert_dazu" {
+                        k.and_then(|k| serde_json::from_value(k).ok()).unwrap_or_default()
+                    } else {
+                        vec![]
+                    });
+                }
                 buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id;
             }
         }

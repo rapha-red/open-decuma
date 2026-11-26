@@ -2,10 +2,59 @@
 //! of the Finanzamt, and the formal checks of the 13 digits (kb foundation/steuernummer-elster-format.md;
 //! ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 3 to 5,
 //! https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf,
-//! retrieved 2026-11-25). The Prüfziffer is left to the official check; whether a Bundesfinanzamtsnummer
-//! is in the list of the Finanzämter is not checked (the list is not part of the rule data).
+//! retrieved 2026-11-25). The Prüfziffer is left to the official check. The Bundesfinanzamtsnummer must
+//! be in the list of the Finanzämter supported by ELSTER, test Finanzämter included (rule data
+//! `verwaltung finanzaemter`, written by scripts/finanzaemter.py from the standalone ELSTER download).
 
+use decuma_commands::{Command, Ctx, Error, Kind};
+
+use crate::mandant::Leer;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+/// A Finanzamt supported by ELSTER: its Bundesfinanzamtsnummer and its name in the exact wording.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "TaxOffice")]
+pub struct Finanzamt {
+    #[serde(rename = "bufa_number", alias = "schluessel")]
+    pub bufa: String,
+    pub name: String,
+    /// A test Finanzamt of ELSTER (only for test filings).
+    #[serde(default)]
+    pub test: bool,
+}
+
+/// The Finanzämter of the newest rule data `verwaltung finanzaemter` (the current list, not a version
+/// per day); empty without that rule data.
+pub async fn finanzaemter(ctx: &mut Ctx) -> Result<Vec<Finanzamt>, Error> {
+    let inhalt: Option<Value> = sqlx::query_scalar(
+        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'finanzaemter' order by gueltig_ab desc limit 1",
+    )
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(inhalt.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "TaxOfficeList")]
+pub struct Liste {
+    pub tax_offices: Vec<Finanzamt>,
+}
+
+pub struct TaxOfficeList;
+
+impl Command for TaxOfficeList {
+    const NAME: &'static str = "tax_office.list";
+    const DESCRIPTION: &'static str = "The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer and name in the exact wording, test Finanzämter marked; source and data date in the rule data verwaltung finanzaemter.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Liste;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Liste, Error> {
+        Ok(Liste {
+            tax_offices: finanzaemter(ctx).await?,
+        })
+    }
+}
 
 /// One Land of the rule data `verwaltung steuernummer`.
 #[derive(Clone, Debug)]
@@ -66,8 +115,14 @@ impl Fehler {
 
 /// The 13-digit number: a number of 13 digits is taken as it is, else the Bescheid's way of the
 /// Land is read (`land`: its code), or with the Bundesfinanzamtsnummer `bufa` a number without
-/// Finanzamt (`BBB/UUUUP`). Every result passes [`pruefen`].
-pub fn elster(eingabe: &str, land: Option<&str>, bufa: Option<&str>, r: &[Land]) -> Result<String, Fehler> {
+/// Finanzamt (`BBB/UUUUP`). Every result passes [`pruefen`] against the list `aemter`.
+pub fn elster(
+    eingabe: &str,
+    land: Option<&str>,
+    bufa: Option<&str>,
+    r: &[Land],
+    aemter: &[Finanzamt],
+) -> Result<String, Fehler> {
     if eingabe
         .chars()
         .any(|c| !c.is_ascii_digit() && !matches!(c, '/' | ' ' | '-'))
@@ -76,7 +131,7 @@ pub fn elster(eingabe: &str, land: Option<&str>, bufa: Option<&str>, r: &[Land])
     }
     let z: String = eingabe.chars().filter(char::is_ascii_digit).collect();
     if z.len() == 13 {
-        pruefen(&z, r)?;
+        pruefen(&z, r, aemter)?;
         return Ok(z);
     }
     let l = land.and_then(|k| r.iter().find(|l| l.kennung == k));
@@ -84,7 +139,7 @@ pub fn elster(eingabe: &str, land: Option<&str>, bufa: Option<&str>, r: &[Land])
         // Bezirk, Unterscheidungsnummer and Prüfziffer without the Finanzamt: eight digits.
         if z.len() == 8 && l.is_none_or(|l| b.starts_with(&l.vorsatz)) {
             let nr = format!("{b}0{z}");
-            pruefen(&nr, r)?;
+            pruefen(&nr, r, aemter)?;
             return Ok(nr);
         }
     }
@@ -109,7 +164,7 @@ pub fn elster(eingabe: &str, land: Option<&str>, bufa: Option<&str>, r: &[Land])
                 if nr.len() != 13 {
                     return Err(Fehler::Schreibweise);
                 }
-                pruefen(&nr, r)?;
+                pruefen(&nr, r, aemter)?;
                 return Ok(nr);
             }
         }
@@ -125,13 +180,19 @@ pub fn elster(eingabe: &str, land: Option<&str>, bufa: Option<&str>, r: &[Land])
 /// The formal checks of Kapitel 5: 13 digits, the fifth is 0, the Bundesfinanzamtsnummer belongs to a
 /// Land, the Bezirk is not 000, 998 or 999 (Nordrhein-Westfalen: four digits, not 0000, 0998, 0999,
 /// and the Unterscheidungsnummer with the Prüfziffer above 0009), and at least 100 where every Land
-/// of the Bundesfinanzamtsnummer requires it.
-pub fn pruefen(nr: &str, r: &[Land]) -> Result<(), Fehler> {
+/// of the Bundesfinanzamtsnummer requires it; the Bundesfinanzamtsnummer is in the list `fa` (not
+/// checked when the list is empty).
+pub fn pruefen(nr: &str, r: &[Land], fa: &[Finanzamt]) -> Result<(), Fehler> {
     if nr.len() != 13 || !nr.bytes().all(|b| b.is_ascii_digit()) {
         return Err(Fehler::Formal("13 Ziffern"));
     }
     if &nr[4..5] != "0" {
         return Err(Fehler::Formal("die fünfte Stelle ist 0"));
+    }
+    if !fa.is_empty() && !fa.iter().any(|f| f.bufa == nr[..4]) {
+        return Err(Fehler::Formal(
+            "die Bundesfinanzamtsnummer steht nicht in der Liste der Finanzämter",
+        ));
     }
     // The Länder whose Landesnummer and Finanzamtsnummer make these four digits.
     let laender: Vec<&Land> = r

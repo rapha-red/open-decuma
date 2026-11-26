@@ -43,7 +43,7 @@
 
   const zustellung = $derived(r?.deliveries.at(-1))
   const versendbar = $derived(!!r && ['ausgestellt', 'nicht_zugestellt', 'gesendet', 'ueberfaellig'].includes(r.state) && r.kind !== 'storno')
-  const folgbar = $derived(!!r && r.kind !== 'storno' && !r.storniert_durch && !r.korrigiert_durch && r.state !== 'storniert')
+  const folgbar = $derived(!!r && r.kind !== 'storno' && !r.storniert_durch && !r.korrigiert_durch && !['storniert', 'settled'].includes(r.state))
 
   async function herunterladen() {
     error = null
@@ -148,6 +148,7 @@
             {#if r.korrektur_von}<div><dt>{t('re.korrektur_von')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.korrektur_von}>{t('re.original')}</a></dd></div>{/if}
             {#if r.storniert_durch}<div><dt>{t('re.storniert_durch')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.storniert_durch}>{t('re.art.storno')}</a></dd></div>{/if}
             {#if r.korrigiert_durch}<div><dt>{t('re.korrigiert_durch')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.korrigiert_durch}>{t('re.art.korrektur')}</a></dd></div>{/if}
+            {#if r.settled_by}<div><dt>{t('re.settled_by')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.settled_by}>{t('re.art.schluss')}</a></dd></div>{/if}
             {#if r.buchung_id}<div><dt>{t('op.buchung')}</dt><dd><a href={'#/auswertungen/journal/' + r.buchung_id}>{t('re.zur_buchung')}</a></dd></div>{/if}
           </dl>
           {#if r.next_step.code !== 'keiner'}
@@ -174,7 +175,7 @@
           {#if folgbar}
             <div class="actions left">
               <button type="button" class="btn" onclick={() => folge('storno')}>{t('re.storno')}</button>
-              <button type="button" class="btn" onclick={() => folge('korrektur')}>{t('re.korrektur')}</button>
+              {#if r.art !== 'anzahlung' && r.art !== 'schluss'}<button type="button" class="btn" onclick={() => folge('korrektur')}>{t('re.korrektur')}</button>{/if}
             </div>
           {/if}
         </div>

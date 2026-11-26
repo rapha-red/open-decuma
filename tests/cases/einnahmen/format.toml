@@ -248,3 +248,120 @@ format = "xrechnung"
 datei = "target/orakel/xrechnung-berichtigung-384-ubl.xml"
 [fall.erwartet]
 gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_anzahlung_386_ubl"
+titel = "Anzahlungsrechnung 386 (UBL): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-anzahlung-386-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.zugferd_anzahlung_386"
+titel = "Anzahlungsrechnung 386 (ZUGFeRD-XML): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/zugferd-anzahlung-386.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_schluss_bt113_ubl"
+titel = "Schlussrechnung mit BT-113 (UBL): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-schluss-bt113-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_schluss_bt113_cii"
+titel = "Schlussrechnung mit BT-113 (CII): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-schluss-bt113-cii.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.zugferd_schluss_bt113"
+titel = "Schlussrechnung mit BT-113 (ZUGFeRD-PDF): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "zugferd"
+datei = "target/orakel/zugferd-schluss-bt113.pdf"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_anzahlung_bt7_ubl"
+titel = "Anzahlungsrechnung mit BT-7 (UBL): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-anzahlung-bt7-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_anzahlung_bt7_cii"
+titel = "Anzahlungsrechnung mit BT-7 (CII): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-anzahlung-bt7-cii.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_schluss_bg3_ubl"
+titel = "Schlussrechnung mit zwei BG-3 (UBL): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-schluss-bg3-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.xrechnung_schluss_bg3_cii"
+titel = "Schlussrechnung mit zwei BG-3 (CII): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6, Abs. 5 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-schluss-bg3-cii.xml"
+[fall.erwartet]
+gueltig = true

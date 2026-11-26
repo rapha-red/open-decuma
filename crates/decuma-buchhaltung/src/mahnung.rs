@@ -825,7 +825,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
                 } else {
                     d.aufschlag_unternehmer
                 };
-                let zahlungen = zahlungen_des_postens(ctx, r.buchung_id).await?;
+                let zahlungen = zahlungen_des_postens(ctx, r.posten_id()).await?;
                 let brutto = rechnung::summen(&r.positionen).brutto;
                 zinsen(brutto, &zahlungen, ab, heute, aufschlag, d, &kosten, e.jahr_365)
             }

@@ -706,11 +706,13 @@ impl decuma_commands::Command for DateiLesen {
         let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", ende)
             .await
             .map_err(|_| Error::new(Code::Internal, "rule data verwaltung steuernummer"))?;
+        let fa = decuma_mandant::steuernummer::finanzaemter(ctx).await?;
         let nummer = match decuma_mandant::steuernummer::elster(
             steuernummer.as_deref().unwrap_or_default(),
             land.as_ref().and_then(Value::as_str),
             bufa.as_ref().and_then(Value::as_str),
             &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
+            &fa,
         ) {
             Ok(n) => n,
             Err(f) => {

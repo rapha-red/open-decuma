@@ -14,7 +14,7 @@
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { kategorien, fragtErhalten, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, kategorien, fragtErhalten, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -23,13 +23,15 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
 
+  type Bestellt = 'service' | 'goods' | 'intangible_asset' | 'equipment' | 'machinery' | 'building' | 'land'
+  const BESTELLT: Bestellt[] = ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land']
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
   const umsatzId = route.query.umsatz
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false })
+  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '' })
   let zeilen = $state<Zeile[]>([leereZeile()])
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -87,6 +89,8 @@
         erstattung: f.erstattung,
         paid: f.bezahlt,
         auf_berichtigung_warten: f.warten || undefined,
+        prepayment_for: belegId && f.anzahlung ? f.bestellt : undefined,
+        deducted_on_invoice: cent(f.abgesetzt) ? dezimal(cent(f.abgesetzt)!) : undefined,
       }
       if (umsatzId) {
         const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
@@ -154,6 +158,17 @@
       <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
       <WieBezahlt bind:value={f.bezahlt} disabled={!!umsatzId} />
       {#if belegId}
+        <label class="check"><input type="checkbox" bind:checked={f.anzahlung} data-testid="anzahlung" /><span>{t('erfassen.anzahlung')}</span></label>
+        {#if f.anzahlung}
+          <p class="quiet">{t('erfassen.anzahlung.l')}</p>
+          <label class="field"><span>{t('erfassen.anzahlung.was')}</span>
+            <select bind:value={f.bestellt} data-testid="bestellt">
+              {#each BESTELLT as k (k)}<option value={k}>{t(`erfassen.anzahlung.${k}` as Key)}</option>{/each}
+            </select>
+          </label>
+        {:else}
+          <label class="field"><span>{t('erfassen.abgesetzt')}</span><input inputmode="decimal" bind:value={f.abgesetzt} placeholder="0,00" /></label>
+        {/if}
         <label class="check"><input type="checkbox" bind:checked={f.warten} data-testid="warten" /><span>{t('erfassen.warten')}</span></label>
         {#if f.warten}<p class="quiet">{t('erfassen.warten.l')}</p>{/if}
       {/if}

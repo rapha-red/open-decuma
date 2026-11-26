@@ -393,6 +393,217 @@ fn summen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     soll("VAT breakdown", ist, soll_g)
 }
 
+/// The Endrechnung of re-summe-012: the whole supply, the Anzahlungen received deducted (BT-113,
+/// BT-22), one BG-3 per Anzahlungsrechnung (kb 4.5 Regel 2), as the product's writer gets them.
+fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
+    let er = g.get("endrechnung").ok_or("endrechnung")?;
+    let zeilen: Vec<(String, String)> = liste(er, "positionen")
+        .iter()
+        .map(|p| {
+            (
+                s(p, "menge").unwrap_or("1").into(),
+                s(p, "nettopreis").unwrap_or_default().into(),
+            )
+        })
+        .collect();
+    let z: Vec<(&str, &str, &str, &str)> = zeilen
+        .iter()
+        .map(|(m, p)| (m.as_str(), p.as_str(), "UST_19", "19"))
+        .collect();
+    let mut b = beleg(&z, &MIT_UST, "DE", false);
+    b.nummer = s(er, "nummer").unwrap_or_default().into();
+    b.rechnungsdatum = tag(er, "datum")?;
+    b.leistungsdatum = Some(tag(er, "leistungsdatum")?);
+    for a in liste(g, "anzahlungsrechnungen") {
+        let nr = s(a, "nummer").unwrap_or_default().to_string();
+        b.preceding.push((nr.clone(), tag(a, "datum")?));
+        let am = liste(a, "vereinnahmt")
+            .iter()
+            .filter_map(|v| tag(v, "datum").ok())
+            .max();
+        if let Some(am) = am {
+            b.deductions.push(erechnung::Abzug {
+                number: nr,
+                received_until: am,
+                net: betrag(s(a, "netto").unwrap_or_default()),
+                tax: betrag(s(a, "steuer").unwrap_or_default()),
+            });
+        }
+    }
+    let x = cii(r, &b)?;
+    soll("bt3", feld(&x, "ram:TypeCode"), s(e, "bt3"))?;
+    let lieferung = zwischen(
+        &x,
+        "<ram:ActualDeliverySupplyChainEvent>",
+        "</ram:ActualDeliverySupplyChainEvent>",
+    );
+    let bt72 = lieferung
+        .first()
+        .and_then(|l| zwischen(l, "format=\"102\">", "<").first().copied());
+    let bt72_soll = s(e, "bt72").map(|d| d.replace('-', ""));
+    soll("bt72", bt72, bt72_soll.as_deref())?;
+    let kopf = zwischen(
+        &x,
+        "<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+        "</ram:Specified",
+    )
+    .first()
+    .copied()
+    .unwrap_or_default()
+    .to_string();
+    for (bt, t) in [
+        ("bt106", "ram:LineTotalAmount"),
+        ("bt109", "ram:TaxBasisTotalAmount"),
+        ("bt112", "ram:GrandTotalAmount"),
+        ("bt113", "ram:TotalPrepaidAmount"),
+        ("bt115", "ram:DuePayableAmount"),
+    ] {
+        soll(bt, feld(&kopf, t), s(e, bt))?;
+    }
+    let bt110 = zwischen(&kopf, "<ram:TaxTotalAmount currencyID=\"EUR\">", "<")
+        .first()
+        .copied();
+    soll("bt110", bt110, s(e, "bt110"))?;
+    let bg3: Vec<(String, String)> = zwischen(
+        &x,
+        "<ram:InvoiceReferencedDocument>",
+        "</ram:InvoiceReferencedDocument>",
+    )
+    .iter()
+    .map(|d| {
+        (
+            feld(d, "ram:IssuerAssignedID").unwrap_or_default().into(),
+            zwischen(d, "format=\"102\">", "<")
+                .first()
+                .copied()
+                .unwrap_or_default()
+                .into(),
+        )
+    })
+    .collect();
+    let soll_bg3: Vec<(String, String)> = liste(e, "bg3")
+        .iter()
+        .map(|x| {
+            (
+                s(x, "bt25").unwrap_or_default().into(),
+                s(x, "bt26").unwrap_or_default().replace('-', ""),
+            )
+        })
+        .collect();
+    soll("BG-3", bg3, soll_bg3)?;
+    let noten = zwischen(&x, "<ram:Content>", "</ram:Content>").join(" ");
+    let d = |v: &str| rechnung::betrag_text(betrag(v));
+    for a in liste(e, "bt22_absetzung") {
+        let am: NaiveDate = tag(a, "vereinnahmt_am")?;
+        for teil in [
+            s(a, "beleg").unwrap_or_default().to_string(),
+            am.format("%d.%m.%Y").to_string(),
+            d(s(a, "entgelt").unwrap_or("0")),
+            d(s(a, "steuer").unwrap_or("0")),
+            d(s(a, "brutto").unwrap_or("0")),
+        ] {
+            if !noten.contains(&teil) {
+                return Err(format!("BT-22 without {teil}: {noten}"));
+            }
+        }
+    }
+    let rest = betrag(bt110.unwrap_or("0")) - b.deductions.iter().map(|a| a.tax).sum::<Betrag>();
+    soll("tax on the rest", Some(rest), s(e, "steuer_auf_den_rest").map(betrag))
+}
+
+/// The Anzahlungsrechnung of re-summe-013 over a payment received before its date, in UBL: type
+/// 386, BT-7 the day of receipt, no BT-72, the expected month in BT-22 (kb 4.5 Regel 1).
+fn anzahlungsrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
+    let a = g.get("anzahlungsrechnung").ok_or("anzahlungsrechnung")?;
+    let zahlung = g.get("zahlung").ok_or("zahlung")?;
+    let zeilen: Vec<(String, String)> = liste(a, "positionen")
+        .iter()
+        .map(|p| {
+            (
+                s(p, "menge").unwrap_or("1").into(),
+                s(p, "nettopreis").unwrap_or_default().into(),
+            )
+        })
+        .collect();
+    let z: Vec<(&str, &str, &str, &str)> = zeilen
+        .iter()
+        .map(|(m, p)| (m.as_str(), p.as_str(), "UST_19", "19"))
+        .collect();
+    let mut b = beleg(&z, &MIT_UST, "DE", false);
+    b.typ = "386".into();
+    b.nummer = s(a, "nummer").unwrap_or_default().into();
+    b.rechnungsdatum = tag(a, "datum")?;
+    b.faellig_am = b.rechnungsdatum;
+    b.leistungsdatum = None;
+    // "April 2027": the calendar month as the period of the expected supply (§ 31 Abs. 4 UStDV).
+    let monat = s(a, "leistung_voraussichtlich").unwrap_or_default();
+    let jahr: i32 = monat.rsplit(' ').next().and_then(|j| j.parse().ok()).ok_or("year")?;
+    let m = [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ]
+    .iter()
+    .position(|n| monat.starts_with(n))
+    .ok_or("month")? as u32
+        + 1;
+    let von = NaiveDate::from_ymd_opt(jahr, m, 1).ok_or("date")?;
+    let bis = von.checked_add_months(chrono::Months::new(1)).ok_or("date")? - chrono::Duration::days(1);
+    b.notizen = vec![rechnung::anzahlung_hinweis(
+        None,
+        Some(rechnung::Leistungszeitraum { von, bis }),
+    )];
+    let erhalten = tag(zahlung, "datum")?;
+    b.tax_point_date = Some(erhalten).filter(|d| *d < b.rechnungsdatum);
+    let x = erechnung::schreiben(&b, &crate::einnahmen::formate(r), erechnung::Syntax::XrechnungUbl)
+        .map_err(|e| e.message_de.unwrap_or(e.message))?;
+    soll("bt3", feld(&x, "cbc:InvoiceTypeCode"), s(e, "bt3"))?;
+    soll("bt7", feld(&x, "cbc:TaxPointDate"), s(e, "bt7"))?;
+    soll("bt72 leer", x.contains("cbc:ActualDeliveryDate"), false)?;
+    let noten = zwischen(&x, "<cbc:Note>", "</cbc:Note>").join(" ");
+    let enthaelt = s(e, "bt22_enthaelt").unwrap_or_default();
+    if !noten.contains(enthaelt) {
+        return Err(format!("BT-22 without {enthaelt}: {noten}"));
+    }
+    let c = cii(r, &b)?;
+    let kopf = zwischen(
+        &c,
+        "<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+        "</ram:Specified",
+    )
+    .first()
+    .copied()
+    .unwrap_or_default()
+    .to_string();
+    soll("bt112", feld(&kopf, "ram:GrandTotalAmount"), s(e, "bt112"))?;
+    soll("bt115", feld(&kopf, "ram:DuePayableAmount"), s(e, "bt115"))?;
+    let ist: Vec<(String, String, String, String)> = gruppen(&c)
+        .into_iter()
+        .map(|g| (g.kategorie, g.satz, g.bt116, g.bt117))
+        .collect();
+    let soll_g: Vec<(String, String, String, String)> = liste(e, "aufschluesselung")
+        .iter()
+        .map(|a| {
+            (
+                s(a, "kategorie").unwrap_or_default().into(),
+                s(a, "steuersatz").unwrap_or_default().into(),
+                s(a, "bt116").unwrap_or_default().into(),
+                s(a, "bt117").unwrap_or_default().into(),
+            )
+        })
+        .collect();
+    soll("VAT breakdown", ist, soll_g)
+}
+
 /// Category, rate, text and code of a one-line file per tax case; the text where the case names
 /// one (the catalog compares the text only for presence where it allows a variant).
 fn kategorie_fall(r: &Regeln, steuerfall: &str, v: &Verkaeufer) -> Result<Gruppe, String> {
@@ -1602,6 +1813,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             );
             soll("O mixed with S refused", x.is_err(), true)
         }
+        "summe" if id == "re-summe-012" => endrechnung_fall(r, &g, e),
+        "summe" if id == "re-summe-013" => anzahlungsrechnung_fall(r, &g, e),
         "summe" if f.get("erwartet").is_some() => summen_fall(r, &g, e),
         "code" | "typ" | "nummer" => code_fall(r, id, &g, e),
         "idnr" => idnr_fall(r, id, &g, e),

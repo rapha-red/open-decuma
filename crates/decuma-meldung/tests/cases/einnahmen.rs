@@ -29,7 +29,11 @@ pub fn golden_datei(name: &str, inhalt: &[u8]) -> Result<(), String> {
     std::fs::write(dir.join(name), inhalt).map_err(|e| e.to_string())?;
     crate::golden(
         &format!("{name}.sha256"),
-        &format!("{}\n", hex::encode(sha2::Sha256::digest(inhalt))),
+        // A hash can read like a tax id to the leak guard (as the DATEV golden files).
+        &format!(
+            "{}  # SHA-256, no tax id (leakguard: allow)\n",
+            hex::encode(sha2::Sha256::digest(inhalt))
+        ),
     )
 }
 

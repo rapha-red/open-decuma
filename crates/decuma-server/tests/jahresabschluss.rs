@@ -1201,4 +1201,24 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
         .map(|e| &e["wert"])
         .collect();
     assert_eq!(bufa, [&json!("9199")], "{v}");
+    // The field offers the Finanzämter of ELSTER (rule data, kb steuernummer-elster-format.md) and
+    // takes no number outside that list.
+    let l = i.q(&t, &m, "tax_office.list", json!({})).await;
+    let fa = l["tax_offices"].as_array().unwrap();
+    assert!(fa.len() > 600, "{}", fa.len());
+    assert!(
+        fa.iter().any(|f| f["bufa_number"] == "9198"
+            && f["test"] == true
+            && f["name"].as_str().is_some_and(|n| !n.is_empty())),
+        "{l}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "bundesfinanzamtsnummer": "2399" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
 }

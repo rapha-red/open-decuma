@@ -104,6 +104,8 @@ fn every_konto_of_a_key_kategorie_or_role_has_its_skr03_counterpart() {
     noetig.extend(
         [
             "4730", "4731", "4736", "5731", "5736", "6930", "6931", "6936", "4925", "4830", "6643", "6644",
+            // Anzahlungen (kb konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung).
+            "3250", "1180", "0170", "0705", "0720", "0780", "0795", "1300",
         ]
         .map(String::from),
     );

@@ -96,10 +96,12 @@ pub fn antwort_grund(
 /// input service takes only a key without Vorsteuer or a § 13b key; § 15 Abs. 1 Satz 1 Nr. 1
 /// Satz 2 UStG). A key without a rate that an Eigenbeleg cannot carry rests on a document of its
 /// own (Einfuhrumsatzsteuer: the customs notice; a tax-free intra-Community acquisition): never
-/// proposed either.
-pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool) -> bool {
+/// proposed either. `satz_gelesen`: the key follows the rate read on the Beleg's line; a positive
+/// rate read there answers a `nachfrage` about the tax the Beleg shows, as a steuersatz given to the
+/// capture does (a rate of 0 does not: it cannot tell a tax-free supply from tax not shown).
+pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool, satz_gelesen: bool) -> bool {
     k.richtung == "ausgabe"
-        && k.nachfrage.is_none()
+        && (k.nachfrage.is_none() || (satz_gelesen && r.satz.is_some_and(|s| s > Betrag::ZERO)))
         && k.schluessel != "bewirtung"
         && r.richtung == "eingang"
         && r.steuer_schuldet.as_deref() != Some("empfaenger")
@@ -117,6 +119,7 @@ async fn menge(
     datum: chrono::NaiveDate,
     schluessel: impl Fn(&KategorieRegel) -> Vec<&String>,
     ohne_beleg: bool,
+    satz_gelesen: bool,
 ) -> Result<Vec<KategorieRegel>, Error> {
     let (_, kategorien) = regeln::kategorien(ctx, datum).await?;
     let plan = journal::plan(ctx, betrieb, datum, false).await?;
@@ -126,7 +129,8 @@ async fn menge(
         .filter(|k| {
             schluessel(k).into_iter().any(|key| {
                 plan.regel(key).is_ok_and(|r| {
-                    vorschlagbar(k, r, ohne_beleg) && journal::zulassen(r, status, &plan.schluessel).is_ok()
+                    vorschlagbar(k, r, ohne_beleg, satz_gelesen)
+                        && journal::zulassen(r, status, &plan.schluessel).is_ok()
                 }) && plan.konto_der_regel(k.konto_fuer(key)).is_ok()
             })
         })
@@ -327,6 +331,7 @@ impl Command for KategorieVorschlagen {
                 datum,
                 je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
                 false,
+                z.steuersatz.is_some(),
             )
             .await?;
             if menge.is_empty() {
@@ -532,10 +537,19 @@ impl Command for BankumsatzKategorieVorschlagen {
             tag,
             |k| k.steuerschluessel.get("0").into_iter().collect(),
             true,
+            false,
         )
         .await?;
         // The Kategorien that need a Beleg are options too: a confident one asks for the Beleg.
-        let alle = menge(ctx, betrieb, tag, |k| k.steuerschluessel.values().collect(), false).await?;
+        let alle = menge(
+            ctx,
+            betrieb,
+            tag,
+            |k| k.steuerschluessel.values().collect(),
+            false,
+            false,
+        )
+        .await?;
         if ohne_beleg.is_empty() {
             return Ok(nichts);
         }

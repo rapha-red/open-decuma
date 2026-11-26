@@ -116,14 +116,17 @@
   }
 
   // The Rückfrage of a Bankumsatz without candidate: typed answers through bank_transaction.clarify.
-  let antwort = $state<'kein_beleg' | 'privat' | null>(null)
+  let antwort = $state<'kein_beleg' | 'privat' | 'anzahlung' | null>(null)
+  // "Beleg folgt" for an own Anzahlung paid before the supplier's invoice: booked on the Anzahlung Konto of what is ordered.
+  const ARTEN = ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land'] as const
+  let bestellt = $state<(typeof ARTEN)[number]>('service')
   let kats = $state<Kategorie[]>([])
   const eb = $state({ kategorie: '', satz: '', empfaenger: '', zweck: '', begruendung: '' })
   const kat = $derived(kats.find((k) => k.schluessel === eb.kategorie))
   const saetze = $derived(kat ? Object.keys(kat.steuerschluessel) : [])
   function frage(code: string) {
     if (code === 'beleg_folgt') return klaeren('beleg_folgt')
-    antwort = code as 'kein_beleg' | 'privat'
+    antwort = code as 'kein_beleg' | 'privat' | 'anzahlung'
     if (code === 'kein_beleg' && !kats.length) kategorien(a!.umsatz.buchungstag).then((k) => (kats = k.filter((x) => x.richtung === (betrag > 0 ? 'einnahme' : 'ausgabe'))), (e) => (error = e))
   }
   async function klaeren(code: string, e?: SubmitEvent) {
@@ -131,12 +134,14 @@
     busy = true
     error = null
     try {
+      const folgt = code === 'beleg_folgt' || code === 'anzahlung'
       const r = await command('bank_transaction.clarify', {
         umsatz_id: umsatzId,
-        answer: code as 'beleg_folgt',
+        answer: (code === 'anzahlung' ? 'beleg_folgt' : code) as 'beleg_folgt',
         category: code === 'kein_beleg' ? eb.kategorie : undefined,
         steuersatz: code === 'kein_beleg' && eb.satz ? eb.satz : undefined,
-        eigenbeleg: code === 'beleg_folgt' ? undefined : { rationale: eb.begruendung.trim(), empfaenger: eb.empfaenger.trim(), zweck: eb.zweck.trim() },
+        eigenbeleg: folgt ? undefined : { rationale: eb.begruendung.trim(), empfaenger: eb.empfaenger.trim(), zweck: eb.zweck.trim() },
+        prepayment_for: code === 'anzahlung' ? bestellt : undefined,
       })
       toast(t(r.buchung_id ? 'toast.gebucht' : 'toast.beantwortet'))
       antwort = null
@@ -180,6 +185,7 @@
         {/if}
         <div class="actions left">
           {#each a.question.antworten as x (x.code)}<button type="button" class={a.question.proposal?.answer === x.code ? 'btn primary' : 'btn'} aria-pressed={antwort === x.code || a.question.proposal?.answer === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
+          {#if betrag < 0 && a.question.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class="btn" aria-pressed={antwort === 'anzahlung'} disabled={busy} onclick={() => frage('anzahlung')}>{t('abgleich.anzahlung')}</button>{/if}
         </div>
       </div>
       {#if antwort}
@@ -199,6 +205,13 @@
               </div>
             {/if}
           {/if}
+          {#if antwort === 'anzahlung'}
+            <p class="quiet">{t('erfassen.anzahlung.l')}</p>
+            <div class="field">
+              <label for="kl-bestellt">{t('erfassen.anzahlung.was')}</label>
+              <select id="kl-bestellt" bind:value={bestellt}>{#each ARTEN as x (x)}<option value={x}>{t(`erfassen.anzahlung.${x}` as Key)}</option>{/each}</select>
+            </div>
+          {:else}
           <fieldset>
             <legend><Glosse text={t('eigenbeleg.titel')} imLink /></legend>
             <p class="quiet">{t('eigenbeleg.zeile')}</p>
@@ -206,6 +219,7 @@
             <label class="field"><span>{t('eigenbeleg.zweck')}</span><input bind:value={eb.zweck} required /></label>
             <label class="field"><span>{t('eigenbeleg.begruendung')}</span><textarea bind:value={eb.begruendung} required rows="2"></textarea></label>
           </fieldset>
+          {/if}
         </form>
       {/if}
       {#if a.case_id}<p><a href={href(`/eingang/${a.case_id}`)}>{t('abgleich.zum_vorgang')}</a></p>{/if}

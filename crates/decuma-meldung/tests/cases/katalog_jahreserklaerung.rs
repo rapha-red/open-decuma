@@ -2579,6 +2579,29 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 x => Err(format!("engine {x:?}")),
             };
         }
+        // The Anzahlung Konten (supplements `skr04.anzahlungen`, `ebilanz.anzahlungen`) on their positions.
+        "ja-ebilanz-036" => {
+            let Some(t) = taxonomie() else {
+                return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
+            };
+            let mut sa: Vec<Saldo> = arr(g, "salden_am_stichtag")
+                .iter()
+                .map(|k| saldo(s(k, "konto").unwrap(), b(k, "saldo").unwrap(), None))
+                .collect();
+            // The balances of the case stand alone; a Verbindlichkeit closes the Bilanz.
+            let rest: Betrag = sa.iter().map(|x| x.saldo).sum();
+            sa.push(saldo("3300", -rest, None));
+            let l = eb::lauf(&sa, &zuordnung, &t, eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
+            for w in arr(e, "wenn_konten_in_regeldaten") {
+                let (konto, pos) = (s(w, "konto").unwrap(), s(w, "position").unwrap());
+                if !l.kontennachweis.iter().any(|n| n.konto == konto && n.position == pos) {
+                    diff.push(format!("{konto}: not on {pos}"));
+                }
+                if l.werte.get(pos) != b(w, "wert").as_ref() {
+                    diff.push(format!("{pos}: engine {:?}", l.werte.get(pos)));
+                }
+            }
+        }
         "ja-ebilanz-007" => {
             let k = &g["konto"];
             let mut sa = muster_nach_abschluss();
