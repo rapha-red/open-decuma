@@ -19,12 +19,12 @@ class AbPayload(TypedDict):
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
-    gueltig_ab: str
     gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
     taetigkeit_beginn: NotRequired[bool | None]
+    valid_from: str
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
     wirtschaftsjahr_beginn_monat: NotRequired[int | None]
 
@@ -32,15 +32,15 @@ class AbPayload(TypedDict):
 class AbgangErgebnis(TypedDict):
     "The Abgang of an Anlage: the Abschreibung of its year up to the day and the book value left,\nwhich are expense, and the proceeds without Umsatzsteuer, which are income. When a share of a\nyear is due, its unit is a parameter: the amount is offered to the person to confirm."
     afa: NotRequired[Decimal | str | None]
-    erfasst: bool
     ertrag: Decimal | str
-    frage: bool
+    question: bool
+    recorded: bool
     restbuchwert: NotRequired[Decimal | str | None]
 
 
 class AbgangPayload(TypedDict):
     anlage_id: str
-    datum: str
+    date: str
     erloes: Decimal | str
     zeitanteil: NotRequired[Zeitanteil | None]
 
@@ -48,42 +48,42 @@ class AbgangPayload(TypedDict):
 class Abgegeben(TypedDict):
     "A transmitted version of a yearly return (by hand with its Transferticket, or recorded as filed elsewhere)."
     transferticket: NotRequired[str | None]
-    uebermittelt_am: NotRequired[str | None]
+    transmitted_on: NotRequired[str | None]
     version: int
     weg: str
 
 
 class Abgelegt(TypedDict):
-    groesse: int
     hash: str
-    medientyp: str
+    media_type: str
+    size: int
 
 
 class Abgerechnet(TypedDict):
     beleg_id: str
     buchungen: list[str]
-    ergebnis: Monat
     lohnlauf_id: str
+    result: Monat
 
 
 class Abgleich(TypedDict):
-    bankkonto: KontoKurz
-    kandidaten: list[Kandidat]
+    assigned: Decimal | str
+    assignments: list[Zuordnung]
+    bank_account: KontoKurz
+    candidates: list[Kandidat]
+    case_id: NotRequired[str | None]
     offen: Decimal | str
     passt: bool
-    rueckfrage: NotRequired[EingangRueckfrage | None]
+    question: NotRequired[EingangRueckfrage | None]
     saldo_danach: Decimal | str
+    state: str
     umsatz: Bankumsatz
-    vorgang_id: NotRequired[str | None]
-    zugeordnet: Decimal | str
-    zuordnungen: list[Zuordnung]
-    zustand: str
 
 
 class AbgleichGeklaert(TypedDict):
     beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
-    rueckfrage_id: str
+    question_id: str
     umsatz_id: str
 
 
@@ -93,9 +93,9 @@ class AbgleichGrund(TypedDict):
 
 
 class AbgleichKlaerenPayload(TypedDict):
-    antwort: Antwort
+    answer: Antwort
+    category: NotRequired[str | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
-    kategorie: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
     umsatz_id: str
 
@@ -107,7 +107,7 @@ class AbgleichZugeordnet(TypedDict):
 
 
 class AbgleichZuordnenPayload(TypedDict):
-    differenz: NotRequired[AbgleichDifferenz | None]
+    difference: NotRequired[AbgleichDifferenz | None]
     erfassung: NotRequired[Erfassung | None]
     fixkosten_lauf_id: NotRequired[str | None]
     posten: NotRequired[list[str] | None]
@@ -117,12 +117,12 @@ class AbgleichZuordnenPayload(TypedDict):
 
 
 class AbgleichenPayload(TypedDict):
-    begruendung: NotRequired[str | None]
-    gezahlt_am: NotRequired[str | None]
-    jahr: int
     konto: NotRequired[str | None]
+    paid_on: NotRequired[str | None]
+    rationale: NotRequired[str | None]
     schluessel: str
     umsatz_id: str
+    year: int
 
 
 class AboPayload(TypedDict):
@@ -134,13 +134,12 @@ class AboPayload(TypedDict):
 class AbrechnenPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
     lohnzahlung: str
-    monat: str
+    month: str
 
 
 class Abrechnung(TypedDict):
     arbeitgeberanteil: Decimal | str
     arbeitnehmeranteil: Decimal | str
-    auszahlung: Decimal | str
     beitraege: Beitraege
     bemessungsgrundlage_kirchensteuer: Decimal | str
     brutto: Decimal | str
@@ -153,20 +152,18 @@ class Abrechnung(TypedDict):
     nr: int
     pap: Ausgabe
     solidaritaetszuschlag: Decimal | str
-    uebergangsbereich: NotRequired[Uebergangsbereich | None]
     umlagen: Decimal | str
-    versorgungswerk: NotRequired[Versorgungswerk | None]
 
 
 class AbschlussAngabePayload(TypedDict):
-    jahr: int
     schluessel: str
     wert: Any
+    year: int
 
 
 class AbschlussBestaetigung(TypedDict):
-    grund: str
-    pruefungen: list[str]
+    checks: list[str]
+    reason: str
 
 
 class AbschlussErfasst(TypedDict):
@@ -174,15 +171,15 @@ class AbschlussErfasst(TypedDict):
 
 
 class AbschlussJahrPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class AbschlussPruefung(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
-    markierung: NotRequired[BuchungenMarkierung | None]
-    naechster_schritt: NotRequired[str | None]
-    ort: str
+    amount: NotRequired[Decimal | str | None]
+    marker: NotRequired[BuchungenMarkierung | None]
+    next_step: NotRequired[str | None]
     posten: list[str]
+    route: str
     schluessel: str
     stand: str
     steuerschluessel: NotRequired[str | None]
@@ -190,36 +187,36 @@ class AbschlussPruefung(TypedDict):
 
 
 class AbschlussSchritt(TypedDict):
-    schritt: str
+    state: str
+    step: str
     text: str
-    zustand: str
 
 
 class AbschlussUebernommen(TypedDict):
-    gebucht: list[tuple[str, str]]
+    posted: list[tuple[str, str]]
 
 
 class AbschlussVorschlag(TypedDict):
-    art: BuchungenArt
     buchung_id: NotRequired[str | None]
-    differenz: NotRequired[Decimal | str | None]
+    difference: NotRequired[Decimal | str | None]
     eingabe: NotRequired[str | None]
-    frage: NotRequired[Angabefrage | None]
-    markierungen: list[BuchungenMarkierung]
+    invoice: list[str]
+    kind: BuchungenArt
+    markers: list[BuchungenMarkierung]
     norm: str
     nr: int
-    rechnung: list[str]
+    question: NotRequired[Angabefrage | None]
+    rows: list[BuchungenZeile]
     schluessel: str
-    titel: str
+    state: str
+    title: str
     vorlaeufig: bool
-    zeilen: list[BuchungenZeile]
-    zustand: str
 
 
 class Abschnitt(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     aufschlag: Decimal | str
     basiszins: NotRequired[Decimal | str | None]
-    betrag: NotRequired[Decimal | str | None]
     bis: str
     grundlage: Decimal | str
     satz: NotRequired[Decimal | str | None]
@@ -229,37 +226,37 @@ class Abschnitt(TypedDict):
 
 class AbschnittOut(TypedDict):
     abschnitt: str
-    erledigt: bool
+    done: bool
 
 
 class AbschnittPayload(TypedDict):
     abschnitt: str
-    erledigt: bool
-    jahr: int
+    done: bool
+    year: int
 
 
 class AbschnittStand(TypedDict):
     abschnitt: str
-    erledigt: bool
+    done: bool
 
 
 class Absender(TypedDict):
     bic: NotRequired[str | None]
+    city: NotRequired[str | None]
     email: NotRequired[str | None]
     handelsregister: NotRequired[str | None]
     iban: NotRequired[str | None]
     land: NotRequired[str | None]
     name: NotRequired[str | None]
-    ort: NotRequired[str | None]
-    plz: NotRequired[str | None]
+    phone: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
-    telefon: NotRequired[str | None]
+    street: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
 
 
 class AbsenderPayload(TypedDict):
-    absender: list[str]
+    sender: list[str]
 
 
 class Abstimmung(TypedDict):
@@ -272,7 +269,7 @@ class Abweichung(TypedDict):
     berechnet: NotRequired[str | None]
     kennzahl: NotRequired[str | None]
     schluessel: str
-    uebermittelt: NotRequired[str | None]
+    transmitted: NotRequired[str | None]
 
 
 class Abzug(TypedDict):
@@ -287,18 +284,18 @@ class Abzug(TypedDict):
 
 
 class AccountBeendet(TypedDict):
-    sitzung_id: str
+    session_id: str
 
 
 class AccountInfo(TypedDict):
     account_id: str
-    anzeigename: NotRequired[str | None]
+    display_name: NotRequired[str | None]
     email: str
     email_bestaetigt: bool
-    nutzung: NotRequired[Nutzung | None]
+    language: NotRequired[Sprache | None]
     rechtstexte: list[Annahme]
     rechtstexte_offen: list[Rechtstext]
-    sprache: NotRequired[Sprache | None]
+    usage: NotRequired[Nutzung | None]
     zweiter_faktor_aktiv: bool
 
 
@@ -311,21 +308,21 @@ class AccountRef(TypedDict):
 
 
 class AccountRegistrierenPayload(TypedDict):
-    anzeigename: NotRequired[str | None]
+    display_name: NotRequired[str | None]
     einrichtungscode: NotRequired[str | None]
     email: str
-    passwort: str
+    password: str
     rechtstexte_angenommen: NotRequired[bool]
 
 
 class ActorInfo(TypedDict):
-    art: str
     id: NotRequired[str | None]
+    kind: str
     name: str
 
 
 class Adresse(TypedDict):
-    adresse: str
+    address: str
 
 
 class AdressePayload(TypedDict):
@@ -345,75 +342,75 @@ class Aktion(TypedDict):
 
 class AktivierenPayload(TypedDict):
     pruefsumme: NotRequired[str | None]
-    regel_id: str
+    rule_id: str
 
 
 class AlleBeendet(TypedDict):
-    beendet: int
+    ended: int
 
 
 class AlterWert(TypedDict):
     damals: Any
     feld: str
-    heute: Any
     meldung: str
+    today: Any
     version: int
 
 
 class Altersklasse(TypedDict):
-    anzahl: int
+    count: int
     klasse: str
-    summe: Decimal | str
+    total: Decimal | str
 
 
 class Analyse(TypedDict):
     analyse_hash: str
-    art: str
-    beginn: str
-    bereit: bool
     buchungen: int
-    checkliste: list[Punkt]
-    dateien: list[DateiInfo]
+    checklist: list[Punkt]
     eroeffnung: NotRequired[Eroeffnung | None]
+    files: list[DateiInfo]
+    kind: str
     kontenrahmen: str
     meldungen: list[MeldungZeile]
     neue_konten: list[str]
     offene_differenzen: int
-    probleme: list[UmstiegProblem]
-    rueckfragen: list[UmstiegRueckfrage]
+    problems: list[UmstiegProblem]
+    questions: list[UmstiegRueckfrage]
+    ready: bool
     salden: list[SaldoZeile]
+    start: str
+    state: str
     stichtag: str
     summe_haben: Decimal | str
     summe_soll: Decimal | str
     umstieg_id: str
     zur_bestaetigung: list[UmstiegBestaetigung]
-    zustand: str
 
 
 class Androhung(TypedDict):
+    amount: Decimal | str
     beleg_id: NotRequired[str | None]
-    betrag: Decimal | str
     danach: Decimal | str
     geschaeftsjahr: int
-    hinweise: list[str]
     id: str
     in_der_nachfrist: Decimal | str
     nachfrist_bis: str
     nicht: Decimal | str
+    notices: list[str]
     offengelegt_am: NotRequired[str | None]
     zugang_am: str
 
 
 class AndrohungPayload(TypedDict):
+    amount: Decimal | str
     beleg_id: NotRequired[str | None]
-    betrag: Decimal | str
     geschaeftsjahr: int
     zugang_am: str
 
 
 class AnfangsdatumFestlegung(TypedDict):
-    datum: str
-    rueckfrage_id: str
+    date: str
+    question_id: str
 
 
 class Anfrage(TypedDict):
@@ -430,17 +427,17 @@ class Anfrage(TypedDict):
 
 class AnfrageInfo(TypedDict):
     ablehnen: str
-    angefragt: list[Freigabeklasse]
     client_host: NotRequired[str | None]
     client_id: str
     client_name: str
     nur_lokal: bool
     redirect_host: str
+    requested: list[Freigabeklasse]
 
 
 class AnfragePayload(TypedDict):
     meldung: str
-    notiz: NotRequired[str | None]
+    note: NotRequired[str | None]
 
 
 class AngabeGesetzt(TypedDict):
@@ -448,11 +445,11 @@ class AngabeGesetzt(TypedDict):
 
 
 class AngabeInfo(TypedDict):
-    art: str
     beleg_ids: list[str]
     bezug: NotRequired[str | None]
-    herkunft: str
     id: str
+    kind: str
+    origin: str
     werte: Any
 
 
@@ -461,23 +458,23 @@ class AngabeOut(TypedDict):
 
 
 class Angabefrage(TypedDict):
-    "The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's\nreturn computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given."
+    "The key and field of closing.set_input that answer an entry, and a proposal from the previous year's\nreturn computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given."
     feld: str
+    proposal: NotRequired[Decimal | str | None]
     schluessel: str
-    vorschlag: NotRequired[Decimal | str | None]
 
 
 class Angaben(TypedDict):
-    anschrift: NotRequired[str]
-    art: Art
-    geburtsdatum: NotRequired[str | None]
+    date_of_birth: NotRequired[str | None]
     geschaeftsanteil: Decimal | str
-    gueltig_ab: str
     id: NotRequired[str | None]
+    kind: Art
     kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
     kirchensteuermerkmal_am: NotRequired[str | None]
     name: str
+    postal_address: NotRequired[str]
     staatsangehoerigkeiten: NotRequired[list[str]]
+    valid_from: str
     wohnort: NotRequired[str | None]
 
 
@@ -491,56 +488,56 @@ class AngabenPayload(TypedDict):
 
 
 class AngabenSetzen(TypedDict):
-    absender: NotRequired[Absender | None]
     betrieb_id: NotRequired[str | None]
     logo: NotRequired[str | None]
-    muster: NotRequired[str | None]
-    naechste_nummer: NotRequired[int | None]
+    next_number: NotRequired[int | None]
+    sample: NotRequired[str | None]
+    sender: NotRequired[Absender | None]
     zahlungsziel_tage: NotRequired[int | None]
 
 
 class Angebot(TypedDict):
-    angebot_id: str
-    bezeichnung: NotRequired[str | None]
     brutto: Decimal | str
-    datum: str
-    erstellt_am: str
-    gueltig_bis: NotRequired[str | None]
-    kunde: str
-    kunde_id: str
+    created_at: str
+    customer: str
+    customer_id: str
+    date: str
+    invoice_id: NotRequired[str | None]
+    name: NotRequired[str | None]
     netto: Decimal | str
-    nummer: NotRequired[str | None]
-    rechnung_id: NotRequired[str | None]
-    seiten: list[str]
+    number: NotRequired[str | None]
+    pages: list[str]
+    quote_id: str
+    state: str
     steuersatz: Decimal | str
-    zustand: str
+    valid_until: NotRequired[str | None]
 
 
 class AngebotEingabe(TypedDict):
-    angebot_id: NotRequired[str | None]
-    bezeichnung: NotRequired[str | None]
-    datum: NotRequired[str | None]
-    gueltig_bis: NotRequired[str | None]
-    kunde_id: NotRequired[str | None]
+    customer_id: NotRequired[str | None]
+    date: NotRequired[str | None]
+    name: NotRequired[str | None]
     netto: NotRequired[Decimal | str | None]
-    nummer: NotRequired[str | None]
-    seiten: NotRequired[list[str] | None]
+    number: NotRequired[str | None]
+    pages: NotRequired[list[str] | None]
+    quote_id: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
+    valid_until: NotRequired[str | None]
 
 
 class AngebotId(TypedDict):
-    angebot_id: str
+    quote_id: str
 
 
 class Angefragt(TypedDict):
-    angefragt_am: str
     meldung: str
+    requested_at: str
 
 
 class Angelegt(TypedDict):
     betrieb_id: NotRequired[str | None]
     mandant_id: str
-    personen: list[str]
+    persons: list[str]
 
 
 class Angewendet(TypedDict):
@@ -554,21 +551,21 @@ class AnlageAngelegt(TypedDict):
     anlage_id: str
     anschaffungskosten: Decimal | str
     behandlung: str
-    herkunft: NotRequired[AfaHerkunft | None]
-    jahre: NotRequired[int | None]
+    origin: NotRequired[AfaHerkunft | None]
+    years: NotRequired[int | None]
 
 
 class AnlageNeu(TypedDict):
-    begruendung: NotRequired[str | None]
-    bezeichnung: str
     buchung_id: str
-    herkunft: NotRequired[AfaHerkunft | None]
-    jahre: NotRequired[int | None]
-    kategorie: NotRequired[str | None]
+    category: NotRequired[str | None]
     lieferung: str
+    name: str
+    origin: NotRequired[AfaHerkunft | None]
+    rationale: NotRequired[str | None]
     selbstaendig_nutzbar: NotRequired[bool | None]
     voll_im_ersten_jahr: NotRequired[bool]
     wahl_des_jahres: NotRequired[str | None]
+    years: NotRequired[int | None]
 
 
 class AnlageV(TypedDict):
@@ -589,82 +586,82 @@ class AnlageZeile(TypedDict):
     abgang: NotRequired[str | None]
     anlage_id: str
     anschaffungskosten: Decimal | str
-    begruendung: NotRequired[str | None]
     behandlung: str
-    bezeichnung: str
     buchung_id: str
+    category: NotRequired[str | None]
     erloes: NotRequired[Decimal | str | None]
-    herkunft: NotRequired[AfaHerkunft | None]
-    jahre: NotRequired[int | None]
-    kategorie: NotRequired[str | None]
     konto: str
     lieferung: str
+    name: str
+    origin: NotRequired[AfaHerkunft | None]
     plan: list[PlanZeile]
+    rationale: NotRequired[str | None]
     voll_im_ersten_jahr: NotRequired[bool]
+    years: NotRequired[int | None]
     zeitanteil: NotRequired[Zeitanteil | None]
 
 
 class AnmeldenPayload(TypedDict):
     code: NotRequired[str | None]
     email: str
-    passwort: str
+    password: str
 
 
 class Anmeldung(TypedDict):
-    abweichungen: list[LstaAbweichung]
     bis: str
-    freigabe: NotRequired[LstaFreigabe | None]
+    deviations: list[LstaAbweichung]
     freigabe_fehlt: NotRequired[LstaSchritt | None]
     frist: NotRequired[str | None]
     journal_stimmt: bool
     kennzahlen: list[AnmeldungKennzahl]
     meldung: str
-    naechster_schritt: LstaSchritt
+    next_step: LstaSchritt
     nicht_unterstuetzt: list[LstaNichtUnterstuetzt]
+    payment_until: NotRequired[str | None]
+    period: str
+    release: NotRequired[LstaFreigabe | None]
     rueckfrage_zahl_arbeitnehmer: NotRequired[LstaRueckfrageKz86 | None]
     stand: Any
     stand_hash: str
-    uebermittelt: list[LstaVersion]
+    state: str
+    transmitted: list[LstaVersion]
     version: int
     von: str
-    zahlung_bis: NotRequired[str | None]
-    zeitraum: str
-    zustand: str
 
 
 class AnmeldungHerkunft(TypedDict):
     "One Abrechnung behind a Kennzahl."
-    betrag: Decimal | str
-    monat: str
+    amount: Decimal | str
+    month: str
     personalnummer: int
 
 
 class AnmeldungKennzahl(TypedDict):
     abrechnungen: list[AnmeldungHerkunft]
-    bezeichnung: str
     kz: str
+    name: str
     wert: Decimal | str
     zeile: NotRequired[int | None]
 
 
 class Annahme(TypedDict):
     "The versions the Account has accepted, newest per text."
-    angenommen_am: str
-    art: RechtstexteArt
+    accepted_at: str
+    kind: RechtstexteArt
     version: str
 
 
 class AnpassenPayload(TypedDict):
-    jahr: int
     schluessel: str
+    year: int
 
 
 class Anrechnung(TypedDict):
     "One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim."
-    datum: str
+    date: str
     hauptforderung: Decimal | str
     kosten: Decimal | str
-    zahlung: Decimal | str
+    payment: Decimal | str
     zinsen: Decimal | str
 
 
@@ -685,51 +682,51 @@ class Anteilsstand(TypedDict):
 
 class AntragFristverlaengerung(TypedDict):
     "Antrag auf Fristverlängerung for a Steuererklärung (§ 109 Abs. 1 AO)."
-    begruendung: NotRequired[str]
     bis: str
     formular: Literal["fristverlaengerung"]
-    jahr: int
     kennung: NotRequired[str | None]
     meldungsart: NotRequired[str | None]
+    rationale: NotRequired[str]
     steuerart: str
+    year: int
 
 
 class AntragVorauszahlungAnpassen(TypedDict):
     "Antrag auf Anpassung von Vorauszahlungen: the expected income or tax of the year."
-    begruendung: NotRequired[str]
     einkommen: NotRequired[Decimal | str | None]
     formular: Literal["vorauszahlung_anpassen"]
-    jahr: int
+    rationale: NotRequired[str]
     steuer: NotRequired[Decimal | str | None]
     steuerart: str
+    year: int
 
 
 class AntragBankverbindung(TypedDict):
     "Änderung der Bankverbindung: IBAN and account holder of a Bankkonto."
-    bankkonto_id: str
+    bank_account_id: str
     formular: Literal["bankverbindung"]
 
 
 class AntragAdresse(TypedDict):
     "Änderung der Adresse, with the day of the event (a change of seat or management, § 137 AO)."
-    anschrift: str
-    ereignis_am: str
+    event_on: str
     formular: Literal["adresse"]
+    postal_address: str
     sitzverlegung: NotRequired[bool]
 
 
 class AntragSonstigeNachricht(TypedDict):
     "Sonstige Nachricht an das Finanzamt: subject and free text."
-    betreff: str
     formular: Literal["sonstige_nachricht"]
+    subject: str
     text: str
 
 
 class AntwortVorschlag(TypedDict):
-    antwort: str
-    grund: str
-    kategorie: str
+    answer: str
+    category: str
     kategorie_text: NotRequired[str | None]
+    reason: str
 
 
 class AnwendenPayload(TypedDict):
@@ -738,29 +735,29 @@ class AnwendenPayload(TypedDict):
 
 
 class ArbeitnehmerAenderung(TypedDict):
-    arbeitnehmer_id: str
-    gueltig_ab: str
+    employee_id: str
     stand: Stand
+    valid_from: str
 
 
 class ArbeitnehmerId(TypedDict):
-    arbeitnehmer_id: str
+    employee_id: str
     personalnummer: int
 
 
 class ArbeitnehmerListeAusgabe(TypedDict):
-    arbeitnehmer: list[ArbeitnehmerZeile]
+    employee: list[ArbeitnehmerZeile]
 
 
 class ArbeitnehmerNeu(TypedDict):
     betrieb_id: NotRequired[str | None]
-    gueltig_ab: str
     name: str
     stand: Stand
+    valid_from: str
 
 
 class ArbeitnehmerZeile(TypedDict):
-    arbeitnehmer_id: str
+    employee_id: str
     name: str
     personalnummer: int
     staende: list[StandAb]
@@ -768,30 +765,30 @@ class ArbeitnehmerZeile(TypedDict):
 
 class Arbeitsmappe(TypedDict):
     aufbewahrung: list[Aufbewahrung]
-    beginn: str
     bestaetigung: NotRequired[AbschlussBestaetigung | None]
+    checks: list[AbschlussPruefung]
     feststellung: NotRequired[str | None]
     groessenklasse: Groessenklasse
-    jahr: int
     jahresabschluss: NotRequired[Gespeichert | None]
-    naechster_schritt: NotRequired[str | None]
+    next_step: NotRequired[str | None]
     offenlegung: NotRequired[str | None]
-    pruefungen: list[AbschlussPruefung]
-    schritte: list[AbschlussSchritt]
+    proposals: list[AbschlussVorschlag]
     sperre: str
+    start: str
+    steps: list[AbschlussSchritt]
     stichtag: str
     termine: NotRequired[Termine | None]
     termine_ohne_verschiebung: bool
-    vorschlaege: list[AbschlussVorschlag]
+    year: int
 
 
 class Aufbewahrung(TypedDict):
     "The retention of one kind of record."
-    art: str
     bis: str
     fristbeginn: str
-    jahre: NotRequired[int | None]
+    kind: str
     norm: str
+    years: NotRequired[int | None]
 
 
 class AufnehmenPayload(TypedDict):
@@ -799,30 +796,30 @@ class AufnehmenPayload(TypedDict):
 
 
 class AusBelegOut(TypedDict):
-    hinweise: list[HinweisOut]
+    notices: list[HinweisOut]
 
 
 class AusBelegPayload(TypedDict):
     beleg_id: str
-    jahr: int
+    year: int
 
 
 class Ausblick(TypedDict):
     abschlusszahlungen: list[Erwartet]
     hochrechnung: NotRequired[Hochrechnung | None]
-    jahr: int
+    year: int
 
 
 class AusblickPayload(TypedDict):
-    jahr: int
     schwelle: NotRequired[Decimal | str | None]
+    year: int
 
 
 class AusbuchenPayload(TypedDict):
     befugnis: NotRequired[Befugnis | None]
-    datum: str
-    grund: AusfallGrund
+    date: str
     posten_id: str
+    reason: AusfallGrund
 
 
 class Ausgabe(TypedDict):
@@ -843,21 +840,21 @@ class Ausgabe(TypedDict):
 
 class Ausgebucht(TypedDict):
     buchung_id: str
-    nummer: int
+    number: int
     posten_id: str
 
 
 class Ausgefuehrt(TypedDict):
-    datum: str
-    rechnung_id: NotRequired[str | None]
-    rueckfrage_id: NotRequired[str | None]
-    serie_id: str
+    date: str
+    invoice_id: NotRequired[str | None]
+    question_id: NotRequired[str | None]
+    recurring_invoice_id: str
 
 
 class Ausgelassen(TypedDict):
     "What would have run while paused: the due day and what it concerns (an event, a Rechnung)."
     bezug: NotRequired[str | None]
-    datum: str
+    date: str
 
 
 class AusschuettungGesellschafter(TypedDict):
@@ -872,19 +869,19 @@ class AusschuettungenAnmeldung(TypedDict):
     frist: str
     meldung: str
     stand_hash: str
+    state: str
     werte: Any
     zufluss: str
-    zustand: str
 
 
 class AusschuettungenExternPayload(TypedDict):
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     zufluss: str
 
 
 class AusschuettungenFreigebenPayload(TypedDict):
-    geprueft: bool
+    checked: bool
     hash: str
     zufluss: str
 
@@ -893,7 +890,7 @@ class AusschuettungenGebucht(TypedDict):
     abfluss_bank: Decimal | str
     ausschuettung_id: str
     buchungen: list[str]
-    naechster_schritt: str
+    next_step: str
     rest_einbehaltung: Decimal | str
     tag: Tag
     verbindlichkeit_gesellschafter_danach: Decimal | str
@@ -906,24 +903,24 @@ class AusschuettungenVermerkenPayload(TypedDict):
 
 
 class AussetzenPayload(TypedDict):
-    grund: NotRequired[str | None]
-    rechnung_id: str
+    invoice_id: str
+    reason: NotRequired[str | None]
 
 
 class Aussetzung(TypedDict):
     am: str
-    grund: str
+    reason: str
     von: Any
 
 
 class AusstellenPayload(TypedDict):
-    rechnung_id: str
+    invoice_id: str
     rechnungsdatum: NotRequired[str | None]
 
 
 class Austritt(TypedDict):
-    arbeitnehmer_id: str
-    ende: str
+    employee_id: str
+    end: str
 
 
 class Auswahl(TypedDict):
@@ -931,7 +928,7 @@ class Auswahl(TypedDict):
     festgeschrieben: NotRequired[list[str]]
     mit_folgeregeln: NotRequired[bool]
     teil: NotRequired[int | None]
-    versionen: NotRequired[list[int]]
+    versions: NotRequired[list[int]]
     von: NotRequired[str | None]
 
 
@@ -942,10 +939,10 @@ class AuswertungErgebnis(TypedDict):
 
 
 class AuswertungHinweis(TypedDict):
-    anzahl: NotRequired[int | None]
-    betrag: NotRequired[Decimal | str | None]
+    amount: NotRequired[Decimal | str | None]
     code: str
-    datum: NotRequired[str | None]
+    count: NotRequired[int | None]
+    date: NotRequired[str | None]
     text: str
 
 
@@ -957,10 +954,10 @@ class AuswertungKennzahl(TypedDict):
 
 class AuswertungMonat(TypedDict):
     aufwand: Decimal | str
-    ergebnis: Decimal | str
     ertrag: Decimal | str
     liquiditaet: Decimal | str
-    monat: str
+    month: str
+    result: Decimal | str
 
 
 class AuswertungZeitraum(TypedDict):
@@ -969,30 +966,30 @@ class AuswertungZeitraum(TypedDict):
 
 
 class AutomatikListePayload(TypedDict):
-    grund: NotRequired[str | None]
+    reason: NotRequired[str | None]
 
 
 class Automatisierungsregel(TypedDict):
-    aktion: Aktion
-    aktiv: bool
-    art: RegelArt
-    ausloeser: str
-    bedingung: NotRequired[Bedingung | None]
+    action: Aktion
+    active: bool
+    changed_at: str
+    condition: NotRequired[Bedingung | None]
+    created_at: str
     dann: str
-    erstellt_am: str
-    geaendert_am: str
+    kind: RegelArt
     name: str
-    pausiert_durch: NotRequired[str | None]
-    pausiert_grund: NotRequired[str | None]
+    paused_by: NotRequired[str | None]
+    paused_reason: NotRequired[str | None]
     pruefsumme: str
-    regel_id: str
+    rule_id: str
     satz: str
+    trigger: str
 
 
 class BankEintrag(TypedDict):
     "The statement entry of a batch item: the bank's reference and the entry's total."
+    amount: Decimal | str
     bankreferenz: NotRequired[str | None]
-    betrag: Decimal | str
 
 
 class BankWeg(TypedDict):
@@ -1006,32 +1003,32 @@ class Bankdaten(TypedDict):
 
 
 class Bankkonten(TypedDict):
-    bankkonten: list[Bankkonto]
+    bank_accounts: list[Bankkonto]
     wege: list[BankWeg]
 
 
 class Bankkonto(TypedDict):
     anfangssaldo: Decimal | str
-    bankkonto_id: str
+    bank_account_id: str
     betrieb_id: str
     eroeffnet_am: str
     geschlossen_am: NotRequired[str | None]
     iban: str
     konto: str
     name: str
-    profil_id: NotRequired[str | None]
+    profile_id: NotRequired[str | None]
     saldo: Saldo
     saldo_nicht_geprueft: list[OffeneSaldenpruefung]
 
 
 class BankkontoAenderung(TypedDict):
     anfangssaldo: NotRequired[Decimal | str | None]
-    bankkonto_id: str
+    bank_account_id: str
     eroeffnet_am: NotRequired[str | None]
     iban: NotRequired[str | None]
     konto: NotRequired[str | None]
     name: NotRequired[str | None]
-    profil_id: NotRequired[str | None]
+    profile_id: NotRequired[str | None]
 
 
 class BankkontoNeu(TypedDict):
@@ -1044,19 +1041,19 @@ class BankkontoNeu(TypedDict):
 
 
 class Bankprofil(TypedDict):
-    beispiel: bool
+    example: bool
     name: str
-    profil: Profil
-    profil_id: str
+    profile: Profil
+    profile_id: str
 
 
 class Bankumsatz(TypedDict):
-    bankkonto_id: str
+    amount: Decimal | str
+    bank_account_id: str
     bankreferenz: NotRequired[str | None]
     beleg_id: str
-    betrag: Decimal | str
     buchungstag: str
-    einlieferung_id: str
+    delivery_id: str
     eintrag: NotRequired[BankEintrag | None]
     ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
@@ -1069,20 +1066,20 @@ class Bankumsatz(TypedDict):
 
 class Basiszins(TypedDict):
     abgerufen_am: str
-    gueltig_ab: str
     quelle_url: str
     satz: Decimal | str
+    valid_from: str
 
 
 class Beantwortet(TypedDict):
     buchung_id: NotRequired[str | None]
-    rueckfrage_id: str
-    vorgang_id: str
-    zustand: str
+    case_id: str
+    question_id: str
+    state: str
 
 
-class BedingungAlle(TypedDict):
-    alle: list[Bedingung]
+class BedingungAll(TypedDict):
+    all: list[Bedingung]
 
 
 class BedingungEines(TypedDict):
@@ -1100,24 +1097,24 @@ class BedingungFeld(TypedDict):
 
 
 class BefehlPruefenPayload(TypedDict):
-    befehl: str
-    begruendung: NotRequired[str | None]
+    command: str
     payload: Any
+    rationale: NotRequired[str | None]
 
 
 class BefehlPruefung(TypedDict):
+    approval_class: NotRequired[Freigabeklasse | None]
     code: NotRequired[str | None]
     detail: NotRequired[str | None]
-    ergebnis: BefehlPruefenErgebnis
-    freigabeklasse: NotRequired[Freigabeklasse | None]
     next_step: NotRequired[str | None]
+    result: BefehlPruefenErgebnis
 
 
 class BeiseitePayload(TypedDict):
+    back: NotRequired[bool]
     code: NotRequired[str | None]
     id: NotRequired[str | None]
-    jahr: int
-    zurueck: NotRequired[bool]
+    year: int
 
 
 class Beispiele(TypedDict):
@@ -1127,22 +1124,22 @@ class Beispiele(TypedDict):
 
 class Beitraege(TypedDict):
     beitragsgruppe: str
-    zeilen: list[SvZeile]
+    rows: list[SvZeile]
     zuschuss: NotRequired[Zuschuss | None]
     zuschuss_versorgung: NotRequired[tuple[Decimal | str, Decimal | str] | None]
 
 
 class Beitrag(TypedDict):
+    amount: Decimal | str
     beleg_ids: list[str]
-    betrag: Decimal | str
     betrieb_id: str
     buchung_id: str
-    datum: str
+    date: str
     konto: str
     meldedatum: NotRequired[str | None]
-    nummer: int
+    number: int
     pos: int
-    rolle: NotRequired[str | None]
+    role: NotRequired[str | None]
     steuerschluessel: NotRequired[str | None]
     text: str
 
@@ -1151,25 +1148,25 @@ class Beleg(TypedDict):
     beleg_id: str
     belegdaten: NotRequired[Belegdaten | None]
     buchungen: list[str]
+    case_id: NotRequired[str | None]
     dublette_von: NotRequired[str | None]
     eigenbeleg: NotRequired[Any]
     eingang_am: str
-    ersetzt: list[str]
+    history: list[Belegdaten]
     identitaet: str
-    nummer: int
-    seiten: list[SeiteInfo]
-    verlauf: list[Belegdaten]
-    vorgang_id: NotRequired[str | None]
+    number: int
+    pages: list[SeiteInfo]
+    replaced: list[str]
     wartet_auf_berichtigung: NotRequired[str | None]
 
 
 class BelegErwartet(TypedDict):
     angabe_id: str
-    art: str
     beleg_ids: list[str]
     belegart: str
     da: bool
-    gelesen: list[GelesenerWert]
+    kind: str
+    read: list[GelesenerWert]
 
 
 class BelegId(TypedDict):
@@ -1178,29 +1175,29 @@ class BelegId(TypedDict):
 
 class BelegKurz(TypedDict):
     beleg_id: str
-    nummer: int
+    number: int
     rechnungsnummer: NotRequired[str | None]
 
 
 class BelegMitInhalt(TypedDict):
     "The metadata row of a stored Beleg."
+    content: str
     eingang_am: str
-    groesse: int
     hash: str
-    inhalt: str
-    medientyp: str
+    media_type: str
+    size: int
 
 
 class Belegdaten(TypedDict):
     "One record of Belegdaten."
-    begruendung: NotRequired[str | None]
     beleg_id: str
-    erfasst_am: str
-    erfasst_von: Any
-    ersetzt: NotRequired[str | None]
     felder: Felder
     id: str
     quelle: str
+    rationale: NotRequired[str | None]
+    recorded_at: str
+    recorded_by: Any
+    replaced: NotRequired[str | None]
 
 
 class BelegdatenEingabe(TypedDict):
@@ -1217,9 +1214,9 @@ class BelegdatenEingabe(TypedDict):
     leistungsdatum: NotRequired[str | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
+    rows: NotRequired[list[ZeileErfassung]]
     skonto: NotRequired[Skonto | None]
     waehrung: NotRequired[str | None]
-    zeilen: NotRequired[list[ZeileErfassung]]
 
 
 class BelegfeldBelegart(TypedDict):
@@ -1248,29 +1245,29 @@ class Belegfeldstring(TypedDict):
 
 
 class Belegzeile(TypedDict):
+    amount_posted: NotRequired[Decimal | str | None]
     aussteller: NotRequired[str | None]
     beleg_id: str
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
-    betrag_gebucht: NotRequired[Decimal | str | None]
     brutto: NotRequired[Decimal | str | None]
     buchung_ids: list[str]
+    case_id: NotRequired[str | None]
     eingang_am: str
-    naechste_schritte: list[str]
-    nummer: int
+    next_steps: list[str]
+    number: int
+    payment: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
     status: str
-    vorgang_id: NotRequired[str | None]
     warum_offen: NotRequired[str | None]
-    zahlung: NotRequired[str | None]
 
 
 class Benachrichtigung(TypedDict):
     anlass: str
-    benachrichtigung_id: str
-    erstellt_am: str
-    gelesen: bool
+    created_at: str
     link: NotRequired[str | None]
+    notification_id: str
+    read: bool
     text: str
 
 
@@ -1280,11 +1277,11 @@ class BenachrichtigungEinstellungen(TypedDict):
 
 
 class BenachrichtigungFaellig(TypedDict):
-    anzahl: int
+    count: int
 
 
 class BenachrichtigungGelesen(TypedDict):
-    gelesen: int
+    read: int
 
 
 class BenachrichtigungSetzenPayload(TypedDict):
@@ -1294,10 +1291,10 @@ class BenachrichtigungSetzenPayload(TypedDict):
 
 class BerechnenPayload(TypedDict):
     arbeitslohn: Decimal | str
-    geburtsdatum: NotRequired[str | None]
+    date_of_birth: NotRequired[str | None]
     land: NotRequired[str | None]
     lohnsteuer: LohnsteuerMerkmale
-    monat: str
+    month: str
     sv: SvMerkmale
 
 
@@ -1312,20 +1309,20 @@ class Berechnet(TypedDict):
 
 class Bereitschaft(TypedDict):
     abzugeben: bool
-    bereit: bool
-    fehlend: list[Fehlend]
-    grund: NotRequired[str | None]
     meldung: str
-    naechster_schritt: str
+    missing: list[Fehlend]
+    next_step: str
+    ready: bool
+    reason: NotRequired[str | None]
 
 
 class BerichtigungErhalten(TypedDict):
     buchung_id: NotRequired[str | None]
-    naechster_schritt: NotRequired[str | None]
+    next_step: NotRequired[str | None]
+    period: NotRequired[str | None]
     rueckwirkend: bool
     storno_id: str
     vorsteuer_tag: NotRequired[str | None]
-    zeitraum: NotRequired[str | None]
 
 
 class BerichtigungErhaltenPayload(TypedDict):
@@ -1336,17 +1333,17 @@ class BerichtigungErhaltenPayload(TypedDict):
 
 
 class BerichtigungPayload(TypedDict):
-    grund: str
-    jahr: int
+    reason: str
+    year: int
 
 
 class Berichtsabfrage(TypedDict):
     "One query shape for every report."
     betrieb_id: NotRequired[str | None]
     bis: NotRequired[str | None]
+    cost_center_id: NotRequired[str | None]
     form: NotRequired[Form]
     format: NotRequired[Format]
-    kostenstelle_id: NotRequired[str | None]
     ohne_abschlussbuchungen: NotRequired[bool]
     ohne_vergleich: NotRequired[bool]
     vergleich_bis: NotRequired[str | None]
@@ -1359,34 +1356,34 @@ class BerufPayload(TypedDict):
 
 
 class Bescheid(TypedDict):
-    abweichungen: list[BescheidZeile]
     angaben: BescheideAngaben
-    art: str
     bekanntgabeweg: Bekanntgabeweg
     beleg_id: NotRequired[str | None]
     bestaetigt: bool
-    datum: str
+    date: str
+    deviations: list[BescheidZeile]
     einspruch_id: NotRequired[str | None]
     einspruchsfrist: NotRequired[Einspruchsfrist | None]
     erklaert_herkunft: str
     erklaert_meldung: NotRequired[str | None]
     frist_bis: NotRequired[str | None]
     id: str
-    jahr: int
-    naechster_schritt: str
+    kind: str
+    next_step: str
+    payments: list[BescheideZahlung]
     steuerart: str
     verglichen: list[BescheidZeile]
     wege: list[str]
-    zahlungen: list[BescheideZahlung]
+    year: int
 
 
 class BescheidZeile(TypedDict):
     "One line of the comparison."
-    abweichung: Decimal | str
     bescheid: Decimal | str
-    bezeichnung: str
+    deviation: Decimal | str
     erklaert: Decimal | str
     folgt_aus: list[str]
+    name: str
     schluessel: str
 
 
@@ -1398,10 +1395,10 @@ class BescheideAngaben(TypedDict):
     neue_vorauszahlungen: NotRequired[list[Vorauszahlung]]
     rechtsbehelf: NotRequired[str | None]
     rechtsbehelf_bis: NotRequired[str | None]
+    rows: NotRequired[dict[str, Decimal | str]]
     verbunden: NotRequired[list[str]]
     vorbehalt_der_nachpruefung: NotRequired[bool]
     vorlaeufig: NotRequired[str | None]
-    zeilen: NotRequired[dict[str, Decimal | str]]
     zugang_am: NotRequired[str | None]
 
 
@@ -1410,9 +1407,9 @@ class BescheideIdPayload(TypedDict):
 
 
 class BescheideZahlung(TypedDict):
-    betrag: Decimal | str
-    bezeichnung: str
-    faellig: NotRequired[str | None]
+    amount: Decimal | str
+    due: NotRequired[str | None]
+    name: str
     steuer: str
 
 
@@ -1433,29 +1430,29 @@ class Bescheinigungsdaten(TypedDict):
     kapitalertragsteuer: Decimal | str
     kirchensteuer: Decimal | str
     leistungen_aus_dem_einlagekonto: Decimal | str
+    period: int
     solidaritaetszuschlag: Decimal | str
     zahlungstag: str
-    zeitraum: int
 
 
 class BeschliessenPayload(TypedDict):
+    amount: Decimal | str
     auszahlungstag: NotRequired[str | None]
     beschluss_am: str
-    betrag: Decimal | str
     geschaeftsjahr: int
     gesellschafter: NotRequired[list[AusschuettungGesellschafter]]
     steuerliches_einlagekonto: NotRequired[Decimal | str | None]
 
 
 class Beschluss(TypedDict):
+    amount: Decimal | str
     beleg_id: NotRequired[str | None]
     beschluss_am: str
-    betrag: Decimal | str
-    gebucht: bool
     geschaeftsjahr: int
     id: str
     je_gesellschafter: list[tuple[str, Decimal | str]]
-    naechster_schritt: str
+    next_step: str
+    posted: bool
     text: str
     unterschrieben_am: NotRequired[str | None]
     zufluss: str
@@ -1482,23 +1479,23 @@ class Bestaetigt(TypedDict):
 
 class Bestaetigter(TypedDict):
     beleg_id: str
-    naechster_schritt: NotRequired[str | None]
+    next_step: NotRequired[str | None]
+    period: str
     rechnung_erhalten_am: str
     vorschlag_bestaetigt: bool
     vorsteuer_tag: str
-    zeitraum: str
 
 
 class Bestaetigung(TypedDict):
     bestaetigung_id: str
     command: str
-    entschieden_am: NotRequired[str | None]
-    erstellt_am: str
+    created_at: str
+    decided_at: NotRequired[str | None]
     payload: Any
-    regel_id: str
-    regel_name: str
+    rule_id: str
+    rule_name: str
     satz: str
-    zustand: str
+    state: str
 
 
 class BestaetigungId(TypedDict):
@@ -1510,21 +1507,21 @@ class BestaetigungPayload(TypedDict):
 
 
 class Bestand(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     konten: list[Bestandskonto]
 
 
 class Bestandskonto(TypedDict):
-    bankkonto_id: NotRequired[str | None]
-    bezeichnung: str
+    bank_account_id: NotRequired[str | None]
     konto: str
+    name: str
     saldo: Decimal | str
 
 
 class BetriebAnteil(TypedDict):
     betrieb_id: str
-    bezeichnung: str
     exakt: Decimal | str
+    name: str
 
 
 class BetriebErgebnis(TypedDict):
@@ -1537,9 +1534,9 @@ class BetriebErgebnis(TypedDict):
 
 
 class BetriebInfo(TypedDict):
-    bezeichnung: str
     buchfuehrungspflicht_mitteilung_am: NotRequired[str | None]
     id: str
+    name: str
     person_id: NotRequired[str | None]
     taetigkeit_beginn: NotRequired[str | None]
     taetigkeit_ende: NotRequired[str | None]
@@ -1547,8 +1544,8 @@ class BetriebInfo(TypedDict):
 
 
 class BetriebNeu(TypedDict):
-    bezeichnung: str
     kontenrahmen: NotRequired[str | None]
+    name: str
     person_id: str
     taetigkeitsart: Taetigkeitsart
 
@@ -1566,16 +1563,17 @@ class BilanzAusgabe(TypedDict):
     "The fields every report result carries."
     aktiva: list[Knoten]
     betrieb_id: str
+    checked: bool
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    differenz: Decimal | str
-    ergebnis: AuswertungErgebnis
+    difference: Decimal | str
+    file: NotRequired[ExportDatei | None]
     form: Form
-    geprueft: bool
-    hinweise: list[AuswertungHinweis]
     kontenrahmen: KontenrahmenKurz
     letzte_buchung: NotRequired[str | None]
+    notices: list[AuswertungHinweis]
     passiva: list[Knoten]
+    period: AuswertungZeitraum
+    result: AuswertungErgebnis
     stichtag: str
     summe_aktiva: Decimal | str
     summe_aktiva_vergleich: Decimal | str
@@ -1583,14 +1581,13 @@ class BilanzAusgabe(TypedDict):
     summe_passiva_vergleich: Decimal | str
     vergleich: NotRequired[AuswertungZeitraum | None]
     vergleich_stichtag: NotRequired[str | None]
-    zeitraum: AuswertungZeitraum
 
 
 class Blatt(TypedDict):
     anfangssaldo: Decimal | str
     endsaldo: Decimal | str
     konto: Konto
-    zeilen: list[BlattZeile]
+    rows: list[BlattZeile]
 
 
 class BlattPayload(TypedDict):
@@ -1603,10 +1600,10 @@ class BlattPayload(TypedDict):
 class BlattZeile(TypedDict):
     beleg_ids: list[str]
     buchung_id: str
-    datum: str
+    date: str
     gegenkonten: list[str]
     haben: Decimal | str
-    nummer: int
+    number: int
     saldo: Decimal | str
     soll: Decimal | str
     text: str
@@ -1619,29 +1616,29 @@ class BuchPayload(TypedDict):
 
 
 class BuchenPayload(TypedDict):
-    bankkonto_id: str
+    bank_account_id: str
     beschluss_id: str
 
 
 class Buchung(TypedDict):
     actor: Any
-    art: str
-    begruendung: NotRequired[str | None]
     belege: list[BelegKurz]
     betrieb_id: str
     buchung_id: str
-    datum: str
-    erstellt_am: str
+    case_id: NotRequired[str | None]
+    created_at: str
+    date: str
     haben: Decimal | str
+    kind: str
     korrektur_von: NotRequired[str | None]
     korrigiert_durch: NotRequired[str | None]
-    nummer: int
+    number: int
+    rationale: NotRequired[str | None]
+    rows: list[Buchungszeile]
     soll: Decimal | str
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
     text: str
-    vorgang_id: NotRequired[str | None]
-    zeilen: list[Buchungszeile]
 
 
 class BuchungId(TypedDict):
@@ -1650,33 +1647,33 @@ class BuchungId(TypedDict):
 
 class BuchungVerweis(TypedDict):
     buchung_id: str
-    nummer: int
+    number: int
     storno_id: NotRequired[str | None]
 
 
 class BuchungenZeile(TypedDict):
     "One line of a Buchungssatz."
-    betrag: Decimal | str
+    amount: Decimal | str
     konto: str
     seite: str
 
 
 class BuchungstagFestlegung(TypedDict):
-    rueckfrage_id: str
-    zeilen: list[Datierung]
+    question_id: str
+    rows: list[Datierung]
 
 
 class Buchungszeile(TypedDict):
+    amount: Decimal | str
     bei_zahlung: bool
-    betrag: Decimal | str
+    cost_center_id: NotRequired[str | None]
     generalumkehr: NotRequired[bool]
     konto: str
     konto_bezeichnung: NotRequired[str | None]
-    kostenstelle_id: NotRequired[str | None]
     leistung_meldedatum: NotRequired[str | None]
     meldedatum: NotRequired[str | None]
     pos: int
-    rolle: NotRequired[Rolle | None]
+    role: NotRequired[Rolle | None]
     seite: Seite
     steuerschluessel: NotRequired[str | None]
     steuerschluessel_version: NotRequired[str | None]
@@ -1686,51 +1683,33 @@ class BwaAusgabe(TypedDict):
     "The fields every report result carries."
     betrieb_id: str
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    ergebnis: Decimal | str
     ergebnis_guv: Decimal | str
-    hinweise: list[AuswertungHinweis]
+    file: NotRequired[ExportDatei | None]
     kontenrahmen: KontenrahmenKurz
     letzte_buchung: NotRequired[str | None]
+    notices: list[AuswertungHinweis]
+    period: AuswertungZeitraum
+    result: Decimal | str
+    rows: list[BwaZeile]
     schema: KontenrahmenKurz
     vergleich: NotRequired[AuswertungZeitraum | None]
-    zeilen: list[BwaZeile]
-    zeitraum: AuswertungZeitraum
 
 
 class BwaZeile(TypedDict):
     anteil: NotRequired[Decimal | str | None]
-    art: str
-    bezeichnung: str
+    kind: str
     konten: list[KontoWert]
     kumuliert: Decimal | str
+    name: str
     vergleich: Decimal | str
     wert: Decimal | str
     zeile: str
 
 
-class Calendar(TypedDict):
-    fristen: list[Frist]
-    jahr: int
-
-
-class CalendarPayload(TypedDict):
-    betrieb_id: NotRequired[str | None]
-    jahr: int
-
-
-class Checklist(TypedDict):
-    steps: list[Step]
-
-
-class ChecklistPayload(TypedDict):
-    betrieb_id: NotRequired[str | None]
-
-
 class ChecklistePayload(TypedDict):
     punkt: str
+    state: str
     umstieg_id: str
-    zustand: str
 
 
 class Code6(TypedDict):
@@ -1742,48 +1721,30 @@ class CodePayload(TypedDict):
 
 
 class CodeStand(TypedDict):
-    zustand: str
+    state: str
 
 
 class Codes(TypedDict):
     codes: list[str]
 
 
-class ContributionEstimate(TypedDict):
-    lines: list[ContributionEstimateLine]
-    monat: str
-    procedure: NotRequired[ContributionEstimateProcedure | None]
-
-
-class ContributionEstimateLine(TypedDict):
-    "One Einzugsstelle of a month under the procedure."
-    actual: NotRequired[Decimal | str | None]
-    beitragsnachweis_due: NotRequired[str | None]
-    einzugsstelle: str
-    estimate: NotRequired[Decimal | str | None]
-    name: str
-    note: NotRequired[str | None]
-    restbeitrag: NotRequired[Decimal | str | None]
-    restbeitrag_previous_month: Decimal | str
-
-
 class DarlehenNeu(TypedDict):
-    beginn: str
-    betrag: Decimal | str
-    bezeichnung: str
-    ende: str
+    amount: Decimal | str
+    end: str
     gesellschafter: bool
     konto: str
+    name: str
+    start: str
     zins_prozent: Decimal | str
 
 
 class DateiAufgenommen(TypedDict):
     bis: str
     hash: str
+    rows: int
     schon_da: bool
     umstieg_id: str
     von: str
-    zeilen: int
 
 
 class DateiEntfernenPayload(TypedDict):
@@ -1792,11 +1753,11 @@ class DateiEntfernenPayload(TypedDict):
 
 
 class DateiImport(TypedDict):
-    bankkonto_id: str
+    bank_account_id: str
+    content: str
     endsaldo: NotRequired[Decimal | str | None]
-    inhalt: str
     kodierung: NotRequired[Kodierung | None]
-    profil_id: NotRequired[str | None]
+    profile_id: NotRequired[str | None]
     ueberschriften_uebernehmen: NotRequired[bool]
 
 
@@ -1806,23 +1767,23 @@ class DateiInfo(TypedDict):
     hash: str
     kennzeichen: str
     name: str
+    rows: int
     sachkontenrahmen: NotRequired[str | None]
     von: str
-    zeilen: int
 
 
 class Dateien(TypedDict):
-    dateien: list[RechnungDatei]
+    files: list[RechnungDatei]
 
 
 class DatenPayload(TypedDict):
-    anzeigename: NotRequired[str | None]
-    sprache: NotRequired[Sprache | None]
+    display_name: NotRequired[str | None]
+    language: NotRequired[Sprache | None]
 
 
 class DatevExport(TypedDict):
     buchungen: int
-    dateien: list[ExportDatei]
+    files: list[ExportDatei]
 
 
 class DatevExportPayload(TypedDict):
@@ -1851,17 +1812,17 @@ class Datierung(TypedDict):
 
 
 class Datum(TypedDict):
-    datum: str
+    date: str
 
 
 class DatumPayload(TypedDict):
-    datum: str
+    date: str
 
 
 class DauerfristBeendenPayload(TypedDict):
     ab: str
     beleg_id: NotRequired[str | None]
-    grund: str
+    reason: str
 
 
 class DauerfristBeendet(TypedDict):
@@ -1871,27 +1832,27 @@ class DauerfristBeendet(TypedDict):
 
 class DauerfristExternPayload(TypedDict):
     ab: NotRequired[str | None]
-    jahr: int
     kz38: NotRequired[Decimal | str | None]
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
+    year: int
 
 
 class DauerfristFreigebenPayload(TypedDict):
+    checked: bool
     eingaben: NotRequired[Eingaben]
-    geprueft: bool
     hash: str
-    jahr: int
+    year: int
 
 
 class DauerfristJahrPayload(TypedDict):
     eingaben: NotRequired[Eingaben]
-    jahr: int
+    year: int
 
 
 class DauerfristVermerkenPayload(TypedDict):
-    jahr: int
     transferticket: str
+    year: int
 
 
 class DeadLetter(TypedDict):
@@ -1903,18 +1864,18 @@ class DeadLetter(TypedDict):
 
 
 class Dfv(TypedDict):
-    art: str
     bis: str
     erlaeuterung: NotRequired[str | None]
-    gilt_ab: str
-    jahr: int
+    kind: str
     laeuft_schon: bool
     meldung: str
-    naechster_schritt: str
+    next_step: str
     sondervorauszahlung: NotRequired[Svz | None]
     stand: Any
     stand_hash: str
-    zustand: str
+    state: str
+    valid_from: str
+    year: int
 
 
 class DfvBegonnen(TypedDict):
@@ -1923,59 +1884,54 @@ class DfvBegonnen(TypedDict):
 
 
 class DfvFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
 
 
 class DfvVermerkt(TypedDict):
-    gilt_ab: str
     meldung: str
+    payment_until: NotRequired[str | None]
     sondervorauszahlung: NotRequired[Decimal | str | None]
-    uebermittelt_am: str
-    zahlung_bis: NotRequired[str | None]
+    transmitted_on: str
+    valid_from: str
     zahlung_mit_dem_antrag: bool
 
 
 class DifferenzPayload(TypedDict):
-    begruendung: str
     konto: str
+    rationale: str
     umstieg_id: str
 
 
-class DokumentePayload(TypedDict):
-    betrieb_id: NotRequired[str | None]
-    jahr: int
-
-
 class Durchsucht(TypedDict):
-    art: str
     felder: list[str]
+    kind: str
 
 
 class EbilanzDatei(TypedDict):
-    dateiname: str
-    inhalt: str
-    medientyp: str
+    content: str
+    file_name: str
+    media_type: str
 
 
 class EbilanzDateiPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class EigenbelegEingabe(TypedDict):
-    begruendung: str
     empfaenger: str
+    rationale: str
     zweck: str
 
 
 class Einfach(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
-    naechster_schritt: EstSchritt
-    richtung: str
+    amount: NotRequired[Decimal | str | None]
+    direction: str
+    next_step: EstSchritt
+    rows: list[PrivatZeile4]
     satz: str
     vergleich: NotRequired[str | None]
-    zeilen: list[PrivatZeile4]
 
 
 class Eingabe(TypedDict):
@@ -2019,14 +1975,14 @@ class Eingabe(TypedDict):
 
 class EingabeblattAusgabe(TypedDict):
     berichtigte_anmeldung: bool
-    freigabe_id: str
     hash: str
     meldung: str
+    outdated: bool
+    period: Any
+    release_id: str
+    rows: list[MeldungBlattzeile]
     steuernummer: NotRequired[str | None]
-    veraltet: bool
     version: int
-    zeilen: list[MeldungBlattzeile]
-    zeitraum: Any
 
 
 class Eingaben(TypedDict):
@@ -2034,26 +1990,26 @@ class Eingaben(TypedDict):
     ab: NotRequired[str | None]
     erwartete_vorauszahlungen: NotRequired[Decimal | str | None]
     herabsetzung_auf: NotRequired[Decimal | str | None]
-    monate: NotRequired[int | None]
+    months: NotRequired[int | None]
 
 
 class EingangAntwortPayload(TypedDict):
-    antwort: str
-    rueckfrage_id: str
+    answer: str
+    question_id: str
 
 
 class EingangDateiPayload(TypedDict):
-    inhalt: str
-    medientyp: str
+    content: str
+    media_type: str
 
 
 class EingangEingeliefert(TypedDict):
     beleg_id: str
     belegdaten: NotRequired[Belegdaten | None]
+    case_id: NotRequired[str | None]
+    delivery_id: str
     dublette_von: NotRequired[str | None]
-    einlieferung_id: str
-    vorgang_id: NotRequired[str | None]
-    zustand: NotRequired[str | None]
+    state: NotRequired[str | None]
 
 
 class EingangEinstellungen(TypedDict):
@@ -2061,29 +2017,29 @@ class EingangEinstellungen(TypedDict):
 
 
 class EingangInfo(TypedDict):
-    erstellt_am: str
-    fehlversuche: list[Fehlversuch]
-    rotiert_am: NotRequired[str | None]
+    created_at: str
+    failed_attempts: list[Fehlversuch]
+    rotated_at: NotRequired[str | None]
     url: str
 
 
 class EingangNeu(TypedDict):
-    geheimnis: str
+    secret: str
     url: str
 
 
 class EingangRueckfrage(TypedDict):
     andere_beleg_id: NotRequired[str | None]
-    antwort: NotRequired[str | None]
+    answer: NotRequired[str | None]
     antworten: list[EingangSchritt]
-    art: str
-    frage: str
-    monat: NotRequired[str | None]
-    rueckfrage_id: str
-    vorschlag: NotRequired[AntwortVorschlag | None]
+    kind: str
+    month: NotRequired[str | None]
+    proposal: NotRequired[AntwortVorschlag | None]
+    question: str
+    question_id: str
+    rows: list[VorgelegteZeile]
+    state: str
     waehrung: NotRequired[str | None]
-    zeilen: list[VorgelegteZeile]
-    zustand: str
 
 
 class EingangSchritt(TypedDict):
@@ -2092,14 +2048,14 @@ class EingangSchritt(TypedDict):
 
 
 class EingangVorgangId(TypedDict):
-    vorgang_id: str
+    case_id: str
 
 
 class EingangVorschlag(TypedDict):
     "A Vorschlag: the sentence, and the capture that \"Passt\" books."
     erfassung: Erfassung
-    grund: NotRequired[str | None]
-    herkunft: NotRequired[list[Herkunft]]
+    origin: NotRequired[list[Herkunft]]
+    reason: NotRequired[str | None]
     satz: str
 
 
@@ -2114,9 +2070,9 @@ class EingangZuordnenPayload(TypedDict):
 
 
 class EingangZurueckgezogen(TypedDict):
-    rueckfrage_id: str
-    vorgang_id: str
-    zustand: str
+    case_id: str
+    question_id: str
+    state: str
 
 
 class Eingangsrechnungszeile(TypedDict):
@@ -2126,22 +2082,22 @@ class Eingangsrechnungszeile(TypedDict):
     brutto: NotRequired[Decimal | str | None]
     buchung_id: NotRequired[str | None]
     buchungstext: NotRequired[str | None]
-    lieferant: NotRequired[str | None]
+    case_id: NotRequired[str | None]
+    check: str
     ohne_belegdaten: bool
+    payment: str
     posten_id: NotRequired[str | None]
-    pruefung: str
+    question_open: bool
     rechnungsnummer: NotRequired[str | None]
-    rest: NotRequired[Decimal | str | None]
-    rueckfrage_offen: bool
-    vorgang_id: NotRequired[str | None]
+    remainder: NotRequired[Decimal | str | None]
+    state: str
+    supplier: NotRequired[str | None]
     waehrung: str
     wartet_auf_berichtigung: NotRequired[str | None]
-    zahlung: str
-    zustand: str
 
 
 class Eingeladen(TypedDict):
-    einladung_id: str
+    invitation_id: str
     laeuft_ab_am: str
     link: str
     per_mail: bool
@@ -2156,15 +2112,15 @@ class EingereichtPayload(TypedDict):
 class Eingestellt(TypedDict):
     ausserhalb: list[str]
     haelftig: bool
-    jahr: int
     veranlagungsart: NotRequired[Veranlagungsart | None]
+    year: int
 
 
 class Eingetragen(TypedDict):
     bestand: Decimal | str
     buchung_id: str
     eintrag_id: str
-    nummer: int
+    number: int
 
 
 class Einkuenfte(TypedDict):
@@ -2178,70 +2134,70 @@ class Einkuenfte(TypedDict):
 
 
 class EinladenPayload(TypedDict):
-    art: NotRequired[Zugriffsart]
     beruf: NotRequired[Beruf | None]
     email: str
-    gueltig_tage: NotRequired[int | None]
-    rechte: NotRequired[Rechte | None]
+    kind: NotRequired[Zugriffsart]
+    permissions: NotRequired[Rechte | None]
+    valid_days: NotRequired[int | None]
 
 
 class EinladungId(TypedDict):
-    einladung_id: str
+    invitation_id: str
 
 
 class EinladungInfo(TypedDict):
-    art: Zugriffsart
     beruf: NotRequired[Beruf | None]
     eingeladen_von: str
     email: str
+    kind: Zugriffsart
     laeuft_ab_am: str
     mandant_anzeigename: str
-    rechte: Rechte
-    zustand: str
+    permissions: Rechte
+    state: str
 
 
 class EinliefernPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    kanal: NotRequired[Kanal]
-    seiten: list[str]
+    channel: NotRequired[Kanal]
+    pages: list[str]
 
 
 class Einmallink(TypedDict):
     code: NotRequired[str | None]
-    gueltig_bis: str
     link: str
+    valid_until: str
 
 
 class Einreichung(TypedDict):
-    antwort: NotRequired[Any]
-    art: str
+    answer: NotRequired[Any]
     bezug: Any
-    eingereicht_am: NotRequired[str | None]
+    content: EinreichungInhalt
     formular: str
-    freigegeben_am: NotRequired[str | None]
     hash: str
     id: str
-    inhalt: EinreichungInhalt
-    naechster_schritt: str
+    kind: str
+    next_step: str
     referenz: NotRequired[str | None]
-    zustand: str
+    released_at: NotRequired[str | None]
+    state: str
+    submitted_on: NotRequired[str | None]
 
 
 class EinreichungAendernPayload(TypedDict):
+    content: EinreichungInhalt
     id: str
-    inhalt: EinreichungInhalt
 
 
 class EinreichungAntwortPayload(TypedDict):
     am: str
     beleg_id: NotRequired[str | None]
-    ergebnis: str
     gewaehrter_tag: NotRequired[str | None]
     id: str
+    result: str
 
 
 class EinreichungFreigebenPayload(TypedDict):
-    geprueft: bool
+    checked: bool
     hash: str
     id: str
 
@@ -2263,7 +2219,7 @@ class EinrichtungEmailPayload(TypedDict):
 
 class Einspruch(TypedDict):
     einreichung: Einreichung
-    hinweis: str
+    notice: str
 
 
 class EinspruchPayload(TypedDict):
@@ -2284,14 +2240,14 @@ class EinstellenPayload(TypedDict):
     aufteilung_35a_a: NotRequired[Decimal | str | None]
     ausserhalb: NotRequired[list[str] | None]
     haelftig: NotRequired[bool | None]
-    jahr: int
     person_a: NotRequired[str | None]
     veranlagungsart: NotRequired[Veranlagungsart | None]
+    year: int
 
 
 class EinstellungAb(TypedDict):
-    einstellungen: LohnEinstellungenAngaben
-    gueltig_ab: str
+    settings: LohnEinstellungenAngaben
+    valid_from: str
 
 
 class EinstellungenAusgabe(TypedDict):
@@ -2312,8 +2268,8 @@ class EinstellungenAusgabe(TypedDict):
 
 class EinstellungenPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    einstellungen: LohnEinstellungenAngaben
-    gueltig_ab: str
+    settings: LohnEinstellungenAngaben
+    valid_from: str
 
 
 class EintragId(TypedDict):
@@ -2321,38 +2277,38 @@ class EintragId(TypedDict):
 
 
 class EintragNeu(TypedDict):
-    art: KasseArt
+    amount: NotRequired[Decimal | str | None]
     beleg_id: NotRequired[str | None]
-    betrag: NotRequired[Decimal | str | None]
-    datum: str
+    date: str
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     erfassung: NotRequired[Erfassung | None]
     gesellschafter_id: NotRequired[str | None]
     kasse_id: str
+    kind: KasseArt
     tagesabschluss: NotRequired[Tagesabschluss | None]
     text: NotRequired[str | None]
     zur_bank: NotRequired[bool | None]
 
 
 class EmailEinstellungen(TypedDict):
-    absender: list[str]
-    adresse: NotRequired[str | None]
+    address: NotRequired[str | None]
     betreiber_hinweis: str
-    nachrichten: list[EmailNachricht]
+    messages: list[EmailNachricht]
+    sender: list[str]
 
 
 class EmailNachricht(TypedDict):
     beleg_ids: list[str]
-    betreff: NotRequired[str | None]
-    einlieferung_id: NotRequired[str | None]
-    empfangen_am: str
-    ergebnis: str
-    grund: NotRequired[str | None]
+    delivery_id: NotRequired[str | None]
     message_id: str
     nachricht_id: str
-    rueckfrage_id: NotRequired[str | None]
+    question_id: NotRequired[str | None]
+    reason: NotRequired[str | None]
+    received_at: str
+    result: str
+    subject: NotRequired[str | None]
     von: str
-    warnungen: list[Warnung]
+    warnings: list[Warnung]
 
 
 class EmailPayload(TypedDict):
@@ -2365,76 +2321,63 @@ class EmailTokenPayload(TypedDict):
 
 class Empfaenger(TypedDict):
     "Who receives a Steuerart: the Finanzamt, for the Gewerbesteuer the Gemeinde, which the person\ncan change to the Finanzamt (who levies it in the city states is not settled); the holiday Land\nof the recipient; whether a SEPA-Lastschriftmandat exists, from a day."
-    gueltig_ab: str
     land: NotRequired[Land | None]
     sepa_mandat: bool
     stelle: str
     steuerart: str
+    valid_from: str
 
 
 class Empfangen(TypedDict):
     beleg_ids: list[str]
-    einlieferung_id: NotRequired[str | None]
-    ergebnis: str
-    grund: NotRequired[str | None]
-    nachricht_id: NotRequired[str | None]
+    delivery_id: NotRequired[str | None]
+    message_id: NotRequired[str | None]
+    reason: NotRequired[str | None]
+    result: str
 
 
 class EmpfangenPayload(TypedDict):
     an: str
-    nachricht: NotRequired[str]
+    message: NotRequired[str]
     von: str
     zu_gross: NotRequired[bool]
 
 
-class Entgeltbescheinigung(TypedDict):
-    arbeitnehmer_id: str
-    file: PayrollDocumentFile
-    items: list[PayrollDocumentItem]
-    marking: str
-    monat: str
-
-
-class EntgeltbescheinigungPayload(TypedDict):
-    arbeitnehmer_id: str
-    monat: str
-
-
 class Entwurf(TypedDict):
-    regel: RegelDaten
+    rule: RegelDaten
     satz: str
 
 
 class Entzogen(TypedDict):
+    access_id: str
     schluessel_widerrufen: int
-    zugriff_id: str
-    zustand: str
+    state: str
 
 
 class Ereignis(TypedDict):
     "One Event, the same body a webhook receives."
     at: str
-    daten: Any
+    data: Any
     id: str
-    typ: str
+    type: str
 
 
 class EreignisHolenOutput(TypedDict):
     cursor: int
-    ereignisse: list[Ereignis]
-    mehr: bool
+    events: list[Ereignis]
+    more: bool
 
 
 class EreignisHolenPayload(TypedDict):
-    anzahl: NotRequired[int | None]
+    count: NotRequired[int | None]
     nach: NotRequired[int]
-    typen: NotRequired[list[str]]
+    types: NotRequired[list[str]]
 
 
 class EreignisseFeld(TypedDict):
     label: str
     name: str
-    typ: Feldtyp
+    type: Feldtyp
 
 
 class Ereigniszeile(TypedDict):
@@ -2442,17 +2385,17 @@ class Ereigniszeile(TypedDict):
     event_id: str
     seq: int
     status: str
-    typ: str
+    type: str
 
 
 class ErfassenPayload(TypedDict):
     angaben: NotRequired[BescheideAngaben]
-    art: str
     bekanntgabeweg: Bekanntgabeweg
     beleg_id: NotRequired[str | None]
-    datum: str
-    jahr: int
+    date: str
+    kind: str
     steuerart: str
+    year: int
 
 
 class Erfassung(TypedDict):
@@ -2462,24 +2405,24 @@ class Erfassung(TypedDict):
     berichtigung_zugang: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
     bewirtung: NotRequired[Bewirtung | None]
-    bezahlt: NotRequired[Bezahlt | None]
+    business_partner_id: NotRequired[str | None]
+    case_id: NotRequired[str | None]
     e_rechnung_weg: NotRequired[FormWeg | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     erstattet: NotRequired[bool | None]
     erstattung: NotRequired[bool]
-    geschaeftspartner_id: NotRequired[str | None]
     gesellschafter_id: NotRequired[str | None]
+    paid: NotRequired[Bezahlt | None]
     text: NotRequired[str | None]
-    vorgang_id: NotRequired[str | None]
 
 
 class ErfassungErfasst(TypedDict):
     beleg_id: str
     belegdaten_id: str
     buchung_id: NotRequired[str | None]
-    nummer: NotRequired[int | None]
-    rueckfrage_id: NotRequired[str | None]
-    vorgang_id: str
+    case_id: str
+    number: NotRequired[int | None]
+    question_id: NotRequired[str | None]
 
 
 class ErfassungKorrigiert(TypedDict):
@@ -2497,28 +2440,28 @@ class Erfuellt(TypedDict):
 class ErgaenzenPayload(TypedDict):
     angaben: FixkostenAngaben
     beleg_id: str
-    fixkosten_id: str
+    recurring_expense_id: str
 
 
 class Erklaerung(TypedDict):
     abschluss: Decimal | str
     abstimmung: Abstimmung
     berichtigung: bool
+    checks: list[FormularPruefung]
     frist: NotRequired[str | None]
-    jahr: int
     jahressteuer: Decimal | str
     meldung: str
-    naechster_schritt: str
+    next_step: str
     nicht_unterstuetzt: list[tuple[str, str, str]]
-    pruefungen: list[FormularPruefung]
+    rows: list[Formularzeile]
     stand: Any
     stand_hash: str
+    state: str
     steuerkonten: NotRequired[UstDifferenz | None]
-    uebermittelt: list[Abgegeben]
+    transmitted: list[Abgegeben]
     vorauszahlungssoll: Decimal | str
-    zeilen: list[Formularzeile]
+    year: int
     zusammenfassende_meldungen: list[UstDifferenz]
-    zustand: str
 
 
 class ErklaerungBegonnen(TypedDict):
@@ -2528,62 +2471,62 @@ class ErklaerungBegonnen(TypedDict):
 
 class ErklaerungExternErfasst(TypedDict):
     meldung: str
-    uebermittelt_am: str
+    transmitted_on: str
     version: int
 
 
 class ErklaerungExternPayload(TypedDict):
-    jahr: int
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     werte: NotRequired[dict[str, str] | None]
+    year: int
 
 
 class ErklaerungFreigebenPayload(TypedDict):
     abweichungen_bestaetigt: NotRequired[bool]
-    geprueft: bool
+    checked: bool
     hash: str
-    jahr: int
+    year: int
 
 
 class ErklaerungFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
 
 
 class ErklaerungJahrPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class ErklaerungVermerkenPayload(TypedDict):
-    jahr: int
     transferticket: str
+    year: int
 
 
 class ErklaerungVermerkt(TypedDict):
     abschluss: Decimal | str
-    faellig: NotRequired[str | None]
-    hinweis: str
+    due: NotRequired[str | None]
     meldung: str
-    uebermittelt_am: str
+    notice: str
+    transmitted_on: str
 
 
 class ErlassenPayload(TypedDict):
-    datum: str
+    date: str
     lieferant_verzichtet: NotRequired[bool]
     posten_id: str
 
 
 class ErledigenPayload(TypedDict):
-    grund: NotRequired[EingangGrund | None]
-    notiz: NotRequired[str | None]
-    vorgang_id: str
+    case_id: str
+    note: NotRequired[str | None]
+    reason: NotRequired[EingangGrund | None]
 
 
 class Erledigt(TypedDict):
-    grund: str
-    notiz: NotRequired[str | None]
+    note: NotRequired[str | None]
+    reason: str
 
 
 class Ermaessigung35(TypedDict):
@@ -2594,38 +2537,38 @@ class Ermaessigung35(TypedDict):
 
 
 class Erneut(TypedDict):
-    gebucht: list[str]
     im_eingang: list[str]
+    posted: list[str]
     vorgemerkt: list[str]
 
 
 class ErneutPayload(TypedDict):
-    regel_id: str
-    ruecknahme_id: str
+    rollback_id: str
+    rule_id: str
 
 
 class Eroeffnung(TypedDict):
     "The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus\nHaben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero)."
     buchungen: int
+    complete: bool
     salden: dict[str, Decimal | str]
-    summe: Decimal | str
-    vollstaendig: bool
+    total: Decimal | str
 
 
 class EroeffnungGebucht(TypedDict):
     buchung_id: str
-    nummer: int
+    number: int
 
 
 class EroeffnungPayload(TypedDict):
     beleg_id: str
     betrieb_id: NotRequired[str | None]
+    rows: list[EroeffnungZeile]
     stichtag: str
-    zeilen: list[EroeffnungZeile]
 
 
 class EroeffnungZeile(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     konto: str
     seite: Seite
 
@@ -2640,37 +2583,37 @@ class ErsatzErfassung(TypedDict):
 
 class ErtragAngabePayload(TypedDict):
     beleg_id: NotRequired[str | None]
-    grund: str
-    jahr: int
     meldungsart: str
+    reason: str
     wert: Any
+    year: int
     zeile: str
 
 
 class ErtragJahrPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class ErtragsteuerErgebnis(TypedDict):
     abziehbare_zuwendungen: Decimal | str
     einkommen: Decimal | str
     gesamtbetrag_der_einkuenfte: Decimal | str
-    markierungen: list[ErtragsteuerMarkierung]
-    rueckfragen: list[ErtragsteuerRueckfrage]
+    markers: list[ErtragsteuerMarkierung]
+    questions: list[ErtragsteuerRueckfrage]
+    rows: list[ErtragsteuerZeile]
     ruecktrag: Decimal | str
     steuer: NotRequired[Steuer | None]
     summe_der_einkuenfte: Decimal | str
     verlustabzug: Decimal | str
     verlustvortrag: Decimal | str
-    zeilen: list[ErtragsteuerZeile]
     zuwendungsvortrag: Decimal | str
 
 
 class ErtragsteuerMarkierung(TypedDict):
     "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading."
-    ausloeser: list[str]
     norm: str
     schluessel: str
+    trigger: list[str]
     varianten: list[tuple[str, Decimal | str]]
 
 
@@ -2682,22 +2625,22 @@ class ErtragsteuerRueckfrage(TypedDict):
 
 
 class ErtragsteuerZeile(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
-    herkunft: ErtragsteuerHerkunft
+    amount: NotRequired[Decimal | str | None]
     norm: str
     nr: NotRequired[int | None]
+    origin: ErtragsteuerHerkunft
     schluessel: str
 
 
 class Ertragsteuern(TypedDict):
     gewerbesteuer: NotRequired[GewErgebnis | None]
-    jahr: int
     koerperschaftsteuer: NotRequired[ErtragsteuerErgebnis | None]
-    naechster_schritt: str
+    next_step: str
+    state: str
     vergleich_jahresabschluss: NotRequired[tuple[Decimal | str, Decimal | str] | None]
     vordrucke: list[tuple[str, str]]
+    year: int
     zusammenhang: list[str]
-    zustand: str
 
 
 class Erwartet(TypedDict):
@@ -2710,12 +2653,12 @@ class Erwartet(TypedDict):
 class EstAbweichung(TypedDict):
     berechnet: NotRequired[str | None]
     schluessel: str
-    uebermittelt: NotRequired[str | None]
+    transmitted: NotRequired[str | None]
 
 
 class EstBlattzeile(TypedDict):
     anlage: str
-    bezeichnung: str
+    name: str
     objekt: NotRequired[int | None]
     person: NotRequired[str | None]
     wert: str
@@ -2723,25 +2666,25 @@ class EstBlattzeile(TypedDict):
 
 
 class EstEingabeblatt(TypedDict):
-    freigabe_id: str
     hash: str
-    hinweise: list[str]
     meldung: str
-    veraltet: bool
-    zeilen: list[EstBlattzeile]
+    notices: list[str]
+    outdated: bool
+    release_id: str
+    rows: list[EstBlattzeile]
 
 
 class EstFrage(TypedDict):
-    frage: str
     key: str
+    question: str
 
 
 class EstFreigabe(TypedDict):
     am: str
-    freigabe_id: str
     hash: str
-    personen: list[str]
-    zustand: str
+    persons: list[str]
+    release_id: str
+    state: str
 
 
 class EstFreigebenPayload(TypedDict):
@@ -2752,15 +2695,15 @@ class EstFreigebenPayload(TypedDict):
 
 
 class EstFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
 
 
 class EstFrist(TypedDict):
-    art: PflichtArt
-    datum: NotRequired[str | None]
+    date: NotRequired[str | None]
     fall: str
+    kind: PflichtArt
     lage: str
     text: str
 
@@ -2771,10 +2714,10 @@ class EstHinweis(TypedDict):
     id: NotRequired[str | None]
     norm: str
     quelle: str
+    state: str
     text: str
-    titel: str
+    title: str
     wirkung: Decimal | str
-    zustand: str
 
 
 class EstIdOut(TypedDict):
@@ -2786,27 +2729,27 @@ class EstIdPayload(TypedDict):
 
 
 class EstJahr(TypedDict):
-    jahr: int
+    year: int
 
 
 class EstMeldung(TypedDict):
-    abweichungen: list[EstAbweichung]
     anlage_euer: list[str]
-    bezeichnung: str
-    freigabe: NotRequired[EstFreigabe | None]
+    deviations: list[EstAbweichung]
     freigabe_fehlt: NotRequired[EstMeldungSchritt | None]
     haftung: NotRequired[str | None]
-    jahr: int
     meldung: str
+    name: str
     offene_punkte: list[EstPunkt]
-    personen: list[str]
+    persons: list[str]
+    release: NotRequired[EstFreigabe | None]
     schaetzung: NotRequired[Schaetzung | None]
     stand: Any
     stand_hash: str
-    uebermittelt: NotRequired[EstVermerkt | None]
+    state: str
+    transmitted: NotRequired[EstVermerkt | None]
     weg: str
     werte: list[Formularwert]
-    zustand: str
+    year: int
 
 
 class EstMeldungPayload(TypedDict):
@@ -2821,8 +2764,8 @@ class EstMeldungSchritt(TypedDict):
 
 class EstNichtUnterstuetzt(TypedDict):
     anlage: str
-    grund: str
-    zeilen: str
+    reason: str
+    rows: str
 
 
 class EstPersonInfo(TypedDict):
@@ -2871,9 +2814,9 @@ class EstRechnung(TypedDict):
 
 
 class EstSatz(TypedDict):
-    art: str
     bezug: NotRequired[str | None]
     id: str
+    kind: str
     werte: Any
 
 
@@ -2884,7 +2827,7 @@ class EstSchritt(TypedDict):
 
 
 class EstTeil(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     label: str
 
 
@@ -2895,35 +2838,35 @@ class EstVermerkenPayload(TypedDict):
 
 class EstVermerkt(TypedDict):
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     uebermittlung_id: str
     wie_es_weitergeht: str
 
 
 class EstVorschlag(TypedDict):
-    art: str
     bezug: NotRequired[str | None]
+    kind: str
     werte: Any
 
 
 class EstZustand(TypedDict):
-    zustand: str
+    state: str
 
 
 class Export(TypedDict):
     download_url: str
-    gueltig_bis: str
+    valid_until: str
 
 
 class ExportDatei(TypedDict):
     "An exported file in a query result: name, media type and the bytes in base64."
-    dateiname: str
-    inhalt: str
-    medientyp: str
+    content: str
+    file_name: str
+    media_type: str
 
 
 class Extern(TypedDict):
-    abweichungen: list[Abweichung]
+    deviations: list[Abweichung]
     meldung: str
     uebermittlung_id: str
     version: int
@@ -2931,13 +2874,13 @@ class Extern(TypedDict):
 
 class FaelligerLauf(TypedDict):
     ausstellen: bool
-    datum: str
+    date: str
+    recurring_invoice_id: str
     senden: bool
-    serie_id: str
 
 
 class FaelligerTermin(TypedDict):
-    fixkosten_id: str
+    recurring_expense_id: str
     termin: str
 
 
@@ -2958,7 +2901,7 @@ class FehlendeAngabe(TypedDict):
 
 class Fehlversuch(TypedDict):
     at: str
-    grund: str
+    reason: str
 
 
 class Felder(TypedDict):
@@ -2991,16 +2934,16 @@ class Festgestellt(TypedDict):
 
 
 class FesthaltenPayload(TypedDict):
+    comment: NotRequired[str | None]
     hash: str
-    kommentar: NotRequired[str | None]
     meldung: str
     umfang: Umfang
 
 
 class FestschreibenPayload(TypedDict):
     bestaetigt: NotRequired[bool]
-    grund: NotRequired[str | None]
-    jahr: int
+    reason: NotRequired[str | None]
+    year: int
 
 
 class FeststellungPayload(TypedDict):
@@ -3009,8 +2952,8 @@ class FeststellungPayload(TypedDict):
     beschluss_am: str
     einstellung_gewinnruecklagen: NotRequired[Decimal | str]
     hash: str
-    jahr: int
     ruecklagenkonto: NotRequired[str | None]
+    year: int
 
 
 class Feststellungsbeschluss(TypedDict):
@@ -3018,8 +2961,8 @@ class Feststellungsbeschluss(TypedDict):
     geschaeftsjahr: int
     gesellschafter: list[str]
     gewinnvortrag_danach: Decimal | str
-    hinweis: str
     jahresueberschuss: Decimal | str
+    notice: str
     text: str
 
 
@@ -3032,34 +2975,34 @@ class FixLauf(TypedDict):
     brutto: Decimal | str
     buchung_id: NotRequired[str | None]
     lauf_id: str
+    state: str
     termin: str
-    zustand: str
 
 
 class Fixkosten(TypedDict):
     angaben: FixkostenAngaben
     betrieb_id: str
     brutto: Decimal | str
-    ende: NotRequired[str | None]
+    category: str
+    end: NotRequired[str | None]
     erster_termin: str
     fehlende_angaben: list[str]
-    fixkosten_id: str
     intervall: Intervall
-    kategorie: str
     laeufe: list[FixLauf]
-    lieferant: str
-    lieferant_id: str
     naechste_termine: list[str]
     naechster_termin: NotRequired[str | None]
     netto: NotRequired[Decimal | str | None]
-    pausiert_durch: NotRequired[str | None]
+    paused_by: NotRequired[str | None]
+    recurring_expense_id: str
+    state: str
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
+    supplier: str
+    supplier_id: str
     vertrag_beleg_id: str
     vertragsdatum: str
     weitere_belege: list[str]
     zeitraum_je_rate: NotRequired[bool | None]
-    zustand: str
 
 
 class FixkostenAendernPayload(TypedDict):
@@ -3067,8 +3010,8 @@ class FixkostenAendernPayload(TypedDict):
     beleg_id: NotRequired[str | None]
     belegdatum: NotRequired[str | None]
     brutto: NotRequired[Decimal | str | None]
-    fixkosten_id: str
     netto: NotRequired[Decimal | str | None]
+    recurring_expense_id: str
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
     zeitraum_je_rate: NotRequired[bool | None]
@@ -3085,13 +3028,13 @@ class FixkostenAngaben(TypedDict):
 
 
 class FixkostenAusfuehrenPayload(TypedDict):
-    fixkosten_id: str
+    recurring_expense_id: str
     termin: str
 
 
 class FixkostenBeendenPayload(TypedDict):
-    ende: str
-    fixkosten_id: str
+    end: str
+    recurring_expense_id: str
 
 
 class FixkostenBelegPayload(TypedDict):
@@ -3103,33 +3046,33 @@ class FixkostenEingabe(TypedDict):
     angaben: NotRequired[FixkostenAngaben]
     betrieb_id: NotRequired[str | None]
     brutto: Decimal | str
-    ende: NotRequired[str | None]
+    category: str
+    end: NotRequired[str | None]
     erster_termin: str
     intervall: Intervall
-    kategorie: str
-    lieferant_id: str
     netto: NotRequired[Decimal | str | None]
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
+    supplier_id: str
     vertrag_beleg_id: str
     vertragsdatum: str
     zeitraum_je_rate: NotRequired[bool | None]
 
 
 class FixkostenGeklaert(TypedDict):
-    antwort: str
+    answer: str
     buchung_id: NotRequired[str | None]
-    rueckfrage_id: str
+    question_id: str
 
 
 class FixkostenId(TypedDict):
-    fixkosten_id: str
+    recurring_expense_id: str
 
 
 class FixkostenKlaerenPayload(TypedDict):
-    antwort: str
+    answer: str
     nachtrag: NotRequired[NachtragEingabe | None]
-    rueckfrage_id: str
+    question_id: str
 
 
 class FlagState(TypedDict):
@@ -3144,51 +3087,51 @@ class Folge(TypedDict):
 
 
 class Folgeregel(TypedDict):
-    aktiv: bool
+    active: bool
     buchungen: int
     name: str
-    regel_id: str
+    rule_id: str
 
 
 class Formular(TypedDict):
     abgerufen_am: str
-    gueltig_ab: str
     kennung: str
     quelle_url: str
     rundung: list[Rundungsparameter]
+    valid_from: str
 
 
 class FormularAusgabe(TypedDict):
     abgerufen_am: str
-    gueltig_ab: str
-    gueltig_bis: NotRequired[str | None]
     kennung: str
     kennzahlen: list[FormularKennzahl]
     nicht_unterstuetzt: list[NichtUnterstuetzt]
     quelle_url: str
     rundung: list[Rundungsparameter]
+    valid_from: str
+    valid_until: NotRequired[str | None]
 
 
 class FormularKennzahl(TypedDict):
-    art: str
-    bezeichnung: str
     einheit: str
-    hinweis: NotRequired[str | None]
     kennzahl: NotRequired[str | None]
+    kind: str
     label: str
+    name: str
+    notice: NotRequired[str | None]
     quelle: Fundstelle
     schluessel: str
     zeile: int
 
 
 class FormularOut(TypedDict):
-    gueltig_ab: str
     kennung: str
     nicht_unterstuetzt: list[EstNichtUnterstuetzt]
+    valid_from: str
 
 
 class FormularPayload(TypedDict):
-    datum: str
+    date: str
     meldungsart: str
 
 
@@ -3212,18 +3155,18 @@ class Formularwert(TypedDict):
 
 class Formularzeile(TypedDict):
     "One line of the form as shown and as entered in the portal."
-    bezeichnung: str
     buchungen: list[str]
     feld: str
     kennzahl: NotRequired[str | None]
+    name: str
     wert: str
     zeile: int
 
 
 class Frage(TypedDict):
     "A required Angabe that is missing, with its question: it blocks the Freigabe."
-    frage: str
     norm: str
+    question: str
     schluessel: str
 
 
@@ -3232,20 +3175,20 @@ class Fragebogen(TypedDict):
     abschnitte: list[FragebogenAbschnitt]
     einreichung: Einreichung
     formularname: str
-    hinweise: list[str]
     nicht_enthalten: list[str]
+    notices: list[str]
     version: str
     wahlen: list[Wahl]
 
 
 class FragebogenAbschnitt(TypedDict):
     felder: list[tuple[str, str]]
-    titel: str
+    title: str
 
 
 class FragebogenPayload(TypedDict):
-    arbeitnehmer: NotRequired[int | None]
-    bankkonto_id: NotRequired[str | None]
+    bank_account_id: NotRequired[str | None]
+    employee: NotRequired[int | None]
     lohnsteuer: NotRequired[Decimal | str | None]
     taetigkeit: NotRequired[str]
     umsatz_folgejahr: NotRequired[Decimal | str | None]
@@ -3256,13 +3199,13 @@ class FragebogenPayload(TypedDict):
 
 class Freigabe(TypedDict):
     am: str
-    freigabe_id: str
     hash: str
-    ohne_vorgaenge: list[str]
+    release_id: str
+    state: str
     uebermittlung: NotRequired[Uebermittlung | None]
     version: int
     von: Any
-    zustand: str
+    without_cases: list[str]
 
 
 class Frist(TypedDict):
@@ -3273,25 +3216,25 @@ class Frist(TypedDict):
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
     folge_ohne_zahllast: NotRequired[str | None]
-    hinweis: str
     lage: Lage
     meldungsart: str
     norm: str
+    notice: str
+    payment_until: NotRequired[str | None]
+    period: ZeitraumInfo
     quelle_url: str
     schonfrist_bis: NotRequired[str | None]
     tage: int
     verschoben: list[Verschiebung]
-    zahlung_bis: NotRequired[str | None]
-    zeitraum: ZeitraumInfo
 
 
 class FristenListe(TypedDict):
     fristen: list[Frist]
-    jahr: int
+    year: int
 
 
 class FristenListePayload(TypedDict):
-    jahr: NotRequired[int | None]
+    year: NotRequired[int | None]
 
 
 class Fundstelle(TypedDict):
@@ -3301,7 +3244,7 @@ class Fundstelle(TypedDict):
 
 
 class Geheimnis(TypedDict):
-    geheimnis: str
+    secret: str
     webhook_id: str
 
 
@@ -3311,10 +3254,10 @@ class GelesenPayload(TypedDict):
 
 class GelesenerWert(TypedDict):
     feld: str
-    nummer: NotRequired[str | None]
+    number: NotRequired[str | None]
+    state: str
     uebernommen: bool
     wert: Decimal | str
-    zustand: str
 
 
 class Geloescht(TypedDict):
@@ -3329,27 +3272,27 @@ class Geloest(TypedDict):
 
 
 class Geprueft(TypedDict):
-    rueckfrage_id: NotRequired[str | None]
+    question_id: NotRequired[str | None]
 
 
 class Geschaeftspartner(TypedDict):
-    archiviert_am: NotRequired[str | None]
+    archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
+    business_partner_id: str
+    city: NotRequired[str | None]
+    created_at: str
     e_rechnung: NotRequired[EFormat | None]
-    email_rechnung: NotRequired[str | None]
-    erstellt_am: str
-    geschaeftspartner_id: str
+    email_invoice: NotRequired[str | None]
     kundenart: NotRequired[Kundenart | None]
     land: str
     leitweg_id: NotRequired[str | None]
     name: str
-    nummer: NotRequired[str | None]
-    ort: NotRequired[str | None]
-    plz: NotRequired[str | None]
-    rollen: list[PartnerRolle]
+    number: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
+    roles: list[PartnerRolle]
     sitz: Sitz
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
+    street: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
     ustid_pruefung: NotRequired[UstIdErgebnis | None]
     zahlungsziel_tage: NotRequired[int | None]
@@ -3357,20 +3300,20 @@ class Geschaeftspartner(TypedDict):
 
 class GeschaeftspartnerEingabe(TypedDict):
     beziehung: NotRequired[Beziehung | None]
+    business_partner_id: NotRequired[str | None]
+    city: NotRequired[str | None]
     e_rechnung: NotRequired[EFormat | None]
-    email_rechnung: NotRequired[str | None]
-    geschaeftspartner_id: NotRequired[str | None]
+    email_invoice: NotRequired[str | None]
     kundenart: NotRequired[Kundenart | None]
     land: NotRequired[str | None]
     leitweg_id: NotRequired[str | None]
     name: NotRequired[str | None]
-    nummer: NotRequired[str | None]
-    ort: NotRequired[str | None]
-    plz: NotRequired[str | None]
-    rollen: NotRequired[list[PartnerRolle] | None]
+    number: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
+    roles: NotRequired[list[PartnerRolle] | None]
     sitz: NotRequired[Sitz | None]
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
+    street: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
     zahlungsziel_tage: NotRequired[int | None]
 
@@ -3388,48 +3331,48 @@ class GesellschafterNeu(TypedDict):
 
 
 class GesellschafterStand(TypedDict):
-    anschrift: NotRequired[str]
-    art: Art
-    geburtsdatum: NotRequired[str | None]
+    date_of_birth: NotRequired[str | None]
     geschaeftsanteil: Decimal | str
-    gueltig_ab: str
     id: str | None
+    kind: Art
     kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
     kirchensteuermerkmal_am: NotRequired[str | None]
     name: str
-    prozent: Decimal | str
+    percent: Decimal | str
+    postal_address: NotRequired[str]
     staatsangehoerigkeiten: NotRequired[list[str]]
+    valid_from: str
     wohnort: NotRequired[str | None]
 
 
 class Gesendet(TypedDict):
-    rechnung_id: str
-    zustand: str
-    zustellung: RechnungZustellung
+    dispatch: RechnungZustellung
+    invoice_id: str
+    state: str
 
 
 class Gesetzt(TypedDict):
-    regeln: int
+    rules: int
 
 
 class Gespeichert(TypedDict):
     aufgestellt_am: str
     hash: str
     jahresabschluss_id: str
-    letzte_nummer: int
-    ueberholt: bool
+    last_number: int
+    superseded: bool
     version: int
 
 
 class Gesperrt(TypedDict):
     berichtigung_noetig: list[str]
-    grund: NotRequired[str | None]
-    jahr: int
     jahresabschluss_hash: str
-    letzte_nummer: int
+    last_number: int
     meldungen: list[str]
     offene_pruefungen: list[AbschlussPruefung]
+    reason: NotRequired[str | None]
     saldenvortrag_buchung: NotRequired[str | None]
+    year: int
 
 
 class GewErgebnis(TypedDict):
@@ -3440,13 +3383,13 @@ class GewErgebnis(TypedDict):
     hinzurechnung_8_nr_5: Decimal | str
     kuerzung_gewerbeverlust: Decimal | str
     kuerzungen: Decimal | str
-    markierungen: list[ErtragsteuerMarkierung]
+    markers: list[ErtragsteuerMarkierung]
     massgebender_gewerbeertrag: Decimal | str
-    rueckfragen: list[ErtragsteuerRueckfrage]
+    questions: list[ErtragsteuerRueckfrage]
+    rows: list[ErtragsteuerZeile]
     steuer: NotRequired[Decimal | str | None]
     steuermessbetrag: Decimal | str
     summe_finanzierungsanteile: Decimal | str
-    zeilen: list[ErtragsteuerZeile]
 
 
 class Gewerbesteuer(TypedDict):
@@ -3459,66 +3402,66 @@ class Gewerbesteuer(TypedDict):
 
 class GrenzenQuelle(TypedDict):
     abgerufen_am: str
-    gueltig_ab: str
     quelle_url: str
+    valid_from: str
 
 
 class GroesseMerkmale(TypedDict):
     "The marks at one Stichtag."
-    arbeitnehmer: Decimal | str
     bilanzsumme: Decimal | str
+    employee: Decimal | str
     umsatzerloese: Decimal | str
 
 
 class Groessenklasse(TypedDict):
-    fragen: list[str]
     klasse: NotRequired[GroesseKlasse | None]
     merkmale: GroesseMerkmale
+    prior_year: NotRequired[GroesseMerkmale | None]
+    questions: list[str]
     ueberschritten: NotRequired[GroesseKlasse | None]
-    vorjahr: NotRequired[GroesseMerkmale | None]
 
 
 class Groesste(TypedDict):
-    bezeichnung: str
-    kategorie: NotRequired[str | None]
+    category: NotRequired[str | None]
     konto: str
+    name: str
     wert: Decimal | str
 
 
 class GruendungSchritt(TypedDict):
-    art: NotRequired[str | None]
     aufgabe: str
-    datum: NotRequired[str | None]
+    date: NotRequired[str | None]
     erledigt_am: NotRequired[str | None]
-    hinweis: NotRequired[str | None]
     id: str
+    kind: NotRequired[str | None]
+    notice: NotRequired[str | None]
     spaetestens: NotRequired[str | None]
 
 
 class GruendungTage(TypedDict):
-    beginn: NotRequired[str | None]
     beurkundung: NotRequired[str | None]
     eintragung: NotRequired[str | None]
     erste_einstellung: NotRequired[str | None]
     gewerbeanzeige_am: NotRequired[str | None]
+    start: NotRequired[str | None]
     voraussichtliche_steuer: NotRequired[Decimal | str | None]
 
 
 class Gruendungscheckliste(TypedDict):
     in_gruendung: bool
     methode: str
-    schritte: list[GruendungSchritt]
+    steps: list[GruendungSchritt]
     tage: GruendungTage
     voranmeldungszeitraum: NotRequired[VazVorschlag | None]
 
 
 class GrundPayload(TypedDict):
-    grund: str
+    reason: str
 
 
 class GrundlagevorjahrVorjahr(TypedDict):
     lohnsteuer: Decimal | str
-    monate: int
+    months: int
 
 
 class GrundlageVorjahr(TypedDict):
@@ -3536,9 +3479,9 @@ class GrundlageNeu(TypedDict):
 
 
 class Gruppe(TypedDict):
-    anzahl: int
-    art: str
-    treffer: list[Treffer]
+    count: int
+    hits: list[Treffer]
+    kind: str
 
 
 class GueltigKategorie(TypedDict):
@@ -3582,17 +3525,17 @@ class GuvAusgabe(TypedDict):
     "The fields every report result carries."
     betrieb_id: str
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    ergebnis: Decimal | str
     ergebnis_vergleich: Decimal | str
+    file: NotRequired[ExportDatei | None]
     form: Form
-    hinweise: list[AuswertungHinweis]
     knoten: list[Knoten]
     kontenrahmen: KontenrahmenKurz
     letzte_buchung: NotRequired[str | None]
     nicht_zugeordnet: list[KontoWert]
+    notices: list[AuswertungHinweis]
+    period: AuswertungZeitraum
+    result: Decimal | str
     vergleich: NotRequired[AuswertungZeitraum | None]
-    zeitraum: AuswertungZeitraum
 
 
 class HashPayload(TypedDict):
@@ -3606,8 +3549,8 @@ class HerkunftGelesen(TypedDict):
 
 class HerkunftEntscheidung(TypedDict):
     "Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,\n`betrag`)."
-    gruende: list[str]
     quelle: Literal["entscheidung"]
+    reasons: list[str]
 
 
 class HerkunftGewaehlt(TypedDict):
@@ -3627,21 +3570,21 @@ class HinweisOut(TypedDict):
 
 
 class HinweisPayload(TypedDict):
-    jahr: int
     norm: str
-    titel: str
-    vorschlag: EstVorschlag
+    proposal: EstVorschlag
+    title: str
+    year: int
 
 
 class Hochrechnung(TypedDict):
     annahmen: list[str]
     bis: str
-    differenz: Decimal | str
+    difference: Decimal | str
     ergebnis_bisher: Decimal | str
     ergebnis_jahr: Decimal | str
-    hinweis: NotRequired[str | None]
     koerperschaftsteuer: Decimal | str
-    monate: int
+    months: int
+    notice: NotRequired[str | None]
     vorauszahlungen: Decimal | str
 
 
@@ -3651,19 +3594,19 @@ class Id(TypedDict):
 
 class Identitaet(TypedDict):
     "The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The\nCommand-Log keeps it with the new values."
-    anzeigename: str
+    display_name: str
     steuernummer: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
 
 
 class Import(TypedDict):
     anfangssaldo: NotRequired[Saldo | None]
-    bankkonto_id: str
+    bank_account_id: str
     beleg_id: str
-    einlieferung_id: str
+    delivery_id: str
     endsaldo: NotRequired[Saldo | None]
     format: str
-    rueckfrage_ids: list[str]
+    question_ids: list[str]
     saldo: Saldo
     umsatz_ids: list[str]
     zeilen_bekannt: int
@@ -3672,23 +3615,23 @@ class Import(TypedDict):
 
 
 class ImportPayload(TypedDict):
-    inhalt: str
+    assignment: NotRequired[dict[str, str] | None]
+    content: str
     kundenart: NotRequired[Kundenart | None]
-    rolle: PartnerRolle
-    vorschau: bool
-    zuordnung: NotRequired[dict[str, str] | None]
+    preview: bool
+    role: PartnerRolle
 
 
 class ImportSpalte(TypedDict):
-    erster_wert: str
+    column: int
     feld: str
+    first_value: str
     name: str
-    spalte: int
 
 
 class ImportZeile(TypedDict):
-    fehler: NotRequired[str | None]
-    geschaeftspartner_id: NotRequired[str | None]
+    business_partner_id: NotRequired[str | None]
+    error: NotRequired[str | None]
     name: str
     status: str
     zeile: int
@@ -3696,12 +3639,12 @@ class ImportZeile(TypedDict):
 
 class Info(TypedDict):
     app: NotRequired[str | None]
-    bezeichnung: str
-    erstellt_am: str
-    freigabeklassen: list[str]
-    gueltig_bis: NotRequired[str | None]
+    approval_classes: list[str]
+    created_at: str
     id: str
+    name: str
     status: str
+    valid_until: NotRequired[str | None]
     widerrufen_am: NotRequired[str | None]
 
 
@@ -3710,6 +3653,7 @@ class Installation(TypedDict):
     agb: NotRequired[str | None]
     avv: NotRequired[str | None]
     datenschutz: NotRequired[str | None]
+    dispatch: EinrichtungZustellung
     eingerichtet: bool
     erweiterung: NotRequired[str | None]
     gehostet: bool
@@ -3719,7 +3663,6 @@ class Installation(TypedDict):
     nicht_angeboten: list[str]
     rechtstexte: list[Rechtstext]
     registrierung: Registrierung
-    zustellung: EinrichtungZustellung
 
 
 class JahrMeldungBegonnen(TypedDict):
@@ -3729,80 +3672,80 @@ class JahrMeldungBegonnen(TypedDict):
 
 class JahrMeldungBlattzeile(TypedDict):
     "One entry of the input sheet: the line of the scheme, its label and the value."
-    bezeichnung: str
     formularzeile: NotRequired[str | None]
+    name: str
     nr: NotRequired[int | None]
     wert: str
 
 
 class JahrMeldungExternErfasst(TypedDict):
     meldung: str
-    uebermittelt_am: str
+    transmitted_on: str
     version: int
 
 
 class JahrMeldungExternPayload(TypedDict):
-    jahr: int
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     werte: NotRequired[dict[str, str] | None]
+    year: int
 
 
 class JahrMeldungFreigebenPayload(TypedDict):
-    geprueft: bool
+    checked: bool
     hash: str
-    jahr: int
     markierungen_gesehen: NotRequired[bool]
+    year: int
 
 
 class JahrMeldungFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
 
 
 class JahrMeldungJahrPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class JahrMeldungMarkierung(TypedDict):
     "A question of judgement the person confirms having seen before the Freigabe."
-    ausloeser: list[str]
     norm: str
     schluessel: str
-    titel: str
+    title: str
+    trigger: list[str]
 
 
 class JahrMeldungVermerkenPayload(TypedDict):
-    jahr: int
     transferticket: str
+    year: int
 
 
 class JahrMeldungVermerkt(TypedDict):
     abschluss: NotRequired[Decimal | str | None]
-    hinweis: str
     meldung: str
-    uebermittelt_am: str
+    notice: str
+    transmitted_on: str
 
 
 class JahrMeldungZeile(TypedDict):
     "One line of a scheme as shown and as entered."
-    bezeichnung: str
     formularzeile: NotRequired[str | None]
-    herkunft: str
+    name: str
     nr: NotRequired[int | None]
+    origin: str
     schluessel: str
     wert: NotRequired[Decimal | str | None]
 
 
 class JahrOut(TypedDict):
-    jahr: int
+    year: int
 
 
 class JahresabschlussAusgabe(TypedDict):
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gespeichert: NotRequired[Gespeichert | None]
+    file: NotRequired[ExportDatei | None]
+    saved: NotRequired[Gespeichert | None]
     werte: Werte
 
 
@@ -3814,45 +3757,45 @@ class Jahresmeldung(TypedDict):
     berichtigung: bool
     frist: NotRequired[str | None]
     frist_bezeichnung: str
-    jahr: int
-    markierungen: list[JahrMeldungMarkierung]
+    markers: list[JahrMeldungMarkierung]
     meldung: str
     meldungsart: str
-    naechster_schritt: str
+    next_step: str
     nicht_unterstuetzt: NotRequired[str | None]
-    rueckfragen: list[Frage]
+    questions: list[Frage]
+    rows: list[JahrMeldungZeile]
     stand: Any
     stand_hash: str
-    uebermittelt: list[Abgegeben]
+    state: str
+    transmitted: list[Abgegeben]
     version: int
-    warnungen: list[Warnung]
-    zeilen: list[JahrMeldungZeile]
-    zustand: str
+    warnings: list[Warnung]
+    year: int
 
 
 class Journal(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
+    file: NotRequired[ExportDatei | None]
     haben: Decimal | str
-    pro_seite: int
+    page: int
+    per_page: int
+    rows: list[JournalZeile]
     saldo: Decimal | str
-    seite: int
     soll: Decimal | str
-    zeilen: list[JournalZeile]
+    total: int
 
 
 class JournalGebucht(TypedDict):
     buchung_id: str
-    nummer: int
+    number: int
 
 
 class JournalKlasse(TypedDict):
-    bezeichnung: str
     klasse: int
     konten: list[Konto]
+    name: str
     saldo: Decimal | str
 
 
@@ -3864,38 +3807,38 @@ class JournalKorrigiert(TypedDict):
 class JournalZeile(TypedDict):
     "A row of the Journal list: a Buchung with what the list filters and searches by."
     actor: Any
-    art: str
-    begruendung: NotRequired[str | None]
     belege: list[BelegKurz]
     betrieb_id: str
     buchung_id: str
-    datum: str
-    erstellt_am: str
+    case_id: NotRequired[str | None]
+    created_at: str
+    date: str
     haben: Decimal | str
+    kind: str
     konto: list[str]
     korrektur_von: NotRequired[str | None]
     korrigiert_durch: NotRequired[str | None]
-    nummer: int
+    number: int
+    rationale: NotRequired[str | None]
+    rows: list[Buchungszeile]
+    search_text: str
     soll: Decimal | str
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
-    suchtext: str
     text: str
-    vorgang_id: NotRequired[str | None]
-    zeilen: list[Buchungszeile]
 
 
 class Kalender(TypedDict):
     angaben: AngabenPayload
     eintraege: list[KalenderEintrag]
-    jahr: int
+    year: int
 
 
 class KalenderEintrag(TypedDict):
-    datum: NotRequired[str | None]
-    hinweis: NotRequired[str | None]
+    date: NotRequired[str | None]
     id: str
     norm: str
+    notice: NotRequired[str | None]
     pflicht: str
     trifft_zu: bool
     verweis: NotRequired[str | None]
@@ -3904,7 +3847,7 @@ class KalenderEintrag(TypedDict):
 
 
 class KalenderPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class Kanaele(TypedDict):
@@ -3914,27 +3857,27 @@ class Kanaele(TypedDict):
 
 
 class Kandidat(TypedDict):
-    art: str
-    betrag: Decimal | str
+    amount: Decimal | str
     buchung_id: NotRequired[str | None]
-    datum: str
-    gruende: list[AbgleichGrund]
+    date: str
+    kind: str
     lauf_id: NotRequired[str | None]
     passt: bool
     posten_id: NotRequired[str | None]
+    reasons: list[AbgleichGrund]
     text: str
     umsatz_id: NotRequired[str | None]
 
 
 class KanzleiZeile(TypedDict):
-    anzeigename: str
-    art: Zugriffsart
+    access_since: str
     beruf: NotRequired[Beruf | None]
+    display_name: str
+    kind: Zugriffsart
     mandant_id: str
     meldungen_ohne_pruefvermerk: int
     naechste_frist: NotRequired[NaechsteFrist | None]
-    rueckfragen_offen: int
-    zugriff_seit: str
+    questions_open: int
 
 
 class Kasse(TypedDict):
@@ -3947,15 +3890,15 @@ class Kasse(TypedDict):
 
 
 class KasseEintrag(TypedDict):
-    art: str
+    amount: Decimal | str
     beleg_id: NotRequired[str | None]
     bestand: Decimal | str
-    betrag: Decimal | str
     buchung_id: str
-    datum: str
+    date: str
     eintrag_id: str
-    erfasst_am: str
-    nummer: int
+    kind: str
+    number: int
+    recorded_at: str
     spaet: bool
     storno_von: NotRequired[str | None]
     text: str
@@ -3977,7 +3920,7 @@ class Kassenbuch(TypedDict):
 
 
 class Kassensturz(TypedDict):
-    differenz: Decimal | str
+    difference: Decimal | str
     eintrag: NotRequired[Eingetragen | None]
     gezaehlt: Decimal | str
     sollbestand: Decimal | str
@@ -4006,54 +3949,54 @@ class Kategorie(TypedDict):
 
 
 class KategorieVorschlagEntschieden(TypedDict):
-    ergebnis: KategorieVorschlagErgebnis
-    rueckfrage_id: NotRequired[str | None]
-    rueckfrage_ids: list[str]
+    question_id: NotRequired[str | None]
+    question_ids: list[str]
+    result: KategorieVorschlagErgebnis
 
 
 class KategorienPayload(TypedDict):
-    datum: str
-    richtung: NotRequired[str | None]
+    date: str
+    direction: NotRequired[str | None]
 
 
 class Kennzahlen(TypedDict):
-    ergebnis: AuswertungKennzahl
     liquiditaet: AuswertungKennzahl
     offene_forderungen: AuswertungKennzahl
+    result: AuswertungKennzahl
     umsatz: AuswertungKennzahl
 
 
 class Kennzahlwert(TypedDict):
-    art: str
     betriebe: list[BetriebAnteil]
-    bezeichnung: str
     buchungen: list[Beitrag]
-    datum: NotRequired[str | None]
-    differenz: Decimal | str
+    date: NotRequired[str | None]
+    difference: Decimal | str
     einheit: str
     exakt: Decimal | str
     gemeldet: Decimal | str
-    hinweis: NotRequired[str | None]
     kennzahl: NotRequired[str | None]
+    kind: str
     label: str
+    name: str
+    notice: NotRequired[str | None]
     quelle: Fundstelle
     schluessel: str
     zeile: int
 
 
 class Kirchensteuermerkmal(TypedDict):
-    jahr: int
     satz: Decimal | str
+    year: int
 
 
 class KirchensteuersatzPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    jahr: int
     satz: Decimal | str
+    year: int
 
 
 class KleinunternehmerJahrPayload(TypedDict):
-    jahr: NotRequired[int | None]
+    year: NotRequired[int | None]
 
 
 class KleinunternehmerStatus(TypedDict):
@@ -4061,24 +4004,24 @@ class KleinunternehmerStatus(TypedDict):
     gesamtumsatz: Umsatz
     grenzen: GrenzenQuelle
     gruendungsjahr: bool
-    jahr: int
     kleinunternehmer: bool
-    rueckfrage: NotRequired[EingangRueckfrage | None]
+    prior_year: Vorjahr
+    question: NotRequired[EingangRueckfrage | None]
     taetigkeit_beginn: NotRequired[str | None]
     verzicht: NotRequired[Verzicht | None]
-    vorjahr: Vorjahr
     wechsel: NotRequired[Wechsel | None]
+    year: int
 
 
 class Knoten(TypedDict):
-    bezeichnung: str
     davon: NotRequired[KontoWert | None]
-    ebene: int
     kinder: list[Knoten]
     konten: list[KontoWert]
+    level: int
+    name: str
     norm: str
     position: str
-    summe: bool
+    total: bool
     vergleich: Decimal | str
     wert: Decimal | str
 
@@ -4099,8 +4042,8 @@ class KontenrahmenGewaehlt(TypedDict):
 
 
 class KontenrahmenKurz(TypedDict):
-    gueltig_ab: str
     kennung: str
+    valid_from: str
 
 
 class KontenrahmenWahl(TypedDict):
@@ -4111,19 +4054,19 @@ class KontenrahmenWahl(TypedDict):
 class Konto(TypedDict):
     "A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own."
     abgerufen_am: NotRequired[str | None]
-    art: str
-    bezeichnung: str
     eigenes: bool
     eigenkapital: NotRequired[str | None]
+    kind: str
     klasse: int
+    name: str
     norm: NotRequired[str | None]
-    nummer: str
+    number: str
     position: NotRequired[str | None]
     position_bezeichnung: NotRequired[str | None]
     position_gegenseite: NotRequired[str | None]
     posten: NotRequired[str | None]
     quelle_url: NotRequired[str | None]
-    rolle: NotRequired[str | None]
+    role: NotRequired[str | None]
     saldo: NotRequired[Decimal | str | None]
     seitenwechsel: NotRequired[str | None]
     skr04: NotRequired[str | None]
@@ -4131,28 +4074,28 @@ class Konto(TypedDict):
 
 
 class KontoKurz(TypedDict):
-    bankkonto_id: str
+    bank_account_id: str
     konto: str
     name: str
 
 
 class KontoNeu(TypedDict):
-    art: str
     betrieb_id: NotRequired[str | None]
-    bezeichnung: str
-    nummer: str
+    kind: str
+    name: str
+    number: str
 
 
 class KontoPayload(TypedDict):
-    art: str
-    bezeichnung: str
+    kind: str
     konto: str
+    name: str
     umstieg_id: str
 
 
 class KontoWert(TypedDict):
-    bezeichnung: str
     konto: NotRequired[str | None]
+    name: str
     vergleich: Decimal | str
     virtuell: NotRequired[str | None]
     wert: Decimal | str
@@ -4170,54 +4113,54 @@ class KorrigierenPayload(TypedDict):
 
 
 class Kostenstelle(TypedDict):
-    angelegt_am: str
-    archiviert_am: NotRequired[str | None]
-    bezeichnung: str
-    kostenstelle_id: str
-    nummer: str
+    archived_at: NotRequired[str | None]
+    cost_center_id: str
+    created_at: str
+    name: str
+    number: str
 
 
 class KostenstelleId(TypedDict):
-    kostenstelle_id: str
+    cost_center_id: str
 
 
 class KostenstelleNeu(TypedDict):
-    bezeichnung: str
-    nummer: str
+    name: str
+    number: str
 
 
 class KostenstelleZeile(TypedDict):
-    angelegt_am: str
-    archiviert_am: NotRequired[str | None]
-    bezeichnung: str
-    kostenstelle_id: str
-    nummer: str
-    zustand: str
+    archived_at: NotRequired[str | None]
+    cost_center_id: str
+    created_at: str
+    name: str
+    number: str
+    state: str
 
 
 class KostenstellenAusgabe(TypedDict):
     "The fields every report result carries."
     betrieb_id: str
+    cost_centers: list[KostenstellenZeile]
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    hinweise: list[AuswertungHinweis]
+    file: NotRequired[ExportDatei | None]
     kontenrahmen: KontenrahmenKurz
-    kostenstellen: list[KostenstellenZeile]
     letzte_buchung: NotRequired[str | None]
+    notices: list[AuswertungHinweis]
+    period: AuswertungZeitraum
     vergleich: NotRequired[AuswertungZeitraum | None]
-    zeitraum: AuswertungZeitraum
 
 
 class KostenstellenZeile(TypedDict):
-    archiviert: bool
+    archived: bool
     aufwand: Decimal | str
-    bezeichnung: str
-    ergebnis: Decimal | str
+    cost_center_id: NotRequired[str | None]
     ergebnis_vergleich: Decimal | str
     ertrag: Decimal | str
     konten: list[KontoWert]
-    kostenstelle_id: NotRequired[str | None]
-    nummer: NotRequired[str | None]
+    name: str
+    number: NotRequired[str | None]
+    result: Decimal | str
 
 
 class KrankenkasseId(TypedDict):
@@ -4226,7 +4169,6 @@ class KrankenkasseId(TypedDict):
 
 class KrankenkasseNeu(TypedDict):
     betriebsnummer: str
-    gueltig_ab: str
     iban: NotRequired[str | None]
     knappschaft: NotRequired[bool]
     krankenkasse_id: NotRequired[str | None]
@@ -4235,12 +4177,12 @@ class KrankenkasseNeu(TypedDict):
     sitz_land: str
     umlagesatz_u1: Decimal | str
     umlagesatz_u2: Decimal | str
+    valid_from: str
     zusatzbeitragssatz: Decimal | str
 
 
 class KrankenkasseZeile(TypedDict):
     betriebsnummer: str
-    gueltig_ab: str
     iban: NotRequired[str | None]
     knappschaft: bool
     krankenkasse_id: str
@@ -4249,6 +4191,7 @@ class KrankenkasseZeile(TypedDict):
     sitz_land: str
     umlagesatz_u1: Decimal | str
     umlagesatz_u2: Decimal | str
+    valid_from: str
     zusatzbeitragssatz: Decimal | str
 
 
@@ -4257,15 +4200,15 @@ class KrankenkassenAusgabe(TypedDict):
 
 
 class KuenstlerPayload(TypedDict):
-    geschaeftspartner_id: str
+    business_partner_id: str
     kuenstler: bool
 
 
 class Kurs(TypedDict):
     "A rate found for a currency and month."
+    exchange_rate: Decimal | str
     fundstelle: str
-    kurs: Decimal | str
-    monat: str
+    month: str
     quelle: str
     quelle_url: NotRequired[str | None]
     veroeffentlicht_am: NotRequired[str | None]
@@ -4273,18 +4216,18 @@ class Kurs(TypedDict):
 
 
 class KursEingabe(TypedDict):
+    exchange_rate: Decimal | str
     fundstelle: str
-    kurs: Decimal | str
-    monat: str
-    rueckfrage_id: NotRequired[str | None]
+    month: str
+    question_id: NotRequired[str | None]
     veroeffentlicht_am: str
     waehrung: str
 
 
 class KursErfasst(TypedDict):
     buchung_id: NotRequired[str | None]
-    kurs: Decimal | str
-    monat: str
+    exchange_rate: Decimal | str
+    month: str
     waehrung: str
 
 
@@ -4308,19 +4251,19 @@ class Leistungszeitraum(TypedDict):
 class LesenPayload(TypedDict):
     form: NotRequired[Form | None]
     format: NotRequired[Format]
-    jahr: int
-    vorschau: NotRequired[bool]
+    preview: NotRequired[bool]
+    year: int
 
 
 class Lieferung(TypedDict):
     anfangssaldo: Saldo
-    bankkonto_id: str
+    bank_account_id: str
     endsaldo: Saldo
     umsaetze: list[UmsatzEingabe]
 
 
 class Link(TypedDict):
-    einladung_id: str
+    invitation_id: str
     link: str
 
 
@@ -4329,218 +4272,214 @@ class LiquiditaetAusgabe(TypedDict):
     bestand: Bestand
     betrieb_id: str
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    heute: str
-    hinweise: list[AuswertungHinweis]
+    file: NotRequired[ExportDatei | None]
     kontenrahmen: KontenrahmenKurz
     letzte_bankdaten: NotRequired[str | None]
     letzte_buchung: NotRequired[str | None]
+    notices: list[AuswertungHinweis]
+    period: AuswertungZeitraum
     posten: list[Zahlungsposten]
+    today: str
     vergleich: NotRequired[AuswertungZeitraum | None]
     wochen: list[Woche]
-    zeitraum: AuswertungZeitraum
-
-
-class ListPayload(TypedDict):
-    arbeitnehmer_id: str
 
 
 class ListeAngebot(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Angebot]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Angebot]
+    total: int
 
 
 class ListeAnyValue(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Any]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Any]
+    total: int
 
 
 class ListeAutomatisierungsregel(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Automatisierungsregel]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Automatisierungsregel]
+    total: int
 
 
 class ListeBelegzeile(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Belegzeile]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Belegzeile]
+    total: int
 
 
 class ListeBenachrichtigung(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Benachrichtigung]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Benachrichtigung]
+    total: int
 
 
 class ListeBestaetigung(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Bestaetigung]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Bestaetigung]
+    total: int
 
 
 class ListeEingangsrechnungszeile(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Eingangsrechnungszeile]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Eingangsrechnungszeile]
+    total: int
 
 
 class ListeEreigniszeile(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Ereigniszeile]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Ereigniszeile]
+    total: int
 
 
 class ListeFixkosten(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Fixkosten]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Fixkosten]
+    total: int
 
 
 class ListeInfo(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Info]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Info]
+    total: int
 
 
 class ListeKostenstelleZeile(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[KostenstelleZeile]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[KostenstelleZeile]
+    total: int
 
 
 class ListeMandantKurz(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[MandantKurz]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[MandantKurz]
+    total: int
 
 
 class ListeSerie(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Serie]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Serie]
+    total: int
 
 
 class ListeSitzungInfo(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[SitzungInfo]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[SitzungInfo]
+    total: int
 
 
 class ListeTeamzeile(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Teamzeile]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Teamzeile]
+    total: int
 
 
 class ListeVerlaufseintrag(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Verlaufseintrag]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Verlaufseintrag]
+    total: int
 
 
 class ListeVorgangszeile(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[Vorgangszeile]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Vorgangszeile]
+    total: int
 
 
 class ListeWebhookZustellung(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    zeilen: list[WebhookZustellung]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[WebhookZustellung]
+    total: int
 
 
 class Listenabfrage(TypedDict):
@@ -4548,9 +4487,9 @@ class Listenabfrage(TypedDict):
     bis: NotRequired[str | None]
     filter: NotRequired[dict[str, list[str]]]
     format: NotRequired[Format]
-    pro_seite: NotRequired[int | None]
-    seite: NotRequired[int | None]
-    sortierung: NotRequired[str | None]
+    page: NotRequired[int | None]
+    per_page: NotRequired[int | None]
+    sorting: NotRequired[str | None]
     text: NotRequired[str | None]
     von: NotRequired[str | None]
 
@@ -4560,10 +4499,10 @@ class LohnBetriebPayload(TypedDict):
 
 
 class LohnBezahlt(TypedDict):
-    bankumsatz_id: NotRequired[str | None]
-    betrag: Decimal | str
+    amount: Decimal | str
+    bank_transaction_id: NotRequired[str | None]
     buchung_id: str
-    datum: str
+    date: str
     lohn_zahlung_id: str
 
 
@@ -4577,16 +4516,12 @@ class LohnEinstellungen(TypedDict):
 class LohnEinstellungenAngaben(TypedDict):
     anmeldungszeitraum: NotRequired[Anmeldungszeitraum | None]
     betriebsnummer: NotRequired[str | None]
-    contribution_estimate: NotRequired[ContributionEstimateProcedure | None]
     finanzamt_iban: NotRequired[str | None]
     land: str
     lohnsteuer_finanzamt: NotRequired[str | None]
     lohnsteuer_steuernummer: NotRequired[str | None]
     minijob_lastschriftmandat: NotRequired[bool]
-    sofortmeldung_branch: NotRequired[bool | None]
     u1_pflichtig: bool
-    uv_hoechstjahresarbeitsverdienst: NotRequired[Decimal | str | None]
-    uv_unternehmensnummer: NotRequired[str | None]
 
 
 class LohnKorrigiert(TypedDict):
@@ -4597,18 +4532,18 @@ class LohnKorrigiert(TypedDict):
 class LohnLauf(TypedDict):
     beleg_id: str
     buchungen: list[str]
-    ergebnis: Any
-    ersetzt: bool
     lohnlauf_id: str
     lohnzahlung: str
-    monat: str
+    month: str
+    replaced: bool
+    result: Any
 
 
 class LohnNichtUeberwiesen(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
+    due: NotRequired[str | None]
     empfaenger: str
-    faellig: NotRequired[str | None]
-    grund: str
+    reason: str
     schluessel: str
     verwendungszweck: NotRequired[str | None]
 
@@ -4619,25 +4554,25 @@ class LohnOk(TypedDict):
 
 class LohnVorschlag(TypedDict):
     massgebende_lohnsteuer: Decimal | str
-    vorschlag: Anmeldungszeitraum
+    proposal: Anmeldungszeitraum
 
 
 class LohnVorschlagPayload(TypedDict):
     grundlage: Grundlage
-    jahr: int
+    year: int
 
 
 class LohnZahlungKandidat(TypedDict):
-    bankumsatz_id: str
+    bank_transaction_id: str
     buchungstag: str
 
 
 class LohnZahlungVermerkenPayload(TypedDict):
-    bankkonto_id: NotRequired[str | None]
-    bankumsatz_id: NotRequired[str | None]
+    bank_account_id: NotRequired[str | None]
+    bank_transaction_id: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
-    datum: NotRequired[str | None]
-    monat: str
+    date: NotRequired[str | None]
+    month: str
     posten: str
 
 
@@ -4657,75 +4592,66 @@ class LohnZahlungZuruecknehmenPayload(TypedDict):
 class LohnZahlungen(TypedDict):
     abgerechnet: bool
     lohnzahlung: NotRequired[str | None]
-    monat: str
+    month: str
     posten: list[LohnZahlungsposten]
 
 
 class LohnZahlungsdatei(TypedDict):
-    anzahl: int
-    dateiname: str
-    inhalt: str
+    content: str
+    count: int
+    file_name: str
     nicht_erzeugt: list[LohnNichtUeberwiesen]
-    summe: Decimal | str
+    total: Decimal | str
 
 
 class LohnZahlungsdateiPayload(TypedDict):
     ausfuehrung: str
-    bankkonto_id: NotRequired[str | None]
+    bank_account_id: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
-    gruppe: LohnZahlungsgruppe
-    monat: str
+    group: LohnZahlungsgruppe
+    month: str
     verwendungszwecke: NotRequired[dict[str, str]]
 
 
 class LohnZahlungsposten(TypedDict):
-    betrag: Decimal | str
-    bezahlt: NotRequired[LohnBezahlt | None]
+    amount: Decimal | str
+    candidate: NotRequired[LohnZahlungKandidat | None]
+    due: NotRequired[str | None]
     empfaenger: str
-    faellig: NotRequired[str | None]
-    gruppe: LohnZahlungsgruppe
-    hinweis: NotRequired[str | None]
+    group: LohnZahlungsgruppe
     iban: NotRequired[str | None]
-    kandidat: NotRequired[LohnZahlungKandidat | None]
     lastschrift: bool
-    regel: str
+    notice: NotRequired[str | None]
+    paid: NotRequired[LohnBezahlt | None]
+    rule: str
     schluessel: str
     verwendungszweck: NotRequired[str | None]
 
 
 class Lohnkonto(TypedDict):
-    arbeitnehmer_id: str
-    file: NotRequired[PayrollDocumentFile | None]
-    geburtsdatum: NotRequired[str | None]
-    identifikationsnummer: NotRequired[str | None]
-    jahr: int
+    employee_id: str
     name: str
     personalnummer: int
-    postal_address: NotRequired[str | None]
-    retain_until: NotRequired[str | None]
-    summe: LohnkontoZeile
-    zeilen: list[LohnkontoZeile]
+    rows: list[LohnkontoZeile]
+    total: LohnkontoZeile
+    year: int
 
 
 class LohnkontoPayload(TypedDict):
-    arbeitnehmer_id: str
-    jahr: int
+    employee_id: str
+    year: int
 
 
 class LohnkontoZeile(TypedDict):
-    "One Lohnzahlung on the Lohnkonto (§ 4 Abs. 2 LStDV): the settled Abrechnung of a month,\ncontributions as the Arbeitnehmer's shares per branch, the Lohnsteuerabzugsmerkmale it used."
+    "One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the\nArbeitnehmer's shares per branch."
     arbeitslosenversicherung: Decimal | str
     brutto: Decimal | str
-    elstam_read_on: NotRequired[str | None]
     kirchensteuer: Decimal | str
     krankenversicherung: Decimal | str
     lohnsteuer: Decimal | str
-    lohnsteuerabzugsmerkmale: NotRequired[LohnsteuerMerkmale | None]
     lohnzahlung: NotRequired[str | None]
-    monat: str
+    month: str
     nettolohn: Decimal | str
-    pauschal_besteuert: Decimal | str
-    pauschsteuer: Decimal | str
     pflegeversicherung: Decimal | str
     rentenversicherung: Decimal | str
     solidaritaetszuschlag: Decimal | str
@@ -4735,9 +4661,7 @@ class LohnsteuerMerkmale(TypedDict):
     "Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG)."
     andere_konfession: NotRequired[bool]
     faktor: NotRequired[Decimal | str | None]
-    freibetrag_jahr: NotRequired[Decimal | str]
     freibetrag_monat: NotRequired[Decimal | str]
-    hinzurechnungsbetrag_jahr: NotRequired[Decimal | str]
     hinzurechnungsbetrag_monat: NotRequired[Decimal | str]
     kinderfreibetraege: NotRequired[Decimal | str]
     kirchensteuer_kappung: NotRequired[bool]
@@ -4747,37 +4671,37 @@ class LohnsteuerMerkmale(TypedDict):
 
 
 class Lohnsteuerbescheinigung(TypedDict):
-    arbeitnehmer_id: str
     bis: str
+    date_of_birth: NotRequired[str | None]
+    employee_id: str
     finanzamt: NotRequired[str | None]
     frist: str
-    geburtsdatum: NotRequired[str | None]
-    jahr: int
     merkmale: LohnsteuerMerkmale
     name: str
     personalnummer: int
-    rueckfrage: NotRequired[str | None]
+    question: NotRequired[str | None]
+    rows: list[LohnsteuerbescheinigungZeile]
     steuernummer: NotRequired[str | None]
     von: str
-    zeilen: list[LohnsteuerbescheinigungZeile]
+    year: int
 
 
 class LohnsteuerbescheinigungPayload(TypedDict):
-    arbeitnehmer_id: str
-    jahr: int
+    employee_id: str
+    year: int
 
 
 class LohnsteuerbescheinigungZeile(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     bestandteile: list[tuple[str, Decimal | str]]
-    betrag: NotRequired[Decimal | str | None]
-    bezeichnung: str
+    name: str
     nr: str
 
 
 class LstaAbweichung(TypedDict):
     berechnet: NotRequired[str | None]
     kennzahl: str
-    uebermittelt: NotRequired[str | None]
+    transmitted: NotRequired[str | None]
 
 
 class LstaBegonnen(TypedDict):
@@ -4786,23 +4710,23 @@ class LstaBegonnen(TypedDict):
 
 
 class LstaBlattzeile(TypedDict):
-    bezeichnung: str
     kennzahl: NotRequired[str | None]
+    name: str
     wert: str
     zeile: NotRequired[int | None]
 
 
 class LstaEingabeblatt(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
-    veraltet: bool
+    outdated: bool
+    release_id: str
+    rows: list[LstaBlattzeile]
     version: int
-    zeilen: list[LstaBlattzeile]
 
 
 class LstaExtern(TypedDict):
-    abweichungen: list[LstaAbweichung]
+    deviations: list[LstaAbweichung]
     meldung: str
     uebermittlung_id: str
     version: int
@@ -4810,36 +4734,36 @@ class LstaExtern(TypedDict):
 
 class LstaExternPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
+    period: str
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     werte: dict[str, str]
-    zeitraum: str
 
 
 class LstaFreigabe(TypedDict):
     am: str
-    freigabe_id: str
     hash: str
+    release_id: str
+    state: str
     version: int
-    zustand: str
 
 
 class LstaFreigebenPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    geprueft: bool
+    checked: bool
     hash: str
-    zeitraum: str
+    period: str
 
 
 class LstaFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
     version: int
 
 
 class LstaListe(TypedDict):
-    zeilen: list[LstaZeile]
+    rows: list[LstaZeile]
 
 
 class LstaListePayload(TypedDict):
@@ -4847,17 +4771,17 @@ class LstaListePayload(TypedDict):
 
 
 class LstaNichtUnterstuetzt(TypedDict):
-    grund: str
     kennzahl: str
+    reason: str
 
 
 class LstaRueckfrageKz86(TypedDict):
     "The Rückfrage on Kennzahl 86 of a period whose staff changed."
-    am_ende: int
+    at_end: int
     beschaeftigt: int
     bestaetigt: NotRequired[int | None]
     mit_lohn: int
-    vorschlag: int
+    proposal: int
 
 
 class LstaSchritt(TypedDict):
@@ -4867,55 +4791,55 @@ class LstaSchritt(TypedDict):
 
 class LstaVermerkenPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
+    period: str
     transferticket: str
-    zeitraum: str
 
 
 class LstaVermerkt(TypedDict):
-    naechster_schritt: LstaSchritt
+    next_step: LstaSchritt
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     uebermittlung_id: str
     version: int
 
 
 class LstaVersion(TypedDict):
     transferticket: NotRequired[str | None]
-    uebermittelt_am: NotRequired[str | None]
+    transmitted_on: NotRequired[str | None]
     version: int
     weg: str
 
 
 class LstaZahlBestaetigt(TypedDict):
-    anzahl: int
+    count: int
     meldung: str
-    vorschlag: int
+    proposal: int
 
 
 class LstaZahlPayload(TypedDict):
-    anzahl: int
     betrieb_id: NotRequired[str | None]
-    zeitraum: str
+    count: int
+    period: str
 
 
 class LstaZeile(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
+    amount: NotRequired[Decimal | str | None]
     frist: NotRequired[str | None]
     meldung: NotRequired[str | None]
-    naechster_schritt: LstaSchritt
+    next_step: LstaSchritt
+    payment_until: NotRequired[str | None]
+    period: str
+    state: str
     version: NotRequired[int | None]
-    zahlung_bis: NotRequired[str | None]
-    zeitraum: str
-    zustand: str
 
 
 class MahnEinstellungen(TypedDict):
-    absender_email: NotRequired[str | None]
     automatisch_erstellen: bool
     hinweis_30_tage: NotRequired[bool]
     jahr_365: NotRequired[bool]
     pauschale_als_kosten: NotRequired[bool]
     pauschale_fordern: NotRequired[bool]
+    sender_email: NotRequired[str | None]
     stufen: list[Stufe]
     verzugszinsen: bool
     vor_dem_senden_bestaetigen: bool
@@ -4924,64 +4848,64 @@ class MahnEinstellungen(TypedDict):
 
 class MahnListe(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Mahnzeile]
     summe: Decimal | str
     summe_gebuehren: Decimal | str
-    summe_offen: Decimal | str
     summe_zinsen: Decimal | str
-    zeilen: list[Mahnzeile]
+    total: int
+    total_open: Decimal | str
 
 
 class MahnSchritt(TypedDict):
     code: str
-    datum: NotRequired[str | None]
+    date: NotRequired[str | None]
     text: str
 
 
 class Mahnfall(TypedDict):
     aussetzung: NotRequired[Aussetzung | None]
     bankdaten: Bankdaten
-    entwurf: NotRequired[Mahnung | None]
+    draft: NotRequired[Mahnung | None]
     gebuehren: Decimal | str
+    invoice: Rechnungszeile
     kosten_offen: Decimal | str
+    level: int
     mahnungen: list[Mahnung]
-    naechste_stufe: NotRequired[NaechsteStufe | None]
+    next_level: NotRequired[NaechsteStufe | None]
     offen: Decimal | str
     pauschale: NotRequired[Decimal | str | None]
-    rechnung: Rechnungszeile
-    rueckfrage: NotRequired[EingangRueckfrage | None]
-    stufe: int
+    question: NotRequired[EingangRueckfrage | None]
+    state: str
     verzug: NotRequired[Verzug | None]
     zinsen: Zinsaufstellung
-    zustand: str
 
 
 class MahnfallId(TypedDict):
-    rechnung_id: str
+    invoice_id: str
 
 
 class Mahnung(TypedDict):
-    betreff: str
-    datei: RechnungDatei
-    erstellt_am: str
-    erstellt_von: Any
+    created_at: str
+    created_by: Any
+    dispatch: NotRequired[RechnungZustellung | None]
+    file: RechnungDatei
     gebuehr: Decimal | str
     gebuehren_bisher: Decimal | str
-    gesendet_am: NotRequired[str | None]
+    invoice_id: str
+    level: int
     mahnung_id: str
     offen: Decimal | str
-    rechnung_id: str
-    stufe: int
-    summe: Decimal | str
+    sent_on: NotRequired[str | None]
+    state: str
+    subject: str
     text: str
+    total: Decimal | str
     zinsen: Zinsaufstellung
-    zustand: str
-    zustellung: NotRequired[RechnungZustellung | None]
 
 
 class MahnungId(TypedDict):
@@ -4989,7 +4913,7 @@ class MahnungId(TypedDict):
 
 
 class MahnungMarkieren(TypedDict):
-    datum: str
+    date: str
     mahnung_id: str
     weg: AndererWeg
 
@@ -5000,17 +4924,17 @@ class MahnungSenden(TypedDict):
 
 
 class Mahnwesen(TypedDict):
-    absender_email: NotRequired[str | None]
     automatisch_erstellen: bool
     basiszins: NotRequired[Basiszins | None]
-    beispiele: Beispiele
+    examples: Beispiele
     hinweis_30_tage: NotRequired[bool]
-    hinweise: list[HinweisNorm]
     jahr_365: NotRequired[bool]
+    notices: list[HinweisNorm]
     pauschale_als_kosten: NotRequired[bool]
     pauschale_fordern: NotRequired[bool]
-    pausiert_durch: NotRequired[str | None]
+    paused_by: NotRequired[str | None]
     platzhalter: list[str]
+    sender_email: NotRequired[str | None]
     stufen: list[Stufe]
     verzugszinsen: bool
     vor_dem_senden_bestaetigen: bool
@@ -5018,27 +4942,27 @@ class Mahnwesen(TypedDict):
 
 
 class Mahnzeile(TypedDict):
-    faellig_am: NotRequired[str | None]
+    customer: str
+    customer_id: str
+    due_on: NotRequired[str | None]
     gebuehren: Decimal | str
-    kunde: str
-    kunde_id: str
-    naechster_schritt: MahnSchritt
-    nummer: NotRequired[str | None]
+    invoice_id: str
+    level: str
+    next_step: MahnSchritt
+    number: NotRequired[str | None]
     offen: Decimal | str
-    rechnung_id: str
-    stufe: str
+    state: str
     tage_ueberfaellig: int
     zinsen: Decimal | str
-    zustand: str
 
 
 class MandantAnlegenPayload(TypedDict):
-    anzeigename: str
     betrieb: NotRequired[str | None]
+    display_name: str
     haushalt: NotRequired[bool | None]
     kontenrahmen: NotRequired[str | None]
     mandantenart: Mandantenart
-    personen: NotRequired[list[PersonNeu]]
+    persons: NotRequired[list[PersonNeu]]
     rechtsform: NotRequired[Rechtsform | None]
 
 
@@ -5048,24 +4972,24 @@ class MandantGeloescht(TypedDict):
 
 
 class MandantInfo(TypedDict):
-    anzeigename: str
     betriebe: list[BetriebInfo]
     betriebsnummer: NotRequired[str | None]
     bilanz: bool
     bilanzbericht: bool
+    city: NotRequired[str | None]
+    display_name: str
     finanzamt: NotRequired[str | None]
     gemeldet: bool
     haushalt: NotRequired[bool | None]
     mandant_id: str
     mandantenart: Mandantenart
-    ort: NotRequired[str | None]
-    personen: list[PersonInfo]
-    plz: NotRequired[str | None]
+    persons: list[PersonInfo]
+    postal_code: NotRequired[str | None]
     rechtsform: NotRequired[Rechtsform | None]
     registergericht: NotRequired[str | None]
     registernummer: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
+    street: NotRequired[str | None]
     unternehmernummer: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
     wirtschafts_idnr: NotRequired[str | None]
@@ -5073,70 +4997,70 @@ class MandantInfo(TypedDict):
 
 
 class MandantKurz(TypedDict):
-    anzeigename: str
-    erstellt_am: str
+    created_at: str
+    display_name: str
     mandant_id: str
     mandantenart: Mandantenart
 
 
 class MandantVerlaufseintrag(TypedDict):
-    erfasst_am: str
     feld: str
-    gueltig_ab: str
+    recorded_at: str
+    valid_from: str
     wert: Any
 
 
 class ManuelleBuchung(TypedDict):
     belege: NotRequired[list[str]]
     betrieb_id: NotRequired[str | None]
-    datum: str
+    case_id: NotRequired[str | None]
+    date: str
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     leistungsdatum: NotRequired[str | None]
     rechnung_erhalten_am: NotRequired[str | None]
+    rows: list[ZeileEingabe]
     text: str
-    vorgang_id: NotRequired[str | None]
-    zeilen: list[ZeileEingabe]
 
 
 class Meiner(TypedDict):
-    art: str
     beruf: NotRequired[Beruf | None]
     freigabe_erlaubt: bool
+    kind: str
     mandant_anzeigename: str
-    rechte: Rechte
+    permissions: Rechte
 
 
 class Meldung(TypedDict):
-    abweichungen: list[Abweichung]
     berichtigte_anmeldung: bool
     besteuerungsart: str
-    bezeichnung: str
-    ergebnis: Kennzahlwert
+    checks: list[FormularPruefung]
+    deviations: list[Abweichung]
     formular: Formular
-    freigabe: NotRequired[Freigabe | None]
     freigabe_fehlt: NotRequired[MeldungSchritt | None]
     frist: NotRequired[Frist | None]
-    hinweise: list[MeldungHinweis]
     kennzahlen: list[Kennzahlwert]
     kleinunternehmer: bool
     meldung: str
     meldungsart: str
-    naechster_schritt: MeldungSchritt
+    name: str
+    next_step: MeldungSchritt
+    notices: list[MeldungHinweis]
     offene_bankumsaetze: list[OffenerBankumsatz]
     offene_vorgaenge: list[OffenerVorgang]
     ohne_buchungen: bool
     organkreis: str
-    pruefungen: list[FormularPruefung]
-    regeln: list[RegelVersion]
+    period: ZeitraumAusgabe
+    release: NotRequired[Freigabe | None]
+    result: Kennzahlwert
+    rules: list[RegelVersion]
     stand: Any
     stand_hash: str
+    state: str
     steuernummer: NotRequired[str | None]
     version: int
-    versionen: list[MeldungVersion]
+    versions: list[MeldungVersion]
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
     wege: list[MeldungWeg]
-    zeitraum: ZeitraumAusgabe
-    zustand: str
 
 
 class MeldungBegonnen(TypedDict):
@@ -5145,37 +5069,37 @@ class MeldungBegonnen(TypedDict):
 
 
 class MeldungBlattzeile(TypedDict):
-    art: str
-    bezeichnung: str
     eingeben: bool
     kennzahl: NotRequired[str | None]
+    kind: str
     label: str
+    name: str
     wert: str
     wert_roh: str
     zeile: int
 
 
 class MeldungExternPayload(TypedDict):
+    log: NotRequired[str | None]
     meldung: str
-    protokoll: NotRequired[str | None]
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     werte: dict[str, str]
 
 
 class MeldungFreigebenPayload(TypedDict):
-    geprueft: bool
+    checked: bool
     hash: str
     meldung: str
-    ohne_bankumsaetze: NotRequired[list[OhneBankumsatz]]
-    ohne_vorgaenge: NotRequired[list[str]]
     werte: dict[str, str]
+    without_bank_transactions: NotRequired[list[OhneBankumsatz]]
+    without_cases: NotRequired[list[str]]
 
 
 class MeldungFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
     version: int
 
 
@@ -5187,7 +5111,7 @@ class MeldungHinweis(TypedDict):
 class MeldungName(TypedDict):
     frist: NotRequired[str | None]
     meldung: str
-    personen: list[int]
+    persons: list[int]
     pflicht: PflichtArt
 
 
@@ -5214,29 +5138,29 @@ class MeldungVermerkenPayload(TypedDict):
 
 
 class MeldungVermerkt(TypedDict):
+    state: str
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     uebermittlung_id: str
-    zustand: str
 
 
 class MeldungVersion(TypedDict):
-    protokoll: NotRequired[str | None]
+    log: NotRequired[str | None]
+    state: str
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     version: int
     weg: str
     werte: dict[str, str]
-    zustand: str
 
 
 class MeldungWeg(TypedDict):
-    bezeichnung: str
+    name: str
     weg: str
 
 
 class MeldungZeile(TypedDict):
-    antwort: NotRequired[str | None]
+    answer: NotRequired[str | None]
     bis: str
     meldung: str
     umsatzsteuer: Decimal | str
@@ -5246,29 +5170,29 @@ class MeldungZeile(TypedDict):
 
 class MeldungsListe(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    naechster_schritt: MeldungSchritt
-    pro_seite: int
-    seite: int
-    zeilen: list[Meldungszeile]
+    file: NotRequired[ExportDatei | None]
+    next_step: MeldungSchritt
+    page: int
+    per_page: int
+    rows: list[Meldungszeile]
+    total: int
 
 
 class Meldungszeile(TypedDict):
-    aktion: MeldungSchritt
-    betrag: Decimal | str
-    bezeichnung: str
+    action: MeldungSchritt
+    amount: Decimal | str
     bis: str
     frist: NotRequired[Frist | None]
-    jahr: str
     meldung: str
+    name: str
+    state: str
     transferticket: NotRequired[str | None]
-    uebermittelt_am: NotRequired[str | None]
+    transmitted_on: NotRequired[str | None]
     version: int
     von: str
-    zustand: str
+    year: str
 
 
 class MinijobErgebnis(TypedDict):
@@ -5291,19 +5215,19 @@ class MinijobErgebnis(TypedDict):
 class MitCodePayload(TypedDict):
     code: str
     email: str
-    neues_passwort: str
+    new_password: str
 
 
 class MitbenutzungEingabe(TypedDict):
-    art: Nutzungsart
+    assignment: NotRequired[MitbenutzungZuordnung | None]
+    kind: Nutzungsart
     unternehmensanteil: Decimal | str
-    zuordnung: NotRequired[MitbenutzungZuordnung | None]
 
 
 class Mitglied(TypedDict):
-    gesamt: Decimal | str
     krankenversicherung: Decimal | str
     pflegeversicherung_mit_zuschlag: Decimal | str
+    total: Decimal | str
     zusatzbeitrag: Decimal | str
 
 
@@ -5328,12 +5252,12 @@ class Monat(TypedDict):
 
 class MonatPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    monat: str
+    month: str
 
 
 class MonatZeile(TypedDict):
     "One line of a Buchungssatz: Soll or Haben of one Funktion."
-    betrag: Decimal | str
+    amount: Decimal | str
     funktion: Funktion
     nr: int
     soll: bool
@@ -5352,18 +5276,18 @@ class NachtragEingabe(TypedDict):
 
 class NaechsteFrist(TypedDict):
     abgabe_bis: str
-    bezeichnung: str
     meldung: str
+    name: str
 
 
 class NaechsteStufe(TypedDict):
-    faellig_ab: str
-    stufe: int
+    due_from: str
+    level: int
 
 
 class NaechsterLauf(TypedDict):
     brutto: NotRequired[Decimal | str | None]
-    datum: str
+    date: str
     netto: NotRequired[Decimal | str | None]
 
 
@@ -5374,40 +5298,40 @@ class Neu(TypedDict):
 
 class NichtRuecknehmbar(TypedDict):
     am: str
-    art: str
     command: str
-    naechster_schritt: str
+    kind: str
+    next_step: str
     objekt: Any
 
 
 class NichtUnterstuetzt(TypedDict):
-    grund: NotRequired[str | None]
     kennzahl: str
-    zeilen: str
+    reason: NotRequired[str | None]
+    rows: str
 
 
 class NurJahr(TypedDict):
-    jahr: int
+    year: int
 
 
 class NurLesenPayload(TypedDict):
+    access_id: str
     nur_lesen: bool
-    zugriff_id: str
 
 
 class NurPasswort(TypedDict):
-    passwort: str
+    password: str
 
 
 class NutzungPayload(TypedDict):
-    nutzung: Nutzung
+    usage: Nutzung
 
 
 class NutzungsdauerAendern(TypedDict):
     anlage_id: str
-    begruendung: str
-    herkunft: AfaHerkunft
-    jahre: int
+    origin: AfaHerkunft
+    rationale: str
+    years: int
 
 
 class Offen(TypedDict):
@@ -5431,7 +5355,7 @@ class OffenePostenKurz(TypedDict):
 
 class OffeneSaldenpruefung(TypedDict):
     bis: NotRequired[str | None]
-    einlieferung_id: str
+    delivery_id: str
     von: NotRequired[str | None]
 
 
@@ -5442,195 +5366,166 @@ class Offener(TypedDict):
     belegdatum: str
     eingang: str
     leistungsdatum: NotRequired[str | None]
-    naechster_schritt: NotRequired[str | None]
+    next_step: NotRequired[str | None]
+    period: str
+    proposal: str
     rechnungsnummer: NotRequired[str | None]
-    vorschlag: str
     vorsteuer_tag: str
-    zeitraum: str
 
 
 class OffenerBankumsatz(TypedDict):
     "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`)."
-    betrag: Decimal | str
+    amount: Decimal | str
     buchungstag: str
     umsatz_id: str
     zeile: str
 
 
 class OffenerKauf(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     buchung_id: str
-    datum: str
+    date: str
     konto: str
-    nummer: int
+    number: int
     text: str
 
 
 class OffenerPosten(TypedDict):
     alter_tage: int
     altersklasse: str
-    art: ZahlungArt
+    amount: Decimal | str
     ausfall: NotRequired[Any]
     beleg_ids: list[str]
-    betrag: Decimal | str
     buchung: NotRequired[Buchung | None]
     buchung_id: str
-    datum: str
-    gezahlt: Decimal | str
+    date: str
+    kind: ZahlungArt
     leistungsdatum: NotRequired[str | None]
-    nummer: int
+    number: int
+    paid: Decimal | str
+    payments: list[Zahlung]
     posten_id: str
     rechnungsnummer: NotRequired[str | None]
-    rest: Decimal | str
+    remainder: Decimal | str
+    state: str
     text: str
     vorsteuer_berichtigt: NotRequired[Any]
-    zahlungen: list[Zahlung]
-    zustand: str
 
 
 class OffenerVorgang(TypedDict):
     "Open Vorgänge of the period: neither gebucht nor erledigt, with a Belegdatum (else the day\nthey arrived) in the period; the effect on Kennzahl 83 where Belegdaten with Kategorien exist."
     belegdatum: NotRequired[str | None]
-    vorgang_id: str
+    case_id: str
+    state: str
     wirkung: NotRequired[Wirkung | None]
     zeile: str
-    zustand: str
 
 
 class OffenlegungPayload(TypedDict):
     am: str
     beleg_id: NotRequired[str | None]
-    jahr: int
     weg: str
+    year: int
 
 
 class OhneBankumsatz(TypedDict):
-    grund: str
+    reason: str
     umsatz_id: str
 
 
 class OrgankreisAntwort(TypedDict):
     ab: NotRequired[str | None]
-    antwort: str
-    beantwortet_am: str
+    answer: str
+    answered_at: str
     bis: NotRequired[str | None]
 
 
 class OrgankreisPayload(TypedDict):
     ab: NotRequired[str | None]
-    antwort: str
+    answer: str
     bis: NotRequired[str | None]
 
 
 class PartnerAkte(TypedDict):
-    archiviert_am: NotRequired[str | None]
+    archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
     buchungen: list[PartnerBuchung]
+    business_partner_id: str
+    city: NotRequired[str | None]
+    created_at: str
     e_rechnung: NotRequired[EFormat | None]
-    email_rechnung: NotRequired[str | None]
-    erstellt_am: str
-    geschaeftspartner_id: str
+    email_invoice: NotRequired[str | None]
+    invoices: list[Rechnungszeile]
     kundenart: NotRequired[Kundenart | None]
     land: str
     leitweg_id: NotRequired[str | None]
     name: str
-    nummer: NotRequired[str | None]
+    number: NotRequired[str | None]
     offene_posten: list[OffenerPosten]
-    ort: NotRequired[str | None]
-    plz: NotRequired[str | None]
-    rechnungen: list[Rechnungszeile]
-    rollen: list[PartnerRolle]
+    postal_code: NotRequired[str | None]
+    roles: list[PartnerRolle]
     sitz: Sitz
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
+    street: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
     ustid_pruefung: NotRequired[UstIdErgebnis | None]
     zahlungsziel_tage: NotRequired[int | None]
 
 
 class PartnerBuchung(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     buchung_id: str
-    datum: str
-    nummer: int
+    date: str
+    number: int
     text: str
 
 
 class PartnerId(TypedDict):
-    geschaeftspartner_id: str
+    business_partner_id: str
 
 
 class PartnerImport(TypedDict):
-    ergebnis: str
-    fehler: int
+    columns: list[ImportSpalte]
+    error: int
     neu: int
+    result: str
+    rows: list[ImportZeile]
     schon_vorhanden: int
-    spalten: list[ImportSpalte]
-    zeilen: list[ImportZeile]
 
 
 class PartnerPruefenPayload(TypedDict):
-    geschaeftspartner_id: NotRequired[str | None]
+    business_partner_id: NotRequired[str | None]
     ust_idnr: str
 
 
 class Passende(TypedDict):
-    anzahl: int
-    zugeordnet: list[UmsatzBuchung]
+    assigned: list[UmsatzBuchung]
+    count: int
 
 
 class PassendePayload(TypedDict):
-    bankkonto_id: NotRequired[str | None]
+    bank_account_id: NotRequired[str | None]
 
 
 class PasswortAendernPayload(TypedDict):
-    neues_passwort: str
-    passwort: str
+    new_password: str
+    password: str
 
 
 class Pausiert(TypedDict):
-    grund: str
     posten: list[Posten]
-
-
-class PayrollDocument(TypedDict):
-    arbeitnehmer_id: str
-    file: PayrollDocumentFile
-    kind: str
-    name: str
-    period: str
-    replaced: bool
-    retain_until: NotRequired[str | None]
-    run_month: str
-
-
-class PayrollDocumentFile(TypedDict):
-    "A stored document by its file in the Belegablage (download at GET /v1/dateien/{hash})."
-    file_name: str
-    hash: str
-
-
-class PayrollDocumentItem(TypedDict):
-    "One item of a document: the provision that requires it, the label, the value as stored."
-    label: str
-    provision: str
-    value: str
-
-
-class PayrollDocuments(TypedDict):
-    documents: list[PayrollDocument]
-    jahr: int
+    reason: str
 
 
 class PersonInfo(TypedDict):
+    first_name: str
     id: str
-    nachname: str
-    vorname: str
+    last_name: str
 
 
 class PersonNeu(TypedDict):
-    nachname: str
-    vorname: str
+    first_name: str
+    last_name: str
 
 
 class PersonStamm(TypedDict):
@@ -5652,24 +5547,24 @@ class Pflicht(TypedDict):
 
 class Plan(TypedDict):
     empfaenger: list[Empfaenger]
-    jahr: int
-    ohne_betrag: int
-    zeilen: list[ZahlungsplanZeile]
+    rows: list[ZahlungsplanZeile]
+    without_amount: int
+    year: int
 
 
 class PlanZeile(TypedDict):
     afa: Decimal | str
     buchwert: Decimal | str
-    jahr: int
-    zustand: str
+    state: str
+    year: int
 
 
 class Position(TypedDict):
     behandlung: str
-    bezeichnung: str
+    category: str
     einheit: str
-    kategorie: str
     menge: Decimal | str
+    name: str
     netto: Decimal | str
     pos: int
     preis_netto: Decimal | str
@@ -5679,10 +5574,10 @@ class Position(TypedDict):
 
 
 class PositionEingabe(TypedDict):
-    bezeichnung: NotRequired[str | None]
+    category: NotRequired[str | None]
     einheit: NotRequired[str | None]
-    kategorie: NotRequired[str | None]
     menge: NotRequired[Decimal | str]
+    name: NotRequired[str | None]
     preis_netto: NotRequired[Decimal | str | None]
     produkt_id: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
@@ -5690,14 +5585,14 @@ class PositionEingabe(TypedDict):
 
 class Posten(TypedDict):
     "One paused function."
-    art: str
     ausgelassen: list[Ausgelassen]
     id: NotRequired[str | None]
+    kind: str
     name: str
 
 
 class PostenBetrag(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
+    amount: NotRequired[Decimal | str | None]
     posten_id: str
 
 
@@ -5707,32 +5602,32 @@ class PostenId(TypedDict):
 
 class PostenListe(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     altersklassen: list[Altersklasse]
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[OffenerPosten]
     summe_forderungen: Decimal | str
     summe_verbindlichkeiten: Decimal | str
-    zeilen: list[OffenerPosten]
+    total: int
 
 
 class PostenStand(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     posten_id: str
-    rest: Decimal | str
+    remainder: Decimal | str
 
 
 class PrivatAngabePayload(TypedDict):
-    art: str
     beleg_ids: NotRequired[list[str]]
     bezug: NotRequired[str | None]
-    herkunft: NotRequired[str | None]
     id: NotRequired[str | None]
-    jahr: int
+    kind: str
+    origin: NotRequired[str | None]
     werte: Any
+    year: int
 
 
 class PrivatErklaerung(TypedDict):
@@ -5744,20 +5639,20 @@ class PrivatErklaerung(TypedDict):
     belege: list[BelegErwartet]
     belege_hinweis: str
     einfach: Einfach
-    ergebnis: VeranlagungErgebnis
     frist: EstFrist
-    gewaehlt: Veranlagungsart
     haelftig: bool
     hinweis_lesung: bool
-    hinweise: list[EstHinweis]
-    jahr: int
+    incomplete: bool
     meldungen: list[MeldungName]
+    notices: list[EstHinweis]
     offene_punkte: list[EstPunkt]
-    personen: list[EstPersonInfo]
+    persons: list[EstPersonInfo]
+    result: VeranlagungErgebnis
     schaetzung: str
+    selected: Veranlagungsart
     stamm: list[EstSatz]
-    unvollstaendig: bool
     veranlagungsart: NotRequired[Veranlagungsart | None]
+    year: int
     zusammen_moeglich: bool
 
 
@@ -5766,18 +5661,18 @@ class PrivatUebernommen(TypedDict):
 
 
 class PrivatZeile4(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     label: str
     teile: list[EstTeil]
 
 
 class Produkt(TypedDict):
-    archiviert_am: NotRequired[str | None]
-    art: ProduktArt
-    beschreibung: NotRequired[str | None]
+    archived_at: NotRequired[str | None]
+    category: str
+    created_at: str
+    description: NotRequired[str | None]
     einheit: str
-    erstellt_am: str
-    kategorie: str
+    kind: ProduktArt
     name: str
     preis_netto: Decimal | str
     produkt_id: str
@@ -5785,10 +5680,10 @@ class Produkt(TypedDict):
 
 
 class ProduktEingabe(TypedDict):
-    art: NotRequired[ProduktArt | None]
-    beschreibung: NotRequired[str | None]
+    category: NotRequired[str | None]
+    description: NotRequired[str | None]
     einheit: NotRequired[str | None]
-    kategorie: NotRequired[str | None]
+    kind: NotRequired[ProduktArt | None]
     name: NotRequired[str | None]
     preis_netto: NotRequired[Decimal | str | None]
     produkt_id: NotRequired[str | None]
@@ -5801,13 +5696,13 @@ class ProduktId(TypedDict):
 
 class Profil(TypedDict):
     "Which column holds which field, date and number format, sign convention, lines to skip and\nthe text encoding. Columns count from 1."
+    columns: Spalten
     datumsformat: Datumsformat
     dezimaltrenner: str
     fusszeilen: NotRequired[int]
     kodierung: Kodierung
     kopfzeilen: int
     ohne_ueberschriften: NotRequired[bool]
-    spalten: Spalten
     tausendertrenner: NotRequired[str | None]
     trennzeichen: str
     ueberschriften: NotRequired[list[str] | None]
@@ -5816,17 +5711,17 @@ class Profil(TypedDict):
 
 class ProfilAenderung(TypedDict):
     name: NotRequired[str | None]
-    profil: NotRequired[Profil | None]
-    profil_id: str
+    profile: NotRequired[Profil | None]
+    profile_id: str
 
 
 class ProfilNeu(TypedDict):
     name: str
-    profil: Profil
+    profile: Profil
 
 
 class PruefungDateien(TypedDict):
-    dateien: list[ExportDatei]
+    files: list[ExportDatei]
 
 
 class PruefungPayload(TypedDict):
@@ -5839,11 +5734,11 @@ class Pruefvermerk(TypedDict):
     actor: Any
     beruf: NotRequired[Beruf | None]
     beruf_selbst_angegeben: bool
-    erstellt_am: str
+    comment: NotRequired[str | None]
+    created_at: str
     gilt_fuer_stand: bool
     hash: str
     id: str
-    kommentar: NotRequired[str | None]
     meldung: str
     name: str
     umfang: Umfang
@@ -5857,8 +5752,8 @@ class PruefvermerkMeldungPayload(TypedDict):
 class Punkt(TypedDict):
     link: str
     punkt: str
+    state: str
     text: str
-    zustand: str
 
 
 class PushId(TypedDict):
@@ -5876,97 +5771,97 @@ class Quelle(TypedDict):
 
 class Rahmen(TypedDict):
     abschlussstichtag: str
+    amount: NotRequired[Decimal | str | None]
+    available: Decimal | str
     bankguthaben: Decimal | str
-    betrag: NotRequired[Decimal | str | None]
     bilanzsumme: Decimal | str
     eigenkapital: Decimal | str
     eigenkapital_danach: NotRequired[Decimal | str | None]
     einstellung_gesetzliche_ruecklage: Decimal | str
     festgestellt_am: NotRequired[str | None]
-    fragen: list[str]
     frist_des_beschlusses: str
     geschaeftsjahr: int
     gewinnvortrag: Decimal | str
     jahresueberschuss: Decimal | str
-    naechster_schritt: str
+    next_step: str
+    questions: list[str]
     stammkapital: Decimal | str
     steuern_offen: Decimal | str
-    verfuegbar: Decimal | str
     verlustvortrag: Decimal | str
 
 
 class RahmenPayload(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
+    amount: NotRequired[Decimal | str | None]
     geschaeftsjahr: int
     steuerliches_einlagekonto: NotRequired[Decimal | str | None]
 
 
 class Rechnung(TypedDict):
-    absender: Absender
-    angebot_id: NotRequired[str | None]
-    art: str
     ausgestellt_am: NotRequired[str | None]
     ausgestellt_von: NotRequired[Any]
     betrieb_id: str
     bezug: NotRequired[RechnungBezug | None]
     buchung_id: NotRequired[str | None]
-    dateien: list[RechnungDatei]
+    created_at: str
+    customer: Geschaeftspartner
+    deliveries: list[RechnungZustellung]
+    due_on: NotRequired[str | None]
     eigene_nummer: bool
     empfaenger_unternehmer: NotRequired[bool | None]
-    erstellt_am: str
-    faellig_am: NotRequired[str | None]
-    fehlend: list[FehlendeAngabe]
+    files: list[RechnungDatei]
     format: EFormat
-    gezahlt: Decimal | str
-    grund: NotRequired[str | None]
-    hinweise: list[RechnungHinweis]
+    invoice_id: str
+    kind: str
     korrektur_von: NotRequired[str | None]
     korrigiert_durch: NotRequired[str | None]
-    kunde: Geschaeftspartner
     leistungsdatum: NotRequired[str | None]
     leistungszeitraum: NotRequired[Leistungszeitraum | None]
-    naechster_schritt: RechnungSchritt
-    nummer: NotRequired[str | None]
+    missing: list[FehlendeAngabe]
+    next_step: RechnungSchritt
+    notices: list[RechnungHinweis]
+    number: NotRequired[str | None]
     offen: Decimal | str
+    paid: Decimal | str
     positionen: list[Position]
     posten_id: NotRequired[str | None]
     quelle: NotRequired[str | None]
-    rechnung_id: str
+    quote_id: NotRequired[str | None]
+    reason: NotRequired[str | None]
     rechnungsdatum: NotRequired[str | None]
-    serie_id: NotRequired[str | None]
+    recurring_invoice_id: NotRequired[str | None]
+    sender: Absender
+    state: str
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
-    summen: Summen
     teilleistungen: bool
     text: NotRequired[str | None]
+    totals: Summen
     wirksam_am: NotRequired[str | None]
     zahlungstermin_vereinbart: bool
     zahlungsziel_tage: NotRequired[int | None]
-    zustand: str
-    zustellungen: list[RechnungZustellung]
 
 
 class RechnungBezug(TypedDict):
     "The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it."
-    nummer: str
+    number: str
     rechnungsdatum: str
 
 
 class RechnungDatei(TypedDict):
-    art: str
     hash: str
-    medientyp: str
+    kind: str
+    media_type: str
     name: str
 
 
 class RechnungEingabe(TypedDict):
-    angebot_id: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
-    kunde_id: str
+    customer_id: str
+    invoice_id: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     leistungszeitraum: NotRequired[Leistungszeitraum | None]
     positionen: list[PositionEingabe]
-    rechnung_id: NotRequired[str | None]
+    quote_id: NotRequired[str | None]
     teilleistungen: NotRequired[bool]
     text: NotRequired[str | None]
     zahlungstermin_vereinbart: NotRequired[bool]
@@ -5975,23 +5870,23 @@ class RechnungEingabe(TypedDict):
 
 class RechnungEinliefern(TypedDict):
     betrieb_id: NotRequired[str | None]
-    faellig_am: NotRequired[str | None]
-    kategorie: NotRequired[str | None]
-    kunde_id: str
+    category: NotRequired[str | None]
+    customer_id: str
+    due_on: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     leistungszeitraum: NotRequired[Leistungszeitraum | None]
     netto: NotRequired[Decimal | str | None]
-    nummer: str
+    number: str
+    pages: NotRequired[list[str] | None]
     positionen: NotRequired[list[PositionEingabe] | None]
     quelle: NotRequired[str | None]
     rechnungsdatum: str
-    seiten: NotRequired[list[str] | None]
     steuersatz: NotRequired[Decimal | str | None]
     text: NotRequired[str | None]
 
 
 class RechnungGeloescht(TypedDict):
-    rechnung_id: str
+    invoice_id: str
 
 
 class RechnungHinweis(TypedDict):
@@ -6001,30 +5896,30 @@ class RechnungHinweis(TypedDict):
 
 
 class RechnungId(TypedDict):
-    rechnung_id: str
+    invoice_id: str
 
 
 class RechnungInhalt(TypedDict):
-    inhalt: str
-    medientyp: str
+    content: str
+    media_type: str
 
 
 class RechnungListe(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
-    summe_offen: Decimal | str
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Rechnungszeile]
     summe_ueberfaellig: Decimal | str
-    zeilen: list[Rechnungszeile]
+    total: int
+    total_open: Decimal | str
 
 
 class RechnungMarkieren(TypedDict):
-    datum: str
-    rechnung_id: str
+    date: str
+    invoice_id: str
     weg: AndererWeg
 
 
@@ -6035,28 +5930,28 @@ class RechnungSchritt(TypedDict):
 
 class RechnungSenden(TypedDict):
     an: NotRequired[str | None]
-    rechnung_id: str
+    invoice_id: str
 
 
 class RechnungZustellung(TypedDict):
     am: str
     an: NotRequired[str | None]
-    datum: str
-    grund: NotRequired[str | None]
+    date: str
+    dispatch_id: str
+    reason: NotRequired[str | None]
+    state: str
     von: Any
     weg: str
-    zustand: str
-    zustellung_id: str
 
 
 class Rechnungsangaben(TypedDict):
-    absender: Absender
-    beispiel: str
     betrieb_id: str
+    example: str
     logo: NotRequired[str | None]
     mail_konfiguriert: bool
-    muster: str
-    naechste_nummer: int
+    next_number: int
+    sample: str
+    sender: Absender
     zahlungsziel_tage: NotRequired[int | None]
 
 
@@ -6066,8 +5961,8 @@ class RechnungspruefungBelegPayload(TypedDict):
 
 class RechnungspruefungErgebnis(TypedDict):
     "The result for one invoice."
+    checks: list[RechnungspruefungPruefung]
     kleinbetrag: bool
-    pruefungen: list[RechnungspruefungPruefung]
 
 
 class RechnungspruefungPruefung(TypedDict):
@@ -6079,30 +5974,30 @@ class RechnungspruefungPruefung(TypedDict):
 
 
 class Rechnungszeile(TypedDict):
-    art: str
     brutto: Decimal | str
-    faellig_am: NotRequired[str | None]
-    kunde: str
-    kunde_id: str
+    customer: str
+    customer_id: str
+    due_on: NotRequired[str | None]
+    invoice_id: str
+    kind: str
     netto: Decimal | str
-    nummer: NotRequired[str | None]
+    number: NotRequired[str | None]
     offen: Decimal | str
     quelle: NotRequired[str | None]
-    rechnung_id: str
     rechnungsdatum: NotRequired[str | None]
-    zustand: str
+    state: str
 
 
 class Rechte(TypedDict):
     "The rights of a team member (ADR 0030, prototype version 10 \"team right Verwalten\"). Seeing\nand working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;\n\"Nur lesen\" switches it off."
-    freigabe: NotRequired[bool]
     lohn: NotRequired[bool]
+    release: NotRequired[bool]
     verwalten: NotRequired[bool]
 
 
 class RechtePayload(TypedDict):
-    rechte: Rechte
-    zugriff_id: str
+    access_id: str
+    permissions: Rechte
 
 
 class RechtsformGesetzt(TypedDict):
@@ -6116,7 +6011,7 @@ class RechtsformPayload(TypedDict):
 
 class Rechtstext(TypedDict):
     "A text to accept as the installation configures it."
-    art: RechtstexteArt
+    kind: RechtstexteArt
     link: str
     version: str
 
@@ -6126,104 +6021,84 @@ class RechtstexteAngenommen(TypedDict):
 
 
 class RechtstexteAnnehmenPayload(TypedDict):
-    texte: list[RechtstexteGelesen]
+    texts: list[RechtstexteGelesen]
 
 
 class RechtstexteGelesen(TypedDict):
-    art: RechtstexteArt
+    kind: RechtstexteArt
     version: str
-
-
-class RecordPayload(TypedDict):
-    arbeitnehmer_id: str
-    lohnsteuer: LohnsteuerMerkmale
-    retrieved_on: str
-    source: str
-    valid_from: NotRequired[str | None]
-
-
-class RecordStepPayload(TypedDict):
-    betrieb_id: NotRequired[str | None]
-    done: bool
-    step: str
-    value: NotRequired[str | None]
-
-
-class Recorded(TypedDict):
-    changed: bool
-    retrieval_id: str
 
 
 class Regel(TypedDict):
     actor_id: NotRequired[str | None]
     actor_kind: str
-    bedingung: NotRequired[Bedingung | None]
+    approval_class: Freigabeklasse
+    condition: NotRequired[Bedingung | None]
     entscheidung: str
-    freigabeklasse: Freigabeklasse
 
 
 class RegelAendernPayload(TypedDict):
-    regel: RegelDaten
-    regel_id: str
+    rule: RegelDaten
+    rule_id: str
 
 
 class RegelAnlegenPayload(TypedDict):
-    regel: RegelDaten
+    rule: RegelDaten
 
 
 class RegelDaten(TypedDict):
-    aktion: Aktion
-    art: RegelArt
-    ausloeser: str
-    bedingung: NotRequired[Bedingung | None]
+    action: Aktion
+    condition: NotRequired[Bedingung | None]
+    kind: RegelArt
     name: str
+    trigger: str
 
 
 class RegelEntschieden(TypedDict):
     bestaetigung_id: str
-    ergebnis: NotRequired[Any]
-    zustand: str
+    result: NotRequired[Any]
+    state: str
 
 
 class RegelFall(TypedDict):
-    aktion: Aktion
+    action: Aktion
     at: str
     event_id: str
-    typ: str
+    type: str
 
 
 class RegelId(TypedDict):
-    regel_id: str
+    rule_id: str
 
 
 class RegelObjekt(TypedDict):
     beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
-    vorgang_id: NotRequired[str | None]
+    case_id: NotRequired[str | None]
 
 
 class RegelPausierenPayload(TypedDict):
-    regel_id: str
+    rule_id: str
     schleife: NotRequired[bool]
 
 
 class RegelVersion(TypedDict):
     abgerufen_am: str
-    art: str
-    gueltig_ab: str
     kennung: str
+    kind: str
     quelle_url: str
+    valid_from: str
 
 
 class RegelVorgangId(TypedDict):
-    vorgang_id: str
+    case_id: str
 
 
 class RegelVormerkenPayload(TypedDict):
-    begruendung: str
     command: str
     payload: Any
-    regel_id: str
+    rationale: str
+    rule_id: str
 
 
 class RegelnVersion(TypedDict):
@@ -6235,10 +6110,10 @@ class RegelnVersion(TypedDict):
 
 
 class Registriert(TypedDict):
+    access_id: str
     account_id: str
     email_bestaetigt: bool
     mandant_id: str
-    zugriff_id: str
 
 
 class Renteneinkuenfte(TypedDict):
@@ -6255,42 +6130,29 @@ class Rentenergebnis(TypedDict):
     vermerke: list[Offen]
 
 
-class Retrieval(TypedDict):
-    changed: bool
-    lohnsteuer: Any
-    retrieval_id: str
-    retrieved_on: str
-    source: str
-    valid_from: str
-
-
-class Retrievals(TypedDict):
-    retrievals: list[Retrieval]
-
-
 class RichtlinieSetzenPayload(TypedDict):
-    regeln: list[Regel]
+    rules: list[Regel]
 
 
 class RueckfrageId(TypedDict):
-    rueckfrage_id: str
+    question_id: str
 
 
 class Rueckgekehrt(TypedDict):
+    case_id: str
     offen: bool
     passt: bool
-    vorgang_id: str
 
 
 class Ruecknahme(TypedDict):
     actor: Any
     am: str
-    anzahl: int
-    begruendung: str
     brutto: Decimal | str
-    ruecknahme_id: str
+    cases: list[Rueckgekehrt]
+    count: int
+    rationale: str
+    rollback_id: str
     uebersprungen: list[Any]
-    vorgaenge: list[Rueckgekehrt]
 
 
 class RuecknahmeFall(TypedDict):
@@ -6298,20 +6160,20 @@ class RuecknahmeFall(TypedDict):
     bezug: NotRequired[str | None]
     brutto: Decimal | str
     buchung_id: str
-    datum: str
-    ergebnis: str
-    grund: NotRequired[str | None]
-    naechster_schritt: NotRequired[str | None]
-    nummer: int
-    regel_id: str
+    date: str
+    next_step: NotRequired[str | None]
+    number: int
+    reason: NotRequired[str | None]
+    result: str
+    rule_id: str
     version: int
 
 
 class RuecknahmeGruppe(TypedDict):
-    anzahl: int
     brutto: Decimal | str
-    grund: str
-    naechster_schritt: str
+    count: int
+    next_step: str
+    reason: str
 
 
 class RuecknahmeVersion(TypedDict):
@@ -6325,13 +6187,13 @@ class RuecknahmeVormerkenPayload(TypedDict):
 
 
 class RuecknahmeZeitraum(TypedDict):
-    anzahl: int
-    bezeichnung: str
+    count: int
     meldung: str
+    name: str
+    state: str
     uebersprungen: bool
     umsatzsteuer: Decimal | str
     vorsteuer: Decimal | str
-    zustand: str
 
 
 class Rundungsparameter(TypedDict):
@@ -6346,49 +6208,49 @@ class SaldenGesetzt(TypedDict):
 
 
 class SaldenPayload(TypedDict):
-    art: str
+    kind: str
     salden: list[UmstiegSaldo]
     umstieg_id: str
 
 
 class Saldo(TypedDict):
-    betrag: Decimal | str
-    datum: str
+    amount: Decimal | str
+    date: str
 
 
 class SaldoPruefung(TypedDict):
-    bankkonto_id: str
-    einlieferung_id: str
+    bank_account_id: str
+    delivery_id: str
     endsaldo: Decimal | str
 
 
 class SaldoZeile(TypedDict):
     alt: NotRequired[Decimal | str | None]
-    begruendung: NotRequired[str | None]
-    bezeichnung: NotRequired[str | None]
-    differenz: Decimal | str
+    difference: Decimal | str
     konto: str
+    name: NotRequired[str | None]
     neu: Decimal | str
-    zustand: str
+    rationale: NotRequired[str | None]
+    state: str
 
 
 class Schaetzung(TypedDict):
     erstattung: Decimal | str
     festzusetzende_einkommensteuer: Decimal | str
-    hinweis: str
     kirchensteuer: NotRequired[Decimal | str | None]
+    notice: str
     solidaritaetszuschlag: Decimal | str
 
 
 class Schliessung(TypedDict):
-    bankkonto_id: str
+    bank_account_id: str
     geschlossen_am: str
 
 
 class SchluesselAnlegenPayload(TypedDict):
-    bezeichnung: str
-    freigabeklassen: list[Freigabeklasse]
-    gueltig_bis: NotRequired[str | None]
+    approval_classes: list[Freigabeklasse]
+    name: str
+    valid_until: NotRequired[str | None]
 
 
 class SchluesselIdPayload(TypedDict):
@@ -6396,13 +6258,13 @@ class SchluesselIdPayload(TypedDict):
 
 
 class SeiteInfo(TypedDict):
-    groesse: int
     hash: str
-    medientyp: str
+    media_type: str
+    size: int
 
 
 class SendenPayload(TypedDict):
-    daten: Any
+    data: Any
     webhook_id: str
 
 
@@ -6413,81 +6275,81 @@ class SeqPayload(TypedDict):
 class Serie(TypedDict):
     ausstellen: bool
     betrieb_id: str
+    customer: str
+    customer_id: str
     erster_lauf: str
     intervall: Intervall
-    kunde: str
-    kunde_id: str
     laeufe: list[SerieLauf]
-    letzter_tag: NotRequired[str | None]
+    last_day: NotRequired[str | None]
     naechste_termine: list[str]
     naechster_lauf: NotRequired[NaechsterLauf | None]
-    pausiert_durch: NotRequired[str | None]
+    paused_by: NotRequired[str | None]
     positionen: list[PositionEingabe]
+    recurring_invoice_id: str
     senden: bool
-    serie_id: str
+    state: str
     text: NotRequired[str | None]
     zahlungsziel_tage: NotRequired[int | None]
-    zustand: str
 
 
 class SerieAusfuehrenPayload(TypedDict):
-    datum: str
-    serie_id: str
+    date: str
+    recurring_invoice_id: str
 
 
 class SerieEingabe(TypedDict):
     ausstellen: NotRequired[bool | None]
     betrieb_id: NotRequired[str | None]
+    customer_id: NotRequired[str | None]
     erster_lauf: NotRequired[str | None]
     intervall: NotRequired[Intervall | None]
-    kunde_id: NotRequired[str | None]
-    letzter_tag: NotRequired[str | None]
+    last_day: NotRequired[str | None]
     positionen: NotRequired[list[PositionEingabe] | None]
+    recurring_invoice_id: NotRequired[str | None]
     senden: NotRequired[bool | None]
-    serie_id: NotRequired[str | None]
     text: NotRequired[str | None]
     zahlungsziel_tage: NotRequired[int | None]
 
 
 class SerieFaellig(TypedDict):
-    fixkosten: list[FaelligerTermin]
     laeufe: list[FaelligerLauf]
     mahnungen: list[str]
     mahnungen_senden: bool
+    recurring_expense: list[FaelligerTermin]
 
 
 class SerieId(TypedDict):
-    serie_id: str
+    recurring_invoice_id: str
 
 
 class SerieLauf(TypedDict):
-    datum: str
-    rechnung_id: NotRequired[str | None]
-    rueckfrage_id: NotRequired[str | None]
+    date: str
+    invoice_id: NotRequired[str | None]
+    question_id: NotRequired[str | None]
 
 
 class SitzungId(TypedDict):
-    sitzung_id: str
+    session_id: str
 
 
 class SitzungInfo(TypedDict):
-    adresse: NotRequired[str | None]
+    address: NotRequired[str | None]
+    created_at: str
     diese: bool
-    erstellt_am: str
     laeuft_ab_am: str
-    sitzung_id: str
+    session_id: str
 
 
 class SitzungNeu(TypedDict):
     account_id: str
     laeuft_ab_am: str
-    sitzung_id: str
+    session_id: str
     token: str
 
 
 class Skonto(TypedDict):
     "The agreed cash discount: `prozent` of the gross amount when paid within `tage` days of the\nBelegdatum (no `tage`: the terms state no period)."
-    prozent: Decimal | str
+    percent: Decimal | str
     tage: NotRequired[int | None]
 
 
@@ -6504,8 +6366,8 @@ class Sonderausgaben(TypedDict):
 
 
 class Spalten(TypedDict):
+    amount: int
     bankreferenz: NotRequired[int | None]
-    betrag: int
     buchungstag: int
     iban: NotRequired[int | None]
     name: NotRequired[int | None]
@@ -6530,16 +6392,16 @@ class Spiegelzeile(TypedDict):
 
 
 class StammPayload(TypedDict):
-    art: str
     bezug: NotRequired[str | None]
     id: NotRequired[str | None]
+    kind: str
     werte: Any
 
 
 class StammdatenAmTag(TypedDict):
     berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
-    datum: str
+    date: str
     dauerfristverlaengerung: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
@@ -6554,16 +6416,16 @@ class StammdatenAmTag(TypedDict):
 
 class StammdatenGesetzt(TypedDict):
     "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
-    anzeigename: NotRequired[str | None]
     betriebsnummer: NotRequired[str | None]
+    city: NotRequired[str | None]
+    display_name: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
-    ort: NotRequired[str | None]
-    plz: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
     registergericht: NotRequired[str | None]
     registernummer: NotRequired[str | None]
     sitzverlegung_am: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
+    street: NotRequired[str | None]
     unternehmernummer: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
     vorher: Identitaet
@@ -6573,16 +6435,16 @@ class StammdatenGesetzt(TypedDict):
 
 class StammdatenPayload(TypedDict):
     "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
-    anzeigename: NotRequired[str | None]
     betriebsnummer: NotRequired[str | None]
+    city: NotRequired[str | None]
+    display_name: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
-    ort: NotRequired[str | None]
-    plz: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
     registergericht: NotRequired[str | None]
     registernummer: NotRequired[str | None]
     sitzverlegung_am: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
-    strasse: NotRequired[str | None]
+    street: NotRequired[str | None]
     unternehmernummer: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
     wirtschafts_idnr: NotRequired[str | None]
@@ -6592,32 +6454,24 @@ class StammdatenPayload(TypedDict):
 class Stand(TypedDict):
     "The state of an Arbeitnehmer from a day: Beschäftigung, Lohnsteuerabzugsmerkmale, Sozialversicherung."
     arbeitslohn: Decimal | str
-    art: MonatArt
-    beginn: str
+    date_of_birth: NotRequired[str | None]
     elstam_abgerufen_am: str
-    ende: NotRequired[str | None]
-    geburtsdatum: NotRequired[str | None]
-    gesellschafter: NotRequired[bool | None]
+    end: NotRequired[str | None]
     iban: NotRequired[str | None]
-    identifikationsnummer: NotRequired[str | None]
+    kind: MonatArt
     krankenkasse_id: NotRequired[str | None]
     lohnsteuer: LohnsteuerMerkmale
     personengruppe: NotRequired[str | None]
-    postal_address: NotRequired[str | None]
-    rv_exemption_received_on: NotRequired[str | None]
-    status_herkunft: NotRequired[str | None]
-    statusfeststellung: NotRequired[Statusfeststellung | None]
+    start: str
+    status_origin: NotRequired[str | None]
     sv: SvMerkmale
-    uv_versichert: NotRequired[bool | None]
-    versicherungsnummer: NotRequired[str | None]
     von_rv_befreit: NotRequired[bool]
     wohnsitz_land: NotRequired[str | None]
 
 
 class StandAb(TypedDict):
-    gueltig_ab: str
-    keys: NotRequired[SvKeys | None]
     stand: Stand
+    valid_from: str
 
 
 class StandPayload(TypedDict):
@@ -6625,27 +6479,8 @@ class StandPayload(TypedDict):
 
 
 class StatusPayload(TypedDict):
-    angebot_id: str
-    zustand: AngebotZustand
-
-
-class Statusfeststellung(TypedDict):
-    "The Bescheid of the Statusfeststellung (§ 7a SGB IV) of a Geschäftsführer."
-    beleg_id: NotRequired[str | None]
-    beschaeftigter: bool
-    date: str
-
-
-class Step(TypedDict):
-    done: bool
-    note: str
-    prepared: str
-    setting: NotRequired[str | None]
-    step: str
-    title: str
-    value: NotRequired[str | None]
-    where: str
-    who: str
+    quote_id: str
+    state: AngebotZustand
 
 
 class Steuer(TypedDict):
@@ -6689,10 +6524,10 @@ class Steuerschluessel(TypedDict):
 
 
 class Storniert(TypedDict):
-    nummer: int
+    case_id: NotRequired[str | None]
+    case_state: NotRequired[str | None]
+    number: int
     storno_id: str
-    vorgang_id: NotRequired[str | None]
-    vorgang_zustand: NotRequired[str | None]
 
 
 class StornoPaar(TypedDict):
@@ -6702,35 +6537,35 @@ class StornoPaar(TypedDict):
 
 class StornoPayload(TypedDict):
     aufwandskonto: NotRequired[str | None]
-    datum: NotRequired[str | None]
+    date: NotRequired[str | None]
     empfaenger_unternehmer: NotRequired[bool | None]
-    grund: RechnungGrund
-    rechnung_id: str
+    invoice_id: str
+    reason: RechnungGrund
 
 
 class Stufe(TypedDict):
-    betreff: str
     gebuehr: NotRequired[Decimal | str | None]
+    subject: str
     tage: int
     text: str
 
 
 class Sturz(TypedDict):
     buchen: NotRequired[bool]
-    datum: str
+    date: str
     gezaehlt: Decimal | str
     kasse_id: str
 
 
 class SucheAusgabe(TypedDict):
-    durchsucht: list[Durchsucht]
-    gruppen: list[Gruppe]
+    groups: list[Gruppe]
+    searched: list[Durchsucht]
     text: str
 
 
 class SuchePayload(TypedDict):
-    art: NotRequired[str | None]
     je_art: NotRequired[int | None]
+    kind: NotRequired[str | None]
     text: str
 
 
@@ -6751,15 +6586,15 @@ class SusaAusgabe(TypedDict):
     "The fields every report result carries."
     betrieb_id: str
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    hinweise: list[AuswertungHinweis]
+    file: NotRequired[ExportDatei | None]
     kontenrahmen: KontenrahmenKurz
     letzte_buchung: NotRequired[str | None]
-    summe: SusaSumme
+    notices: list[AuswertungHinweis]
+    period: AuswertungZeitraum
+    rows: list[SusaZeile]
+    total: SusaSumme
     vergleich: NotRequired[AuswertungZeitraum | None]
     vortrag: Decimal | str
-    zeilen: list[SusaZeile]
-    zeitraum: AuswertungZeitraum
 
 
 class SusaSumme(TypedDict):
@@ -6771,42 +6606,35 @@ class SusaSumme(TypedDict):
 
 class SusaZeile(TypedDict):
     anfangswert: Decimal | str
-    bezeichnung: str
     haben: Decimal | str
     konto: str
+    name: str
     position: NotRequired[str | None]
     saldo: Decimal | str
     soll: Decimal | str
 
 
-class SvKeys(TypedDict):
-    beitragsgruppe: str
-    person_group: str
-    person_group_proposal: bool
-
-
 class SvMeldung(TypedDict):
-    art: SvMeldungsart
     empfaenger: str
     felder: list[SvMeldungFeld]
     formular: str
     frist: NotRequired[str | None]
-    norm: str
-    rueckfrage: NotRequired[str | None]
+    kind: SvMeldungsart
+    question: NotRequired[str | None]
     schluessel: str
-    titel: str
+    title: str
     vermerk: NotRequired[SvMeldungVermerk | None]
 
 
 class SvMeldungFeld(TypedDict):
     feld: str
-    vorschlag: bool
+    proposal: bool
     wert: NotRequired[str | None]
 
 
 class SvMeldungListePayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    jahr: int
+    year: int
 
 
 class SvMeldungVermerk(TypedDict):
@@ -6817,8 +6645,8 @@ class SvMeldungVermerk(TypedDict):
 class SvMeldungVermerkenPayload(TypedDict):
     am: str
     betrieb_id: NotRequired[str | None]
-    jahr: int
     schluessel: str
+    year: int
 
 
 class SvMeldungVermerkt(TypedDict):
@@ -6830,8 +6658,8 @@ class SvMeldungZuruecknehmenPayload(TypedDict):
 
 
 class SvMeldungen(TypedDict):
-    jahr: int
     meldungen: list[SvMeldung]
+    year: int
 
 
 class SvMerkmale(TypedDict):
@@ -6847,15 +6675,13 @@ class SvMerkmale(TypedDict):
     krankenversicherung: Krankenversicherung
     rentenversicherung: bool
     sachsen: NotRequired[bool]
-    versorgungswerk: NotRequired[str | None]
-    versorgungswerk_firmenzahler: NotRequired[bool]
     zusatzbeitragssatz: NotRequired[Decimal | str]
 
 
 class SvZeile(TypedDict):
     arbeitgeber: Decimal | str
-    arbeitnehmer: Decimal | str
     bemessungsgrundlage: Decimal | str
+    employee: Decimal | str
     gekappt: bool
     satz: Decimal | str
     zweig: Zweig
@@ -6872,47 +6698,47 @@ class Svz(TypedDict):
 
 class SvzErfasst(TypedDict):
     abzug_in: str
-    betrag: Decimal | str
+    amount: Decimal | str
     id: str
-    jahr: int
+    year: int
 
 
 class SvzPayload(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     angemeldet_am: str
-    betrag: NotRequired[Decimal | str | None]
-    jahr: int
-    letzter_zeitraum: NotRequired[str | None]
+    last_period: NotRequired[str | None]
+    year: int
 
 
 class SvzZeile(TypedDict):
     abzug_in: str
+    amount: Decimal | str
     angemeldet_am: str
-    betrag: Decimal | str
-    erfasst_am: str
-    jahr: int
+    recorded_at: str
+    year: int
 
 
 class Tabelle(TypedDict):
-    zeilen: list[Tabellenzeile]
+    rows: list[Tabellenzeile]
 
 
 class Tabellenzeile(TypedDict):
-    freigabeklasse: Freigabeklasse
-    zellen: dict[str, Zelle]
+    approval_class: Freigabeklasse
+    cells: dict[str, Zelle]
 
 
 class Taetigkeit(TypedDict):
-    beginn: NotRequired[str | None]
     betrieb_id: str
-    ende: NotRequired[str | None]
-    hinweis: NotRequired[str | None]
+    end: NotRequired[str | None]
+    notice: NotRequired[str | None]
+    start: NotRequired[str | None]
     taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class TaetigkeitPayload(TypedDict):
-    beginn: NotRequired[str | None]
     betrieb_id: str
-    ende: NotRequired[str | None]
+    end: NotRequired[str | None]
+    start: NotRequired[str | None]
     taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
@@ -6926,23 +6752,23 @@ class Tag(TypedDict):
 
 class Tagesabschluss(TypedDict):
     beleg_id: str
-    nummer: str
-    summen: list[Summe]
+    number: str
+    totals: list[Summe]
 
 
 class Tat(TypedDict):
-    aktion: str
+    action: str
     at: str
     command: str
     detail: NotRequired[str | None]
-    ergebnis: str
     objekt: RegelObjekt
+    result: str
     seq: NotRequired[int | None]
 
 
 class TeamAngenommen(TypedDict):
+    access_id: str
     mandant_id: str
-    zugriff_id: str
 
 
 class TeamAnnehmenPayload(TypedDict):
@@ -6951,9 +6777,9 @@ class TeamAnnehmenPayload(TypedDict):
 
 
 class TeamRegistrierenPayload(TypedDict):
-    anzeigename: NotRequired[str | None]
     beruf: NotRequired[Beruf | None]
-    passwort: str
+    display_name: NotRequired[str | None]
+    password: str
     rechtstexte_angenommen: NotRequired[bool]
     token: str
 
@@ -6963,22 +6789,22 @@ class TeamTokenPayload(TypedDict):
 
 
 class TeamZurueckgezogen(TypedDict):
-    einladung_id: str
-    zustand: str
+    invitation_id: str
+    state: str
 
 
 class Teamzeile(TypedDict):
-    art: str
     beruf: NotRequired[Beruf | None]
     email: str
     id: str
+    kind: str
     laeuft_ab_am: NotRequired[str | None]
     name: str
     nur_lesen: bool
-    rechte: NotRequired[Rechte | None]
-    rechte_text: str
+    permissions: NotRequired[Rechte | None]
+    permissions_text: str
+    state: str
     zuletzt_aktiv: NotRequired[str | None]
-    zustand: str
 
 
 class Termine(TypedDict):
@@ -6990,15 +6816,15 @@ class Termine(TypedDict):
 
 
 class TestenPayload(TypedDict):
-    regel: RegelDaten
+    rule: RegelDaten
 
 
 class Testlauf(TypedDict):
-    ereignisse: int
+    events: int
     faelle: list[RegelFall]
+    hits: int
     pruefsumme: str
-    treffer: int
-    warnungen: list[Warnung]
+    warnings: list[Warnung]
 
 
 class Transparenz(TypedDict):
@@ -7009,23 +6835,18 @@ class Transparenz(TypedDict):
 
 
 class Treffer(TypedDict):
-    art: str
-    betrag: NotRequired[Decimal | str | None]
-    datum: NotRequired[str | None]
+    amount: NotRequired[Decimal | str | None]
+    date: NotRequired[str | None]
     href: str
     id: str
+    kind: str
     zeile: str
 
 
 class TypInfo(TypedDict):
-    beschreibung: str
+    description: str
     felder: list[EreignisseFeld]
-    typ: str
-
-
-class Uebergangsbereich(TypedDict):
-    einnahme_arbeitnehmeranteil: Decimal | str
-    einnahme_gesamtbeitrag: Decimal | str
+    type: str
 
 
 class UebermittelnPayload(TypedDict):
@@ -7035,49 +6856,49 @@ class UebermittelnPayload(TypedDict):
 
 class Uebermittelt(TypedDict):
     eingabeblatt: EingabeblattAusgabe
-    grund: NotRequired[str | None]
+    reason: NotRequired[str | None]
+    state: str
     transferticket: NotRequired[str | None]
     uebermittlung_id: str
-    zustand: str
 
 
 class Uebermittlung(TypedDict):
     "The newest Übermittlung of a Freigabe with its result."
-    begonnen_am: str
-    grund: NotRequired[str | None]
+    reason: NotRequired[str | None]
+    started_at: str
+    state: str
     transferticket: NotRequired[str | None]
-    uebermittelt_am: NotRequired[str | None]
+    transmitted_on: NotRequired[str | None]
     uebermittlung_id: str
     weg: str
-    zustand: str
 
 
 class UebernehmenPayload(TypedDict):
-    jahr: int
     schluessel: NotRequired[str | None]
+    year: int
 
 
 class UebersichtAusgabe(TypedDict):
     "The fields every report result carries."
     betrieb_id: str
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
+    file: NotRequired[ExportDatei | None]
     groesste_aufwendungen: list[Groesste]
     groesste_ertraege: list[Groesste]
-    hinweise: list[AuswertungHinweis]
     kennzahlen: Kennzahlen
     kontenrahmen: KontenrahmenKurz
     letzte_buchung: NotRequired[str | None]
-    monate: list[AuswertungMonat]
+    months: list[AuswertungMonat]
+    notices: list[AuswertungHinweis]
     offene_posten: OffenePostenKurz
+    period: AuswertungZeitraum
     umsatzsteuer: list[UmsatzsteuerZeitraum]
     vergleich: NotRequired[AuswertungZeitraum | None]
-    zeitraum: AuswertungZeitraum
 
 
 class Uebertragen(TypedDict):
+    access_id: str
     account_id: str
-    zugriff_id: str
 
 
 class UmbuchenPayload(TypedDict):
@@ -7085,10 +6906,10 @@ class UmbuchenPayload(TypedDict):
 
 
 class UmbuchungEintrag(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     buchung_id: str
     konto: str
-    nummer: int
+    number: int
     posten_id: str
 
 
@@ -7097,10 +6918,10 @@ class Umgebucht(TypedDict):
 
 
 class Umsatz(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     grenze: Decimal | str
     grenze_art: str
-    warnung_ab: Decimal | str
+    warning_from: Decimal | str
 
 
 class UmsatzBuchung(TypedDict):
@@ -7109,8 +6930,8 @@ class UmsatzBuchung(TypedDict):
 
 
 class UmsatzEingabe(TypedDict):
+    amount: Decimal | str
     bankreferenz: NotRequired[str | None]
-    betrag: Decimal | str
     buchungstag: str
     ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
@@ -7129,46 +6950,46 @@ class UmsatzPayload(TypedDict):
 
 class Umsatzliste(TypedDict):
     "One page of a list."
-    alle: int
+    all: int
     csv: NotRequired[str | None]
-    datei: NotRequired[ExportDatei | None]
-    gesamt: int
-    pro_seite: int
-    seite: int
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[Umsatzzeile]
     summe_ausgang: Decimal | str
     summe_eingang: Decimal | str
-    summe_offen: Decimal | str
-    zeilen: list[Umsatzzeile]
+    total: int
+    total_open: Decimal | str
 
 
 class UmsatzsteuerZeitraum(TypedDict):
     bis: str
     meldung: str
     stand_heute: bool
+    state: str
     von: str
     zahllast: Decimal | str
-    zustand: str
 
 
 class Umsatzzeile(TypedDict):
-    bankkonto_id: str
+    amount: Decimal | str
+    assigned: Decimal | str
+    bank_account_id: str
     bankreferenz: NotRequired[str | None]
     beleg_id: str
-    betrag: Decimal | str
     buchungstag: str
-    einlieferung_id: str
+    case_id: NotRequired[str | None]
+    delivery_id: str
     eintrag: NotRequired[BankEintrag | None]
     ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     passt: bool
     position: int
+    state: str
     umsatz_id: str
     valuta: NotRequired[str | None]
     verwendungszweck: str
-    vorgang_id: NotRequired[str | None]
-    zugeordnet: Decimal | str
-    zustand: str
 
 
 class UmstiegAngelegt(TypedDict):
@@ -7177,19 +6998,19 @@ class UmstiegAngelegt(TypedDict):
 
 
 class UmstiegAnlegenPayload(TypedDict):
-    art: UmstiegArt
-    beginn: str
     betrieb_id: NotRequired[str | None]
+    kind: UmstiegArt
+    start: str
 
 
 class UmstiegBestaetigung(TypedDict):
     gemerkt: str
     schluessel: str
-    tabelle: str
+    table: str
 
 
 class UmstiegDateiPayload(TypedDict):
-    inhalt: str
+    content: str
     name: str
     umstieg_id: str
 
@@ -7199,36 +7020,36 @@ class UmstiegIdPayload(TypedDict):
 
 
 class UmstiegKurz(TypedDict):
-    art: str
-    beginn: str
-    dateien: int
+    files: int
+    kind: str
+    start: str
+    state: str
     umstieg_id: str
-    zustand: str
 
 
 class UmstiegMeldungPayload(TypedDict):
-    antwort: str
+    answer: str
     meldung: str
     transferticket: NotRequired[str | None]
-    uebermittelt_am: NotRequired[str | None]
+    transmitted_on: NotRequired[str | None]
     umstieg_id: str
     werte: NotRequired[dict[str, str]]
 
 
 class UmstiegProblem(TypedDict):
-    datei: str
-    naechster_schritt: str
+    file: str
+    next_step: str
     text: str
     zeile: NotRequired[int | None]
 
 
 class UmstiegRueckfrage(TypedDict):
-    art: str
-    datei: NotRequired[str | None]
+    file: NotRequired[str | None]
+    kind: str
+    rows: int
     schluessel: str
     text: str
     zeile: NotRequired[int | None]
-    zeilen: int
 
 
 class UmstiegSaldo(TypedDict):
@@ -7257,20 +7078,6 @@ class UmstiegZuruecknehmenPayload(TypedDict):
     umstieg_id: str
 
 
-class UnsupportedCase(TypedDict):
-    key: str
-    kind: str
-    text: str
-
-
-class UnsupportedCases(TypedDict):
-    cases: list[UnsupportedCase]
-
-
-class UnsupportedPayload(TypedDict):
-    pass
-
-
 class UnterschriebenPayload(TypedDict):
     am: str
     beleg_id: str
@@ -7278,42 +7085,42 @@ class UnterschriebenPayload(TypedDict):
 
 
 class Upload(TypedDict):
-    dateien: list[UploadDatei]
+    files: list[UploadDatei]
 
 
 class UploadDatei(TypedDict):
-    inhalt: str
+    content: str
     name: str
 
 
 class UstDifferenz(TypedDict):
     "One named difference."
     buecher: Decimal | str
-    differenz: Decimal | str
+    difference: Decimal | str
     feld: str
     gemeldet: Decimal | str
-    zeitraum: str
+    period: str
 
 
 class UstIdErgebnis(TypedDict):
     abgleich: NotRequired[dict[str, str]]
-    art: NotRequired[str | None]
-    ergebnis: str
+    checked_at: str
     folge: NotRequired[str | None]
     format_gueltig: NotRequired[bool | None]
-    geprueft_am: str
     id: NotRequired[str | None]
+    kind: NotRequired[str | None]
     quelle: str
+    result: str
     status: NotRequired[str | None]
     ust_idnr: str
 
 
 class VazVorschlag(TypedDict):
-    "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `stammdaten.ab_setzen` from the day of the start)."
+    "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `master_data.set_from` from the day of the start)."
     bestaetigt: NotRequired[Voranmeldungszeitraum | None]
-    grund: str
-    jahr: int
-    vorschlag: NotRequired[Voranmeldungszeitraum | None]
+    proposal: NotRequired[Voranmeldungszeitraum | None]
+    reason: str
+    year: int
 
 
 class VeranlagungErgebnis(TypedDict):
@@ -7337,7 +7144,7 @@ class Verbilligt(TypedDict):
 
 
 class VerbindlichkeitPayload(TypedDict):
-    datum: str
+    date: str
     posten_id: str
 
 
@@ -7348,7 +7155,7 @@ class Vergleich(TypedDict):
     erklaert_meldung: NotRequired[str | None]
     erlaeuterungen: NotRequired[str | None]
     folgende: int
-    zeilen: list[BescheidZeile]
+    rows: list[BescheidZeile]
 
 
 class Verification(TypedDict):
@@ -7360,52 +7167,52 @@ class VerlaufDetail(TypedDict):
     actor: ActorInfo
     actor_art: str
     actor_id: NotRequired[str | None]
-    aenderung: NotRequired[list[Aenderung] | None]
-    begruendung: NotRequired[str | None]
+    change: NotRequired[list[Aenderung] | None]
     command: str
     objekt: NotRequired[VerlaufObjekt | None]
     objekt_art: NotRequired[str | None]
     objekt_id: list[str]
     payload: Any
+    rationale: NotRequired[str | None]
     result: Any
     satz: str
     seq: int
-    warnungen: list[Warnung]
-    zeit: str
+    time: str
+    warnings: list[Warnung]
 
 
 class VerlaufEintrag(TypedDict):
     at: str
-    begruendung: NotRequired[str | None]
     command: str
+    rationale: NotRequired[str | None]
     satz: str
     seq: int
 
 
 class VerlaufObjekt(TypedDict):
-    art: str
     id: str
+    kind: str
 
 
 class Verlaufseintrag(TypedDict):
     actor: ActorInfo
     actor_art: str
     actor_id: NotRequired[str | None]
-    begruendung: NotRequired[str | None]
     command: str
     objekt: NotRequired[VerlaufObjekt | None]
     objekt_art: NotRequired[str | None]
     objekt_id: list[str]
+    rationale: NotRequired[str | None]
     satz: str
     seq: int
-    warnungen: list[Warnung]
-    zeit: str
+    time: str
+    warnings: list[Warnung]
 
 
 class Verschiebung(TypedDict):
-    datum: str
+    date: str
     feiertag: NotRequired[str | None]
-    grund: str
+    reason: str
 
 
 class VersionInfo(TypedDict):
@@ -7424,121 +7231,115 @@ class VersionenPayload(TypedDict):
     kennung: NotRequired[str | None]
 
 
-class Versorgungswerk(TypedDict):
-    betrag: Decimal | str
-    name: str
-    zuschuss: Decimal | str
-
-
 class Verzeichnis(TypedDict):
     anlagen: list[AnlageZeile]
     anlagenspiegel: list[Spiegelzeile]
     grenzen: Any
-    jahr: int
     offene_kaeufe: list[OffenerKauf]
     wahl_des_jahres: NotRequired[str | None]
+    year: int
 
 
 class Verzicht(TypedDict):
-    ab_jahr: int
+    from_year: int
     widerruf_ab_jahr: int
 
 
 class Verzug(TypedDict):
     ab: str
-    grund: str
+    reason: str
 
 
 class VoranmeldungszeitraumVorschlag(TypedDict):
-    grund: str
-    jahr: int
+    reason: str
     voranmeldungszeitraum: Voranmeldungszeitraum
+    year: int
 
 
 class VoranmeldungszeitraumVorschlagPayload(TypedDict):
-    jahr: NotRequired[int | None]
     steuer: Decimal | str
     taetigkeit_beginn: NotRequired[str | None]
+    year: NotRequired[int | None]
 
 
 class Vorauszahlung(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     solidaritaetszuschlag: NotRequired[Decimal | str | None]
     termin: str
 
 
 class VorbereitenPayload(TypedDict):
-    art: str
     bezug: NotRequired[Any]
+    content: NotRequired[EinreichungInhalt]
     formular: str
-    inhalt: NotRequired[EinreichungInhalt]
+    kind: str
 
 
 class Vorbereitet(TypedDict):
     abgerufen_am: str
     einreichung: Einreichung
     formularname: str
-    hinweise: list[str]
+    notices: list[str]
 
 
 class Vorgang(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     belege: list[Beleg]
-    betrag: NotRequired[Decimal | str | None]
     buchungen: list[BuchungVerweis]
-    erledigt: NotRequired[Erledigt | None]
-    erstellt_am: str
-    erstellt_von: Any
-    gebucht_am: NotRequired[str | None]
-    gebucht_von: NotRequired[Any]
-    naechster_schritt: EingangSchritt
-    rueckfragen: list[EingangRueckfrage]
-    titel: NotRequired[str | None]
+    case_id: str
+    created_at: str
+    created_by: Any
+    done: NotRequired[Erledigt | None]
+    next_step: EingangSchritt
+    posted_at: NotRequired[str | None]
+    posted_by: NotRequired[Any]
+    proposal: NotRequired[EingangVorschlag | None]
+    questions: list[EingangRueckfrage]
+    state: str
+    title: NotRequired[str | None]
     umrechnung: NotRequired[Any]
     umsatz_id: NotRequired[str | None]
-    vorgang_id: str
-    vorschlag: NotRequired[EingangVorschlag | None]
-    zustand: str
 
 
 class VorgangPayload(TypedDict):
-    vorgang_id: str
+    case_id: str
 
 
 class VorgangZustand(TypedDict):
-    vorgang_id: str
-    zustand: str
+    case_id: str
+    state: str
 
 
 class Vorgangszeile(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     beleg_ids: list[str]
-    betrag: NotRequired[Decimal | str | None]
-    erstellt_am: str
-    erstellt_von: Any
-    kategorie: NotRequired[str | None]
-    naechster_schritt: EingangSchritt
+    case_id: str
+    category: NotRequired[str | None]
+    created_at: str
+    created_by: Any
+    next_step: EingangSchritt
     quelle: NotRequired[str | None]
-    rueckfrage_offen: bool
-    vorgang_id: str
+    question_open: bool
+    state: str
     waehrung: NotRequired[str | None]
     zeile: str
-    zustand: str
 
 
 class VorgelegtEntscheidung(TypedDict):
-    rueckfrage_id: str
-    zeilen: list[ZeileEntscheidung]
+    question_id: str
+    rows: list[ZeileEntscheidung]
 
 
 class VorgelegtEntschieden(TypedDict):
-    rueckfrage_id: str
-    rueckfrage_ids: list[str]
+    question_id: str
+    question_ids: list[str]
     umsatz_ids: list[str]
 
 
 class VorgelegteZeile(TypedDict):
     "A line held back by an import: equal to a line held already (a file without balances), or\nwithout booking day (MT940 over several days)."
+    amount: Decimal | str
     bankreferenz: NotRequired[str | None]
-    betrag: Decimal | str
     buchungstag: NotRequired[str | None]
     buchungstag_ohne_jahr: NotRequired[str | None]
     ende_zu_ende_referenz: NotRequired[str | None]
@@ -7556,69 +7357,69 @@ class Vorgemerkt(TypedDict):
 
 
 class Vorjahr(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     grenze: Decimal | str
-    jahr: int
+    year: int
 
 
 class Vorlage(TypedDict):
-    regel: RegelDaten
+    rule: RegelDaten
     satz: str
-    vorlage: str
+    template: str
 
 
 class Vorschau(TypedDict):
     abgleiche: int
-    aktiv: bool
-    anzahl: int
+    active: bool
     brutto: Decimal | str
-    entwuerfe: int
+    count: int
+    drafts: int
     faelle: list[RuecknahmeFall]
     faelle_gesamt: int
     folgeregeln: list[Folgeregel]
     nicht_ruecknehmbar: list[NichtRuecknehmbar]
-    regel_id: str
+    periods: list[RuecknahmeZeitraum]
+    preview_hash: str
+    proposals: int
+    rule_id: str
     satz: str
     teil: int
     teile: int
     uebersprungen: list[RuecknahmeGruppe]
     umsatzsteuer: Decimal | str
-    versionen: list[RuecknahmeVersion]
-    vorschau_hash: str
-    vorschlaege: int
+    versions: list[RuecknahmeVersion]
     vorsteuer: Decimal | str
-    warnungen: list[Warnung]
-    zeitraeume: list[RuecknahmeZeitraum]
+    warnings: list[Warnung]
 
 
 class VorschauAusgabe(TypedDict):
-    ergebnis: Monat
     konten: list[tuple[Funktion, str]]
-    monat: str
-    personen: list[tuple[str, str]]
+    month: str
+    persons: list[tuple[str, str]]
+    result: Monat
 
 
 class VorschauPayload(TypedDict):
-    auswahl: NotRequired[Auswahl]
-    regel_id: str
+    rule_id: str
     seite: NotRequired[int | None]
+    selection: NotRequired[Auswahl]
 
 
 class Vorschlaege(TypedDict):
-    jahr: int
-    pruefungen: list[AbschlussPruefung]
-    vorschlaege: list[AbschlussVorschlag]
+    checks: list[AbschlussPruefung]
+    proposals: list[AbschlussVorschlag]
+    year: int
 
 
 class VortragAusgabe(TypedDict):
     buchung_id: NotRequired[str | None]
-    ergebnis: Decimal | str
     eroeffnung: str
-    jahr: int
+    result: Decimal | str
+    rows: list[Vortragszeile]
     summe_haben: Decimal | str
     summe_soll: Decimal | str
     vorlaeufig: bool
-    zeilen: list[Vortragszeile]
+    year: int
 
 
 class Vortragszeile(TypedDict):
@@ -7630,22 +7431,22 @@ class Vortragszeile(TypedDict):
 
 class VorzeichenImBetrag(TypedDict):
     "The amount carries its sign (`-200,00` is a debit)."
-    art: Literal["im_betrag"]
+    kind: Literal["im_betrag"]
 
 
 class VorzeichenKennzeichen(TypedDict):
     "A column says debit or credit; the amount has no sign."
-    art: Literal["kennzeichen"]
+    column: int
     haben: str
+    kind: Literal["kennzeichen"]
     soll: str
-    spalte: int
 
 
 class Wahl(TypedDict):
     "A choice of the Fragebogen with both ways and their consequences; never preselected."
     antwort_ueber: str
-    frage: str
-    gewaehlt: NotRequired[str | None]
+    question: str
+    selected: NotRequired[str | None]
     wege: list[tuple[str, str]]
 
 
@@ -7656,33 +7457,33 @@ class Warnung(TypedDict):
 
 
 class Webhook(TypedDict):
-    aktiv: bool
-    beschreibung: NotRequired[str | None]
-    ereignisse: list[str]
-    erstellt_am: str
+    active: bool
+    created_at: str
+    description: NotRequired[str | None]
+    events: list[str]
     fehlschlaege_in_folge: int
-    pausiert_grund: NotRequired[str | None]
+    paused_reason: NotRequired[str | None]
     url: str
     webhook_id: str
 
 
 class WebhookAendernPayload(TypedDict):
-    beschreibung: NotRequired[str | None]
-    ereignisse: NotRequired[list[str] | None]
+    description: NotRequired[str | None]
+    events: NotRequired[list[str] | None]
     url: NotRequired[str | None]
     webhook_id: str
 
 
 class WebhookAnlegenPayload(TypedDict):
-    beschreibung: NotRequired[str | None]
-    ereignisse: list[str]
+    description: NotRequired[str | None]
+    events: list[str]
     url: str
 
 
 class WebhookEingeliefert(TypedDict):
-    bankumsaetze: NotRequired[Any]
+    bank_transactions: NotRequired[Any]
     beleg_ids: list[str]
-    einlieferung_id: NotRequired[str | None]
+    delivery_id: NotRequired[str | None]
 
 
 class WebhookId(TypedDict):
@@ -7690,33 +7491,33 @@ class WebhookId(TypedDict):
 
 
 class WebhookPausierenPayload(TypedDict):
-    fehler: NotRequired[bool]
+    error: NotRequired[bool]
     webhook_id: str
 
 
 class WebhookPayload(TypedDict):
-    inhalt: str
-    medientyp: str
+    content: str
+    media_type: str
     sha256: str
 
 
 class WebhookZustellung(TypedDict):
-    dauer_ms: NotRequired[int | None]
-    ereignis_typ: str
-    erstellt_am: str
+    attempts: int
+    created_at: str
+    dispatch_id: str
+    duration_ms: NotRequired[int | None]
+    error: NotRequired[str | None]
     event_id: str
-    fehler: NotRequired[str | None]
+    event_type: str
     http_code: NotRequired[int | None]
     letzter_versuch_am: NotRequired[str | None]
     status: str
-    versuche: int
     webhook_id: str
-    zustellung_id: str
 
 
 class Wechsel(TypedDict):
-    datum: str
-    grund: str
+    date: str
+    reason: str
 
 
 class Weiterleitung(TypedDict):
@@ -7725,15 +7526,15 @@ class Weiterleitung(TypedDict):
 
 class Werkzeug(TypedDict):
     "One tool of the catalogue: a Command or query with its schemas and marks."
-    art: Kind
-    begruendung_pflicht: bool
-    beschreibung: str
-    freigabeklasse: NotRequired[Freigabeklasse | None]
+    approval_class: NotRequired[Freigabeklasse | None]
+    description: str
+    human_only: bool
     idempotent: bool
+    kind: Kind
     name: str
-    nur_mensch: bool
     output_schema: Any
     payload_schema: Any
+    rationale_required: bool
 
 
 class Werte(TypedDict):
@@ -7741,17 +7542,17 @@ class Werte(TypedDict):
     anlagenspiegel: list[Spiegelzeile]
     bilanzsumme: Decimal | str
     bilanzsumme_vorjahr: Decimal | str
-    firma: str
+    company_name: str
     form: str
     groessenklasse: Groessenklasse
     guv: Any
-    jahr: int
     jahresergebnis: Decimal | str
     passiva: Any
+    preview: bool
     stichtag: str
     summenproben: Any
     vermerke: Any
-    vorschau: bool
+    year: int
 
 
 class Wirkung(TypedDict):
@@ -7761,13 +7562,13 @@ class Wirkung(TypedDict):
 class WirkungOut(TypedDict):
     abschnitt: str
     mit: Decimal | str
-    ohne: Decimal | str
     wirkung: Decimal | str
+    without: Decimal | str
 
 
 class WirkungPayload(TypedDict):
     abschnitt: str
-    jahr: int
+    year: int
 
 
 class WirtschaftsgutEingabe(TypedDict):
@@ -7784,36 +7585,36 @@ class Woche(TypedDict):
 
 
 class XmlDatei(TypedDict):
-    inhalt: str
-    medientyp: str
+    content: str
+    media_type: str
     name: str
 
 
 class Zaehler(TypedDict):
-    ungelesen: int
+    unread: int
 
 
 class Zahlen(TypedDict):
     offen: int
-    rueckfragen: int
+    questions: int
 
 
 class Zahlung(TypedDict):
-    bankkonto_id: NotRequired[str | None]
-    betrag: Decimal | str
+    amount: Decimal | str
+    bank_account_id: NotRequired[str | None]
     buchung_id: str
-    datum: str
-    nummer: int
+    date: str
+    number: int
+    payment_id: str
     storniert: bool
     umsatz_ids: list[str]
     weg: str
-    zahlung_id: str
 
 
 class ZahlungEingabe(TypedDict):
-    bankkonto_id: NotRequired[str | None]
-    datum: str
-    differenz: NotRequired[AbgleichDifferenz | None]
+    bank_account_id: NotRequired[str | None]
+    date: str
+    difference: NotRequired[AbgleichDifferenz | None]
     erstattet: NotRequired[bool | None]
     gesellschafter_id: NotRequired[str | None]
     posten: list[PostenBetrag]
@@ -7823,24 +7624,24 @@ class ZahlungEingabe(TypedDict):
 
 class ZahlungErfasst(TypedDict):
     buchung_id: str
-    nummer: int
+    number: int
     posten: list[PostenStand]
 
 
 class ZahlungsplanJahrPayload(TypedDict):
-    jahr: int
+    year: int
 
 
 class ZahlungsplanVermerkenPayload(TypedDict):
-    bankkonto_id: NotRequired[str | None]
-    bankumsatz_id: NotRequired[str | None]
-    begruendung: NotRequired[str | None]
+    bank_account_id: NotRequired[str | None]
+    bank_transaction_id: NotRequired[str | None]
     beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
-    gezahlt_am: str
-    jahr: int
     konto: NotRequired[str | None]
+    paid_on: str
+    rationale: NotRequired[str | None]
     schluessel: str
+    year: int
 
 
 class ZahlungsplanVermerkt(TypedDict):
@@ -7849,41 +7650,41 @@ class ZahlungsplanVermerkt(TypedDict):
 
 
 class ZahlungsplanZeile(TypedDict):
-    art: str
-    bankumsatz_id: NotRequired[str | None]
-    betrag: NotRequired[Decimal | str | None]
-    bezeichnung: str
+    amount: NotRequired[Decimal | str | None]
+    bank_transaction_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
+    candidate: NotRequired[str | None]
+    candidate_date: NotRequired[str | None]
+    due: NotRequired[str | None]
     empfaenger: str
-    faellig: NotRequired[str | None]
     gesetzlicher_tag: NotRequired[str | None]
-    gezahlt_am: NotRequired[str | None]
-    jahr: int
-    kandidat: NotRequired[str | None]
-    kandidat_datum: NotRequired[str | None]
+    kind: str
     lastschrift: bool
-    naechster_schritt: NotRequired[str | None]
+    name: str
+    next_step: NotRequired[str | None]
+    paid_on: NotRequired[str | None]
     schluessel: str
     solidaritaetszuschlag: NotRequired[Decimal | str | None]
+    state: str
     steuerart: str
     verwendungszweck: str
-    zustand: str
+    year: int
 
 
 class Zahlungsposten(TypedDict):
-    art: str
-    betrag: Decimal | str
-    datum: str
+    amount: Decimal | str
+    date: str
+    kind: str
     meldung: NotRequired[str | None]
     posten_id: NotRequired[str | None]
     text: str
 
 
 class ZeileEingabe(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
     betrag_ist: NotRequired[BetragIst]
+    cost_center_id: NotRequired[str | None]
     konto: str
-    kostenstelle_id: NotRequired[str | None]
     seite: Seite
     steuer: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
@@ -7897,8 +7698,8 @@ class ZeileEntscheidung(TypedDict):
 
 class ZeileErfassung(TypedDict):
     brutto: NotRequired[Decimal | str | None]
-    kategorie: NotRequired[str | None]
-    kostenstelle_id: NotRequired[str | None]
+    category: NotRequired[str | None]
+    cost_center_id: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     mitbenutzung: NotRequired[MitbenutzungEingabe | None]
     netto: NotRequired[Decimal | str | None]
@@ -7917,7 +7718,7 @@ class ZeileFelder(TypedDict):
 
 
 class ZeilePayload(TypedDict):
-    datei: str
+    file: str
     nettokonto: NotRequired[str | None]
     steuer: NotRequired[Decimal | str | None]
     umstieg_id: str
@@ -7925,8 +7726,8 @@ class ZeilePayload(TypedDict):
 
 
 class ZeitraumAusgabe(TypedDict):
-    art: str
     bis: str
+    kind: str
     von: str
 
 
@@ -7938,48 +7739,48 @@ class ZeitraumInfo(TypedDict):
 
 class ZeitraumPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
-    zeitraum: str
+    period: str
 
 
 class Zelle(TypedDict):
-    bis_betrag: NotRequired[Decimal | str | None]
     entscheidung: Entscheidung
     fest: bool
     text: NotRequired[str | None]
+    until_amount: NotRequired[Decimal | str | None]
 
 
 class ZellePayload(TypedDict):
-    bis_betrag: NotRequired[Decimal | str | None]
+    approval_class: Freigabeklasse
+    column: Spalte
     entscheidung: Entscheidung
-    freigabeklasse: Freigabeklasse
-    spalte: Spalte
+    until_amount: NotRequired[Decimal | str | None]
 
 
 class Zinsaufstellung(TypedDict):
     ab: NotRequired[str | None]
     abschnitte: list[Abschnitt]
+    amount: NotRequired[Decimal | str | None]
     anrechnung: NotRequired[list[Anrechnung]]
-    betrag: NotRequired[Decimal | str | None]
     hauptforderung: NotRequired[Decimal | str | None]
-    hinweis: str
     kosten_offen: NotRequired[Decimal | str]
+    notice: str
     zinsen_offen: NotRequired[Decimal | str | None]
 
 
 class ZmAbgleich(TypedDict):
     "A difference between this Meldung's lines and a transmitted Voranmeldung of the same quarter."
-    art: str
     berechnet: NotRequired[str | None]
     buchungen: list[int]
     kennzahl: str
-    uebermittelt: NotRequired[str | None]
+    kind: str
+    transmitted: NotRequired[str | None]
     voranmeldung: str
 
 
 class ZmAbweichung(TypedDict):
-    art: str
     berechnet: NotRequired[str | None]
-    uebermittelt: NotRequired[str | None]
+    kind: str
+    transmitted: NotRequired[str | None]
     ust_idnr: str
 
 
@@ -7990,18 +7791,18 @@ class ZmBegonnen(TypedDict):
 
 class ZmEingabeblatt(TypedDict):
     berichtigung: bool
-    freigabe_id: str
     hash: str
     meldung: str
+    outdated: bool
+    period: str
+    release_id: str
+    rows: list[ZmMeldezeile]
     ust_idnr: NotRequired[str | None]
-    veraltet: bool
     version: int
-    zeilen: list[ZmMeldezeile]
-    zeitraum: str
 
 
 class ZmExtern(TypedDict):
-    abweichungen: list[ZmAbweichung]
+    deviations: list[ZmAbweichung]
     meldung: str
     uebermittlung_id: str
     version: int
@@ -8009,41 +7810,41 @@ class ZmExtern(TypedDict):
 
 class ZmExternPayload(TypedDict):
     meldung: str
+    rows: list[ZmExternZeile]
     transferticket: str
-    uebermittelt_am: str
-    zeilen: list[ZmExternZeile]
+    transmitted_on: str
 
 
 class ZmExternZeile(TypedDict):
-    art: str
-    betrag: int
+    amount: int
+    kind: str
     ust_idnr: str
 
 
 class ZmFreigabe(TypedDict):
     am: str
-    freigabe_id: str
     hash: str
+    release_id: str
+    state: str
     version: int
-    zustand: str
 
 
 class ZmFreigebenPayload(TypedDict):
-    geprueft: bool
+    checked: bool
     hash: str
     meldung: str
 
 
 class ZmFreigegeben(TypedDict):
-    freigabe_id: str
     hash: str
     meldung: str
+    release_id: str
     version: int
 
 
 class ZmMeldezeile(TypedDict):
-    art: str
-    betrag: str
+    amount: str
+    kind: str
     ust_idnr: str
 
 
@@ -8053,12 +7854,12 @@ class ZmPayload(TypedDict):
 
 class ZmPosten(TypedDict):
     "One Buchungszeile behind a line: its signed Bemessungsgrundlage and the USt-IdNr. of the Kunde."
-    art: str
-    betrag: Decimal | str
+    amount: Decimal | str
     buchung_id: str
-    datum: str
+    date: str
+    kind: str
     meldedatum: str
-    nummer: int
+    number: int
     text: str
     ust_idnr: NotRequired[str | None]
 
@@ -8076,25 +7877,25 @@ class ZmVermerkenPayload(TypedDict):
 
 class ZmVermerkt(TypedDict):
     transferticket: str
-    uebermittelt_am: str
+    transmitted_on: str
     uebermittlung_id: str
     version: int
 
 
 class ZmVersion(TypedDict):
     transferticket: NotRequired[str | None]
-    uebermittelt_am: NotRequired[str | None]
+    transmitted_on: NotRequired[str | None]
     version: int
     weg: str
 
 
 class ZmZeile(TypedDict):
     "One line of the Meldung: a USt-IdNr. and a kind with the sum of its Buchungszeilen."
-    art: str
+    amount: Decimal | str
     bestaetigt: bool
-    betrag: Decimal | str
-    bezeichnung: str
     exakt: Decimal | str
+    kind: str
+    name: str
     posten: list[ZmPosten]
     ust_idnr: str
 
@@ -8104,84 +7905,84 @@ class ZuflussPayload(TypedDict):
 
 
 class Zugriff(TypedDict):
+    access_id: str
     account_id: str
-    art: Zugriffsart
     beruf: NotRequired[Beruf | None]
     email: str
     erteilt_am: str
+    kind: Zugriffsart
     name: str
     nur_lesen: bool
-    rechte: Rechte
+    permissions: Rechte
+    state: str
     widerrufen_am: NotRequired[str | None]
-    zugriff_id: str
     zuletzt_aktiv: NotRequired[str | None]
-    zustand: str
 
 
 class ZugriffDetail(TypedDict):
+    access_id: str
     account_id: str
-    art: Zugriffsart
     beruf: NotRequired[Beruf | None]
     email: str
     erteilt_am: str
+    history: list[VerlaufEintrag]
+    kind: Zugriffsart
     name: str
     nur_lesen: bool
-    rechte: Rechte
-    verlauf: list[VerlaufEintrag]
+    permissions: Rechte
+    state: str
     widerrufen_am: NotRequired[str | None]
-    zugriff_id: str
     zuletzt_aktiv: NotRequired[str | None]
-    zustand: str
 
 
 class ZugriffId(TypedDict):
-    zugriff_id: str
+    access_id: str
 
 
 class Zuordnung(TypedDict):
-    angelegt_am: str
-    betrag: Decimal | str
+    amount: Decimal | str
+    assignment_id: str
     buchung_id: str
+    created_at: str
     eigene_buchung: bool
-    geloest_am: NotRequired[str | None]
-    nummer: int
+    number: int
     posten: list[str]
+    resolved_at: NotRequired[str | None]
     storno_id: NotRequired[str | None]
-    zuordnung_id: str
 
 
 class Zurueckgenommen(TypedDict):
     abgleiche: int
-    anzahl: int
-    begruendung: str
     brutto: Decimal | str
-    entwuerfe: int
+    cases: list[str]
+    count: int
+    drafts: int
     nicht_ruecknehmbar: list[NichtRuecknehmbar]
-    regel_id: str
-    ruecknahme_id: str
+    periods: list[RuecknahmeZeitraum]
+    proposals: int
+    rationale: str
+    rollback_id: str
+    rule_id: str
     stornos: list[StornoPaar]
     teil: int
     teile: int
     uebersprungen: list[RuecknahmeFall]
-    vorgaenge: list[str]
-    vorschlaege: int
-    zeitraeume: list[RuecknahmeZeitraum]
 
 
 class ZuruecklegenPayload(TypedDict):
-    grund: str
     pflicht: str
+    reason: str
 
 
 class ZuruecknehmenPayload(TypedDict):
-    auswahl: NotRequired[Auswahl]
-    begruendung: NotRequired[str | None]
-    regel_id: str
-    vorschau_hash: NotRequired[str | None]
+    preview_hash: NotRequired[str | None]
+    rationale: NotRequired[str | None]
+    rule_id: str
+    selection: NotRequired[Auswahl]
 
 
 class ZuruecksetzenPayload(TypedDict):
-    neues_passwort: str
+    new_password: str
     token: str
 
 
@@ -8192,63 +7993,63 @@ class ZusammenPayload(TypedDict):
 class Zusammenfassende(TypedDict):
     abgleich: list[ZmAbgleich]
     berichtigung_bis: NotRequired[str | None]
-    bezeichnung: str
     bis: str
     erkannt_am: NotRequired[str | None]
-    freigabe: NotRequired[ZmFreigabe | None]
     freigabe_fehlt: NotRequired[ZmSchritt | None]
     frist: NotRequired[Frist | None]
     meldezeilen: list[ZmMeldezeile]
     meldung: str
-    naechster_schritt: ZmSchritt
+    name: str
+    next_step: ZmSchritt
     ohne_ustid: list[ZmPosten]
+    period: str
+    release: NotRequired[ZmFreigabe | None]
+    rows: list[ZmZeile]
     stand: Any
     stand_hash: str
-    summe: Decimal | str
-    uebermittelt: list[ZmVersion]
+    state: str
+    total: Decimal | str
+    transmitted: list[ZmVersion]
     version: int
     von: str
-    zeilen: list[ZmZeile]
-    zeitraum: str
-    zustand: str
 
 
 class Zusammengefuehrt(TypedDict):
     beleg_id: str
-    vorgang_id: NotRequired[str | None]
+    case_id: NotRequired[str | None]
 
 
 class Zuschuss(TypedDict):
-    gesamt: Decimal | str
     hoechst_kv: Decimal | str
     hoechst_pv: Decimal | str
     krankenversicherung: Decimal | str
     mitglied: NotRequired[Mitglied | None]
     pflegeversicherung: Decimal | str
+    total: Decimal | str
     zusatzbeitrag: Decimal | str
 
 
 class ZustimmenPayload(TypedDict):
     anfrage: Anfrage
-    freigabeklassen: list[Freigabeklasse]
+    approval_classes: list[Freigabeklasse]
 
 
 class ZustimmungErfasst(TypedDict):
-    betrag: Decimal | str
-    rechnung_id: str
-    zeitraum_tag: str
+    amount: Decimal | str
+    invoice_id: str
+    period_day: str
 
 
 class ZustimmungPayload(TypedDict):
-    betrag: Decimal | str
+    amount: Decimal | str
+    invoice_id: str
     mitgeteilt_am: str
-    rechnung_id: str
-    zeitraum_tag: str
+    period_day: str
 
 
 class ZweiterFaktor(TypedDict):
-    geheimnis: str
     otpauth_url: str
+    secret: str
 
 
 AbgleichDifferenz = Literal["rest_offen", "bankgebuehr", "kursdifferenz", "skonto"]
@@ -8260,7 +8061,7 @@ Antrag = AntragFristverlaengerung | AntragVorauszahlungAnpassen | AntragBankverb
 Antwort = Literal["beleg_folgt", "kein_beleg", "privat"]
 Art = Literal["natuerliche_person", "kapitalgesellschaft"]
 AusfallGrund = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
-Bedingung = BedingungAlle | BedingungEines | BedingungNicht | BedingungFeld
+Bedingung = BedingungAll | BedingungEines | BedingungNicht | BedingungFeld
 BefehlPruefenErgebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
 Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug", "kassenfuehrung"]
 Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
@@ -8272,7 +8073,6 @@ Bezahlt = Literal["bank", "bar", "noch_offen", "privat_ausgelegt"]
 Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person", "keine"]
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
-ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
@@ -8288,7 +8088,7 @@ Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
-Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "sammelkorrektur", "einreichung"]
+Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
 Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
@@ -8329,7 +8129,7 @@ Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
-SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
+SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
@@ -8344,923 +8144,939 @@ Zustand = Literal["gelesen", "bitte_pruefen"]
 Zweig = Literal["Krankenversicherung", "Zusatzbeitrag", "Rentenversicherung", "Arbeitslosenversicherung", "Pflegeversicherung", "ZuschlagKinderlose", "UmlageU1", "UmlageU2", "Insolvenzgeldumlage"]
 
 # Stable names per operation: `<Operation>Payload`, `<Operation>Output`.
-AbschlussAngabeOutput = AbschlussErfasst
-AbschlussbuchungAnpassenPayload = AnpassenPayload
-AbschlussbuchungAnpassenOutput = AbschlussUebernommen
-AbschlussbuchungUebernehmenPayload = UebernehmenPayload
-AbschlussbuchungUebernehmenOutput = AbschlussUebernommen
-AccountDatenSetzenPayload = DatenPayload
-AccountDatenSetzenOutput = AccountInfo
-AccountEmailBestaetigenPayload = EmailTokenPayload
-AccountEmailBestaetigenOutput = AccountOk
-AccountEmailBestaetigtMarkierenPayload = Leer
-AccountEmailBestaetigtMarkierenOutput = AccountOk
-AccountEmailBestaetigungAnfordernPayload = EmailPayload
-AccountEmailBestaetigungAnfordernOutput = AccountOk
-AccountLoeschenPayload = NurPasswort
-AccountLoeschenOutput = Geloescht
-AccountNutzungSetzenPayload = NutzungPayload
-AccountNutzungSetzenOutput = AccountInfo
-AccountPasswortAendernPayload = PasswortAendernPayload
-AccountPasswortAendernOutput = AccountOk
-AccountPasswortMitWiederherstellungscodePayload = MitCodePayload
-AccountPasswortMitWiederherstellungscodeOutput = AccountOk
-AccountPasswortVergessenPayload = EmailPayload
-AccountPasswortVergessenOutput = AccountOk
-AccountPasswortZuruecksetzenPayload = ZuruecksetzenPayload
-AccountPasswortZuruecksetzenOutput = AccountOk
-AccountRechtstexteAnnehmenPayload = RechtstexteAnnehmenPayload
-AccountRechtstexteAnnehmenOutput = RechtstexteAngenommen
-AccountRegistrierenOutput = AccountRef
-AccountWiederherstellungscodesErzeugenPayload = NurPasswort
-AccountWiederherstellungscodesErzeugenOutput = Codes
-AccountZugangZuruecksetzenPayload = EinrichtungEmailPayload
-AccountZugangZuruecksetzenOutput = Einmallink
-AccountZweiterFaktorAusschaltenPayload = NurPasswort
-AccountZweiterFaktorAusschaltenOutput = AccountOk
-AccountZweiterFaktorBestaetigenPayload = Code6
-AccountZweiterFaktorBestaetigenOutput = AccountOk
-AccountZweiterFaktorEinrichtenPayload = NurPasswort
-AccountZweiterFaktorEinrichtenOutput = ZweiterFaktor
-AndrohungErfassenPayload = AndrohungPayload
-AndrohungErfassenOutput = Androhung
-AngabeEntfernenPayload = EstIdPayload
-AngabeEntfernenOutput = EstIdOut
-AngabeSetzenPayload = PrivatAngabePayload
-AngabeSetzenOutput = AngabeOut
-AngebotAendernPayload = AngebotEingabe
-AngebotAendernOutput = Angebot
-AngebotAnlegenPayload = AngebotEingabe
-AngebotAnlegenOutput = Angebot
-AngebotInRechnungUmwandelnPayload = AngebotId
-AngebotInRechnungUmwandelnOutput = Rechnung
-AngebotStatusSetzenPayload = StatusPayload
-AngebotStatusSetzenOutput = Angebot
-AnlageAbgangErfassenPayload = AbgangPayload
-AnlageAbgangErfassenOutput = AbgangErgebnis
-AnlageAnlegenPayload = AnlageNeu
-AnlageAnlegenOutput = AnlageAngelegt
-AnlageNutzungsdauerAendernPayload = NutzungsdauerAendern
-AnlageNutzungsdauerAendernOutput = AnlageZeile
-AntragVorbereitenPayload = Antrag
-AntragVorbereitenOutput = Vorbereitet
-ApiSchluesselAnlegenPayload = SchluesselAnlegenPayload
-ApiSchluesselAnlegenOutput = Neu
-ApiSchluesselWiderrufenPayload = SchluesselIdPayload
-ApiSchluesselWiderrufenOutput = SchluesselIdPayload
-ArbeitnehmerAendernPayload = ArbeitnehmerAenderung
-ArbeitnehmerAendernOutput = ArbeitnehmerId
-ArbeitnehmerAnlegenPayload = ArbeitnehmerNeu
-ArbeitnehmerAnlegenOutput = ArbeitnehmerId
-ArbeitnehmerAustrittErfassenPayload = Austritt
-ArbeitnehmerAustrittErfassenOutput = ArbeitnehmerId
-AusschuettungBeschliessenPayload = BeschliessenPayload
-AusschuettungBeschliessenOutput = Beschluss
-AusschuettungBuchenPayload = BuchenPayload
-AusschuettungBuchenOutput = AusschuettungenGebucht
-AusschuettungUnterschriebenPayload = UnterschriebenPayload
-AusschuettungUnterschriebenOutput = Beschluss
-AutomatikFortsetzenPayload = GrundPayload
-AutomatikFortsetzenOutput = Pausiert
-AutomatikPausierenPayload = GrundPayload
-AutomatikPausierenOutput = Pausiert
-BankdateiImportierenPayload = DateiImport
-BankdateiImportierenOutput = Import
-BankimportAnfangsdatumFestlegenPayload = AnfangsdatumFestlegung
-BankimportAnfangsdatumFestlegenOutput = VorgelegtEntschieden
-BankimportSaldoPruefenPayload = SaldoPruefung
-BankimportSaldoPruefenOutput = Bankkonto
-BankkontoAendernPayload = BankkontoAenderung
-BankkontoAendernOutput = Bankkonto
-BankkontoAnlegenPayload = BankkontoNeu
-BankkontoAnlegenOutput = Bankkonto
-BankkontoSchliessenPayload = Schliessung
-BankkontoSchliessenOutput = Bankkonto
-BankprofilAendernPayload = ProfilAenderung
-BankprofilAendernOutput = Bankprofil
-BankprofilAnlegenPayload = ProfilNeu
-BankprofilAnlegenOutput = Bankprofil
-BankumsaetzeBuchungstagFestlegenPayload = BuchungstagFestlegung
-BankumsaetzeBuchungstagFestlegenOutput = VorgelegtEntschieden
-BankumsaetzeEinliefernPayload = Lieferung
-BankumsaetzeEinliefernOutput = Import
-BankumsaetzePassendeZuordnenPayload = PassendePayload
-BankumsaetzePassendeZuordnenOutput = Passende
-BankumsaetzeVorgelegtEntscheidenPayload = VorgelegtEntscheidung
-BankumsaetzeVorgelegtEntscheidenOutput = VorgelegtEntschieden
-BankumsatzKategorieVorschlagenPayload = UmsatzPayload
-BankumsatzKategorieVorschlagenOutput = KategorieVorschlagEntschieden
-BankumsatzKlaerenPayload = AbgleichKlaerenPayload
-BankumsatzKlaerenOutput = AbgleichGeklaert
-BankumsatzLoesenPayload = UmsatzId
-BankumsatzLoesenOutput = Geloest
-BankumsatzZuordnenPayload = AbgleichZuordnenPayload
-BankumsatzZuordnenOutput = AbgleichZugeordnet
-BelegEinliefernPayload = EinliefernPayload
-BelegEinliefernOutput = EingangEingeliefert
-BelegZuordnenPayload = EingangZuordnenPayload
-BelegZuordnenOutput = EingangZugeordnet
-BelegZusammenfuehrenPayload = ZusammenPayload
-BelegZusammenfuehrenOutput = Zusammengefuehrt
-BelegdatenKorrigierenPayload = KorrekturPayload
-BelegdatenKorrigierenOutput = ErfassungKorrigiert
-BelegeZipExportierenPayload = Leer
-BelegeZipExportierenOutput = Export
-BenachrichtigungEinstellungenSetzenPayload = BenachrichtigungSetzenPayload
-BenachrichtigungEinstellungenSetzenOutput = BenachrichtigungEinstellungen
-BenachrichtigungFristenPruefenPayload = Leer
-BenachrichtigungFristenPruefenOutput = BenachrichtigungFaellig
-BenachrichtigungGelesenPayload = GelesenPayload
-BenachrichtigungGelesenOutput = BenachrichtigungGelesen
-BescheidBestaetigenPayload = BescheideIdPayload
-BescheidBestaetigenOutput = Bescheid
-BescheidErfassenPayload = ErfassenPayload
-BescheidErfassenOutput = Bescheid
-BestaetigungAblehnenPayload = BestaetigungPayload
-BestaetigungAblehnenOutput = RegelEntschieden
-BestaetigungAnnehmenPayload = BestaetigungPayload
-BestaetigungAnnehmenOutput = RegelEntschieden
-BestaetigungVormerkenPayload = RegelVormerkenPayload
-BestaetigungVormerkenOutput = BestaetigungId
-BetriebAnlegenPayload = BetriebNeu
-BetriebAnlegenOutput = Id
-BetriebBuchfuehrungspflichtMitteilungSetzenPayload = MitteilungPayload
-BetriebBuchfuehrungspflichtMitteilungSetzenOutput = Mitteilung
-BetriebDatevSetzenPayload = DatevNummernPayload
-BetriebDatevSetzenOutput = DatevNummern
-BetriebTaetigkeitSetzenPayload = TaetigkeitPayload
-BetriebTaetigkeitSetzenOutput = Taetigkeit
-BuchungBuchenPayload = ManuelleBuchung
-BuchungBuchenOutput = JournalGebucht
-BuchungErfassenPayload = Erfassung
-BuchungErfassenOutput = ErfassungErfasst
-BuchungKorrigierenPayload = KorrigierenPayload
-BuchungKorrigierenOutput = JournalKorrigiert
-BuchungStornierenPayload = BuchungId
-BuchungStornierenOutput = Storniert
-DarlehenAnlegenPayload = DarlehenNeu
-DarlehenAnlegenOutput = AbschlussErfasst
-DateiAblegenPayload = EingangDateiPayload
-DateiAblegenOutput = Abgelegt
-DatevExportierenPayload = DatevExportPayload
-DatevExportierenOutput = DatevExport
-DauerfristverlaengerungAlsUebermitteltVermerkenPayload = DauerfristVermerkenPayload
-DauerfristverlaengerungAlsUebermitteltVermerkenOutput = DfvVermerkt
-DauerfristverlaengerungBeendenPayload = DauerfristBeendenPayload
-DauerfristverlaengerungBeendenOutput = DauerfristBeendet
-DauerfristverlaengerungExternErfassenPayload = DauerfristExternPayload
-DauerfristverlaengerungExternErfassenOutput = DfvVermerkt
-DauerfristverlaengerungFreigebenPayload = DauerfristFreigebenPayload
-DauerfristverlaengerungFreigebenOutput = DfvFreigegeben
-DauerfristverlaengerungUebermittelnPayload = NurJahr
-DauerfristverlaengerungUebermittelnOutput = DfvBegonnen
-EbilanzExternErfassenPayload = JahrMeldungExternPayload
-EbilanzExternErfassenOutput = JahrMeldungExternErfasst
-EbilanzFreigebenPayload = JahrMeldungFreigebenPayload
-EbilanzFreigebenOutput = JahrMeldungFreigegeben
-EingangEinstellungenSetzenPayload = EingangEinstellungen
-EingangEinstellungenSetzenOutput = EingangEinstellungen
-EingangWebhookEinliefernPayload = WebhookPayload
-EingangWebhookEinliefernOutput = WebhookEingeliefert
-EingangWebhookAnlegenPayload = Leer
-EingangWebhookAnlegenOutput = EingangNeu
-EingangsrechnungBerichtigungErhaltenPayload = BerichtigungErhaltenPayload
-EingangsrechnungBerichtigungErhaltenOutput = BerichtigungErhalten
-EinladungAnnehmenPayload = TeamAnnehmenPayload
-EinladungAnnehmenOutput = TeamAngenommen
-EinladungErneutSendenPayload = EinladungId
-EinladungErneutSendenOutput = Eingeladen
-EinladungLinkPayload = EinladungId
-EinladungLinkOutput = Link
-EinladungRegistrierenPayload = TeamRegistrierenPayload
-EinladungRegistrierenOutput = Registriert
-EinladungZurueckziehenPayload = EinladungId
-EinladungZurueckziehenOutput = TeamZurueckgezogen
-EinreichungAendernOutput = Einreichung
-EinreichungAlsEingereichtVermerkenPayload = EingereichtPayload
-EinreichungAlsEingereichtVermerkenOutput = Einreichung
-EinreichungAntwortErfassenPayload = EinreichungAntwortPayload
-EinreichungAntwortErfassenOutput = Einreichung
-EinreichungFreigebenOutput = Einreichung
-EinreichungVorbereitenPayload = VorbereitenPayload
-EinreichungVorbereitenOutput = Einreichung
-EinspruchVorbereitenPayload = EinspruchPayload
-EinspruchVorbereitenOutput = Einspruch
-ElstamRecordPayload = RecordPayload
-ElstamRecordOutput = Recorded
-EmailEmpfangenPayload = EmpfangenPayload
-EmailEmpfangenOutput = Empfangen
-EmailEmpfangAbsenderSetzenPayload = AbsenderPayload
-EmailEmpfangAbsenderSetzenOutput = AbsenderPayload
-EmailEmpfangAdresseAnlegenPayload = AdressePayload
-EmailEmpfangAdresseAnlegenOutput = Adresse
-ErklaerungAbschnittPayload = AbschnittPayload
-ErklaerungAbschnittOutput = AbschnittOut
-ErklaerungAnlegenPayload = EstJahr
-ErklaerungAnlegenOutput = JahrOut
-ErklaerungEinstellenPayload = EinstellenPayload
-ErklaerungEinstellenOutput = Eingestellt
-EroeffnungsbilanzBuchenPayload = EroeffnungPayload
-EroeffnungsbilanzBuchenOutput = EroeffnungGebucht
-EstAlsUebermitteltVermerkenPayload = EstVermerkenPayload
-EstAlsUebermitteltVermerkenOutput = EstVermerkt
-EstFreigebenOutput = EstFreigegeben
-EstUebermittelnPayload = EstMeldungPayload
-EstUebermittelnOutput = MeldungBegonnen
-EuerAlsUebermitteltVermerkenPayload = JahrMeldungVermerkenPayload
-EuerAlsUebermitteltVermerkenOutput = JahrMeldungVermerkt
-EuerExternErfassenPayload = JahrMeldungExternPayload
-EuerExternErfassenOutput = JahrMeldungExternErfasst
-EuerFreigebenPayload = JahrMeldungFreigebenPayload
-EuerFreigebenOutput = JahrMeldungFreigegeben
-EuerUebermittelnPayload = JahrMeldungJahrPayload
-EuerUebermittelnOutput = JahrMeldungBegonnen
-FixkostenAbweichungKlaerenPayload = FixkostenKlaerenPayload
-FixkostenAbweichungKlaerenOutput = FixkostenGeklaert
-FixkostenAendernOutput = Fixkosten
-FixkostenAngabenErgaenzenPayload = ErgaenzenPayload
-FixkostenAngabenErgaenzenOutput = Fixkosten
-FixkostenAnlegenPayload = FixkostenEingabe
-FixkostenAnlegenOutput = Fixkosten
-FixkostenAusfuehrenOutput = FixLauf
-FixkostenBeendenOutput = Fixkosten
-FixkostenBelegZuordnenPayload = FixkostenBelegPayload
-FixkostenBelegZuordnenOutput = Erfuellt
-FixkostenBezugBestaetigenPayload = LaufId
-FixkostenBezugBestaetigenOutput = Erfuellt
-ForderungAusbuchenPayload = AusbuchenPayload
-ForderungAusbuchenOutput = Ausgebucht
-FreigabeAnfragenPayload = AnfragePayload
-FreigabeAnfragenOutput = Angefragt
-FreigaberichtlinieSetzenPayload = RichtlinieSetzenPayload
-FreigaberichtlinieSetzenOutput = Gesetzt
-FreigaberichtlinieZelleSetzenPayload = ZellePayload
-FreigaberichtlinieZelleSetzenOutput = Tabelle
-GeschaeftspartnerAendernPayload = GeschaeftspartnerEingabe
-GeschaeftspartnerAendernOutput = Geschaeftspartner
-GeschaeftspartnerAnlegenPayload = GeschaeftspartnerEingabe
-GeschaeftspartnerAnlegenOutput = Geschaeftspartner
-GeschaeftspartnerArchivierenPayload = PartnerId
-GeschaeftspartnerArchivierenOutput = Geschaeftspartner
-GeschaeftspartnerImportierenPayload = ImportPayload
-GeschaeftspartnerImportierenOutput = PartnerImport
-GeschaeftspartnerKuenstlerMarkierenPayload = KuenstlerPayload
-GeschaeftspartnerKuenstlerMarkierenOutput = KuenstlerPayload
-GesellschafterAnlegenPayload = GesellschafterNeu
-GesellschafterAnlegenOutput = Gesellschafter
-GesellschafterErfassenPayload = Angaben
-GesellschafterErfassenOutput = Anteilsstand
-GewerbesteuererklaerungAlsUebermitteltVermerkenPayload = JahrMeldungVermerkenPayload
-GewerbesteuererklaerungAlsUebermitteltVermerkenOutput = JahrMeldungVermerkt
-GewerbesteuererklaerungExternErfassenPayload = JahrMeldungExternPayload
-GewerbesteuererklaerungExternErfassenOutput = JahrMeldungExternErfasst
-GewerbesteuererklaerungFreigebenPayload = JahrMeldungFreigebenPayload
-GewerbesteuererklaerungFreigebenOutput = JahrMeldungFreigegeben
-GewerbesteuererklaerungUebermittelnPayload = JahrMeldungJahrPayload
-GewerbesteuererklaerungUebermittelnOutput = JahrMeldungBegonnen
-GruendungAbschliessenPayload = Leer
-GruendungAbschliessenOutput = Gruendungscheckliste
-GruendungBeginnenPayload = GruendungTage
-GruendungBeginnenOutput = Gruendungscheckliste
-GruendungFragebogenPayload = FragebogenPayload
-GruendungFragebogenOutput = Fragebogen
-HinweisAusBelegPayload = AusBelegPayload
-HinweisAusBelegOutput = AusBelegOut
-HinweisBeiseitePayload = BeiseitePayload
-HinweisBeiseiteOutput = EstZustand
-HinweisErfassenPayload = HinweisPayload
-HinweisErfassenOutput = HinweisOut
-HinweisUebernehmenPayload = EstIdPayload
-HinweisUebernehmenOutput = PrivatUebernommen
-InhaberschaftUebertragenPayload = ZugriffId
-InhaberschaftUebertragenOutput = Uebertragen
-InstallationEinrichtungscodeErzeugenPayload = Leer
-InstallationEinrichtungscodeErzeugenOutput = Einmallink
-JahrBerichtigungAbschliessenPayload = FestschreibenPayload
-JahrBerichtigungAbschliessenOutput = Gesperrt
-JahrBerichtigungBeginnenPayload = BerichtigungPayload
-JahrBerichtigungBeginnenOutput = AbschlussErfasst
-JahrFestschreibenPayload = FestschreibenPayload
-JahrFestschreibenOutput = Gesperrt
-JahresabschlussAufstellenPayload = AbschlussJahrPayload
-JahresabschlussAufstellenOutput = Gespeichert
-JahresabschlussFeststellungVermerkenPayload = FeststellungPayload
-JahresabschlussFeststellungVermerkenOutput = Festgestellt
-JahresabschlussOffenlegungVermerkenPayload = OffenlegungPayload
-JahresabschlussOffenlegungVermerkenOutput = AbschlussErfasst
-KapitalertragsteuerAnmeldungAlsUebermitteltVermerkenPayload = AusschuettungenVermerkenPayload
-KapitalertragsteuerAnmeldungAlsUebermitteltVermerkenOutput = AusschuettungenAnmeldung
-KapitalertragsteuerAnmeldungExternErfassenPayload = AusschuettungenExternPayload
-KapitalertragsteuerAnmeldungExternErfassenOutput = AusschuettungenAnmeldung
-KapitalertragsteuerAnmeldungFreigebenPayload = AusschuettungenFreigebenPayload
-KapitalertragsteuerAnmeldungFreigebenOutput = AusschuettungenAnmeldung
-KapitalertragsteuerAnmeldungUebermittelnPayload = ZuflussPayload
-KapitalertragsteuerAnmeldungUebermittelnOutput = AusschuettungenAnmeldung
-KasseAnlegenPayload = KasseNeu
-KasseAnlegenOutput = Kasse
-KassenbuchEintragenPayload = EintragNeu
-KassenbuchEintragenOutput = Eingetragen
-KassenbuchStornierenPayload = EintragId
-KassenbuchStornierenOutput = Eingetragen
-KassensturzErfassenPayload = Sturz
-KassensturzErfassenOutput = Kassensturz
-KoerperschaftsteuererklaerungAlsUebermitteltVermerkenPayload = JahrMeldungVermerkenPayload
-KoerperschaftsteuererklaerungAlsUebermitteltVermerkenOutput = JahrMeldungVermerkt
-KoerperschaftsteuererklaerungExternErfassenPayload = JahrMeldungExternPayload
-KoerperschaftsteuererklaerungExternErfassenOutput = JahrMeldungExternErfasst
-KoerperschaftsteuererklaerungFreigebenPayload = JahrMeldungFreigebenPayload
-KoerperschaftsteuererklaerungFreigebenOutput = JahrMeldungFreigegeben
-KoerperschaftsteuererklaerungUebermittelnPayload = JahrMeldungJahrPayload
-KoerperschaftsteuererklaerungUebermittelnOutput = JahrMeldungBegonnen
-KontenrahmenWaehlenPayload = KontenrahmenWahl
-KontenrahmenWaehlenOutput = KontenrahmenGewaehlt
-KontoAnlegenPayload = KontoNeu
-KontoAnlegenOutput = Konto
-KostenstelleAnlegenPayload = KostenstelleNeu
-KostenstelleAnlegenOutput = Kostenstelle
-KostenstelleArchivierenPayload = KostenstelleId
-KostenstelleArchivierenOutput = Kostenstelle
-KostenstelleLoeschenPayload = KostenstelleId
-KostenstelleLoeschenOutput = KostenstelleId
-KrankenkasseAnlegenPayload = KrankenkasseNeu
-KrankenkasseAnlegenOutput = KrankenkasseId
-KursErfassenPayload = KursEingabe
-KursErfassenOutput = KursErfasst
-LohnEinstellungenSetzenPayload = EinstellungenPayload
-LohnEinstellungenSetzenOutput = LohnOk
-LohnKirchensteuersatzBestaetigenPayload = KirchensteuersatzPayload
-LohnKirchensteuersatzBestaetigenOutput = LohnOk
-LohnZahlungVermerkenOutput = LohnZahlungVermerkt
-LohnZahlungZuruecknehmenOutput = LohnZahlungZurueckgenommen
-LohnlaufAbrechnenPayload = AbrechnenPayload
-LohnlaufAbrechnenOutput = Abgerechnet
-LohnlaufKorrigierenPayload = MonatPayload
-LohnlaufKorrigierenOutput = LohnKorrigiert
-LohnsteuerAnmeldungAlsUebermitteltVermerkenPayload = LstaVermerkenPayload
-LohnsteuerAnmeldungAlsUebermitteltVermerkenOutput = LstaVermerkt
-LohnsteuerAnmeldungExternErfassenPayload = LstaExternPayload
-LohnsteuerAnmeldungExternErfassenOutput = LstaExtern
-LohnsteuerAnmeldungFreigebenPayload = LstaFreigebenPayload
-LohnsteuerAnmeldungFreigebenOutput = LstaFreigegeben
-LohnsteuerAnmeldungUebermittelnPayload = ZeitraumPayload
-LohnsteuerAnmeldungUebermittelnOutput = LstaBegonnen
-LohnsteuerAnmeldungZahlArbeitnehmerBestaetigenPayload = LstaZahlPayload
-LohnsteuerAnmeldungZahlArbeitnehmerBestaetigenOutput = LstaZahlBestaetigt
-MahnfallAussetzenPayload = AussetzenPayload
-MahnfallAussetzenOutput = Mahnfall
-MahnfallFortsetzenPayload = MahnfallId
-MahnfallFortsetzenOutput = Mahnfall
-MahnungAlsGesendetMarkierenPayload = MahnungMarkieren
-MahnungAlsGesendetMarkierenOutput = Mahnung
-MahnungErstellenPayload = MahnfallId
-MahnungErstellenOutput = Mahnung
-MahnungSendenPayload = MahnungSenden
-MahnungSendenOutput = Mahnung
-MahnungVerwerfenPayload = MahnungId
-MahnungVerwerfenOutput = Mahnung
-MahnwesenAusschaltenPayload = Leer
-MahnwesenAusschaltenOutput = Mahnwesen
-MahnwesenEinstellenPayload = MahnEinstellungen
-MahnwesenEinstellenOutput = Mahnwesen
-MandantAnlegenOutput = Angelegt
-MandantExportierenPayload = Leer
-MandantExportierenOutput = Export
-MandantLoeschenPayload = NurPasswort
-MandantLoeschenOutput = MandantGeloescht
-MeldungAlsUebermitteltVermerkenPayload = MeldungVermerkenPayload
-MeldungAlsUebermitteltVermerkenOutput = MeldungVermerkt
-MeldungAngabeSetzenPayload = ErtragAngabePayload
-MeldungAngabeSetzenOutput = AngabeGesetzt
-MeldungExternErfassenPayload = MeldungExternPayload
-MeldungExternErfassenOutput = Extern
-MeldungFreigebenOutput = MeldungFreigegeben
-MeldungUebermittelnPayload = UebermittelnPayload
-MeldungUebermittelnOutput = Uebermittelt
-OauthZustimmenPayload = ZustimmenPayload
-OauthZustimmenOutput = Weiterleitung
-OrgankreisBeantwortenPayload = OrgankreisPayload
-OrgankreisBeantwortenOutput = OrgankreisAntwort
-PayrollRecordChecklistStepPayload = RecordStepPayload
-PayrollRecordChecklistStepOutput = LohnOk
-PersonAnlegenPayload = PersonNeu
-PersonAnlegenOutput = Id
-PflichtAufnehmenPayload = AufnehmenPayload
-PflichtAufnehmenOutput = Kalender
-PflichtZuruecklegenPayload = ZuruecklegenPayload
-PflichtZuruecklegenOutput = Kalender
-PflichtenAngabenSetzenPayload = AngabenPayload
-PflichtenAngabenSetzenOutput = Kalender
-PostenRestErlassenPayload = ErlassenPayload
-PostenRestErlassenOutput = Ausgebucht
-PrivatStammEntfernenPayload = EstIdPayload
-PrivatStammEntfernenOutput = EstIdOut
-PrivatStammSetzenPayload = StammPayload
-PrivatStammSetzenOutput = EstIdOut
-ProduktAendernPayload = ProduktEingabe
-ProduktAendernOutput = Produkt
-ProduktAnlegenPayload = ProduktEingabe
-ProduktAnlegenOutput = Produkt
-ProduktArchivierenPayload = ProduktId
-ProduktArchivierenOutput = Produkt
-PruefungExportierenPayload = PruefungPayload
-PruefungExportierenOutput = PruefungDateien
-PruefvermerkFesthaltenPayload = FesthaltenPayload
-PruefvermerkFesthaltenOutput = Pruefvermerk
-PushAbbestellenPayload = PushId
-PushAbbestellenOutput = PushId
-PushAbonnierenPayload = AboPayload
-PushAbonnierenOutput = PushId
-RechnungAlsERechnungBerichtigenPayload = RechnungId
-RechnungAlsERechnungBerichtigenOutput = Rechnung
-RechnungAlsGesendetMarkierenPayload = RechnungMarkieren
-RechnungAlsGesendetMarkierenOutput = Rechnung
-RechnungAusstellenPayload = AusstellenPayload
-RechnungAusstellenOutput = Rechnung
-RechnungEinliefernPayload = RechnungEinliefern
-RechnungEinliefernOutput = Rechnung
-RechnungEntwurfAendernPayload = RechnungEingabe
-RechnungEntwurfAendernOutput = Rechnung
-RechnungEntwurfAnlegenPayload = RechnungEingabe
-RechnungEntwurfAnlegenOutput = Rechnung
-RechnungEntwurfLoeschenPayload = RechnungId
-RechnungEntwurfLoeschenOutput = RechnungGeloescht
-RechnungKorrigierenPayload = StornoPayload
-RechnungKorrigierenOutput = Rechnung
-RechnungSendenPayload = RechnungSenden
-RechnungSendenOutput = Gesendet
-RechnungStornierenPayload = StornoPayload
-RechnungStornierenOutput = Rechnung
-RechnungZustimmung14cErfassenPayload = ZustimmungPayload
-RechnungZustimmung14cErfassenOutput = ZustimmungErfasst
-RechnungsangabenSetzenPayload = AngabenSetzen
-RechnungsangabenSetzenOutput = Rechnungsangaben
-RechnungsbesitzBestaetigenPayload = BestaetigenPayload
-RechnungsbesitzBestaetigenOutput = Bestaetigt
-RechtsformSetzenPayload = RechtsformPayload
-RechtsformSetzenOutput = RechtsformGesetzt
-RegelAendernOutput = Automatisierungsregel
-RegelAktivierenPayload = AktivierenPayload
-RegelAktivierenOutput = Automatisierungsregel
-RegelAnlegenOutput = Automatisierungsregel
-RegelErneutAnwendenPayload = ErneutPayload
-RegelErneutAnwendenOutput = Erneut
-RegelPausierenOutput = Automatisierungsregel
-RegelRuecknahmeVormerkenPayload = RuecknahmeVormerkenPayload
-RegelRuecknahmeVormerkenOutput = Vorgemerkt
-RegelZuruecknehmenPayload = ZuruecknehmenPayload
-RegelZuruecknehmenOutput = Zurueckgenommen
-RueckfrageBeantwortenPayload = EingangAntwortPayload
-RueckfrageBeantwortenOutput = Beantwortet
-RueckfrageZurueckziehenPayload = RueckfrageId
-RueckfrageZurueckziehenOutput = EingangZurueckgezogen
-SerieAendernPayload = SerieEingabe
-SerieAendernOutput = Serie
-SerieAnlegenPayload = SerieEingabe
-SerieAnlegenOutput = Serie
-SerieAusfuehrenOutput = Ausgefuehrt
-SerieFortsetzenPayload = SerieId
-SerieFortsetzenOutput = Serie
-SeriePausierenPayload = SerieId
-SeriePausierenOutput = Serie
-SitzungAbmeldenPayload = Leer
-SitzungAbmeldenOutput = AccountBeendet
-SitzungAlleBeendenPayload = Leer
-SitzungAlleBeendenOutput = AlleBeendet
-SitzungAnmeldenPayload = AnmeldenPayload
-SitzungAnmeldenOutput = SitzungNeu
-SitzungBeendenPayload = SitzungId
-SitzungBeendenOutput = AccountBeendet
-SondervorauszahlungErfassenPayload = SvzPayload
-SondervorauszahlungErfassenOutput = SvzErfasst
-StammdatenAbSetzenPayload = AbPayload
-StammdatenAbSetzenOutput = AbPayload
-StammdatenSetzenPayload = StammdatenPayload
-StammdatenSetzenOutput = StammdatenGesetzt
-SteuerzahlungAbgleichenPayload = AbgleichenPayload
-SteuerzahlungAbgleichenOutput = ZahlungsplanVermerkt
-SteuerzahlungEmpfaengerSetzenPayload = Empfaenger
-SteuerzahlungEmpfaengerSetzenOutput = list[Empfaenger]
-SteuerzahlungVermerkenPayload = ZahlungsplanVermerkenPayload
-SteuerzahlungVermerkenOutput = ZahlungsplanVermerkt
-SvMeldungVermerkenOutput = SvMeldungVermerkt
-SvMeldungZuruecknehmenOutput = LohnOk
-UmsatzsteuerNichtFaelligUmbuchenPayload = UmbuchenPayload
-UmsatzsteuerNichtFaelligUmbuchenOutput = Umgebucht
-UmsatzsteuererklaerungAlsUebermitteltVermerkenPayload = ErklaerungVermerkenPayload
-UmsatzsteuererklaerungAlsUebermitteltVermerkenOutput = ErklaerungVermerkt
-UmsatzsteuererklaerungExternErfassenPayload = ErklaerungExternPayload
-UmsatzsteuererklaerungExternErfassenOutput = ErklaerungExternErfasst
-UmsatzsteuererklaerungFreigebenPayload = ErklaerungFreigebenPayload
-UmsatzsteuererklaerungFreigebenOutput = ErklaerungFreigegeben
-UmsatzsteuererklaerungUebermittelnPayload = ErklaerungJahrPayload
-UmsatzsteuererklaerungUebermittelnOutput = ErklaerungBegonnen
-UmstiegAnlegenOutput = UmstiegAngelegt
-UmstiegAnwendenPayload = AnwendenPayload
-UmstiegAnwendenOutput = Angewendet
-UmstiegChecklisteSetzenPayload = ChecklistePayload
-UmstiegChecklisteSetzenOutput = UmstiegZugeordnet
-UmstiegDateiEntfernenPayload = DateiEntfernenPayload
-UmstiegDateiEntfernenOutput = UmstiegZugeordnet
-UmstiegDateiHinzufuegenPayload = UmstiegDateiPayload
-UmstiegDateiHinzufuegenOutput = DateiAufgenommen
-UmstiegDifferenzAkzeptierenPayload = DifferenzPayload
-UmstiegDifferenzAkzeptierenOutput = UmstiegZugeordnet
-UmstiegKontoFestlegenPayload = KontoPayload
-UmstiegKontoFestlegenOutput = UmstiegZugeordnet
-UmstiegMeldungBeantwortenPayload = UmstiegMeldungPayload
-UmstiegMeldungBeantwortenOutput = UmstiegZugeordnet
-UmstiegSaldenSetzenPayload = SaldenPayload
-UmstiegSaldenSetzenOutput = SaldenGesetzt
-UmstiegZeileBeantwortenPayload = ZeilePayload
-UmstiegZeileBeantwortenOutput = UmstiegZugeordnet
-UmstiegZuordnenOutput = UmstiegZugeordnet
-UmstiegZuruecknehmenOutput = UmstiegZurueckgenommen
-UstidnrPruefenPayload = PartnerPruefenPayload
-UstidnrPruefenOutput = UstIdErgebnis
-VerbindlichkeitAusbuchenPayload = VerbindlichkeitPayload
-VerbindlichkeitAusbuchenOutput = Ausgebucht
-VerfahrensdokumentationExportierenPayload = Leer
-VerfahrensdokumentationExportierenOutput = PruefungDateien
-VoranmeldungszeitraumPruefenPayload = Leer
-VoranmeldungszeitraumPruefenOutput = Geprueft
-VorgangKategorieVorschlagenPayload = VorgangPayload
-VorgangKategorieVorschlagenOutput = KategorieVorschlagEntschieden
-VorgangOhneBuchungErledigenPayload = ErledigenPayload
-VorgangOhneBuchungErledigenOutput = VorgangZustand
-WebhookAendernOutput = Webhook
-WebhookAktivierenPayload = WebhookId
-WebhookAktivierenOutput = Webhook
-WebhookAnlegenOutput = Geheimnis
-WebhookGeheimnisRotierenPayload = WebhookId
-WebhookGeheimnisRotierenOutput = Geheimnis
-WebhookLoeschenPayload = WebhookId
-WebhookLoeschenOutput = WebhookId
-WebhookPausierenOutput = Webhook
-WebhookSendenPayload = SendenPayload
-WebhookSendenOutput = WebhookId
-ZahlungErfassenPayload = ZahlungEingabe
-ZahlungErfassenOutput = ZahlungErfasst
-ZugriffBerufAendernPayload = BerufPayload
-ZugriffBerufAendernOutput = Zugriff
-ZugriffEinladenPayload = EinladenPayload
-ZugriffEinladenOutput = Eingeladen
-ZugriffEntziehenPayload = ZugriffId
-ZugriffEntziehenOutput = Entzogen
-ZugriffNurLesenPayload = NurLesenPayload
-ZugriffNurLesenOutput = Zugriff
-ZugriffRechteSetzenPayload = RechtePayload
-ZugriffRechteSetzenOutput = Zugriff
-ZusammenfassendeMeldungAlsUebermitteltVermerkenPayload = ZmVermerkenPayload
-ZusammenfassendeMeldungAlsUebermitteltVermerkenOutput = ZmVermerkt
-ZusammenfassendeMeldungExternErfassenPayload = ZmExternPayload
-ZusammenfassendeMeldungExternErfassenOutput = ZmExtern
-ZusammenfassendeMeldungFreigebenPayload = ZmFreigebenPayload
-ZusammenfassendeMeldungFreigebenOutput = ZmFreigegeben
-ZusammenfassendeMeldungUebermittelnPayload = ZmPayload
-ZusammenfassendeMeldungUebermittelnOutput = ZmBegonnen
-AbschlussArbeitsmappePayload = AbschlussJahrPayload
-AbschlussArbeitsmappeOutput = Arbeitsmappe
-AbschlussFeststellungsbeschlussPayload = FeststellungsbeschlussPayload
-AbschlussFeststellungsbeschlussOutput = Feststellungsbeschluss
-AbschlussVorschlaegePayload = AbschlussJahrPayload
-AbschlussVorschlaegeOutput = Vorschlaege
-AccountLesenPayload = Leer
-AccountLesenOutput = AccountInfo
-AccountVerlaufPruefenPayload = Leer
-AccountVerlaufPruefenOutput = Verification
-AndrohungListePayload = Leer
-AndrohungListeOutput = list[Androhung]
-AngebotLesenPayload = AngebotId
-AngebotLesenOutput = Angebot
-AngebotListePayload = Listenabfrage
-AngebotListeOutput = ListeAngebot
-AnlageListePayload = AbschlussJahrPayload
-AnlageListeOutput = Verzeichnis
-AntragKatalogPayload = Leer
-AntragKatalogOutput = list[Katalogeintrag]
-ApiSchluesselListePayload = Listenabfrage
-ApiSchluesselListeOutput = ListeInfo
-ArbeitnehmerListePayload = LohnBetriebPayload
-ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe
-AusschuettungBescheinigungsdatenPayload = BescheinigungPayload
-AusschuettungBescheinigungsdatenOutput = list[Bescheinigung]
-AusschuettungBeschlussLesenPayload = BeschlussIdPayload
-AusschuettungBeschlussLesenOutput = Beschluss
-AusschuettungRahmenPayload = RahmenPayload
-AusschuettungRahmenOutput = Rahmen
-AutomatikListeOutput = list[Posten]
-BankkontoListePayload = Leer
-BankkontoListeOutput = Bankkonten
-BankprofilListePayload = Leer
-BankprofilListeOutput = list[Bankprofil]
-BankumsatzLesenPayload = UmsatzId
-BankumsatzLesenOutput = Abgleich
-BankumsatzListePayload = Listenabfrage
-BankumsatzListeOutput = Umsatzliste
-BefehlPruefenOutput = BefehlPruefung
-BelegLesenPayload = BelegId
-BelegLesenOutput = Beleg
-BelegeListePayload = Listenabfrage
-BelegeListeOutput = ListeBelegzeile
-BenachrichtigungEinstellungenPayload = Leer
-BenachrichtigungEinstellungenOutput = BenachrichtigungEinstellungen
-BenachrichtigungFristenFaelligPayload = Leer
-BenachrichtigungFristenFaelligOutput = BenachrichtigungFaellig
-BenachrichtigungListePayload = Listenabfrage
-BenachrichtigungListeOutput = ListeBenachrichtigung
-BenachrichtigungZaehlerPayload = Leer
-BenachrichtigungZaehlerOutput = Zaehler
-BerichtBilanzPayload = Berichtsabfrage
-BerichtBilanzOutput = BilanzAusgabe
-BerichtBwaPayload = Berichtsabfrage
-BerichtBwaOutput = BwaAusgabe
-BerichtGuvPayload = Berichtsabfrage
-BerichtGuvOutput = GuvAusgabe
-BerichtKostenstellenPayload = Berichtsabfrage
-BerichtKostenstellenOutput = KostenstellenAusgabe
-BerichtLiquiditaetPayload = Berichtsabfrage
-BerichtLiquiditaetOutput = LiquiditaetAusgabe
-BerichtSusaPayload = Berichtsabfrage
-BerichtSusaOutput = SusaAusgabe
-BerichtUebersichtPayload = Berichtsabfrage
-BerichtUebersichtOutput = UebersichtAusgabe
-BescheidLesenPayload = BescheideIdPayload
-BescheidLesenOutput = Bescheid
-BescheidListePayload = Leer
-BescheidListeOutput = list[Bescheid]
-BescheidVergleichPayload = BescheideIdPayload
-BescheidVergleichOutput = Vergleich
-BestaetigungListePayload = Listenabfrage
-BestaetigungListeOutput = ListeBestaetigung
-BuchungLesenPayload = BuchungId
-BuchungLesenOutput = Buchung
-ContributionEstimateGetPayload = MonatPayload
-ContributionEstimateGetOutput = ContributionEstimate
-DateiLesenPayload = HashPayload
-DateiLesenOutput = BelegMitInhalt
-DauerfristverlaengerungLesenPayload = DauerfristJahrPayload
-DauerfristverlaengerungLesenOutput = Dfv
-EbilanzDateiOutput = EbilanzDatei
-EbilanzLesenPayload = JahrMeldungJahrPayload
-EbilanzLesenOutput = Jahresmeldung
-EingangEinstellungenPayload = Leer
-EingangEinstellungenOutput = EingangEinstellungen
-EingangListePayload = Listenabfrage
-EingangListeOutput = ListeVorgangszeile
-EingangZaehlerPayload = Leer
-EingangZaehlerOutput = Zahlen
-EingangWebhookLesenPayload = Leer
-EingangWebhookLesenOutput = EingangInfo | None
-EingangsrechnungListePayload = Listenabfrage
-EingangsrechnungListeOutput = ListeEingangsrechnungszeile
-EinladungLesenPayload = TeamTokenPayload
-EinladungLesenOutput = EinladungInfo
-EinnahmenFaelligPayload = Leer
-EinnahmenFaelligOutput = SerieFaellig
-EinreichungLesenPayload = EinreichungIdPayload
-EinreichungLesenOutput = Einreichung
-EinreichungListePayload = Leer
-EinreichungListeOutput = list[Einreichung]
-ElstamListPayload = ListPayload
-ElstamListOutput = Retrievals
-EmailEmpfangLesenPayload = Leer
-EmailEmpfangLesenOutput = EmailEinstellungen
-EntgeltbescheinigungGetPayload = EntgeltbescheinigungPayload
-EntgeltbescheinigungGetOutput = Entgeltbescheinigung
-EreignisListePayload = Listenabfrage
-EreignisListeOutput = ListeEreigniszeile
-EreignisTypenPayload = Leer
-EreignisTypenOutput = list[TypInfo]
-ErklaerungLesenPayload = EstJahr
-ErklaerungLesenOutput = PrivatErklaerung
-ErklaerungWirkungPayload = WirkungPayload
-ErklaerungWirkungOutput = WirkungOut
-ErtragsteuernLesenPayload = ErtragJahrPayload
-ErtragsteuernLesenOutput = Ertragsteuern
-EstEingabeblattPayload = EstMeldungPayload
-EstEingabeblattOutput = EstEingabeblatt
-EstMeldungLesenPayload = EstMeldungPayload
-EstMeldungLesenOutput = EstMeldung
-EuerLesenPayload = JahrMeldungJahrPayload
-EuerLesenOutput = Jahresmeldung
-EventsUnzustellbarPayload = Leer
-EventsUnzustellbarOutput = list[DeadLetter]
-FixkostenLesenPayload = FixkostenId
-FixkostenLesenOutput = Fixkosten
-FixkostenListePayload = Listenabfrage
-FixkostenListeOutput = ListeFixkosten
-FormulardefinitionEstPayload = EstJahr
-FormulardefinitionEstOutput = FormularOut
-FormulardefinitionLesenPayload = FormularPayload
-FormulardefinitionLesenOutput = FormularAusgabe
-FreigaberichtlinieLesenPayload = Leer
-FreigaberichtlinieLesenOutput = list[Regel]
-FreigaberichtlinieTabellePayload = Leer
-FreigaberichtlinieTabelleOutput = Tabelle
-FristenListeOutput = FristenListe
-GeschaeftspartnerLesenPayload = PartnerId
-GeschaeftspartnerLesenOutput = PartnerAkte
-GeschaeftspartnerListePayload = Listenabfrage
-GeschaeftspartnerListeOutput = ListeAnyValue
-GesellschafterListePayload = Leer
-GesellschafterListeOutput = list[Gesellschafter]
-GesellschafterStandPayload = StandPayload
-GesellschafterStandOutput = Anteilsstand
-GewerbesteuererklaerungLesenPayload = JahrMeldungJahrPayload
-GewerbesteuererklaerungLesenOutput = Jahresmeldung
-GruendungChecklistePayload = Leer
-GruendungChecklisteOutput = Gruendungscheckliste
-InstallationEinrichtungscodeLesenPayload = CodePayload
-InstallationEinrichtungscodeLesenOutput = CodeStand
+AbschlussbuchungAdjustPayload = AnpassenPayload
+AbschlussbuchungAdjustOutput = AbschlussUebernommen
+AbschlussbuchungAdoptPayload = UebernehmenPayload
+AbschlussbuchungAdoptOutput = AbschlussUebernommen
+AccessInvitePayload = EinladenPayload
+AccessInviteOutput = Eingeladen
+AccessRevokePayload = ZugriffId
+AccessRevokeOutput = Entzogen
+AccessSetPermissionsPayload = RechtePayload
+AccessSetPermissionsOutput = Zugriff
+AccessSetReadOnlyPayload = NurLesenPayload
+AccessSetReadOnlyOutput = Zugriff
+AccessUpdateProfessionPayload = BerufPayload
+AccessUpdateProfessionOutput = Zugriff
+AccountAcceptLegalTextsPayload = RechtstexteAnnehmenPayload
+AccountAcceptLegalTextsOutput = RechtstexteAngenommen
+AccountConfirmEmailPayload = EmailTokenPayload
+AccountConfirmEmailOutput = AccountOk
+AccountDeletePayload = NurPasswort
+AccountDeleteOutput = Geloescht
+AccountForgotPasswordPayload = EmailPayload
+AccountForgotPasswordOutput = AccountOk
+AccountGenerateRecoveryCodesPayload = NurPasswort
+AccountGenerateRecoveryCodesOutput = Codes
+AccountMarkEmailConfirmedPayload = Leer
+AccountMarkEmailConfirmedOutput = AccountOk
+AccountRegisterPayload = AccountRegistrierenPayload
+AccountRegisterOutput = AccountRef
+AccountRequestEmailConfirmationPayload = EmailPayload
+AccountRequestEmailConfirmationOutput = AccountOk
+AccountResetAccessPayload = EinrichtungEmailPayload
+AccountResetAccessOutput = Einmallink
+AccountResetPasswordPayload = ZuruecksetzenPayload
+AccountResetPasswordOutput = AccountOk
+AccountResetPasswordWithRecoveryCodePayload = MitCodePayload
+AccountResetPasswordWithRecoveryCodeOutput = AccountOk
+AccountSecondFactorConfirmPayload = Code6
+AccountSecondFactorConfirmOutput = AccountOk
+AccountSecondFactorDisablePayload = NurPasswort
+AccountSecondFactorDisableOutput = AccountOk
+AccountSecondFactorSetUpPayload = NurPasswort
+AccountSecondFactorSetUpOutput = ZweiterFaktor
+AccountSetDataPayload = DatenPayload
+AccountSetDataOutput = AccountInfo
+AccountSetUsagePayload = NutzungPayload
+AccountSetUsageOutput = AccountInfo
+AccountUpdatePasswordPayload = PasswortAendernPayload
+AccountUpdatePasswordOutput = AccountOk
+AndrohungRecordPayload = AndrohungPayload
+AndrohungRecordOutput = Androhung
+AntragPreparePayload = Antrag
+AntragPrepareOutput = Vorbereitet
+ApiKeyCreatePayload = SchluesselAnlegenPayload
+ApiKeyCreateOutput = Neu
+ApiKeyRevokePayload = SchluesselIdPayload
+ApiKeyRevokeOutput = SchluesselIdPayload
+ApprovalPolicySetPayload = RichtlinieSetzenPayload
+ApprovalPolicySetOutput = Gesetzt
+ApprovalPolicySetCellPayload = ZellePayload
+ApprovalPolicySetCellOutput = Tabelle
+AssetCreatePayload = AnlageNeu
+AssetCreateOutput = AnlageAngelegt
+AssetRecordDisposalPayload = AbgangPayload
+AssetRecordDisposalOutput = AbgangErgebnis
+AssetUpdateUsefulLifePayload = NutzungsdauerAendern
+AssetUpdateUsefulLifeOutput = AnlageZeile
+AutomationPausePayload = GrundPayload
+AutomationPauseOutput = Pausiert
+AutomationResumePayload = GrundPayload
+AutomationResumeOutput = Pausiert
+BankAccountClosePayload = Schliessung
+BankAccountCloseOutput = Bankkonto
+BankAccountCreatePayload = BankkontoNeu
+BankAccountCreateOutput = Bankkonto
+BankAccountUpdatePayload = BankkontoAenderung
+BankAccountUpdateOutput = Bankkonto
+BankFileImportPayload = DateiImport
+BankFileImportOutput = Import
+BankImportCheckBalancePayload = SaldoPruefung
+BankImportCheckBalanceOutput = Bankkonto
+BankImportSetStartDatePayload = AnfangsdatumFestlegung
+BankImportSetStartDateOutput = VorgelegtEntschieden
+BankProfileCreatePayload = ProfilNeu
+BankProfileCreateOutput = Bankprofil
+BankProfileUpdatePayload = ProfilAenderung
+BankProfileUpdateOutput = Bankprofil
+BankTransactionAssignPayload = AbgleichZuordnenPayload
+BankTransactionAssignOutput = AbgleichZugeordnet
+BankTransactionAssignMatchingPayload = PassendePayload
+BankTransactionAssignMatchingOutput = Passende
+BankTransactionClarifyPayload = AbgleichKlaerenPayload
+BankTransactionClarifyOutput = AbgleichGeklaert
+BankTransactionDecideHeldBackPayload = VorgelegtEntscheidung
+BankTransactionDecideHeldBackOutput = VorgelegtEntschieden
+BankTransactionDeliverPayload = Lieferung
+BankTransactionDeliverOutput = Import
+BankTransactionProposeCategoryPayload = UmsatzPayload
+BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden
+BankTransactionSetPostingDatePayload = BuchungstagFestlegung
+BankTransactionSetPostingDateOutput = VorgelegtEntschieden
+BankTransactionUnassignPayload = UmsatzId
+BankTransactionUnassignOutput = Geloest
+BelegAssignPayload = EingangZuordnenPayload
+BelegAssignOutput = EingangZugeordnet
+BelegDeliverPayload = EinliefernPayload
+BelegDeliverOutput = EingangEingeliefert
+BelegExportZipPayload = Leer
+BelegExportZipOutput = Export
+BelegMergePayload = ZusammenPayload
+BelegMergeOutput = Zusammengefuehrt
+BelegDataCorrectPayload = KorrekturPayload
+BelegDataCorrectOutput = ErfassungKorrigiert
+BescheidConfirmPayload = BescheideIdPayload
+BescheidConfirmOutput = Bescheid
+BescheidRecordPayload = ErfassenPayload
+BescheidRecordOutput = Bescheid
+BetriebCreatePayload = BetriebNeu
+BetriebCreateOutput = Id
+BetriebSetActivityPayload = TaetigkeitPayload
+BetriebSetActivityOutput = Taetigkeit
+BetriebSetBuchfuehrungspflichtNoticePayload = MitteilungPayload
+BetriebSetBuchfuehrungspflichtNoticeOutput = Mitteilung
+BetriebSetDatevPayload = DatevNummernPayload
+BetriebSetDatevOutput = DatevNummern
+BuchungCorrectPayload = KorrigierenPayload
+BuchungCorrectOutput = JournalKorrigiert
+BuchungPostPayload = ManuelleBuchung
+BuchungPostOutput = JournalGebucht
+BuchungRecordPayload = Erfassung
+BuchungRecordOutput = ErfassungErfasst
+BuchungStornoPayload = BuchungId
+BuchungStornoOutput = Storniert
+BusinessPartnerArchivePayload = PartnerId
+BusinessPartnerArchiveOutput = Geschaeftspartner
+BusinessPartnerCreatePayload = GeschaeftspartnerEingabe
+BusinessPartnerCreateOutput = Geschaeftspartner
+BusinessPartnerImportPayload = ImportPayload
+BusinessPartnerImportOutput = PartnerImport
+BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload
+BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload
+BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe
+BusinessPartnerUpdateOutput = Geschaeftspartner
+CaseProposeCategoryPayload = VorgangPayload
+CaseProposeCategoryOutput = KategorieVorschlagEntschieden
+CaseResolveWithoutBuchungPayload = ErledigenPayload
+CaseResolveWithoutBuchungOutput = VorgangZustand
+CashBookEnterPayload = EintragNeu
+CashBookEnterOutput = Eingetragen
+CashBookStornoPayload = EintragId
+CashBookStornoOutput = Eingetragen
+CashBoxCreatePayload = KasseNeu
+CashBoxCreateOutput = Kasse
+CashCountRecordPayload = Sturz
+CashCountRecordOutput = Kassensturz
+CheckExportPayload = PruefungPayload
+CheckExportOutput = PruefungDateien
+ClosingSetInputPayload = AbschlussAngabePayload
+ClosingSetInputOutput = AbschlussErfasst
+ConfirmationAcceptPayload = BestaetigungPayload
+ConfirmationAcceptOutput = RegelEntschieden
+ConfirmationRejectPayload = BestaetigungPayload
+ConfirmationRejectOutput = RegelEntschieden
+ConfirmationStagePayload = RegelVormerkenPayload
+ConfirmationStageOutput = BestaetigungId
+CostCenterArchivePayload = KostenstelleId
+CostCenterArchiveOutput = Kostenstelle
+CostCenterCreatePayload = KostenstelleNeu
+CostCenterCreateOutput = Kostenstelle
+CostCenterDeletePayload = KostenstelleId
+CostCenterDeleteOutput = KostenstelleId
+DatevExportOutput = DatevExport
+DauerfristverlaengerungEndPayload = DauerfristBeendenPayload
+DauerfristverlaengerungEndOutput = DauerfristBeendet
+DauerfristverlaengerungMarkAsTransmittedPayload = DauerfristVermerkenPayload
+DauerfristverlaengerungMarkAsTransmittedOutput = DfvVermerkt
+DauerfristverlaengerungRecordExternalPayload = DauerfristExternPayload
+DauerfristverlaengerungRecordExternalOutput = DfvVermerkt
+DauerfristverlaengerungReleasePayload = DauerfristFreigebenPayload
+DauerfristverlaengerungReleaseOutput = DfvFreigegeben
+DauerfristverlaengerungTransmitPayload = NurJahr
+DauerfristverlaengerungTransmitOutput = DfvBegonnen
+DistributionPostPayload = BuchenPayload
+DistributionPostOutput = AusschuettungenGebucht
+DistributionRecordSignedPayload = UnterschriebenPayload
+DistributionRecordSignedOutput = Beschluss
+DistributionResolvePayload = BeschliessenPayload
+DistributionResolveOutput = Beschluss
+DunningConfigurePayload = MahnEinstellungen
+DunningConfigureOutput = Mahnwesen
+DunningDisablePayload = Leer
+DunningDisableOutput = Mahnwesen
+DunningCaseResumePayload = MahnfallId
+DunningCaseResumeOutput = Mahnfall
+DunningCaseSuspendPayload = AussetzenPayload
+DunningCaseSuspendOutput = Mahnfall
+DunningNoticeCreatePayload = MahnfallId
+DunningNoticeCreateOutput = Mahnung
+DunningNoticeDiscardPayload = MahnungId
+DunningNoticeDiscardOutput = Mahnung
+DunningNoticeMarkAsSentPayload = MahnungMarkieren
+DunningNoticeMarkAsSentOutput = Mahnung
+DunningNoticeSendPayload = MahnungSenden
+DunningNoticeSendOutput = Mahnung
+EbilanzRecordExternalPayload = JahrMeldungExternPayload
+EbilanzRecordExternalOutput = JahrMeldungExternErfasst
+EbilanzReleasePayload = JahrMeldungFreigebenPayload
+EbilanzReleaseOutput = JahrMeldungFreigegeben
+EinspruchPreparePayload = EinspruchPayload
+EinspruchPrepareOutput = Einspruch
+EmailReceivePayload = EmpfangenPayload
+EmailReceiveOutput = Empfangen
+EmailInboundCreateAddressPayload = AdressePayload
+EmailInboundCreateAddressOutput = Adresse
+EmailInboundSetSenderPayload = AbsenderPayload
+EmailInboundSetSenderOutput = AbsenderPayload
+EmployeeCreatePayload = ArbeitnehmerNeu
+EmployeeCreateOutput = ArbeitnehmerId
+EmployeeRecordDeparturePayload = Austritt
+EmployeeRecordDepartureOutput = ArbeitnehmerId
+EmployeeUpdatePayload = ArbeitnehmerAenderung
+EmployeeUpdateOutput = ArbeitnehmerId
+EroeffnungsbilanzPostPayload = EroeffnungPayload
+EroeffnungsbilanzPostOutput = EroeffnungGebucht
+EstMarkAsTransmittedPayload = EstVermerkenPayload
+EstMarkAsTransmittedOutput = EstVermerkt
+EstReleasePayload = EstFreigebenPayload
+EstReleaseOutput = EstFreigegeben
+EstTransmitPayload = EstMeldungPayload
+EstTransmitOutput = MeldungBegonnen
+EuerMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
+EuerMarkAsTransmittedOutput = JahrMeldungVermerkt
+EuerRecordExternalPayload = JahrMeldungExternPayload
+EuerRecordExternalOutput = JahrMeldungExternErfasst
+EuerReleasePayload = JahrMeldungFreigebenPayload
+EuerReleaseOutput = JahrMeldungFreigegeben
+EuerTransmitPayload = JahrMeldungJahrPayload
+EuerTransmitOutput = JahrMeldungBegonnen
+ExchangeRateRecordPayload = KursEingabe
+ExchangeRateRecordOutput = KursErfasst
+FileStorePayload = EingangDateiPayload
+FileStoreOutput = Abgelegt
+FilingMarkAsTransmittedPayload = MeldungVermerkenPayload
+FilingMarkAsTransmittedOutput = MeldungVermerkt
+FilingRecordExternalPayload = MeldungExternPayload
+FilingRecordExternalOutput = Extern
+FilingReleasePayload = MeldungFreigebenPayload
+FilingReleaseOutput = MeldungFreigegeben
+FilingSetInputPayload = ErtragAngabePayload
+FilingSetInputOutput = AngabeGesetzt
+FilingTransmitPayload = UebermittelnPayload
+FilingTransmitOutput = Uebermittelt
+FormationCompletePayload = Leer
+FormationCompleteOutput = Gruendungscheckliste
+FormationPrepareFragebogenPayload = FragebogenPayload
+FormationPrepareFragebogenOutput = Fragebogen
+FormationStartPayload = GruendungTage
+FormationStartOutput = Gruendungscheckliste
+GesellschafterCreatePayload = GesellschafterNeu
+GesellschafterCreateOutput = Gesellschafter
+GesellschafterRecordPayload = Angaben
+GesellschafterRecordOutput = Anteilsstand
+GewerbesteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
+GewerbesteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt
+GewerbesteuererklaerungRecordExternalPayload = JahrMeldungExternPayload
+GewerbesteuererklaerungRecordExternalOutput = JahrMeldungExternErfasst
+GewerbesteuererklaerungReleasePayload = JahrMeldungFreigebenPayload
+GewerbesteuererklaerungReleaseOutput = JahrMeldungFreigegeben
+GewerbesteuererklaerungTransmitPayload = JahrMeldungJahrPayload
+GewerbesteuererklaerungTransmitOutput = JahrMeldungBegonnen
+InboxDeliverWebhookPayload = WebhookPayload
+InboxDeliverWebhookOutput = WebhookEingeliefert
+InboxSetSettingsPayload = EingangEinstellungen
+InboxSetSettingsOutput = EingangEinstellungen
+InboxWebhookCreatePayload = Leer
+InboxWebhookCreateOutput = EingangNeu
+IncomingInvoiceReceiveAmendmentPayload = BerichtigungErhaltenPayload
+IncomingInvoiceReceiveAmendmentOutput = BerichtigungErhalten
+InputRemovePayload = EstIdPayload
+InputRemoveOutput = EstIdOut
+InputSetPayload = PrivatAngabePayload
+InputSetOutput = AngabeOut
+InstallationGenerateSetupCodePayload = Leer
+InstallationGenerateSetupCodeOutput = Einmallink
+InvitationAcceptPayload = TeamAnnehmenPayload
+InvitationAcceptOutput = TeamAngenommen
+InvitationLinkPayload = EinladungId
+InvitationLinkOutput = Link
+InvitationRegisterPayload = TeamRegistrierenPayload
+InvitationRegisterOutput = Registriert
+InvitationSendAgainPayload = EinladungId
+InvitationSendAgainOutput = Eingeladen
+InvitationWithdrawPayload = EinladungId
+InvitationWithdrawOutput = TeamZurueckgezogen
+InvoiceAmendAsEInvoicePayload = RechnungId
+InvoiceAmendAsEInvoiceOutput = Rechnung
+InvoiceCorrectPayload = StornoPayload
+InvoiceCorrectOutput = Rechnung
+InvoiceCreateDraftPayload = RechnungEingabe
+InvoiceCreateDraftOutput = Rechnung
+InvoiceDeleteDraftPayload = RechnungId
+InvoiceDeleteDraftOutput = RechnungGeloescht
+InvoiceDeliverPayload = RechnungEinliefern
+InvoiceDeliverOutput = Rechnung
+InvoiceIssuePayload = AusstellenPayload
+InvoiceIssueOutput = Rechnung
+InvoiceMarkAsSentPayload = RechnungMarkieren
+InvoiceMarkAsSentOutput = Rechnung
+InvoiceRecordConsent14cPayload = ZustimmungPayload
+InvoiceRecordConsent14cOutput = ZustimmungErfasst
+InvoiceSendPayload = RechnungSenden
+InvoiceSendOutput = Gesendet
+InvoiceStornoPayload = StornoPayload
+InvoiceStornoOutput = Rechnung
+InvoiceUpdateDraftPayload = RechnungEingabe
+InvoiceUpdateDraftOutput = Rechnung
+InvoiceDetailsSetPayload = AngabenSetzen
+InvoiceDetailsSetOutput = Rechnungsangaben
+InvoiceReceiptConfirmPayload = BestaetigenPayload
+InvoiceReceiptConfirmOutput = Bestaetigt
+JahresabschlussPreparePayload = AbschlussJahrPayload
+JahresabschlussPrepareOutput = Gespeichert
+JahresabschlussRecordDisclosurePayload = OffenlegungPayload
+JahresabschlussRecordDisclosureOutput = AbschlussErfasst
+JahresabschlussRecordFeststellungPayload = FeststellungPayload
+JahresabschlussRecordFeststellungOutput = Festgestellt
+KapitalertragsteuerAnmeldungMarkAsTransmittedPayload = AusschuettungenVermerkenPayload
+KapitalertragsteuerAnmeldungMarkAsTransmittedOutput = AusschuettungenAnmeldung
+KapitalertragsteuerAnmeldungRecordExternalPayload = AusschuettungenExternPayload
+KapitalertragsteuerAnmeldungRecordExternalOutput = AusschuettungenAnmeldung
+KapitalertragsteuerAnmeldungReleasePayload = AusschuettungenFreigebenPayload
+KapitalertragsteuerAnmeldungReleaseOutput = AusschuettungenAnmeldung
+KapitalertragsteuerAnmeldungTransmitPayload = ZuflussPayload
+KapitalertragsteuerAnmeldungTransmitOutput = AusschuettungenAnmeldung
+KoerperschaftsteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
+KoerperschaftsteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt
+KoerperschaftsteuererklaerungRecordExternalPayload = JahrMeldungExternPayload
+KoerperschaftsteuererklaerungRecordExternalOutput = JahrMeldungExternErfasst
+KoerperschaftsteuererklaerungReleasePayload = JahrMeldungFreigebenPayload
+KoerperschaftsteuererklaerungReleaseOutput = JahrMeldungFreigegeben
+KoerperschaftsteuererklaerungTransmitPayload = JahrMeldungJahrPayload
+KoerperschaftsteuererklaerungTransmitOutput = JahrMeldungBegonnen
+KontenrahmenSelectPayload = KontenrahmenWahl
+KontenrahmenSelectOutput = KontenrahmenGewaehlt
+KontoCreatePayload = KontoNeu
+KontoCreateOutput = Konto
+KrankenkasseCreatePayload = KrankenkasseNeu
+KrankenkasseCreateOutput = KrankenkasseId
+LegalFormSetPayload = RechtsformPayload
+LegalFormSetOutput = RechtsformGesetzt
+LoanCreatePayload = DarlehenNeu
+LoanCreateOutput = AbschlussErfasst
+LohnsteuerAnmeldungConfirmEmployeeCountPayload = LstaZahlPayload
+LohnsteuerAnmeldungConfirmEmployeeCountOutput = LstaZahlBestaetigt
+LohnsteuerAnmeldungMarkAsTransmittedPayload = LstaVermerkenPayload
+LohnsteuerAnmeldungMarkAsTransmittedOutput = LstaVermerkt
+LohnsteuerAnmeldungRecordExternalPayload = LstaExternPayload
+LohnsteuerAnmeldungRecordExternalOutput = LstaExtern
+LohnsteuerAnmeldungReleasePayload = LstaFreigebenPayload
+LohnsteuerAnmeldungReleaseOutput = LstaFreigegeben
+LohnsteuerAnmeldungTransmitPayload = ZeitraumPayload
+LohnsteuerAnmeldungTransmitOutput = LstaBegonnen
+MandantCreatePayload = MandantAnlegenPayload
+MandantCreateOutput = Angelegt
+MandantDeletePayload = NurPasswort
+MandantDeleteOutput = MandantGeloescht
+MandantExportPayload = Leer
+MandantExportOutput = Export
+MasterDataSetPayload = StammdatenPayload
+MasterDataSetOutput = StammdatenGesetzt
+MasterDataSetFromPayload = AbPayload
+MasterDataSetFromOutput = AbPayload
+MigrationAcceptDifferencePayload = DifferenzPayload
+MigrationAcceptDifferenceOutput = UmstiegZugeordnet
+MigrationAddFilePayload = UmstiegDateiPayload
+MigrationAddFileOutput = DateiAufgenommen
+MigrationAnswerFilingPayload = UmstiegMeldungPayload
+MigrationAnswerFilingOutput = UmstiegZugeordnet
+MigrationAnswerRowPayload = ZeilePayload
+MigrationAnswerRowOutput = UmstiegZugeordnet
+MigrationApplyPayload = AnwendenPayload
+MigrationApplyOutput = Angewendet
+MigrationAssignPayload = UmstiegZuordnenPayload
+MigrationAssignOutput = UmstiegZugeordnet
+MigrationCreatePayload = UmstiegAnlegenPayload
+MigrationCreateOutput = UmstiegAngelegt
+MigrationRemoveFilePayload = DateiEntfernenPayload
+MigrationRemoveFileOutput = UmstiegZugeordnet
+MigrationRollBackPayload = UmstiegZuruecknehmenPayload
+MigrationRollBackOutput = UmstiegZurueckgenommen
+MigrationSetBalancesPayload = SaldenPayload
+MigrationSetBalancesOutput = SaldenGesetzt
+MigrationSetChecklistPayload = ChecklistePayload
+MigrationSetChecklistOutput = UmstiegZugeordnet
+MigrationSetKontoPayload = KontoPayload
+MigrationSetKontoOutput = UmstiegZugeordnet
+NoticeAdoptPayload = EstIdPayload
+NoticeAdoptOutput = PrivatUebernommen
+NoticeCreateFromBelegPayload = AusBelegPayload
+NoticeCreateFromBelegOutput = AusBelegOut
+NoticeDismissPayload = BeiseitePayload
+NoticeDismissOutput = EstZustand
+NoticeRecordPayload = HinweisPayload
+NoticeRecordOutput = HinweisOut
+NotificationCheckFristenPayload = Leer
+NotificationCheckFristenOutput = BenachrichtigungFaellig
+NotificationMarkReadPayload = GelesenPayload
+NotificationMarkReadOutput = BenachrichtigungGelesen
+NotificationSetSettingsPayload = BenachrichtigungSetzenPayload
+NotificationSetSettingsOutput = BenachrichtigungEinstellungen
+OauthConsentPayload = ZustimmenPayload
+OauthConsentOutput = Weiterleitung
+ObligationRestorePayload = AufnehmenPayload
+ObligationRestoreOutput = Kalender
+ObligationSetAsidePayload = ZuruecklegenPayload
+ObligationSetAsideOutput = Kalender
+ObligationSetInputsPayload = AngabenPayload
+ObligationSetInputsOutput = Kalender
+OpenItemWriteOffRemainderPayload = ErlassenPayload
+OpenItemWriteOffRemainderOutput = Ausgebucht
+OrgankreisAnswerPayload = OrgankreisPayload
+OrgankreisAnswerOutput = OrgankreisAntwort
+OwnershipTransferPayload = ZugriffId
+OwnershipTransferOutput = Uebertragen
+PayableWriteOffPayload = VerbindlichkeitPayload
+PayableWriteOffOutput = Ausgebucht
+PaymentRecordPayload = ZahlungEingabe
+PaymentRecordOutput = ZahlungErfasst
+PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload
+PayrollConfirmKirchensteuerRateOutput = LohnOk
+PayrollRecordPaymentPayload = LohnZahlungVermerkenPayload
+PayrollRecordPaymentOutput = LohnZahlungVermerkt
+PayrollRollBackPaymentPayload = LohnZahlungZuruecknehmenPayload
+PayrollRollBackPaymentOutput = LohnZahlungZurueckgenommen
+PayrollSetSettingsPayload = EinstellungenPayload
+PayrollSetSettingsOutput = LohnOk
+PayrollRunCorrectPayload = MonatPayload
+PayrollRunCorrectOutput = LohnKorrigiert
+PayrollRunFinalizePayload = AbrechnenPayload
+PayrollRunFinalizeOutput = Abgerechnet
+PersonCreatePayload = PersonNeu
+PersonCreateOutput = Id
+PrivateRemoveMasterRecordPayload = EstIdPayload
+PrivateRemoveMasterRecordOutput = EstIdOut
+PrivateSetMasterRecordPayload = StammPayload
+PrivateSetMasterRecordOutput = EstIdOut
+ProductArchivePayload = ProduktId
+ProductArchiveOutput = Produkt
+ProductCreatePayload = ProduktEingabe
+ProductCreateOutput = Produkt
+ProductUpdatePayload = ProduktEingabe
+ProductUpdateOutput = Produkt
+PruefvermerkRecordPayload = FesthaltenPayload
+PruefvermerkRecordOutput = Pruefvermerk
+PushSubscribePayload = AboPayload
+PushSubscribeOutput = PushId
+PushUnsubscribePayload = PushId
+PushUnsubscribeOutput = PushId
+QuestionAnswerPayload = EingangAntwortPayload
+QuestionAnswerOutput = Beantwortet
+QuestionWithdrawPayload = RueckfrageId
+QuestionWithdrawOutput = EingangZurueckgezogen
+QuoteConvertToInvoicePayload = AngebotId
+QuoteConvertToInvoiceOutput = Rechnung
+QuoteCreatePayload = AngebotEingabe
+QuoteCreateOutput = Angebot
+QuoteSetStatusPayload = StatusPayload
+QuoteSetStatusOutput = Angebot
+QuoteUpdatePayload = AngebotEingabe
+QuoteUpdateOutput = Angebot
+ReceivableWriteOffPayload = AusbuchenPayload
+ReceivableWriteOffOutput = Ausgebucht
+RecurringExpenseAssignBelegPayload = FixkostenBelegPayload
+RecurringExpenseAssignBelegOutput = Erfuellt
+RecurringExpenseClarifyDeviationPayload = FixkostenKlaerenPayload
+RecurringExpenseClarifyDeviationOutput = FixkostenGeklaert
+RecurringExpenseConfirmReceivedPayload = LaufId
+RecurringExpenseConfirmReceivedOutput = Erfuellt
+RecurringExpenseCreatePayload = FixkostenEingabe
+RecurringExpenseCreateOutput = Fixkosten
+RecurringExpenseEndPayload = FixkostenBeendenPayload
+RecurringExpenseEndOutput = Fixkosten
+RecurringExpenseExecutePayload = FixkostenAusfuehrenPayload
+RecurringExpenseExecuteOutput = FixLauf
+RecurringExpenseSupplementInputsPayload = ErgaenzenPayload
+RecurringExpenseSupplementInputsOutput = Fixkosten
+RecurringExpenseUpdatePayload = FixkostenAendernPayload
+RecurringExpenseUpdateOutput = Fixkosten
+RecurringInvoiceCreatePayload = SerieEingabe
+RecurringInvoiceCreateOutput = Serie
+RecurringInvoiceExecutePayload = SerieAusfuehrenPayload
+RecurringInvoiceExecuteOutput = Ausgefuehrt
+RecurringInvoicePausePayload = SerieId
+RecurringInvoicePauseOutput = Serie
+RecurringInvoiceResumePayload = SerieId
+RecurringInvoiceResumeOutput = Serie
+RecurringInvoiceUpdatePayload = SerieEingabe
+RecurringInvoiceUpdateOutput = Serie
+ReleaseRequestPayload = AnfragePayload
+ReleaseRequestOutput = Angefragt
+RuleActivatePayload = AktivierenPayload
+RuleActivateOutput = Automatisierungsregel
+RuleApplyAgainPayload = ErneutPayload
+RuleApplyAgainOutput = Erneut
+RuleCreatePayload = RegelAnlegenPayload
+RuleCreateOutput = Automatisierungsregel
+RulePausePayload = RegelPausierenPayload
+RulePauseOutput = Automatisierungsregel
+RuleRollBackPayload = ZuruecknehmenPayload
+RuleRollBackOutput = Zurueckgenommen
+RuleStageRollbackPayload = RuecknahmeVormerkenPayload
+RuleStageRollbackOutput = Vorgemerkt
+RuleUpdatePayload = RegelAendernPayload
+RuleUpdateOutput = Automatisierungsregel
+SessionEndPayload = SitzungId
+SessionEndOutput = AccountBeendet
+SessionEndAllPayload = Leer
+SessionEndAllOutput = AlleBeendet
+SessionSignInPayload = AnmeldenPayload
+SessionSignInOutput = SitzungNeu
+SessionSignOutPayload = Leer
+SessionSignOutOutput = AccountBeendet
+SondervorauszahlungRecordPayload = SvzPayload
+SondervorauszahlungRecordOutput = SvzErfasst
+SubmissionMarkAsSubmittedPayload = EingereichtPayload
+SubmissionMarkAsSubmittedOutput = Einreichung
+SubmissionPreparePayload = VorbereitenPayload
+SubmissionPrepareOutput = Einreichung
+SubmissionRecordAnswerPayload = EinreichungAntwortPayload
+SubmissionRecordAnswerOutput = Einreichung
+SubmissionReleasePayload = EinreichungFreigebenPayload
+SubmissionReleaseOutput = Einreichung
+SubmissionUpdatePayload = EinreichungAendernPayload
+SubmissionUpdateOutput = Einreichung
+SvMeldungRecordPayload = SvMeldungVermerkenPayload
+SvMeldungRecordOutput = SvMeldungVermerkt
+SvMeldungRollBackPayload = SvMeldungZuruecknehmenPayload
+SvMeldungRollBackOutput = LohnOk
+TaxPaymentReconcilePayload = AbgleichenPayload
+TaxPaymentReconcileOutput = ZahlungsplanVermerkt
+TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload
+TaxPaymentRecordOutput = ZahlungsplanVermerkt
+TaxPaymentSetRecipientPayload = Empfaenger
+TaxPaymentSetRecipientOutput = list[Empfaenger]
+TaxReturnConfigurePayload = EinstellenPayload
+TaxReturnConfigureOutput = Eingestellt
+TaxReturnCreatePayload = EstJahr
+TaxReturnCreateOutput = JahrOut
+TaxReturnSetSectionPayload = AbschnittPayload
+TaxReturnSetSectionOutput = AbschnittOut
+UmsatzsteuerReclassifyNotDuePayload = UmbuchenPayload
+UmsatzsteuerReclassifyNotDueOutput = Umgebucht
+UmsatzsteuererklaerungMarkAsTransmittedPayload = ErklaerungVermerkenPayload
+UmsatzsteuererklaerungMarkAsTransmittedOutput = ErklaerungVermerkt
+UmsatzsteuererklaerungRecordExternalPayload = ErklaerungExternPayload
+UmsatzsteuererklaerungRecordExternalOutput = ErklaerungExternErfasst
+UmsatzsteuererklaerungReleasePayload = ErklaerungFreigebenPayload
+UmsatzsteuererklaerungReleaseOutput = ErklaerungFreigegeben
+UmsatzsteuererklaerungTransmitPayload = ErklaerungJahrPayload
+UmsatzsteuererklaerungTransmitOutput = ErklaerungBegonnen
+UstIdnrCheckPayload = PartnerPruefenPayload
+UstIdnrCheckOutput = UstIdErgebnis
+VerfahrensdokumentationExportPayload = Leer
+VerfahrensdokumentationExportOutput = PruefungDateien
+VoranmeldungszeitraumCheckPayload = Leer
+VoranmeldungszeitraumCheckOutput = Geprueft
+WebhookActivatePayload = WebhookId
+WebhookActivateOutput = Webhook
+WebhookCreatePayload = WebhookAnlegenPayload
+WebhookCreateOutput = Geheimnis
+WebhookDeletePayload = WebhookId
+WebhookDeleteOutput = WebhookId
+WebhookPausePayload = WebhookPausierenPayload
+WebhookPauseOutput = Webhook
+WebhookRotateSecretPayload = WebhookId
+WebhookRotateSecretOutput = Geheimnis
+WebhookSendPayload = SendenPayload
+WebhookSendOutput = WebhookId
+WebhookUpdatePayload = WebhookAendernPayload
+WebhookUpdateOutput = Webhook
+YearCompleteAmendmentPayload = FestschreibenPayload
+YearCompleteAmendmentOutput = Gesperrt
+YearFestschreibenPayload = FestschreibenPayload
+YearFestschreibenOutput = Gesperrt
+YearStartAmendmentPayload = BerichtigungPayload
+YearStartAmendmentOutput = AbschlussErfasst
+ZusammenfassendeMeldungMarkAsTransmittedPayload = ZmVermerkenPayload
+ZusammenfassendeMeldungMarkAsTransmittedOutput = ZmVermerkt
+ZusammenfassendeMeldungRecordExternalPayload = ZmExternPayload
+ZusammenfassendeMeldungRecordExternalOutput = ZmExtern
+ZusammenfassendeMeldungReleasePayload = ZmFreigebenPayload
+ZusammenfassendeMeldungReleaseOutput = ZmFreigegeben
+ZusammenfassendeMeldungTransmitPayload = ZmPayload
+ZusammenfassendeMeldungTransmitOutput = ZmBegonnen
+AccessCommandsPayload = Leer
+AccessCommandsOutput = list[str]
+AccessGetPayload = ZugriffId
+AccessGetOutput = ZugriffDetail
+AccessMinePayload = Leer
+AccessMineOutput = Meiner
+AccessToolsPayload = Leer
+AccessToolsOutput = list[Werkzeug]
+AccountGetPayload = Leer
+AccountGetOutput = AccountInfo
+AccountHistoryCheckPayload = Leer
+AccountHistoryCheckOutput = Verification
+AdvisorFirmListPayload = Leer
+AdvisorFirmListOutput = list[KanzleiZeile]
+AndrohungListPayload = Leer
+AndrohungListOutput = list[Androhung]
+AntragCatalogPayload = Leer
+AntragCatalogOutput = list[Katalogeintrag]
+ApiKeyListPayload = Listenabfrage
+ApiKeyListOutput = ListeInfo
+ApprovalPolicyGetPayload = Leer
+ApprovalPolicyGetOutput = list[Regel]
+ApprovalPolicyTablePayload = Leer
+ApprovalPolicyTableOutput = Tabelle
+AssetListPayload = AbschlussJahrPayload
+AssetListOutput = Verzeichnis
+AutomationListPayload = AutomatikListePayload
+AutomationListOutput = list[Posten]
+BankAccountListPayload = Leer
+BankAccountListOutput = Bankkonten
+BankProfileListPayload = Leer
+BankProfileListOutput = list[Bankprofil]
+BankTransactionGetPayload = UmsatzId
+BankTransactionGetOutput = Abgleich
+BankTransactionListPayload = Listenabfrage
+BankTransactionListOutput = Umsatzliste
+BelegGetPayload = BelegId
+BelegGetOutput = Beleg
+BelegListPayload = Listenabfrage
+BelegListOutput = ListeBelegzeile
+BescheidComparisonPayload = BescheideIdPayload
+BescheidComparisonOutput = Vergleich
+BescheidGetPayload = BescheideIdPayload
+BescheidGetOutput = Bescheid
+BescheidListPayload = Leer
+BescheidListOutput = list[Bescheid]
+BuchungGetPayload = BuchungId
+BuchungGetOutput = Buchung
+BusinessPartnerGetPayload = PartnerId
+BusinessPartnerGetOutput = PartnerAkte
+BusinessPartnerListPayload = Listenabfrage
+BusinessPartnerListOutput = ListeAnyValue
+CaseGetPayload = EingangVorgangId
+CaseGetOutput = Vorgang
+CashBookGetPayload = BuchPayload
+CashBookGetOutput = Kassenbuch
+CashBoxListPayload = Leer
+CashBoxListOutput = list[Kasse]
+CategoryListPayload = KategorienPayload
+CategoryListOutput = GueltigKategorie
+ChartOfAccountsGetPayload = KontenplanPayload
+ChartOfAccountsGetOutput = Kontenplan
+ClosingFeststellungsbeschlussPayload = FeststellungsbeschlussPayload
+ClosingFeststellungsbeschlussOutput = Feststellungsbeschluss
+ClosingProposalsPayload = AbschlussJahrPayload
+ClosingProposalsOutput = Vorschlaege
+ClosingWorkbookPayload = AbschlussJahrPayload
+ClosingWorkbookOutput = Arbeitsmappe
+CommandCheckPayload = BefehlPruefenPayload
+CommandCheckOutput = BefehlPruefung
+ConfirmationListPayload = Listenabfrage
+ConfirmationListOutput = ListeBestaetigung
+CostCenterListPayload = Listenabfrage
+CostCenterListOutput = ListeKostenstelleZeile
+DauerfristverlaengerungGetPayload = DauerfristJahrPayload
+DauerfristverlaengerungGetOutput = Dfv
+DistributionAvailablePayload = RahmenPayload
+DistributionAvailableOutput = Rahmen
+DistributionCertificateDataPayload = BescheinigungPayload
+DistributionCertificateDataOutput = list[Bescheinigung]
+DistributionGetResolutionPayload = BeschlussIdPayload
+DistributionGetResolutionOutput = Beschluss
+DunningSettingsPayload = Leer
+DunningSettingsOutput = Mahnwesen
+DunningCaseGetPayload = MahnfallId
+DunningCaseGetOutput = Mahnfall
+DunningNoticeListPayload = Listenabfrage
+DunningNoticeListOutput = MahnListe
+EbilanzFilePayload = EbilanzDateiPayload
+EbilanzFileOutput = EbilanzDatei
+EbilanzGetPayload = JahrMeldungJahrPayload
+EbilanzGetOutput = Jahresmeldung
+EmailInboundGetPayload = Leer
+EmailInboundGetOutput = EmailEinstellungen
+EmployeeListPayload = LohnBetriebPayload
+EmployeeListOutput = ArbeitnehmerListeAusgabe
+ErtragsteuerGetPayload = ErtragJahrPayload
+ErtragsteuerGetOutput = Ertragsteuern
+EstGetFilingPayload = EstMeldungPayload
+EstGetFilingOutput = EstMeldung
+EstInputSheetPayload = EstMeldungPayload
+EstInputSheetOutput = EstEingabeblatt
+EuerGetPayload = JahrMeldungJahrPayload
+EuerGetOutput = Jahresmeldung
+EventListPayload = Listenabfrage
+EventListOutput = ListeEreigniszeile
+EventListUndeliverablePayload = Leer
+EventListUndeliverableOutput = list[DeadLetter]
+EventPollPayload = EreignisHolenPayload
+EventPollOutput = EreignisHolenOutput
+EventTypesPayload = Leer
+EventTypesOutput = list[TypInfo]
+ExchangeRateListPayload = KursListePayload
+ExchangeRateListOutput = list[Kurs]
+FileGetPayload = HashPayload
+FileGetOutput = BelegMitInhalt
+FilingFilePayload = MeldungPayload
+FilingFileOutput = Upload
+FilingGetPayload = MeldungPayload
+FilingGetOutput = Meldung
+FilingInputSheetPayload = MeldungPayload
+FilingInputSheetOutput = EingabeblattAusgabe
+FilingListPayload = Listenabfrage
+FilingListOutput = MeldungsListe
+FormDefinitionEstPayload = EstJahr
+FormDefinitionEstOutput = FormularOut
+FormDefinitionGetPayload = FormularPayload
+FormDefinitionGetOutput = FormularAusgabe
+FormationChecklistPayload = Leer
+FormationChecklistOutput = Gruendungscheckliste
+FristListPayload = FristenListePayload
+FristListOutput = FristenListe
+GesellschafterListPayload = Leer
+GesellschafterListOutput = list[Gesellschafter]
+GesellschafterStatusPayload = StandPayload
+GesellschafterStatusOutput = Anteilsstand
+GewerbesteuererklaerungGetPayload = JahrMeldungJahrPayload
+GewerbesteuererklaerungGetOutput = Jahresmeldung
+HistoryCheckPayload = Leer
+HistoryCheckOutput = Verification
+HistoryGetPayload = SeqPayload
+HistoryGetOutput = VerlaufDetail
+HistoryListPayload = Listenabfrage
+HistoryListOutput = ListeVerlaufseintrag
+InboxCountPayload = Leer
+InboxCountOutput = Zahlen
+InboxListPayload = Listenabfrage
+InboxListOutput = ListeVorgangszeile
+InboxSettingsPayload = Leer
+InboxSettingsOutput = EingangEinstellungen
+InboxWebhookGetPayload = Leer
+InboxWebhookGetOutput = EingangInfo | None
+IncomingInvoiceListPayload = Listenabfrage
+IncomingInvoiceListOutput = ListeEingangsrechnungszeile
 InstallationFlagsPayload = Leer
 InstallationFlagsOutput = list[FlagState]
+InstallationGetSetupCodePayload = CodePayload
+InstallationGetSetupCodeOutput = CodeStand
 InstallationLinksPayload = Leer
 InstallationLinksOutput = Installation
-JahrSaldenvortragPayload = AbschlussJahrPayload
-JahrSaldenvortragOutput = VortragAusgabe
-JahresabschlussLesenPayload = LesenPayload
-JahresabschlussLesenOutput = JahresabschlussAusgabe
-JournalListePayload = Listenabfrage
-JournalListeOutput = Journal
-KanzleiListePayload = Leer
-KanzleiListeOutput = list[KanzleiZeile]
-KapitalertragsteuerAnmeldungLesenPayload = ZuflussPayload
-KapitalertragsteuerAnmeldungLesenOutput = AusschuettungenAnmeldung
-KasseListePayload = Leer
-KasseListeOutput = list[Kasse]
-KassenbuchLesenPayload = BuchPayload
-KassenbuchLesenOutput = Kassenbuch
-KategorieListePayload = KategorienPayload
-KategorieListeOutput = GueltigKategorie
+InvitationGetPayload = TeamTokenPayload
+InvitationGetOutput = EinladungInfo
+InvoiceFilesPayload = RechnungId
+InvoiceFilesOutput = Dateien
+InvoiceGetPayload = RechnungId
+InvoiceGetOutput = Rechnung
+InvoiceListPayload = Listenabfrage
+InvoiceListOutput = RechnungListe
+InvoicePreviewPayload = RechnungId
+InvoicePreviewOutput = RechnungInhalt
+InvoiceXmlCopyPayload = RechnungId
+InvoiceXmlCopyOutput = XmlDatei
+InvoiceCheckGetPayload = RechnungspruefungBelegPayload
+InvoiceCheckGetOutput = RechnungspruefungErgebnis
+InvoiceDetailsGetPayload = BetriebPayload
+InvoiceDetailsGetOutput = Rechnungsangaben
+InvoiceReceiptPendingPayload = Leer
+InvoiceReceiptPendingOutput = OffeneListe
+JahresabschlussGetPayload = LesenPayload
+JahresabschlussGetOutput = JahresabschlussAusgabe
+JournalListPayload = Listenabfrage
+JournalListOutput = Journal
+KapitalertragsteuerAnmeldungGetPayload = ZuflussPayload
+KapitalertragsteuerAnmeldungGetOutput = AusschuettungenAnmeldung
 KleinunternehmerStatusPayload = KleinunternehmerJahrPayload
 KleinunternehmerStatusOutput = KleinunternehmerStatus
-KoerperschaftsteuererklaerungLesenPayload = JahrMeldungJahrPayload
-KoerperschaftsteuererklaerungLesenOutput = Jahresmeldung
-KontenplanLesenPayload = KontenplanPayload
-KontenplanLesenOutput = Kontenplan
-KontoBlattPayload = BlattPayload
-KontoBlattOutput = Blatt
-KostenstelleListePayload = Listenabfrage
-KostenstelleListeOutput = ListeKostenstelleZeile
-KrankenkasseListePayload = Leer
-KrankenkasseListeOutput = KrankenkassenAusgabe
-KursListeOutput = list[Kurs]
-LohnEinstellungenPayload = LohnBetriebPayload
-LohnEinstellungenOutput = LohnEinstellungen
-LohnZahlungenPayload = MonatPayload
-LohnZahlungenOutput = LohnZahlungen
-LohnZahlungsdateiOutput = LohnZahlungsdatei
-LohnkontoLesenPayload = LohnkontoPayload
-LohnkontoLesenOutput = Lohnkonto
-LohnlaufLesenPayload = MonatPayload
-LohnlaufLesenOutput = list[LohnLauf]
-LohnlaufVorschauPayload = MonatPayload
-LohnlaufVorschauOutput = VorschauAusgabe
-LohnsteuerBerechnenPayload = BerechnenPayload
-LohnsteuerBerechnenOutput = Berechnet
-LohnsteuerAnmeldungEingabeblattPayload = ZeitraumPayload
-LohnsteuerAnmeldungEingabeblattOutput = LstaEingabeblatt
-LohnsteuerAnmeldungLesenPayload = ZeitraumPayload
-LohnsteuerAnmeldungLesenOutput = Anmeldung
-LohnsteuerAnmeldungListePayload = LstaListePayload
-LohnsteuerAnmeldungListeOutput = LstaListe
-LohnsteuerAnmeldungZeitraumVorschlagPayload = LohnVorschlagPayload
-LohnsteuerAnmeldungZeitraumVorschlagOutput = LohnVorschlag
-LohnsteuerbescheinigungLesenPayload = LohnsteuerbescheinigungPayload
-LohnsteuerbescheinigungLesenOutput = Lohnsteuerbescheinigung
-MahnfallLesenPayload = MahnfallId
-MahnfallLesenOutput = Mahnfall
-MahnungListePayload = Listenabfrage
-MahnungListeOutput = MahnListe
-MahnwesenEinstellungenPayload = Leer
-MahnwesenEinstellungenOutput = Mahnwesen
-MandantBereitschaftPayload = Leer
-MandantBereitschaftOutput = list[Bereitschaft]
-MandantLesenPayload = Leer
-MandantLesenOutput = MandantInfo
-MandantListePayload = Listenabfrage
-MandantListeOutput = ListeMandantKurz
-MeldungDateiPayload = MeldungPayload
-MeldungDateiOutput = Upload
-MeldungEingabeblattPayload = MeldungPayload
-MeldungEingabeblattOutput = EingabeblattAusgabe
-MeldungLesenPayload = MeldungPayload
-MeldungLesenOutput = Meldung
-MeldungListePayload = Listenabfrage
-MeldungListeOutput = MeldungsListe
-OauthAnfragePayload = Anfrage
-OauthAnfrageOutput = AnfrageInfo
-OffenePostenListePayload = Listenabfrage
-OffenePostenListeOutput = PostenListe
-OffenerPostenLesenPayload = PostenId
-OffenerPostenLesenOutput = OffenerPosten
-PayrollCalendarPayload = CalendarPayload
-PayrollCalendarOutput = Calendar
-PayrollChecklistPayload = ChecklistPayload
-PayrollChecklistOutput = Checklist
-PayrollUnsupportedCasesPayload = UnsupportedPayload
-PayrollUnsupportedCasesOutput = UnsupportedCases
-PayrollDocumentListPayload = DokumentePayload
-PayrollDocumentListOutput = PayrollDocuments
-PflichtenKalenderPayload = KalenderPayload
-PflichtenKalenderOutput = Kalender
-ProduktListePayload = Listenabfrage
-ProduktListeOutput = ListeAnyValue
-PruefvermerkListePayload = PruefvermerkMeldungPayload
-PruefvermerkListeOutput = list[Pruefvermerk]
-PushSchluesselPayload = Leer
-PushSchluesselOutput = PushSchluessel
-RechnungAusgebenPayload = RechnungId
-RechnungAusgebenOutput = Dateien
-RechnungLesenPayload = RechnungId
-RechnungLesenOutput = Rechnung
-RechnungListePayload = Listenabfrage
-RechnungListeOutput = RechnungListe
-RechnungVorschauPayload = RechnungId
-RechnungVorschauOutput = RechnungInhalt
-RechnungXmlKopiePayload = RechnungId
-RechnungXmlKopieOutput = XmlDatei
-RechnungsangabenLesenPayload = BetriebPayload
-RechnungsangabenLesenOutput = Rechnungsangaben
-RechnungsbesitzOffenPayload = Leer
-RechnungsbesitzOffenOutput = OffeneListe
-RechnungspruefungLesenPayload = RechnungspruefungBelegPayload
-RechnungspruefungLesenOutput = RechnungspruefungErgebnis
-RegelEntwurfAusVorgangPayload = RegelVorgangId
-RegelEntwurfAusVorgangOutput = Entwurf
-RegelLesenPayload = RegelId
-RegelLesenOutput = Automatisierungsregel
-RegelListePayload = Listenabfrage
-RegelListeOutput = ListeAutomatisierungsregel
-RegelRuecknahmeVorschauPayload = VorschauPayload
-RegelRuecknahmeVorschauOutput = Vorschau
-RegelRuecknahmenPayload = RegelId
-RegelRuecknahmenOutput = list[Ruecknahme]
-RegelTestenPayload = TestenPayload
-RegelTestenOutput = Testlauf
-RegelVerlaufPayload = RegelId
-RegelVerlaufOutput = list[Tat]
-RegelVorlagenPayload = Leer
-RegelVorlagenOutput = list[Vorlage]
-RegelwerkGueltigPayload = GueltigPayload
-RegelwerkGueltigOutput = GueltigeVersion
-RegelwerkVersionenPayload = VersionenPayload
-RegelwerkVersionenOutput = list[VersionInfo]
-SerieLesenPayload = SerieId
-SerieLesenOutput = Serie
-SerieListePayload = Listenabfrage
-SerieListeOutput = ListeSerie
-SitzungListePayload = Listenabfrage
-SitzungListeOutput = ListeSitzungInfo
-StammdatenGueltigPayload = Datum
-StammdatenGueltigOutput = StammdatenAmTag
-StammdatenVerlaufPayload = Leer
-StammdatenVerlaufOutput = list[MandantVerlaufseintrag]
-SteuernEinstellungenPayload = Leer
-SteuernEinstellungenOutput = EinstellungenAusgabe
-SteuerschluesselGueltigPayload = DatumPayload
-SteuerschluesselGueltigOutput = GueltigSteuerschluessel
-SteuerzahlungenAusblickPayload = AusblickPayload
-SteuerzahlungenAusblickOutput = Ausblick
-SteuerzahlungenPlanPayload = ZahlungsplanJahrPayload
-SteuerzahlungenPlanOutput = Plan
-SucheOutput = SucheAusgabe
-SvMeldungListeOutput = SvMeldungen
-TeamListePayload = Listenabfrage
-TeamListeOutput = ListeTeamzeile
-UmsatzsteuererklaerungLesenPayload = ErklaerungJahrPayload
-UmsatzsteuererklaerungLesenOutput = Erklaerung
-UmstiegAnalysePayload = UmstiegIdPayload
-UmstiegAnalyseOutput = Analyse
-UmstiegListePayload = Leer
-UmstiegListeOutput = list[UmstiegKurz]
-VerlaufLesenPayload = SeqPayload
-VerlaufLesenOutput = VerlaufDetail
-VerlaufListePayload = Listenabfrage
-VerlaufListeOutput = ListeVerlaufseintrag
-VerlaufPruefenPayload = Leer
-VerlaufPruefenOutput = Verification
-VoranmeldungszeitraumVorschlagOutput = VoranmeldungszeitraumVorschlag
-VorgangLesenPayload = EingangVorgangId
-VorgangLesenOutput = Vorgang
-WebhookListePayload = Leer
-WebhookListeOutput = list[Webhook]
-WebhookZustellungenPayload = Listenabfrage
-WebhookZustellungenOutput = ListeWebhookZustellung
-ZugangBefehlePayload = Leer
-ZugangBefehleOutput = list[str]
-ZugangWerkzeugePayload = Leer
-ZugangWerkzeugeOutput = list[Werkzeug]
-ZugriffLesenPayload = ZugriffId
-ZugriffLesenOutput = ZugriffDetail
-ZugriffMeinerPayload = Leer
-ZugriffMeinerOutput = Meiner
-ZusammenfassendeMeldungDateiPayload = ZmPayload
-ZusammenfassendeMeldungDateiOutput = Upload
-ZusammenfassendeMeldungEingabeblattPayload = ZmPayload
-ZusammenfassendeMeldungEingabeblattOutput = ZmEingabeblatt
-ZusammenfassendeMeldungLesenPayload = ZmPayload
-ZusammenfassendeMeldungLesenOutput = Zusammenfassende
+KoerperschaftsteuererklaerungGetPayload = JahrMeldungJahrPayload
+KoerperschaftsteuererklaerungGetOutput = Jahresmeldung
+KontoLedgerSheetPayload = BlattPayload
+KontoLedgerSheetOutput = Blatt
+KrankenkasseListPayload = Leer
+KrankenkasseListOutput = KrankenkassenAusgabe
+LohnkontoGetPayload = LohnkontoPayload
+LohnkontoGetOutput = Lohnkonto
+LohnsteuerCalculatePayload = BerechnenPayload
+LohnsteuerCalculateOutput = Berechnet
+LohnsteuerAnmeldungGetPayload = ZeitraumPayload
+LohnsteuerAnmeldungGetOutput = Anmeldung
+LohnsteuerAnmeldungInputSheetPayload = ZeitraumPayload
+LohnsteuerAnmeldungInputSheetOutput = LstaEingabeblatt
+LohnsteuerAnmeldungListPayload = LstaListePayload
+LohnsteuerAnmeldungListOutput = LstaListe
+LohnsteuerAnmeldungPeriodProposalPayload = LohnVorschlagPayload
+LohnsteuerAnmeldungPeriodProposalOutput = LohnVorschlag
+LohnsteuerbescheinigungGetPayload = LohnsteuerbescheinigungPayload
+LohnsteuerbescheinigungGetOutput = Lohnsteuerbescheinigung
+MandantGetPayload = Leer
+MandantGetOutput = MandantInfo
+MandantListPayload = Listenabfrage
+MandantListOutput = ListeMandantKurz
+MandantReadinessPayload = Leer
+MandantReadinessOutput = list[Bereitschaft]
+MasterDataHistoryPayload = Leer
+MasterDataHistoryOutput = list[MandantVerlaufseintrag]
+MasterDataValidPayload = Datum
+MasterDataValidOutput = StammdatenAmTag
+MigrationAnalysisPayload = UmstiegIdPayload
+MigrationAnalysisOutput = Analyse
+MigrationListPayload = Leer
+MigrationListOutput = list[UmstiegKurz]
+NotificationCountPayload = Leer
+NotificationCountOutput = Zaehler
+NotificationFristenDuePayload = Leer
+NotificationFristenDueOutput = BenachrichtigungFaellig
+NotificationListPayload = Listenabfrage
+NotificationListOutput = ListeBenachrichtigung
+NotificationSettingsPayload = Leer
+NotificationSettingsOutput = BenachrichtigungEinstellungen
+OauthRequestPayload = Anfrage
+OauthRequestOutput = AnfrageInfo
+ObligationCalendarPayload = KalenderPayload
+ObligationCalendarOutput = Kalender
+OpenItemGetPayload = PostenId
+OpenItemGetOutput = OffenerPosten
+OpenItemListPayload = Listenabfrage
+OpenItemListOutput = PostenListe
+PayrollPaymentFilePayload = LohnZahlungsdateiPayload
+PayrollPaymentFileOutput = LohnZahlungsdatei
+PayrollPaymentsPayload = MonatPayload
+PayrollPaymentsOutput = LohnZahlungen
+PayrollSettingsPayload = LohnBetriebPayload
+PayrollSettingsOutput = LohnEinstellungen
+PayrollRunGetPayload = MonatPayload
+PayrollRunGetOutput = list[LohnLauf]
+PayrollRunPreviewPayload = MonatPayload
+PayrollRunPreviewOutput = VorschauAusgabe
+ProductListPayload = Listenabfrage
+ProductListOutput = ListeAnyValue
+PruefvermerkListPayload = PruefvermerkMeldungPayload
+PruefvermerkListOutput = list[Pruefvermerk]
+PushKeyPayload = Leer
+PushKeyOutput = PushSchluessel
+QuoteGetPayload = AngebotId
+QuoteGetOutput = Angebot
+QuoteListPayload = Listenabfrage
+QuoteListOutput = ListeAngebot
+RecurringExpenseGetPayload = FixkostenId
+RecurringExpenseGetOutput = Fixkosten
+RecurringExpenseListPayload = Listenabfrage
+RecurringExpenseListOutput = ListeFixkosten
+RecurringInvoiceGetPayload = SerieId
+RecurringInvoiceGetOutput = Serie
+RecurringInvoiceListPayload = Listenabfrage
+RecurringInvoiceListOutput = ListeSerie
+ReportBalanceSheetPayload = Berichtsabfrage
+ReportBalanceSheetOutput = BilanzAusgabe
+ReportBwaPayload = Berichtsabfrage
+ReportBwaOutput = BwaAusgabe
+ReportCostCentersPayload = Berichtsabfrage
+ReportCostCentersOutput = KostenstellenAusgabe
+ReportLiquidityPayload = Berichtsabfrage
+ReportLiquidityOutput = LiquiditaetAusgabe
+ReportOverviewPayload = Berichtsabfrage
+ReportOverviewOutput = UebersichtAusgabe
+ReportProfitAndLossPayload = Berichtsabfrage
+ReportProfitAndLossOutput = GuvAusgabe
+ReportTrialBalancePayload = Berichtsabfrage
+ReportTrialBalanceOutput = SusaAusgabe
+RuleDraftFromCasePayload = RegelVorgangId
+RuleDraftFromCaseOutput = Entwurf
+RuleGetPayload = RegelId
+RuleGetOutput = Automatisierungsregel
+RuleHistoryPayload = RegelId
+RuleHistoryOutput = list[Tat]
+RuleListPayload = Listenabfrage
+RuleListOutput = ListeAutomatisierungsregel
+RuleRollbackPreviewPayload = VorschauPayload
+RuleRollbackPreviewOutput = Vorschau
+RuleRollbacksPayload = RegelId
+RuleRollbacksOutput = list[Ruecknahme]
+RuleTemplatesPayload = Leer
+RuleTemplatesOutput = list[Vorlage]
+RuleTestPayload = TestenPayload
+RuleTestOutput = Testlauf
+RuleDataValidPayload = GueltigPayload
+RuleDataValidOutput = GueltigeVersion
+RuleDataVersionsPayload = VersionenPayload
+RuleDataVersionsOutput = list[VersionInfo]
+ScheduleDuePayload = Leer
+ScheduleDueOutput = SerieFaellig
+SearchPayload = SuchePayload
+SearchOutput = SucheAusgabe
+SessionListPayload = Listenabfrage
+SessionListOutput = ListeSitzungInfo
+SteuerschluesselValidPayload = DatumPayload
+SteuerschluesselValidOutput = GueltigSteuerschluessel
+SubmissionGetPayload = EinreichungIdPayload
+SubmissionGetOutput = Einreichung
+SubmissionListPayload = Leer
+SubmissionListOutput = list[Einreichung]
+SvMeldungListPayload = SvMeldungListePayload
+SvMeldungListOutput = SvMeldungen
+TaxSettingsPayload = Leer
+TaxSettingsOutput = EinstellungenAusgabe
+TaxPaymentOutlookPayload = AusblickPayload
+TaxPaymentOutlookOutput = Ausblick
+TaxPaymentPlanPayload = ZahlungsplanJahrPayload
+TaxPaymentPlanOutput = Plan
+TaxReturnEffectPayload = WirkungPayload
+TaxReturnEffectOutput = WirkungOut
+TaxReturnGetPayload = EstJahr
+TaxReturnGetOutput = PrivatErklaerung
+TeamListPayload = Listenabfrage
+TeamListOutput = ListeTeamzeile
+UmsatzsteuererklaerungGetPayload = ErklaerungJahrPayload
+UmsatzsteuererklaerungGetOutput = Erklaerung
+VoranmeldungszeitraumProposalPayload = VoranmeldungszeitraumVorschlagPayload
+VoranmeldungszeitraumProposalOutput = VoranmeldungszeitraumVorschlag
+WebhookDeliveriesPayload = Listenabfrage
+WebhookDeliveriesOutput = ListeWebhookZustellung
+WebhookListPayload = Leer
+WebhookListOutput = list[Webhook]
+YearBalanceCarryforwardPayload = AbschlussJahrPayload
+YearBalanceCarryforwardOutput = VortragAusgabe
+ZusammenfassendeMeldungFilePayload = ZmPayload
+ZusammenfassendeMeldungFileOutput = Upload
+ZusammenfassendeMeldungGetPayload = ZmPayload
+ZusammenfassendeMeldungGetOutput = Zusammenfassende
+ZusammenfassendeMeldungInputSheetPayload = ZmPayload
+ZusammenfassendeMeldungInputSheetOutput = ZmEingabeblatt
 
 
 class Methods:
@@ -9269,1906 +9085,1870 @@ class Methods:
     command: Callable[..., Any]
     query: Callable[..., Any]
 
-    def abschluss_angabe(self, payload: AbschlussAngabePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschlussErfasst:
-        "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent."
-        return self.command("abschluss.angabe", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def abschlussbuchung_anpassen(self, payload: AnpassenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschlussUebernommen:
+    def abschlussbuchung_adjust(self, payload: AnpassenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussUebernommen:
         "A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently."
-        return self.command("abschlussbuchung.anpassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("abschlussbuchung.adjust", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def abschlussbuchung_uebernehmen(self, payload: UebernehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschlussUebernommen:
+    def abschlussbuchung_adopt(self, payload: UebernehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussUebernommen:
         "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here."
-        return self.command("abschlussbuchung.uebernehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("abschlussbuchung.adopt", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def account_daten_setzen(self, payload: DatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountInfo:
-        "Set your name or your language; fields left out stay."
-        return self.command("account.daten_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_email_bestaetigen(self, payload: EmailTokenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Confirm the e-mail address with the token of the confirmation link."
-        return self.command("account.email_bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_email_bestaetigt_markieren(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs)."
-        return self.command("account.email_bestaetigt_markieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_email_bestaetigung_anfordern(self, payload: EmailPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Send a new confirmation link to the address. Answers the same whether the address has an Account or not."
-        return self.command("account.email_bestaetigung_anfordern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_loeschen(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geloescht:
-        "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone."
-        return self.command("account.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_nutzung_setzen(self, payload: NutzungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountInfo:
-        "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several."
-        return self.command("account.nutzung_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_passwort_aendern(self, payload: PasswortAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Change your password; needs the current one."
-        return self.command("account.passwort_aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_passwort_mit_wiederherstellungscode(self, payload: MitCodePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Set a new password with your e-mail address and an unused recovery code; ends every session."
-        return self.command("account.passwort_mit_wiederherstellungscode", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_passwort_vergessen(self, payload: EmailPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Send a link to set a new password. Answers the same whether the address has an Account or not."
-        return self.command("account.passwort_vergessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_passwort_zuruecksetzen(self, payload: ZuruecksetzenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Set a new password with the token of the reset link; ends every session of the Account."
-        return self.command("account.passwort_zuruecksetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_rechtstexte_annehmen(self, payload: RechtstexteAnnehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechtstexteAngenommen:
-        "Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time."
-        return self.command("account.rechtstexte_annehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_registrieren(self, payload: AccountRegistrierenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountRef:
-        "Register an Account with e-mail and password."
-        return self.command("account.registrieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_wiederherstellungscodes_erzeugen(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Codes:
-        "Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password."
-        return self.command("account.wiederherstellungscodes_erzeugen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_zugang_zuruecksetzen(self, payload: EinrichtungEmailPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
-        "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server)."
-        return self.command("account.zugang_zuruecksetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_zweiter_faktor_ausschalten(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Switch the second factor off and remove the recovery codes. Needs your password."
-        return self.command("account.zweiter_faktor.ausschalten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_zweiter_faktor_bestaetigen(self, payload: Code6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountOk:
-        "Switch the second factor on with a code from the authenticator app."
-        return self.command("account.zweiter_faktor.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def account_zweiter_faktor_einrichten(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZweiterFaktor:
-        "Start the second factor: returns a secret for an authenticator app; confirm it with a code."
-        return self.command("account.zweiter_faktor.einrichten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def androhung_erfassen(self, payload: AndrohungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Androhung:
-        "Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned."
-        return self.command("androhung.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def angabe_entfernen(self, payload: EstIdPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstIdOut:
-        "Removes an Angabe; the Command-Log keeps its old value."
-        return self.command("angabe.entfernen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def angabe_setzen(self, payload: PrivatAngabePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AngabeOut:
-        "Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case."
-        return self.command("angabe.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def angebot_aendern(self, payload: AngebotEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angebot:
-        "Change an Angebot (angebot_id and the fields sent)."
-        return self.command("angebot.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def angebot_anlegen(self, payload: AngebotEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angebot:
-        "Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books."
-        return self.command("angebot.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def angebot_in_rechnung_umwandeln(self, payload: AngebotId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position)."
-        return self.command("angebot.in_rechnung_umwandeln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def angebot_status_setzen(self, payload: StatusPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angebot:
-        "Set an Angebot offen, angenommen or abgelehnt."
-        return self.command("angebot.status_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def anlage_abgang_erfassen(self, payload: AbgangPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbgangErgebnis:
-        "Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand."
-        return self.command("anlage.abgang_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def anlage_anlegen(self, payload: AnlageNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AnlageAngelegt:
-        "Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin."
-        return self.command("anlage.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def anlage_nutzungsdauer_aendern(self, payload: NutzungsdauerAendern, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AnlageZeile:
-        "Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows."
-        return self.command("anlage.nutzungsdauer_aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def antrag_vorbereiten(self, payload: Antrag, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vorbereitet:
-        "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung."
-        return self.command("antrag.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def api_schluessel_anlegen(self, payload: SchluesselAnlegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Neu:
-        "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once."
-        return self.command("api_schluessel.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def api_schluessel_widerrufen(self, payload: SchluesselIdPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SchluesselIdPayload:
-        "Revoke an API-Schlüssel; it is refused from now on (a team member: only their own)."
-        return self.command("api_schluessel.widerrufen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def arbeitnehmer_aendern(self, payload: ArbeitnehmerAenderung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ArbeitnehmerId:
-        "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with."
-        return self.command("arbeitnehmer.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def arbeitnehmer_anlegen(self, payload: ArbeitnehmerNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ArbeitnehmerId:
-        "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day."
-        return self.command("arbeitnehmer.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def arbeitnehmer_austritt_erfassen(self, payload: Austritt, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ArbeitnehmerId:
-        "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
-        return self.command("arbeitnehmer.austritt_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def ausschuettung_beschliessen(self, payload: BeschliessenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beschluss:
-        "Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded."
-        return self.command("ausschuettung.beschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def ausschuettung_buchen(self, payload: BuchenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusschuettungenGebucht:
-        "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
-        return self.command("ausschuettung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def ausschuettung_unterschrieben(self, payload: UnterschriebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beschluss:
-        "\"Beschluss gefasst und unterschrieben\": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution."
-        return self.command("ausschuettung.unterschrieben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def automatik_fortsetzen(self, payload: GrundPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Pausiert:
-        "Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on."
-        return self.command("automatik.fortsetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def automatik_pausieren(self, payload: GrundPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Pausiert:
-        "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused."
-        return self.command("automatik.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
-        "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
-        return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankimport_anfangsdatum_festlegen(self, payload: AnfangsdatumFestlegung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgelegtEntschieden:
-        "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt)."
-        return self.command("bankimport.anfangsdatum_festlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankimport_saldo_pruefen(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
-        "Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused."
-        return self.command("bankimport.saldo_pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankkonto_aendern(self, payload: BankkontoAenderung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
-        "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists."
-        return self.command("bankkonto.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankkonto_anlegen(self, payload: BankkontoNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
-        "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto."
-        return self.command("bankkonto.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankkonto_schliessen(self, payload: Schliessung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
-        "Close a Bankkonto from a day on: lines booked after it are refused from then on."
-        return self.command("bankkonto.schliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankprofil_aendern(self, payload: ProfilAenderung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankprofil:
-        "Change a mapping profile of the Mandant; the example profile is copied, never changed."
-        return self.command("bankprofil.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankprofil_anlegen(self, payload: ProfilNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankprofil:
-        "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data."
-        return self.command("bankprofil.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsaetze_buchungstag_festlegen(self, payload: BuchungstagFestlegung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgelegtEntschieden:
-        "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then."
-        return self.command("bankumsaetze.buchungstag_festlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsaetze_einliefern(self, payload: Lieferung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
-        "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key."
-        return self.command("bankumsaetze.einliefern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsaetze_passende_zuordnen(self, payload: PassendePayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Passende:
-        "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step."
-        return self.command("bankumsaetze.passende_zuordnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsaetze_vorgelegt_entscheiden(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgelegtEntschieden:
-        "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer."
-        return self.command("bankumsaetze.vorgelegt_entscheiden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsatz_kategorie_vorschlagen(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KategorieVorschlagEntschieden:
-        "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln)."
-        return self.command("bankumsatz.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsatz_klaeren(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbgleichGeklaert:
-        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
-        return self.command("bankumsatz.klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsatz_loesen(self, payload: UmsatzId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geloest:
-        "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen."
-        return self.command("bankumsatz.loesen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bankumsatz_zuordnen(self, payload: AbgleichZuordnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbgleichZugeordnet:
-        "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way)."
-        return self.command("bankumsatz.zuordnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def beleg_einliefern(self, payload: EinliefernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangEingeliefert:
-        "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured."
-        return self.command("beleg.einliefern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def beleg_zuordnen(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangZugeordnet:
-        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed."
-        return self.command("beleg.zuordnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def beleg_zusammenfuehren(self, payload: ZusammenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Zusammengefuehrt:
-        "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed."
-        return self.command("beleg.zusammenfuehren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def belegdaten_korrigieren(self, payload: KorrekturPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErfassungKorrigiert:
-        "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes."
-        return self.command("belegdaten.korrigieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def belege_zip_exportieren(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Export:
-        "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key."
-        return self.command("belege.zip_exportieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def benachrichtigung_einstellungen_setzen(self, payload: BenachrichtigungSetzenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> BenachrichtigungEinstellungen:
-        "Change your notification preferences."
-        return self.command("benachrichtigung.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def benachrichtigung_fristen_pruefen(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> BenachrichtigungFaellig:
-        "Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation)."
-        return self.command("benachrichtigung.fristen_pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def benachrichtigung_gelesen(self, payload: GelesenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> BenachrichtigungGelesen:
-        "Mark your notifications read (the given ones, or all)."
-        return self.command("benachrichtigung.gelesen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bescheid_bestaetigen(self, payload: BescheideIdPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bescheid:
-        "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names."
-        return self.command("bescheid.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bescheid_erfassen(self, payload: ErfassenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bescheid:
-        "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values."
-        return self.command("bescheid.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bestaetigung_ablehnen(self, payload: BestaetigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RegelEntschieden:
-        "Decline a Command of a Regel; nothing runs."
-        return self.command("bestaetigung.ablehnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bestaetigung_annehmen(self, payload: BestaetigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RegelEntschieden:
-        "Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin."
-        return self.command("bestaetigung.annehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def bestaetigung_vormerken(self, payload: RegelVormerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> BestaetigungId:
-        "Record a Command of a Regel that needs a person's confirmation (the Regel engine only)."
-        return self.command("bestaetigung.vormerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def betrieb_anlegen(self, payload: BetriebNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Id:
-        "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb."
-        return self.command("betrieb.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def betrieb_buchfuehrungspflicht_mitteilung_setzen(self, payload: MitteilungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mitteilung:
-        "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it."
-        return self.command("betrieb.buchfuehrungspflicht_mitteilung_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def betrieb_datev_setzen(self, payload: DatevNummernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DatevNummern:
-        "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export."
-        return self.command("betrieb.datev_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def betrieb_taetigkeit_setzen(self, payload: TaetigkeitPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Taetigkeit:
-        "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing."
-        return self.command("betrieb.taetigkeit_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def buchung_buchen(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JournalGebucht:
-        "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg."
-        return self.command("buchung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def buchung_erfassen(self, payload: Erfassung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErfassungErfasst:
-        "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung."
-        return self.command("buchung.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def buchung_korrigieren(self, payload: KorrigierenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JournalKorrigiert:
-        "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written."
-        return self.command("buchung.korrigieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def buchung_stornieren(self, payload: BuchungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Storniert:
-        "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\")."
-        return self.command("buchung.stornieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def darlehen_anlegen(self, payload: DarlehenNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschlussErfasst:
-        "Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke."
-        return self.command("darlehen.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def datei_ablegen(self, payload: EingangDateiPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Abgelegt:
-        "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64."
-        return self.command("datei.ablegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def datev_exportieren(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DatevExport:
-        "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes."
-        return self.command("datev.exportieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def dauerfristverlaengerung_als_uebermittelt_vermerken(self, payload: DauerfristVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvVermerkt:
-        "Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December."
-        return self.command("dauerfristverlaengerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def dauerfristverlaengerung_beenden(self, payload: DauerfristBeendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DauerfristBeendet:
-        "Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to."
-        return self.command("dauerfristverlaengerung.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def dauerfristverlaengerung_extern_erfassen(self, payload: DauerfristExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvVermerkt:
-        "Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38."
-        return self.command("dauerfristverlaengerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def dauerfristverlaengerung_freigeben(self, payload: DauerfristFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvFreigegeben:
-        "Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent."
-        return self.command("dauerfristverlaengerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def dauerfristverlaengerung_uebermitteln(self, payload: NurJahr, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvBegonnen:
-        "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
-        return self.command("dauerfristverlaengerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def ebilanz_extern_erfassen(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
-        return self.command("ebilanz.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def ebilanz_freigeben(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungFreigegeben:
-        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
-        return self.command("ebilanz.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def eingang_einstellungen_setzen(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangEinstellungen:
-        "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked)."
-        return self.command("eingang.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def eingang_webhook_einliefern(self, payload: WebhookPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> WebhookEingeliefert:
-        "A request of the inbound webhook becomes an Einlieferung (the route of the installation only)."
-        return self.command("eingang.webhook_einliefern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def eingang_webhook_anlegen(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangNeu:
-        "Create or rotate the inbound webhook of the Mandant; the secret is shown once."
-        return self.command("eingang_webhook.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def eingangsrechnung_berichtigung_erhalten(self, payload: BerichtigungErhaltenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> BerichtigungErhalten:
-        "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step."
-        return self.command("eingangsrechnung.berichtigung_erhalten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einladung_annehmen(self, payload: TeamAnnehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> TeamAngenommen:
-        "Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation."
-        return self.command("einladung.annehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einladung_erneut_senden(self, payload: EinladungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Eingeladen:
-        "Send an open invitation again with a new link and expiry; the earlier link stops working."
-        return self.command("einladung.erneut_senden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einladung_link(self, payload: EinladungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Link:
-        "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working."
-        return self.command("einladung.link", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einladung_registrieren(self, payload: TeamRegistrierenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Registriert:
-        "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed."
-        return self.command("einladung.registrieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einladung_zurueckziehen(self, payload: EinladungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> TeamZurueckgezogen:
-        "Withdraw an open invitation; its link stops working."
-        return self.command("einladung.zurueckziehen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einreichung_aendern(self, payload: EinreichungAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
-        "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses."
-        return self.command("einreichung.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einreichung_als_eingereicht_vermerken(self, payload: EingereichtPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
-        "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content."
-        return self.command("einreichung.als_eingereicht_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einreichung_antwort_erfassen(self, payload: EinreichungAntwortPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
-        "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document."
-        return self.command("einreichung.antwort_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einreichung_freigeben(self, payload: EinreichungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
-        "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung."
-        return self.command("einreichung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einreichung_vorbereiten(self, payload: VorbereitenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
-        "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe."
-        return self.command("einreichung.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def einspruch_vorbereiten(self, payload: EinspruchPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einspruch:
-        "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing."
-        return self.command("einspruch.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def elstam_record(self, payload: RecordPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Recorded:
-        "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month)."
-        return self.command("elstam.record", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def email_empfangen(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Empfangen:
-        "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason."
-        return self.command("email.empfangen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def email_empfang_absender_setzen(self, payload: AbsenderPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbsenderPayload:
-        "Set the senders whose mail the address accepts (addresses or @domain); empty means everyone."
-        return self.command("email_empfang.absender_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def email_empfang_adresse_anlegen(self, payload: AdressePayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Adresse:
-        "Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on."
-        return self.command("email_empfang.adresse_anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def erklaerung_abschnitt(self, payload: AbschnittPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschnittOut:
-        "Marks a section of the interview as done, or reopens it."
-        return self.command("erklaerung.abschnitt", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def erklaerung_anlegen(self, payload: EstJahr, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrOut:
-        "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person."
-        return self.command("erklaerung.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def erklaerung_einstellen(self, payload: EinstellenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Eingestellt:
-        "Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope."
-        return self.command("erklaerung.einstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def eroeffnungsbilanz_buchen(self, payload: EroeffnungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EroeffnungGebucht:
-        "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb."
-        return self.command("eroeffnungsbilanz.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def est_als_uebermittelt_vermerken(self, payload: EstVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstVermerkt:
-        "Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe."
-        return self.command("est.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def est_freigeben(self, payload: EstFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstFreigegeben:
-        "Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen."
-        return self.command("est.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def est_uebermitteln(self, payload: EstMeldungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> MeldungBegonnen:
-        "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket."
-        return self.command("est.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def euer_als_uebermittelt_vermerken(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungVermerkt:
-        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
-        return self.command("euer.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def euer_extern_erfassen(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
-        return self.command("euer.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def euer_freigeben(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungFreigegeben:
-        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
-        return self.command("euer.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def euer_uebermitteln(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungBegonnen:
-        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
-        return self.command("euer.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_abweichung_klaeren(self, payload: FixkostenKlaerenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> FixkostenGeklaert:
-        "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
-        return self.command("fixkosten.abweichung_klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_aendern(self, payload: FixkostenAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
-        "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate."
-        return self.command("fixkosten.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_angaben_ergaenzen(self, payload: ErgaenzenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
-        "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more."
-        return self.command("fixkosten.angaben_ergaenzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_anlegen(self, payload: FixkostenEingabe, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
-        "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate."
-        return self.command("fixkosten.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_ausfuehren(self, payload: FixkostenAusfuehrenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> FixLauf:
-        "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it."
-        return self.command("fixkosten.ausfuehren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_beenden(self, payload: FixkostenBeendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
-        "End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented."
-        return self.command("fixkosten.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_beleg_zuordnen(self, payload: FixkostenBelegPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erfuellt:
-        "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles."
-        return self.command("fixkosten.beleg_zuordnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def fixkosten_bezug_bestaetigen(self, payload: LaufId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erfuellt:
-        "Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice."
-        return self.command("fixkosten.bezug_bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def forderung_ausbuchen(self, payload: AusbuchenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ausgebucht:
-        "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal."
-        return self.command("forderung.ausbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def freigabe_anfragen(self, payload: AnfragePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angefragt:
-        "Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else."
-        return self.command("freigabe.anfragen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def freigaberichtlinie_setzen(self, payload: RichtlinieSetzenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesetzt:
-        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant."
-        return self.command("freigaberichtlinie.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def freigaberichtlinie_zelle_setzen(self, payload: ZellePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Tabelle:
-        "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed."
-        return self.command("freigaberichtlinie.zelle_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def geschaeftspartner_aendern(self, payload: GeschaeftspartnerEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geschaeftspartner:
-        "Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with."
-        return self.command("geschaeftspartner.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def geschaeftspartner_anlegen(self, payload: GeschaeftspartnerEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geschaeftspartner:
-        "Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer."
-        return self.command("geschaeftspartner.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def geschaeftspartner_archivieren(self, payload: PartnerId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geschaeftspartner:
-        "Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay."
-        return self.command("geschaeftspartner.archivieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def geschaeftspartner_importieren(self, payload: ImportPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> PartnerImport:
-        "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged."
-        return self.command("geschaeftspartner.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def geschaeftspartner_kuenstler_markieren(self, payload: KuenstlerPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KuenstlerPayload:
-        "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties."
-        return self.command("geschaeftspartner.kuenstler_markieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter:
-        "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
-        return self.command("gesellschafter.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gesellschafter_erfassen(self, payload: Angaben, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anteilsstand:
-        "Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check."
-        return self.command("gesellschafter.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gewerbesteuererklaerung_als_uebermittelt_vermerken(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungVermerkt:
-        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
-        return self.command("gewerbesteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gewerbesteuererklaerung_extern_erfassen(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
-        return self.command("gewerbesteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gewerbesteuererklaerung_freigeben(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungFreigegeben:
-        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
-        return self.command("gewerbesteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gewerbesteuererklaerung_uebermitteln(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungBegonnen:
-        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
-        return self.command("gewerbesteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gruendung_abschliessen(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gruendungscheckliste:
-        "Ends the Gründung of the Mandant: the checklist is done."
-        return self.command("gruendung.abschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gruendung_beginnen(self, payload: GruendungTage | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gruendungscheckliste:
-        "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them."
-        return self.command("gruendung.beginnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def gruendung_fragebogen(self, payload: FragebogenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fragebogen:
-        "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed."
-        return self.command("gruendung.fragebogen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def hinweis_aus_beleg(self, payload: AusBelegPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusBelegOut:
-        "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none."
-        return self.command("hinweis.aus_beleg", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def hinweis_beiseite(self, payload: BeiseitePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstZustand:
-        "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back."
-        return self.command("hinweis.beiseite", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def hinweis_erfassen(self, payload: HinweisPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> HinweisOut:
-        "Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without)."
-        return self.command("hinweis.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def hinweis_uebernehmen(self, payload: EstIdPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> PrivatUebernommen:
-        "Takes over a Hinweis: writes its proposed Angabe with the origin hinweis."
-        return self.command("hinweis.uebernehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def inhaberschaft_uebertragen(self, payload: ZugriffId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Uebertragen:
-        "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber."
-        return self.command("inhaberschaft.uebertragen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def installation_einrichtungscode_erzeugen(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
-        "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server)."
-        return self.command("installation.einrichtungscode_erzeugen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def jahr_berichtigung_abschliessen(self, payload: FestschreibenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesperrt:
-        "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben."
-        return self.command("jahr.berichtigung_abschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def jahr_berichtigung_beginnen(self, payload: BerichtigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschlussErfasst:
-        "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked."
-        return self.command("jahr.berichtigung_beginnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def jahr_festschreiben(self, payload: FestschreibenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesperrt:
-        "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason."
-        return self.command("jahr.festschreiben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def jahresabschluss_aufstellen(self, payload: AbschlussJahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gespeichert:
-        "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here."
-        return self.command("jahresabschluss.aufstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def jahresabschluss_feststellung_vermerken(self, payload: FeststellungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Festgestellt:
-        "Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward."
-        return self.command("jahresabschluss.feststellung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def jahresabschluss_offenlegung_vermerken(self, payload: OffenlegungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbschlussErfasst:
-        "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation."
-        return self.command("jahresabschluss.offenlegung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kapitalertragsteuer_anmeldung_als_uebermittelt_vermerken(self, payload: AusschuettungenVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusschuettungenAnmeldung:
-        "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked."
-        return self.command("kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kapitalertragsteuer_anmeldung_extern_erfassen(self, payload: AusschuettungenExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusschuettungenAnmeldung:
-        "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day."
-        return self.command("kapitalertragsteuer_anmeldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kapitalertragsteuer_anmeldung_freigeben(self, payload: AusschuettungenFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusschuettungenAnmeldung:
-        "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted."
-        return self.command("kapitalertragsteuer_anmeldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kapitalertragsteuer_anmeldung_uebermitteln(self, payload: ZuflussPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusschuettungenAnmeldung:
-        "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket."
-        return self.command("kapitalertragsteuer_anmeldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kasse_anlegen(self, payload: KasseNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kasse:
-        "Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch."
-        return self.command("kasse.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kassenbuch_eintragen(self, payload: EintragNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Eingetragen:
-        "Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day."
-        return self.command("kassenbuch.eintragen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kassenbuch_stornieren(self, payload: EintragId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Eingetragen:
-        "Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew."
-        return self.command("kassenbuch.stornieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kassensturz_erfassen(self, payload: Sturz, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kassensturz:
-        "Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg."
-        return self.command("kassensturz.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def koerperschaftsteuererklaerung_als_uebermittelt_vermerken(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungVermerkt:
-        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
-        return self.command("koerperschaftsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def koerperschaftsteuererklaerung_extern_erfassen(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
-        return self.command("koerperschaftsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def koerperschaftsteuererklaerung_freigeben(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungFreigegeben:
-        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
-        return self.command("koerperschaftsteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def koerperschaftsteuererklaerung_uebermitteln(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> JahrMeldungBegonnen:
-        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
-        return self.command("koerperschaftsteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kontenrahmen_waehlen(self, payload: KontenrahmenWahl, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KontenrahmenGewaehlt:
-        "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change."
-        return self.command("kontenrahmen.waehlen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def konto_anlegen(self, payload: KontoNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Konto:
-        "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen."
-        return self.command("konto.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kostenstelle_anlegen(self, payload: KostenstelleNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kostenstelle:
-        "Create a Kostenstelle (number and label) that Buchungszeilen may name."
-        return self.command("kostenstelle.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kostenstelle_archivieren(self, payload: KostenstelleId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kostenstelle:
-        "Archive a Kostenstelle: new lines can no longer name it; it stays in the reports."
-        return self.command("kostenstelle.archivieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kostenstelle_loeschen(self, payload: KostenstelleId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KostenstelleId:
-        "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived."
-        return self.command("kostenstelle.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def krankenkasse_anlegen(self, payload: KrankenkasseNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KrankenkasseId:
-        "Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used."
-        return self.command("krankenkasse.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def kurs_erfassen(self, payload: KursEingabe, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KursErfasst:
-        "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it."
-        return self.command("kurs.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohn_einstellungen_setzen(self, payload: EinstellungenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnOk:
-        "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung."
-        return self.command("lohn.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohn_kirchensteuersatz_bestaetigen(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnOk:
-        "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."
-        return self.command("lohn.kirchensteuersatz_bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohn_zahlung_vermerken(self, payload: LohnZahlungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungVermerkt:
-        "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
-        return self.command("lohn.zahlung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohn_zahlung_zuruecknehmen(self, payload: LohnZahlungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungZurueckgenommen:
-        "Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again."
-        return self.command("lohn.zahlung_zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnlauf_abrechnen(self, payload: AbrechnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Abgerechnet:
-        "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren."
-        return self.command("lohnlauf.abrechnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnlauf_korrigieren(self, payload: MonatPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnKorrigiert:
-        "Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one."
-        return self.command("lohnlauf.korrigieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnsteuer_anmeldung_als_uebermittelt_vermerken(self, payload: LstaVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LstaVermerkt:
-        "Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up. Refused when a value changed since the Freigabe."
-        return self.command("lohnsteuer_anmeldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnsteuer_anmeldung_extern_erfassen(self, payload: LstaExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LstaExtern:
-        "Records a Lohnsteuer-Anmeldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted Kennzahlen. The values are a record and never used as computed values; a difference returns the warning extern_weicht_ab."
-        return self.command("lohnsteuer_anmeldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnsteuer_anmeldung_freigeben(self, payload: LstaFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LstaFreigegeben:
-        "Gives the Freigabe for exactly the values of the Lohnsteuer-Anmeldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. A correction of a Lohnlauf that changes a value lets it lapse."
-        return self.command("lohnsteuer_anmeldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnsteuer_anmeldung_uebermitteln(self, payload: ZeitraumPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LstaBegonnen:
-        "Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
-        return self.command("lohnsteuer_anmeldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def lohnsteuer_anmeldung_zahl_arbeitnehmer_bestaetigen(self, payload: LstaZahlPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LstaZahlBestaetigt:
-        "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again."
-        return self.command("lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnfall_aussetzen(self, payload: AussetzenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnfall:
-        "Suspend the Mahnung case of a Rechnung, with a required reason."
-        return self.command("mahnfall.aussetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnfall_fortsetzen(self, payload: MahnfallId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnfall:
-        "Resume a suspended Mahnung case."
-        return self.command("mahnfall.fortsetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnung_als_gesendet_markieren(self, payload: MahnungMarkieren, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnung:
-        "Mark a Mahnung as sent outside the product, with day and way."
-        return self.command("mahnung.als_gesendet_markieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnung_erstellen(self, payload: MahnfallId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnung:
-        "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date."
-        return self.command("mahnung.erstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnung_senden(self, payload: MahnungSenden, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnung:
-        "Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt."
-        return self.command("mahnung.senden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnung_verwerfen(self, payload: MahnungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnung:
-        "Drop the draft of a Mahnung."
-        return self.command("mahnung.verwerfen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnwesen_ausschalten(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnwesen:
-        "Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay."
-        return self.command("mahnwesen.ausschalten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mahnwesen_einstellen(self, payload: MahnEinstellungen, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mahnwesen:
-        "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts."
-        return self.command("mahnwesen.einstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mandant_anlegen(self, payload: MandantAnlegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angelegt:
-        "Create a Mandant of one Mandantenart; you become its Inhaber."
-        return self.command("mandant.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mandant_exportieren(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Export:
-        "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key."
-        return self.command("mandant.exportieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def mandant_loeschen(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> MandantGeloescht:
-        "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone."
-        return self.command("mandant.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def meldung_als_uebermittelt_vermerken(self, payload: MeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> MeldungVermerkt:
-        "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
-        return self.command("meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def meldung_angabe_setzen(self, payload: ErtragAngabePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AngabeGesetzt:
-        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
-        return self.command("meldung.angabe_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def meldung_extern_erfassen(self, payload: MeldungExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
-        "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
-        return self.command("meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def meldung_freigeben(self, payload: MeldungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> MeldungFreigegeben:
-        "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
-        return self.command("meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def meldung_uebermitteln(self, payload: UebermittelnPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Uebermittelt:
-        "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket."
-        return self.command("meldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def oauth_zustimmen(self, payload: ZustimmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Weiterleitung:
-        "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours."
-        return self.command("oauth.zustimmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def organkreis_beantworten(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> OrgankreisAntwort:
-        "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
-        return self.command("organkreis.beantworten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def payroll_record_checklist_step(self, payload: RecordStepPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnOk:
-        "Record the state of a step of the payroll checklist (done or open again) with the number it yielded; the number lands in the payroll settings (Unternehmensnummer of the Unfallversicherung, Betriebsnummer, mandate of the Minijob-Zentrale) from today."
-        return self.command("payroll.record_checklist_step", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def person_anlegen(self, payload: PersonNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Id:
-        "Add the second Person to a natürliche Person (Zusammenveranlagung)."
-        return self.command("person.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def pflicht_aufnehmen(self, payload: AufnehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kalender:
-        "Takes a duty set aside up again."
-        return self.command("pflicht.aufnehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def pflicht_zuruecklegen(self, payload: ZuruecklegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kalender:
-        "Sets a duty of the calendar aside (\"betrifft mich nicht\") with a required reason; it stays visible and can be taken up again."
-        return self.command("pflicht.zuruecklegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def pflichten_angaben_setzen(self, payload: AngabenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kalender:
-        "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed."
-        return self.command("pflichten.angaben_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def posten_rest_erlassen(self, payload: ErlassenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ausgebucht:
-        "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen)."
-        return self.command("posten.rest_erlassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def privat_stamm_entfernen(self, payload: EstIdPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstIdOut:
-        "Removes a master record (for example a Kind) and the Angaben of every year that belong to it."
-        return self.command("privat.stamm_entfernen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def privat_stamm_setzen(self, payload: StammPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstIdOut:
-        "Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb."
-        return self.command("privat.stamm_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def produkt_aendern(self, payload: ProduktEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Produkt:
-        "Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung."
-        return self.command("produkt.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def produkt_anlegen(self, payload: ProduktEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Produkt:
-        "Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate."
-        return self.command("produkt.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def produkt_archivieren(self, payload: ProduktId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Produkt:
-        "Archive a Produkt: no longer offered in the editor."
-        return self.command("produkt.archivieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def pruefung_exportieren(self, payload: PruefungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> PruefungDateien:
-        "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column."
-        return self.command("pruefung.exportieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def pruefvermerk_festhalten(self, payload: FesthaltenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Pruefvermerk:
-        "Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel."
-        return self.command("pruefvermerk.festhalten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def push_abbestellen(self, payload: PushId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> PushId:
-        "Remove a push subscription."
-        return self.command("push.abbestellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def push_abonnieren(self, payload: AboPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> PushId:
-        "Register this browser's push subscription for your notifications."
-        return self.command("push.abonnieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_als_e_rechnung_berichtigen(self, payload: RechnungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie)."
-        return self.command("rechnung.als_e_rechnung_berichtigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_als_gesendet_markieren(self, payload: RechnungMarkieren, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person)."
-        return self.command("rechnung.als_gesendet_markieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_ausstellen(self, payload: AusstellenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden)."
-        return self.command("rechnung.ausstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_einliefern(self, payload: RechnungEinliefern, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns."
-        return self.command("rechnung.einliefern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_entwurf_aendern(self, payload: RechnungEingabe, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung."
-        return self.command("rechnung.entwurf_aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_entwurf_anlegen(self, payload: RechnungEingabe, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule."
-        return self.command("rechnung.entwurf_anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_entwurf_loeschen(self, payload: RechnungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechnungGeloescht:
-        "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict."
-        return self.command("rechnung.entwurf_loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_korrigieren(self, payload: StornoPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step."
-        return self.command("rechnung.korrigieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_senden(self, payload: RechnungSenden, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesendet:
-        "Send an issued Rechnung by e-mail with its PDF (from \"<Absender> über Decuma\", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt."
-        return self.command("rechnung.senden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_stornieren(self, payload: StornoPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
-        "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten."
-        return self.command("rechnung.stornieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnung_zustimmung_14c_erfassen(self, payload: ZustimmungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZustimmungErfasst:
-        "Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed)."
-        return self.command("rechnung.zustimmung_14c_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnungsangaben_setzen(self, payload: AngabenSetzen | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnungsangaben:
-        "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
-        return self.command("rechnungsangaben.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechnungsbesitz_bestaetigen(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bestaetigt:
-        "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
-        return self.command("rechnungsbesitz.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rechtsform_setzen(self, payload: RechtsformPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechtsformGesetzt:
-        "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
-        return self.command("rechtsform.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_aendern(self, payload: RegelAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
-        "Change a Regel; one paused by the loop limit may be switched on again afterwards."
-        return self.command("regel.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_aktivieren(self, payload: AktivierenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
-        "Switch a Regel on; warns regel_ungetestet without a test run of its current definition."
-        return self.command("regel.aktivieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_anlegen(self, payload: RegelAnlegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
-        "Create a Regel (trigger, condition, action); it is off until regel.aktivieren."
-        return self.command("regel.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_erneut_anwenden(self, payload: ErneutPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erneut:
-        "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is regel.ruecknahmen. Vorgänge the condition no longer matches stay in the Eingang."
-        return self.command("regel.erneut_anwenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_pausieren(self, payload: RegelPausierenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
-        "Pause a Regel: it issues nothing until switched on again."
-        return self.command("regel.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_ruecknahme_vormerken(self, payload: RuecknahmeVormerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vorgemerkt:
-        "Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only)."
-        return self.command("regel.ruecknahme_vormerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def regel_zuruecknehmen(self, payload: ZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Zurueckgenommen:
-        "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with regel.erneut_anwenden."
-        return self.command("regel.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rueckfrage_beantworten(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beantwortet:
-        "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once."
-        return self.command("rueckfrage.beantworten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def rueckfrage_zurueckziehen(self, payload: RueckfrageId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangZurueckgezogen:
-        "Withdraw an open Rückfrage; the Vorgang returns to the state before it."
-        return self.command("rueckfrage.zurueckziehen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def serie_aendern(self, payload: SerieEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Serie:
-        "Change a series (serie_id and the fields sent); applies from the next run."
-        return self.command("serie.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def serie_anlegen(self, payload: SerieEingabe | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Serie:
-        "Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it."
-        return self.command("serie.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def serie_ausfuehren(self, payload: SerieAusfuehrenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ausgefuehrt:
-        "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made."
-        return self.command("serie.ausfuehren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def serie_fortsetzen(self, payload: SerieId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Serie:
-        "Resume a paused series; the runs missed while paused are not caught up."
-        return self.command("serie.fortsetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def serie_pausieren(self, payload: SerieId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Serie:
-        "Pause a series: it creates nothing until it is resumed."
-        return self.command("serie.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sitzung_abmelden(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountBeendet:
-        "Sign out: end the session this call comes with."
-        return self.command("sitzung.abmelden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sitzung_alle_beenden(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AlleBeendet:
-        "Sign out everywhere: end every session of your Account, this one included."
-        return self.command("sitzung.alle_beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sitzung_anmelden(self, payload: AnmeldenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SitzungNeu:
-        "Sign in with e-mail, password and, if on, the second factor; returns a session token."
-        return self.command("sitzung.anmelden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sitzung_beenden(self, payload: SitzungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountBeendet:
-        "End one of your sessions, for example on a lost device."
-        return self.command("sitzung.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sondervorauszahlung_erfassen(self, payload: SvzPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SvzErfasst:
-        "Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer."
-        return self.command("sondervorauszahlung.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def stammdaten_ab_setzen(self, payload: AbPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AbPayload:
-        "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates."
-        return self.command("stammdaten.ab_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def stammdaten_setzen(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> StammdatenGesetzt:
-        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
-        return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def steuerzahlung_abgleichen(self, payload: AbgleichenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZahlungsplanVermerkt:
-        "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused."
-        return self.command("steuerzahlung.abgleichen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def steuerzahlung_empfaenger_setzen(self, payload: Empfaenger, *, idempotency_key: str | None = None, begruendung: str | None = None) -> list[Empfaenger]:
-        "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde."
-        return self.command("steuerzahlung.empfaenger_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def steuerzahlung_vermerken(self, payload: ZahlungsplanVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZahlungsplanVermerkt:
-        "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
-        return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sv_meldung_vermerken(self, payload: SvMeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SvMeldungVermerkt:
-        "Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it."
-        return self.command("sv_meldung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def sv_meldung_zuruecknehmen(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnOk:
-        "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
-        return self.command("sv_meldung.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umsatzsteuer_nicht_faellig_umbuchen(self, payload: UmbuchenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Umgebucht:
-        "Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again."
-        return self.command("umsatzsteuer.nicht_faellig_umbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: ErklaerungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErklaerungVermerkt:
-        "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
-        return self.command("umsatzsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umsatzsteuererklaerung_extern_erfassen(self, payload: ErklaerungExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErklaerungExternErfasst:
-        "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year."
-        return self.command("umsatzsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umsatzsteuererklaerung_freigeben(self, payload: ErklaerungFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErklaerungFreigegeben:
-        "Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while a Voranmeldung of the year is neither transmitted nor recorded as filed elsewhere, while the Zusammenfassenden Meldungen differ, and while a check of the form is open; a Voranmeldung that differs from the books needs abweichungen_bestaetigt."
-        return self.command("umsatzsteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umsatzsteuererklaerung_uebermitteln(self, payload: ErklaerungJahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErklaerungBegonnen:
-        "Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket."
-        return self.command("umsatzsteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_anlegen(self, payload: UmstiegAnlegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegAngelegt:
-        "Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day."
-        return self.command("umstieg.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_anwenden(self, payload: AnwendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angewendet:
-        "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed."
-        return self.command("umstieg.anwenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_checkliste_setzen(self, payload: ChecklistePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter."
-        return self.command("umstieg.checkliste_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_datei_entfernen(self, payload: DateiEntfernenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Take a file out of an Umstieg that is not applied yet; the stored file itself stays."
-        return self.command("umstieg.datei_entfernen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_datei_hinzufuegen(self, payload: UmstiegDateiPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DateiAufgenommen:
-        "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result."
-        return self.command("umstieg.datei_hinzufuegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_differenz_akzeptieren(self, payload: DifferenzPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log)."
-        return self.command("umstieg.differenz_akzeptieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_konto_festlegen(self, payload: KontoPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied."
-        return self.command("umstieg.konto_festlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_meldung_beantworten(self, payload: UmstiegMeldungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben)."
-        return self.command("umstieg.meldung_beantworten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_salden_setzen(self, payload: SaldenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SaldenGesetzt:
-        "Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben)."
-        return self.command("umstieg.salden_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_zeile_beantworten(self, payload: ZeilePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly."
-        return self.command("umstieg.zeile_beantworten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_zuordnen(self, payload: UmstiegZuordnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZugeordnet:
-        "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb."
-        return self.command("umstieg.zuordnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def umstieg_zuruecknehmen(self, payload: UmstiegZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UmstiegZurueckgenommen:
-        "Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew."
-        return self.command("umstieg.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def ustidnr_pruefen(self, payload: PartnerPruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
-        "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer."
-        return self.command("ustidnr.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def verbindlichkeit_ausbuchen(self, payload: VerbindlichkeitPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ausgebucht:
-        "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again."
-        return self.command("verbindlichkeit.ausbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def verfahrensdokumentation_exportieren(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> PruefungDateien:
-        "The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template."
-        return self.command("verfahrensdokumentation.exportieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def voranmeldungszeitraum_pruefen(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
-        "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
-        return self.command("voranmeldungszeitraum.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def vorgang_kategorie_vorschlagen(self, payload: VorgangPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KategorieVorschlagEntschieden:
-        "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln)."
-        return self.command("vorgang.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def vorgang_ohne_buchung_erledigen(self, payload: ErledigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgangZustand:
-        "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."
-        return self.command("vorgang.ohne_buchung_erledigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_aendern(self, payload: WebhookAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Webhook:
-        "Change the URL, the event types or the description of a webhook."
-        return self.command("webhook.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_aktivieren(self, payload: WebhookId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Webhook:
-        "Switch a paused webhook on again."
-        return self.command("webhook.aktivieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_anlegen(self, payload: WebhookAnlegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geheimnis:
-        "Subscribe a URL to event types; every delivery is signed with the secret shown once."
-        return self.command("webhook.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_geheimnis_rotieren(self, payload: WebhookId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geheimnis:
-        "Replace the signing secret of a webhook; the new one is shown once."
-        return self.command("webhook.geheimnis_rotieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_loeschen(self, payload: WebhookId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> WebhookId:
-        "Remove a webhook; its deliveries stay recorded."
-        return self.command("webhook.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_pausieren(self, payload: WebhookPausierenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Webhook:
-        "Pause a webhook: nothing is delivered to it until it is switched on."
-        return self.command("webhook.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def webhook_senden(self, payload: SendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> WebhookId:
-        "Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht."
-        return self.command("webhook.senden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def zahlung_erfassen(self, payload: ZahlungEingabe, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZahlungErfasst:
-        "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed."
-        return self.command("zahlung.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def zugriff_beruf_aendern(self, payload: BerufPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Zugriff:
-        "As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs."
-        return self.command("zugriff.beruf_aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def zugriff_einladen(self, payload: EinladenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Eingeladen:
+    def access_invite(self, payload: EinladenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingeladen:
         "Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once."
-        return self.command("zugriff.einladen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("access.invite", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zugriff_entziehen(self, payload: ZugriffId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Entzogen:
+    def access_revoke(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Entzogen:
         "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf."
-        return self.command("zugriff.entziehen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("access.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zugriff_nur_lesen(self, payload: NurLesenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Zugriff:
-        "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false)."
-        return self.command("zugriff.nur_lesen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
-
-    def zugriff_rechte_setzen(self, payload: RechtePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Zugriff:
+    def access_set_permissions(self, payload: RechtePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zugriff:
         "Change the capabilities of a Zugriff; they apply from the next request."
-        return self.command("zugriff.rechte_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("access.set_permissions", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zusammenfassende_meldung_als_uebermittelt_vermerken(self, payload: ZmVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmVermerkt:
+    def access_set_read_only(self, payload: NurLesenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zugriff:
+        "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false)."
+        return self.command("access.set_read_only", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def access_update_profession(self, payload: BerufPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zugriff:
+        "As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs."
+        return self.command("access.update_profession", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_accept_legal_texts(self, payload: RechtstexteAnnehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> RechtstexteAngenommen:
+        "Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time."
+        return self.command("account.accept_legal_texts", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_confirm_email(self, payload: EmailTokenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Confirm the e-mail address with the token of the confirmation link."
+        return self.command("account.confirm_email", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_delete(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geloescht:
+        "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone."
+        return self.command("account.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_forgot_password(self, payload: EmailPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Send a link to set a new password. Answers the same whether the address has an Account or not."
+        return self.command("account.forgot_password", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_generate_recovery_codes(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> Codes:
+        "Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password."
+        return self.command("account.generate_recovery_codes", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_mark_email_confirmed(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs)."
+        return self.command("account.mark_email_confirmed", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_register(self, payload: AccountRegistrierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountRef:
+        "Register an Account with e-mail and password."
+        return self.command("account.register", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_request_email_confirmation(self, payload: EmailPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Send a new confirmation link to the address. Answers the same whether the address has an Account or not."
+        return self.command("account.request_email_confirmation", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_reset_access(self, payload: EinrichtungEmailPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einmallink:
+        "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma reset-access on the server)."
+        return self.command("account.reset_access", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_reset_password(self, payload: ZuruecksetzenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Set a new password with the token of the reset link; ends every session of the Account."
+        return self.command("account.reset_password", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_reset_password_with_recovery_code(self, payload: MitCodePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Set a new password with your e-mail address and an unused recovery code; ends every session."
+        return self.command("account.reset_password_with_recovery_code", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_second_factor_confirm(self, payload: Code6, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Switch the second factor on with a code from the authenticator app."
+        return self.command("account.second_factor.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_second_factor_disable(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Switch the second factor off and remove the recovery codes. Needs your password."
+        return self.command("account.second_factor.disable", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_second_factor_set_up(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZweiterFaktor:
+        "Start the second factor: returns a secret for an authenticator app; confirm it with a code."
+        return self.command("account.second_factor.set_up", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_set_data(self, payload: DatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountInfo:
+        "Set your name or your language; fields left out stay."
+        return self.command("account.set_data", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_set_usage(self, payload: NutzungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountInfo:
+        "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several."
+        return self.command("account.set_usage", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def account_update_password(self, payload: PasswortAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
+        "Change your password; needs the current one."
+        return self.command("account.update_password", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def androhung_record(self, payload: AndrohungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Androhung:
+        "Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned."
+        return self.command("androhung.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def antrag_prepare(self, payload: Antrag, *, idempotency_key: str | None = None, rationale: str | None = None) -> Vorbereitet:
+        "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung."
+        return self.command("antrag.prepare", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def api_key_create(self, payload: SchluesselAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Neu:
+        "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once."
+        return self.command("api_key.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def api_key_revoke(self, payload: SchluesselIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SchluesselIdPayload:
+        "Revoke an API-Schlüssel; it is refused from now on (a team member: only their own)."
+        return self.command("api_key.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def approval_policy_set(self, payload: RichtlinieSetzenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gesetzt:
+        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant."
+        return self.command("approval_policy.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def approval_policy_set_cell(self, payload: ZellePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Tabelle:
+        "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed."
+        return self.command("approval_policy.set_cell", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def asset_create(self, payload: AnlageNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> AnlageAngelegt:
+        "Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin."
+        return self.command("asset.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def asset_record_disposal(self, payload: AbgangPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgangErgebnis:
+        "Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand."
+        return self.command("asset.record_disposal", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def asset_update_useful_life(self, payload: NutzungsdauerAendern, *, idempotency_key: str | None = None, rationale: str | None = None) -> AnlageZeile:
+        "Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows."
+        return self.command("asset.update_useful_life", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def automation_pause(self, payload: GrundPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Pausiert:
+        "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused."
+        return self.command("automation.pause", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def automation_resume(self, payload: GrundPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Pausiert:
+        "Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on."
+        return self.command("automation.resume", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_account_close(self, payload: Schliessung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankkonto:
+        "Close a Bankkonto from a day on: lines booked after it are refused from then on."
+        return self.command("bank_account.close", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_account_create(self, payload: BankkontoNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankkonto:
+        "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto."
+        return self.command("bank_account.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_account_update(self, payload: BankkontoAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankkonto:
+        "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists."
+        return self.command("bank_account.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_file_import(self, payload: DateiImport, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
+        "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
+        return self.command("bank_file.import", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_import_check_balance(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankkonto:
+        "Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused."
+        return self.command("bank_import.check_balance", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_import_set_start_date(self, payload: AnfangsdatumFestlegung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
+        "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt)."
+        return self.command("bank_import.set_start_date", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_profile_create(self, payload: ProfilNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankprofil:
+        "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data."
+        return self.command("bank_profile.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_profile_update(self, payload: ProfilAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankprofil:
+        "Change a mapping profile of the Mandant; the example profile is copied, never changed."
+        return self.command("bank_profile.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_assign(self, payload: AbgleichZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichZugeordnet:
+        "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way)."
+        return self.command("bank_transaction.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_assign_matching(self, payload: PassendePayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Passende:
+        "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step."
+        return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
+        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
+        return self.command("bank_transaction.clarify", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_decide_held_back(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
+        "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer."
+        return self.command("bank_transaction.decide_held_back", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_deliver(self, payload: Lieferung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
+        "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key."
+        return self.command("bank_transaction.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
+        "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln)."
+        return self.command("bank_transaction.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_set_posting_date(self, payload: BuchungstagFestlegung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
+        "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then."
+        return self.command("bank_transaction.set_posting_date", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_unassign(self, payload: UmsatzId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geloest:
+        "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen."
+        return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def beleg_assign(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZugeordnet:
+        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed."
+        return self.command("beleg.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def beleg_deliver(self, payload: EinliefernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEingeliefert:
+        "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured."
+        return self.command("beleg.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def beleg_export_zip(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
+        "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key."
+        return self.command("beleg.export_zip", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def beleg_merge(self, payload: ZusammenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zusammengefuehrt:
+        "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed."
+        return self.command("beleg.merge", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def beleg_data_correct(self, payload: KorrekturPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungKorrigiert:
+        "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes."
+        return self.command("beleg_data.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bescheid_confirm(self, payload: BescheideIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
+        "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names."
+        return self.command("bescheid.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bescheid_record(self, payload: ErfassenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
+        "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values."
+        return self.command("bescheid.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def betrieb_create(self, payload: BetriebNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Id:
+        "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb."
+        return self.command("betrieb.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def betrieb_set_activity(self, payload: TaetigkeitPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Taetigkeit:
+        "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing."
+        return self.command("betrieb.set_activity", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def betrieb_set_buchfuehrungspflicht_notice(self, payload: MitteilungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mitteilung:
+        "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it."
+        return self.command("betrieb.set_buchfuehrungspflicht_notice", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def betrieb_set_datev(self, payload: DatevNummernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevNummern:
+        "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export."
+        return self.command("betrieb.set_datev", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def buchung_correct(self, payload: KorrigierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JournalKorrigiert:
+        "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written."
+        return self.command("buchung.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def buchung_post(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, rationale: str | None = None) -> JournalGebucht:
+        "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg."
+        return self.command("buchung.post", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def buchung_record(self, payload: Erfassung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungErfasst:
+        "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung."
+        return self.command("buchung.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def buchung_storno(self, payload: BuchungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Storniert:
+        "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\")."
+        return self.command("buchung.storno", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_archive(self, payload: PartnerId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
+        "Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay."
+        return self.command("business_partner.archive", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_create(self, payload: GeschaeftspartnerEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
+        "Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer."
+        return self.command("business_partner.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_import(self, payload: ImportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PartnerImport:
+        "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged."
+        return self.command("business_partner.import", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_mark_as_kuenstler(self, payload: KuenstlerPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KuenstlerPayload:
+        "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties."
+        return self.command("business_partner.mark_as_kuenstler", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_update(self, payload: GeschaeftspartnerEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
+        "Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with."
+        return self.command("business_partner.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def case_propose_category(self, payload: VorgangPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
+        "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln)."
+        return self.command("case.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def case_resolve_without_buchung(self, payload: ErledigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgangZustand:
+        "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."
+        return self.command("case.resolve_without_buchung", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cash_book_enter(self, payload: EintragNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingetragen:
+        "Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day."
+        return self.command("cash_book.enter", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cash_book_storno(self, payload: EintragId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingetragen:
+        "Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew."
+        return self.command("cash_book.storno", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cash_box_create(self, payload: KasseNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kasse:
+        "Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch."
+        return self.command("cash_box.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cash_count_record(self, payload: Sturz, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kassensturz:
+        "Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg."
+        return self.command("cash_count.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def check_export(self, payload: PruefungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PruefungDateien:
+        "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column."
+        return self.command("check.export", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def closing_set_input(self, payload: AbschlussAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussErfasst:
+        "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent."
+        return self.command("closing.set_input", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def confirmation_accept(self, payload: BestaetigungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> RegelEntschieden:
+        "Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin."
+        return self.command("confirmation.accept", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def confirmation_reject(self, payload: BestaetigungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> RegelEntschieden:
+        "Decline a Command of a Regel; nothing runs."
+        return self.command("confirmation.reject", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def confirmation_stage(self, payload: RegelVormerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> BestaetigungId:
+        "Record a Command of a Regel that needs a person's confirmation (the Regel engine only)."
+        return self.command("confirmation.stage", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cost_center_archive(self, payload: KostenstelleId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kostenstelle:
+        "Archive a Kostenstelle: new lines can no longer name it; it stays in the reports."
+        return self.command("cost_center.archive", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cost_center_create(self, payload: KostenstelleNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kostenstelle:
+        "Create a Kostenstelle (number and label) that Buchungszeilen may name."
+        return self.command("cost_center.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def cost_center_delete(self, payload: KostenstelleId, *, idempotency_key: str | None = None, rationale: str | None = None) -> KostenstelleId:
+        "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived."
+        return self.command("cost_center.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:
+        "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes."
+        return self.command("datev.export", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dauerfristverlaengerung_end(self, payload: DauerfristBeendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DauerfristBeendet:
+        "Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to."
+        return self.command("dauerfristverlaengerung.end", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dauerfristverlaengerung_mark_as_transmitted(self, payload: DauerfristVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DfvVermerkt:
+        "Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December."
+        return self.command("dauerfristverlaengerung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dauerfristverlaengerung_record_external(self, payload: DauerfristExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DfvVermerkt:
+        "Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38."
+        return self.command("dauerfristverlaengerung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dauerfristverlaengerung_release(self, payload: DauerfristFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DfvFreigegeben:
+        "Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent."
+        return self.command("dauerfristverlaengerung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dauerfristverlaengerung_transmit(self, payload: NurJahr, *, idempotency_key: str | None = None, rationale: str | None = None) -> DfvBegonnen:
+        "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
+        return self.command("dauerfristverlaengerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def distribution_post(self, payload: BuchenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusschuettungenGebucht:
+        "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
+        return self.command("distribution.post", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def distribution_record_signed(self, payload: UnterschriebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beschluss:
+        "\"Beschluss gefasst und unterschrieben\": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution."
+        return self.command("distribution.record_signed", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def distribution_resolve(self, payload: BeschliessenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beschluss:
+        "Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded."
+        return self.command("distribution.resolve", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_configure(self, payload: MahnEinstellungen, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnwesen:
+        "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts."
+        return self.command("dunning.configure", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_disable(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnwesen:
+        "Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay."
+        return self.command("dunning.disable", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_case_resume(self, payload: MahnfallId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnfall:
+        "Resume a suspended Mahnung case."
+        return self.command("dunning_case.resume", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_case_suspend(self, payload: AussetzenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnfall:
+        "Suspend the Mahnung case of a Rechnung, with a required reason."
+        return self.command("dunning_case.suspend", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_notice_create(self, payload: MahnfallId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnung:
+        "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date."
+        return self.command("dunning_notice.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_notice_discard(self, payload: MahnungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnung:
+        "Drop the draft of a Mahnung."
+        return self.command("dunning_notice.discard", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_notice_mark_as_sent(self, payload: MahnungMarkieren, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnung:
+        "Mark a Mahnung as sent outside the product, with day and way."
+        return self.command("dunning_notice.mark_as_sent", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def dunning_notice_send(self, payload: MahnungSenden, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnung:
+        "Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt."
+        return self.command("dunning_notice.send", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def ebilanz_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("ebilanz.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def ebilanz_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("ebilanz.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def einspruch_prepare(self, payload: EinspruchPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einspruch:
+        "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing."
+        return self.command("einspruch.prepare", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def email_receive(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Empfangen:
+        "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason."
+        return self.command("email.receive", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def email_inbound_create_address(self, payload: AdressePayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Adresse:
+        "Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on."
+        return self.command("email_inbound.create_address", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def email_inbound_set_sender(self, payload: AbsenderPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbsenderPayload:
+        "Set the senders whose mail the address accepts (addresses or @domain); empty means everyone."
+        return self.command("email_inbound.set_sender", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def employee_create(self, payload: ArbeitnehmerNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
+        "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day."
+        return self.command("employee.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def employee_record_departure(self, payload: Austritt, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
+        "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
+        return self.command("employee.record_departure", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def employee_update(self, payload: ArbeitnehmerAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
+        "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with."
+        return self.command("employee.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def eroeffnungsbilanz_post(self, payload: EroeffnungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EroeffnungGebucht:
+        "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb."
+        return self.command("eroeffnungsbilanz.post", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def est_mark_as_transmitted(self, payload: EstVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstVermerkt:
+        "Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe."
+        return self.command("est.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def est_release(self, payload: EstFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstFreigegeben:
+        "Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen."
+        return self.command("est.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def est_transmit(self, payload: EstMeldungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungBegonnen:
+        "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket."
+        return self.command("est.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def euer_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("euer.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def euer_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("euer.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def euer_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("euer.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def euer_transmit(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungBegonnen:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("euer.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def exchange_rate_record(self, payload: KursEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> KursErfasst:
+        "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it."
+        return self.command("exchange_rate.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def file_store(self, payload: EingangDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Abgelegt:
+        "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64."
+        return self.command("file.store", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def filing_mark_as_transmitted(self, payload: MeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungVermerkt:
+        "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
+        return self.command("filing.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def filing_record_external(self, payload: MeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Extern:
+        "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
+        return self.command("filing.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def filing_release(self, payload: MeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungFreigegeben:
+        "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
+        return self.command("filing.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def filing_set_input(self, payload: ErtragAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AngabeGesetzt:
+        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
+        return self.command("filing.set_input", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def filing_transmit(self, payload: UebermittelnPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebermittelt:
+        "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket."
+        return self.command("filing.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def formation_complete(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gruendungscheckliste:
+        "Ends the Gründung of the Mandant: the checklist is done."
+        return self.command("formation.complete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def formation_prepare_fragebogen(self, payload: FragebogenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fragebogen:
+        "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed."
+        return self.command("formation.prepare_fragebogen", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def formation_start(self, payload: GruendungTage | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gruendungscheckliste:
+        "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them."
+        return self.command("formation.start", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gesellschafter_create(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gesellschafter:
+        "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
+        return self.command("gesellschafter.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gesellschafter_record(self, payload: Angaben, *, idempotency_key: str | None = None, rationale: str | None = None) -> Anteilsstand:
+        "Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check."
+        return self.command("gesellschafter.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gewerbesteuererklaerung_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("gewerbesteuererklaerung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gewerbesteuererklaerung_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("gewerbesteuererklaerung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gewerbesteuererklaerung_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("gewerbesteuererklaerung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gewerbesteuererklaerung_transmit(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungBegonnen:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("gewerbesteuererklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def inbox_deliver_webhook(self, payload: WebhookPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> WebhookEingeliefert:
+        "A request of the inbound webhook becomes an Einlieferung (the route of the installation only)."
+        return self.command("inbox.deliver_webhook", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def inbox_set_settings(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEinstellungen:
+        "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked)."
+        return self.command("inbox.set_settings", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def inbox_webhook_create(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangNeu:
+        "Create or rotate the inbound webhook of the Mandant; the secret is shown once."
+        return self.command("inbox_webhook.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def incoming_invoice_receive_amendment(self, payload: BerichtigungErhaltenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> BerichtigungErhalten:
+        "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step."
+        return self.command("incoming_invoice.receive_amendment", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def input_remove(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
+        "Removes an Angabe; the Command-Log keeps its old value."
+        return self.command("input.remove", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def input_set(self, payload: PrivatAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AngabeOut:
+        "Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case."
+        return self.command("input.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def installation_generate_setup_code(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einmallink:
+        "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma setup-link on the server)."
+        return self.command("installation.generate_setup_code", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invitation_accept(self, payload: TeamAnnehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> TeamAngenommen:
+        "Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation."
+        return self.command("invitation.accept", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invitation_link(self, payload: EinladungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Link:
+        "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working."
+        return self.command("invitation.link", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invitation_register(self, payload: TeamRegistrierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Registriert:
+        "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed."
+        return self.command("invitation.register", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invitation_send_again(self, payload: EinladungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingeladen:
+        "Send an open invitation again with a new link and expiry; the earlier link stops working."
+        return self.command("invitation.send_again", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invitation_withdraw(self, payload: EinladungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> TeamZurueckgezogen:
+        "Withdraw an open invitation; its link stops working."
+        return self.command("invitation.withdraw", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_amend_as_e_invoice(self, payload: RechnungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with invoice.issue. Refused when no e-invoice was due (then invoice.xml_copy)."
+        return self.command("invoice.amend_as_e_invoice", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_correct(self, payload: StornoPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step."
+        return self.command("invoice.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_create_draft(self, payload: RechnungEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule."
+        return self.command("invoice.create_draft", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_delete_draft(self, payload: RechnungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> RechnungGeloescht:
+        "Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict."
+        return self.command("invoice.delete_draft", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_deliver(self, payload: RechnungEinliefern, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns."
+        return self.command("invoice.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_issue(self, payload: AusstellenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (invoice.send)."
+        return self.command("invoice.issue", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_mark_as_sent(self, payload: RechnungMarkieren, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person)."
+        return self.command("invoice.mark_as_sent", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_record_consent_14c(self, payload: ZustimmungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZustimmungErfasst:
+        "Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed)."
+        return self.command("invoice.record_consent_14c", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_send(self, payload: RechnungSenden, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gesendet:
+        "Send an issued Rechnung by e-mail with its PDF (from \"<Absender> über Decuma\", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt."
+        return self.command("invoice.send", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_storno(self, payload: StornoPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten."
+        return self.command("invoice.storno", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_update_draft(self, payload: RechnungEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung."
+        return self.command("invoice.update_draft", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_details_set(self, payload: AngabenSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnungsangaben:
+        "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
+        return self.command("invoice_details.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_receipt_confirm(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bestaetigt:
+        "Confirm the day of receipt of one or many Belege (the proposal of invoice_receipt.pending or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
+        return self.command("invoice_receipt.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def jahresabschluss_prepare(self, payload: AbschlussJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gespeichert:
+        "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here."
+        return self.command("jahresabschluss.prepare", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def jahresabschluss_record_disclosure(self, payload: OffenlegungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussErfasst:
+        "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation."
+        return self.command("jahresabschluss.record_disclosure", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def jahresabschluss_record_feststellung(self, payload: FeststellungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Festgestellt:
+        "Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward."
+        return self.command("jahresabschluss.record_feststellung", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def kapitalertragsteuer_anmeldung_mark_as_transmitted(self, payload: AusschuettungenVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusschuettungenAnmeldung:
+        "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked."
+        return self.command("kapitalertragsteuer_anmeldung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def kapitalertragsteuer_anmeldung_record_external(self, payload: AusschuettungenExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusschuettungenAnmeldung:
+        "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day."
+        return self.command("kapitalertragsteuer_anmeldung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def kapitalertragsteuer_anmeldung_release(self, payload: AusschuettungenFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusschuettungenAnmeldung:
+        "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted."
+        return self.command("kapitalertragsteuer_anmeldung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def kapitalertragsteuer_anmeldung_transmit(self, payload: ZuflussPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusschuettungenAnmeldung:
+        "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket."
+        return self.command("kapitalertragsteuer_anmeldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def koerperschaftsteuererklaerung_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("koerperschaftsteuererklaerung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def koerperschaftsteuererklaerung_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("koerperschaftsteuererklaerung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def koerperschaftsteuererklaerung_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("koerperschaftsteuererklaerung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def koerperschaftsteuererklaerung_transmit(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungBegonnen:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("koerperschaftsteuererklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def kontenrahmen_select(self, payload: KontenrahmenWahl, *, idempotency_key: str | None = None, rationale: str | None = None) -> KontenrahmenGewaehlt:
+        "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change."
+        return self.command("kontenrahmen.select", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def konto_create(self, payload: KontoNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Konto:
+        "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen."
+        return self.command("konto.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def krankenkasse_create(self, payload: KrankenkasseNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> KrankenkasseId:
+        "Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used."
+        return self.command("krankenkasse.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def legal_form_set(self, payload: RechtsformPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> RechtsformGesetzt:
+        "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
+        return self.command("legal_form.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def loan_create(self, payload: DarlehenNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussErfasst:
+        "Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke."
+        return self.command("loan.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def lohnsteuer_anmeldung_confirm_employee_count(self, payload: LstaZahlPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaZahlBestaetigt:
+        "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again."
+        return self.command("lohnsteuer_anmeldung.confirm_employee_count", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def lohnsteuer_anmeldung_mark_as_transmitted(self, payload: LstaVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaVermerkt:
+        "Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up. Refused when a value changed since the Freigabe."
+        return self.command("lohnsteuer_anmeldung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def lohnsteuer_anmeldung_record_external(self, payload: LstaExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaExtern:
+        "Records a Lohnsteuer-Anmeldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted Kennzahlen. The values are a record and never used as computed values; a difference returns the warning extern_weicht_ab."
+        return self.command("lohnsteuer_anmeldung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def lohnsteuer_anmeldung_release(self, payload: LstaFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaFreigegeben:
+        "Gives the Freigabe for exactly the values of the Lohnsteuer-Anmeldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. A correction of a Lohnlauf that changes a value lets it lapse."
+        return self.command("lohnsteuer_anmeldung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def lohnsteuer_anmeldung_transmit(self, payload: ZeitraumPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaBegonnen:
+        "Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
+        return self.command("lohnsteuer_anmeldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def mandant_create(self, payload: MandantAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angelegt:
+        "Create a Mandant of one Mandantenart; you become its Inhaber."
+        return self.command("mandant.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def mandant_delete(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> MandantGeloescht:
+        "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone."
+        return self.command("mandant.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def mandant_export(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
+        "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key."
+        return self.command("mandant.export", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def master_data_set(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> StammdatenGesetzt:
+        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
+        return self.command("master_data.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def master_data_set_from(self, payload: AbPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbPayload:
+        "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates."
+        return self.command("master_data.set_from", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_accept_difference(self, payload: DifferenzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log)."
+        return self.command("migration.accept_difference", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_add_file(self, payload: UmstiegDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DateiAufgenommen:
+        "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result."
+        return self.command("migration.add_file", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_answer_filing(self, payload: UmstiegMeldungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben)."
+        return self.command("migration.answer_filing", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_answer_row(self, payload: ZeilePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly."
+        return self.command("migration.answer_row", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_apply(self, payload: AnwendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angewendet:
+        "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed."
+        return self.command("migration.apply", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_assign(self, payload: UmstiegZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb."
+        return self.command("migration.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_create(self, payload: UmstiegAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegAngelegt:
+        "Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day."
+        return self.command("migration.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_remove_file(self, payload: DateiEntfernenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Take a file out of an Umstieg that is not applied yet; the stored file itself stays."
+        return self.command("migration.remove_file", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_roll_back(self, payload: UmstiegZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZurueckgenommen:
+        "Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew."
+        return self.command("migration.roll_back", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_set_balances(self, payload: SaldenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SaldenGesetzt:
+        "Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben)."
+        return self.command("migration.set_balances", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_set_checklist(self, payload: ChecklistePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter."
+        return self.command("migration.set_checklist", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_set_konto(self, payload: KontoPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
+        "Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied."
+        return self.command("migration.set_konto", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notice_adopt(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PrivatUebernommen:
+        "Takes over a Hinweis: writes its proposed Angabe with the origin hinweis."
+        return self.command("notice.adopt", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notice_create_from_beleg(self, payload: AusBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusBelegOut:
+        "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none."
+        return self.command("notice.create_from_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notice_dismiss(self, payload: BeiseitePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstZustand:
+        "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back."
+        return self.command("notice.dismiss", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notice_record(self, payload: HinweisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> HinweisOut:
+        "Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without)."
+        return self.command("notice.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notification_check_fristen(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> BenachrichtigungFaellig:
+        "Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation)."
+        return self.command("notification.check_fristen", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notification_mark_read(self, payload: GelesenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> BenachrichtigungGelesen:
+        "Mark your notifications read (the given ones, or all)."
+        return self.command("notification.mark_read", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def notification_set_settings(self, payload: BenachrichtigungSetzenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> BenachrichtigungEinstellungen:
+        "Change your notification preferences."
+        return self.command("notification.set_settings", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def oauth_consent(self, payload: ZustimmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Weiterleitung:
+        "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours."
+        return self.command("oauth.consent", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def obligation_restore(self, payload: AufnehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kalender:
+        "Takes a duty set aside up again."
+        return self.command("obligation.restore", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def obligation_set_aside(self, payload: ZuruecklegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kalender:
+        "Sets a duty of the calendar aside (\"betrifft mich nicht\") with a required reason; it stays visible and can be taken up again."
+        return self.command("obligation.set_aside", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def obligation_set_inputs(self, payload: AngabenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kalender:
+        "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed."
+        return self.command("obligation.set_inputs", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def open_item_write_off_remainder(self, payload: ErlassenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgebucht:
+        "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (receivable.write_off)."
+        return self.command("open_item.write_off_remainder", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def organkreis_answer(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> OrgankreisAntwort:
+        "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
+        return self.command("organkreis.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def ownership_transfer(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebertragen:
+        "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber."
+        return self.command("ownership.transfer", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payable_write_off(self, payload: VerbindlichkeitPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgebucht:
+        "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again."
+        return self.command("payable.write_off", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payment_record(self, payload: ZahlungEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungErfasst:
+        "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed."
+        return self.command("payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
+        "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."
+        return self.command("payroll.confirm_kirchensteuer_rate", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payroll_record_payment(self, payload: LohnZahlungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnZahlungVermerkt:
+        "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
+        return self.command("payroll.record_payment", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payroll_roll_back_payment(self, payload: LohnZahlungZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnZahlungZurueckgenommen:
+        "Take back a payment recorded with payroll.record_payment: Storno of its Buchung; the item is open again."
+        return self.command("payroll.roll_back_payment", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payroll_set_settings(self, payload: EinstellungenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
+        "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1."
+        return self.command("payroll.set_settings", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payroll_run_correct(self, payload: MonatPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnKorrigiert:
+        "Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one."
+        return self.command("payroll_run.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payroll_run_finalize(self, payload: AbrechnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Abgerechnet:
+        "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by payroll_run.correct."
+        return self.command("payroll_run.finalize", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def person_create(self, payload: PersonNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Id:
+        "Add the second Person to a natürliche Person (Zusammenveranlagung)."
+        return self.command("person.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def private_remove_master_record(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
+        "Removes a master record (for example a Kind) and the Angaben of every year that belong to it."
+        return self.command("private.remove_master_record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def private_set_master_record(self, payload: StammPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
+        "Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb."
+        return self.command("private.set_master_record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def product_archive(self, payload: ProduktId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Produkt:
+        "Archive a Produkt: no longer offered in the editor."
+        return self.command("product.archive", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def product_create(self, payload: ProduktEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Produkt:
+        "Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate."
+        return self.command("product.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def product_update(self, payload: ProduktEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Produkt:
+        "Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung."
+        return self.command("product.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def pruefvermerk_record(self, payload: FesthaltenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Pruefvermerk:
+        "Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel."
+        return self.command("pruefvermerk.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def push_subscribe(self, payload: AboPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PushId:
+        "Register this browser's push subscription for your notifications."
+        return self.command("push.subscribe", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def push_unsubscribe(self, payload: PushId, *, idempotency_key: str | None = None, rationale: str | None = None) -> PushId:
+        "Remove a push subscription."
+        return self.command("push.unsubscribe", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def question_answer(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beantwortet:
+        "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once."
+        return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
+        "Withdraw an open Rückfrage; the Vorgang returns to the state before it."
+        return self.command("question.withdraw", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def quote_convert_to_invoice(self, payload: AngebotId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
+        "Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position)."
+        return self.command("quote.convert_to_invoice", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def quote_create(self, payload: AngebotEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angebot:
+        "Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books."
+        return self.command("quote.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def quote_set_status(self, payload: StatusPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angebot:
+        "Set an Angebot offen, angenommen or abgelehnt."
+        return self.command("quote.set_status", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def quote_update(self, payload: AngebotEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angebot:
+        "Change an Angebot (angebot_id and the fields sent)."
+        return self.command("quote.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def receivable_write_off(self, payload: AusbuchenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgebucht:
+        "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal."
+        return self.command("receivable.write_off", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_assign_beleg(self, payload: FixkostenBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Erfuellt:
+        "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles."
+        return self.command("recurring_expense.assign_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_clarify_deviation(self, payload: FixkostenKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> FixkostenGeklaert:
+        "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
+        return self.command("recurring_expense.clarify_deviation", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_confirm_received(self, payload: LaufId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Erfuellt:
+        "Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice."
+        return self.command("recurring_expense.confirm_received", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_create(self, payload: FixkostenEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
+        "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate."
+        return self.command("recurring_expense.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_end(self, payload: FixkostenBeendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
+        "End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented."
+        return self.command("recurring_expense.end", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_execute(self, payload: FixkostenAusfuehrenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> FixLauf:
+        "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it."
+        return self.command("recurring_expense.execute", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_supplement_inputs(self, payload: ErgaenzenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
+        "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more."
+        return self.command("recurring_expense.supplement_inputs", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_expense_update(self, payload: FixkostenAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
+        "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate."
+        return self.command("recurring_expense.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_invoice_create(self, payload: SerieEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Serie:
+        "Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it."
+        return self.command("recurring_invoice.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_invoice_execute(self, payload: SerieAusfuehrenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgefuehrt:
+        "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made."
+        return self.command("recurring_invoice.execute", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_invoice_pause(self, payload: SerieId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Serie:
+        "Pause a series: it creates nothing until it is resumed."
+        return self.command("recurring_invoice.pause", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_invoice_resume(self, payload: SerieId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Serie:
+        "Resume a paused series; the runs missed while paused are not caught up."
+        return self.command("recurring_invoice.resume", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def recurring_invoice_update(self, payload: SerieEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Serie:
+        "Change a series (serie_id and the fields sent); applies from the next run."
+        return self.command("recurring_invoice.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def release_request(self, payload: AnfragePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angefragt:
+        "Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else."
+        return self.command("release.request", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_activate(self, payload: AktivierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
+        "Switch a Regel on; warns regel_ungetestet without a test run of its current definition."
+        return self.command("rule.activate", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_apply_again(self, payload: ErneutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Erneut:
+        "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang."
+        return self.command("rule.apply_again", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_create(self, payload: RegelAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
+        "Create a Regel (trigger, condition, action); it is off until rule.activate."
+        return self.command("rule.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_pause(self, payload: RegelPausierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
+        "Pause a Regel: it issues nothing until switched on again."
+        return self.command("rule.pause", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_roll_back(self, payload: ZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zurueckgenommen:
+        "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again."
+        return self.command("rule.roll_back", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_stage_rollback(self, payload: RuecknahmeVormerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Vorgemerkt:
+        "Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only)."
+        return self.command("rule.stage_rollback", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def rule_update(self, payload: RegelAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
+        "Change a Regel; one paused by the loop limit may be switched on again afterwards."
+        return self.command("rule.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def session_end(self, payload: SitzungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountBeendet:
+        "End one of your sessions, for example on a lost device."
+        return self.command("session.end", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def session_end_all(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> AlleBeendet:
+        "Sign out everywhere: end every session of your Account, this one included."
+        return self.command("session.end_all", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def session_sign_in(self, payload: AnmeldenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SitzungNeu:
+        "Sign in with e-mail, password and, if on, the second factor; returns a session token."
+        return self.command("session.sign_in", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def session_sign_out(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountBeendet:
+        "Sign out: end the session this call comes with."
+        return self.command("session.sign_out", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def sondervorauszahlung_record(self, payload: SvzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SvzErfasst:
+        "Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer."
+        return self.command("sondervorauszahlung.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def submission_mark_as_submitted(self, payload: EingereichtPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einreichung:
+        "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content."
+        return self.command("submission.mark_as_submitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def submission_prepare(self, payload: VorbereitenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einreichung:
+        "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe."
+        return self.command("submission.prepare", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def submission_record_answer(self, payload: EinreichungAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einreichung:
+        "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document."
+        return self.command("submission.record_answer", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def submission_release(self, payload: EinreichungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einreichung:
+        "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung."
+        return self.command("submission.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def submission_update(self, payload: EinreichungAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einreichung:
+        "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses."
+        return self.command("submission.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def sv_meldung_record(self, payload: SvMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SvMeldungVermerkt:
+        "Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it."
+        return self.command("sv_meldung.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def sv_meldung_roll_back(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
+        "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
+        return self.command("sv_meldung.roll_back", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_payment_reconcile(self, payload: AbgleichenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungsplanVermerkt:
+        "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused."
+        return self.command("tax_payment.reconcile", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_payment_record(self, payload: ZahlungsplanVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungsplanVermerkt:
+        "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
+        return self.command("tax_payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_payment_set_recipient(self, payload: Empfaenger, *, idempotency_key: str | None = None, rationale: str | None = None) -> list[Empfaenger]:
+        "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde."
+        return self.command("tax_payment.set_recipient", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_return_configure(self, payload: EinstellenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingestellt:
+        "Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope."
+        return self.command("tax_return.configure", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_return_create(self, payload: EstJahr, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrOut:
+        "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person."
+        return self.command("tax_return.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_return_set_section(self, payload: AbschnittPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschnittOut:
+        "Marks a section of the interview as done, or reopens it."
+        return self.command("tax_return.set_section", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def umsatzsteuer_reclassify_not_due(self, payload: UmbuchenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Umgebucht:
+        "Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again."
+        return self.command("umsatzsteuer.reclassify_not_due", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def umsatzsteuererklaerung_mark_as_transmitted(self, payload: ErklaerungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErklaerungVermerkt:
+        "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
+        return self.command("umsatzsteuererklaerung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def umsatzsteuererklaerung_record_external(self, payload: ErklaerungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErklaerungExternErfasst:
+        "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year."
+        return self.command("umsatzsteuererklaerung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def umsatzsteuererklaerung_release(self, payload: ErklaerungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErklaerungFreigegeben:
+        "Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while a Voranmeldung of the year is neither transmitted nor recorded as filed elsewhere, while the Zusammenfassenden Meldungen differ, and while a check of the form is open; a Voranmeldung that differs from the books needs abweichungen_bestaetigt."
+        return self.command("umsatzsteuererklaerung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def umsatzsteuererklaerung_transmit(self, payload: ErklaerungJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErklaerungBegonnen:
+        "Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket."
+        return self.command("umsatzsteuererklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def ust_idnr_check(self, payload: PartnerPruefenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UstIdErgebnis:
+        "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer."
+        return self.command("ust_idnr.check", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def verfahrensdokumentation_export(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> PruefungDateien:
+        "The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template."
+        return self.command("verfahrensdokumentation.export", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def voranmeldungszeitraum_check(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geprueft:
+        "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
+        return self.command("voranmeldungszeitraum.check", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_activate(self, payload: WebhookId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Webhook:
+        "Switch a paused webhook on again."
+        return self.command("webhook.activate", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_create(self, payload: WebhookAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geheimnis:
+        "Subscribe a URL to event types; every delivery is signed with the secret shown once."
+        return self.command("webhook.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_delete(self, payload: WebhookId, *, idempotency_key: str | None = None, rationale: str | None = None) -> WebhookId:
+        "Remove a webhook; its deliveries stay recorded."
+        return self.command("webhook.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_pause(self, payload: WebhookPausierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Webhook:
+        "Pause a webhook: nothing is delivered to it until it is switched on."
+        return self.command("webhook.pause", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_rotate_secret(self, payload: WebhookId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geheimnis:
+        "Replace the signing secret of a webhook; the new one is shown once."
+        return self.command("webhook.rotate_secret", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_send(self, payload: SendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> WebhookId:
+        "Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.message."
+        return self.command("webhook.send", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def webhook_update(self, payload: WebhookAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Webhook:
+        "Change the URL, the event types or the description of a webhook."
+        return self.command("webhook.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def year_complete_amendment(self, payload: FestschreibenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gesperrt:
+        "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for year.festschreiben."
+        return self.command("year.complete_amendment", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def year_festschreiben(self, payload: FestschreibenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gesperrt:
+        "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason."
+        return self.command("year.festschreiben", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def year_start_amendment(self, payload: BerichtigungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussErfasst:
+        "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked."
+        return self.command("year.start_amendment", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def zusammenfassende_meldung_mark_as_transmitted(self, payload: ZmVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZmVermerkt:
         "Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked. Refused when a line changed since the Freigabe."
-        return self.command("zusammenfassende_meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("zusammenfassende_meldung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zusammenfassende_meldung_extern_erfassen(self, payload: ZmExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmExtern:
+    def zusammenfassende_meldung_record_external(self, payload: ZmExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZmExtern:
         "Records a Zusammenfassende Meldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted lines. The lines are a record and never used as computed values; a difference returns the warning extern_weicht_ab."
-        return self.command("zusammenfassende_meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("zusammenfassende_meldung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zusammenfassende_meldung_freigeben(self, payload: ZmFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmFreigegeben:
+    def zusammenfassende_meldung_release(self, payload: ZmFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZmFreigegeben:
         "Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. Refused while a turnover has no USt-IdNr. of the Kunde or the lines differ from a transmitted Voranmeldung of the quarter."
-        return self.command("zusammenfassende_meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("zusammenfassende_meldung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zusammenfassende_meldung_uebermitteln(self, payload: ZmPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmBegonnen:
+    def zusammenfassende_meldung_transmit(self, payload: ZmPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZmBegonnen:
         "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
-        return self.command("zusammenfassende_meldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+        return self.command("zusammenfassende_meldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def abschluss_arbeitsmappe(self, payload: AbschlussJahrPayload) -> Arbeitsmappe:
-        "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention."
-        return self.query("abschluss.arbeitsmappe", payload)
+    def access_commands(self, payload: Leer | None = None) -> list[str]:
+        "List the Commands and queries you can use on this Mandant (MCP tools follow it)."
+        return self.query("access.commands", payload)
 
-    def abschluss_feststellungsbeschluss(self, payload: FeststellungsbeschlussPayload) -> Feststellungsbeschluss:
-        "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen."
-        return self.query("abschluss.feststellungsbeschluss", payload)
+    def access_get(self, payload: ZugriffId) -> ZugriffDetail:
+        "One Zugriff with its rights and what the person did in the Mandant."
+        return self.query("access.get", payload)
 
-    def abschluss_vorschlaege(self, payload: AbschlussJahrPayload) -> Vorschlaege:
-        "The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted."
-        return self.query("abschluss.vorschlaege", payload)
+    def access_mine(self, payload: Leer | None = None) -> Meiner:
+        "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect."
+        return self.query("access.mine", payload)
 
-    def account_lesen(self, payload: Leer | None = None) -> AccountInfo:
+    def access_tools(self, payload: Leer | None = None) -> list[Werkzeug]:
+        "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with command.check."
+        return self.query("access.tools", payload)
+
+    def account_get(self, payload: Leer | None = None) -> AccountInfo:
         "Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on."
-        return self.query("account.lesen", payload)
+        return self.query("account.get", payload)
 
-    def account_verlauf_pruefen(self, payload: Leer | None = None) -> Verification:
+    def account_history_check(self, payload: Leer | None = None) -> Verification:
         "Verify the hash chain of the Account's Command-Log and report the first broken link."
-        return self.query("account.verlauf.pruefen", payload)
+        return self.query("account.history.check", payload)
 
-    def androhung_liste(self, payload: Leer | None = None) -> list[Androhung]:
+    def advisor_firm_list(self, payload: Leer | None = None) -> list[KanzleiZeile]:
+        "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
+        return self.query("advisor_firm.list", payload)
+
+    def androhung_list(self, payload: Leer | None = None) -> list[Androhung]:
         "The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded."
-        return self.query("androhung.liste", payload)
+        return self.query("androhung.list", payload)
 
-    def angebot_lesen(self, payload: AngebotId) -> Angebot:
-        "One Angebot with its state and the Rechnung made from it."
-        return self.query("angebot.lesen", payload)
-
-    def angebot_liste(self, payload: Listenabfrage | None = None) -> ListeAngebot:
-        "Angebote with search, filter by state, sorting and CSV."
-        return self.query("angebot.liste", payload)
-
-    def anlage_liste(self, payload: AbschlussJahrPayload) -> Verzeichnis:
-        "The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB)."
-        return self.query("anlage.liste", payload)
-
-    def antrag_katalog(self, payload: Leer | None = None) -> list[Katalogeintrag]:
+    def antrag_catalog(self, payload: Leer | None = None) -> list[Katalogeintrag]:
         "The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read."
-        return self.query("antrag.katalog", payload)
+        return self.query("antrag.catalog", payload)
 
-    def api_schluessel_liste(self, payload: Listenabfrage | None = None) -> ListeInfo:
+    def api_key_list(self, payload: Listenabfrage | None = None) -> ListeInfo:
         "List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export."
-        return self.query("api_schluessel.liste", payload)
+        return self.query("api_key.list", payload)
 
-    def arbeitnehmer_liste(self, payload: LohnBetriebPayload | None = None) -> ArbeitnehmerListeAusgabe:
-        "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
-        return self.query("arbeitnehmer.liste", payload)
-
-    def ausschuettung_bescheinigungsdaten(self, payload: BescheinigungPayload) -> list[Bescheinigung]:
-        "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built."
-        return self.query("ausschuettung.bescheinigungsdaten", payload)
-
-    def ausschuettung_beschluss_lesen(self, payload: BeschlussIdPayload) -> Beschluss:
-        "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step."
-        return self.query("ausschuettung.beschluss_lesen", payload)
-
-    def ausschuettung_rahmen(self, payload: RahmenPayload) -> Rahmen:
-        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step."
-        return self.query("ausschuettung.rahmen", payload)
-
-    def automatik_liste(self, payload: AutomatikListePayload | None = None) -> list[Posten]:
-        "What is paused by a reason, with what would have run since (listed, not caught up)."
-        return self.query("automatik.liste", payload)
-
-    def bankkonto_liste(self, payload: Leer | None = None) -> Bankkonten:
-        "The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API)."
-        return self.query("bankkonto.liste", payload)
-
-    def bankprofil_liste(self, payload: Leer | None = None) -> list[Bankprofil]:
-        "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own."
-        return self.query("bankprofil.liste", payload)
-
-    def bankumsatz_lesen(self, payload: UmsatzId) -> Abgleich:
-        "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage."
-        return self.query("bankumsatz.lesen", payload)
-
-    def bankumsatz_liste(self, payload: Listenabfrage | None = None) -> Umsatzliste:
-        "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums."
-        return self.query("bankumsatz.liste", payload)
-
-    def befehl_pruefen(self, payload: BefehlPruefenPayload) -> BefehlPruefung:
-        "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it."
-        return self.query("befehl.pruefen", payload)
-
-    def beleg_lesen(self, payload: BelegId) -> Beleg:
-        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen."
-        return self.query("beleg.lesen", payload)
-
-    def belege_liste(self, payload: Listenabfrage | None = None) -> ListeBelegzeile:
-        "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps."
-        return self.query("belege.liste", payload)
-
-    def benachrichtigung_einstellungen(self, payload: Leer | None = None) -> BenachrichtigungEinstellungen:
-        "Your notification preferences per occasion and channel, and the lead time of Fristen."
-        return self.query("benachrichtigung.einstellungen", payload)
-
-    def benachrichtigung_fristen_faellig(self, payload: Leer | None = None) -> BenachrichtigungFaellig:
-        "How many reminder Events of the Fristen are due (the job of the installation)."
-        return self.query("benachrichtigung.fristen_faellig", payload)
-
-    def benachrichtigung_liste(self, payload: Listenabfrage | None = None) -> ListeBenachrichtigung:
-        "Your notifications in this Mandant (the notification centre behind the bell)."
-        return self.query("benachrichtigung.liste", payload)
-
-    def benachrichtigung_zaehler(self, payload: Leer | None = None) -> Zaehler:
-        "The number of your unread notifications in this Mandant (the count on the bell)."
-        return self.query("benachrichtigung.zaehler", payload)
-
-    def bericht_bilanz(self, payload: Berichtsabfrage | None = None) -> BilanzAusgabe:
-        "Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva."
-        return self.query("bericht.bilanz", payload)
-
-    def bericht_bwa(self, payload: Berichtsabfrage | None = None) -> BwaAusgabe:
-        "The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten."
-        return self.query("bericht.bwa", payload)
-
-    def bericht_guv(self, payload: Berichtsabfrage | None = None) -> GuvAusgabe:
-        "Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison."
-        return self.query("bericht.guv", payload)
-
-    def bericht_kostenstellen(self, payload: Berichtsabfrage | None = None) -> KostenstellenAusgabe:
-        "Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten."
-        return self.query("bericht.kostenstellen", payload)
-
-    def bericht_liquiditaet(self, payload: Berichtsabfrage | None = None) -> LiquiditaetAusgabe:
-        "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data."
-        return self.query("bericht.liquiditaet", payload)
-
-    def bericht_susa(self, payload: Berichtsabfrage | None = None) -> SusaAusgabe:
-        "Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums."
-        return self.query("bericht.susa", payload)
-
-    def bericht_uebersicht(self, payload: Berichtsabfrage | None = None) -> UebersichtAusgabe:
-        "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum."
-        return self.query("bericht.uebersicht", payload)
-
-    def bescheid_lesen(self, payload: BescheideIdPayload) -> Bescheid:
-        "One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen)."
-        return self.query("bescheid.lesen", payload)
-
-    def bescheid_liste(self, payload: Leer | None = None) -> list[Bescheid]:
-        "Every recorded Bescheid, newest first."
-        return self.query("bescheid.liste", payload)
-
-    def bescheid_vergleich(self, payload: BescheideIdPayload) -> Vergleich:
-        "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line."
-        return self.query("bescheid.vergleich", payload)
-
-    def bestaetigung_liste(self, payload: Listenabfrage | None = None) -> ListeBestaetigung:
-        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen)."
-        return self.query("bestaetigung.liste", payload)
-
-    def buchung_lesen(self, payload: BuchungId) -> Buchung:
-        "Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege."
-        return self.query("buchung.lesen", payload)
-
-    def contribution_estimate_get(self, payload: MonatPayload) -> ContributionEstimate:
-        "The Beitragsschätzung of a payroll month per Einzugsstelle under the procedure of the payroll settings (§ 23 Abs. 1 SGB IV: expected amount, or the contributions of the previous month): what is due before the run, what the run yields, the Restbeitrag carried into the next month and the one carried in from the previous month."
-        return self.query("contribution_estimate.get", payload)
-
-    def datei_lesen(self, payload: HashPayload) -> BelegMitInhalt:
-        "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
-        return self.query("datei.lesen", payload)
-
-    def dauerfristverlaengerung_lesen(self, payload: DauerfristJahrPayload) -> Dfv:
-        "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
-        return self.query("dauerfristverlaengerung.lesen", payload)
-
-    def ebilanz_datei(self, payload: EbilanzDateiPayload) -> EbilanzDatei:
-        "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen."
-        return self.query("ebilanz.datei", payload)
-
-    def ebilanz_lesen(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
-        "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release."
-        return self.query("ebilanz.lesen", payload)
-
-    def eingang_einstellungen(self, payload: Leer | None = None) -> EingangEinstellungen:
-        "The settings of the Eingang: what happens to the same file sent twice."
-        return self.query("eingang.einstellungen", payload)
-
-    def eingang_liste(self, payload: Listenabfrage | None = None) -> ListeVorgangszeile:
-        "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each."
-        return self.query("eingang.liste", payload)
-
-    def eingang_zaehler(self, payload: Leer | None = None) -> Zahlen:
-        "The count of the Eingang: open Vorgänge and those with an open Rückfrage."
-        return self.query("eingang.zaehler", payload)
-
-    def eingang_webhook_lesen(self, payload: Leer | None = None) -> EingangInfo | None:
-        "The inbound webhook of the Mandant (without its secret) and the last refused requests."
-        return self.query("eingang_webhook.lesen", payload)
-
-    def eingangsrechnung_liste(self, payload: Listenabfrage | None = None) -> ListeEingangsrechnungszeile:
-        "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay."
-        return self.query("eingangsrechnung.liste", payload)
-
-    def einladung_lesen(self, payload: TeamTokenPayload) -> EinladungInfo:
-        "Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights."
-        return self.query("einladung.lesen", payload)
-
-    def einnahmen_faellig(self, payload: Leer | None = None) -> SerieFaellig:
-        "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on."
-        return self.query("einnahmen.faellig", payload)
-
-    def einreichung_lesen(self, payload: EinreichungIdPayload) -> Einreichung:
-        "One Einreichung with its content, hash, state and next step."
-        return self.query("einreichung.lesen", payload)
-
-    def einreichung_liste(self, payload: Leer | None = None) -> list[Einreichung]:
-        "Every Einreichung of the Mandant, newest first, with its state."
-        return self.query("einreichung.liste", payload)
-
-    def elstam_list(self, payload: ListPayload) -> Retrievals:
-        "The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from."
-        return self.query("elstam.list", payload)
-
-    def email_empfang_lesen(self, payload: Leer | None = None) -> EmailEinstellungen:
-        "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result."
-        return self.query("email_empfang.lesen", payload)
-
-    def entgeltbescheinigung_get(self, payload: EntgeltbescheinigungPayload) -> Entgeltbescheinigung:
-        "The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs. 3 GewO, § 1 EBV) as stored with the run: every item with the provision that requires it, and the PDF (download at GET /v1/dateien/{hash}), the same file on every download."
-        return self.query("entgeltbescheinigung.get", payload)
-
-    def ereignis_holen(self, payload: EreignisHolenPayload | None = None) -> EreignisHolenOutput:
-        "The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks."
-        return self.query("ereignis.holen", payload)
-
-    def ereignis_liste(self, payload: Listenabfrage | None = None) -> ListeEreigniszeile:
-        "The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time."
-        return self.query("ereignis.liste", payload)
-
-    def ereignis_typen(self, payload: Leer | None = None) -> list[TypInfo]:
-        "The event types of the outbox with their fields: what a Regel or a webhook can react to."
-        return self.query("ereignis.typen", payload)
-
-    def erklaerung_lesen(self, payload: EstJahr) -> PrivatErklaerung:
-        "The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen."
-        return self.query("erklaerung.lesen", payload)
-
-    def erklaerung_wirkung(self, payload: WirkungPayload) -> WirkungOut:
-        "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations)."
-        return self.query("erklaerung.wirkung", payload)
-
-    def ertragsteuern_lesen(self, payload: ErtragJahrPayload) -> Ertragsteuern:
-        "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
-        return self.query("ertragsteuern.lesen", payload)
-
-    def est_eingabeblatt(self, payload: EstMeldungPayload) -> EstEingabeblatt:
-        "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER."
-        return self.query("est.eingabeblatt", payload)
-
-    def est_meldung_lesen(self, payload: EstMeldungPayload) -> EstMeldung:
-        "The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values."
-        return self.query("est.meldung_lesen", payload)
-
-    def euer_lesen(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
-        "The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet."
-        return self.query("euer.lesen", payload)
-
-    def events_unzustellbar(self, payload: Leer | None = None) -> list[DeadLetter]:
-        "List the Events of the Mandant that a consumer gave up on after repeated failures."
-        return self.query("events.unzustellbar", payload)
-
-    def fixkosten_lesen(self, payload: FixkostenId) -> Fixkosten:
-        "One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far."
-        return self.query("fixkosten.lesen", payload)
-
-    def fixkosten_liste(self, payload: Listenabfrage | None = None) -> ListeFixkosten:
-        "The recurring expenses (Fixkosten) with their next date and amount."
-        return self.query("fixkosten.liste", payload)
-
-    def formulardefinition_est(self, payload: EstJahr) -> FormularOut:
-        "The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover."
-        return self.query("formulardefinition.est", payload)
-
-    def formulardefinition_lesen(self, payload: FormularPayload) -> FormularAusgabe:
-        "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover."
-        return self.query("formulardefinition.lesen", payload)
-
-    def freigaberichtlinie_lesen(self, payload: Leer | None = None) -> list[Regel]:
+    def approval_policy_get(self, payload: Leer | None = None) -> list[Regel]:
         "Read the Freigaberichtlinie of the Mandant: which Actor may do what alone."
-        return self.query("freigaberichtlinie.lesen", payload)
+        return self.query("approval_policy.get", payload)
 
-    def freigaberichtlinie_tabelle(self, payload: Leer | None = None) -> Tabelle:
+    def approval_policy_table(self, payload: Leer | None = None) -> Tabelle:
         "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel."
-        return self.query("freigaberichtlinie.tabelle", payload)
+        return self.query("approval_policy.table", payload)
 
-    def fristen_liste(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today."
-        return self.query("fristen.liste", payload)
+    def asset_list(self, payload: AbschlussJahrPayload) -> Verzeichnis:
+        "The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB)."
+        return self.query("asset.list", payload)
 
-    def geschaeftspartner_lesen(self, payload: PartnerId) -> PartnerAkte:
+    def automation_list(self, payload: AutomatikListePayload | None = None) -> list[Posten]:
+        "What is paused by a reason, with what would have run since (listed, not caught up)."
+        return self.query("automation.list", payload)
+
+    def bank_account_list(self, payload: Leer | None = None) -> Bankkonten:
+        "The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API)."
+        return self.query("bank_account.list", payload)
+
+    def bank_profile_list(self, payload: Leer | None = None) -> list[Bankprofil]:
+        "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own."
+        return self.query("bank_profile.list", payload)
+
+    def bank_transaction_get(self, payload: UmsatzId) -> Abgleich:
+        "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage."
+        return self.query("bank_transaction.get", payload)
+
+    def bank_transaction_list(self, payload: Listenabfrage | None = None) -> Umsatzliste:
+        "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums."
+        return self.query("bank_transaction.list", payload)
+
+    def beleg_get(self, payload: BelegId) -> Beleg:
+        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen."
+        return self.query("beleg.get", payload)
+
+    def beleg_list(self, payload: Listenabfrage | None = None) -> ListeBelegzeile:
+        "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps."
+        return self.query("beleg.list", payload)
+
+    def bescheid_comparison(self, payload: BescheideIdPayload) -> Vergleich:
+        "The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line."
+        return self.query("bescheid.comparison", payload)
+
+    def bescheid_get(self, payload: BescheideIdPayload) -> Bescheid:
+        "One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen)."
+        return self.query("bescheid.get", payload)
+
+    def bescheid_list(self, payload: Leer | None = None) -> list[Bescheid]:
+        "Every recorded Bescheid, newest first."
+        return self.query("bescheid.list", payload)
+
+    def buchung_get(self, payload: BuchungId) -> Buchung:
+        "Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege."
+        return self.query("buchung.get", payload)
+
+    def business_partner_get(self, payload: PartnerId) -> PartnerAkte:
         "One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen."
-        return self.query("geschaeftspartner.lesen", payload)
+        return self.query("business_partner.get", payload)
 
-    def geschaeftspartner_liste(self, payload: Listenabfrage | None = None) -> ListeAnyValue:
+    def business_partner_list(self, payload: Listenabfrage | None = None) -> ListeAnyValue:
         "Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV."
-        return self.query("geschaeftspartner.liste", payload)
+        return self.query("business_partner.list", payload)
 
-    def gesellschafter_liste(self, payload: Leer | None = None) -> list[Gesellschafter]:
-        "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
-        return self.query("gesellschafter.liste", payload)
+    def case_get(self, payload: EingangVorgangId) -> Vorgang:
+        "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step."
+        return self.query("case.get", payload)
 
-    def gesellschafter_stand(self, payload: StandPayload | None = None) -> Anteilsstand:
-        "The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change."
-        return self.query("gesellschafter.stand", payload)
+    def cash_book_get(self, payload: BuchPayload) -> Kassenbuch:
+        "The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording."
+        return self.query("cash_book.get", payload)
 
-    def gewerbesteuererklaerung_lesen(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
-        "The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
-        return self.query("gewerbesteuererklaerung.lesen", payload)
+    def cash_box_list(self, payload: Leer | None = None) -> list[Kasse]:
+        "The Kassen of the Mandant with opening balance and current balance."
+        return self.query("cash_box.list", payload)
 
-    def gruendung_checkliste(self, payload: Leer | None = None) -> Gruendungscheckliste:
+    def category_list(self, payload: KategorienPayload) -> GueltigKategorie:
+        "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
+        return self.query("category.list", payload)
+
+    def chart_of_accounts_get(self, payload: KontenplanPayload | None = None) -> Kontenplan:
+        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day."
+        return self.query("chart_of_accounts.get", payload)
+
+    def closing_feststellungsbeschluss(self, payload: FeststellungsbeschlussPayload) -> Feststellungsbeschluss:
+        "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve."
+        return self.query("closing.feststellungsbeschluss", payload)
+
+    def closing_proposals(self, payload: AbschlussJahrPayload) -> Vorschlaege:
+        "The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted."
+        return self.query("closing.proposals", payload)
+
+    def closing_workbook(self, payload: AbschlussJahrPayload) -> Arbeitsmappe:
+        "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention."
+        return self.query("closing.workbook", payload)
+
+    def command_check(self, payload: BefehlPruefenPayload) -> BefehlPruefung:
+        "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it."
+        return self.query("command.check", payload)
+
+    def confirmation_list(self, payload: Listenabfrage | None = None) -> ListeBestaetigung:
+        "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen)."
+        return self.query("confirmation.list", payload)
+
+    def cost_center_list(self, payload: Listenabfrage | None = None) -> ListeKostenstelleZeile:
+        "The Kostenstellen of the Mandant."
+        return self.query("cost_center.list", payload)
+
+    def dauerfristverlaengerung_get(self, payload: DauerfristJahrPayload) -> Dfv:
+        "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
+        return self.query("dauerfristverlaengerung.get", payload)
+
+    def distribution_available(self, payload: RahmenPayload) -> Rahmen:
+        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step."
+        return self.query("distribution.available", payload)
+
+    def distribution_certificate_data(self, payload: BescheinigungPayload) -> list[Bescheinigung]:
+        "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (distribution.post). The document itself is not built."
+        return self.query("distribution.certificate_data", payload)
+
+    def distribution_get_resolution(self, payload: BeschlussIdPayload) -> Beschluss:
+        "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step."
+        return self.query("distribution.get_resolution", payload)
+
+    def dunning_settings(self, payload: Leer | None = None) -> Mahnwesen:
+        "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today."
+        return self.query("dunning.settings", payload)
+
+    def dunning_case_get(self, payload: MahnfallId) -> Mahnfall:
+        "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage."
+        return self.query("dunning_case.get", payload)
+
+    def dunning_notice_list(self, payload: Listenabfrage | None = None) -> MahnListe:
+        "Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows."
+        return self.query("dunning_notice.list", payload)
+
+    def ebilanz_file(self, payload: EbilanzDateiPayload) -> EbilanzDatei:
+        "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.record_external."
+        return self.query("ebilanz.file", payload)
+
+    def ebilanz_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+        "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release."
+        return self.query("ebilanz.get", payload)
+
+    def email_inbound_get(self, payload: Leer | None = None) -> EmailEinstellungen:
+        "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result."
+        return self.query("email_inbound.get", payload)
+
+    def employee_list(self, payload: LohnBetriebPayload | None = None) -> ArbeitnehmerListeAusgabe:
+        "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
+        return self.query("employee.list", payload)
+
+    def ertragsteuer_get(self, payload: ErtragJahrPayload) -> Ertragsteuern:
+        "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
+        return self.query("ertragsteuer.get", payload)
+
+    def est_get_filing(self, payload: EstMeldungPayload) -> EstMeldung:
+        "The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values."
+        return self.query("est.get_filing", payload)
+
+    def est_input_sheet(self, payload: EstMeldungPayload) -> EstEingabeblatt:
+        "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER."
+        return self.query("est.input_sheet", payload)
+
+    def euer_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+        "The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet."
+        return self.query("euer.get", payload)
+
+    def event_list(self, payload: Listenabfrage | None = None) -> ListeEreigniszeile:
+        "The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time."
+        return self.query("event.list", payload)
+
+    def event_list_undeliverable(self, payload: Leer | None = None) -> list[DeadLetter]:
+        "List the Events of the Mandant that a consumer gave up on after repeated failures."
+        return self.query("event.list_undeliverable", payload)
+
+    def event_poll(self, payload: EreignisHolenPayload | None = None) -> EreignisHolenOutput:
+        "The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks."
+        return self.query("event.poll", payload)
+
+    def event_types(self, payload: Leer | None = None) -> list[TypInfo]:
+        "The event types of the outbox with their fields: what a Regel or a webhook can react to."
+        return self.query("event.types", payload)
+
+    def exchange_rate_list(self, payload: KursListePayload | None = None) -> list[Kurs]:
+        "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person."
+        return self.query("exchange_rate.list", payload)
+
+    def file_get(self, payload: HashPayload) -> BelegMitInhalt:
+        "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
+        return self.query("file.get", payload)
+
+    def filing_file(self, payload: MeldungPayload) -> Upload:
+        "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format."
+        return self.query("filing.file", payload)
+
+    def filing_get(self, payload: MeldungPayload) -> Meldung:
+        "One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step."
+        return self.query("filing.get", payload)
+
+    def filing_input_sheet(self, payload: MeldungPayload) -> EingabeblattAusgabe:
+        "The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since."
+        return self.query("filing.input_sheet", payload)
+
+    def filing_list(self, payload: Listenabfrage | None = None) -> MeldungsListe:
+        "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step."
+        return self.query("filing.list", payload)
+
+    def form_definition_est(self, payload: EstJahr) -> FormularOut:
+        "The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover."
+        return self.query("form_definition.est", payload)
+
+    def form_definition_get(self, payload: FormularPayload) -> FormularAusgabe:
+        "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover."
+        return self.query("form_definition.get", payload)
+
+    def formation_checklist(self, payload: Leer | None = None) -> Gruendungscheckliste:
         "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted."
-        return self.query("gruendung.checkliste", payload)
+        return self.query("formation.checklist", payload)
 
-    def installation_einrichtungscode_lesen(self, payload: CodePayload) -> CodeStand:
-        "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones."
-        return self.query("installation.einrichtungscode_lesen", payload)
+    def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today."
+        return self.query("frist.list", payload)
+
+    def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:
+        "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
+        return self.query("gesellschafter.list", payload)
+
+    def gesellschafter_status(self, payload: StandPayload | None = None) -> Anteilsstand:
+        "The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change."
+        return self.query("gesellschafter.status", payload)
+
+    def gewerbesteuererklaerung_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+        "The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
+        return self.query("gewerbesteuererklaerung.get", payload)
+
+    def history_check(self, payload: Leer | None = None) -> Verification:
+        "Verify the hash chain of the Mandant's Command-Log and report the first broken link."
+        return self.query("history.check", payload)
+
+    def history_get(self, payload: SeqPayload) -> VerlaufDetail:
+        "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value."
+        return self.query("history.get", payload)
+
+    def history_list(self, payload: Listenabfrage | None = None) -> ListeVerlaufseintrag:
+        "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object."
+        return self.query("history.list", payload)
+
+    def inbox_count(self, payload: Leer | None = None) -> Zahlen:
+        "The count of the Eingang: open Vorgänge and those with an open Rückfrage."
+        return self.query("inbox.count", payload)
+
+    def inbox_list(self, payload: Listenabfrage | None = None) -> ListeVorgangszeile:
+        "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each."
+        return self.query("inbox.list", payload)
+
+    def inbox_settings(self, payload: Leer | None = None) -> EingangEinstellungen:
+        "The settings of the Eingang: what happens to the same file sent twice."
+        return self.query("inbox.settings", payload)
+
+    def inbox_webhook_get(self, payload: Leer | None = None) -> EingangInfo | None:
+        "The inbound webhook of the Mandant (without its secret) and the last refused requests."
+        return self.query("inbox_webhook.get", payload)
+
+    def incoming_invoice_list(self, payload: Listenabfrage | None = None) -> ListeEingangsrechnungszeile:
+        "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay."
+        return self.query("incoming_invoice.list", payload)
 
     def installation_flags(self, payload: Leer | None = None) -> list[FlagState]:
         "List the feature flags of this installation and whether each is on."
         return self.query("installation.flags", payload)
 
+    def installation_get_setup_code(self, payload: CodePayload) -> CodeStand:
+        "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones."
+        return self.query("installation.get_setup_code", payload)
+
     def installation_links(self, payload: Leer | None = None) -> Installation:
         "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival."
         return self.query("installation.links", payload)
 
-    def jahr_saldenvortrag(self, payload: AbschlussJahrPayload) -> VortragAusgabe:
-        "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked."
-        return self.query("jahr.saldenvortrag", payload)
+    def invitation_get(self, payload: TeamTokenPayload) -> EinladungInfo:
+        "Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights."
+        return self.query("invitation.get", payload)
 
-    def jahresabschluss_lesen(self, payload: LesenPayload) -> JahresabschlussAusgabe:
+    def invoice_files(self, payload: RechnungId) -> Dateien:
+        "The files of an issued Rechnung as stored at issuing (download at GET /v1/files/{hash}). This build renders PDF."
+        return self.query("invoice.files", payload)
+
+    def invoice_get(self, payload: RechnungId) -> Rechnung:
+        "One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step."
+        return self.query("invoice.get", payload)
+
+    def invoice_list(self, payload: Listenabfrage | None = None) -> RechnungListe:
+        "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows."
+        return self.query("invoice.list", payload)
+
+    def invoice_preview(self, payload: RechnungId) -> RechnungInhalt:
+        "The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file."
+        return self.query("invoice.preview", payload)
+
+    def invoice_xml_copy(self, payload: RechnungId) -> XmlDatei:
+        "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then invoice.amend_as_e_invoice) or when the issued Rechnung lacks a detail the XML needs."
+        return self.query("invoice.xml_copy", payload)
+
+    def invoice_check_get(self, payload: RechnungspruefungBelegPayload) -> RechnungspruefungErgebnis:
+        "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing."
+        return self.query("invoice_check.get", payload)
+
+    def invoice_details_get(self, payload: BetriebPayload | None = None) -> Rechnungsangaben:
+        "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent."
+        return self.query("invoice_details.get", payload)
+
+    def invoice_receipt_pending(self, payload: Leer | None = None) -> OffeneListe:
+        "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with invoice_receipt.confirm."
+        return self.query("invoice_receipt.pending", payload)
+
+    def jahresabschluss_get(self, payload: LesenPayload) -> JahresabschlussAusgabe:
         "Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf."
-        return self.query("jahresabschluss.lesen", payload)
+        return self.query("jahresabschluss.get", payload)
 
-    def journal_liste(self, payload: Listenabfrage | None = None) -> Journal:
+    def journal_list(self, payload: Listenabfrage | None = None) -> Journal:
         "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line."
-        return self.query("journal.liste", payload)
+        return self.query("journal.list", payload)
 
-    def kanzlei_liste(self, payload: Leer | None = None) -> list[KanzleiZeile]:
-        "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
-        return self.query("kanzlei.liste", payload)
-
-    def kapitalertragsteuer_anmeldung_lesen(self, payload: ZuflussPayload) -> AusschuettungenAnmeldung:
+    def kapitalertragsteuer_anmeldung_get(self, payload: ZuflussPayload) -> AusschuettungenAnmeldung:
         "The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash."
-        return self.query("kapitalertragsteuer_anmeldung.lesen", payload)
-
-    def kasse_liste(self, payload: Leer | None = None) -> list[Kasse]:
-        "The Kassen of the Mandant with opening balance and current balance."
-        return self.query("kasse.liste", payload)
-
-    def kassenbuch_lesen(self, payload: BuchPayload) -> Kassenbuch:
-        "The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording."
-        return self.query("kassenbuch.lesen", payload)
-
-    def kategorie_liste(self, payload: KategorienPayload) -> GueltigKategorie:
-        "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
-        return self.query("kategorie.liste", payload)
+        return self.query("kapitalertragsteuer_anmeldung.get", payload)
 
     def kleinunternehmer_status(self, payload: KleinunternehmerJahrPayload | None = None) -> KleinunternehmerStatus:
         "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
         return self.query("kleinunternehmer.status", payload)
 
-    def koerperschaftsteuererklaerung_lesen(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+    def koerperschaftsteuererklaerung_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
         "The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
-        return self.query("koerperschaftsteuererklaerung.lesen", payload)
+        return self.query("koerperschaftsteuererklaerung.get", payload)
 
-    def kontenplan_lesen(self, payload: KontenplanPayload | None = None) -> Kontenplan:
-        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day."
-        return self.query("kontenplan.lesen", payload)
-
-    def konto_blatt(self, payload: BlattPayload) -> Blatt:
+    def konto_ledger_sheet(self, payload: BlattPayload) -> Blatt:
         "The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance."
-        return self.query("konto.blatt", payload)
+        return self.query("konto.ledger_sheet", payload)
 
-    def kostenstelle_liste(self, payload: Listenabfrage | None = None) -> ListeKostenstelleZeile:
-        "The Kostenstellen of the Mandant."
-        return self.query("kostenstelle.liste", payload)
-
-    def krankenkasse_liste(self, payload: Leer | None = None) -> KrankenkassenAusgabe:
+    def krankenkasse_list(self, payload: Leer | None = None) -> KrankenkassenAusgabe:
         "The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state."
-        return self.query("krankenkasse.liste", payload)
+        return self.query("krankenkasse.list", payload)
 
-    def kurs_liste(self, payload: KursListePayload | None = None) -> list[Kurs]:
-        "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person."
-        return self.query("kurs.liste", payload)
+    def lohnkonto_get(self, payload: LohnkontoPayload) -> Lohnkonto:
+        "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year."
+        return self.query("lohnkonto.get", payload)
 
-    def lohn_einstellungen(self, payload: LohnBetriebPayload | None = None) -> LohnEinstellungen:
-        "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte."
-        return self.query("lohn.einstellungen", payload)
-
-    def lohn_zahlungen(self, payload: MonatPayload) -> LohnZahlungen:
-        "What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid."
-        return self.query("lohn.zahlungen", payload)
-
-    def lohn_zahlungsdatei(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
-        "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment."
-        return self.query("lohn.zahlungsdatei", payload)
-
-    def lohnkonto_lesen(self, payload: LohnkontoPayload) -> Lohnkonto:
-        "The Lohnkonto of an Arbeitnehmer for a calendar year (§ 41 EStG, § 4 LStDV): every settled Abrechnung of a run not replaced, by month, with the Lohnsteuerabzugsmerkmale used, the sums of the year, the end of the retention and the PDF stored with the newest run."
-        return self.query("lohnkonto.lesen", payload)
-
-    def lohnlauf_lesen(self, payload: MonatPayload) -> list[LohnLauf]:
-        "The runs of a month as stored, the replaced ones included."
-        return self.query("lohnlauf.lesen", payload)
-
-    def lohnlauf_vorschau(self, payload: MonatPayload) -> VorschauAusgabe:
-        "The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way."
-        return self.query("lohnlauf.vorschau", payload)
-
-    def lohnsteuer_berechnen(self, payload: BerechnenPayload) -> Berechnet:
+    def lohnsteuer_calculate(self, payload: BerechnenPayload) -> Berechnet:
         "Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values."
-        return self.query("lohnsteuer.berechnen", payload)
+        return self.query("lohnsteuer.calculate", payload)
 
-    def lohnsteuer_anmeldung_eingabeblatt(self, payload: ZeitraumPayload) -> LstaEingabeblatt:
-        "The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER."
-        return self.query("lohnsteuer_anmeldung.eingabeblatt", payload)
-
-    def lohnsteuer_anmeldung_lesen(self, payload: ZeitraumPayload) -> Anmeldung:
+    def lohnsteuer_anmeldung_get(self, payload: ZeitraumPayload) -> Anmeldung:
         "The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay."
-        return self.query("lohnsteuer_anmeldung.lesen", payload)
+        return self.query("lohnsteuer_anmeldung.get", payload)
 
-    def lohnsteuer_anmeldung_liste(self, payload: LstaListePayload | None = None) -> LstaListe:
+    def lohnsteuer_anmeldung_input_sheet(self, payload: ZeitraumPayload) -> LstaEingabeblatt:
+        "The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER."
+        return self.query("lohnsteuer_anmeldung.input_sheet", payload)
+
+    def lohnsteuer_anmeldung_list(self, payload: LstaListePayload | None = None) -> LstaListe:
         "Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step."
-        return self.query("lohnsteuer_anmeldung.liste", payload)
+        return self.query("lohnsteuer_anmeldung.list", payload)
 
-    def lohnsteuer_anmeldung_zeitraum_vorschlag(self, payload: LohnVorschlagPayload) -> LohnVorschlag:
-        "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen."
-        return self.query("lohnsteuer_anmeldung.zeitraum_vorschlag", payload)
+    def lohnsteuer_anmeldung_period_proposal(self, payload: LohnVorschlagPayload) -> LohnVorschlag:
+        "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with payroll.set_settings."
+        return self.query("lohnsteuer_anmeldung.period_proposal", payload)
 
-    def lohnsteuerbescheinigung_lesen(self, payload: LohnsteuerbescheinigungPayload) -> Lohnsteuerbescheinigung:
+    def lohnsteuerbescheinigung_get(self, payload: LohnsteuerbescheinigungPayload) -> Lohnsteuerbescheinigung:
         "The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing."
-        return self.query("lohnsteuerbescheinigung.lesen", payload)
+        return self.query("lohnsteuerbescheinigung.get", payload)
 
-    def mahnfall_lesen(self, payload: MahnfallId) -> Mahnfall:
-        "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage."
-        return self.query("mahnfall.lesen", payload)
-
-    def mahnung_liste(self, payload: Listenabfrage | None = None) -> MahnListe:
-        "Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows."
-        return self.query("mahnung.liste", payload)
-
-    def mahnwesen_einstellungen(self, payload: Leer | None = None) -> Mahnwesen:
-        "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today."
-        return self.query("mahnwesen.einstellungen", payload)
-
-    def mandant_bereitschaft(self, payload: Leer | None = None) -> list[Bereitschaft]:
-        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG)."
-        return self.query("mandant.bereitschaft", payload)
-
-    def mandant_lesen(self, payload: Leer | None = None) -> MandantInfo:
+    def mandant_get(self, payload: Leer | None = None) -> MandantInfo:
         "Read the Mandant: master data, Personen and Betriebe."
-        return self.query("mandant.lesen", payload)
+        return self.query("mandant.get", payload)
 
-    def mandant_liste(self, payload: Listenabfrage | None = None) -> ListeMandantKurz:
+    def mandant_list(self, payload: Listenabfrage | None = None) -> ListeMandantKurz:
         "List the Mandanten of your Account: filter, sort, page, or export as CSV."
-        return self.query("mandant.liste", payload)
+        return self.query("mandant.list", payload)
 
-    def meldung_datei(self, payload: MeldungPayload) -> Upload:
-        "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format."
-        return self.query("meldung.datei", payload)
+    def mandant_readiness(self, payload: Leer | None = None) -> list[Bereitschaft]:
+        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG)."
+        return self.query("mandant.readiness", payload)
 
-    def meldung_eingabeblatt(self, payload: MeldungPayload) -> EingabeblattAusgabe:
-        "The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since."
-        return self.query("meldung.eingabeblatt", payload)
-
-    def meldung_lesen(self, payload: MeldungPayload) -> Meldung:
-        "One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step."
-        return self.query("meldung.lesen", payload)
-
-    def meldung_liste(self, payload: Listenabfrage | None = None) -> MeldungsListe:
-        "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step."
-        return self.query("meldung.liste", payload)
-
-    def oauth_anfrage(self, payload: Anfrage) -> AnfrageInfo:
-        "Check an app's request to connect over OAuth and say who asks for what (the consent screen)."
-        return self.query("oauth.anfrage", payload)
-
-    def offene_posten_liste(self, payload: Listenabfrage | None = None) -> PostenListe:
-        "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows."
-        return self.query("offene_posten.liste", payload)
-
-    def offener_posten_lesen(self, payload: PostenId) -> OffenerPosten:
-        "One Offener Posten with its Buchung, Belege and payments."
-        return self.query("offener_posten.lesen", payload)
-
-    def payroll_calendar(self, payload: CalendarPayload) -> Calendar:
-        "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste."
-        return self.query("payroll.calendar", payload)
-
-    def payroll_checklist(self, payload: ChecklistPayload | None = None) -> Checklist:
-        "The guided steps before the first report to the Sozialversicherung (Unfallversicherung, Betriebsnummer, registration in the SV-Meldeportal, Statusfeststellung of a Geschäftsführer, direct debit mandate): who does each, where, what the product prepared, and its recorded state."
-        return self.query("payroll.checklist", payload)
-
-    def payroll_unsupported_cases(self, payload: UnsupportedPayload | None = None) -> UnsupportedCases:
-        "The payroll cases the product does not settle yet (each is refused where it occurs) and the Kennzahlen of the Lohnsteuer-Anmeldung that stay empty. Settle these outside the product."
-        return self.query("payroll.unsupported_cases", payload)
-
-    def payroll_document_list(self, payload: DokumentePayload) -> PayrollDocuments:
-        "Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/dateien/{hash}."
-        return self.query("payroll_document.list", payload)
-
-    def pflichten_kalender(self, payload: KalenderPayload) -> Kalender:
-        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
-        return self.query("pflichten.kalender", payload)
-
-    def produkt_liste(self, payload: Listenabfrage | None = None) -> ListeAnyValue:
-        "Produkte and Leistungen with search, filters, sorting and CSV."
-        return self.query("produkt.liste", payload)
-
-    def pruefvermerk_liste(self, payload: PruefvermerkMeldungPayload) -> list[Pruefvermerk]:
-        "The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values."
-        return self.query("pruefvermerk.liste", payload)
-
-    def push_schluessel(self, payload: Leer | None = None) -> PushSchluessel:
-        "The VAPID public key the browser subscribes with."
-        return self.query("push.schluessel", payload)
-
-    def rechnung_ausgeben(self, payload: RechnungId) -> Dateien:
-        "The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF."
-        return self.query("rechnung.ausgeben", payload)
-
-    def rechnung_lesen(self, payload: RechnungId) -> Rechnung:
-        "One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step."
-        return self.query("rechnung.lesen", payload)
-
-    def rechnung_liste(self, payload: Listenabfrage | None = None) -> RechnungListe:
-        "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows."
-        return self.query("rechnung.liste", payload)
-
-    def rechnung_vorschau(self, payload: RechnungId) -> RechnungInhalt:
-        "The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file."
-        return self.query("rechnung.vorschau", payload)
-
-    def rechnung_xml_kopie(self, payload: RechnungId) -> XmlDatei:
-        "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs."
-        return self.query("rechnung.xml_kopie", payload)
-
-    def rechnungsangaben_lesen(self, payload: BetriebPayload | None = None) -> Rechnungsangaben:
-        "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent."
-        return self.query("rechnungsangaben.lesen", payload)
-
-    def rechnungsbesitz_offen(self, payload: Leer | None = None) -> OffeneListe:
-        "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen."
-        return self.query("rechnungsbesitz.offen", payload)
-
-    def rechnungspruefung_lesen(self, payload: RechnungspruefungBelegPayload) -> RechnungspruefungErgebnis:
-        "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing."
-        return self.query("rechnungspruefung.lesen", payload)
-
-    def regel_entwurf_aus_vorgang(self, payload: RegelVorgangId) -> Entwurf:
-        "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen."
-        return self.query("regel.entwurf_aus_vorgang", payload)
-
-    def regel_lesen(self, payload: RegelId) -> Automatisierungsregel:
-        "One Regel with its sentence, state and JSON definition."
-        return self.query("regel.lesen", payload)
-
-    def regel_liste(self, payload: Listenabfrage | None = None) -> ListeAutomatisierungsregel:
-        "The Regeln of the Mandant."
-        return self.query("regel.liste", payload)
-
-    def regel_ruecknahme_vorschau(self, payload: VorschauPayload) -> Vorschau:
-        "The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash regel.zuruecknehmen carries. This is the dry run; it changes nothing."
-        return self.query("regel.ruecknahme_vorschau", payload)
-
-    def regel_ruecknahmen(self, payload: RegelId) -> list[Ruecknahme]:
-        "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of regel.erneut_anwenden)."
-        return self.query("regel.ruecknahmen", payload)
-
-    def regel_testen(self, payload: TestenPayload) -> Testlauf:
-        "Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing."
-        return self.query("regel.testen", payload)
-
-    def regel_verlauf(self, payload: RegelId) -> list[Tat]:
-        "Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren."
-        return self.query("regel.verlauf", payload)
-
-    def regel_vorlagen(self, payload: Leer | None = None) -> list[Vorlage]:
-        "The shipped Regeln, to create with regel.anlegen; each off until switched on."
-        return self.query("regel.vorlagen", payload)
-
-    def regelwerk_gueltig(self, payload: GueltigPayload) -> GueltigeVersion:
-        "The version of a rule set valid on a date, with its content and source."
-        return self.query("regelwerk.gueltig", payload)
-
-    def regelwerk_versionen(self, payload: VersionenPayload | None = None) -> list[VersionInfo]:
-        "List the loaded Regelwerk versions with their source."
-        return self.query("regelwerk.versionen", payload)
-
-    def serie_lesen(self, payload: SerieId) -> Serie:
-        "One series with its state, the next run with its amount, the next three dates and the runs so far."
-        return self.query("serie.lesen", payload)
-
-    def serie_liste(self, payload: Listenabfrage | None = None) -> ListeSerie:
-        "The series of recurring Rechnungen."
-        return self.query("serie.liste", payload)
-
-    def sitzung_liste(self, payload: Listenabfrage | None = None) -> ListeSitzungInfo:
-        "List the open sessions of your Account: filter, sort, page; no CSV export."
-        return self.query("sitzung.liste", payload)
-
-    def stammdaten_gueltig(self, payload: Datum) -> StammdatenAmTag:
-        "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date."
-        return self.query("stammdaten.gueltig", payload)
-
-    def stammdaten_verlauf(self, payload: Leer | None = None) -> list[MandantVerlaufseintrag]:
+    def master_data_history(self, payload: Leer | None = None) -> list[MandantVerlaufseintrag]:
         "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field."
-        return self.query("stammdaten.verlauf", payload)
+        return self.query("master_data.history", payload)
 
-    def steuern_einstellungen(self, payload: Leer | None = None) -> EinstellungenAusgabe:
-        "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since."
-        return self.query("steuern.einstellungen", payload)
+    def master_data_valid(self, payload: Datum) -> StammdatenAmTag:
+        "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date."
+        return self.query("master_data.valid", payload)
 
-    def steuerschluessel_gueltig(self, payload: DatumPayload) -> GueltigSteuerschluessel:
-        "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
-        return self.query("steuerschluessel.gueltig", payload)
+    def migration_analysis(self, payload: UmstiegIdPayload) -> Analyse:
+        "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply."
+        return self.query("migration.analysis", payload)
 
-    def steuerzahlungen_ausblick(self, payload: AusblickPayload) -> Ausblick:
-        "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives."
-        return self.query("steuerzahlungen.ausblick", payload)
-
-    def steuerzahlungen_plan(self, payload: ZahlungsplanJahrPayload) -> Plan:
-        "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
-        return self.query("steuerzahlungen.plan", payload)
-
-    def suche(self, payload: SuchePayload) -> SucheAusgabe:
-        "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
-        return self.query("suche", payload)
-
-    def sv_meldung_liste(self, payload: SvMeldungListePayload) -> SvMeldungen:
-        "The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal."
-        return self.query("sv_meldung.liste", payload)
-
-    def team_liste(self, payload: Listenabfrage | None = None) -> ListeTeamzeile:
-        "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."
-        return self.query("team.liste", payload)
-
-    def umsatzsteuererklaerung_lesen(self, payload: ErklaerungJahrPayload) -> Erklaerung:
-        "The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release."
-        return self.query("umsatzsteuererklaerung.lesen", payload)
-
-    def umstieg_analyse(self, payload: UmstiegIdPayload) -> Analyse:
-        "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for umstieg.anwenden."
-        return self.query("umstieg.analyse", payload)
-
-    def umstieg_liste(self, payload: Leer | None = None) -> list[UmstiegKurz]:
+    def migration_list(self, payload: Leer | None = None) -> list[UmstiegKurz]:
         "The Umstiege of the Mandant, newest first."
-        return self.query("umstieg.liste", payload)
+        return self.query("migration.list", payload)
 
-    def verlauf_lesen(self, payload: SeqPayload) -> VerlaufDetail:
-        "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value."
-        return self.query("verlauf.lesen", payload)
+    def notification_count(self, payload: Leer | None = None) -> Zaehler:
+        "The number of your unread notifications in this Mandant (the count on the bell)."
+        return self.query("notification.count", payload)
 
-    def verlauf_liste(self, payload: Listenabfrage | None = None) -> ListeVerlaufseintrag:
-        "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object."
-        return self.query("verlauf.liste", payload)
+    def notification_fristen_due(self, payload: Leer | None = None) -> BenachrichtigungFaellig:
+        "How many reminder Events of the Fristen are due (the job of the installation)."
+        return self.query("notification.fristen_due", payload)
 
-    def verlauf_pruefen(self, payload: Leer | None = None) -> Verification:
-        "Verify the hash chain of the Mandant's Command-Log and report the first broken link."
-        return self.query("verlauf.pruefen", payload)
+    def notification_list(self, payload: Listenabfrage | None = None) -> ListeBenachrichtigung:
+        "Your notifications in this Mandant (the notification centre behind the bell)."
+        return self.query("notification.list", payload)
 
-    def voranmeldungszeitraum_vorschlag(self, payload: VoranmeldungszeitraumVorschlagPayload) -> VoranmeldungszeitraumVorschlag:
+    def notification_settings(self, payload: Leer | None = None) -> BenachrichtigungEinstellungen:
+        "Your notification preferences per occasion and channel, and the lead time of Fristen."
+        return self.query("notification.settings", payload)
+
+    def oauth_request(self, payload: Anfrage) -> AnfrageInfo:
+        "Check an app's request to connect over OAuth and say who asks for what (the consent screen)."
+        return self.query("oauth.request", payload)
+
+    def obligation_calendar(self, payload: KalenderPayload) -> Kalender:
+        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
+        return self.query("obligation.calendar", payload)
+
+    def open_item_get(self, payload: PostenId) -> OffenerPosten:
+        "One Offener Posten with its Buchung, Belege and payments."
+        return self.query("open_item.get", payload)
+
+    def open_item_list(self, payload: Listenabfrage | None = None) -> PostenListe:
+        "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows."
+        return self.query("open_item.list", payload)
+
+    def payroll_payment_file(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
+        "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment."
+        return self.query("payroll.payment_file", payload)
+
+    def payroll_payments(self, payload: MonatPayload) -> LohnZahlungen:
+        "What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid."
+        return self.query("payroll.payments", payload)
+
+    def payroll_settings(self, payload: LohnBetriebPayload | None = None) -> LohnEinstellungen:
+        "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte."
+        return self.query("payroll.settings", payload)
+
+    def payroll_run_get(self, payload: MonatPayload) -> list[LohnLauf]:
+        "The runs of a month as stored, the replaced ones included."
+        return self.query("payroll_run.get", payload)
+
+    def payroll_run_preview(self, payload: MonatPayload) -> VorschauAusgabe:
+        "The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way."
+        return self.query("payroll_run.preview", payload)
+
+    def product_list(self, payload: Listenabfrage | None = None) -> ListeAnyValue:
+        "Produkte and Leistungen with search, filters, sorting and CSV."
+        return self.query("product.list", payload)
+
+    def pruefvermerk_list(self, payload: PruefvermerkMeldungPayload) -> list[Pruefvermerk]:
+        "The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values."
+        return self.query("pruefvermerk.list", payload)
+
+    def push_key(self, payload: Leer | None = None) -> PushSchluessel:
+        "The VAPID public key the browser subscribes with."
+        return self.query("push.key", payload)
+
+    def quote_get(self, payload: AngebotId) -> Angebot:
+        "One Angebot with its state and the Rechnung made from it."
+        return self.query("quote.get", payload)
+
+    def quote_list(self, payload: Listenabfrage | None = None) -> ListeAngebot:
+        "Angebote with search, filter by state, sorting and CSV."
+        return self.query("quote.list", payload)
+
+    def recurring_expense_get(self, payload: FixkostenId) -> Fixkosten:
+        "One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far."
+        return self.query("recurring_expense.get", payload)
+
+    def recurring_expense_list(self, payload: Listenabfrage | None = None) -> ListeFixkosten:
+        "The recurring expenses (Fixkosten) with their next date and amount."
+        return self.query("recurring_expense.list", payload)
+
+    def recurring_invoice_get(self, payload: SerieId) -> Serie:
+        "One series with its state, the next run with its amount, the next three dates and the runs so far."
+        return self.query("recurring_invoice.get", payload)
+
+    def recurring_invoice_list(self, payload: Listenabfrage | None = None) -> ListeSerie:
+        "The series of recurring Rechnungen."
+        return self.query("recurring_invoice.list", payload)
+
+    def report_balance_sheet(self, payload: Berichtsabfrage | None = None) -> BilanzAusgabe:
+        "Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva."
+        return self.query("report.balance_sheet", payload)
+
+    def report_bwa(self, payload: Berichtsabfrage | None = None) -> BwaAusgabe:
+        "The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten."
+        return self.query("report.bwa", payload)
+
+    def report_cost_centers(self, payload: Berichtsabfrage | None = None) -> KostenstellenAusgabe:
+        "Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten."
+        return self.query("report.cost_centers", payload)
+
+    def report_liquidity(self, payload: Berichtsabfrage | None = None) -> LiquiditaetAusgabe:
+        "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data."
+        return self.query("report.liquidity", payload)
+
+    def report_overview(self, payload: Berichtsabfrage | None = None) -> UebersichtAusgabe:
+        "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum."
+        return self.query("report.overview", payload)
+
+    def report_profit_and_loss(self, payload: Berichtsabfrage | None = None) -> GuvAusgabe:
+        "Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison."
+        return self.query("report.profit_and_loss", payload)
+
+    def report_trial_balance(self, payload: Berichtsabfrage | None = None) -> SusaAusgabe:
+        "Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums."
+        return self.query("report.trial_balance", payload)
+
+    def rule_draft_from_case(self, payload: RegelVorgangId) -> Entwurf:
+        "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create."
+        return self.query("rule.draft_from_case", payload)
+
+    def rule_get(self, payload: RegelId) -> Automatisierungsregel:
+        "One Regel with its sentence, state and JSON definition."
+        return self.query("rule.get", payload)
+
+    def rule_history(self, payload: RegelId) -> list[Tat]:
+        "Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.correct or buchung.storno."
+        return self.query("rule.history", payload)
+
+    def rule_list(self, payload: Listenabfrage | None = None) -> ListeAutomatisierungsregel:
+        "The Regeln of the Mandant."
+        return self.query("rule.list", payload)
+
+    def rule_rollback_preview(self, payload: VorschauPayload) -> Vorschau:
+        "The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash rule.roll_back carries. This is the dry run; it changes nothing."
+        return self.query("rule.rollback_preview", payload)
+
+    def rule_rollbacks(self, payload: RegelId) -> list[Ruecknahme]:
+        "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again)."
+        return self.query("rule.rollbacks", payload)
+
+    def rule_templates(self, payload: Leer | None = None) -> list[Vorlage]:
+        "The shipped Regeln, to create with rule.create; each off until switched on."
+        return self.query("rule.templates", payload)
+
+    def rule_test(self, payload: TestenPayload) -> Testlauf:
+        "Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing."
+        return self.query("rule.test", payload)
+
+    def rule_data_valid(self, payload: GueltigPayload) -> GueltigeVersion:
+        "The version of a rule set valid on a date, with its content and source."
+        return self.query("rule_data.valid", payload)
+
+    def rule_data_versions(self, payload: VersionenPayload | None = None) -> list[VersionInfo]:
+        "List the loaded Regelwerk versions with their source."
+        return self.query("rule_data.versions", payload)
+
+    def schedule_due(self, payload: Leer | None = None) -> SerieFaellig:
+        "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on."
+        return self.query("schedule.due", payload)
+
+    def search(self, payload: SuchePayload) -> SucheAusgabe:
+        "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
+        return self.query("search", payload)
+
+    def session_list(self, payload: Listenabfrage | None = None) -> ListeSitzungInfo:
+        "List the open sessions of your Account: filter, sort, page; no CSV export."
+        return self.query("session.list", payload)
+
+    def steuerschluessel_valid(self, payload: DatumPayload) -> GueltigSteuerschluessel:
+        "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
+        return self.query("steuerschluessel.valid", payload)
+
+    def submission_get(self, payload: EinreichungIdPayload) -> Einreichung:
+        "One Einreichung with its content, hash, state and next step."
+        return self.query("submission.get", payload)
+
+    def submission_list(self, payload: Leer | None = None) -> list[Einreichung]:
+        "Every Einreichung of the Mandant, newest first, with its state."
+        return self.query("submission.list", payload)
+
+    def sv_meldung_list(self, payload: SvMeldungListePayload) -> SvMeldungen:
+        "The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal."
+        return self.query("sv_meldung.list", payload)
+
+    def tax_settings(self, payload: Leer | None = None) -> EinstellungenAusgabe:
+        "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since."
+        return self.query("tax.settings", payload)
+
+    def tax_payment_outlook(self, payload: AusblickPayload) -> Ausblick:
+        "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives."
+        return self.query("tax_payment.outlook", payload)
+
+    def tax_payment_plan(self, payload: ZahlungsplanJahrPayload) -> Plan:
+        "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
+        return self.query("tax_payment.plan", payload)
+
+    def tax_return_effect(self, payload: WirkungPayload) -> WirkungOut:
+        "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations)."
+        return self.query("tax_return.effect", payload)
+
+    def tax_return_get(self, payload: EstJahr) -> PrivatErklaerung:
+        "The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen."
+        return self.query("tax_return.get", payload)
+
+    def team_list(self, payload: Listenabfrage | None = None) -> ListeTeamzeile:
+        "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."
+        return self.query("team.list", payload)
+
+    def umsatzsteuererklaerung_get(self, payload: ErklaerungJahrPayload) -> Erklaerung:
+        "The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release."
+        return self.query("umsatzsteuererklaerung.get", payload)
+
+    def voranmeldungszeitraum_proposal(self, payload: VoranmeldungszeitraumVorschlagPayload) -> VoranmeldungszeitraumVorschlag:
         "The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption."
-        return self.query("voranmeldungszeitraum.vorschlag", payload)
+        return self.query("voranmeldungszeitraum.proposal", payload)
 
-    def vorgang_lesen(self, payload: EingangVorgangId) -> Vorgang:
-        "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step."
-        return self.query("vorgang.lesen", payload)
-
-    def webhook_liste(self, payload: Leer | None = None) -> list[Webhook]:
-        "The webhooks of the Mandant (without secrets)."
-        return self.query("webhook.liste", payload)
-
-    def webhook_zustellungen(self, payload: Listenabfrage | None = None) -> ListeWebhookZustellung:
+    def webhook_deliveries(self, payload: Listenabfrage | None = None) -> ListeWebhookZustellung:
         "The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries."
-        return self.query("webhook.zustellungen", payload)
+        return self.query("webhook.deliveries", payload)
 
-    def zugang_befehle(self, payload: Leer | None = None) -> list[str]:
-        "List the Commands and queries you can use on this Mandant (MCP tools follow it)."
-        return self.query("zugang.befehle", payload)
+    def webhook_list(self, payload: Leer | None = None) -> list[Webhook]:
+        "The webhooks of the Mandant (without secrets)."
+        return self.query("webhook.list", payload)
 
-    def zugang_werkzeuge(self, payload: Leer | None = None) -> list[Werkzeug]:
-        "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen."
-        return self.query("zugang.werkzeuge", payload)
+    def year_balance_carryforward(self, payload: AbschlussJahrPayload) -> VortragAusgabe:
+        "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked."
+        return self.query("year.balance_carryforward", payload)
 
-    def zugriff_lesen(self, payload: ZugriffId) -> ZugriffDetail:
-        "One Zugriff with its rights and what the person did in the Mandant."
-        return self.query("zugriff.lesen", payload)
-
-    def zugriff_meiner(self, payload: Leer | None = None) -> Meiner:
-        "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect."
-        return self.query("zugriff.meiner", payload)
-
-    def zusammenfassende_meldung_datei(self, payload: ZmPayload) -> Upload:
+    def zusammenfassende_meldung_file(self, payload: ZmPayload) -> Upload:
         "The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines. Refused for a Meldung that is not released and for a form year without a confirmed layout."
-        return self.query("zusammenfassende_meldung.datei", payload)
+        return self.query("zusammenfassende_meldung.file", payload)
 
-    def zusammenfassende_meldung_eingabeblatt(self, payload: ZmPayload) -> ZmEingabeblatt:
-        "The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER."
-        return self.query("zusammenfassende_meldung.eingabeblatt", payload)
-
-    def zusammenfassende_meldung_lesen(self, payload: ZmPayload) -> Zusammenfassende:
+    def zusammenfassende_meldung_get(self, payload: ZmPayload) -> Zusammenfassende:
         "The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr. of the Kunde and kind (Lieferung, sonstige Leistung, Dreiecksgeschäft) with the Buchungen behind it, computed from the Buchungen that feed Kennzahl 41, 21 and 42 of the Voranmeldung; the check against the transmitted Voranmeldungen of the quarter, the Frist, the Meldungsstand and its hash, the Freigabe, and after an Übermittlung the lines of a Berichtigung."
-        return self.query("zusammenfassende_meldung.lesen", payload)
+        return self.query("zusammenfassende_meldung.get", payload)
+
+    def zusammenfassende_meldung_input_sheet(self, payload: ZmPayload) -> ZmEingabeblatt:
+        "The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER."
+        return self.query("zusammenfassende_meldung.input_sheet", payload)

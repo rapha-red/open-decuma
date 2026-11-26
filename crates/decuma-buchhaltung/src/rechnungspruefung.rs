@@ -515,7 +515,7 @@ impl Command for BerichtigungEingegangen {
             let mut alt = crate::json(&e.belegdaten)?;
             if let (Some(a), serde_json::Value::Object(neu)) = (alt.as_object_mut(), crate::json(&d)?) {
                 for (k, v) in neu {
-                    let leer = v.is_null() || (k == "zeilen" && v.as_array().is_some_and(Vec::is_empty));
+                    let leer = v.is_null() || (k == "rows" && v.as_array().is_some_and(Vec::is_empty));
                     if !leer {
                         a.insert(k, v);
                     }

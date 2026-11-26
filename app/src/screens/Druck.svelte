@@ -16,8 +16,8 @@
   <p class="actions left nicht-drucken"><a class="btn" href={`#/steuern/${id}/freigabe`}>{t('aktion.zurueck')}</a><button type="button" class="btn primary" onclick={() => print()}>{t('hand.drucken')}</button></p>
   <Refusal {error} />
   {#if blatt}
-    <h1>{t('hand.blatt')}: {blatt.zeitraum.bezeichnung}</h1>
-    {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+    <h1>{t('hand.blatt')}: {blatt.period.name}</h1>
+    {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
     <Blatt {blatt} druck />
   {/if}
 </main>

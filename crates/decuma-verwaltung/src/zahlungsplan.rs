@@ -305,7 +305,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             .map(|(_, v)| v);
         let soli: Option<Betrag> = v.and_then(|v| v["solidaritaetszuschlag"].as_str()?.parse().ok());
         let betrag = v
-            .and_then(|v| v["betrag"].as_str()?.parse::<Betrag>().ok())
+            .and_then(|v| v["amount"].as_str()?.parse::<Betrag>().ok())
             .map(|b| b + soli.unwrap_or_default());
         if betrag.is_none() && gegruendet.is_some_and(|g| tag < g) {
             continue;

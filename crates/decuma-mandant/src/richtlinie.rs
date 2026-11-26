@@ -184,12 +184,11 @@ impl Rechte {
 /// `befehle::tests` checks the registry against this rule).
 pub fn ist_lohn(name: &str) -> bool {
     name.starts_with("lohn")
-        || name.starts_with("payroll.")
+        || name.starts_with("payroll")
         || name.starts_with("elstam.")
         || name.starts_with("sv_meldung.")
         || name.starts_with("krankenkasse.")
-        || name.starts_with("arbeitnehmer.")
-        || name.starts_with("payroll")
+        || name.starts_with("employee.")
         || name.starts_with("entgeltbescheinigung.")
         || name.starts_with("contribution_estimate.")
 }

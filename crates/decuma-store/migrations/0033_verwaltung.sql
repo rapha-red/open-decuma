@@ -4,7 +4,7 @@
 -- Fragebogen or a notification to a register is released before "eingereicht am".
 alter table freigaberichtlinie drop constraint freigaberichtlinie_freigabeklasse_check;
 alter table freigaberichtlinie add constraint freigaberichtlinie_freigabeklasse_check
-  check (freigabeklasse in ('ledger_write', 'filing', 'money', 'external_communication', 'sammelkorrektur', 'einreichung'));
+  check (freigabeklasse in ('ledger_write', 'filing', 'money', 'external_communication', 'bulk_correction', 'submission'));
 
 -- The rule data of the Verwaltung (art verwaltung); 'abschluss' belongs to the year-end.
 alter table regelwerk_version drop constraint regelwerk_version_art_check;

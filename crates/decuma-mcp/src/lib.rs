@@ -79,7 +79,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
             if e.kind == Kind::Command {
                 properties["rationale"] =
                     json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the Verlauf." });
-                required = json!(["payload", "begruendung"]);
+                required = json!(["payload", "rationale"]);
             }
             json!({
                 "name": tool_name(e.name),
@@ -100,7 +100,7 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a begruendung, stored in the Verlauf. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a rationale, stored in the Verlauf. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
 
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
@@ -209,11 +209,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     let args = &params["arguments"];
     if let Some(fremd) = args
         .as_object()
-        .and_then(|a| a.keys().find(|k| *k != "payload" && *k != "begruendung"))
+        .and_then(|a| a.keys().find(|k| *k != "payload" && *k != "rationale"))
     {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("unknown argument {fremd} of {}: the arguments are payload and begruendung", entry.name),
+            "detail": format!("unknown argument {fremd} of {}: the arguments are payload and rationale", entry.name),
             "next_step": format!("Put the fields of {} under payload, as the tool's input schema shows.", entry.name)
         }));
     }
@@ -227,8 +227,8 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     if entry.kind == Kind::Command && begruendung.is_none() {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("{} needs a begruendung", entry.name),
-            "next_step": "Say in begruendung why you issue this Command; it is stored in the Verlauf."
+            "detail": format!("{} needs a rationale", entry.name),
+            "next_step": "Say in rationale why you issue this Command; it is stored in the Verlauf."
         }));
     }
     match ruf.rufen(entry.kind, entry.name, payload, begruendung).await {

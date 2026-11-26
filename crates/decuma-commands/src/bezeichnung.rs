@@ -50,11 +50,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Password reset requested",
         "Neues Passwort angefordert",
     ),
-    (
-        "account.reset_password",
-        "Password reset",
-        "Passwort zurückgesetzt",
-    ),
+    ("account.reset_password", "Password reset", "Passwort zurückgesetzt"),
     (
         "account.accept_legal_texts",
         "Legal texts accepted",
@@ -107,16 +103,8 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Useful life changed",
         "Nutzungsdauer geändert",
     ),
-    (
-        "api_key.create",
-        "API-Schlüssel created",
-        "API-Schlüssel erstellt",
-    ),
-    (
-        "api_key.revoke",
-        "API-Schlüssel revoked",
-        "API-Schlüssel widerrufen",
-    ),
+    ("api_key.create", "API-Schlüssel created", "API-Schlüssel erstellt"),
+    ("api_key.revoke", "API-Schlüssel revoked", "API-Schlüssel widerrufen"),
     ("employee.update", "Employee changed", "Arbeitnehmer geändert"),
     ("employee.create", "Employee added", "Arbeitnehmer angelegt"),
     (
@@ -125,11 +113,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Austritt erfasst",
     ),
     ("distribution.post", "Distribution posted", "Ausschüttung gebucht"),
-    (
-        "bank_file.import",
-        "Bank statement imported",
-        "Kontoauszug importiert",
-    ),
+    ("bank_file.import", "Bank statement imported", "Kontoauszug importiert"),
     (
         "bank_import.set_start_date",
         "Start day of a statement set",
@@ -171,7 +155,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Kategorie vorgeschlagen",
     ),
     ("bank_transaction.clarify", "Bankumsatz clarified", "Bankumsatz geklärt"),
-    ("bank_transaction.unassign", "Link of a Bankumsatz ended", "Zuordnung gelöst"),
+    (
+        "bank_transaction.unassign",
+        "Link of a Bankumsatz ended",
+        "Zuordnung gelöst",
+    ),
     ("bank_transaction.assign", "Bankumsatz linked", "Bankumsatz zugeordnet"),
     ("beleg.deliver", "Beleg received", "Beleg eingeliefert"),
     (
@@ -180,11 +168,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Beleg einer Buchung zugeordnet",
     ),
     ("beleg.merge", "Belege joined", "Belege zusammengeführt"),
-    (
-        "beleg_data.correct",
-        "Belegdaten corrected",
-        "Belegdaten korrigiert",
-    ),
+    ("beleg_data.correct", "Belegdaten corrected", "Belegdaten korrigiert"),
     ("beleg.export_zip", "Belege exported", "Belege exportiert"),
     (
         "notification.set_settings",
@@ -199,11 +183,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bescheid.confirm", "Bescheid confirmed", "Bescheid bestätigt"),
     ("bescheid.record", "Bescheid recorded", "Bescheid erfasst"),
-    (
-        "confirmation.reject",
-        "Confirmation declined",
-        "Bestätigung abgelehnt",
-    ),
+    ("confirmation.reject", "Confirmation declined", "Bestätigung abgelehnt"),
     ("confirmation.accept", "Confirmation given", "Bestätigt"),
     (
         "confirmation.stage",
@@ -290,11 +270,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Registered from an invitation",
         "Über Einladung registriert",
     ),
-    (
-        "invitation.withdraw",
-        "Invitation withdrawn",
-        "Einladung zurückgezogen",
-    ),
+    ("invitation.withdraw", "Invitation withdrawn", "Einladung zurückgezogen"),
     ("submission.update", "Submission changed", "Einreichung geändert"),
     (
         "submission.mark_as_submitted",
@@ -306,16 +282,8 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Authority's answer recorded",
         "Antwort der Behörde erfasst",
     ),
-    (
-        "submission.release",
-        "Submission released",
-        "Einreichung freigegeben",
-    ),
-    (
-        "submission.prepare",
-        "Submission prepared",
-        "Einreichung vorbereitet",
-    ),
+    ("submission.release", "Submission released", "Einreichung freigegeben"),
+    ("submission.prepare", "Submission prepared", "Einreichung vorbereitet"),
     ("einspruch.prepare", "Einspruch prepared", "Einspruch vorbereitet"),
     ("elstam.record", "ELStAM retrieval recorded", "ELStAM-Abruf eingetragen"),
     ("email.receive", "E-mail received", "E-Mail empfangen"),
@@ -376,13 +344,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Different amount clarified",
         "Abweichenden Betrag geklärt",
     ),
-    ("recurring_expense.update", "Recurring expense changed", "Fixkosten geändert"),
+    (
+        "recurring_expense.update",
+        "Recurring expense changed",
+        "Fixkosten geändert",
+    ),
     (
         "recurring_expense.supplement_inputs",
         "Contract details completed",
         "Angaben zum Vertrag ergänzt",
     ),
-    ("recurring_expense.create", "Recurring expense added", "Fixkosten angelegt"),
+    (
+        "recurring_expense.create",
+        "Recurring expense added",
+        "Fixkosten angelegt",
+    ),
     ("recurring_expense.execute", "Recurring expense due", "Fixkosten fällig"),
     ("recurring_expense.end", "Recurring expense ended", "Fixkosten beendet"),
     (
@@ -563,7 +539,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("cost_center.delete", "Kostenstelle deleted", "Kostenstelle gelöscht"),
     ("krankenkasse.create", "Krankenkasse added", "Krankenkasse angelegt"),
-    ("exchange_rate.record", "Exchange rate recorded", "Umrechnungskurs erfasst"),
+    (
+        "exchange_rate.record",
+        "Exchange rate recorded",
+        "Umrechnungskurs erfasst",
+    ),
     (
         "payroll.set_settings",
         "Payroll settings changed",
@@ -621,11 +601,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Paused automations resumed",
         "Pausierte Automatisierungen fortgesetzt",
     ),
-    (
-        "automation.pause",
-        "Automations paused",
-        "Automatisierungen pausiert",
-    ),
+    ("automation.pause", "Automations paused", "Automatisierungen pausiert"),
     ("dunning_case.suspend", "Dunning paused", "Mahnung ausgesetzt"),
     ("dunning_case.resume", "Dunning resumed", "Mahnung fortgesetzt"),
     (
@@ -637,11 +613,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("dunning_notice.send", "Mahnung sent", "Mahnung gesendet"),
     ("dunning_notice.discard", "Mahnung discarded", "Mahnung verworfen"),
     ("dunning.disable", "Dunning turned off", "Mahnwesen ausgeschaltet"),
-    (
-        "dunning.configure",
-        "Dunning settings changed",
-        "Mahnwesen eingestellt",
-    ),
+    ("dunning.configure", "Dunning settings changed", "Mahnwesen eingestellt"),
     ("mandant.create", "Mandant created", "Angelegt"),
     ("mandant.export", "Data exported", "Daten exportiert"),
     ("mandant.delete", "Mandant deleted", "Gelöscht"),
@@ -663,11 +635,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("filing.release", "Meldung released", "Meldung freigegeben"),
     ("filing.transmit", "Übermittlung begun", "Übermittlung begonnen"),
     ("oauth.consent", "App connected", "App verbunden"),
-    (
-        "organkreis.answer",
-        "Organkreis answered",
-        "Organkreis beantwortet",
-    ),
+    ("organkreis.answer", "Organkreis answered", "Organkreis beantwortet"),
     ("person.create", "Person added", "Person angelegt"),
     ("open_item.write_off_remainder", "Remainder waived", "Rest erlassen"),
     (
@@ -747,11 +715,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("rule.update", "Regel changed", "Regel geändert"),
     ("rule.activate", "Regel activated", "Regel aktiviert"),
     ("rule.create", "Regel created", "Regel angelegt"),
-    (
-        "rule.apply_again",
-        "Regel applied again",
-        "Regel erneut angewendet",
-    ),
+    ("rule.apply_again", "Regel applied again", "Regel erneut angewendet"),
     ("rule.pause", "Regel paused", "Regel pausiert"),
     (
         "rule.stage_rollback",
@@ -760,11 +724,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("rule.roll_back", "Regel taken back", "Regel zurückgenommen"),
     ("question.answer", "Rückfrage answered", "Rückfrage beantwortet"),
-    (
-        "question.withdraw",
-        "Rückfrage withdrawn",
-        "Rückfrage zurückgezogen",
-    ),
+    ("question.withdraw", "Rückfrage withdrawn", "Rückfrage zurückgezogen"),
     (
         "recurring_invoice.update",
         "Recurring Rechnung changed",
@@ -805,11 +765,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Stammdaten ab einem Tag geändert",
     ),
     ("master_data.set", "Master data changed", "Stammdaten geändert"),
-    (
-        "tax_payment.record",
-        "Tax payment recorded",
-        "Steuerzahlung vermerkt",
-    ),
+    ("tax_payment.record", "Tax payment recorded", "Steuerzahlung vermerkt"),
     (
         "sv_meldung.record",
         "Report to the Sozialversicherung recorded as sent",
@@ -851,11 +807,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Voranmeldungszeitraum checked",
         "Voranmeldungszeitraum geprüft",
     ),
-    (
-        "case.propose_category",
-        "Kategorie proposed",
-        "Kategorie vorgeschlagen",
-    ),
+    ("case.propose_category", "Kategorie proposed", "Kategorie vorgeschlagen"),
     (
         "case.resolve_without_buchung",
         "Vorgang closed without Buchung",
@@ -908,7 +860,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("antrag.prepare", "Application prepared", "Antrag vorbereitet"),
     ("formation.complete", "Founding completed", "Gründung abgeschlossen"),
-    ("formation.prepare_fragebogen", "Fragebogen prepared", "Fragebogen vorbereitet"),
+    (
+        "formation.prepare_fragebogen",
+        "Fragebogen prepared",
+        "Fragebogen vorbereitet",
+    ),
     (
         "eroeffnungsbilanz.post",
         "Eröffnungsbilanz booked",
@@ -949,7 +905,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Signed resolution recorded",
         "Unterschriebenen Gesellschafterbeschluss festgehalten",
     ),
-    ("obligation.restore", "Duty taken up again", "Pflicht wieder aufgenommen"),
+    (
+        "obligation.restore",
+        "Duty taken up again",
+        "Pflicht wieder aufgenommen",
+    ),
     ("obligation.set_aside", "Duty set aside", "Pflicht zurückgelegt"),
     (
         "obligation.set_inputs",

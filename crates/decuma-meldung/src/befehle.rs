@@ -1204,7 +1204,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
         hash: hex::encode(&f.hash),
         freigabe_id: f.id,
         steuernummer: f.stand["steuernummer"].as_str().map(str::to_string),
-        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "bezeichnung": bezeichnung(&s.z, s.sp) }),
+        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "name": bezeichnung(&s.z, s.sp) }),
         berichtigte_anmeldung: f.version > 1,
         veraltet,
         zeilen,

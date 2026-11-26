@@ -37,11 +37,13 @@ pub enum Freigabeklasse {
     ExternalCommunication,
     /// The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the
     /// Freigaberichtlinie; an API-Schlüssel needs ledger_write for it.
+    #[serde(rename = "bulk_correction")]
     Sammelkorrektur,
     /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register;
     /// Verwaltung 1, D-255): its Freigabe and "eingereicht am". Its own row of the
     /// Freigaberichtlinie, open to an API-Schlüssel or the Agent, never to a Regel. Not a Meldung:
     /// the Freigabe of a Meldung stays a human's whatever this row says.
+    #[serde(rename = "submission")]
     Einreichung,
 }
 
@@ -1527,10 +1529,10 @@ async fn datei_anfuegen(
         _ => (csv.into_bytes(), "text/csv"),
     };
     use base64::Engine;
-    v["datei"] = serde_json::json!({
-        "dateiname": format!("{}.{format}", name.replace('.', "-")),
-        "medientyp": medientyp,
-        "inhalt": base64::engine::general_purpose::STANDARD.encode(bytes),
+    v["file"] = serde_json::json!({
+        "file_name": format!("{}.{format}", name.replace('.', "-")),
+        "media_type": medientyp,
+        "content": base64::engine::general_purpose::STANDARD.encode(bytes),
     });
     Ok(v)
 }
@@ -1688,7 +1690,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
 }
 
 /// Puts the warnings into the result: as the field `warnungen` of an object result, or around any
-/// other result as `{"result": ..., "warnungen": [...]}`. Without warnings the result is unchanged.
+/// other result as `{"result": ..., "warnings": [...]}`. Without warnings the result is unchanged.
 fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     if warnungen.is_empty() {
         return out;
@@ -1696,10 +1698,10 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     let w = serde_json::to_value(warnungen).expect("warnings serialise");
     match out {
         Value::Object(mut map) => {
-            map.insert("warnungen".into(), w);
+            map.insert("warnings".into(), w);
             Value::Object(map)
         }
-        other => serde_json::json!({ "result": other, "warnungen": w }),
+        other => serde_json::json!({ "result": other, "warnings": w }),
     }
 }
 
@@ -1707,13 +1709,13 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
 /// arrived before (unless the first result carries one already): a caller that delivers the same
 /// file again under the same key learns that it is a duplicate.
 fn wiederholt(result: Value, sprache: Sprache) -> Value {
-    let hat = result["warnungen"]
+    let hat = result["warnings"]
         .as_array()
         .is_some_and(|w| w.iter().any(|w| w["code"] == "dublette"));
     if hat {
         return result;
     }
-    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnungen"].clone()).unwrap_or_default();
+    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnings"].clone()).unwrap_or_default();
     warnungen.push(Warnung {
         code: "dublette".into(),
         text: sprache
@@ -1725,7 +1727,7 @@ fn wiederholt(result: Value, sprache: Sprache) -> Value {
     });
     let mut out = result;
     if let Value::Object(map) = &mut out {
-        map.remove("warnungen");
+        map.remove("warnings");
     }
     with_warnings(out, warnungen)
 }

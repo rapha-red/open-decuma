@@ -172,7 +172,7 @@ pub enum Builtin {
         flags: String,
         /// Belegablage: file:/absolute/path or s3://bucket (endpoint, region, credentials and
         /// AWS_VIRTUAL_HOSTED_STYLE_REQUEST from the AWS_* variables).
-        #[arg(long, env = "DECUMA_STORAGE")]
+        #[arg(long = "storage", env = "DECUMA_STORAGE")]
         ablage: String,
     },
     /// Apply the migrations, as the owner role.
@@ -201,7 +201,7 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
         /// Belegablage (default: a folder in the temporary directory, removed with the database).
-        #[arg(long, env = "DECUMA_STORAGE")]
+        #[arg(long = "storage", env = "DECUMA_STORAGE")]
         ablage: Option<String>,
     },
     /// Sign in and keep the session in the configuration directory, for Account Commands.
@@ -229,11 +229,12 @@ pub enum Builtin {
     },
     /// Download a file of the Mandant to a path: the hash of a stored file (file.store,
     /// beleg.get) or the download_url of an export. Uploads take @PATH in file.store --content.
+    #[command(name = "download")]
     DateiLaden {
         /// The SHA-256 of the file, or the download reference (`/v1/files/...`).
         r#ref: String,
         /// Where to write the file.
-        #[arg(long)]
+        #[arg(long = "to")]
         ziel: std::path::PathBuf,
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
@@ -242,22 +243,25 @@ pub enum Builtin {
     },
     /// Print a one-time link that creates an Account while registration is closed (the first
     /// Inhaber). Only to a terminal: a log must not hold it.
+    #[command(name = "setup-link")]
     Einrichtungslink {
         #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
         database_url: String,
-        #[arg(long, env = "DECUMA_STORAGE")]
+        #[arg(long = "storage", env = "DECUMA_STORAGE")]
         ablage: String,
     },
     /// Print a one-time password reset link for an Account, for an installation without SMTP.
     /// Only to a terminal. The second factor and the recovery codes stay.
+    #[command(name = "reset-access")]
     ZugangZuruecksetzen {
         email: String,
         #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
         database_url: String,
-        #[arg(long, env = "DECUMA_STORAGE")]
+        #[arg(long = "storage", env = "DECUMA_STORAGE")]
         ablage: String,
     },
     /// Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings.
+    #[command(name = "check-rule-data")]
     RegelwerkPruefen { dir: std::path::PathBuf },
 }
 
@@ -268,10 +272,10 @@ pub const BUILTINS: &[&str] = &[
     "mcp",
     "login",
     "logout",
-    "datei-laden",
-    "einrichtungslink",
-    "zugang-zuruecksetzen",
-    "regelwerk-pruefen",
+    "download",
+    "setup-link",
+    "reset-access",
+    "check-rule-data",
 ];
 
 /// The whole command line: the built-in subcommands and one per Command and query.
@@ -429,9 +433,7 @@ impl App {
                 let schwelle = env("DECUMA_DECISION_THRESHOLD")
                     .and_then(|v| v.parse::<f64>().ok())
                     .filter(|v| (0.0..=1.0).contains(v))
-                    .ok_or_else(|| {
-                        anyhow::anyhow!("DECUMA_DECISION=fake needs DECUMA_DECISION_THRESHOLD (0 to 1)")
-                    })?;
+                    .ok_or_else(|| anyhow::anyhow!("DECUMA_DECISION=fake needs DECUMA_DECISION_THRESHOLD (0 to 1)"))?;
                 let fake = Arc::new(decuma_ports::EntscheidungFake::default());
                 services
                     .with(decuma_ports::Entscheidung {
@@ -649,7 +651,7 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
     routes(app, false).merge(dev).merge(einrichtung)
 }
 
-/// `decuma einrichtungslink` of a dev instance, for the browser tests of the first access.
+/// `decuma setup-link` of a dev instance, for the browser tests of the first access.
 async fn einrichtungslink(State(app): State<App>) -> Result<Json<serde_json::Value>, String> {
     let call = Call {
         actor: Actor::System { name: "dev".into() },
@@ -755,7 +757,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
             let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
             let Ok(r) = app
                 .exec
-                .execute(call(system(&format!("serie:{serie}")), m, "recurring_invoice.execute", p))
+                .execute(call(
+                    system(&format!("serie:{serie}")),
+                    m,
+                    "recurring_invoice.execute",
+                    p,
+                ))
                 .await
             else {
                 continue;
@@ -794,7 +801,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
             let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
             if app
                 .exec
-                .execute(call(system(&format!("fixkosten:{id}")), m, "recurring_expense.execute", p))
+                .execute(call(
+                    system(&format!("fixkosten:{id}")),
+                    m,
+                    "recurring_expense.execute",
+                    p,
+                ))
                 .await
                 .is_ok()
             {
@@ -998,7 +1010,7 @@ pub fn seed_zugang(name: &str) -> Result<(String, String)> {
             .map(String::from)
             .with_context(|| format!("seed {name}: no {k}"))
     };
-    Ok((feld("email")?, feld("passwort")?))
+    Ok((feld("email")?, feld("password")?))
 }
 
 pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {

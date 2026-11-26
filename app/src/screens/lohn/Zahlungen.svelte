@@ -31,7 +31,7 @@
   schaetzen()
   async function laden() {
     try {
-      z = await query('payroll.payments', { monat })
+      z = await query('payroll.payments', { month: monat })
     } catch (e) {
       error = e
     }
@@ -40,14 +40,14 @@
   // The Bankkonto paid from (the payment Buchung and the debtor of the file): asked only when there are several.
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
-  query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+  query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
   const bankkonto_id = () => konto || null
   async function vermerken(e: SubmitEvent, p: Posten) {
     e.preventDefault()
     error = null
     try {
-      const r = await command('payroll.record_payment', { monat, posten: p.schluessel, datum: am, bankkonto_id: bankkonto_id() })
-      warnungen = r.warnungen ?? []
+      const r = await command('payroll.record_payment', { month: monat, posten: p.schluessel, date: am, bank_account_id: bankkonto_id() })
+      warnungen = r.warnings ?? []
       toast(t('lohn.z.vermerkt'))
       offen = ''
       am = ''
@@ -59,8 +59,8 @@
   async function zuordnen(p: Posten) {
     error = null
     try {
-      const r = await command('payroll.record_payment', { monat, posten: p.schluessel, bankumsatz_id: p.kandidat!.bankumsatz_id })
-      warnungen = r.warnungen ?? []
+      const r = await command('payroll.record_payment', { month: monat, posten: p.schluessel, bank_transaction_id: p.candidate!.bank_transaction_id })
+      warnungen = r.warnings ?? []
       toast(t('lohn.z.vermerkt'))
       await laden()
     } catch (x) {
@@ -70,7 +70,7 @@
   async function zuruecknehmen(p: Posten) {
     error = null
     try {
-      await command('payroll.roll_back_payment', { lohn_zahlung_id: p.bezahlt!.lohn_zahlung_id })
+      await command('payroll.roll_back_payment', { lohn_zahlung_id: p.paid!.lohn_zahlung_id })
       warnungen = []
       await laden()
     } catch (x) {
@@ -81,15 +81,15 @@
     error = null
     try {
       const verwendungszwecke = Object.fromEntries(Object.entries(zwecke).filter(([, v]) => v.trim()))
-      const d = await query('payroll.payment_file', { monat, gruppe, ausfuehrung, bankkonto_id: bankkonto_id(), verwendungszwecke })
+      const d = await query('payroll.payment_file', { month: monat, group: gruppe, ausfuehrung, bank_account_id: bankkonto_id(), verwendungszwecke })
       nichtErzeugt = d.nicht_erzeugt
-      speichern(new Blob([d.inhalt], { type: 'application/xml' }), d.dateiname)
+      speichern(new Blob([d.content], { type: 'application/xml' }), d.file_name)
     } catch (x) {
       error = x
     }
   }
-  const summe = $derived((z?.posten ?? []).reduce((s, p) => s + Math.round(Number(p.betrag) * 100), 0))
-  const ersterTag = (g: Schemas['LohnZahlungsgruppe']) => z?.posten.find((p) => p.gruppe === g && !p.bezahlt)?.faellig
+  const summe = $derived((z?.posten ?? []).reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0))
+  const ersterTag = (g: Schemas['LohnZahlungsgruppe']) => z?.posten.find((p) => p.group === g && !p.paid)?.due
 </script>
 
 <nav class="monate" aria-label={t('lohn.lauf.monat')}>
@@ -99,7 +99,7 @@
 </nav>
 
 {#if konten.length > 1}
-  <label class="field konto"><span>{t('lohn.z.konto')}</span><select bind:value={konto}>{#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name}</option>{/each}</select></label>
+  <label class="field konto"><span>{t('lohn.z.konto')}</span><select bind:value={konto}>{#each konten as k (k.bank_account_id)}<option value={k.bank_account_id}>{k.name}</option>{/each}</select></label>
 {/if}
 <Refusal {error} />
 <Warnungen {warnungen} />
@@ -146,26 +146,26 @@
     {#each z.posten as p (p.schluessel)}
       <li data-testid="zahlung">
         <span>
-          <span class="strong">{t(`lohn.z.${p.gruppe}`, { an: p.empfaenger })}</span><br />
-          <span class="small quiet">{p.regel}</span>
+          <span class="strong">{t(`lohn.z.${p.group}`, { an: p.empfaenger })}</span><br />
+          <span class="small quiet">{p.rule}</span>
           {#if p.lastschrift}<br /><span class="small">{t('lohn.z.lastschrift')}</span>{/if}
-          {#if p.hinweis && !p.bezahlt}<br /><span class="small attn" data-testid="zahlung-hinweis">{p.hinweis}</span>{/if}
-          {#if p.gruppe === 'beitraege' && !p.bezahlt && !p.lastschrift && p.verwendungszweck}
+          {#if p.notice && !p.paid}<br /><span class="small attn" data-testid="zahlung-hinweis">{p.notice}</span>{/if}
+          {#if p.group === 'beitraege' && !p.paid && !p.lastschrift && p.verwendungszweck}
             <label class="field zweck"><span class="small">{t('lohn.z.zweck')}</span><input value={zwecke[p.schluessel] ?? p.verwendungszweck} oninput={(e) => (zwecke[p.schluessel] = e.currentTarget.value)} maxlength="140" autocomplete="off" /></label>
-          {:else if p.verwendungszweck && !p.bezahlt}<br /><span class="small quiet">{t('lohn.z.zweck')}: {p.verwendungszweck}</span>{/if}
+          {:else if p.verwendungszweck && !p.paid}<br /><span class="small quiet">{t('lohn.z.zweck')}: {p.verwendungszweck}</span>{/if}
         </span>
         <span class="wann">
-          {#if p.bezahlt}
-            <span class="status an">{t('lohn.z.bezahlt', { datum: datum(p.bezahlt.datum) })}</span>
-          {:else if p.faellig}
-            <span class="status attn">{t('lohn.z.faellig', { datum: datum(p.faellig) })}</span>
+          {#if p.paid}
+            <span class="status an">{t('lohn.z.bezahlt', { datum: datum(p.paid.date) })}</span>
+          {:else if p.due}
+            <span class="status attn">{t('lohn.z.faellig', { datum: datum(p.due) })}</span>
           {:else}
             <span class="status">{t('lohn.z.ohne_tag')}</span>
           {/if}
         </span>
-        <span class="num amount">{geld(p.betrag)}</span>
+        <span class="num amount">{geld(p.amount)}</span>
         <span class="tun">
-          {#if p.bezahlt}
+          {#if p.paid}
             <button type="button" class="link-btn" onclick={() => zuruecknehmen(p)}>{t('lohn.z.zurueck')}</button>
           {:else if offen === p.schluessel}
             <form class="am" onsubmit={(e) => vermerken(e, p)}>
@@ -173,7 +173,7 @@
               <button class="btn primary">{t('lohn.z.vermerken')}</button>
             </form>
           {:else}
-            {#if p.kandidat}<button type="button" class="btn primary" onclick={() => zuordnen(p)}>{t('lohn.z.kandidat', { datum: datum(p.kandidat.buchungstag) })}</button>{/if}
+            {#if p.candidate}<button type="button" class="btn primary" onclick={() => zuordnen(p)}>{t('lohn.z.kandidat', { datum: datum(p.candidate.buchungstag) })}</button>{/if}
             <button type="button" class="btn" onclick={() => ((offen = p.schluessel), (am = ''))}>{t('lohn.z.vermerken')}</button>
           {/if}
         </span>
@@ -188,11 +188,11 @@
     <p class="actions left">
       {#each ['nettolohn', 'lohnsteuer', 'beitraege'] as const as g (g)}
         {@const tag = ersterTag(g)}
-        {#if tag && z.posten.some((p) => p.gruppe === g && !p.bezahlt && !p.lastschrift)}<button type="button" class="btn" onclick={() => datei(g, tag)}>{t(`lohn.z.datei.${g}`)}</button>{/if}
+        {#if tag && z.posten.some((p) => p.group === g && !p.paid && !p.lastschrift)}<button type="button" class="btn" onclick={() => datei(g, tag)}>{t(`lohn.z.datei.${g}`)}</button>{/if}
       {/each}
     </p>
     {#each nichtErzeugt as n (n.schluessel)}
-      <p class="note attn" data-testid="nicht-erzeugt">{t('lohn.z.nicht_erzeugt', { an: n.empfaenger, grund: n.grund })}</p>
+      <p class="note attn" data-testid="nicht-erzeugt">{t('lohn.z.nicht_erzeugt', { an: n.empfaenger, grund: n.reason })}</p>
     {/each}
   </section>
 

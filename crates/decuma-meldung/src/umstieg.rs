@@ -1677,8 +1677,8 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     // The hash covers what applying depends on, not the checklist.
     let mut h = serde_json::to_value(&analyse).map_err(internal)?;
     if let Some(o) = h.as_object_mut() {
-        o.remove("checkliste");
-        o.remove("zustand");
+        o.remove("checklist");
+        o.remove("state");
     }
     h["antworten_meldungen"] = json!(antworten_m);
     h["zuordnung"] = json!(zu);
@@ -1848,7 +1848,7 @@ impl Command for Anwenden {
         for (k, art, bez) in &s.konten_neu {
             ctx.ausfuehren(
                 "konto.create",
-                json!({ "betrieb_id": r.betrieb_id, "nummer": k, "art": art, "bezeichnung": bez }),
+                json!({ "betrieb_id": r.betrieb_id, "number": k, "kind": art, "name": bez }),
                 None,
             )
             .await?;
@@ -1926,7 +1926,7 @@ impl Command for Anwenden {
         for (meldung, m) in antworten.iter().filter(|(k, _)| erfassen.contains(k.as_str())) {
             ctx.ausfuehren(
                     "filing.record_external",
-                    json!({ "meldung": meldung, "uebermittelt_am": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
+                    json!({ "meldung": meldung, "transmitted_on": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
                     None,
                 )
                 .await?;

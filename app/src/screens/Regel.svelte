@@ -36,7 +36,7 @@
 
   // the form
   let name = $state('')
-  let art = $state<Daten['art']>('automatisierung')
+  let art = $state<Daten['kind']>('automatisierung')
   let ausloeser = $state('')
   let leaves = $state<Leaf[]>([])
   /** A condition that is not a flat "alle" of comparisons is edited as JSON. */
@@ -52,8 +52,8 @@
       const w = Array.isArray(l.wert) ? l.wert.join(', ') : String(l.wert ?? '')
       return l.feld && l.op ? { feld: l.feld, op: l.op, wert: /^-?\d+\.\d{2}$/.test(w) ? w.replace('.', ',') : w } : null
     }
-    if ('alle' in b) {
-      const ls = b.alle.map(leaf)
+    if ('all' in b) {
+      const ls = b.all.map(leaf)
       return ls.every(Boolean) ? (ls as Leaf[]) : null
     }
     const l = leaf(b)
@@ -61,29 +61,29 @@
   }
   function fuellen(d: Daten) {
     name = d.name
-    art = d.art
-    ausloeser = d.ausloeser
-    const f = flach(d.bedingung)
+    art = d.kind
+    ausloeser = d.trigger
+    const f = flach(d.condition)
     leaves = f ?? []
-    bedingungJson = f ? null : JSON.stringify(d.bedingung, null, 2)
-    befehl = d.aktion.command
-    payload = JSON.stringify(d.aktion.payload ?? {}, null, 2)
+    bedingungJson = f ? null : JSON.stringify(d.condition, null, 2)
+    befehl = d.action.command
+    payload = JSON.stringify(d.action.payload ?? {}, null, 2)
   }
 
   query('event.types', {}).then((x) => {
     typen = x
-    if (!ausloeser && id === 'neu') ausloeser = x[0]?.typ ?? ''
+    if (!ausloeser && id === 'neu') ausloeser = x[0]?.type ?? ''
   })
   const laden = () =>
-    query('rule.get', { regel_id: id }).then(
+    query('rule.get', { rule_id: id }).then(
       (r) => ((regel = r), fuellen(r)),
       (e) => (error = e),
     )
   const beginnen = () => (id === 'neu' ? (befehl = VORSCHLAEGE.automatisierung) : laden())
   beginnen()
 
-  const typ = $derived(typen.find((x) => x.typ === ausloeser))
-  const feldTyp = (f: string) => typ?.felder.find((x) => x.name === f)?.typ ?? 'text'
+  const typ = $derived(typen.find((x) => x.type === ausloeser))
+  const feldTyp = (f: string) => typ?.felder.find((x) => x.name === f)?.type ?? 'text'
   const wertVon = (l: Leaf): unknown => {
     if (l.op === 'eines_von') return l.wert.split(',').map((x) => x.trim()).filter(Boolean)
     if (feldTyp(l.feld) === 'betrag' && l.wert.includes(',')) return l.wert.trim().replace(/\./g, '').replace(',', '.')
@@ -92,14 +92,14 @@
   /** The Regel as it stands in the editor; a JSON error is shown, not sent. */
   const entwurf = $derived.by((): { daten: Daten | null; fehler: string | null } => {
     try {
-      const bedingung = bedingungJson !== null ? JSON.parse(bedingungJson) : leaves.length === 0 ? null : leaves.length === 1 ? { feld: leaves[0].feld, op: leaves[0].op, wert: wertVon(leaves[0]) } : { alle: leaves.map((l) => ({ feld: l.feld, op: l.op, wert: wertVon(l) })) }
-      return { daten: { name: name.trim(), art, ausloeser, bedingung, aktion: { command: befehl.trim(), payload: JSON.parse(payload || '{}') } } as Daten, fehler: null }
+      const bedingung = bedingungJson !== null ? JSON.parse(bedingungJson) : leaves.length === 0 ? null : leaves.length === 1 ? { feld: leaves[0].feld, op: leaves[0].op, wert: wertVon(leaves[0]) } : { all: leaves.map((l) => ({ feld: l.feld, op: l.op, wert: wertVon(l) })) }
+      return { daten: { name: name.trim(), kind: art, trigger: ausloeser, condition: bedingung, action: { command: befehl.trim(), payload: JSON.parse(payload || '{}') } } as Daten, fehler: null }
     } catch {
       return { daten: null, fehler: t('regel.json.fehler') }
     }
   })
   const json = $derived(entwurf.daten ? JSON.stringify(entwurf.daten, null, 2) : '')
-  const geaendertImEditor = $derived(!regel || JSON.stringify({ name: regel.name, art: regel.art, ausloeser: regel.ausloeser, bedingung: regel.bedingung ?? null, aktion: regel.aktion }) !== JSON.stringify(entwurf.daten))
+  const geaendertImEditor = $derived(!regel || JSON.stringify({ name: regel.name, art: regel.kind, ausloeser: regel.trigger, bedingung: regel.condition ?? null, aktion: regel.action }) !== JSON.stringify(entwurf.daten))
 
   // test run: valid for the definition it ran with
   let lauf = $state<{ von: string; r: Schemas['Testlauf'] } | null>(null)
@@ -108,7 +108,7 @@
     if (!entwurf.daten) return
     error = null
     try {
-      lauf = { von: json, r: await query('rule.test', { regel: entwurf.daten }) }
+      lauf = { von: json, r: await query('rule.test', { rule: entwurf.daten }) }
     } catch (e) {
       error = e
     }
@@ -132,13 +132,13 @@
     const daten = entwurf.daten
     return tun(async () => {
       if (regel) {
-        regel = await command('rule.update', { regel_id: regel.regel_id, regel: daten })
+        regel = await command('rule.update', { rule_id: regel.rule_id, rule: daten })
         fuellen(regel)
         toast(t('toast.gespeichert'))
       } else {
-        const r = await command('rule.create', { regel: daten })
+        const r = await command('rule.create', { rule: daten })
         toast(t('regel.angelegt'))
-        go(`/konto/automatisierung/regeln/${r.regel_id}`)
+        go(`/konto/automatisierung/regeln/${r.rule_id}`)
       }
       geaendert()
     })
@@ -147,15 +147,15 @@
     tun(async () => {
       if (!regel) return
       const pruefsumme = probe && probe.pruefsumme === regel.pruefsumme ? probe.pruefsumme : undefined
-      const r = an ? await command('rule.activate', { regel_id: regel.regel_id, pruefsumme }) : await command('rule.pause', { regel_id: regel.regel_id })
-      warnungen = r.warnungen ?? []
+      const r = an ? await command('rule.activate', { rule_id: regel.rule_id, pruefsumme }) : await command('rule.pause', { rule_id: regel.rule_id })
+      warnungen = r.warnings ?? []
       regel = r
       geaendert()
     }).finally(() => regel && laden())
 
   let taten = $state<Schemas['Tat'][] | null>(null)
   $effect(() => {
-    if (regel) query('rule.history', { regel_id: regel.regel_id }).then((x) => (taten = x), () => {})
+    if (regel) query('rule.history', { rule_id: regel.rule_id }).then((x) => (taten = x), () => {})
   })
   const titel = $derived(regel ? regel.name : t('regel.neu'))
 
@@ -168,45 +168,45 @@
   $effect(() => {
     void rnNeu
     if (!regel) return
-    const rid = regel.regel_id
-    void regel.aktiv
-    query('rule.rollback_preview', { regel_id: rid }).then((x) => (vorschau = x), () => {})
-    query('rule.rollbacks', { regel_id: rid }).then((x) => (rn = x), () => {})
+    const rid = regel.rule_id
+    void regel.active
+    query('rule.rollback_preview', { rule_id: rid }).then((x) => (vorschau = x), () => {})
+    query('rule.rollbacks', { rule_id: rid }).then((x) => (rn = x), () => {})
   })
   const letzte = $derived(rn[0])
-  const zurueck = $derived(letzte ? letzte.vorgaenge.filter((v) => v.offen).length : 0)
+  const zurueck = $derived(letzte ? letzte.cases.filter((v) => v.offen).length : 0)
   const erneut = () =>
     tun(async () => {
       if (!regel || !letzte) return
-      const r = await command('rule.apply_again', { regel_id: regel.regel_id, ruecknahme_id: letzte.ruecknahme_id })
-      toast(t('rn.erneut.done', { n: r.gebucht.length }))
+      const r = await command('rule.apply_again', { rule_id: regel.rule_id, rollback_id: letzte.rollback_id })
+      toast(t('rn.erneut.done', { n: r.posted.length }))
       rnNeu++
     })
 </script>
 
 {#if regel && vorschau && s[4] === 'ruecknahme'}
-  <Ruecknahme {regel} {vorschau} close={`${basis}/regeln/${regel.regel_id}`} fertig={() => (rnNeu++, laden(), geaendert())} />
+  <Ruecknahme {regel} {vorschau} close={`${basis}/regeln/${regel.rule_id}`} fertig={() => (rnNeu++, laden(), geaendert())} />
 {:else}
-<Sheet title={titel} sub={regel ? t(`regel.art.${regel.art}` as Key) : undefined} close={basis} {trail} wide>
+<Sheet title={titel} sub={regel ? t(`regel.art.${regel.kind}` as Key) : undefined} close={basis} {trail} wide>
   {#if regel}
     <p class="satzzeile" data-testid="satz">{regel.satz}</p>
     <div class="actions left">
-      <label class="switch"><input type="checkbox" role="switch" checked={regel.aktiv} disabled={busy} onchange={(e) => schalten(e.currentTarget.checked)} /><span>{t(regel.aktiv ? 'regel.an' : 'rule.paused')}</span></label>
-      <span class="quiet">{regel.aktiv ? t('regel.an.zeile') : regel.pausiert_grund === 'schleife' ? t('regel.schleife.zeile') : regel.pausiert_durch === 'downgrade' ? t('regel.downgrade.zeile') : t('regel.pausiert.zeile')}</span>
+      <label class="switch"><input type="checkbox" role="switch" checked={regel.active} disabled={busy} onchange={(e) => schalten(e.currentTarget.checked)} /><span>{t(regel.active ? 'regel.an' : 'rule.paused')}</span></label>
+      <span class="quiet">{regel.active ? t('regel.an.zeile') : regel.paused_reason === 'schleife' ? t('regel.schleife.zeile') : regel.paused_by === 'downgrade' ? t('regel.downgrade.zeile') : t('regel.pausiert.zeile')}</span>
     </div>
     {#if letzte}
-      <p class="note">{t('rn.stand', { datum: datum(letzte.am), n: letzte.anzahl, betrag: geld(letzte.brutto) })} {#if letzte.uebersprungen.length}{t('rn.offen', { n: letzte.uebersprungen.length })}{/if}</p>
+      <p class="note">{t('rn.stand', { datum: datum(letzte.am), n: letzte.count, betrag: geld(letzte.brutto) })} {#if letzte.uebersprungen.length}{t('rn.offen', { n: letzte.uebersprungen.length })}{/if}</p>
       {#if zurueck}
         <p class="actions left">
-          <button type="button" class="btn" disabled={!regel.aktiv || busy} onclick={erneut}>{t('rn.erneut')}</button>
-          <span class="quiet">{t(regel.aktiv ? 'rn.erneut.l' : 'rn.erneut.pause', { n: zurueck })}</span>
+          <button type="button" class="btn" disabled={!regel.active || busy} onclick={erneut}>{t('rn.erneut')}</button>
+          <span class="quiet">{t(regel.active ? 'rn.erneut.l' : 'rn.erneut.pause', { n: zurueck })}</span>
         </p>
       {/if}
     {/if}
-    {#if regel.aktiv}
+    {#if regel.active}
       <p class="quiet">{t('rn.pausieren.l')}</p>
-    {:else if vorschau?.anzahl || vorschau?.zeitraeume.some((z) => z.zustand === 'uebermittelt')}
-      <p class="actions left"><a class="btn" href={`${basis}/regeln/${regel.regel_id}/ruecknahme`}>{t('rn.do')}</a><span class="quiet">{t('rn.do.l')}</span></p>
+    {:else if vorschau?.count || vorschau?.periods.some((z) => z.state === 'uebermittelt')}
+      <p class="actions left"><a class="btn" href={`${basis}/regeln/${regel.rule_id}/ruecknahme`}>{t('rn.do')}</a><span class="quiet">{t('rn.do.l')}</span></p>
     {:else if vorschau}
       <p class="quiet">{t('rn.nichts')}</p>
     {/if}
@@ -227,7 +227,7 @@
       <legend>{t('regel.wenn')}</legend>
       <div class="field">
         <label for="r-ausloeser">{t('regel.ereignis')}</label>
-        <select id="r-ausloeser" bind:value={ausloeser}>{#each typen as x (x.typ)}<option value={x.typ}>{x.beschreibung}</option>{/each}</select>
+        <select id="r-ausloeser" bind:value={ausloeser}>{#each typen as x (x.type)}<option value={x.type}>{x.description}</option>{/each}</select>
       </div>
       {#if bedingungJson !== null}
         <div class="field"><label for="r-bed">{t('regel.bedingung.json')}</label><textarea id="r-bed" class="mono" rows="6" bind:value={bedingungJson}></textarea></div>
@@ -240,7 +240,7 @@
             <button type="button" class="link-btn" onclick={() => leaves.splice(i, 1)}>{t('regel.bedingung.weg')}<span class="sr"> {i + 1}</span></button>
           </div>
         {/each}
-        <p><button type="button" class="link-btn" onclick={() => leaves.push({ feld: typ?.felder[0]?.name ?? '', op: OPS[typ?.felder[0]?.typ ?? 'text'][0], wert: '' })}>{t(leaves.length ? 'regel.bedingung.und' : 'regel.bedingung.neu')}</button></p>
+        <p><button type="button" class="link-btn" onclick={() => leaves.push({ feld: typ?.felder[0]?.name ?? '', op: OPS[typ?.felder[0]?.type ?? 'text'][0], wert: '' })}>{t(leaves.length ? 'regel.bedingung.und' : 'regel.bedingung.neu')}</button></p>
       {/if}
     </fieldset>
     <fieldset>
@@ -261,8 +261,8 @@
   <section aria-labelledby="r-probe">
     <h3 id="r-probe" use:tip={t('regel.probe.tip')}>{t('regel.probe')}</h3>
     {#if probe}
-      <p role="status" data-testid="treffer">{t(probe.treffer ? 'regel.probe.n' : 'regel.probe.0', { n: probe.treffer, e: probe.ereignisse })}</p>
-      <Warnungen warnungen={probe.warnungen} />
+      <p role="status" data-testid="treffer">{t(probe.hits ? 'regel.probe.n' : 'regel.probe.0', { n: probe.hits, e: probe.events })}</p>
+      <Warnungen warnungen={probe.warnings} />
       {#if probe.faelle.length}
         <ul class="rows">
           {#each probe.faelle as f (f.event_id)}
@@ -284,9 +284,9 @@
           {#each taten as x, i (i)}
             <li class="row static">
               <span class="row-label">{datum(x.at, true)}</span>
-              <span class="row-value">{x.aktion} · {x.ergebnis === 'ok' ? t('regel.tat.ok') : t('regel.tat.abgelehnt')}{#if x.detail}{' · '}{x.detail}{/if}</span>
+              <span class="row-value">{x.action} · {x.result === 'ok' ? t('regel.tat.ok') : t('regel.tat.abgelehnt')}{#if x.detail}{' · '}{x.detail}{/if}</span>
               {#if x.objekt.buchung_id}<a class="btn" href={dorthin(`/auswertungen/journal/${x.objekt.buchung_id}`)}>{t('regel.tat.korrigieren')}</a>
-              {:else if x.objekt.vorgang_id}<a class="btn" href={`#/eingang/${x.objekt.vorgang_id}`}>{t('regel.tat.vorgang')}</a>{:else}<span></span>{/if}
+              {:else if x.objekt.case_id}<a class="btn" href={`#/eingang/${x.objekt.case_id}`}>{t('regel.tat.vorgang')}</a>{:else}<span></span>{/if}
             </li>
           {/each}
         </ul>

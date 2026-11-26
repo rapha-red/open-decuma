@@ -124,10 +124,7 @@ async fn the_open_edition_is_unlimited_by_default() {
         }
     }
     for _ in 0..700 {
-        assert_eq!(
-            s.call("beleg.get", "198.51.100.1", Some("dk.m.k.geheim")).await.0,
-            200
-        );
+        assert_eq!(s.call("beleg.get", "198.51.100.1", Some("dk.m.k.geheim")).await.0, 200);
     }
 }
 

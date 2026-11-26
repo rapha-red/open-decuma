@@ -34,6 +34,6 @@ abgerufen_am = 2026-01-05
 
 ## Rules
 
-- `decuma regelwerk-pruefen <DIR>` checks a folder and exits 1 with the findings: a file or entry without source URL or retrieval date, a file without `gueltig_ab`, overlapping ranges of the same `art` and `kennung`. CI runs it on this folder.
+- `decuma check-rule-data <DIR>` checks a folder and exits 1 with the findings: a file or entry without source URL or retrieval date, a file without `gueltig_ab`, overlapping ranges of the same `art` and `kennung`. CI runs it on this folder.
 - A loaded version (`art`, `kennung`, `gueltig_ab`) never changes. If a file changes a version that an installation has already loaded (content, `gueltig_bis`, source or Verifikationsstatus), the start fails. A correction is a new version with its own `gueltig_ab`.
 - Name files `<art>-<kennung>-<gueltig_ab>.toml`.

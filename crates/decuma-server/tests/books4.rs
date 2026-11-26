@@ -100,8 +100,7 @@ impl I {
             json!({ "valid_from": "2026-01-01", "besteuerungsart": besteuerung, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-            .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
         (t, m)
     }
     /// A Mandant with a Steuernummer and no master data from a date yet.
@@ -175,8 +174,7 @@ impl I {
             .await
             .unwrap();
         let d: Value = r.json().await.unwrap();
-        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
-            .await
+        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
     }
     /// A Beleg captured with one line; `bezahlt` "noch_offen", "bank", "bar".
     #[allow(clippy::too_many_arguments)]
@@ -345,9 +343,7 @@ async fn foreign_currency_at_the_monthly_rate() {
             .unwrap()
             .clone();
         netto.push(dec(&basis["amount"]));
-        let v = i
-            .q(&t, &m, "case.get", json!({ "case_id": r["case_id"] }))
-            .await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": r["case_id"] })).await;
         assert_eq!(v["umrechnung"]["waehrung"], "USD", "{v}");
         assert_eq!(v["umrechnung"]["quelle"], "regelwerk");
         let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": bel["beleg_id"] })).await;
@@ -370,9 +366,7 @@ async fn foreign_currency_at_the_monthly_rate() {
         .await;
     assert!(r["buchung_id"].is_null(), "{r}");
     let rf = r["question_id"].clone();
-    let v = i
-        .q(&t, &m, "case.get", json!({ "case_id": r["case_id"] }))
-        .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": r["case_id"] })).await;
     assert_eq!(v["state"], "rueckfrage");
     assert_eq!(v["questions"][0]["kind"], "kurs_fehlt");
     // The Eingang lists the amount in its own currency, never as euro.
@@ -741,7 +735,11 @@ async fn uneinbringlichkeit_verwalter_und_schuldner() {
     assert_eq!(s, 200, "{r}");
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "66").await["exakt"]), b("-190.00"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "37").await["gemeldet"]), b("190.00"));
-    assert_eq!(i.posten(&t, &m, &ids[1]).await["remainder"], "1190.00", "the debt stays");
+    assert_eq!(
+        i.posten(&t, &m, &ids[1]).await["remainder"],
+        "1190.00",
+        "the debt stays"
+    );
     i.ok(
         &t,
         &m,
@@ -819,12 +817,7 @@ async fn bewirtung_and_the_invoice_check() {
         "{r}"
     );
     let p = i
-        .q(
-            &t,
-            &m,
-            "invoice_check.get",
-            json!({ "beleg_id": bel["beleg_id"] }),
-        )
+        .q(&t, &m, "invoice_check.get", json!({ "beleg_id": bel["beleg_id"] }))
         .await;
     assert_eq!(p["kleinbetrag"], false, "{p}");
     // The section Ausgaben lists both invoices with payment state and check.
@@ -920,9 +913,7 @@ async fn kassenbuch() {
         .execute(&mut db)
         .await;
     assert!(u.is_err(), "the application role cannot change an entry");
-    let r = i
-        .ok(&t, &m, "cash_book.storno", json!({ "eintrag_id": erste }))
-        .await;
+    let r = i.ok(&t, &m, "cash_book.storno", json!({ "eintrag_id": erste })).await;
     assert_eq!(r["bestand"], "20.00", "{r}");
     let r = i
         .ok(
@@ -1122,7 +1113,10 @@ async fn rest_erlassen() {
         .await;
     }
     let erlass = |id: &Value, datum: &str, verzicht: bool| {
-        let (http, url) = (i.http.clone(), format!("{}/v1/commands/open_item.write_off_remainder", i.url));
+        let (http, url) = (
+            i.http.clone(),
+            format!("{}/v1/commands/open_item.write_off_remainder", i.url),
+        );
         let (t, m) = (t.clone(), m.clone());
         let p = json!({ "posten_id": id, "date": datum, "lieferant_verzichtet": verzicht });
         async move {
@@ -1161,9 +1155,7 @@ async fn rest_erlassen() {
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "86").await["exakt"]), b("-2.65"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "66").await["exakt"]), b("-0.19"));
     // A day in a filed period is refused.
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
     i.ok(
         &t,
         &m,
@@ -1421,11 +1413,8 @@ async fn kleindifferenz_regel() {
         .find(|x| x["template"] == "kleindifferenz_erlassen")
         .unwrap()
         .clone();
-    let r = i
-        .ok(&t, &m, "rule.create", json!({ "rule": vorlage["rule"] }))
-        .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] }))
-        .await;
+    let r = i.ok(&t, &m, "rule.create", json!({ "rule": vorlage["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     for (id, betrag) in [(&ids[1], "1188.81"), (&ids[2], "1184.05"), (&ids[3], "1188.81")] {
         i.ok(&t, &m, "payment.record", zahle(id, betrag)).await;
     }
@@ -1495,16 +1484,14 @@ async fn fixkosten_by_the_clock() {
     let t = i.uhr("2026-05-01T09:00:00Z", email).await;
     decuma_server::takt(&i.app).await;
     decuma_server::takt(&i.app).await;
-    let f = i.q(&t, &m, "recurring_expense.get", json!({ "recurring_expense_id": id })).await;
+    let f = i
+        .q(&t, &m, "recurring_expense.get", json!({ "recurring_expense_id": id }))
+        .await;
     let laeufe = f["laeufe"].as_array().unwrap();
     assert_eq!(laeufe.len(), 3, "{f}");
     assert!(laeufe.iter().all(|l| l["state"] == "erwartet"), "{f}");
     let journal = "journal.list";
-    assert_eq!(
-        i.q(&t, &m, journal, json!({})).await["total"],
-        0,
-        "the run never books"
-    );
+    assert_eq!(i.q(&t, &m, journal, json!({})).await["total"], 0, "the run never books");
     // The shipped Regel "Passende Bankumsätze zuordnen" is on: it links no payment that fits two
     // open rates either.
     let v = i.q(&t, &m, "rule.templates", json!({})).await;
@@ -1515,11 +1502,8 @@ async fn fixkosten_by_the_clock() {
         .find(|x| x["template"] == "bankumsatz_passt_zuordnen")
         .unwrap()
         .clone();
-    let r = i
-        .ok(&t, &m, "rule.create", json!({ "rule": vorlage["rule"] }))
-        .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] }))
-        .await;
+    let r = i.ok(&t, &m, "rule.create", json!({ "rule": vorlage["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     let u = i
         .liefern(
             &t,
@@ -1547,17 +1531,16 @@ async fn fixkosten_by_the_clock() {
         vec![(json!("2026-05-01"), json!(false)), (json!("2026-04-01"), json!(false))],
         "{a}"
     );
-    let f = i.q(&t, &m, "recurring_expense.get", json!({ "recurring_expense_id": id })).await;
+    let f = i
+        .q(&t, &m, "recurring_expense.get", json!({ "recurring_expense_id": id }))
+        .await;
     let maerz = &f["laeufe"][0];
     assert_eq!(
         (&maerz["termin"], &maerz["state"]),
         (&json!("2026-03-01"), &json!("erfuellt")),
         "{f}"
     );
-    assert_eq!(
-        f["laeufe"][2]["state"], "erwartet",
-        "another amount completes nothing"
-    );
+    assert_eq!(f["laeufe"][2]["state"], "erwartet", "another amount completes nothing");
     let bu = i
         .q(&t, &m, "buchung.get", json!({ "buchung_id": maerz["buchung_id"] }))
         .await;
@@ -2139,10 +2122,7 @@ async fn warten_auf_berichtigte_rechnung() {
             ),
         )
         .await;
-    assert!(
-        codes(&r).contains(&"waiting_for_amended_invoice".to_string()),
-        "{r}"
-    );
+    assert!(codes(&r).contains(&"waiting_for_amended_invoice".to_string()), "{r}");
     i.ok(
         &t,
         &m,

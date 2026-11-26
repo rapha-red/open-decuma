@@ -18,7 +18,7 @@
   let { id }: { id?: string } = $props()
 
   const LAENDER: Schemas['Land'][] = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH']
-  let zeilen = $state<Schemas['LstaListe']['zeilen']>([])
+  let zeilen = $state<Schemas['LstaListe']['rows']>([])
   let stand = $state<Schemas['LohnEinstellungen'] | null>(null)
   let error = $state<unknown>(null)
   let fehler = $state<unknown>(null)
@@ -28,7 +28,7 @@
   let sv = $state<Schemas['SvMeldung'][]>([])
   const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.schluessel === id.slice(3)) : undefined)
   async function svLaden() {
-    sv = (await query('sv_meldung.list', { jahr })).meldungen.filter((m) => !JAHRESMELDUNGEN.includes(m.art))
+    sv = (await query('sv_meldung.list', { year: jahr })).meldungen.filter((m) => !JAHRESMELDUNGEN.includes(m.kind))
   }
   // The proposal of the Anmeldungszeitraum (§ 41a Abs. 2 EStG): the person confirms it by saving.
   const v = $state({ jahr: String(jahr), art: 'vorjahr', lohnsteuer: '', monate: '12' })
@@ -41,8 +41,8 @@
     vorschlag = null
     try {
       vorschlag = await query('lohnsteuer_anmeldung.period_proposal', {
-        jahr: +v.jahr,
-        grundlage: v.art === 'vorjahr' ? { vorjahr: { lohnsteuer: zahl(v.lohnsteuer), monate: +v.monate } } : { neu: { lohnsteuer_erster_voller_monat: v.lohnsteuer.trim() ? zahl(v.lohnsteuer) : null } },
+        year: +v.jahr,
+        grundlage: v.art === 'prior_year' ? { vorjahr: { lohnsteuer: zahl(v.lohnsteuer), months: +v.monate } } : { neu: { lohnsteuer_erster_voller_monat: v.lohnsteuer.trim() ? zahl(v.lohnsteuer) : null } },
       })
     } catch (x) {
       vFehler = x
@@ -51,7 +51,7 @@
   async function laden() {
     try {
       stand = await query('payroll.settings', {})
-      const e = stand.staende.at(-1)?.einstellungen
+      const e = stand.staende.at(-1)?.settings
       Object.assign(f, {
         land: e?.land ?? '',
         u1: e?.u1_pflichtig ?? false,
@@ -66,7 +66,7 @@
         hjav: e?.uv_hoechstjahresarbeitsverdienst ?? '',
         schaetzung: e?.contribution_estimate ?? '',
       })
-      zeilen = (await query('lohnsteuer_anmeldung.list', {})).zeilen
+      zeilen = (await query('lohnsteuer_anmeldung.list', {})).rows
       await svLaden()
     } catch (e) {
       error = e
@@ -79,8 +79,8 @@
     fehler = null
     try {
       await command('payroll.set_settings', {
-        gueltig_ab: f.gueltig_ab,
-        einstellungen: {
+        valid_from: f.gueltig_ab,
+        settings: {
           land: f.land,
           u1_pflichtig: f.u1,
           anmeldungszeitraum: (f.zeitraum || null) as Schemas['Anmeldungszeitraum'] | null,
@@ -114,12 +114,12 @@
           <tr><th scope="col">{t('lohn.m.zeitraum')}</th><th scope="col">{t('lohn.m.stand')}</th><th scope="col">{t('lohn.m.frist')}</th><th scope="col" class="num">{t('lohn.m.betrag')}</th></tr>
         </thead>
         <tbody>
-          {#each zeilen as z (z.zeitraum)}
+          {#each zeilen as z (z.period)}
             <tr>
-              <td class="first"><a href={'#/lohn/meldungen/lsta-' + z.zeitraum}>{t('lohn.lsta.titel', { zeitraum: zeitraumName(z.zeitraum) })}</a></td>
-              <td><span class="status {zustand(z.zustand)}">{t(`lohn.zustand.${z.zustand}` as Key)}</span> <span class="small quiet">{z.naechster_schritt.text}</span></td>
+              <td class="first"><a href={'#/lohn/meldungen/lsta-' + z.period}>{t('lohn.lsta.titel', { zeitraum: zeitraumName(z.period) })}</a></td>
+              <td><span class="status {zustand(z.state)}">{t(`lohn.zustand.${z.state}` as Key)}</span> <span class="small quiet">{z.next_step.text}</span></td>
               <td>{z.frist ? datum(z.frist) : ''}</td>
-              <td class="num amount">{z.betrag !== null && z.betrag !== undefined ? geld(z.betrag) : ''}</td>
+              <td class="num amount">{z.amount !== null && z.amount !== undefined ? geld(z.amount) : ''}</td>
             </tr>
           {/each}
         </tbody>
@@ -141,7 +141,7 @@
     <ul class="rows sv">
       {#each sv as m (m.schluessel)}
         <li data-testid="sv-meldung">
-          <a href={'#/lohn/meldungen/sv-' + m.schluessel}>{m.titel}</a>
+          <a href={'#/lohn/meldungen/sv-' + m.schluessel}>{m.title}</a>
           <span class="small quiet">{m.formular}</span>
           <span class="status {m.vermerk ? 'an' : 'attn'}">{m.vermerk ? t('lohn.sv.am', { datum: datum(m.vermerk.am) }) : m.frist ? t('lohn.sv.frist', { datum: datum(m.frist) }) : ''}</span>
         </li>
@@ -167,14 +167,14 @@
   </form>
   <Refusal error={vFehler} />
   {#if vorschlag}
-    <p class="note" data-testid="vorschlag">{t('lohn.v.ergebnis', { betrag: geld(vorschlag.massgebende_lohnsteuer), zeitraum: t(`lohn.e.zeitraum.${vorschlag.vorschlag}` as Key) })}
-      <button type="button" class="link-btn" onclick={() => (f.zeitraum = vorschlag!.vorschlag)}>{t('lohn.v.uebernehmen')}</button></p>
+    <p class="note" data-testid="vorschlag">{t('lohn.v.ergebnis', { betrag: geld(vorschlag.massgebende_lohnsteuer), zeitraum: t(`lohn.e.zeitraum.${vorschlag.proposal}` as Key) })}
+      <button type="button" class="link-btn" onclick={() => (f.zeitraum = vorschlag!.proposal)}>{t('lohn.v.uebernehmen')}</button></p>
   {/if}
 </section>
 
 <section class="block">
   <h2 class="list-head">{t('lohn.e.titel')}</h2>
-  {#if aktuell}<p class="small quiet">{t('lohn.e.stand', { datum: datum(aktuell.gueltig_ab) })}</p>{/if}
+  {#if aktuell}<p class="small quiet">{t('lohn.e.stand', { datum: datum(aktuell.valid_from) })}</p>{/if}
   <form class="einrichtung" onsubmit={speichern}>
     <label class="field"><span>{t('lohn.e.land')}</span><select bind:value={f.land} required><option value="" disabled>{t('lohn.e.land.waehlen')}</option>{#each LAENDER as l (l)}<option value={l}>{t(`land.${l}` as Key)}</option>{/each}</select></label>
     <label class="field"><span>{t('lohn.e.zeitraum')}</span><select bind:value={f.zeitraum}><option value="">{t('lohn.e.zeitraum.offen')}</option>{#each ['monat', 'vierteljahr', 'jahr'] as const as z (z)}<option value={z}>{t(`lohn.e.zeitraum.${z}`)}</option>{/each}</select></label>

@@ -28,7 +28,7 @@ export const hinweis = $state<{ warnungen: Warnung[] }>({ warnungen: [] })
 const logos = new Map<string, Promise<string | null>>()
 export function logo(hash: string | null | undefined): Promise<string | null> {
   if (!hash) return Promise.resolve(null)
-  if (!logos.has(hash)) logos.set(hash, bild({ hash, medientyp: 'image/png' }).catch(() => null))
+  if (!logos.has(hash)) logos.set(hash, bild({ hash, media_type: 'image/png' }).catch(() => null))
   return logos.get(hash)!
 }
 

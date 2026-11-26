@@ -34,8 +34,8 @@ pub const SCOPES: &[&str] = &[
     "ledger_write",
     "money",
     "external_communication",
-    "sammelkorrektur",
-    "einreichung",
+    "bulk_correction",
+    "submission",
 ];
 
 fn klasse(s: &str) -> Option<Freigabeklasse> {

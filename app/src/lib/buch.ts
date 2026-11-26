@@ -67,18 +67,18 @@ export const eingabe = (c: number | null) => (c === null ? '' : lang() === 'de' 
 /** The Kategorien valid on a day, cached per day. */
 const kat = new Map<string, Promise<Kategorie[]>>()
 export function kategorien(datum = heute()): Promise<Kategorie[]> {
-  if (!kat.has(datum)) kat.set(datum, query('category.list', { datum }).then((r) => r.eintraege))
+  if (!kat.has(datum)) kat.set(datum, query('category.list', { date: datum }).then((r) => r.eintraege))
   return kat.get(datum)!
 }
 
 /** The original file of a page, saved under its hash. */
-export async function original(seite: { hash: string; medientyp: string }, name: string) {
-  const ext = seite.medientyp.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin'
+export async function original(seite: { hash: string; media_type: string }, name: string) {
+  const ext = seite.media_type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin'
   speichern(await datei(`/v1/files/${seite.hash}`), `${name}.${ext}`)
 }
 /** A page as a data URL for an <img>, since the instance allows no blob: images; null for a PDF. */
-export async function bild(seite: { hash: string; medientyp: string }): Promise<string | null> {
-  if (!seite.medientyp.startsWith('image/') || seite.medientyp === 'image/heic') return null
+export async function bild(seite: { hash: string; media_type: string }): Promise<string | null> {
+  if (!seite.media_type.startsWith('image/') || seite.media_type === 'image/heic') return null
   const b = await datei(`/v1/files/${seite.hash}`)
   return new Promise((ok) => {
     const r = new FileReader()

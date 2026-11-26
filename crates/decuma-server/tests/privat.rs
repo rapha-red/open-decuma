@@ -540,10 +540,7 @@ async fn freigabe_of_the_joint_erklaerung() {
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let f = i.ok(&t, &m, "est.release", frei(&l["stand_hash"])).await;
     assert_eq!(f["hash"], l["stand_hash"]);
-    assert_eq!(
-        i.q(&t, &m, "est.get_filing", mel.clone()).await["state"],
-        "freigegeben"
-    );
+    assert_eq!(i.q(&t, &m, "est.get_filing", mel.clone()).await["state"], "freigegeben");
 
     // A Beleg added to an Angabe changes no form value: still released.
     let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
@@ -556,10 +553,7 @@ async fn freigabe_of_the_joint_erklaerung() {
         .clone();
     i.ok(&t, &m, "input.set", json!({ "year": 2025, "id": lstb["id"], "kind": lstb["kind"], "bezug": lstb["bezug"], "werte": lstb["werte"], "beleg_ids": [Uuid::new_v4()] }))
         .await;
-    assert_eq!(
-        i.q(&t, &m, "est.get_filing", mel.clone()).await["state"],
-        "freigegeben"
-    );
+    assert_eq!(i.q(&t, &m, "est.get_filing", mel.clone()).await["state"], "freigegeben");
     // A changed value voids it.
     let mut w = lstb["werte"].clone();
     w["bruttoarbeitslohn"] = json!("60100.00");
@@ -670,12 +664,8 @@ async fn einzelveranlagung_has_two_meldungen() {
         .map(|x| x["meldung"].as_str().unwrap())
         .collect();
     assert_eq!(namen, ["est-2025-a", "est-2025-b"]);
-    let a = i
-        .q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" }))
-        .await;
-    let b = i
-        .q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-b" }))
-        .await;
+    let a = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" })).await;
+    let b = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-b" })).await;
     assert_ne!(a["stand_hash"], b["stand_hash"]);
     // Half of the joint Kinderbetreuung in each Meldung.
     let kb = |x: &Value| {
@@ -696,13 +686,11 @@ async fn einzelveranlagung_has_two_meldungen() {
     )
     .await;
     assert_eq!(
-        i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" }))
-            .await["state"],
+        i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" })).await["state"],
         "freigegeben"
     );
     assert_eq!(
-        i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-b" }))
-            .await["state"],
+        i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-b" })).await["state"],
         "entwurf"
     );
     let (s, _) = i
@@ -913,9 +901,7 @@ async fn refusals_warnings_and_hinweise() {
     .await;
     let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
     assert_eq!(e["incomplete"], true);
-    let l = i
-        .q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" }))
-        .await;
+    let l = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" })).await;
     let (s, r) = i
         .cmd(
             &t,
@@ -945,10 +931,10 @@ fn no_retrieval_from_the_finanzamt_and_no_forbidden_words() {
             e.name
         );
         if e.name.starts_with("est.")
-            || e.name.starts_with("erklaerung.")
-            || e.name.starts_with("angabe.")
-            || e.name.starts_with("hinweis.")
-            || e.name.starts_with("privat.")
+            || e.name.starts_with("tax_return.")
+            || e.name.starts_with("input.")
+            || e.name.starts_with("notice.")
+            || e.name.starts_with("private.")
         {
             assert!(
                 !text.contains("beratung") && !text.contains("steuerberater") && !text.contains("empfehl"),
@@ -1139,9 +1125,7 @@ async fn the_seeded_households() {
     assert_eq!(h["frist"]["lage"], "abgelaufen");
     assert!(h["frist"]["text"].as_str().unwrap().contains("abgelaufen"));
     // The Fristen query carries the Frist of the Erklärung (the Startseite reads it there too).
-    let fl = i
-        .q(&t, &vars["haushalt"], "frist.list", json!({ "year": 2025 }))
-        .await;
+    let fl = i.q(&t, &vars["haushalt"], "frist.list", json!({ "year": 2025 })).await;
     let est: Vec<&Value> = fl["fristen"]
         .as_array()
         .unwrap()
@@ -1251,9 +1235,9 @@ async fn readings_through_the_ports() {
         .map(|g| {
             (
                 g["feld"].as_str().unwrap().into(),
-                g["nummer"].as_str().unwrap().into(),
+                g["number"].as_str().unwrap().into(),
                 n(&g["wert"]),
-                g["zustand"].as_str().unwrap().into(),
+                g["state"].as_str().unwrap().into(),
                 g["uebernommen"].as_bool().unwrap(),
             )
         })

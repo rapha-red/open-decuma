@@ -6,7 +6,7 @@
   import Icon from './Icon.svelte'
   import Refusal from './Refusal.svelte'
 
-  let { seiten, name }: { seiten: { hash: string; medientyp: string }[]; name: string } = $props()
+  let { seiten, name }: { seiten: { hash: string; media_type: string }[]; name: string } = $props()
   let i = $state(0)
   let gross = $state(false)
   let src = $state<string | null>(null)
@@ -23,7 +23,7 @@
     {#if src}
       <button type="button" class="zoom" class:gross aria-pressed={gross} onclick={() => (gross = !gross)} aria-label={t('dokument.zoom')}><img {src} alt={t('scan.seite', { n: i + 1 })} /></button>
     {:else}
-      <div class="pdf"><Icon name="belege" size={40} /><span>{seite.medientyp === 'application/pdf' ? 'PDF' : seite.medientyp}</span></div>
+      <div class="pdf"><Icon name="belege" size={40} /><span>{seite.media_type === 'application/pdf' ? 'PDF' : seite.media_type}</span></div>
     {/if}
     <figcaption>
       {#if seiten.length > 1}

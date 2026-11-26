@@ -12,7 +12,7 @@ const KEYS = ['zr', 'von', 'bis', 'vvon', 'vbis', 'oa'] as const
 /** The month the Wirtschaftsjahr begins in, from the master data of today (null: not known yet). */
 const wj = $state<{ monat: number | null }>({ monat: null })
 export function wjLaden() {
-  query('master_data.valid', { datum: heute() }).then(
+  query('master_data.valid', { date: heute() }).then(
     (s) => (wj.monat = (s as { wirtschaftsjahr_beginn_monat?: number | null }).wirtschaftsjahr_beginn_monat ?? 1),
     () => (wj.monat = 1),
   )

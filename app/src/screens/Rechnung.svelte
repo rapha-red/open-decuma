@@ -31,7 +31,7 @@
   let warnungen = $state<Warnung[]>(hinweis.warnungen)
   hinweis.warnungen = []
   const laden = () =>
-    query('invoice.get', { rechnung_id: id }).then(
+    query('invoice.get', { invoice_id: id }).then(
       (x) => (r = x),
       (e) => (error = e),
     )
@@ -41,15 +41,15 @@
     () => {},
   )
 
-  const zustellung = $derived(r?.zustellungen.at(-1))
-  const versendbar = $derived(!!r && ['ausgestellt', 'nicht_zugestellt', 'gesendet', 'ueberfaellig'].includes(r.zustand) && r.art !== 'storno')
-  const folgbar = $derived(!!r && r.art !== 'storno' && !r.storniert_durch && !r.korrigiert_durch && r.zustand !== 'storniert')
+  const zustellung = $derived(r?.deliveries.at(-1))
+  const versendbar = $derived(!!r && ['ausgestellt', 'nicht_zugestellt', 'gesendet', 'ueberfaellig'].includes(r.state) && r.kind !== 'storno')
+  const folgbar = $derived(!!r && r.kind !== 'storno' && !r.storniert_durch && !r.korrigiert_durch && r.state !== 'storniert')
 
   async function herunterladen() {
     error = null
     try {
-      const a = await query('invoice.files', { rechnung_id: id })
-      for (const d of a.dateien) speichern(await datei(`/v1/files/${d.hash}`), d.name)
+      const a = await query('invoice.files', { invoice_id: id })
+      for (const d of a.files) speichern(await datei(`/v1/files/${d.hash}`), d.name)
     } catch (e) {
       error = e
     }
@@ -59,28 +59,28 @@
   async function xml() {
     error = null
     try {
-      const x = await query('invoice.xml_copy', { rechnung_id: id })
-      speichern(new Blob([x.inhalt], { type: x.medientyp }), x.name)
+      const x = await query('invoice.xml_copy', { invoice_id: id })
+      speichern(new Blob([x.content], { type: x.media_type }), x.name)
     } catch (e) {
       error = e
       alsERechnung = e instanceof Error && 'next_step' in e && String((e as { next_step?: string }).next_step ?? '').startsWith('Als E-Rechnung berichtigen')
     }
   }
   async function berichtigen() {
-    const n = await command('invoice.amend_as_e_invoice', { rechnung_id: id })
+    const n = await command('invoice.amend_as_e_invoice', { invoice_id: id })
     toast(t('re.als_e_rechnung.angelegt'))
-    go(`/einnahmen/rechnungen/${n.rechnung_id}`)
+    go(`/einnahmen/rechnungen/${n.invoice_id}`)
   }
   let senden = $state(false)
   async function sendenJetzt() {
-    const s = await command('invoice.send', { rechnung_id: id })
-    toast(t(s.zustand === 'nicht_zugestellt' ? 're.nicht_zugestellt' : 're.gesendet', { nr: r?.nummer ?? '' }))
+    const s = await command('invoice.send', { invoice_id: id })
+    toast(t(s.state === 'nicht_zugestellt' ? 're.nicht_zugestellt' : 're.gesendet', { nr: r?.number ?? '' }))
     await laden()
   }
   let markieren = $state(false)
   const m = $state({ datum: heute(), weg: 'post' as (typeof WEGE)[number] })
   async function markierenJetzt() {
-    await command('invoice.mark_as_sent', { rechnung_id: id, datum: m.datum, weg: m.weg })
+    await command('invoice.mark_as_sent', { invoice_id: id, date: m.datum, weg: m.weg })
     toast(t('re.markiert'))
     await laden()
   }
@@ -113,36 +113,36 @@
   }
   async function folgeJetzt() {
     const mitDatum = g.grund === 'entgelt_geaendert' || g.grund === 'steuer_zu_hoch'
-    const p = { rechnung_id: id, grund: g.grund, datum: mitDatum ? g.datum : undefined, empfaenger_unternehmer: g.grund === 'steuer_zu_hoch' ? g.unternehmer : undefined, aufwandskonto: g.grund === 'unberechtigter_steuerausweis' ? g.aufwand : undefined }
+    const p = { invoice_id: id, reason: g.grund, date: mitDatum ? g.datum : undefined, empfaenger_unternehmer: g.grund === 'steuer_zu_hoch' ? g.unternehmer : undefined, aufwandskonto: g.grund === 'unberechtigter_steuerausweis' ? g.aufwand : undefined }
     // A wrong tax and wrong details are corrected by a correcting document, the rest is reversed.
     const korrektur = ['angaben_falsch', 'steuer_zu_niedrig', 'steuer_zu_hoch'].includes(g.grund) || folgeArt === 'korrektur'
     const n = korrektur ? await command('invoice.correct', p) : await command('invoice.storno', p)
     toast(t(korrektur ? 're.korrektur.angelegt' : 're.storno.angelegt'))
-    go(`/einnahmen/rechnungen/${n.rechnung_id}`)
+    go(`/einnahmen/rechnungen/${n.invoice_id}`)
   }
   const quelle = $derived(r ? (r.eigene_nummer ? (r.quelle && r.quelle !== 'hochgeladen' ? r.quelle : t('re.quelle.hochgeladen')) : t('re.quelle.decuma')) : '')
 </script>
 
-{#if r?.zustand === 'entwurf'}
+{#if r?.state === 'entwurf'}
   <RechnungEditor entwurf={r} {close} {trail} fertig={() => ((warnungen = hinweis.warnungen), (hinweis.warnungen = []), laden())} />
 {:else}
-  <Sheet title={r?.nummer ?? t('re.titel')} sub={r && r.art !== 'rechnung' ? t(`re.art.${r.art}` as Key) : undefined} {close} {trail} wide>
+  <Sheet title={r?.number ?? t('re.titel')} sub={r && r.kind !== 'rechnung' ? t(`re.art.${r.kind}` as Key) : undefined} {close} {trail} wide>
     {#snippet kopf()}
-      {#if r}<span class="status {punkt(r.zustand)}" data-testid="zustand"><Glosse text={t(`re.zustand.${r.zustand}` as Key)} /></span><span class="hero-betrag" data-testid="brutto">{geld(r.summen.brutto)}</span>{/if}
+      {#if r}<span class="status {punkt(r.state)}" data-testid="zustand"><Glosse text={t(`re.zustand.${r.state}` as Key)} /></span><span class="hero-betrag" data-testid="brutto">{geld(r.totals.brutto)}</span>{/if}
     {/snippet}
     {#if r}
       <div class="neben schmal-links">
         <div class="links">
           <dl class="kv">
-            <div><dt>{t('re.kunde')}</dt><dd><a href={'#/einnahmen/kunden/' + r.kunde.geschaeftspartner_id}>{r.kunde.name}</a></dd></div>
+            <div><dt>{t('re.kunde')}</dt><dd><a href={'#/einnahmen/kunden/' + r.customer.business_partner_id}>{r.customer.name}</a></dd></div>
             <div><dt>{t('re.datum')}</dt><dd>{datum(r.rechnungsdatum)}</dd></div>
-            {#if r.faellig_am}<div><dt>{t('re.faellig')}</dt><dd>{datum(r.faellig_am)}</dd></div>{/if}
+            {#if r.due_on}<div><dt>{t('re.faellig')}</dt><dd>{datum(r.due_on)}</dd></div>{/if}
             <div><dt>{t('re.offen')}</dt><dd class="betrag" data-testid="offen">{geld(r.offen)}</dd></div>
             <div><dt>{t('re.quelle')}</dt><dd>{quelle}</dd></div>
             <div><dt>{t('re.format')}</dt><dd data-testid="format">{t(`re.format.${r.format ?? 'pdf'}` as Key)}</dd></div>
-            {#if r.grund}<div><dt>{t('re.grund')}</dt><dd>{t(`re.grund.${r.grund}` as Key)}{r.wirksam_am ? ` · ${datum(r.wirksam_am)}` : ''}</dd></div>{/if}
+            {#if r.reason}<div><dt>{t('re.grund')}</dt><dd>{t(`re.grund.${r.reason}` as Key)}{r.wirksam_am ? ` · ${datum(r.wirksam_am)}` : ''}</dd></div>{/if}
             {#if zustellung}
-              <div><dt>{t('re.zustellung')}</dt><dd data-testid="zustellung">{t(`re.weg.${zustellung.weg}` as Key)} · <span class="status {punkt(zustellung.zustand)}">{t(`re.zustellung.${zustellung.zustand}` as Key)}</span>{zustellung.grund ? ` · ${zustellung.grund}` : ''}{zustellung.an ? ` · ${zustellung.an}` : ''}</dd></div>
+              <div><dt>{t('re.zustellung')}</dt><dd data-testid="zustellung">{t(`re.weg.${zustellung.weg}` as Key)} · <span class="status {punkt(zustellung.state)}">{t(`re.zustellung.${zustellung.state}` as Key)}</span>{zustellung.reason ? ` · ${zustellung.reason}` : ''}{zustellung.an ? ` · ${zustellung.an}` : ''}</dd></div>
             {/if}
             {#if r.storno_von}<div><dt>{t('re.storno_von')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.storno_von}>{t('re.original')}</a></dd></div>{/if}
             {#if r.korrektur_von}<div><dt>{t('re.korrektur_von')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.korrektur_von}>{t('re.original')}</a></dd></div>{/if}
@@ -150,8 +150,8 @@
             {#if r.korrigiert_durch}<div><dt>{t('re.korrigiert_durch')}</dt><dd><a href={'#/einnahmen/rechnungen/' + r.korrigiert_durch}>{t('re.art.korrektur')}</a></dd></div>{/if}
             {#if r.buchung_id}<div><dt>{t('op.buchung')}</dt><dd><a href={'#/auswertungen/journal/' + r.buchung_id}>{t('re.zur_buchung')}</a></dd></div>{/if}
           </dl>
-          {#if r.naechster_schritt.code !== 'keiner'}
-            <Naechster text={r.naechster_schritt.text} attn={['zustellung_pruefen', 'mahnen'].includes(r.naechster_schritt.code)} action={r.naechster_schritt.code === 'mahnen' ? t('re.zum_mahnfall') : undefined} href={r.naechster_schritt.code === 'mahnen' ? '#/einnahmen/mahnungen/' + r.rechnung_id : undefined} />
+          {#if r.next_step.code !== 'keiner'}
+            <Naechster text={r.next_step.text} attn={['zustellung_pruefen', 'mahnen'].includes(r.next_step.code)} action={r.next_step.code === 'mahnen' ? t('re.zum_mahnfall') : undefined} href={r.next_step.code === 'mahnen' ? '#/einnahmen/mahnungen/' + r.invoice_id : undefined} />
           {/if}
           <Warnungen {warnungen} />
           <Refusal {error} />
@@ -166,7 +166,7 @@
               {#if angaben?.mail_konfiguriert === false}
                 <p class="quiet small" data-testid="ohne-mail">{t('re.ohne_mail')}</p>
               {:else}
-                <button type="button" class="btn primary" onclick={() => (senden = true)}>{t(r.zustand === 'ausgestellt' ? 're.senden' : 're.erneut_senden')}</button>
+                <button type="button" class="btn primary" onclick={() => (senden = true)}>{t(r.state === 'ausgestellt' ? 're.senden' : 're.erneut_senden')}</button>
               {/if}
               <button type="button" class="btn" onclick={() => (markieren = true)}>{t('re.markieren')}</button>
             </div>
@@ -182,7 +182,7 @@
           <!-- the files above the page they show (prototype): PDF, and the XRechnung of a PDF Rechnung -->
           <div class="actions left">
             <button type="button" class="btn" onclick={herunterladen}><Icon name="runterladen" size={18} />{t(r.format === 'xrechnung' ? 're.dateien' : 're.pdf')}</button>
-            {#if r.format === 'pdf' && r.art === 'rechnung'}<button type="button" class="btn" data-testid="xml-kopie" onclick={xml}><Icon name="runterladen" size={18} />{t('re.xml')}</button>{/if}
+            {#if r.format === 'pdf' && r.kind === 'rechnung'}<button type="button" class="btn" data-testid="xml-kopie" onclick={xml}><Icon name="runterladen" size={18} />{t('re.xml')}</button>{/if}
           </div>
           <Seite {r} logo={bildLogo} />
         </div>
@@ -193,7 +193,7 @@
   </Sheet>
 
   <Confirm bind:open={senden} title={t('re.frage.nur_senden')} action={t('re.senden')} onconfirm={sendenJetzt}>
-    <p>{t('re.frage.an', { kunde: r?.kunde.name ?? '', an: r?.kunde.email_rechnung ?? '–', format: 'PDF' })}</p>
+    <p>{t('re.frage.an', { kunde: r?.customer.name ?? '', an: r?.customer.email_invoice ?? '–', format: 'PDF' })}</p>
   </Confirm>
   <Confirm bind:open={fragen} title={t('re.grund.frage')} action={t(folgeArt === 'korrektur' || ['angaben', 'steuer'].includes(g.storno) ? 're.korrektur' : 're.storno')} disabled={!bereit} onconfirm={folgeJetzt}>
     <fieldset class="gruende">

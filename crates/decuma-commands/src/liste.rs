@@ -273,28 +273,28 @@ mod tests {
     #[test]
     fn filters_sort_pages_and_exports_the_same_rows() {
         let rows = vec![
-            json!({ "name": "Beta GmbH", "art": "gmbh", "am": "2026-02-01T09:00:00Z" }),
-            json!({ "name": "=Alpha, UG", "art": "ug", "am": "2026-01-01T09:00:00Z" }),
-            json!({ "name": "Gamma GmbH", "art": "gmbh", "am": "2026-03-01T09:00:00Z" }),
+            json!({ "name": "Beta GmbH", "kind": "gmbh", "am": "2026-02-01T09:00:00Z" }),
+            json!({ "name": "=Alpha, UG", "kind": "ug", "am": "2026-01-01T09:00:00Z" }),
+            json!({ "name": "Gamma GmbH", "kind": "gmbh", "am": "2026-03-01T09:00:00Z" }),
         ];
-        let l = q(json!({ "filter": { "art": ["gmbh"] }, "sortierung": "-name", "pro_seite": 1, "format": "csv" }))
+        let l = q(json!({ "filter": { "kind": ["gmbh"] }, "sorting": "-name", "per_page": 1, "format": "csv" }))
             .anwenden(rows.clone(), &SPALTEN)
             .unwrap();
         assert_eq!(
             (l.gesamt, l.alle, l.zeilen[0]["name"].as_str()),
             (2, 3, Some("Gamma GmbH"))
         );
-        assert_eq!(l.csv.unwrap(), "name,art\r\nGamma GmbH,gmbh\r\nBeta GmbH,gmbh\r\n");
+        assert_eq!(l.csv.unwrap(), "name,kind\r\nGamma GmbH,gmbh\r\nBeta GmbH,gmbh\r\n");
         let l = q(json!({ "text": "alpha", "von": "2026-01-01", "bis": "2026-01-31", "format": "csv" }))
             .anwenden(rows.clone(), &SPALTEN)
             .unwrap();
         assert_eq!(
             l.csv.unwrap(),
-            "name,art\r\n\"'=Alpha, UG\",ug\r\n",
+            "name,kind\r\n\"'=Alpha, UG\",ug\r\n",
             "quoted, and no formula"
         );
         assert!(
-            q(json!({ "sortierung": "kind" }))
+            q(json!({ "sorting": "kind" }))
                 .anwenden(rows.clone(), &SPALTEN)
                 .is_err()
         );
