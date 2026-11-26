@@ -2009,24 +2009,24 @@ async fn the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the
     .await;
     let gebucht = i.ok(&t, &m, "buchung.erfassen", bon(&b, None, "noch_offen")).await;
     assert!(gebucht["buchung_id"].is_string(), "{gebucht}");
-    // Paid on 15 July for a supply on 3 August: the period is the person's choice.
+    // A ticket paid on 28 June for the journey on 2 July: the period is the person's choice.
     let b2 = i.beleg(&t, &m, "LT-2").await;
-    let (s, f) = i
-        .cmd(&t, &m, "buchung.erfassen", bon(&b2, Some("2026-08-03"), "bar"))
-        .await;
+    let mut fahrt = json!({ "beleg_id": b2["beleg_id"], "bezahlt": "privat_ausgelegt", "belegdaten": {
+        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Bahn", "belegdatum": "2026-06-28", "leistungsdatum": "2026-07-02",
+        "rechnung_erhalten_am": "2026-06-28", "zeilen": [{ "kategorie": "buerobedarf", "brutto": "59.50", "steuersatz": "19" }] } });
+    let (s, f) = i.cmd(&t, &m, "buchung.erfassen", fahrt.clone()).await;
     assert_eq!(
         (
             s,
             f["detail"]
                 .as_str()
-                .is_some_and(|d| d.contains("vor der Leistung am 03.08.2026"))
+                .is_some_and(|d| d.contains("vor der Leistung am 02.07.2026"))
         ),
         (422, true),
         "{f}"
     );
-    let mut gewaehlt = bon(&b2, Some("2026-08-03"), "bar");
-    gewaehlt["prepaid_period"] = json!("supply");
-    let ok = i.ok(&t, &m, "buchung.erfassen", gewaehlt).await;
+    fahrt["prepaid_period"] = json!("supply");
+    let ok = i.ok(&t, &m, "buchung.erfassen", fahrt).await;
     assert!(ok["buchung_id"].is_string(), "{ok}");
     // A third receipt with stored Belegdaten and no day: listed with its proposal to confirm.
     let b3 = i.beleg(&t, &m, "LT-3").await;
