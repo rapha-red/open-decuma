@@ -491,7 +491,7 @@ async fn minijob_lauf() {
             &t,
             &m,
             "lohnsteuer_anmeldung.period_proposal",
-            json!({ "year": 2026, "grundlage": { "prior_year": { "lohnsteuer": "18000.00", "months": 12 } } }),
+            json!({ "year": 2026, "grundlage": { "vorjahr": { "lohnsteuer": "18000.00", "months": 12 } } }),
         )
         .await;
     assert_eq!((s, r["proposal"].as_str()), (200, Some("monat")), "{r}");

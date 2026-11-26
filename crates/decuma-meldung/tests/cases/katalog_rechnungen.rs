@@ -118,10 +118,10 @@ fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartn
         _ => "CH",
     };
     serde_json::from_value(json!({
-        "geschaeftspartner_id": "00000000-0000-0000-0000-000000000001",
-        "rollen": ["kunde"], "name": "Beispiel Kunde GmbH", "strasse": "Beispielweg 2", "plz": "54321",
-        "ort": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
-        "erstellt_am": "2026-01-01T00:00:00Z"
+        "business_partner_id": "00000000-0000-0000-0000-000000000001",
+        "roles": ["kunde"], "name": "Beispiel Kunde GmbH", "street": "Beispielweg 2", "postal_code": "54321",
+        "city": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
+        "created_at": "2026-01-01T00:00:00Z"
     }))
     .expect("Geschaeftspartner")
 }

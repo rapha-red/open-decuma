@@ -1927,7 +1927,7 @@
             "type": "string"
           },
           "question_id": {
-            "description": "The Rückfrage `start_date_missing` of the import.",
+            "description": "The Rückfrage `anfangsdatum_fehlt` of the import.",
             "format": "uuid",
             "type": "string"
           }
@@ -2663,14 +2663,14 @@
           "anschaffungsnah": {
             "$ref": "#/components/schemas/Anschaffungsnah"
           },
-          "nicht_abgezogen": {
+          "hinweise": {
+            "description": "Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
-          "notices": {
-            "description": "Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice.",
+          "nicht_abgezogen": {
             "items": {
               "type": "string"
             },
@@ -2686,19 +2686,6 @@
               "$ref": "#/components/schemas/Offen"
             },
             "type": "array"
-          },
-          "rows": {
-            "additionalProperties": false,
-            "patternProperties": {
-              "^\\d+$": {
-                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-                "type": [
-                  "string",
-                  "number"
-                ]
-              }
-            },
-            "type": "object"
           },
           "ueberschuss": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -2717,6 +2704,19 @@
               }
             ]
           },
+          "zeilen": {
+            "additionalProperties": false,
+            "patternProperties": {
+              "^\\d+$": {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "type": "object"
+          },
           "zurechnung": {
             "items": {
               "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -2732,13 +2732,13 @@
         },
         "required": [
           "objekt",
-          "rows",
+          "zeilen",
           "ueberschuss",
           "zurechnung",
           "abschreibung_basis",
           "anschaffungsnah",
           "nicht_abgezogen",
-          "notices",
+          "hinweise",
           "offen"
         ],
         "type": "object"
@@ -3178,10 +3178,6 @@
               "number"
             ]
           },
-          "period_until": {
-            "format": "date",
-            "type": "string"
-          },
           "summe_im_zeitraum": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -3191,11 +3187,15 @@
           },
           "ueberschritten": {
             "type": "boolean"
+          },
+          "zeitraum_bis": {
+            "format": "date",
+            "type": "string"
           }
         },
         "required": [
           "grenze",
-          "period_until",
+          "zeitraum_bis",
           "summe_im_zeitraum",
           "ueberschritten"
         ],
@@ -7193,6 +7193,9 @@
             "description": "Messbetrag and Gewerbesteuer come from the Bescheide.",
             "type": "boolean"
           },
+          "bezeichnung": {
+            "type": "string"
+          },
           "einkunftsart": {
             "anyOf": [
               {
@@ -7220,9 +7223,6 @@
               "number"
             ]
           },
-          "name": {
-            "type": "string"
-          },
           "person": {
             "format": "uint",
             "minimum": 0,
@@ -7231,7 +7231,7 @@
         },
         "required": [
           "person",
-          "name",
+          "bezeichnung",
           "gewinn",
           "aus_bescheid"
         ],
@@ -7963,7 +7963,7 @@
         "additionalProperties": false,
         "properties": {
           "question_id": {
-            "description": "The Rückfrage `posting_date_missing` of the import.",
+            "description": "The Rückfrage `buchungstag_fehlt` of the import.",
             "format": "uuid",
             "type": "string"
           },
@@ -10112,7 +10112,7 @@
               "number"
             ]
           },
-          "total": {
+          "summe": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -10141,7 +10141,7 @@
           "gewerbe",
           "vermietung",
           "sonstige",
-          "total"
+          "summe"
         ],
         "type": "object"
       },
@@ -13226,7 +13226,7 @@
             },
             "type": "array"
           },
-          "persons": {
+          "personen": {
             "description": "Indices of the Personen in this computation.",
             "items": {
               "format": "uint",
@@ -13285,7 +13285,7 @@
           }
         },
         "required": [
-          "persons",
+          "personen",
           "splitting",
           "einkuenfte",
           "summe_der_einkuenfte",
@@ -14852,7 +14852,7 @@
             "description": "Hauptvordruck, N, Vorsorgeaufwand, Sonderausgaben, Kind, Außergewöhnliche Belastungen,\nHaushaltsnahe Aufwendungen, V, R, S, G.",
             "type": "string"
           },
-          "name": {
+          "bezeichnung": {
             "description": "The official wording of the line, or the heading of the section where no line is documented.",
             "type": "string"
           },
@@ -14897,7 +14897,7 @@
         "required": [
           "schluessel",
           "anlage",
-          "name",
+          "bezeichnung",
           "wert",
           "quelle"
         ],
@@ -25021,11 +25021,11 @@
       "Offen": {
         "description": "A point the engine does not decide. The texts describe the household's case and never the\nstate of our sources (ADR 0039).",
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/OffenArt"
+          },
           "code": {
             "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/OffenArt"
           },
           "person": {
             "description": "The Person it belongs to (index), where it touches only her Meldung.",
@@ -25045,7 +25045,7 @@
         },
         "required": [
           "code",
-          "kind",
+          "art",
           "text",
           "text_en"
         ],
@@ -25948,7 +25948,7 @@
       "PersonStamm": {
         "additionalProperties": false,
         "properties": {
-          "date_of_birth": {
+          "geburtsdatum": {
             "default": null,
             "format": "date",
             "type": [
@@ -25992,6 +25992,9 @@
       },
       "Pflicht": {
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/PflichtArt"
+          },
           "elektronisch_pflicht": {
             "type": "boolean"
           },
@@ -26007,9 +26010,6 @@
               "null"
             ]
           },
-          "kind": {
-            "$ref": "#/components/schemas/PflichtArt"
-          },
           "nebeneinkuenfte": {
             "description": "Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -26020,7 +26020,7 @@
           }
         },
         "required": [
-          "kind",
+          "art",
           "fall",
           "elektronisch_pflicht",
           "nebeneinkuenfte"
@@ -29991,7 +29991,7 @@
               "number"
             ]
           },
-          "total": {
+          "summe": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -30015,7 +30015,7 @@
           "kinderbetreuung",
           "spenden",
           "pauschbetrag",
-          "total"
+          "summe"
         ],
         "type": "object"
       },
@@ -33557,6 +33557,13 @@
             },
             "type": "array"
           },
+          "gewaehlt": {
+            "$ref": "#/components/schemas/Veranlagungsart"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
           "meldungen": {
             "items": {
               "$ref": "#/components/schemas/MeldungStand"
@@ -33578,9 +33585,6 @@
             },
             "type": "array"
           },
-          "selected": {
-            "$ref": "#/components/schemas/Veranlagungsart"
-          },
           "unterschied": {
             "description": "Sum of the separate assessments minus the joint one (positive: joint is lower).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -33589,10 +33593,6 @@
               "number",
               "null"
             ]
-          },
-          "year": {
-            "format": "int32",
-            "type": "integer"
           },
           "zusammen": {
             "anyOf": [
@@ -33607,8 +33607,8 @@
           }
         },
         "required": [
-          "year",
-          "selected",
+          "jahr",
+          "gewaehlt",
           "einzeln",
           "anlagen_v",
           "renten",

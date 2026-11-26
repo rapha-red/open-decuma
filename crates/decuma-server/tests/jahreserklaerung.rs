@@ -263,7 +263,7 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
     let (s, r) = i.query(&t, &m, "ertragsteuer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(r["state"], "wartet_auf_jahresabschluss");
-    let angabe = |zeile: &str, art: &str, wert: Value| json!({ "meldungsart": art, "jahr": 2026, "zeile": zeile, "wert": wert, "grund": "Bescheid 2025" });
+    let angabe = |zeile: &str, art: &str, wert: Value| json!({ "meldungsart": art, "year": 2026, "zeile": zeile, "wert": wert, "reason": "Bescheid 2025" });
     let (s, r) = i
         .cmd(
             &t,
@@ -427,14 +427,14 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         &t,
         &m,
         "filing.set_input",
-        json!({ "meldungsart": "koerperschaftsteuererklaerung", "jahr": 2026, "zeile": "verlustvortrag", "wert": "0.00", "grund": "Neugründung 2026" }),
+        json!({ "meldungsart": "koerperschaftsteuererklaerung", "year": 2026, "zeile": "verlustvortrag", "wert": "0.00", "reason": "Neugründung 2026" }),
     )
     .await;
     i.ok(
         &t,
         &m,
         "filing.set_input",
-        json!({ "meldungsart": "gewerbesteuererklaerung", "jahr": 2026, "zeile": "fehlbetrag", "wert": "0.00", "grund": "Neugründung 2026" }),
+        json!({ "meldungsart": "gewerbesteuererklaerung", "year": 2026, "zeile": "fehlbetrag", "wert": "0.00", "reason": "Neugründung 2026" }),
     )
     .await;
     let (_, k2) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
@@ -631,7 +631,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             &t,
             &m,
             "filing.set_input",
-            json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": zeile, "wert": wert, "grund": grund }),
+            json!({ "meldungsart": "ebilanz", "year": 2026, "zeile": zeile, "wert": wert, "reason": grund }),
         )
         .await;
     }
@@ -639,7 +639,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         &t,
         &m,
         "filing.set_input",
-        json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": "steuerbilanz_abweichend", "wert": false, "grund": "Einheitsbilanz" }),
+        json!({ "meldungsart": "ebilanz", "year": 2026, "zeile": "steuerbilanz_abweichend", "wert": false, "reason": "Einheitsbilanz" }),
     )
     .await;
     let (_, eb) = i.query(&t, &m, "ebilanz.get", jahr.clone()).await;

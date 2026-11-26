@@ -520,11 +520,11 @@ async fn bescheid_vergleich_und_einspruch() {
             "bescheid.record",
             json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-03-01",
                 "bekanntgabeweg": "post", "angaben": {
-                    "zeilen": { "zu_versteuerndes_einkommen": "62120.00", "koerperschaftsteuer": "9318.00", "solidaritaetszuschlag": "512.49",
+                    "rows": { "zu_versteuerndes_einkommen": "62120.00", "koerperschaftsteuer": "9318.00", "solidaritaetszuschlag": "512.49",
                                 "angerechnete_vorauszahlungen_koerperschaftsteuer": "4000.00", "abschlusszahlung_koerperschaftsteuer": "5318.00" },
                     "erklaert": { "zu_versteuerndes_einkommen": "60120.00", "koerperschaftsteuer": "9018.00", "solidaritaetszuschlag": "495.99",
                                   "vorauszahlungen_koerperschaftsteuer": "4000.00" },
-                    "neue_vorauszahlungen": [{ "termin": "2027-06-10", "betrag": "2254.00" }],
+                    "neue_vorauszahlungen": [{ "termin": "2027-06-10", "amount": "2254.00" }],
                     "verbunden": ["Feststellung des verbleibenden Verlustvortrags"],
                     "erlaeuterungen": "Aufwendungen von 2.000,00 nicht als Betriebsausgaben anerkannt" } }),
         )
@@ -724,7 +724,7 @@ async fn steuerzahlungen_plan() {
             "bescheid.record",
             json!({ "steuerart": "koerperschaftsteuer", "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20",
                     "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": [
-                        { "termin": "2027-03-10", "betrag": "2254.00" }, { "termin": "2027-06-10", "betrag": "2254.00" } ] } }),
+                        { "termin": "2027-03-10", "amount": "2254.00" }, { "termin": "2027-06-10", "amount": "2254.00" } ] } }),
         )
         .await;
     let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
@@ -789,7 +789,7 @@ async fn steuerzahlung_bucht_einmal() {
             "bescheid.record",
             json!({ "steuerart": "koerperschaftsteuer", "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20",
                     "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": [
-                        { "termin": "2027-03-10", "betrag": "2254.00", "solidaritaetszuschlag": "123.97" } ] } }),
+                        { "termin": "2027-03-10", "amount": "2254.00", "solidaritaetszuschlag": "123.97" } ] } }),
         )
         .await;
     i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
@@ -981,7 +981,7 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                     &m,
                     "bescheid.record",
                     json!({ "steuerart": steuerart, "year": 2026, "kind": "jahresbescheid", "date": "2027-08-20", "bekanntgabeweg": "post",
-                            "angaben": { "zeilen": zeilen } }),
+                            "angaben": { "rows": zeilen } }),
                 )
                 .await;
             i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
@@ -1289,7 +1289,7 @@ async fn antraege_als_einreichungen() {
             &t,
             &m,
             "antrag.prepare",
-            json!({ "formular": "fristverlaengerung", "steuerart": "umsatzsteuer", "jahr": 2027, "bis": "2027-09-30",
+            json!({ "formular": "fristverlaengerung", "steuerart": "umsatzsteuer", "year": 2027, "bis": "2027-09-30",
                     "meldungsart": "umsatzsteuer_voranmeldung", "kennung": "2027-08" }),
         )
         .await;
@@ -1354,8 +1354,8 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
             &t,
             m,
             "antrag.prepare",
-            json!({ "formular": "fristverlaengerung", "steuerart": "einkommensteuer", "jahr": 2025, "bis": "2026-09-30",
-                    "meldungsart": "einkommensteuer", "kennung": vorher["zeitraum"]["kennung"] }),
+            json!({ "formular": "fristverlaengerung", "steuerart": "einkommensteuer", "year": 2025, "bis": "2026-09-30",
+                    "meldungsart": "einkommensteuer", "kennung": vorher["period"]["kennung"] }),
         )
         .await;
     let id = a["einreichung"]["id"].clone();

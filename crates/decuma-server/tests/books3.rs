@@ -651,7 +651,7 @@ async fn csv_import_preview_and_result() {
         .iter()
         .map(|s| s["feld"].as_str().unwrap())
         .collect();
-    assert_eq!(felder, ["name", "plz", "ort", "email_rechnung", "nicht_uebernehmen"]);
+    assert_eq!(felder, ["name", "postal_code", "city", "email_invoice", "nicht_uebernehmen"]);
     // No silent default: a Kunde row without kundenart is an error unless the import states it.
     let ohne = i
         .ok(

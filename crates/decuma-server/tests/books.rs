@@ -787,8 +787,8 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
     assert!(r.status().is_success());
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
     let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
-    assert_eq!(b["belegdaten"]["felder"]["brutto"]["state"], "bitte_pruefen");
-    assert_eq!(b["belegdaten"]["felder"]["aussteller"]["state"], "gelesen");
+    assert_eq!(b["belegdaten"]["felder"]["brutto"]["zustand"], "bitte_pruefen");
+    assert_eq!(b["belegdaten"]["felder"]["aussteller"]["zustand"], "gelesen");
     assert_eq!(b["state"], "gelesen", "no Vorschlag while a field needs a look");
     let gelesen: Vec<Value> = i
         .http
@@ -1095,7 +1095,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         "the footer with a Konto filter is its balance"
     );
     let csv = i.q(&t, &m, "journal.list", json!({ "format": "csv" })).await;
-    assert!(csv["csv"].as_str().unwrap().starts_with("nummer,datum,text,pos,konto"));
+    assert!(csv["csv"].as_str().unwrap().starts_with("number,date,text,pos,konto"));
     i.ende().await;
 }
 

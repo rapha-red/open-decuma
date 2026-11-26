@@ -67,7 +67,7 @@ RE_KEY = [
 
 NO_KEYS = {'crates/decuma-commands/src/chain.rs', 'crates/decuma-server/src/export.rs', 'scripts/verify_chain.py',
            'scripts/verify_export.py', 'scripts/verify_meldungsstand.py', 'crates/decuma-store/src/isolation.rs'}
-PROTECT = ('"meldungsart"', 'FORMAT_VERSION')
+PROTECT = ('"v": 1', '"v": FORMAT', 'FORMAT_VERSION')
 
 
 def protected_ranges(text):
@@ -75,10 +75,10 @@ def protected_ranges(text):
     the variable names of a seed's `merke` map (its values, result paths, follow the field names)."""
     out = [(m.start(), m.end()) for m in re.finditer(r'"merke":\s*\{[^{}]*\}', text)]
     # a Belegfeld `{wert, zustand}` of read Belegdaten keeps its keys
-    out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*\}', text)]
+    out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*"(?:zustand|state)"[^{}]*\}|\{[^{}]*"(?:zustand|state)"[^{}]*"wert"[^{}]*\}', text)]
     # stored Angabe values (`werte`) keep their German keys
     out += [(m.start(), m.end()) for m in re.finditer(r'\("[a-z_]+", json!\(\{[^{}]*\}\)\)', text)]
-    for m in re.finditer(r'"(?:werte?|angaben)":\s*\{', text):
+    for m in re.finditer(r'"werte?":\s*\{', text):
         depth, j = 0, m.end() - 1
         while j < len(text):
             depth += {'{': 1, '}': -1}.get(text[j], 0)
@@ -97,6 +97,11 @@ def protected_ranges(text):
         if any(p in block for p in PROTECT):
             out.append((m.start(), j))
     return sorted(out)
+
+
+def belegfeld(text):
+    """After key renames: a field of read Belegdaten keeps `zustand` (see protected_ranges)."""
+    return text
 
 
 def merke_values(text):
@@ -125,6 +130,7 @@ def key_sub(text):
 
 
 def key_sub_plain(text):
+    text = belegfeld(text)
     text = RE_KEY[0].sub(lambda m: '"' + F[m.group(1)] + '"' + m.group(2), text)
     text = RE_KEY[1].sub(lambda m: m.group(0).replace('"' + m.group(1) + '"', '"' + F[m.group(1)] + '"'), text)
     text = RE_KEY[2].sub(lambda m: m.group(1) + F[m.group(2)] + '"', text)
@@ -288,6 +294,9 @@ def edit(path, text):
         t = merke_values(t)
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
+        t = re.sub(r'(\["felder"\]\["[a-z_]+"\])\["state"\]', r'\1["zustand"]', t)
+        # an enum variant is a value, not a field: `grundlage: { vorjahr: ... }`
+        t = re.sub(r'("grundlage":\s*\{\s*)"prior_year"', r'\1"vorjahr"', t)
     if rel.endswith('.rs') and rel not in NO_KEYS:
         t = quoted_all(t)
     if rel.endswith('.rs') and not rel.startswith('sdk/'):
