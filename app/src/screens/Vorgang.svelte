@@ -10,7 +10,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, fragtErhalten, fragtLeistung, fragtVorab, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtLeistung, fragtVorab, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
@@ -259,7 +259,7 @@
   let mitNachtrag = $state(false)
   let nachtragDatei = $state<FileList | null>(null)
   const nt = $state({ belegdatum: '', netto: '', steuer: '', steuersatz: '19' })
-  const dez = (s: string) => (s.trim() ? s.trim().replace(/\.(?=\d{3})/g, '').replace(',', '.') : undefined)
+  const dez = (s: string) => (s.trim() ? typedNumber(s) : undefined)
   const abweichung = (antwort: string) =>
     tun(async () => {
       let nachtrag
@@ -281,7 +281,7 @@
   const kursEintragen = (e: SubmitEvent) => (
     e.preventDefault(),
     tun(async () => {
-      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, month: offen!.month!, exchange_rate: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
+      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, month: offen!.month!, exchange_rate: typedNumber(kurs.kurs), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
       zaehlen()
       if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
       await laden()

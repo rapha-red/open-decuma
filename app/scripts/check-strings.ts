@@ -1,5 +1,5 @@
 // Fails when a string lacks a language, carries an em dash or an exclamation mark, or when a
-// consequence line (folge.*) names no knowledge-base document. Run by `npm run check` in CI.
+// consequence line (folge.*) names no knowledge-base document. Run by `npm run check` (L0 and the gate).
 import { S } from '../src/lib/strings.ts'
 
 const fehler: string[] = []

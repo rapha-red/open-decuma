@@ -11,7 +11,7 @@
   import { seg, route, setQuery } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
@@ -141,7 +141,7 @@
   const beschliessen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, amount: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
+      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, amount: typedNumber(aus.betrag), ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges.map((g) => ({ ...g, anteil_prozent: typedNumber(g.anteil_prozent) })) })
       location.hash = `#/steuern/verwaltung/ausschuettung/${b.id}`
     }, t('toast.gespeichert'))
   }
@@ -194,7 +194,7 @@
     f === 'fristverlaengerung'
       ? { steuerart: af.steuerart, year: Number(af.jahr), bis: af.bis, rationale: af.begruendung }
       : f === 'vorauszahlung_anpassen'
-        ? { steuerart: af.steuerart, year: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), rationale: af.begruendung }
+        ? { steuerart: af.steuerart, year: Number(af.jahr), ...(af.einkommen ? { einkommen: typedNumber(af.einkommen) } : {}), rationale: af.begruendung }
         : f === 'bankverbindung'
           ? { bank_account_id: konto }
           : f === 'adresse'
@@ -282,7 +282,7 @@
   let externKz38 = $state('')
   let externAuf = $state(false)
   let blatt = $state<[string, string][] | null>(null)
-  const eingaben = () => (erwartet.trim() ? { erwartete_vorauszahlungen: erwartet.trim().replace(/\./g, '').replace(',', '.') } : {})
+  const eingaben = () => (erwartet.trim() ? { erwartete_vorauszahlungen: typedNumber(erwartet) } : {})
   $effect(() => {
     void neu
     if (teil !== 'antraege' || id !== 'dfv') return
@@ -859,7 +859,7 @@
     {#if !dfv || dfv.state === 'entwurf'}
       <p class="actions left"><button type="button" class="btn" aria-expanded={externAuf} onclick={() => (externAuf = !externAuf)}>{t('vw.dfv.extern')}</button></p>
       {#if externAuf}
-        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { year: dfvJahr, transmitted_on: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: externKz38.trim().replace(/\./g, '') } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
+        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { year: dfvJahr, transmitted_on: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: typedNumber(externKz38) } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
           <label class="field"><span>{t('vw.dfv.extern_am')}</span><input type="date" bind:value={externAm} required /></label>
           <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ticket} required /></label>
           <label class="field"><span>{t('vw.dfv.kz38')}</span><input inputmode="numeric" bind:value={externKz38} /></label>

@@ -190,6 +190,26 @@ fn orakel_skript(format: &str) -> Option<&'static str> {
     ORAKEL_FORMATE.iter().find(|(f, _)| *f == format).map(|(_, s)| *s)
 }
 
+/// Verdicts the oracle scripts reused from their cache and files they validated, from their
+/// `cache: N cached, M validated` lines; printed as one summary line so a cached run shows as one.
+static ORACLE_CACHE: [std::sync::atomic::AtomicUsize; 2] = [
+    std::sync::atomic::AtomicUsize::new(0),
+    std::sync::atomic::AtomicUsize::new(0),
+];
+
+pub(crate) fn oracle_cache_count(out: &str) {
+    for l in out.lines().filter_map(|l| l.strip_prefix("cache: ")) {
+        let n: Vec<usize> = l
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|x| x.parse().ok())
+            .collect();
+        if let [cached, validated] = n[..] {
+            ORACLE_CACHE[0].fetch_add(cached, std::sync::atomic::Ordering::Relaxed);
+            ORACLE_CACHE[1].fetch_add(validated, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 /// The verdict line of the oracle script per file: every file of every format case, one call per
 /// script (the first file costs the JVM or Arelle start). Runs only with DECUMA_ORAKEL=1.
 fn orakel_urteil(datei: &str) -> Option<String> {
@@ -222,6 +242,7 @@ fn orakel_urteil(datei: &str) -> Option<String> {
                     text.push_str(&String::from_utf8_lossy(&out.stdout));
                 }
             }
+            oracle_cache_count(&text);
             Some(
                 dateien
                     .values()
@@ -468,6 +489,13 @@ fn main() {
             format!(": {}", formate.join(", "))
         }
     );
+    if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
+        println!(
+            "oracle cache: {} verdicts cached, {} files validated (DECUMA_ORAKEL_FRISCH=1 validates all)",
+            ORACLE_CACHE[0].load(std::sync::atomic::Ordering::Relaxed),
+            ORACLE_CACHE[1].load(std::sync::atomic::Ordering::Relaxed)
+        );
+    }
     println!(
         "oracle cases: {} ported, {} pass, {} disagree ({})",
         kat.n + kn,

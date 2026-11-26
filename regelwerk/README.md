@@ -34,7 +34,7 @@ abgerufen_am = 2026-01-05
 
 ## Rules
 
-- `decuma check-rule-data <DIR>` checks a folder and exits 1 with the findings: a file or entry without source URL or retrieval date, a file without `gueltig_ab`, overlapping ranges of the same `art` and `kennung`. CI runs it on this folder.
+- `decuma check-rule-data <DIR>` checks a folder and exits 1 with the findings: a file or entry without source URL or retrieval date, a file without `gueltig_ab`, overlapping ranges of the same `art` and `kennung`. The local gate (`scripts/gate.sh`) runs it on this folder.
 - A loaded version (`art`, `kennung`, `gueltig_ab`) never changes. If a file changes a version that an installation has already loaded (content, `gueltig_bis`, source or Verifikationsstatus), the start fails. A correction is a new version with its own `gueltig_ab`.
 - Name files `<art>-<kennung>-<gueltig_ab>.toml`.
 - Nachtrag: entries added to a loaded version without changing it live in a rule set of their own, `<kennung>_nachtrag_<n>` of the same `art`, valid for the same days. Reading `<kennung>` applies every Nachtrag valid on the day, in the order of `n`: an entry with the `schluessel` of an entry replaces it, any other is added, before the entry its `vor` names where the order matters (`decuma_buchhaltung::regeln::version`). A Nachtrag never changes either; a further correction is the next Nachtrag.

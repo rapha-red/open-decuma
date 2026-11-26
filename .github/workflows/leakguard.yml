@@ -1,3 +1,5 @@
+# DISABLED: GitHub Actions are off for this repository (no hosted CI). The local gate
+# (scripts/gate.sh) runs these checks; this file is kept for a later re-enable.
 name: leakguard
 on:
   push:

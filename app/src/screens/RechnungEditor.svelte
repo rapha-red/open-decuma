@@ -9,7 +9,7 @@
   import { t } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { cent, dezimal, eingabe, geld, kategorien, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, eingabe, geld, typedNumber, kategorien, type Kategorie } from '../lib/buch'
   import { liste } from '../lib/liste'
   import { heute } from '../lib/mandant'
   import { hinweis, logo, type Partner, type Produkt, type Rechnung, type Rechnungsangaben, type Rechnungszeile } from '../lib/einnahmen.svelte'
@@ -89,8 +89,8 @@
     customer_id: kunde,
     positionen: zeilen.flatMap((z, i) => (vollstaendig(z) ? [{ z, i }] : [])).map(({ z, i }) => {
       const c = cent(z.preis)
-      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: z.menge || '1', preis_netto: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
-      return { name: z.bezeichnung.trim(), menge: z.menge || '1', einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
+      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: typedNumber(String(z.menge || '1')), preis_netto: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
+      return { name: z.bezeichnung.trim(), menge: typedNumber(String(z.menge || '1')), einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
     }),
     leistungsdatum: zeitraum || (art === 'anzahlung' && nichtVereinbart) ? undefined : leistungsdatum || undefined,
     leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
@@ -229,7 +229,7 @@
               </select>
             </label>
             <label><span class="sr">{t('re.menge', { n: i + 1 })}</span><input inputmode="decimal" bind:value={z.menge} aria-label={t('re.menge', { n: i + 1 })} /></label>
-            <span class="betrag">{geld((cent(z.preis) ?? 0) * (Number(String(z.menge).replace(',', '.')) || 0))}</span>
+            <span class="betrag">{geld((cent(z.preis) ?? 0) * (Number(typedNumber(String(z.menge))) || 0))}</span>
             <button type="button" class="icon-btn" disabled={zeilen.length < 2} onclick={() => zeilen.splice(i, 1)} aria-label={t('re.zeile.weg', { n: i + 1 })}><Icon name="close" size={16} /></button>
           </div>
           {#if !z.produkt_id}

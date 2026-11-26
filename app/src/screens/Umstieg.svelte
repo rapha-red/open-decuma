@@ -5,7 +5,8 @@
   // and applying needs a person (migration.apply, needs_human for programs).
   import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
+  import { canonicalNumber } from '../lib/number'
   import { go } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { heute } from '../lib/mandant'
@@ -84,7 +85,7 @@
       .split(/\r?\n/)
       .map((l) => l.split(/[;,\t]/).map((x) => x.trim().replace(/^"|"$/g, '')))
       .filter((f) => /^\d{4,9}$/.test(f[0] ?? '') && f[1])
-      .map((f) => ({ konto: f[0], saldo: f[1].includes(',') ? f[1].replace(/\./g, '').replace(',', '.') : f[1] }))
+      .map((f) => ({ konto: f[0], saldo: f[1].includes(',') ? canonicalNumber(f[1], 'de') : f[1] }))
   async function dateien(e: Event) {
     const files = [...((e.currentTarget as HTMLInputElement).files ?? [])]
     await tun(async () => {
@@ -102,7 +103,7 @@
     if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null }))
     else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null }))
     else if (q.kind === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.schluessel, kind: x.art, name: x.bez }))
-    else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? x.steuer.replace(',', '.') : null }))
+    else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? typedNumber(x.steuer) : null }))
   }
   const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
 
@@ -120,7 +121,7 @@
         .split(/[;\n]/)
         .map((p) => p.split('=').map((y) => y.trim()))
         .filter((p) => p[0] && p[1])
-        .map(([k, v]) => [k, v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v]),
+        .map(([k, v]) => [k, typedNumber(v)]),
     )
   async function melden(meldung: string, art: 'extern_abgegeben' | 'nicht_abgegeben') {
     const p = art === 'nicht_abgegeben' ? { umstieg_id: id!, meldung, answer: art } : { umstieg_id: id!, meldung, answer: art, transmitted_on: ext.am, transferticket: ext.ticket, werte: werte(ext.werte) }

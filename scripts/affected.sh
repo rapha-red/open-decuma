@@ -5,6 +5,7 @@
 #   scripts/affected.sh affected [base]   L1: L0, then the tests of the changed crates and every crate that
 #        depends on them (a changed test file alone: that test binary), the case runners, the Regelwerk
 #        check and the oracles where their inputs changed, and the Playwright specs the change reaches
+#        (desktop project; PW_PHONE=1 adds the phone project, which L2 always runs)
 # base defaults to origin/main. AFFECTED_PLAN=1 prints the selection and runs nothing.
 # Every step prints one result line (scripts/step.sh); the last line says ok or names the failed steps.
 set -uo pipefail
@@ -40,7 +41,8 @@ elif [ "$cases" = 1 ]; then step cases cargo test -q -p decuma-meldung --test ca
 if [ -n "$specs" ]; then
   step app-build bash -c 'cd app && npm run build'
   step server-build env DECUMA_REQUIRE_APP=1 cargo build -q -p decuma-server --bin decuma
+  # The desktop project only; the phone project (390 px) runs in L2, or here with PW_PHONE=1.
   # shellcheck disable=SC2046
-  step playwright bash -c "cd app && npx playwright test $(printf 'tests/%s.spec.ts ' $specs) --workers=${PW_WORKERS:-2} --reporter=line"
+  step playwright bash -c "cd app && npx playwright test $(printf 'tests/%s.spec.ts ' $specs) $([ "${PW_PHONE:-0}" = 1 ] || echo --project=desktop) --workers=${PW_WORKERS:-2} --reporter=line"
 fi
 step_end
