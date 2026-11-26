@@ -1,7 +1,8 @@
 // Privat 1: the Einkommensteuererklärung of a household in the browser. The base household of the
 // worked example typed through the interview, the result "Einfach" and "Im Detail", the Belege by
 // kind, the Freigabe of the joint Erklärung with the input sheet and the Transferticket, Konto >
-// Haushalt; German and English, at 390 and 1280 px (the two projects).
+// Haushalt, the entry forms of Anlage V, R and G; German and English, at 390 and 1280 px (the two
+// projects).
 import { test, expect, a11y, api, konto, keinQuerscrollen, lesung, png, stepUp } from './hilfe'
 import type { Page } from '@playwright/test'
 
@@ -155,7 +156,7 @@ test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async 
   await expect(page.getByTestId('hh-kinder')).toContainText('Kind Mustermann')
   await a11y(page)
   await page.goto('/#/privat/est/anlagen')
-  await expect(page.getByRole('link', { name: 'Zur API-Beschreibung' })).toHaveAttribute('href', '/v1/openapi.json')
+  await expect(page.getByRole('link', { name: 'Erfassen Anlage R: Renten' })).toHaveAttribute('href', '#/privat/est/anlagen/r')
   await a11y(page)
   // Frist in fristen.liste, as on the Startseite
   const f = (await api(page.request, 'queries', 'fristen.liste', { jahr: 2025 }, h)).body
@@ -194,4 +195,71 @@ test('Belege: eine gelesene Lohnsteuerbescheinigung zeigt ihre Werte und schreib
   const nach = (await api(page.request, 'queries', 'erklaerung.lesen', { jahr: 2025 }, h)).body
   const a = nach.angaben.find((x: { art: string }) => x.art === 'lohnsteuerbescheinigung')
   expect([a.werte.bruttoarbeitslohn, a.herkunft]).toEqual(['60500.00', 'beleg'])
+})
+
+/** Fills a text field of the open entry form by its label. */
+const fuelle = (page: Page, label: string | RegExp, wert: string) => page.getByTestId('anlage-formular').getByLabel(label, { exact: typeof label === 'string' }).fill(wert)
+
+test('Anlage V: ein Mietobjekt mit seinem Jahr ergibt den Überschuss des Rechenbeispiels', async ({ page }) => {
+  await haushalt(page)
+  await page.goto('/#/privat/est/anlagen')
+  await page.getByRole('link', { name: 'Erfassen Anlage V: Vermietung' }).click()
+  await page.getByRole('button', { name: 'Mietobjekt hinzufügen' }).click()
+  // the worked example of kb einkommensteuer/anlage-v-vermietung.md, "Anwendung": Überschuss 1.700 €
+  for (const [l, w] of [['Bezeichnung', 'Wohnung Musterweg'], ['Jahr der Fertigstellung des Gebäudes', '1995'], ['Übergang von Besitz, Nutzen und Lasten', '2021-07-01'], ['Anschaffungskosten mit Nebenkosten', '225000'], ['Davon Gebäudeanteil', '180000'], ['Miete ohne Umlagen', '9000'], ['Umlagen (Nebenkostenvorauszahlungen)', '1800'], ['Nachzahlung aus der Nebenkostenabrechnung', '120'], ['Schuldzinsen', '2400'], ['Umgelegte Kosten', '1800'], ['Nicht umgelegte Kosten', '360'], ['Fahrten zum Objekt', '4'], ['Einfache Entfernung in km', '25']] as const) await fuelle(page, l, w)
+  await fuelle(page, /^Anteil von \S+ in Prozent$/, '0')
+  await page.getByRole('button', { name: 'Reparatur hinzufügen' }).click()
+  await fuelle(page, 'Leistungsdatum', '2025-03-15')
+  await fuelle(page, 'Betrag ohne Umsatzsteuer', '1000')
+  await fuelle(page, 'Bezahlt im Jahr', '2026')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  // refused by the instance, naming the field; the object is kept and the retry updates it
+  await expect(page.getByTestId('anlage-formular').getByRole('alert')).toContainText('nach 2025 bezahlt')
+  await fuelle(page, 'Bezahlt im Jahr', '2025')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByTestId('anlage-formular')).toHaveCount(0)
+  await expect(page.locator('.hero')).toHaveText('1.700,00 €')
+  await expect(page.getByTestId('anlage-eingabe').locator('li')).toHaveCount(1)
+  await expect(page.getByTestId('anlage-eingabe')).toContainText('Miete 9.000,00 €')
+})
+
+test('Anlage R: eine gesetzliche Rente mit Beginn 2023 wird mit dem festen steuerfreien Teil besteuert', async ({ page }) => {
+  await haushalt(page)
+  await page.goto('/#/privat/est/anlagen/r')
+  await page.getByRole('button', { name: 'Rente hinzufügen' }).click()
+  // kb einkommensteuer/anlage-r-renten.md, "Anwendung": 24.000 minus 4.025 steuerfrei = 19.975, minus 102 Pauschbetrag
+  await page.getByLabel('Wer bezieht die Rente?').selectOption({ label: 'Erika Mustermann' })
+  for (const [l, w] of [['Beginn der Rente', '2023-03-01'], ['Rente 2025, brutto', '24000'], ['Davon Rentenanpassungsbetrag', '25000'], ['Rente im Jahr nach dem Beginn', '23000']] as const) await fuelle(page, l, w)
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByTestId('anlage-formular').getByRole('alert')).toContainText('Teil des Jahresbetrags')
+  await expect(page.getByLabel('Davon Rentenanpassungsbetrag')).toHaveAttribute('aria-invalid', 'true')
+  await fuelle(page, 'Davon Rentenanpassungsbetrag', '1000')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByTestId('anlage-formular')).toHaveCount(0)
+  await expect(page.locator('.hero')).toHaveText('19.873,00 €')
+  await a11y(page)
+  await keinQuerscrollen(page)
+})
+
+test('Anlage G: Gewinn und Hebesatz eines Betriebs ohne Bücher; ein Hebesatz unter dem Mindesthebesatz wird abgelehnt', async ({ page }) => {
+  const { h, max } = await haushalt(page)
+  expect((await api(page.request, 'commands', 'betrieb.anlegen', { bezeichnung: 'Muster Handel', person_id: max, taetigkeitsart: 'gewerbebetrieb' }, h)).status).toBe(200)
+  await page.goto('/#/privat/est/anlagen/g')
+  await page.reload()
+  await page.getByRole('button', { name: 'Gewinn erfassen Muster Handel' }).click()
+  await expect(page.getByRole('radio', { name: 'Anlage G: Gewerbebetrieb' })).toBeChecked()
+  await fuelle(page, 'Gewinn 2025', '30000')
+  await fuelle(page, 'Hebesatz der Gemeinde in Prozent', '100')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByTestId('anlage-formular').getByRole('alert')).toContainText('Mindesthebesatz')
+  await expect(page.getByLabel('Hebesatz der Gemeinde in Prozent')).toHaveAttribute('aria-invalid', 'true')
+  await fuelle(page, 'Hebesatz der Gemeinde in Prozent', '400')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('[data-code="gewerbesteuer_aus_hebesatz"]')).toBeVisible()
+  await expect(page.locator('.hero')).toHaveText('30.000,00 €')
+  await expect(page.getByTestId('gewerbesteuer')).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
 })
