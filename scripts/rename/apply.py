@@ -19,7 +19,7 @@ M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'map
 SKIP_DIRS = {'.git', 'target', 'node_modules', 'dist', 'test-results', 'adr', 'rename'}
 SKIP_FILES = {'openapi.json', 'api.gen.ts', 'types.py', 'types.rs', 'package-lock.json', 'Cargo.lock',
               # read the catalog or rule data, whose keys stay German
-              'datev-pruefen.py', 'katalog-port.py', 'regelwerk-versionen.py', 'bmf-kurse.py'}
+              'datev-pruefen.py', 'katalog-port.py', 'regelwerk-versionen.py', 'bmf-kurse.py', 'test_bmf_kurse.py'}
 EXT = ('.rs', '.ts', '.svelte', '.py', '.md', '.toml', '.json', '.sql', '.sh', '.yaml', '.yml', '.html', '.txt', '.snap')
 TEXTLIKE = ('Dockerfile', '.env.example')
 
