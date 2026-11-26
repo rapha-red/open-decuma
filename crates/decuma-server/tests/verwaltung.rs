@@ -1844,8 +1844,8 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     assert_eq!(plan["empfaenger"][0]["steuerart"], "gewerbesteuer");
 
     // a form name read more than the installation's span ago (default 365 days) warns; an API-Schlüssel
-    // outlives the session
-    let k = i.schluessel(&t, &m, json!([])).await;
+    // outlives the session (with a Freigabeklasse: a key without one only reads, ADR 0047)
+    let k = i.schluessel(&t, &m, json!(["einreichung"])).await;
     let a = i
         .ok(
             &k,
