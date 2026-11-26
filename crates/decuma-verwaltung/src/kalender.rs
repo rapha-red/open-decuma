@@ -227,8 +227,13 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                             Some(None) => "über der Schwelle".into(),
                             None => "unter der Schwelle".into(),
                         };
+                        let antwort = v
+                            .antwort
+                            .filter(|a| *a > v.vorjahr.max(v.laufend()))
+                            .map(|a| format!(", nach deiner Angabe {}", Sprache::De.eur(a)))
+                            .unwrap_or_default();
                         format!(
-                            "{name} {} {}, {jahr} bisher {} ({ab})",
+                            "{name} {} {}, {jahr} bisher {}{antwort} ({ab})",
                             jahr - 1,
                             Sprache::De.eur(v.vorjahr),
                             Sprache::De.eur(v.laufend())
@@ -419,36 +424,42 @@ async fn aus_buechern(ctx: &mut Ctx, jahr: i32) -> Result<Buecher, Error> {
         .fetch_all(ctx.db())
         .await?;
         let ids: Vec<Uuid> = zeilen.iter().map(|z| z.0).collect();
-        let zahlungen: Vec<(Uuid, Betrag, NaiveDate)> = sqlx::query_as(
-            "select posten_id, betrag, datum from zahlung where posten_id = any($1) and buchung_id <> posten_id",
-        )
-        .bind(&ids)
-        .fetch_all(ctx.db())
-        .await?;
-        let mut je: std::collections::BTreeMap<Uuid, (NaiveDate, Betrag, Betrag, bool)> = Default::default();
+        let zahlungen: Vec<(Uuid, Betrag, NaiveDate)> =
+            sqlx::query_as("select posten_id, betrag, datum from zahlung where posten_id = any($1)")
+                .bind(&ids)
+                .fetch_all(ctx.db())
+                .await?;
+        // Per Buchung: day, net expense, the open item (or else the gross, Soll), money moved itself.
+        let mut je: std::collections::BTreeMap<Uuid, (NaiveDate, Betrag, Betrag, Betrag, bool)> = Default::default();
         for (id, datum, konto, seite, betrag) in zeilen {
-            let e = je.entry(id).or_insert((datum, Betrag::ZERO, Betrag::ZERO, false));
+            let e = je
+                .entry(id)
+                .or_insert((datum, Betrag::ZERO, Betrag::ZERO, Betrag::ZERO, false));
             let vz = if seite == "soll" { betrag } else { -betrag };
             if aufwand.contains(&konto) {
                 e.1 += vz;
             }
+            if seite == "soll" {
+                e.3 += betrag;
+            }
             match rolle(&konto).as_deref() {
                 Some("verbindlichkeiten") => e.2 -= vz,
-                Some("bank" | "kasse" | "privateinlage") => e.3 = true,
+                Some("bank" | "kasse" | "privateinlage") => e.4 = true,
                 _ => {}
             }
         }
-        for (id, (datum, netto, brutto, geld)) in je {
-            let anteile: Vec<(NaiveDate, Betrag)> = if !brutto.is_zero() {
-                zahlungen
-                    .iter()
-                    .filter(|z| z.0 == id)
-                    .map(|z| (z.2, z.1 / brutto))
-                    .collect()
-            } else if geld {
+        for (id, (datum, netto, posten, soll, geld)) in je {
+            // A capture paid at once is its own payment (its gross in `zahlung`).
+            let basis = if posten.is_zero() { soll } else { posten };
+            let teile: Vec<(NaiveDate, Betrag)> = zahlungen
+                .iter()
+                .filter(|z| z.0 == id && !basis.is_zero())
+                .map(|z| (z.2, z.1 / basis))
+                .collect();
+            let anteile = if teile.is_empty() && geld {
                 vec![(datum, Betrag::ONE)]
             } else {
-                vec![]
+                teile
             };
             for (tag, anteil) in anteile {
                 if tag.year() == jahr - 1 {

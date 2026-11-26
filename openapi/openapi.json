@@ -30609,7 +30609,7 @@
               }
             ],
             "default": null,
-            "description": "A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,\nand the Änderung der Adresse drafts the notice. Days left out keep those given before; the\nAnschrift given in the same call is the new one."
+            "description": "A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,\nand the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the\nformer Anschrift, seat, Finanzamt and Steuernummer are kept from the first call."
           },
           "steuernummer": {
             "default": null,
@@ -30731,7 +30731,7 @@
               }
             ],
             "default": null,
-            "description": "A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,\nand the Änderung der Adresse drafts the notice. Days left out keep those given before; the\nAnschrift given in the same call is the new one."
+            "description": "A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,\nand the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the\nformer Anschrift, seat, Finanzamt and Steuernummer are kept from the first call."
           },
           "steuernummer": {
             "default": null,

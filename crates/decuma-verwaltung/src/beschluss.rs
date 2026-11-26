@@ -161,6 +161,16 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
             .to_string(),
         );
     }
+    let fehlbetrag = x.jahresergebnis < Betrag::ZERO;
+    if fehlbetrag {
+        fragen.push(
+            sp.pick(
+                "The year closes with a Jahresfehlbetrag: no distribution is proposed. Whether an older Gewinnvortrag may be distributed depends on your case.",
+                "Das Jahr schließt mit einem Jahresfehlbetrag: Decuma schlägt keine Ausschüttung vor. Ob aus einem älteren Gewinnvortrag ausgeschüttet werden darf, hängt von deinem Fall ab.",
+            )
+            .to_string(),
+        );
+    }
     fragen.extend([
         sp.pick(
             "The steuerliches Einlagekonto and amounts barred from distribution (§ 268 Abs. 8 HGB): depends on your case.",
@@ -191,12 +201,18 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
         bankguthaben,
         steuern_offen,
         fragen,
-        naechster_schritt: sp
-            .pick(
+        naechster_schritt: if fehlbetrag {
+            sp.pick(
+                "Adopt the year with the Jahresfehlbetrag carried forward (Feststellungsbeschluss).",
+                "Feststellungsbeschluss mit Vortrag auf neue Rechnung nehmen",
+            )
+        } else {
+            sp.pick(
                 "Prepare the Gesellschafterbeschluss.",
                 "Gesellschafterbeschluss vorbereiten",
             )
-            .into(),
+        }
+        .into(),
     })
 }
 

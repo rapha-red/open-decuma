@@ -2931,7 +2931,8 @@ async fn ausloeser_aus_den_buechern() {
         .await;
         ids.push(g);
     }
-    // Invoices of 2026 without Vorsteuer (Eigenbelege): 952,00 to the designer, open until paid; 3.570,00 to the GmbH.
+    // Invoices of 2026 without Vorsteuer (Eigenbelege): 952,00 and 476,00 to the designer, open until paid; 3.570,00 to
+    // the GmbH.
     let mut posten = vec![];
     for (g, brutto, tag) in [
         (&ids[0], "952.00", "2026-05-04"),
@@ -2951,7 +2952,13 @@ async fn ausloeser_aus_den_buechern() {
             .await;
         posten.push(e["buchung_id"].clone());
     }
-    // Paid in 2026, except the December invoice of 400,00 net, paid in 2027.
+    // A capture paid at once on its day: 47,60.
+    i.ok(&t, &m, "buchung.erfassen", json!({ "geschaeftspartner_id": &ids[0], "bezahlt": "privat_ausgelegt", "text": "Foto",
+        "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Foto" },
+        "belegdaten": { "belegdatum": "2026-08-03", "zeilen": [
+            { "kategorie": "buerobedarf", "brutto": "47.60", "steuersatz": "19", "steuerschluessel": "VST_KEINE" } ] } }))
+        .await;
+    // Paid in 2026, except the December invoice, paid in 2027.
     for (p, tag) in [
         (&posten[0], "2026-05-20"),
         (&posten[1], "2027-01-12"),
@@ -2980,7 +2987,7 @@ async fn ausloeser_aus_den_buechern() {
         "rule of § 24 not answered: any Entgelt counts. {k}"
     );
     assert!(
-        k["hinweis"].as_str().unwrap().contains("952,00"),
+        k["hinweis"].as_str().unwrap().contains("999,60"),
         "paid in 2026, not to the GmbH: {k}"
     );
     assert!(k["frage"].as_str().unwrap().contains("§ 24 Abs. 2 KSVG"), "{k}");
@@ -2992,6 +2999,6 @@ async fn ausloeser_aus_den_buechern() {
             json!({ "kuenstlersozialabgabe_grundlage": "abs2" }),
         )
         .await);
-    assert_eq!(k["trifft_zu"], false, "952,00 under the limit of Abs. 2: {k}");
+    assert_eq!(k["trifft_zu"], false, "999,60 under the limit of Abs. 2: {k}");
     i.ende().await;
 }

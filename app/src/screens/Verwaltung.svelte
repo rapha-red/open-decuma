@@ -507,7 +507,7 @@
         <button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(fest!.text).then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button>
         <button type="button" class="btn" onclick={() => print()}>{t('vw.aus.drucken')}</button>
       </p>
-      <p class="quiet">{fest.hinweis} {t('vw.ab2.fest.mit')}</p>
+      <p class="quiet">{fest.hinweis} {Number(fest.jahresueberschuss) >= 0 ? t('vw.ab2.fest.mit') : ''}</p>
     {/if}
     <h3 class="titel">{t('vw.ab2.andro')}</h3>
     {#each androhungen as a (a.id)}

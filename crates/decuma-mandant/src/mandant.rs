@@ -557,8 +557,8 @@ pub struct StammdatenPayload {
     #[serde(default)]
     pub zugegangen_am: Option<NaiveDate>,
     /// A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
-    /// and the Änderung der Adresse drafts the notice. Days left out keep those given before; the
-    /// Anschrift given in the same call is the new one.
+    /// and the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the
+    /// former Anschrift, seat, Finanzamt and Steuernummer are kept from the first call.
     #[serde(default)]
     pub sitzverlegung: Option<crate::sitzverlegung::Sitzverlegung>,
 }
@@ -612,11 +612,16 @@ impl Command for StammdatenSetzen {
                 .await?
                 .flatten();
                 let mut v = alt.unwrap_or_else(|| {
-                    let anschrift = [strasse.as_deref(), plz.as_deref(), ort.as_deref()]
+                    let ort_ = [plz.as_deref(), ort.as_deref()]
                         .into_iter()
                         .flatten()
                         .collect::<Vec<_>>()
                         .join(" ");
+                    let anschrift = [strasse.as_deref().unwrap_or_default(), &ort_]
+                        .into_iter()
+                        .filter(|x| !x.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     json!({
                         "bisherige_anschrift": anschrift,
                         "bisheriger_sitz": ort,
@@ -748,17 +753,8 @@ impl Command for StammdatenSetzen {
         .bind(Value::Object(zugang))
         .execute(ctx.db())
         .await?;
-        if let Some(mut v) = verlegung {
+        if let Some(v) = verlegung {
             let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-            if p.strasse.is_some() || p.plz.is_some() || p.ort.is_some() {
-                v["neue_anschrift"] = json!(
-                    [p.strasse.as_deref(), p.plz.as_deref(), p.ort.as_deref()]
-                        .into_iter()
-                        .flatten()
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                );
-            }
             sqlx::query(
                 "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, 'sitzverlegung', $3, $4, $5)",
             )

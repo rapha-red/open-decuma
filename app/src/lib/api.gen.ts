@@ -17786,8 +17786,8 @@ export interface components {
             registernummer?: string | null;
             /**
              * @description A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
-             *     and the Änderung der Adresse drafts the notice. Days left out keep those given before; the
-             *     Anschrift given in the same call is the new one.
+             *     and the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the
+             *     former Anschrift, seat, Finanzamt and Steuernummer are kept from the first call.
              * @default null
              */
             sitzverlegung?: components["schemas"]["Sitzverlegung"] | null;
@@ -17845,8 +17845,8 @@ export interface components {
             registernummer?: string | null;
             /**
              * @description A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
-             *     and the Änderung der Adresse drafts the notice. Days left out keep those given before; the
-             *     Anschrift given in the same call is the new one.
+             *     and the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the
+             *     former Anschrift, seat, Finanzamt and Steuernummer are kept from the first call.
              * @default null
              */
             sitzverlegung?: components["schemas"]["Sitzverlegung"] | null;
