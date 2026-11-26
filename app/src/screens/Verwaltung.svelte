@@ -254,13 +254,24 @@
   type K = Schemas['Knoten']
   const ebBaum = (k: K): Knoten => ({ id: k.position, bezeichnung: k.bezeichnung, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(ebBaum), konten: k.konten })
   const ebKonto = (k: string) => href(`/auswertungen/bilanz/${k}`, { zr: 'eigen', von: eb?.stichtag, bis: eb?.stichtag })
-  const ebPdf = () =>
+  // A refusal of the downloads shows beside their buttons, not at the top of the long screen.
+  let ebError = $state<unknown>(null)
+  const ebTun = (f: () => Promise<void>) =>
     tun(async () => {
+      ebError = null
+      try {
+        await f()
+      } catch (e) {
+        ebError = e
+      }
+    })
+  const ebPdf = () =>
+    ebTun(async () => {
       const r = await query('opening_balance_sheet.get', { form: ebForm, format: 'pdf' })
       if (r.datei) speichern(new Blob([Uint8Array.from(atob(r.datei.inhalt), (c) => c.charCodeAt(0))], { type: r.datei.medientyp }), r.datei.dateiname)
     })
   const ebXbrl = () =>
-    tun(async () => {
+    ebTun(async () => {
       const d = await query('opening_balance_sheet.export_ebilanz', {})
       speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
     })
@@ -602,6 +613,7 @@
           <button type="button" class="btn" disabled={busy} data-testid="eb-pdf" onclick={ebPdf}>{t('vw.eb.pdf')}</button>
           <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
         </p>
+        <Refusal error={ebError} id="eb-fehler" />
       {:else}
         <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}</p>
       {/if}
