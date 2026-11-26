@@ -1655,15 +1655,12 @@ impl Command for Bilanz {
 #[serde(deny_unknown_fields)]
 pub struct BwaRegel {
     pub schluessel: String,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// konten, summe, ueberschrift, nicht_zugeordnet.
-    #[serde(rename = "kind")]
     pub art: String,
     #[serde(default)]
     pub bereiche: BTreeMap<String, Vec<String>>,
     #[serde(default)]
-    #[serde(rename = "total")]
     pub summe: Vec<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<regeln::Quelle>,

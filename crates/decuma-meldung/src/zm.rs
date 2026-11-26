@@ -52,14 +52,14 @@ impl Definition {
     pub fn aus_eintraegen(gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
         let (mut arten, mut rundung, mut datei) = (vec![], None, None);
         for v in inhalt {
-            match v["type"].as_str() {
+            match v["typ"].as_str() {
                 Some("art") => arten.push(serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["key"]))?),
                 Some("parameter") if v["schluessel"] == "betrag_rundung" => {
                     rundung = v["wert"].as_str().map(String::from)
                 }
                 Some("datei") => {
                     let mut v = v.clone();
-                    v.as_object_mut().map(|o| o.remove("type"));
+                    v.as_object_mut().map(|o| o.remove("typ"));
                     datei = Some(serde_json::from_value(v).map_err(|e| format!("datei: {e}"))?)
                 }
                 t => return Err(format!("{}: typ {t:?}", v["schluessel"])),
@@ -515,7 +515,7 @@ impl Stand {
         } else if self.f.gueltige(&self.hash).is_some() {
             "freigegeben"
         } else if !self.f.gesendet.is_empty() {
-            "amendment_needed"
+            "berichtigung_noetig"
         } else {
             "entwurf"
         }
@@ -839,7 +839,7 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
             ),
             Some(format!("{}/freigabe", route(&s.meldung))),
         ),
-        "amendment_needed" => schritt(
+        "berichtigung_noetig" => schritt(
             "berichtigen",
             tx(
                 sp,

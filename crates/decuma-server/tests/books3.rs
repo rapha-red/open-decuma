@@ -1095,7 +1095,7 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|f| f["feld"] == "e_invoice"),
+            .any(|f| f["feld"] == "e_rechnung"),
         "the Storno takes its reference from the original: {st}"
     );
     i.ok(
@@ -1128,7 +1128,7 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|f| f["feld"] == "e_invoice"),
+            .any(|f| f["feld"] == "e_rechnung"),
         "{e}"
     );
     i.ok(
@@ -1401,7 +1401,7 @@ async fn tax_shown_too_high_or_without_right() {
 async fn pdf_for_2027_needs_the_recorded_turnover() {
     let i = start("2027-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("pdf2027@example.com", false).await;
-    let k = i.kunde(&t, &m, json!({ "e_invoice": "pdf" })).await;
+    let k = i.kunde(&t, &m, json!({ "e_rechnung": "pdf" })).await;
     let e = i
         .ok(
             &t,
@@ -1734,7 +1734,7 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
     let email = "xmlkopie@example.com";
     let i = start("2026-12-20T09:00:00Z").await;
     let (t, m) = i.mandant(email, false).await;
-    let k = i.kunde(&t, &m, json!({ "e_invoice": "pdf", "number": "KD-7" })).await;
+    let k = i.kunde(&t, &m, json!({ "e_rechnung": "pdf", "number": "KD-7" })).await;
     let e = i
         .ok(
             &t,

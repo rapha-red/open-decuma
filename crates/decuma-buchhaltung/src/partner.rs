@@ -224,7 +224,7 @@ fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
         ustid_pruefung: pruefung.map(serde_json::from_value).transpose().map_err(internal)?,
         leitweg_id: z.try_get("leitweg_id")?,
         e_rechnung: z
-            .try_get::<Option<String>, _>("e_invoice")?
+            .try_get::<Option<String>, _>("e_rechnung")?
             .as_deref()
             .map(aus_text)
             .transpose()?,

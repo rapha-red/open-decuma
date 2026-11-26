@@ -975,7 +975,7 @@ async fn loesen_in_a_festgeschriebenen_period() {
         .ok(&t, &m, "bank_transaction.unassign", json!({ "umsatz_id": u[0] }))
         .await;
     assert_eq!(codes(&g), ["period_already_filed"]);
-    assert_eq!(i.q(&t, &m, "filing.get", mel).await["state"], "amendment_needed");
+    assert_eq!(i.q(&t, &m, "filing.get", mel).await["state"], "berichtigung_noetig");
     i.ende().await;
 }
 
@@ -1413,7 +1413,7 @@ async fn the_seed_reconciles() {
         let r = i.ok(&t, &m, "bank_file.import", pl).await;
         assert_eq!(
             (r["zeilen_neu"].as_u64(), codes(&r)),
-            (Some(0), vec!["rows_known".to_string()]),
+            (Some(0), vec!["zeilen_bekannt".to_string()]),
             "{name}: {r}"
         );
     }

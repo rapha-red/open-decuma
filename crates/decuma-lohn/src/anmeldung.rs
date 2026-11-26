@@ -253,7 +253,7 @@ impl Stand {
         } else if self.f.gueltige(&self.hash).is_some() {
             "freigegeben"
         } else if !self.f.gesendet.is_empty() {
-            "amendment_needed"
+            "berichtigung_noetig"
         } else {
             "entwurf"
         }
@@ -671,7 +671,7 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
             "Eingabeblatt öffnen und die Werte in Mein ELSTER eintragen",
         ),
         z => fehlt(s, sp).map(|x| x.0).unwrap_or_else(|| {
-            if z == "amendment_needed" {
+            if z == "berichtigung_noetig" {
                 schritt(
                     "berichtigung",
                     sp,

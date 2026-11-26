@@ -78,7 +78,7 @@ pub struct Bankkonto {
     pub geschlossen_am: Option<NaiveDate>,
     /// After the last Bankumsatz held (its booking day), else the opening balance.
     pub saldo: Saldo,
-    /// Imports without a balance check (warning `balance_not_checked`) until their closing balance
+    /// Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
     /// is entered (bank_import.check_balance).
     pub saldo_nicht_geprueft: Vec<OffeneSaldenpruefung>,
 }
@@ -696,7 +696,7 @@ pub struct Import {
     pub zeilen_bekannt: usize,
     /// Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
     pub zeilen_vorgelegt: usize,
-    /// As the file states it; none for a file without balances (Rückfrage `balance_not_checked`).
+    /// As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`).
     pub anfangssaldo: Option<Saldo>,
     /// As the file states it.
     pub endsaldo: Option<Saldo>,
@@ -1242,7 +1242,7 @@ async fn einspielen(
             .await?,
         );
         ctx.warn(
-            "rows_presented",
+            "zeilen_vorgelegt",
             &format!("{vorgelegt} lines equal lines read already and wait for your decision (bank_transaction.decide_held_back)."),
             &if vorgelegt == 1 {
                 "Ein Umsatz gleicht einem schon eingelesenen und wartet auf deine Entscheidung in der Rückfrage im Eingang.".to_string()
@@ -1277,7 +1277,7 @@ async fn einspielen(
             .execute(ctx.db())
             .await?;
         ctx.warn(
-            "balance_not_checked",
+            "saldo_nicht_geprueft",
             "The file names no balance: its lines are read without a balance check. Enter the closing balance of the statement to complete the check (bank_import.check_balance).",
             "Die Datei nennt keinen Saldo: Die Umsätze daraus sind ohne Saldenprobe eingelesen. Trag den Schlusssaldo des Kontoauszugs ein, damit die Prüfung abgeschlossen wird.",
         );
@@ -1285,7 +1285,7 @@ async fn einspielen(
     let bekannt_n = a.zeilen.len() - neu.len() - vorgelegt - offen;
     if bekannt_n > 0 {
         ctx.warn(
-            "rows_known",
+            "zeilen_bekannt",
             &format!(
                 "{bekannt_n} of {} lines were there already and are skipped.",
                 a.zeilen.len()
@@ -1552,7 +1552,7 @@ fn uuid_aus(b: &serde_json::Value, k: &str) -> Result<Uuid, Error> {
 pub struct SaldoPruefung {
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
-    /// The import without balances (`balance_not_checked` of the Bankkonto).
+    /// The import without balances (`saldo_nicht_geprueft` of the Bankkonto).
     #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     /// The closing balance the bank statement states for the file's last booking day.

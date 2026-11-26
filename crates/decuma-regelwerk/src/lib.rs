@@ -67,7 +67,7 @@ impl Art {
             Art::Bwa => "bwa",
             Art::Lohn => "lohn",
             Art::Zins => "zins",
-            Art::ERechnung => "e_invoice",
+            Art::ERechnung => "e_rechnung",
             Art::Ustid => "ustid",
             Art::Einkommensteuer => "einkommensteuer",
             Art::Kurs => "kurs",

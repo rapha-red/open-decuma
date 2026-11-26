@@ -285,7 +285,7 @@ fn warnungen(ctx: &mut Ctx, b: &Bescheid) {
     if let Some(e) = &b.einspruchsfrist {
         if e.aufgabedatum_angenommen {
             ctx.warn(
-                "mailing_date_accepted",
+                "aufgabedatum_angenommen",
                 "The date of the Bescheid stands for the day of posting; enter another day if it was posted later.",
                 "Das Datum des Bescheids gilt als Tag der Aufgabe zur Post; trag einen anderen Tag ein, wenn er später aufgegeben wurde.",
             );

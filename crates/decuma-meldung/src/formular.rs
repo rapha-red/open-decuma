@@ -25,7 +25,6 @@ pub struct Quelle {
 #[serde(deny_unknown_fields)]
 pub struct Auswahl {
     pub schluessel: Vec<String>,
-    #[serde(rename = "role")]
     pub rolle: String,
     pub plus: String,
     /// Only lines of a change of the base because the Entgelt became uncollectable (§ 17 Abs. 2
@@ -42,16 +41,13 @@ pub struct Feld {
     pub kennzahl: Option<String>,
     pub zeile: u32,
     /// bemessungsgrundlage, steuer, vorsteuer, summe, angabe.
-    #[serde(rename = "kind")]
     pub art: String,
     /// euro (full euros), cent, angabe.
     pub einheit: String,
     pub label: String,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub fundstelle: String,
     #[serde(default)]
-    #[serde(rename = "selection")]
     pub auswahl: Vec<Auswahl>,
     /// A tax computed from the Bemessungsgrundlage of this field.
     #[serde(default)]
@@ -74,7 +70,6 @@ pub struct Feld {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voranmeldung: Option<String>,
     #[serde(default)]
-    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
@@ -87,7 +82,6 @@ pub struct Parameter {
     pub wert: String,
     pub verifiziert: bool,
     pub fundstelle: String,
-    #[serde(rename = "notice")]
     pub hinweis: String,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
@@ -114,10 +108,8 @@ pub struct PruefRegel {
 #[serde(deny_unknown_fields)]
 pub struct VordruckKz {
     pub kennzahl: String,
-    #[serde(rename = "rows")]
     pub zeilen: String,
     #[serde(default)]
-    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
@@ -422,7 +414,6 @@ pub struct Svz {
     pub kz38: Betrag,
     /// The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year.
     pub bemessungsgrundlage: Option<Betrag>,
-    #[serde(rename = "months")]
     pub monate: Option<u32>,
     /// The average month of an estimate (Abs. 3).
     pub durchschnitt_je_monat: Option<Betrag>,

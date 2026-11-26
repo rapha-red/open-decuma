@@ -724,7 +724,7 @@ impl Stand {
         } else if self.freigabe_zustand == Some("gueltig") {
             "freigegeben"
         } else if !self.gesendet.is_empty() {
-            "amendment_needed"
+            "berichtigung_noetig"
         } else if self.organkreis == "ja" {
             "entfaellt"
         } else {

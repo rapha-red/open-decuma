@@ -541,7 +541,7 @@ async fn zm_refusals_and_berichtigung() {
     let z = i.zm(&t, &m, "zm-2026-Q4").await;
     assert_eq!(
         (z["state"].as_str(), z["version"].as_i64()),
-        (Some("amendment_needed"), Some(2)),
+        (Some("berichtigung_noetig"), Some(2)),
         "{z}"
     );
     assert_eq!(

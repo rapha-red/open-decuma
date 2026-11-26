@@ -1430,7 +1430,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     {
         let mut p = neu(
             ctx,
-            "debit_balance_gesellschafter",
+            "soll_saldo_gesellschafter",
             false,
             true,
             format!(
@@ -3521,7 +3521,7 @@ impl Command for JahresabschlussAufstellen {
             .and_then(|x| x.parse::<Betrag>().ok())
             && d < Betrag::ZERO
         {
-            ctx.warn("debit_balance_gesellschafter", "A Gesellschafter owes the company: shown as a receivable. Whether it is a hidden distribution depends on your case; Decuma does not decide it. Record a loan with its terms, or leave it as it is.", "Ein Gesellschafter schuldet der Gesellschaft: als Forderung gezeigt. Ob es eine verdeckte Gewinnausschüttung ist, hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse ein Darlehen mit seinen Bedingungen oder lass es, wie es ist.");
+            ctx.warn("soll_saldo_gesellschafter", "A Gesellschafter owes the company: shown as a receivable. Whether it is a hidden distribution depends on your case; Decuma does not decide it. Record a loan with its terms, or leave it as it is.", "Ein Gesellschafter schuldet der Gesellschaft: als Forderung gezeigt. Ob es eine verdeckte Gewinnausschüttung ist, hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse ein Darlehen mit seinen Bedingungen oder lass es, wie es ist.");
         }
         let h = hash(&w)?;
         let nr: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) from buchung where betrieb_id = $1")
@@ -4270,7 +4270,7 @@ impl Command for JahrBerichtigungAbschliessen {
         };
         let mut g = sperren(ctx, &j, Some(id), &p).await?;
         if !g.berichtigung_noetig.is_empty() {
-            ctx.warn("amendment_needed", "The Meldungen of the year rest on changed books: an incorrect return must be corrected without delay (§ 153 Abs. 1 AO).", "Die Meldungen des Jahres beruhen auf geänderten Büchern: Eine unrichtige Erklärung ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO).");
+            ctx.warn("berichtigung_noetig", "The Meldungen of the year rest on changed books: an incorrect return must be corrected without delay (§ 153 Abs. 1 AO).", "Die Meldungen des Jahres beruhen auf geänderten Büchern: Eine unrichtige Erklärung ist unverzüglich zu berichtigen (§ 153 Abs. 1 AO).");
         }
         g.berichtigung_noetig.sort();
         Ok(g)

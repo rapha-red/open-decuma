@@ -99,7 +99,7 @@ impl Stand {
         } else if self.f.gueltige(&self.hash).is_some() {
             "freigegeben"
         } else if !self.f.gesendet.is_empty() {
-            "amendment_needed"
+            "berichtigung_noetig"
         } else {
             "entwurf"
         }

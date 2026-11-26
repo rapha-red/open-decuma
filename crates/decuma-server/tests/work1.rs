@@ -2475,7 +2475,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .await
         .unwrap();
     let r = i.ok(&t, &m, "rule.roll_back", json!({ "rule_id": id, "selection": inkl, "preview_hash": vi["preview_hash"], "rationale": "falsche Kategorie" })).await;
-    assert!(codes(&r).contains(&"amendment_needed".into()), "{r}");
+    assert!(codes(&r).contains(&"berichtigung_noetig".into()), "{r}");
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     assert_eq!(l["state"], "amendment_needed");
     // The berichtigte Voranmeldung of April itself: Kennzahl 10 and the full values of the period.
@@ -2591,7 +2591,7 @@ async fn transmitted_periods_are_included_one_by_one() {
     let a = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     assert_eq!(
         (a["state"].as_str(), a["stand"]["werte"]["10"].as_str()),
-        (Some("amendment_needed"), Some("1")),
+        (Some("berichtigung_noetig"), Some("1")),
         "{a}"
     );
     let b = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-05" })).await;

@@ -715,7 +715,7 @@ async fn anmeldung_als_meldung() {
     let b = i.q(&t, &m, "lohnsteuer_anmeldung.get", jan.clone()).await.1;
     assert_eq!(
         (&b["state"], &b["version"]),
-        (&json!("amendment_needed"), &json!(2)),
+        (&json!("berichtigung_noetig"), &json!(2)),
         "{b}"
     );
     assert_eq!(
@@ -765,7 +765,7 @@ async fn anmeldung_als_meldung() {
         i.q(&t, &m, "lohnsteuer_anmeldung.get", json!({ "period": "2026-02" }))
             .await
             .1["state"],
-        "amendment_needed"
+        "berichtigung_noetig"
     );
 
     // From April quarterly: the quarter is the sum of its months; a month alone is no Anmeldung.

@@ -182,7 +182,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await sheet.getByRole('button', { name: 'Importieren' }).click()
   await expect(sheet.getByTestId('zeilen-neu')).toHaveText('0')
   await expect(sheet.getByTestId('zeilen-bekannt')).toHaveText('1')
-  await expect(ergebnis.locator('[data-code="rows_known"]')).toBeVisible()
+  await expect(ergebnis.locator('[data-code="zeilen_bekannt"]')).toBeVisible()
   expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.gesamt).toBe(2)
 
   await sheet.getByRole('link', { name: 'Zu den Zahlungen' }).click()

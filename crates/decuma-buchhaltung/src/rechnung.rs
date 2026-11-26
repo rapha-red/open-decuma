@@ -1000,7 +1000,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         };
         if let Err(e) = crate::erechnung::pruefen(&beleg, syntax) {
             fehlend_.push(FehlendeAngabe {
-                feld: "e_invoice".into(),
+                feld: "e_rechnung".into(),
                 text: e.detail(ctx.sprache).to_string(),
             });
         }
@@ -1530,7 +1530,7 @@ async fn ablegen_als(ctx: &mut Ctx, bytes: Vec<u8>, medientyp: &str) -> Result<V
 
 /// The e-invoice formats of the rule data valid on a day.
 async fn formate(ctx: &mut Ctx, tag: NaiveDate) -> Result<Vec<crate::erechnung::Format>, Error> {
-    let v = regeln::version(ctx, "e_invoice", "formate", tag).await?;
+    let v = regeln::version(ctx, "e_rechnung", "formate", tag).await?;
     let e: Vec<Value> = v.eintraege()?;
     Ok(e.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect())
 }
@@ -2085,7 +2085,7 @@ impl Uebergang {
 }
 
 async fn uebergang(ctx: &mut Ctx, tag: NaiveDate) -> Result<Uebergang, Error> {
-    let v = regeln::version(ctx, "e_invoice", "uebergang", tag).await?;
+    let v = regeln::version(ctx, "e_rechnung", "uebergang", tag).await?;
     Uebergang::aus(&v.eintraege::<Value>()?)
 }
 
@@ -2232,7 +2232,7 @@ fn e_rechnung_warnen(
         }],
         ERechnungLage::Umsatzgrenze => {
             ctx.warn(
-                "e_invoice",
+                "e_rechnung",
                 "For a service of 2027 a Rechnung other than an e-invoice is allowed only if your Gesamtumsatz 2026 was at most 800,000 euro, and as an electronic file only with the recipient's consent (§ 27 Abs. 38 Nr. 2 UStG). Choose ZUGFeRD or XRechnung for the Kunde otherwise.",
                 "Für eine Leistung aus 2027 ist eine andere Rechnung als eine E-Rechnung nur zulässig, wenn dein Gesamtumsatz 2026 höchstens 800.000 Euro betrug, und als elektronische Datei nur mit Zustimmung des Empfängers (§ 27 Abs. 38 Nr. 2 UStG). Sonst beim Kunden ZUGFeRD oder XRechnung wählen.",
             );
@@ -2240,7 +2240,7 @@ fn e_rechnung_warnen(
         }
         ERechnungLage::Pflicht => {
             ctx.warn(
-                "e_invoice",
+                "e_rechnung",
                 &format!("This Kunde needs an e-invoice: the transition of § 27 Abs. 38 UStG does not cover a Rechnung transmitted on {uebermittelt} for a service of {}. Choose ZUGFeRD or XRechnung for the Kunde.", leistung.year()),
                 &format!("Dieser Kunde braucht eine E-Rechnung: die Übergangsregel des § 27 Abs. 38 UStG gilt nicht für eine am {} übermittelte Rechnung über eine Leistung aus {}. Beim Kunden ZUGFeRD oder XRechnung wählen.", datum_text(uebermittelt), leistung.year()),
             );

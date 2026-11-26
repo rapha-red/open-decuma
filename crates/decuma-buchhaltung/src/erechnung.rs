@@ -13,7 +13,7 @@ use crate::rechnung::Absender;
 use crate::regeln::steuer_aus_netto;
 use crate::validation;
 
-/// Identifiers of the formats from the rule data (art `e_invoice`).
+/// Identifiers of the formats from the rule data (art `e_rechnung`).
 #[derive(Clone, Debug, Deserialize)]
 pub struct Format {
     pub schluessel: String,

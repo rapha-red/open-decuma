@@ -885,7 +885,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 ),
             );
         }
-        if z.zustand == "uebermittelt" || z.zustand == "amendment_needed" {
+        if z.zustand == "uebermittelt" || z.zustand == "berichtigung_noetig" {
             let sinkt = z.umsatzsteuer > z.vorsteuer;
             let zusatz_en = if sinkt {
                 " The corrected Anmeldung lowers the tax and takes effect only once the Finanzamt agrees (§ 168 Satz 2 AO)."
@@ -898,7 +898,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 " Die Berichtigung ist unverzüglich abzugeben (§ 153 Abs. 1 AO)."
             };
             warn(
-                "amendment_needed",
+                "berichtigung_noetig",
                 sp(
                     ctx,
                     &format!(
@@ -1268,7 +1268,7 @@ impl Command for Zuruecknehmen {
                         ),
                     );
                 }
-                if m.zustand == "amendment_needed" {
+                if m.zustand == "berichtigung_noetig" {
                     let sinkt = z.umsatzsteuer > z.vorsteuer;
                     let (en, de) = if sinkt {
                         (
@@ -1282,7 +1282,7 @@ impl Command for Zuruecknehmen {
                         )
                     };
                     ctx.warn(
-                        "amendment_needed",
+                        "berichtigung_noetig",
                         &format!(
                             "{} needs a Berichtigung with its full new values (amount due now {}). {en}",
                             m.bezeichnung, m.zahllast
@@ -1300,7 +1300,7 @@ impl Command for Zuruecknehmen {
         for w in v
             .warnungen
             .iter()
-            .filter(|w| !["regel_aktiv", "release_expires", "amendment_needed"].contains(&w.code.as_str()))
+            .filter(|w| !["regel_aktiv", "release_expires", "berichtigung_noetig"].contains(&w.code.as_str()))
         {
             let t = w.text.clone();
             ctx.warn(&w.code, &t, &t);

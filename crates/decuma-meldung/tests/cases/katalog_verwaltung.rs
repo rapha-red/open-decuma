@@ -1072,7 +1072,7 @@ pub fn frist_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("moeglicher_spaeterer_tag {:?}", x.moeglicher_spaeterer_tag));
             }
             if s(e, &["kennzeichnung"]).is_some_and(|k| k.starts_with("Annahme")) != x.aufgabedatum_angenommen {
-                diff.push("mailing_date_accepted".into());
+                diff.push("aufgabedatum_angenommen".into());
             }
         }
         "Einspruchsfrist, Steueranmeldung" => cmp(

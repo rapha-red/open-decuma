@@ -352,11 +352,11 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!((r["zeilen_neu"].as_u64(), r["rows_known"].as_u64()), (Some(0), Some(2)));
-    assert_eq!(codes(&r), ["rows_known"]);
+    assert_eq!(codes(&r), ["zeilen_bekannt"]);
     assert!(r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), r["rows_known"].as_u64()),
+        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
         (Some(1), Some(2)),
         "{r}"
     );
@@ -620,7 +620,7 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     golden("bank-umsaetze.json", &normal(&i.umsaetze(&t, &m).await));
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", None).await;
     assert_eq!(
-        (s, r["rows_known"].as_u64()),
+        (s, r["zeilen_bekannt"].as_u64()),
         (200, Some(2)),
         "the profile is remembered: {r}"
     );
@@ -839,25 +839,25 @@ async fn csv_without_balance_column() {
     let r = i.ok(&t, &m, "bank_file.import", datei1.clone()).await;
     de_texte(&r, &mut texte);
     assert_eq!(r["zeilen_neu"], 2, "two equal lines in one file are two: {r}");
-    assert_eq!(codes(&r), ["headings_adopted", "balance_not_checked"]);
+    assert_eq!(codes(&r), ["headings_adopted", "saldo_nicht_geprueft"]);
     assert_eq!(
         (r["endsaldo"].clone(), r["question_ids"].clone()),
         (Value::Null, json!([])),
         "a warning, no Rückfrage"
     );
     let konto = |l: Value| l["bank_accounts"][0].clone();
-    let offen = konto(i.q(&t, &m, "bank_account.list", json!({})).await)["balance_not_checked"].clone();
+    let offen = konto(i.q(&t, &m, "bank_account.list", json!({})).await)["saldo_nicht_geprueft"].clone();
     assert_eq!(offen.as_array().unwrap().len(), 1);
     let pruefung = |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "endsaldo": e });
     let (s, r) = i.cmd(&t, &m, "bank_import.check_balance", pruefung("9990.00")).await;
     assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
     de_texte(&r, &mut texte);
     let r = i.ok(&t, &m, "bank_import.check_balance", pruefung("9992.00")).await;
-    assert_eq!(r["balance_not_checked"], json!([]), "the warning is gone");
+    assert_eq!(r["saldo_nicht_geprueft"], json!([]), "the warning is gone");
 
     let r = i.import(&t, &m, &k, "ohne-saldo-2.csv", Some(&p)).await.1;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), r["rows_presented"].as_u64()),
+        (r["zeilen_neu"].as_u64(), r["zeilen_vorgelegt"].as_u64()),
         (Some(1), Some(2)),
         "{r}"
     );

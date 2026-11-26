@@ -133,7 +133,7 @@ def serde_rename(path, text):
             derived = False
             name = m.group(2)
             scoped = M['scoped_fields'].get(name, {})
-            schema = (schema or name in M['public_structs']) and not path.startswith(tuple(M['keep_paths']))
+            schema = (schema or name in M['public_structs']) and not path.startswith(tuple(M['keep_paths'])) and f'{path}::{name}' not in M.get('keep_structs', [])
             # rename an internally tagged enum's tag
             j = len(out) - 1
             while j >= 0 and out[j].strip().startswith(('#[', '///', '//')):

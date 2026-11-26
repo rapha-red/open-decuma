@@ -533,7 +533,7 @@ async fn bescheid_vergleich_und_einspruch() {
         (b["einspruchsfrist"]["bekanntgabe"].as_str(), b["frist_bis"].as_str()),
         (Some("2027-03-05"), Some("2027-04-05"))
     );
-    assert!(warn_codes(&b).contains(&"mailing_date_accepted".into()), "{b}");
+    assert!(warn_codes(&b).contains(&"aufgabedatum_angenommen".into()), "{b}");
     let abw: Vec<(&str, &str)> = b["deviations"]
         .as_array()
         .unwrap()

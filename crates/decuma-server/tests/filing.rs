@@ -283,7 +283,7 @@ async fn the_seeded_muster_gmbh_end_to_end() {
         [
             s("ustva-2026-06", "entwurf"),
             s("ustva-2026-05", "uebermittelt"),
-            s("ustva-2026-04", "amendment_needed"),
+            s("ustva-2026-04", "berichtigung_noetig"),
             s("ustva-2026-03", "entwurf"),
             // The seed's service to a business in another member state (Filing 2).
             s("zm-2026-Q1", "entwurf"),
@@ -1181,7 +1181,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
             l["version"].as_i64(),
             kz(&l, "81")["gemeldet"].as_str()
         ),
-        (Some("amendment_needed"), Some(2), Some("1000"))
+        (Some("berichtigung_noetig"), Some(2), Some("1000"))
     );
     assert_eq!(l["deviations"][0]["transmitted"], "1500");
     let offen: Vec<Value> = l["offene_vorgaenge"]
@@ -1371,7 +1371,7 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     i.rechnung(&t, &m, "AR-2", "2026-11-20", "erloes_inland_19", "100.00")
         .await;
     let l = i.q_en(&t, &m, "filing.get", mel.clone()).await;
-    assert_eq!(l["state"], "amendment_needed");
+    assert_eq!(l["state"], "berichtigung_noetig");
     assert!(
         l["frist"]["folge"].is_null(),
         "a filed period is not late: {}",

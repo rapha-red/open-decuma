@@ -325,7 +325,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 (ist, _) => Err(format!("writer: {:?}", ist.map(|_| "written").map_err(|x| x.message))),
             }
         }
-        "e_invoice" if f.id.contains(".format_") => {
+        "e_rechnung" if f.id.contains(".format_") => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct G {
@@ -348,7 +348,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 e.format,
             )
         }
-        "e_invoice" if f.id.contains(".nur_pdf_") => {
+        "e_rechnung" if f.id.contains(".nur_pdf_") => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct G {
@@ -379,7 +379,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             };
             gleich(ist, erwartet(f)?)
         }
-        "e_invoice" => {
+        "e_rechnung" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct G {

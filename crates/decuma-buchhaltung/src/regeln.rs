@@ -30,7 +30,6 @@ pub struct Quelle {
 #[schemars(rename = "RegelnVersion")]
 pub struct Version {
     pub kennung: String,
-    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
@@ -96,10 +95,8 @@ pub(crate) async fn version_ab(ctx: &mut Ctx, art: &str, kennung: &str, ab: Naiv
 pub struct KontoRegel {
     #[serde(rename = "schluessel")]
     pub nummer: String,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub klasse: u8,
-    #[serde(rename = "kind")]
     pub art: String,
     pub posten: String,
     /// The key of the Gliederung position the Konto is anchored to.
@@ -115,7 +112,6 @@ pub struct KontoRegel {
     /// The function code asks the Kontenplan for (forderungen, verbindlichkeiten, bank, kasse,
     /// gesellschafter, privateinlage); at most one Konto per role.
     #[serde(default)]
-    #[serde(rename = "role")]
     pub rolle: Option<String>,
     /// Another Kontenrahmen: the SKR04 Konto of the same content. Steuerschlüssel and Kategorien
     /// name their Konten in SKR04.
@@ -140,16 +136,13 @@ pub struct PositionRegel {
     pub schluessel: String,
     #[serde(default)]
     pub eltern: Option<String>,
-    #[serde(rename = "level")]
     pub ebene: u8,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub norm: String,
     #[serde(default)]
     pub bereiche: BTreeMap<String, Vec<String>>,
     /// A line the statute computes; no Konto.
     #[serde(default)]
-    #[serde(rename = "total")]
     pub summe: bool,
     #[serde(default)]
     pub kleinst: Option<String>,
@@ -199,10 +192,8 @@ pub fn position_der_nummer<'a>(g: &'a [PositionRegel], kennung: &str, nummer: &s
 #[serde(deny_unknown_fields)]
 pub struct SchluesselRegel {
     pub schluessel: String,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// ausgang or eingang.
-    #[serde(rename = "direction")]
     pub richtung: String,
     /// Percent; none: no tax.
     #[serde(default)]
@@ -240,7 +231,6 @@ pub struct SchluesselRegel {
     pub erklaerung_auch_kleinunternehmer: bool,
     pub norm: String,
     #[serde(default)]
-    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
@@ -276,7 +266,6 @@ pub struct KategorieRegel {
     pub schluessel: String,
     pub satz: String,
     /// ausgabe or einnahme.
-    #[serde(rename = "direction")]
     pub richtung: String,
     pub konto: String,
     /// Rate ("19", "7", "0" without tax) to Steuerschlüssel.
@@ -287,7 +276,6 @@ pub struct KategorieRegel {
     pub nachfrage: Option<String>,
     /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
     #[serde(default)]
-    #[serde(rename = "proposal")]
     pub vorschlag: Option<String>,
     /// A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
     /// a tax-free payment service books like a bank fee).

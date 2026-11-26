@@ -257,7 +257,7 @@ async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
     let q = Listenabfrage {
         filter: [(
             "zustand".to_string(),
-            vec!["entwurf".into(), "freigegeben".into(), "amendment_needed".into()],
+            vec!["entwurf".into(), "freigegeben".into(), "berichtigung_noetig".into()],
         )]
         .into(),
         pro_seite: Some(500),
