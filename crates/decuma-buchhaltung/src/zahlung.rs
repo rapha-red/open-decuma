@@ -175,6 +175,38 @@ fn altersklasse(tage: i64) -> &'static str {
     }
 }
 
+/// The money side of Buchungen, per Buchung: Soll and Haben on Bank, Kasse, Forderungen,
+/// Verbindlichkeiten, Gesellschafter or Privateinlage (the larger is the amount the Beleg was
+/// about), and whether it touched Bank, Kasse or a Gesellschafter (paid at once, without a Posten).
+pub(crate) async fn geldseite(
+    ctx: &mut Ctx,
+    buchungen: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, (Betrag, Betrag, bool)>, Error> {
+    let zeilen: Vec<(Uuid, String, String, Betrag)> = sqlx::query_as(concat!(
+        "with rolle as (",
+        rollen!(),
+        ") select l.buchung_id, ro.rolle, l.seite, sum(l.betrag) from buchungszeile l
+           join buchung x on x.id = l.buchung_id join rolle ro on ro.betrieb_id = x.betrieb_id and ro.konto = l.konto
+           where l.buchung_id = any($1)
+             and ro.rolle in ('bank', 'kasse', 'forderungen', 'verbindlichkeiten', 'gesellschafter', 'privateinlage')
+           group by 1, 2, 3",
+    ))
+    .bind(buchungen)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut geld = std::collections::HashMap::new();
+    for (b, rolle, seite, betrag) in zeilen {
+        let e = geld.entry(b).or_insert((Betrag::ZERO, Betrag::ZERO, false));
+        if seite == "soll" {
+            e.0 += betrag
+        } else {
+            e.1 += betrag
+        }
+        e.2 |= !matches!(rolle.as_str(), "forderungen" | "verbindlichkeiten");
+    }
+    Ok(geld)
+}
+
 /// Every Offener Posten with its payments as of `stichtag` (payments dated later do not count).
 /// A Posten is a Buchung, neither a Storno nor reversed nor a payment Buchung, with lines on
 /// Forderungen (Soll) or Verbindlichkeiten (Haben).

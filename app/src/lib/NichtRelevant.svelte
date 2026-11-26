@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from './Glosse.svelte'
   // "Ohne Buchung erledigen" and "Nicht relevant": a reason from a short list plus a note. It counts
   // nowhere; the Command-Log keeps the Begründung. The instance refuses it without a reason.
   import { command } from './api'
@@ -27,5 +28,5 @@
     </select>
   </label>
   <label class="field"><span>{t('erledigen.notiz')}</span><input bind:value={notiz} /></label>
-  <p class="quiet">{t('erledigen.zeile')}</p>
+  <p class="quiet"><Glosse text={t('erledigen.zeile')} /></p>
 </Confirm>

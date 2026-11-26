@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // One Meldung: the Rückfrage about the Organkreis first, then "Nächster Schritt", then every
   // Kennzahl as a row (plain label first, Kennzahl second, Bemessungsgrundlage and tax). A row opens
   // its Buchungen; a Buchung opens over the Meldung and leads on to Beleg and Konto. The one large
@@ -100,7 +101,7 @@
         <p class="quiet">
           {app.mandant?.anzeigename} · {t('meldung.meta', { von: datum(m.zeitraum.von), bis: datum(m.zeitraum.bis) })}
           · <span class="status {zustandKlasse(m.zustand, schritt?.code)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand, schritt?.code)}</span></span>
-          {#if m.berichtigte_anmeldung}{' · '}{t('meldung.berichtigt')}{/if}
+          {#if m.berichtigte_anmeldung}{' · '}<Glosse text={t('meldung.berichtigt')} />{/if}
         </p>
         {#if m.frist}<FristZeile frist={m.frist} zahllast={Number(m.ergebnis.gemeldet) > 0} />{/if}
       </div>

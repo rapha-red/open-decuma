@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Full-screen interview, one question per step. Earlier answers stand above with "Ändern".
   // Nothing is created before the last step, so leaving early leaves nothing behind.
   import { tick } from 'svelte'
@@ -281,7 +282,7 @@
       {:else if schritt === 'fertig'}
         <p>{t('ob.abschluss.text')}</p>
         {#if app.profi && a.art !== 'privat'}
-          <label class="field"><span>{t('feld.kontenrahmen')}</span><select bind:value={rahmen}><option value="skr04">SKR04</option><option value="skr03">SKR03</option></select></label>
+          <label class="field"><span><Glosse text={t('feld.kontenrahmen')} imLink /></span><select bind:value={rahmen}><option value="skr04">SKR04</option><option value="skr03">SKR03</option></select></label>
           <p class="quiet small">{t('feld.kontenrahmen.fest')}</p>
         {/if}
         {#if avv}

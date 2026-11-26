@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // One result card of the scanning view: "erhalten", then either the read fields (Aussteller,
   // Belegdatum, Betrag brutto, Kategorie), each "gelesen" or "bitte prüfen", with "Wie bezahlt?"
   // and "Passt, buchen" once no field needs a look; or, without a reading, "Der Beleg liegt im
@@ -149,7 +150,7 @@
           </div>
         {/each}
         {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.zustand === 'bitte_pruefen'}
-          <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={leistungsdatum} /></label>
+          <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={leistungsdatum} /></label>
         {/if}
         {#if erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={erhalten} required /></label>{/if}
         <WieBezahlt bind:value={bezahlt} />

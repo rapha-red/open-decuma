@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // One Rechnung (`#/einnahmen/rechnungen/<id>`). An Entwurf opens in the editor. An issued one
   // shows its facts, delivery and next step beside its page: download, send (after a confirmation
   // that names Kunde, address and format), mark as sent elsewhere, record a payment on its
@@ -126,11 +127,12 @@
   <RechnungEditor entwurf={r} {close} {trail} fertig={() => ((warnungen = hinweis.warnungen), (hinweis.warnungen = []), laden())} />
 {:else}
   <Sheet title={r?.nummer ?? t('re.titel')} sub={r && r.art !== 'rechnung' ? t(`re.art.${r.art}` as Key) : undefined} {close} {trail} wide>
+    {#snippet kopf()}
+      {#if r}<span class="status {punkt(r.zustand)}" data-testid="zustand"><Glosse text={t(`re.zustand.${r.zustand}` as Key)} /></span><span class="hero-betrag" data-testid="brutto">{geld(r.summen.brutto)}</span>{/if}
+    {/snippet}
     {#if r}
       <div class="neben schmal-links">
         <div class="links">
-          <p class="hero-betrag" data-testid="brutto">{geld(r.summen.brutto)}</p>
-          <p><span class="status {punkt(r.zustand)}" data-testid="zustand">{t(`re.zustand.${r.zustand}` as Key)}</span></p>
           <dl class="kv">
             <div><dt>{t('re.kunde')}</dt><dd><a href={'#/einnahmen/kunden/' + r.kunde.geschaeftspartner_id}>{r.kunde.name}</a></dd></div>
             <div><dt>{t('re.datum')}</dt><dd>{datum(r.rechnungsdatum)}</dd></div>
@@ -153,12 +155,12 @@
           {/if}
           <Warnungen {warnungen} />
           <Refusal {error} />
-          <div class="actions left">
-            <button type="button" class="btn" onclick={herunterladen}><Icon name="runterladen" size={18} />{t(r.format === 'xrechnung' ? 're.dateien' : 're.pdf')}</button>
-            {#if r.format === 'pdf' && r.art === 'rechnung'}<button type="button" class="btn" data-testid="xml-kopie" onclick={xml}>{t('re.xml')}</button>{/if}
-            {#if alsERechnung}<button type="button" class="btn primary" data-testid="als-e-rechnung" onclick={berichtigen}>{t('re.als_e_rechnung')}</button>{/if}
-            {#if r.posten_id && Number(r.offen) > 0}<a class="btn" href={'#/auswertungen/offene-posten/' + r.posten_id}>{t('op.erfassen')}</a>{/if}
-          </div>
+          {#if alsERechnung || (r.posten_id && Number(r.offen) > 0)}
+            <div class="actions left">
+              {#if alsERechnung}<button type="button" class="btn primary" data-testid="als-e-rechnung" onclick={berichtigen}>{t('re.als_e_rechnung')}</button>{/if}
+              {#if r.posten_id && Number(r.offen) > 0}<a class="btn" href={'#/auswertungen/offene-posten/' + r.posten_id}>{t('op.erfassen')}</a>{/if}
+            </div>
+          {/if}
           {#if versendbar}
             <div class="actions left">
               {#if angaben?.mail_konfiguriert === false}
@@ -177,6 +179,11 @@
           {/if}
         </div>
         <div class="rechts">
+          <!-- the files above the page they show (prototype): PDF, and the XRechnung of a PDF Rechnung -->
+          <div class="actions left">
+            <button type="button" class="btn" onclick={herunterladen}><Icon name="runterladen" size={18} />{t(r.format === 'xrechnung' ? 're.dateien' : 're.pdf')}</button>
+            {#if r.format === 'pdf' && r.art === 'rechnung'}<button type="button" class="btn" data-testid="xml-kopie" onclick={xml}><Icon name="runterladen" size={18} />{t('re.xml')}</button>{/if}
+          </div>
           <Seite {r} logo={bildLogo} />
         </div>
       </div>
@@ -226,5 +233,8 @@
     margin: 0 0 var(--s3);
     display: grid;
     gap: var(--s2);
+  }
+  .rechts > .actions {
+    margin-bottom: var(--s3);
   }
 </style>

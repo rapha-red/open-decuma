@@ -472,7 +472,7 @@ Commands:
   jahr.festschreiben
           Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.
   jahr.saldenvortrag
-          The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
+          The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.
   jahresabschluss.aufstellen
           Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions.
   jahresabschluss.feststellung_vermerken
@@ -616,7 +616,7 @@ Commands:
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft
-          Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
+          Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
   mandant.exportieren
           Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.
   mandant.lesen

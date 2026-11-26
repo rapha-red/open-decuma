@@ -3838,7 +3838,7 @@ pub struct JahrSaldenvortrag;
 
 impl Command for JahrSaldenvortrag {
     const NAME: &'static str = "jahr.saldenvortrag";
-    const DESCRIPTION: &'static str = "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.";
+    const DESCRIPTION: &'static str = "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
     type Output = VortragAusgabe;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Buchung detail: its lines, who booked it and why (Actor and Begründung from the Command-Log),
   // its Storno or Korrektur, and its Belege. "Stornieren" writes the full reversal as a Buchung of
   // its own; "Korrigieren" of a captured Buchung opens its Vorgang, where the Belegdaten change.
@@ -39,16 +40,16 @@
     <Refusal {error} />
     {#if b.art === 'storno' && b.storno_von}<p class="note">{t('buchung.ist_storno')} <a href={dorthin(`/auswertungen/journal/${b.storno_von}`)}>{t('buchung.original')}</a></p>{/if}
     {#if b.storniert_durch}<p class="note">{t('buchung.wurde_storniert')} <a href={dorthin(`/auswertungen/journal/${b.storniert_durch}`)}>{t('buchung.zum_storno')}</a></p>{/if}
-    {#if b.korrektur_von}<p class="quiet">{t('buchung.korrektur_von')} <a href={dorthin(`/auswertungen/journal/${b.korrektur_von}`)}>{t('buchung.original')}</a></p>{/if}
+    {#if b.korrektur_von}<p class="quiet"><Glosse text={t('buchung.korrektur_von')} /> <a href={dorthin(`/auswertungen/journal/${b.korrektur_von}`)}>{t('buchung.original')}</a></p>{/if}
     {#if b.korrigiert_durch}<p class="quiet">{t('buchung.korrigiert_durch')} <a href={dorthin(`/auswertungen/journal/${b.korrigiert_durch}`)}>{t('buchung.zur_korrektur')}</a></p>{/if}
     <table class="zeilen" aria-label={t('buchung.zeilen')}>
       <thead>
         <tr>
-          <th scope="col">{t('journal.konto')}</th>
-          {#if app.profi}<th scope="col">{t('buchung.steuerschluessel')}</th>{/if}
+          <th scope="col"><Glosse text={t('journal.konto')} /></th>
+          {#if app.profi}<th scope="col"><Glosse text={t('buchung.steuerschluessel')} /></th>{/if}
           <th scope="col">{t('buchung.meldedatum')}</th>
-          <th scope="col" class="betrag">{t('journal.soll')}</th>
-          <th scope="col" class="betrag">{t('journal.haben')}</th>
+          <th scope="col" class="betrag"><Glosse text={t('journal.soll')} /></th>
+          <th scope="col" class="betrag"><Glosse text={t('journal.haben')} /></th>
         </tr>
       </thead>
       <tbody>
@@ -66,7 +67,7 @@
     </table>
     <dl class="facts">
       <div class="fact"><dt>{t('buchung.wer')}</dt><dd>{wer(b.actor)} · {datum(b.erstellt_am, true)}</dd></div>
-      <div class="fact"><dt>{t('buchung.begruendung')}</dt><dd>{b.begruendung || '–'}</dd></div>
+      <div class="fact"><dt><Glosse text={t('buchung.begruendung')} /></dt><dd>{b.begruendung || '–'}</dd></div>
       <div class="fact">
         <dt>{t('nav.belege')}</dt>
         <dd>{#each b.belege as x, i (x.beleg_id)}{i ? ', ' : ''}<a href={belegHref(x.beleg_id, i)}>{t('beleg.nummer', { n: x.nummer })}</a>{/each}</dd>
@@ -82,7 +83,7 @@
   </Sheet>
   <Confirm bind:open={frage} title={t('buchung.stornieren.frage', { n: b.nummer })} action={t('buchung.stornieren')} onconfirm={stornieren}>
     <p>{t('buchung.stornieren.was')}</p>
-    <label class="field"><span>{t('vorgang.begruendung')}</span><input bind:value={grund} /></label>
+    <label class="field"><span><Glosse text={t('vorgang.begruendung')} imLink /></span><input bind:value={grund} /></label>
   </Confirm>
 {:else}
   <Refusal {error} />

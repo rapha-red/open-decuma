@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Belege: every Beleg in the shared table with "Originaldateien (ZIP)" in the export menu; the
   // tab "Ohne Buchung" says why these are open and offers per row "Buchen", "Zu einer Buchung
   // hinzufügen" and "Nicht relevant". A Beleg opens as a sheet below its tab. A Mandant "Privat"
@@ -24,6 +25,7 @@
   const s = $derived(seg())
   const tab = $derived(s[1] === 'ohne-buchung' ? 'ohne-buchung' : 'alle')
   const STATUS = ['gebucht', 'ohne_buchung', 'erledigt', 'abgelegt']
+  const ZAHLUNG = ['bezahlt', 'teilweise', 'offen']
   const ARTEN = ['rechnung', 'kleinbetragsrechnung', 'fahrausweis', 'vertrag', 'sonstiges', 'eigenbeleg']
   const name = (b: B) => b.aussteller || t('beleg.nummer', { n: b.nummer })
   const cols = $derived<Col<B>[]>([
@@ -36,7 +38,8 @@
         ]),
     { key: 'belegdatum', label: t('beleg.feld.belegdatum'), sort: true, value: (b: B) => datum(b.belegdatum) },
     { key: 'eingang_am', label: t('belege.eingang'), sort: true, date: true, value: (b: B) => datum(b.eingang_am) },
-    { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto) },
+    ...(privat() ? [] : [{ key: 'zahlung', label: t('belege.zahlung'), options: ZAHLUNG.map((x) => [x, t(`belege.zahlung.${x}` as Key)] as [string, string]), value: (b: B) => (b.zahlung ? t(`belege.zahlung.${b.zahlung}` as Key) : '') }]),
+    { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto ?? b.betrag_gebucht) },
   ])
   let anzahl = $state<number | null>(null)
   let reload = $state(0)
@@ -86,7 +89,7 @@
       <a href="#/belege/ohne-buchung" aria-current={tab === 'ohne-buchung' ? 'page' : undefined}>{t('belege.tab.ohne')}{ohne ? ` · ${ohne}` : ''}</a>
     </nav>
   {/if}
-  {#if tab === 'ohne-buchung'}<p class="lead">{t('belege.ohne.zeile')}</p>{/if}
+  {#if tab === 'ohne-buchung'}<p class="lead"><Glosse text={t('belege.ohne.zeile')} /></p>{/if}
   {#key tab}
     <Table
       label={tab === 'alle' ? t('nav.belege') : t('belege.tab.ohne')}
@@ -101,9 +104,10 @@
       {#snippet cell(b, c)}
         {#if c.key === 'nummer'}<a href={offen(b.beleg_id)}>{name(b)}</a>
         {:else if c.key === 'brutto'}<span class="betrag">{c.value(b)}</span>
-        {:else if c.key === 'warum_offen'}<span class="status" class:attn={b.warum_offen === 'rueckfrage_offen'}>{c.value(b)}</span>
-        {:else if c.key === 'status'}<span class="status" class:an={b.status === 'ohne_buchung'}>{c.value(b)}</span>
-        {:else}{c.value(b)}{/if}
+        {:else if c.key === 'warum_offen'}<span class="status" class:attn={b.warum_offen === 'rueckfrage_offen'}><Glosse text={c.value(b)} /></span>
+        {:else if c.key === 'status'}<span class="status" class:an={b.status === 'ohne_buchung'}><Glosse text={c.value(b)} /></span>
+        {:else if c.key === 'zahlung'}{#if b.zahlung}<span class="status" class:attn={b.zahlung === 'offen'} class:an={b.zahlung === 'teilweise'} data-testid="beleg-zahlung"><Glosse text={c.value(b)} /></span>{/if}
+        {:else}<Glosse text={c.value(b)} />{/if}
       {/snippet}
       {#snippet actions(b)}
         {#if tab === 'ohne-buchung'}

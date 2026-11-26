@@ -5862,7 +5862,17 @@
               "null"
             ]
           },
+          "betrag_gebucht": {
+            "description": "A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,\nForderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the\nBelegdaten carry no gross amount (read as net lines).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "brutto": {
+            "description": "The gross amount of the Belegdaten.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -5911,6 +5921,13 @@
           },
           "warum_offen": {
             "description": "For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zahlung": {
+            "description": "A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was\npaid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.",
             "type": [
               "string",
               "null"
@@ -6147,7 +6164,7 @@
             ]
           },
           "meldung": {
-            "description": "The filing: umsatzsteuer_voranmeldung.",
+            "description": "The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss.",
             "type": "string"
           },
           "naechster_schritt": {
@@ -9932,7 +9949,7 @@
             ]
           },
           "zahlung": {
-            "description": "offen, teilweise, bezahlt, ohne_posten.",
+            "description": "offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).",
             "type": "string"
           },
           "zustand": {
@@ -13578,7 +13595,7 @@
       "Fehlend": {
         "properties": {
           "feld": {
-            "description": "steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum.",
+            "description": "steuernummer, finanzamt, besteuerungsart, voranmeldungszeitraum, registergericht or registernummer.",
             "type": "string"
           },
           "text": {
@@ -34393,8 +34410,22 @@
             "type": "string"
           },
           "erstellt_von": true,
+          "kategorie": {
+            "description": "The Kategorie of the first line of the Belegdaten (kategorie.liste names it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "naechster_schritt": {
             "$ref": "#/components/schemas/EingangSchritt"
+          },
+          "quelle": {
+            "description": "How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "rueckfrage_offen": {
             "type": "boolean"
@@ -67164,7 +67195,7 @@
             "cookie": []
           }
         ],
-        "summary": "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.",
+        "summary": "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.",
         "tags": [
           "jahr"
         ],
@@ -69558,7 +69589,7 @@
             "cookie": []
           }
         ],
-        "summary": "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).",
+        "summary": "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).",
         "tags": [
           "mandant"
         ],

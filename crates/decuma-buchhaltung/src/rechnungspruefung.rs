@@ -629,7 +629,7 @@ pub struct Eingangsrechnungszeile {
     pub belegdatum: Option<chrono::NaiveDate>,
     pub brutto: Option<Betrag>,
     pub waehrung: String,
-    /// offen, teilweise, bezahlt, ohne_posten.
+    /// offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).
     pub zahlung: String,
     pub rest: Option<Betrag>,
     pub posten_id: Option<Uuid>,
@@ -695,13 +695,26 @@ impl Command for EingangsrechnungListe {
         .fetch_all(ctx.db())
         .await?;
         let alle = crate::zahlung::alle(ctx, chrono::NaiveDate::MAX, None).await?;
+        // An invoice the Mandant wrote (a revenue Kategorie, or a Forderung) is no incoming one.
+        let (_, kats) = crate::regeln::kategorien(ctx, ctx.heute()).await?;
+        let erloes: std::collections::HashSet<String> = kats
+            .into_iter()
+            .filter(|k| k.richtung == "einnahme")
+            .map(|k| k.schluessel)
+            .collect();
+        let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.4).collect();
+        let geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
         let mut zeilen = vec![];
         for (vorgang, beleg, zustand, felder, buchung, rf, wartet) in rows {
             let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
             let posten = buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b));
             let art = f.belegart.as_ref().map(|x| x.wert);
             let ausgabe = posten.is_some_and(|p| p.art == crate::zahlung::Art::Verbindlichkeit);
-            if !(matches!(art, Some(Belegart::Rechnung | Belegart::Kleinbetragsrechnung)) || ausgabe) {
+            let ausgang = posten.is_some_and(|p| p.art == crate::zahlung::Art::Forderung)
+                || f.zeilen
+                    .iter()
+                    .any(|z| z.kategorie.as_ref().is_some_and(|k| erloes.contains(&k.wert)));
+            if ausgang || !(matches!(art, Some(Belegart::Rechnung | Belegart::Kleinbetragsrechnung)) || ausgabe) {
                 continue;
             }
             let brutto = Some(brutto_der_felder(&f)).filter(|b| !b.is_zero());
@@ -711,8 +724,8 @@ impl Command for EingangsrechnungListe {
                 None => "nicht_geprueft",
             };
             let zahlung = match posten {
-                // Booked and paid at once (bank, bar, privat ausgelegt): no Posten.
-                None if buchung.is_some() => "bezahlt",
+                // Booked and paid at once (Bank, Kasse, privat ausgelegt): no Posten.
+                None if buchung.and_then(|b| geld.get(&b)).is_some_and(|g| g.2) => "bezahlt",
                 None => "ohne_posten",
                 Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
                 Some(p) if p.rest < p.betrag => "teilweise",

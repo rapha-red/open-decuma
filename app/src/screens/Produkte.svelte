@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   import { untrack } from 'svelte'
   // Produkte and Leistungen (`#/einnahmen/produkte`): name, unit, net price and the Kategorie that
   // stands for Konto and Steuerschlüssel. A row opens its form; a price change applies to every
@@ -90,7 +91,7 @@
   {#snippet cell(r, c)}
     {#if c.key === 'name'}<a href={`#${basis}/${r.produkt_id}`}>{r.name}</a>
     {:else if c.key === 'preis_netto'}<span class="betrag">{c.value(r)}</span>
-    {:else}{c.value(r)}{/if}
+    {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
 </Table>
 <p class="actions left unter"><a class="btn" href={`#${basis}/neu`}>{t('pr.neu')}</a></p>

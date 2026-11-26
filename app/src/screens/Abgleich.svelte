@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Abgleich of one Bankumsatz (`#/ausgaben/zahlungen/<umsatz_id>`): what it is linked to, with
   // "Zuordnung lösen", or the candidates the rules found as rows with their reasons; a person chooses
   // one or several and "Zuordnen" stays at the foot of the sheet (one hand on the phone). Other
@@ -171,7 +172,7 @@
         <form id="klaeren" onsubmit={(e) => klaeren(antwort!, e)}>
           {#if antwort === 'kein_beleg'}
             <div class="field">
-              <label for="kl-kat">{t('beleg.feld.kategorie')}</label>
+              <label for="kl-kat"><Glosse text={t('beleg.feld.kategorie')} imLink /></label>
               <select id="kl-kat" bind:value={eb.kategorie} onchange={() => (eb.satz = saetze.length === 1 ? saetze[0] : '')} required>
                 <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
                 {#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
@@ -185,7 +186,7 @@
             {/if}
           {/if}
           <fieldset>
-            <legend>{t('eigenbeleg.titel')}</legend>
+            <legend><Glosse text={t('eigenbeleg.titel')} imLink /></legend>
             <p class="quiet">{t('eigenbeleg.zeile')}</p>
             <label class="field"><span>{t('eigenbeleg.empfaenger')}</span><input bind:value={eb.empfaenger} required /></label>
             <label class="field"><span>{t('eigenbeleg.zweck')}</span><input bind:value={eb.zweck} required /></label>

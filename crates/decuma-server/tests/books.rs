@@ -1511,3 +1511,92 @@ async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
     }
     i.ende().await;
 }
+
+/// The lists behind the Eingang and the Belege and the readiness of the Jahresabschluss: Kategorie
+/// and Quelle per Vorgang; a booked Beleg read without a gross amount shows what its Buchung moves
+/// and whether it is paid; a GmbH without Registergericht and Registernummer is told that the
+/// Jahresabschluss needs them (§ 264 Abs. 1a HGB).
+#[tokio::test]
+async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_its_register() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("listen@example.com").await;
+    let netto = |b: &Value, bezahlt: &str| {
+        json!({ "beleg_id": b["beleg_id"], "bezahlt": bezahlt, "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
+            "leistungsdatum": "2026-03-09", "rechnung_erhalten_am": "2026-03-10",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } })
+    };
+    let a = i.beleg(&t, &m, "Per Bank bezahlt").await;
+    let b = i.beleg(&t, &m, "Noch offen").await;
+    i.ok(&t, &m, "buchung.erfassen", netto(&a, "bank")).await;
+    i.ok(&t, &m, "buchung.erfassen", netto(&b, "noch_offen")).await;
+    let l = i.q(&t, &m, "belege.liste", json!({ "sortierung": "nummer" })).await;
+    let z = |n: usize| {
+        (
+            l["zeilen"][n]["betrag_gebucht"].as_str(),
+            l["zeilen"][n]["zahlung"].as_str(),
+        )
+    };
+    assert_eq!(
+        (z(0), z(1)),
+        ((Some("119.00"), Some("bezahlt")), (Some("119.00"), Some("offen"))),
+        "{l}"
+    );
+    // An invoice the Mandant wrote is no Eingangsrechnung.
+    let c = i.beleg(&t, &m, "Eigene Rechnung").await;
+    let mut aus = netto(&c, "noch_offen");
+    aus["belegdaten"]["zeilen"][0]["kategorie"] = json!("erloes_inland_19");
+    i.ok(&t, &m, "buchung.erfassen", aus).await;
+    let er = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    let mut zahlung: Vec<_> = er["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| z["zahlung"].as_str().unwrap())
+        .collect();
+    zahlung.sort();
+    assert_eq!(zahlung, ["bezahlt", "offen"], "{er}");
+    let e = i.q(&t, &m, "eingang.liste", json!({})).await;
+    let mut k: Vec<_> = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| (z["kategorie"].as_str().unwrap(), z["quelle"].as_str().unwrap()))
+        .collect();
+    k.sort();
+    assert_eq!(
+        k,
+        [
+            ("buerobedarf", "api"),
+            ("buerobedarf", "api"),
+            ("erloes_inland_19", "api")
+        ]
+    );
+    let felder = |r: &Value| {
+        r[1]["fehlend"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["feld"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    assert_eq!(
+        (r[1]["meldung"].as_str(), felder(&r)),
+        (
+            Some("jahresabschluss"),
+            vec!["registergericht".to_string(), "registernummer".into()]
+        ),
+        "{r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "registergericht": "Amtsgericht Musterstadt", "registernummer": "HRB 12345" }),
+    )
+    .await;
+    let r = i.q(&t, &m, "mandant.bereitschaft", json!({})).await;
+    assert_eq!(r[1]["bereit"], true, "{r}");
+    i.ende().await;
+}

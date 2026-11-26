@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // The account sheet of a Konto: opening balance, every Buchungszeile with the running balance,
   // closing balance; a line leads to its Buchung and on to the Beleg, and back here.
   import { query, type Schemas } from '../lib/api'
@@ -24,8 +25,8 @@
           <th scope="col">{t('journal.nr')}</th>
           <th scope="col">{t('journal.datum')}</th>
           <th scope="col">{t('journal.text')}</th>
-          <th scope="col" class="betrag">{t('journal.soll')}</th>
-          <th scope="col" class="betrag">{t('journal.haben')}</th>
+          <th scope="col" class="betrag"><Glosse text={t('journal.soll')} /></th>
+          <th scope="col" class="betrag"><Glosse text={t('journal.haben')} /></th>
           <th scope="col" class="betrag">{t('kontenplan.saldo')}</th>
         </tr>
       </thead>

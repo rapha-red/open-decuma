@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Offene Posten (`#/auswertungen/offene-posten`) as of a day (`?stichtag=`, default today): what
   // customers owe and what is owed, with age class, filters, the sums and the count per age class.
   // Derived from the Journal; nobody creates one here. A Posten opens its detail as a sheet.
@@ -47,8 +48,8 @@
   {#snippet cell(p, c)}
     {#if c.key === 'text'}<a href={zeigen(p.posten_id)}>{p.text}</a>{#if p.zustand === 'guthaben'}<br /><span class="quiet small">{t('op.guthaben')}</span>{/if}
     {:else if c.key === 'rest'}<span class="betrag">{c.value(p)}</span>
-    {:else if c.key === 'art'}<span class="status" class:attn={p.art === 'verbindlichkeit'} class:an={p.art === 'forderung'}>{c.value(p)}</span>
-    {:else}{c.value(p)}{/if}
+    {:else if c.key === 'art'}<span class="status" class:attn={p.art === 'verbindlichkeit'} class:an={p.art === 'forderung'}><Glosse text={c.value(p)} /></span>
+    {:else}<Glosse text={c.value(p)} />{/if}
   {/snippet}
   {#snippet foot(p)}
     {@const r = p.roh as Postensummen}

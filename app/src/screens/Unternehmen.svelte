@@ -118,8 +118,11 @@
           {#if bereit.length}
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
-                <li class:attn={!b.bereit}>
-                  <Glosse text={b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : b.fehlend.length ? t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ') }) : b.grund || b.naechster_schritt} />
+                {@const ja = b.meldung === 'jahresabschluss'}
+                {@const was = b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ')}
+                {@const meldung = ja ? '' : t(`meldung.${b.meldung}` as Key)}
+                <li class:attn={!b.bereit} data-testid={'bereit-' + b.meldung}>
+                  <Glosse text={b.bereit ? t(ja ? 'bereit.ja.jahresabschluss' : 'bereit.ja', { meldung }) : b.fehlend.length ? t(ja ? 'bereit.fehlt.jahresabschluss' : 'bereit.fehlt', { meldung, was }) : b.grund || b.naechster_schritt} />
                 </li>
               {/each}
             </ul>

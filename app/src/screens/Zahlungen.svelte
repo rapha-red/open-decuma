@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Zahlungen (`#/ausgaben/zahlungen`, a tab of Ausgaben): every Bankumsatz with its state
   // (offen, zugeordnet, Rückfrage), filters and the sums over what the filters show. A Bankumsatz
   // opens the Abgleich as a sheet below the list. "Alle passenden zuordnen" links every open
@@ -92,7 +93,7 @@
       {#if c.key === 'name'}<a href={offen_(u.umsatz_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.verwendungszweck}</span>{/if}
       {:else if c.key === 'betrag'}<span class="betrag">{c.value(u)}</span>
       {:else if c.key === 'zustand'}<span class="status" class:attn={u.zustand !== 'zugeordnet'}>{c.value(u)}{u.zustand === 'offen' && u.passt ? ` · ${t('umsatz.passt')}` : ''}</span>
-      {:else}{c.value(u)}{/if}
+      {:else}<Glosse text={c.value(u)} />{/if}
     {/snippet}
     {#snippet foot(p)}
       {@const r = p.roh as Umsatzsummen}
