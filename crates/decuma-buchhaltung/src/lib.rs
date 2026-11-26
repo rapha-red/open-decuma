@@ -68,6 +68,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::RueckfrageBeantworten>(),
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<kategorie_vorschlag::KategorieVorschlagen>(),
+        entry::<kategorie_vorschlag::BankumsatzKategorieVorschlagen>(),
         entry::<erfassung::Erfassen>(),
         entry::<erfassung::BelegdatenKorrigieren>(),
         entry::<waehrung::KursErfassen>(),

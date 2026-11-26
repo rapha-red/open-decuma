@@ -159,6 +159,8 @@ Commands:
           Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
   bankumsaetze.vorgelegt_entscheiden
           Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped).
+  bankumsatz.kategorie_vorschlagen
+          Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is.
   bankumsatz.klaeren
           Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
   bankumsatz.lesen
@@ -876,7 +878,7 @@ Commands:
   voranmeldungszeitraum.vorschlag
           The Voranmeldungszeitraum the law gives for a year (§ 18 Abs.
   vorgang.kategorie_vorschlagen
-          Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
+          Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).
   vorgang.lesen
           Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen

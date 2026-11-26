@@ -3375,6 +3375,33 @@
         ],
         "type": "string"
       },
+      "AntwortVorschlag": {
+        "properties": {
+          "antwort": {
+            "description": "The answer code to preselect: kein_beleg or beleg_folgt (bankumsatz_ohne_beleg), a\nKategorie key (kategorie_waehlen).",
+            "type": "string"
+          },
+          "grund": {
+            "type": "string"
+          },
+          "kategorie": {
+            "type": "string"
+          },
+          "kategorie_text": {
+            "description": "The Kategorie's sentence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "antwort",
+          "kategorie",
+          "grund"
+        ],
+        "type": "object"
+      },
       "AnwendenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -9745,6 +9772,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "vorschlag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AntwortVorschlag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR\n0045) with its reason in the reader's language; it takes effect only when the person\nanswers with it (bankumsatz.klaeren with the Eigenbeleg, rueckfrage.beantworten)."
+          },
           "waehrung": {
             "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nkurs.erfassen and this rueckfrage_id.",
             "type": [
@@ -9815,6 +9853,13 @@
               "string",
               "null"
             ]
+          },
+          "herkunft": {
+            "description": "Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written\nfrom it in the reader's language. Empty for a Vorschlag from the reading alone.",
+            "items": {
+              "$ref": "#/components/schemas/Herkunft"
+            },
+            "type": "array"
           },
           "satz": {
             "type": "string"
@@ -16627,6 +16672,57 @@
         ],
         "type": "object"
       },
+      "Herkunft": {
+        "description": "Where the Kategorie of a line of a Vorschlag came from.",
+        "oneOf": [
+          {
+            "description": "As read from the Beleg.",
+            "properties": {
+              "quelle": {
+                "const": "gelesen",
+                "type": "string"
+              }
+            },
+            "required": [
+              "quelle"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,\n`betrag`).",
+            "properties": {
+              "gruende": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "quelle": {
+                "const": "entscheidung",
+                "type": "string"
+              }
+            },
+            "required": [
+              "quelle",
+              "gruende"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Chosen by the person in the Rückfrage `kategorie_waehlen`.",
+            "properties": {
+              "quelle": {
+                "const": "gewaehlt",
+                "type": "string"
+              }
+            },
+            "required": [
+              "quelle"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "HinweisNorm": {
         "properties": {
           "norm": {
@@ -18400,15 +18496,25 @@
             "$ref": "#/components/schemas/KategorieVorschlagErgebnis"
           },
           "rueckfrage_id": {
+            "description": "The first of `rueckfrage_ids` (kept for older clients).",
             "format": "uuid",
             "type": [
               "string",
               "null"
             ]
+          },
+          "rueckfrage_ids": {
+            "description": "Every Rückfrage the decision opened or annotated (one per uncertain line of a Beleg).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "ergebnis"
+          "ergebnis",
+          "rueckfrage_ids"
         ],
         "type": "object"
       },
@@ -18427,6 +18533,11 @@
           {
             "const": "nichts",
             "description": "The Vorgang is no case for the question (booked, already proposed, several lines, a field\nto check).",
+            "type": "string"
+          },
+          {
+            "const": "beleg_fehlt",
+            "description": "A debit without Beleg whose Kategorie needs one (Vorsteuer only from a Rechnung): its\nRückfrage proposes the answer beleg_folgt.",
             "type": "string"
           }
         ]
@@ -32846,6 +32957,19 @@
         ],
         "type": "object"
       },
+      "UmsatzPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id"
+        ],
+        "type": "object"
+      },
       "Umsatzliste": {
         "description": "One page of a list.",
         "properties": {
@@ -41974,6 +42098,86 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bankumsatz.kategorie_vorschlagen": {
+      "post": {
+        "operationId": "bankumsatz.kategorie_vorschlagen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UmsatzPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KategorieVorschlagEntschieden"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).",
+        "tags": [
+          "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
@@ -59665,7 +59869,7 @@
             "cookie": []
           }
         ],
-        "summary": "Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).",
+        "summary": "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).",
         "tags": [
           "vorgang"
         ],

@@ -192,6 +192,21 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
             )),
         };
     };
+    // A payment without Beleg (kb buchfuehrung/eigenbeleg.md, "Ergebnis" and "Folgen für die
+    // Software"; § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG): the decision port may propose exactly the
+    // Kategorien the catalog books without Vorsteuer; Vorsteuer needs the Rechnung, and § 13b or a
+    // Kategorie that asks is the person's decision.
+    let ohne_beleg = k
+        .steuerschluessel
+        .get("0")
+        .and_then(|key| r.schluessel.iter().find(|x| &x.schluessel == key))
+        .is_some_and(|x| decuma_buchhaltung::kategorie_vorschlag::vorschlagbar(k, x, true));
+    if ohne_beleg != (e.behandlung == "kein Vorsteuerabzug") {
+        return Err(format!(
+            "{s}: proposed for a payment without Beleg: {ohne_beleg}, catalog treatment {:?}",
+            e.behandlung
+        ));
+    }
     // Without a fixed rate the Beleg decides: the Kategorie asks, offers the keys and may preselect
     // (kb steuerfreie-und-ermaessigte-eingangsleistungen.md, "Folgen für die Software").
     let offen =

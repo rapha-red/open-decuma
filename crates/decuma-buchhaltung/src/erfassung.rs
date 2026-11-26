@@ -731,6 +731,7 @@ pub(crate) async fn erfassen(
         sqlx::query("update vorgang set vorschlag = $2 where id = $1")
             .bind(vorgang)
             .bind(json(&Vorschlag {
+                herkunft: vec![],
                 satz,
                 grund: None,
                 erfassung: e.clone(),
@@ -773,6 +774,7 @@ pub(crate) async fn erfassen(
                 sqlx::query("update vorgang set vorschlag = $2 where id = $1")
                     .bind(vorgang)
                     .bind(json(&Vorschlag {
+                        herkunft: vec![],
                         grund: None,
                         satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
                         erfassung: e.clone(),
@@ -1299,6 +1301,7 @@ async fn kurs_fehlt(
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
         .bind(vorgang)
         .bind(json(&Vorschlag {
+            herkunft: vec![],
             grund: None,
             satz: format!("{}, {w}", e.belegdaten.aussteller.as_deref().unwrap_or("Beleg")),
             erfassung: vs,

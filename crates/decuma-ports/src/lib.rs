@@ -269,12 +269,16 @@ impl Lesen for LesungFake {
 
 /// A typed question for the decision port: one of a closed set of options, with the facts the
 /// answer may use. The options are stable keys (an account number, a Kategorie key).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Frage {
     pub frage: String,
     pub optionen: Vec<String>,
     #[serde(default)]
     pub kontext: serde_json::Value,
+    /// The reason codes an answer may name (which facts it rests on), a closed set like the
+    /// options; a person reads a reason written from them, never a provider's own text.
+    #[serde(default)]
+    pub gruende: Vec<String>,
 }
 
 /// The provider's answer: a probability (or confidence) per option it names, 0 to 1.
@@ -283,6 +287,9 @@ pub struct Antwort {
     pub wahrscheinlichkeiten: std::collections::BTreeMap<String, f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verbrauch: Option<Verbrauch>,
+    /// Reason codes of the question's set; others are dropped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gruende: Vec<String>,
 }
 
 /// The decision port. A provider never books: its answer becomes a Vorschlag or a Rückfrage
@@ -295,10 +302,19 @@ pub trait Entscheiden: Send + Sync {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Entscheid {
     /// One option of the set reached the threshold: it may become a Vorschlag.
-    Gewaehlt { option: String, wahrscheinlichkeit: f64 },
+    Gewaehlt {
+        option: String,
+        wahrscheinlichkeit: f64,
+        /// The answer's reason codes that are in the question's set, each once.
+        gruende: Vec<String>,
+    },
     /// No option reached the threshold, the provider named none of the set, or it failed: a
-    /// Rückfrage to the person.
-    Rueckfrage { grund: String },
+    /// Rückfrage to the person. `beste`: the most probable option of the set below the threshold
+    /// with its reason codes, which a Rückfrage may preselect for the person to confirm.
+    Rueckfrage {
+        grund: String,
+        beste: Option<(String, Vec<String>)>,
+    },
 }
 
 /// The decision port of the installation with its threshold, as a service of the command layer.
@@ -313,7 +329,7 @@ impl Entscheidung {
     pub async fn fragen(&self, frage: &Frage) -> (Entscheid, Option<Verbrauch>) {
         match self.port.entscheiden(frage).await {
             Ok(a) => (entscheid(frage, &a, self.schwelle), a.verbrauch),
-            Err(e) => (Entscheid::Rueckfrage { grund: e }, None),
+            Err(e) => (Entscheid::Rueckfrage { grund: e, beste: None }, None),
         }
     }
 }
@@ -326,16 +342,25 @@ pub fn entscheid(frage: &Frage, a: &Antwort, schwelle: f64) -> Entscheid {
         .iter()
         .filter(|(o, p)| frage.optionen.contains(o) && p.is_finite())
         .max_by(|x, y| x.1.total_cmp(y.1));
+    let mut gruende: Vec<String> = vec![];
+    for g in &a.gruende {
+        if frage.gruende.contains(g) && !gruende.contains(g) {
+            gruende.push(g.clone());
+        }
+    }
     match beste {
         Some((o, &p)) if p >= schwelle => Entscheid::Gewaehlt {
             option: o.clone(),
             wahrscheinlichkeit: p,
+            gruende,
         },
         Some((o, p)) => Entscheid::Rueckfrage {
             grund: format!("most probable option {o} at {p}, below the threshold {schwelle}"),
+            beste: Some((o.clone(), gruende)),
         },
         None => Entscheid::Rueckfrage {
             grund: "the provider named no option of the set".into(),
+            beste: None,
         },
     }
 }
