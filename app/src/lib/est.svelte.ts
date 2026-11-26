@@ -25,12 +25,12 @@ export const est = $state({ e: null as Erklaerung | null, error: null as unknown
 export async function laden(): Promise<Erklaerung | null> {
   if (est.mandant !== mandantHeader.id) Object.assign(est, { e: null, error: null, warnungen: [], mandant: mandantHeader.id })
   try {
-    est.e = await query('tax_return.get', { jahr: JAHR })
+    est.e = await query('tax_return.get', { year: JAHR })
   } catch (x) {
     if (x instanceof Problem && x.code === 'validation') {
       try {
-        await command('tax_return.create', { jahr: JAHR }, { idempotencyKey: `erklaerung-${JAHR}` })
-        est.e = await query('tax_return.get', { jahr: JAHR })
+        await command('tax_return.create', { year: JAHR }, { idempotencyKey: `erklaerung-${JAHR}` })
+        est.e = await query('tax_return.get', { year: JAHR })
         est.error = null
       } catch (y) {
         est.error = y
@@ -41,11 +41,11 @@ export async function laden(): Promise<Erklaerung | null> {
 }
 
 /** Runs a Command and reads the Erklärung again; the warnings of the Command stay visible. */
-export async function tun<T>(f: () => Promise<T & { warnungen?: Warnung[] }>): Promise<T | null> {
+export async function tun<T>(f: () => Promise<T & { warnings?: Warnung[] }>): Promise<T | null> {
   est.error = null
   try {
     const r = await f()
-    est.warnungen = r?.warnungen ?? []
+    est.warnungen = r?.warnings ?? []
     await laden()
     return r
   } catch (x) {
@@ -54,12 +54,12 @@ export async function tun<T>(f: () => Promise<T & { warnungen?: Warnung[] }>): P
   }
 }
 
-export const zwei = (e: Erklaerung | null) => (e?.personen.length ?? 0) === 2
+export const zwei = (e: Erklaerung | null) => (e?.persons.length ?? 0) === 2
 export const vorname = (n: string) => n.split(' ')[0]
 
 /** The Angaben of a kind, for one Person or the household; `aufwand` also by its `art`. */
 export function angaben(e: Erklaerung, art: string, bezug: string | null = null, aufwand?: string): Angabe[] {
-  return e.angaben.filter((a) => a.art === art && (a.bezug ?? null) === bezug && (!aufwand || (a.werte as { art?: string }).art === aufwand))
+  return e.angaben.filter((a) => a.kind === art && (a.bezug ?? null) === bezug && (!aufwand || (a.werte as { art?: string }).art === aufwand))
 }
 
 /** Writes one field of an Angabe (creating it when absent): the record as it is, with the change. */
@@ -77,7 +77,7 @@ function schreiben(art: string, bezug: string | null, patch: Record<string, unkn
   const basis = art === 'lohnsteuerbescheinigung' ? { bruttoarbeitslohn: '0' } : art === 'aufwand' ? { art: aufwand, betrag: '0' } : {}
   const werte = { ...basis, ...((a?.werte as object) ?? {}), ...patch }
   const beleg_ids = [...(a?.beleg_ids ?? []), ...(beleg ? [beleg] : [])]
-  return tun(() => command('input.set', { jahr: JAHR, ...(a ? { id: a.id } : {}), art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))
+  return tun(() => command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))
 }
 
 /** A value of an Angabe field as typed text (German or English decimal), or '' when absent. */
@@ -96,7 +96,7 @@ export const eur = (v: string | number | null | undefined) =>
 
 /** The computation of the chosen way: the joint one, or the first single one (one Person). */
 export function gewaehlt(e: Erklaerung): Rechnung | null {
-  return e.gewaehlt === 'zusammenveranlagung' ? (e.ergebnis.zusammen ?? null) : e.gewaehlt === 'einzelveranlagung' ? (e.ergebnis.einzeln[0] ?? null) : null
+  return e.selected === 'zusammenveranlagung' ? (e.result.zusammen ?? null) : e.selected === 'einzelveranlagung' ? (e.result.einzeln[0] ?? null) : null
 }
 
 /** A knowledge-base document as a link: its public address and a readable title (strings `kb.*`). */
@@ -141,16 +141,16 @@ export const meldungenLesen = (e: Erklaerung): Promise<EstMeldung[]> => Promise.
 /** "Nächster Schritt" at every state: the instance's step until the Freigabe, then the Meldungen. */
 export function naechster(e: Erklaerung, ms: EstMeldung[], t: (k: never, v?: Record<string, string | number>) => string): { text: string; href: string; action: string; attn: boolean } {
   const tt = t as unknown as (k: string, v?: Record<string, string | number>) => string
-  const frei = ms.find((m) => m.zustand === 'freigegeben')
-  if (ms.length && ms.every((m) => m.zustand === 'uebermittelt')) return { text: tt('es.n.fertig'), href: ERGEBNIS, action: tt('es.ergebnis.open'), attn: false }
+  const frei = ms.find((m) => m.state === 'freigegeben')
+  if (ms.length && ms.every((m) => m.state === 'uebermittelt')) return { text: tt('es.n.fertig'), href: ERGEBNIS, action: tt('es.ergebnis.open'), attn: false }
   if (frei) return { text: tt('es.n.ticket'), href: `#/steuern/${frei.meldung}/freigabe`, action: tt('es.n.ticket.knopf'), attn: true }
-  const s = e.einfach.naechster_schritt
+  const s = e.einfach.next_step
   const href = s.href.startsWith('#') ? s.href : '#' + s.href
   if (s.code === 'abschnitt') {
     const a = href.split('/').pop() ?? ''
     return { text: tt(a === 'pruefung' ? 'es.n.pruefung' : 'es.n.abschnitt', { abschnitt: tt('es.s.' + a) }), href, action: tt('es.weiter.machen'), attn: false }
   }
-  const zweite = ms.find((m) => m.zustand !== 'uebermittelt' && m.zustand !== 'freigegeben')
+  const zweite = ms.find((m) => m.state !== 'uebermittelt' && m.state !== 'freigegeben')
   if (s.code === 'freigeben') return { text: s.text, href: zweite ? `#/steuern/${zweite.meldung}/freigabe` : href, action: tt('es.n.freigeben'), attn: false }
   return { text: s.text, href, action: tt('es.oeffnen'), attn: false }
 }

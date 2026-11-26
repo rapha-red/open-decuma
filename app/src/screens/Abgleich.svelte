@@ -37,21 +37,21 @@
     try {
       a = await query('bank_transaction.get', { umsatz_id: umsatzId })
       // The Eigenbeleg starts from the bank line: the payee of an outgoing payment and the purpose.
-      if (!eb.empfaenger && Number(a.umsatz.betrag) < 0) eb.empfaenger = a.umsatz.name ?? ''
+      if (!eb.empfaenger && Number(a.umsatz.amount) < 0) eb.empfaenger = a.umsatz.name ?? ''
       if (!eb.zweck) eb.zweck = a.umsatz.verwendungszweck ?? ''
       // The one candidate that fits is preselected; the person still confirms it.
-      wahl = a.passt ? a.kandidaten.filter((k) => k.passt).map(schluessel) : []
+      wahl = a.passt ? a.candidates.filter((k) => k.passt).map(schluessel) : []
       // A proposed answer of the decision port is preselected; the person still confirms it.
-      const vs = a.rueckfrage?.zustand === 'offen' ? a.rueckfrage.vorschlag : null
-      if (vs?.antwort === 'kein_beleg' && !antwort) {
+      const vs = a.question?.state === 'offen' ? a.question.proposal : null
+      if (vs?.answer === 'kein_beleg' && !antwort) {
         antwort = 'kein_beleg'
         kats = (await kategorien(a.umsatz.buchungstag)).filter((x) => x.richtung === 'ausgabe')
-        eb.kategorie = vs.kategorie
+        eb.kategorie = vs.category
         eb.satz = saetze.length === 1 ? saetze[0] : ''
       }
-      if (Number(a.offen) !== 0 && !a.rueckfrage) {
-        const art = Number(a.umsatz.betrag) > 0 ? 'forderung' : 'verbindlichkeit'
-        liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.kandidaten.some((k) => k.posten_id === x.posten_id))), () => {})
+      if (Number(a.offen) !== 0 && !a.question) {
+        const art = Number(a.umsatz.amount) > 0 ? 'forderung' : 'verbindlichkeit'
+        liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.candidates.some((k) => k.posten_id === x.posten_id))), () => {})
         liste<Schemas['Belegzeile']>('beleg.list', { filter: { status: 'ohne_buchung' }, sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
       }
     } catch (e) {
@@ -61,7 +61,7 @@
   laden()
 
   const schluessel = (k: Kandidat) =>
-    k.art === 'fixkosten' ? `fixkosten:${k.lauf_id}` : `${k.art === 'zahlung' ? 'zahlung' : k.art === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.art === 'zahlung' ? k.buchung_id : k.art === 'umbuchung' ? k.umsatz_id : k.posten_id}`
+    k.kind === 'fixkosten' ? `fixkosten:${k.lauf_id}` : `${k.kind === 'zahlung' ? 'zahlung' : k.kind === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.kind === 'zahlung' ? k.buchung_id : k.kind === 'umbuchung' ? k.umsatz_id : k.posten_id}`
   function waehlen(key: string, an: boolean) {
     // A payment or a transfer is the one link; Posten may be several.
     if (!an) wahl = wahl.filter((x) => x !== key)
@@ -69,10 +69,10 @@
     else wahl = [key]
   }
 
-  const betrag = $derived(a ? (cent(String(a.umsatz.betrag)) ?? 0) : 0)
+  const betrag = $derived(a ? (cent(String(a.umsatz.amount)) ?? 0) : 0)
   const offen = $derived(a ? Math.abs(cent(String(a.offen)) ?? 0) : 0)
-  const zugeordnet = $derived(a?.zuordnungen.filter((z) => !z.geloest_am) ?? [])
-  const reste = $derived(new Map([...(a?.kandidaten ?? []).filter((k) => k.posten_id).map((k) => [k.posten_id!, Math.abs(cent(String(k.betrag)) ?? 0)] as const), ...andere.map((p) => [p.posten_id, Math.abs(cent(String(p.rest)) ?? 0)] as const)]))
+  const zugeordnet = $derived(a?.assignments.filter((z) => !z.resolved_at) ?? [])
+  const reste = $derived(new Map([...(a?.candidates ?? []).filter((k) => k.posten_id).map((k) => [k.posten_id!, Math.abs(cent(String(k.amount)) ?? 0)] as const), ...andere.map((p) => [p.posten_id, Math.abs(cent(String(p.remainder)) ?? 0)] as const)]))
   const posten = $derived(wahl.filter((x) => x.startsWith('posten:')).map((x) => x.slice(7)))
   /** Positive: less than the remainders (the rest stays open or is a fee); negative: more. */
   const diff = $derived(posten.length ? posten.reduce((s, p) => s + (reste.get(p) ?? 0), 0) - offen : 0)
@@ -84,18 +84,18 @@
     try {
       const [art, id] = wahl[0].split(':')
       const p: Parameters<typeof command<'bank_transaction.assign'>>[1] =
-        art === 'fixkosten' ? { umsatz_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
+        art === 'fixkosten' ? { umsatz_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, difference: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
       const r = await command('bank_transaction.assign', p, { idempotencyKey: crypto.randomUUID() })
       // Rest erlassen: the payment leaves the rest open, then the rest is waived for good. A
       // refused waiver leaves the payment linked and the rest open; its refusal is shown.
       let erlass: unknown = null
       if (diff > 0 && differenz === 'rest_erlassen') {
-        await command('open_item.write_off_remainder', { posten_id: posten[0], datum: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
+        await command('open_item.write_off_remainder', { posten_id: posten[0], date: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
       }
       toast(t('abgleich.zugeordnet'))
       zaehlen()
       await laden()
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       error = erlass
     } catch (e) {
       error = e
@@ -112,7 +112,7 @@
     zaehlen()
     begruendung = ''
     await laden()
-    warnungen = r.warnungen ?? []
+    warnungen = r.warnings ?? []
   }
 
   // The Rückfrage of a Bankumsatz without candidate: typed answers through bank_transaction.clarify.
@@ -133,10 +133,10 @@
     try {
       const r = await command('bank_transaction.clarify', {
         umsatz_id: umsatzId,
-        antwort: code as 'beleg_folgt',
-        kategorie: code === 'kein_beleg' ? eb.kategorie : undefined,
+        answer: code as 'beleg_folgt',
+        category: code === 'kein_beleg' ? eb.kategorie : undefined,
         steuersatz: code === 'kein_beleg' && eb.satz ? eb.satz : undefined,
-        eigenbeleg: code === 'beleg_folgt' ? undefined : { begruendung: eb.begruendung.trim(), empfaenger: eb.empfaenger.trim(), zweck: eb.zweck.trim() },
+        eigenbeleg: code === 'beleg_folgt' ? undefined : { rationale: eb.begruendung.trim(), empfaenger: eb.empfaenger.trim(), zweck: eb.zweck.trim() },
       })
       toast(t(r.buchung_id ? 'toast.gebucht' : 'toast.beantwortet'))
       antwort = null
@@ -153,33 +153,33 @@
   const von = () => location.hash.slice(1)
 </script>
 
-<Sheet title={a?.umsatz.name || a?.umsatz.verwendungszweck || t('abgleich.titel')} sub={a ? `${t(`umsatz.${a.zustand}` as Key)} · ${t('abgleich.bankumsatz')} · ${datum(a.umsatz.buchungstag)}` : undefined} {close} {trail}>
+<Sheet title={a?.umsatz.name || a?.umsatz.verwendungszweck || t('abgleich.titel')} sub={a ? `${t(`umsatz.${a.state}` as Key)} · ${t('abgleich.bankumsatz')} · ${datum(a.umsatz.buchungstag)}` : undefined} {close} {trail}>
   {#if a}
-    <p class="hero betrag" data-testid="umsatz-betrag">{geld(a.umsatz.betrag)}</p>
+    <p class="hero betrag" data-testid="umsatz-betrag">{geld(a.umsatz.amount)}</p>
 
     {#if zugeordnet.length}
       <section aria-labelledby="ab-zu">
         <h3 id="ab-zu">{t('abgleich.zugeordnet_zu')}</h3>
         <ul class="rows">
-          {#each zugeordnet as z (z.zuordnung_id)}
+          {#each zugeordnet as z (z.assignment_id)}
             <li class="row static zuo">
-              <span><a href={href(`/auswertungen/journal/${z.buchung_id}`)}>{t('abgleich.buchung', { nr: z.nummer })}</a>{#if !z.eigene_buchung}<br /><span class="quiet small">{t('abgleich.von_hand')}</span>{/if}</span>
+              <span><a href={href(`/auswertungen/journal/${z.buchung_id}`)}>{t('abgleich.buchung', { nr: z.number })}</a>{#if !z.eigene_buchung}<br /><span class="quiet small">{t('abgleich.von_hand')}</span>{/if}</span>
               <span>{#each z.posten as p (p)}<a href={href(`/auswertungen/offene-posten/${p}`, { von: von() })}>{t('abgleich.posten_ansehen')}</a> {/each}</span>
-              <span class="betrag">{geld(z.betrag)}</span>
+              <span class="betrag">{geld(z.amount)}</span>
             </li>
           {/each}
         </ul>
       </section>
     {/if}
 
-    {#if a.rueckfrage && a.rueckfrage.zustand === 'offen'}
+    {#if a.question && a.question.state === 'offen'}
       <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
-        <p><span class="label">{t('naechster.label')}</span> {a.rueckfrage.frage}</p>
-        {#if a.rueckfrage.vorschlag}{@const vs = a.rueckfrage.vorschlag}
-          <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.antwort === 'beleg_folgt' ? null : vs.kategorie_text) ?? a.rueckfrage.antworten.find((x) => x.code === vs.antwort)?.text ?? vs.antwort, grund: vs.grund })}</p>
+        <p><span class="label">{t('naechster.label')}</span> {a.question.question}</p>
+        {#if a.question.proposal}{@const vs = a.question.proposal}
+          <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.answer === 'beleg_folgt' ? null : vs.kategorie_text) ?? a.question.antworten.find((x) => x.code === vs.answer)?.text ?? vs.answer, grund: vs.reason })}</p>
         {/if}
         <div class="actions left">
-          {#each a.rueckfrage.antworten as x (x.code)}<button type="button" class={a.rueckfrage.vorschlag?.antwort === x.code ? 'btn primary' : 'btn'} aria-pressed={antwort === x.code || a.rueckfrage.vorschlag?.antwort === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
+          {#each a.question.antworten as x (x.code)}<button type="button" class={a.question.proposal?.answer === x.code ? 'btn primary' : 'btn'} aria-pressed={antwort === x.code || a.question.proposal?.answer === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
         </div>
       </div>
       {#if antwort}
@@ -208,31 +208,31 @@
           </fieldset>
         </form>
       {/if}
-      {#if a.vorgang_id}<p><a href={href(`/eingang/${a.vorgang_id}`)}>{t('abgleich.zum_vorgang')}</a></p>{/if}
-    {:else if a.rueckfrage?.antwort === 'beleg_folgt'}
+      {#if a.case_id}<p><a href={href(`/eingang/${a.case_id}`)}>{t('abgleich.zum_vorgang')}</a></p>{/if}
+    {:else if a.question?.answer === 'beleg_folgt'}
       <p class="note">{t('abgleich.beleg_folgt')} <a href="#/startseite/scannen">{t('eingang.hochladen')}</a></p>
     {/if}
 
-    {#if Number(a.offen) !== 0 && !(a.rueckfrage && a.rueckfrage.zustand === 'offen')}
+    {#if Number(a.offen) !== 0 && !(a.question && a.question.state === 'offen')}
       <section aria-labelledby="ab-kand">
-        <h3 id="ab-kand">{t(a.kandidaten.length ? 'abgleich.kandidaten' : 'abgleich.keine_kandidaten')}</h3>
+        <h3 id="ab-kand">{t(a.candidates.length ? 'abgleich.kandidaten' : 'abgleich.keine_kandidaten')}</h3>
         <ul class="rows kandidaten">
-          {#each a.kandidaten as k (schluessel(k))}
+          {#each a.candidates as k (schluessel(k))}
             {@const key = schluessel(k)}
             <li>
               <label class="kandidat">
                 <input type="checkbox" checked={wahl.includes(key)} onchange={(e) => waehlen(key, e.currentTarget.checked)} />
                 <span>
                   <span class="strong">{k.text}</span>{#if k.passt}<span class="pill">{t('umsatz.passt')}</span>{/if}<br />
-                  <span class="quiet small">{t(ART[k.art] ?? 'abgleich.art.posten')} · {datum(k.datum)} · {k.gruende.map((g) => g.text).join(' · ')}</span>
+                  <span class="quiet small">{t(ART[k.kind] ?? 'abgleich.art.posten')} · {datum(k.date)} · {k.reasons.map((g) => g.text).join(' · ')}</span>
                 </span>
-                <span class="betrag">{geld(k.betrag)}</span>
+                <span class="betrag">{geld(k.amount)}</span>
               </label>
             </li>
           {/each}
         </ul>
         {#if andere.length}
-          <details open={!a.kandidaten.length}>
+          <details open={!a.candidates.length}>
             <summary>{t('abgleich.andere', { n: andere.length })}</summary>
             <ul class="rows kandidaten">
               {#each andere as p (p.posten_id)}
@@ -240,8 +240,8 @@
                 <li>
                   <label class="kandidat">
                     <input type="checkbox" checked={wahl.includes(key)} onchange={(e) => waehlen(key, e.currentTarget.checked)} />
-                    <span><span class="strong">{p.text}</span><br /><span class="quiet small">{t('abgleich.art.posten')} · {datum(p.datum)}</span></span>
-                    <span class="betrag">{geld(p.rest)}</span>
+                    <span><span class="strong">{p.text}</span><br /><span class="quiet small">{t('abgleich.art.posten')} · {datum(p.date)}</span></span>
+                    <span class="betrag">{geld(p.remainder)}</span>
                   </label>
                 </li>
               {/each}
@@ -253,7 +253,7 @@
             <summary>{t('abgleich.beleg', { n: belege.length })}</summary>
             <ul class="rows">
               {#each belege as b (b.beleg_id)}
-                <li><a class="row" href={href('/eingang/neu', { beleg: b.beleg_id, vorgang: b.vorgang_id ?? undefined, umsatz: umsatzId, von: von() })}><span>{b.aussteller || t('beleg.nummer', { n: b.nummer })}</span><span class="quiet">{datum(b.eingang_am)}</span><span class="betrag">{b.brutto != null ? geld(String(b.brutto)) : ''}</span></a></li>
+                <li><a class="row" href={href('/eingang/neu', { beleg: b.beleg_id, vorgang: b.case_id ?? undefined, umsatz: umsatzId, von: von() })}><span>{b.aussteller || t('beleg.nummer', { n: b.number })}</span><span class="quiet">{datum(b.eingang_am)}</span><span class="betrag">{b.brutto != null ? geld(String(b.brutto)) : ''}</span></a></li>
               {/each}
             </ul>
           </details>
@@ -280,9 +280,9 @@
     <dl class="facts kv">
       <div class="fact"><dt>{t('abgleich.zweck')}</dt><dd>{a.umsatz.verwendungszweck}</dd></div>
       {#if a.umsatz.iban}<div class="fact"><dt>{t('abgleich.iban')}</dt><dd class="mono">{a.umsatz.iban}</dd></div>{/if}
-      <div class="fact"><dt>{t('abgleich.bankkonto')}</dt><dd>{a.bankkonto.name}</dd></div>
+      <div class="fact"><dt>{t('abgleich.bankkonto')}</dt><dd>{a.bank_account.name}</dd></div>
       <div class="fact"><dt>{t('import.saldo')}</dt><dd class="betrag" data-testid="saldo-danach">{geld(a.saldo_danach)}</dd></div>
-      {#if Number(a.zugeordnet) !== 0 && Number(a.offen) !== 0}<div class="fact"><dt>{t('abgleich.offen')}</dt><dd class="betrag">{geld(a.offen)}</dd></div>{/if}
+      {#if Number(a.assigned) !== 0 && Number(a.offen) !== 0}<div class="fact"><dt>{t('abgleich.offen')}</dt><dd class="betrag">{geld(a.offen)}</dd></div>{/if}
     </dl>
     <p class="quiet small">{t('abgleich.wie')}</p>
   {:else}
@@ -293,7 +293,7 @@
     {#if a && antwort}
       <button type="button" class="btn" onclick={() => (antwort = null)}>{t('aktion.abbrechen')}</button>
       <button type="submit" form="klaeren" class="btn primary" disabled={busy}>{t('abgleich.klaeren')}</button>
-    {:else if a && Number(a.offen) !== 0 && !(a.rueckfrage && a.rueckfrage.zustand === 'offen')}
+    {:else if a && Number(a.offen) !== 0 && !(a.question && a.question.state === 'offen')}
       <button type="button" class="btn primary wide" disabled={busy || !wahl.length || (diff > 0 && differenz === 'rest_erlassen' && !erlassGrund.trim())} onclick={zuordnen}>{posten.length > 1 ? t('abgleich.zuordnen_n', { n: posten.length }) : t('abgleich.zuordnen')}</button>
     {:else if zugeordnet.length}
       <button type="button" class="btn" onclick={() => (loesenFrage = true)}>{t('abgleich.loesen')}</button>

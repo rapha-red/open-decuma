@@ -37,13 +37,13 @@
 
   // The Geschäftspartner of the Beleg: a known one, or one created from the Belegdaten on request.
   const NEU = 'neu'
-  let partner = $state<{ geschaeftspartner_id: string; name: string }[]>([])
+  let partner = $state<{ business_partner_id: string; name: string }[]>([])
   let partnerId = $state('')
-  laden<{ geschaeftspartner_id: string; name: string }>('business_partner.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (partner = r.rows), () => {})
+  laden<{ business_partner_id: string; name: string }>('business_partner.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (partner = r.rows), () => {})
   async function partnerVon(): Promise<string | undefined> {
     if (partnerId !== NEU) return partnerId || undefined
-    const p = await command('business_partner.create', { rollen: ['lieferant'], name: f.aussteller.trim() } as never)
-    partnerId = p.geschaeftspartner_id
+    const p = await command('business_partner.create', { roles: ['lieferant'], name: f.aussteller.trim() } as never)
+    partnerId = p.business_partner_id
     return partnerId
   }
 
@@ -72,26 +72,26 @@
     warnungen = []
     try {
       const erfassung = {
-        geschaeftspartner_id: await partnerVon(),
+        business_partner_id: await partnerVon(),
         beleg_id: belegId,
-        vorgang_id: vorgangId,
-        eigenbeleg: belegId ? undefined : { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
+        case_id: vorgangId,
+        eigenbeleg: belegId ? undefined : { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
           aussteller: f.aussteller.trim() || undefined,
           belegdatum: f.belegdatum,
           leistungsdatum: f.leistungsdatum || undefined,
           rechnungsnummer: f.rechnungsnummer.trim() || undefined,
           rechnung_erhalten_am: f.erhalten || undefined,
-          zeilen: zeilen.map(zeileEingabe),
+          rows: zeilen.map(zeileEingabe),
         },
         erstattung: f.erstattung,
-        bezahlt: f.bezahlt,
+        paid: f.bezahlt,
         auf_berichtigung_warten: f.warten || undefined,
       }
       if (umsatzId) {
         const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
         zaehlen()
-        toast([t('abgleich.zugeordnet'), ...(z.warnungen ?? []).map((w) => w.text)].join(' '))
+        toast([t('abgleich.zugeordnet'), ...(z.warnings ?? []).map((w) => w.text)].join(' '))
         go(schliessen.slice(1))
         return
       }
@@ -99,12 +99,12 @@
       zaehlen()
       const id = r.buchung_id
       if (!id) {
-        toast([t('toast.rueckfrage'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
+        toast([t('toast.rueckfrage'), ...(r.warnings ?? []).map((w) => w.text)].join(' '))
         go(schliessen.slice(1))
         return
       }
       // The warnings of the Command come with the confirmation, as they arrived.
-      toast([t('toast.gebucht'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '), async () => {
+      toast([t('toast.gebucht'), ...(r.warnings ?? []).map((w) => w.text)].join(' '), async () => {
         try {
           await command('buchung.storno', { buchung_id: id }, { begruendung: t('rueckgaengig.begruendung') })
           zaehlen()
@@ -113,7 +113,7 @@
           toast(err instanceof Error ? err.message : String(err))
         }
       })
-      if (r.warnungen?.length) warnungen = r.warnungen
+      if (r.warnings?.length) warnungen = r.warnings
       go(schliessen.slice(1))
     } catch (err) {
       error = err
@@ -126,7 +126,7 @@
 <Sheet title={t('erfassen.titel')} sub={belegId ? t('erfassen.sub.beleg') : t('erfassen.sub.eigenbeleg')} close={schliessen} trail={[[t('nav.eingang'), schliessen]]} wide>
   <form id="erfassen" class="vorgang" onsubmit={buchen}>
     {#if belegId}
-      {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{:else}<div class="dokument"></div>{/if}
+      {#if beleg}<Dokument seiten={beleg.pages} name={`beleg-${beleg.number}`} />{:else}<div class="dokument"></div>{/if}
     {/if}
     <div class:breit={!belegId}>
       <label class="field"><span><Glosse text={t('beleg.feld.aussteller')} imLink /></span><input bind:value={f.aussteller} autocomplete="off" /></label>
@@ -135,7 +135,7 @@
           <span>{t('erfassen.partner')}</span>
           <select bind:value={partnerId}>
             <option value="">{t('erfassen.partner.keiner')}</option>
-            {#each partner as p (p.geschaeftspartner_id)}<option value={p.geschaeftspartner_id}>{p.name}</option>{/each}
+            {#each partner as p (p.business_partner_id)}<option value={p.business_partner_id}>{p.name}</option>{/each}
             {#if f.aussteller.trim()}<option value={NEU}>{t('erfassen.partner.neu', { name: f.aussteller.trim() })}</option>{/if}
           </select>
         </label>

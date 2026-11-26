@@ -22,8 +22,8 @@
   let warnungen = $state<{ code: string; text: string }[]>([])
   async function laden() {
     try {
-      const x = await query('lohnsteuer_anmeldung.get', { zeitraum })
-      blatt = x.zustand === 'freigegeben' || druck ? await query('lohnsteuer_anmeldung.input_sheet', { zeitraum }).catch(() => null) : null
+      const x = await query('lohnsteuer_anmeldung.get', { period: zeitraum })
+      blatt = x.state === 'freigegeben' || druck ? await query('lohnsteuer_anmeldung.input_sheet', { period: zeitraum }).catch(() => null) : null
       a = x
     } catch (e) {
       error = e
@@ -41,9 +41,9 @@
     busy = true
     error = null
     try {
-      const r = await command('lohnsteuer_anmeldung.release', { zeitraum, hash: a.stand_hash, geprueft: true })
-      warnungen = r.warnungen ?? []
-      await command('lohnsteuer_anmeldung.transmit', { zeitraum })
+      const r = await command('lohnsteuer_anmeldung.release', { period: zeitraum, hash: a.stand_hash, checked: true })
+      warnungen = r.warnings ?? []
+      await command('lohnsteuer_anmeldung.transmit', { period: zeitraum })
       await laden()
     } catch (x) {
       error = x
@@ -58,7 +58,7 @@
     busy = true
     error = null
     try {
-      await command('lohnsteuer_anmeldung.mark_as_transmitted', { zeitraum, transferticket: ticket.trim() })
+      await command('lohnsteuer_anmeldung.mark_as_transmitted', { period: zeitraum, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {
@@ -75,17 +75,17 @@
       /* no clipboard: the value stays readable */
     }
   }
-  const letzte = $derived(a?.uebermittelt.at(-1) ?? null)
+  const letzte = $derived(a?.transmitted.at(-1) ?? null)
 </script>
 
 {#snippet eingabeblatt(b: Schemas['LstaEingabeblatt'])}
   <ol class="blatt" data-testid="eingabeblatt">
-    {#each b.zeilen as z, i (i)}
+    {#each b.rows as z, i (i)}
       <li>
         <span class="mono quiet">{z.zeile ? t('anl.zeile', { n: z.zeile ?? '' }) : ''}{z.kennzahl ? ' · Kz ' + z.kennzahl : ''}</span>
-        <span>{z.bezeichnung}</span>
+        <span>{z.name}</span>
         <span class="num mono">{z.wert}</span>
-        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.bezeichnung })}>{t('hand.kopieren')}</button>{/if}
+        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.name })}>{t('hand.kopieren')}</button>{/if}
       </li>
     {/each}
   </ol>
@@ -99,21 +99,21 @@
     {#if druck && blatt}
       <h1>{titel}</h1>
       {@render eingabeblatt(blatt)}
-    {:else if a && a.zustand === 'uebermittelt'}
+    {:else if a && a.state === 'uebermittelt'}
       <h1>{t('fertig.titel')}</h1>
       <dl class="facts">
         {#if letzte}
           <div class="fact"><dt>{t('fertig.ticket')}</dt><dd class="mono" data-testid="transferticket">{letzte.transferticket}</dd></div>
-          <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.uebermittelt_am)}</dd></div>
+          <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.transmitted_on)}</dd></div>
         {/if}
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t('fr.weg.von_hand')}</dd></div>
       </dl>
-      <Naechster text={a.naechster_schritt.text} action={t('lohn.lsta.zurueck')} href={zurueck} />
-    {:else if a && a.zustand === 'freigegeben' && blatt}
+      <Naechster text={a.next_step.text} action={t('lohn.lsta.zurueck')} href={zurueck} />
+    {:else if a && a.state === 'freigegeben' && blatt}
       <h1>{t('hand.titel')}</h1>
       <Warnungen {warnungen} />
       <Naechster text={t('hand.naechster')} attn />
-      {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/lsta-${zeitraum}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         {@render eingabeblatt(blatt)}
@@ -124,14 +124,14 @@
       </form>
     {:else if a}
       <div class="head">
-        <h1>{t(a.zustand === 'berichtigung_noetig' ? 'fr.titel.again' : 'fr.titel')}</h1>
+        <h1>{t(a.state === 'berichtigung_noetig' ? 'fr.titel.again' : 'fr.titel')}</h1>
         <p class="quiet">{titel}</p>
       </div>
-      {#if a.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if a.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         <ul class="vals">
-          {#each a.kennzahlen as k (k.kz)}<li><span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' }) + ' '}</span>{/if}{k.bezeichnung + ' '}<span class="mono quiet">Kz {k.kz}</span></span><span class="num">{wert(k.kz, k.wert)}</span></li>{/each}
+          {#each a.kennzahlen as k (k.kz)}<li><span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' }) + ' '}</span>{/if}{k.name + ' '}<span class="mono quiet">Kz {k.kz}</span></span><span class="num">{wert(k.kz, k.wert)}</span></li>{/each}
         </ul>
       </section>
       <fieldset class="wege">

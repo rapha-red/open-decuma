@@ -170,8 +170,7 @@ impl I {
             json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-            .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
         (t, m)
     }
     /// An Umstieg during the year with the fixture, its mappings and the old program's list.
@@ -396,12 +395,11 @@ async fn umstieg_im_laufenden_jahr() {
         "filing",
         "money",
         "external_communication",
-        "sammelkorrektur",
+        "bulk_correction",
     ]
     .map(|f| json!({ "actor_kind": "api_schluessel", "approval_class": f, "entscheidung": "allow" }))
     .to_vec();
-    i.ok(&t, &m, "approval_policy.set", json!({ "rules": regeln }))
-        .await;
+    i.ok(&t, &m, "approval_policy.set", json!({ "rules": regeln })).await;
     let k = i
         .ok(
             &t,
@@ -422,13 +420,7 @@ async fn umstieg_im_laufenden_jahr() {
         "{r}"
     );
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args([
-            "migration.apply",
-            "--payload",
-            &payload.to_string(),
-            "--output",
-            "text",
-        ])
+        .args(["migration.apply", "--payload", &payload.to_string(), "--output", "text"])
         .env("DECUMA_URL", &i.url)
         .env("DECUMA_API_KEY", &key)
         .env("LANG", "de_DE.UTF-8")
@@ -522,11 +514,13 @@ async fn umstieg_im_laufenden_jahr() {
     alt.insert("6390".into(), "300.00".into());
     assert_eq!(i.saldo(&t, &m).await, alt);
     let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
-    let log: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'migration.accept_difference' and payload->>'rationale' = $1")
-        .bind(grund)
-        .fetch_one(&mut db)
-        .await
-        .unwrap();
+    let log: i64 = sqlx::query_scalar(
+        "select count(*) from command_log where command = 'migration.accept_difference' and payload->>'rationale' = $1",
+    )
+    .bind(grund)
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
     assert_eq!(log, 2);
 
     // Export: identical bytes again, and the round trip into an empty Mandant.
@@ -730,9 +724,7 @@ async fn umstieg_im_laufenden_jahr() {
     .await;
 
     // February, before the cut and not filed (requirements answer 2): never filed from Decuma.
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
     let (st, r) = i
         .cmd(&t, &m, "filing.release", json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true }))
         .await;
@@ -1001,13 +993,7 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|b| {
-            b["rows"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|z| z["generalumkehr"] == true)
-        })
+        .filter(|b| b["rows"].as_array().unwrap().iter().all(|z| z["generalumkehr"] == true))
         .map(|b| b["date"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(markiert, ["2026-03-16", "2026-03-18", "2026-03-20"]);

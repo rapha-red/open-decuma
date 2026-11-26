@@ -9,16 +9,16 @@ import type { Page } from '@playwright/test'
 /** A household Mandant with the master data of the worked example; returns its header. */
 async function haushalt(page: Page) {
   await konto(page)
-  const m = await api(page.request, 'commands', 'mandant.create', { anzeigename: 'Muster-Haushalt', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Max', nachname: 'Mustermann' }, { vorname: 'Erika', nachname: 'Mustermann' }] })
+  const m = await api(page.request, 'commands', 'mandant.create', { display_name: 'Muster-Haushalt', mandantenart: 'natuerliche_person', persons: [{ first_name: 'Max', last_name: 'Mustermann' }, { first_name: 'Erika', last_name: 'Mustermann' }] })
   const h = { 'Decuma-Mandant': m.body.mandant_id }
   const info = (await api(page.request, 'queries', 'mandant.get', {}, h)).body
-  const [max, erika] = info.personen.map((p: { id: string }) => p.id)
+  const [max, erika] = info.persons.map((p: { id: string }) => p.id)
   for (const [n, p] of [
-    ['tax_return.create', { jahr: 2025 }],
-    ['private.set_master_record', { art: 'ehe', werte: { verheiratet_am: '2010-06-01' } }],
-    ['private.set_master_record', { art: 'person', bezug: max, werte: { identifikationsnummer: 'IDNR-MUSTER-A' } }], // leakguard: allow
-    ['private.set_master_record', { art: 'person', bezug: erika, werte: { identifikationsnummer: 'IDNR-MUSTER-B' } }], // leakguard: allow
-    ['private.set_master_record', { art: 'kind', werte: { name: 'Kind Mustermann', monate: 12 } }],
+    ['tax_return.create', { year: 2025 }],
+    ['private.set_master_record', { kind: 'ehe', werte: { verheiratet_am: '2010-06-01' } }],
+    ['private.set_master_record', { kind: 'person', bezug: max, werte: { identifikationsnummer: 'IDNR-MUSTER-A' } }], // leakguard: allow
+    ['private.set_master_record', { kind: 'person', bezug: erika, werte: { identifikationsnummer: 'IDNR-MUSTER-B' } }], // leakguard: allow
+    ['private.set_master_record', { kind: 'kind', werte: { name: 'Kind Mustermann', monate: 12 } }],
   ] as const) expect((await api(page.request, 'commands', n, p, h)).status, n).toBe(200)
   await page.goto('/#/startseite')
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), m.body.mandant_id)
@@ -119,8 +119,8 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click()
 
   // Freigabe of the joint Erklärung: values with the hash, the estimate, the open points, both Personen
-  const e = (await api(page.request, 'queries', 'tax_return.get', { jahr: 2025 }, h)).body
-  for (const a of e.abschnitte) await api(page.request, 'commands', 'tax_return.set_section', { jahr: 2025, abschnitt: a.abschnitt, erledigt: true }, h)
+  const e = (await api(page.request, 'queries', 'tax_return.get', { year: 2025 }, h)).body
+  for (const a of e.abschnitte) await api(page.request, 'commands', 'tax_return.set_section', { year: 2025, abschnitt: a.abschnitt, done: true }, h)
   await page.goto('/#/steuern/est-2025/freigabe')
   await expect(page.getByTestId('hash')).toBeVisible()
   await expect(page.getByTestId('haftung')).toContainText('§ 44 Abs. 1 AO')
@@ -160,10 +160,10 @@ test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async 
   await expect(page.getByRole('link', { name: 'Erfassen Anlage R: Renten' })).toHaveAttribute('href', '#/privat/est/anlagen/r')
   await a11y(page)
   // Frist in frist.list, as on the Startseite
-  const f = (await api(page.request, 'queries', 'frist.list', { jahr: 2025 }, h)).body
+  const f = (await api(page.request, 'queries', 'frist.list', { year: 2025 }, h)).body
   expect(f.fristen.filter((x: { meldungsart: string }) => x.meldungsart === 'einkommensteuer')).toHaveLength(1)
   // English
-  await api(page.request, 'commands', 'account.set_data', { sprache: 'en', anzeigename: 'Max' })
+  await api(page.request, 'commands', 'account.set_data', { language: 'en', display_name: 'Max' })
   await page.goto('/#/privat/est/ergebnis')
   await page.reload()
   await expect(page.getByRole('button', { name: 'In detail' })).toBeVisible()
@@ -176,7 +176,7 @@ test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async 
 
 test('Belege: eine gelesene Lohnsteuerbescheinigung zeigt ihre Werte und schreibt erst mit „Übernehmen“', async ({ page }) => {
   const { h, max } = await haushalt(page)
-  expect((await api(page.request, 'commands', 'input.set', { jahr: 2025, art: 'lohnsteuerbescheinigung', bezug: max, werte: { bruttoarbeitslohn: '60000.00', lohnsteuer: '10000.00' } }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'input.set', { year: 2025, kind: 'lohnsteuerbescheinigung', bezug: max, werte: { bruttoarbeitslohn: '60000.00', lohnsteuer: '10000.00' } }, h)).status).toBe(200)
   const datei = Buffer.from(`%PDF-1.4\n% Lohnsteuerbescheinigung ${Math.random()}\n%%EOF\n`)
   await lesung(page.request, datei, { lohnsteuerbescheinigung: { '3': { wert: '60500.00', zustand: 'gelesen' }, '4': { wert: '10000.00', zustand: 'bitte_pruefen' } } })
   await page.goto('/#/belege')
@@ -187,15 +187,15 @@ test('Belege: eine gelesene Lohnsteuerbescheinigung zeigt ihre Werte und schreib
   const d = page.getByRole('dialog')
   await expect(d.getByTestId('gelesen')).toContainText('60.500,00 €')
   await expect(d.getByTestId('gelesen')).toContainText('bitte prüfen')
-  const vorher = (await api(page.request, 'queries', 'tax_return.get', { jahr: 2025 }, h)).body
-  expect(vorher.angaben.find((a: { art: string }) => a.art === 'lohnsteuerbescheinigung').werte.bruttoarbeitslohn).toBe('60000.00')
+  const vorher = (await api(page.request, 'queries', 'tax_return.get', { year: 2025 }, h)).body
+  expect(vorher.angaben.find((a: { kind: string }) => a.kind === 'lohnsteuerbescheinigung').werte.bruttoarbeitslohn).toBe('60000.00')
   await a11y(page)
   await keinQuerscrollen(page)
   await d.getByRole('button', { name: 'Übernehmen' }).click()
   await expect(d).toContainText('gelesen und übernommen')
-  const nach = (await api(page.request, 'queries', 'tax_return.get', { jahr: 2025 }, h)).body
-  const a = nach.angaben.find((x: { art: string }) => x.art === 'lohnsteuerbescheinigung')
-  expect([a.werte.bruttoarbeitslohn, a.herkunft]).toEqual(['60500.00', 'beleg'])
+  const nach = (await api(page.request, 'queries', 'tax_return.get', { year: 2025 }, h)).body
+  const a = nach.angaben.find((x: { kind: string }) => x.kind === 'lohnsteuerbescheinigung')
+  expect([a.werte.bruttoarbeitslohn, a.origin]).toEqual(['60500.00', 'beleg'])
 })
 
 /** Fills a text field of the open entry form by its label. */

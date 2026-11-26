@@ -14,4 +14,4 @@ d.token = d.session_sign_in({"email": "erika.muster@example.com", "password": "m
 for m in d.mandant_list()["rows"]:
     d.mandant = m["mandant_id"]
     j = d.journal_list()
-    print(f"{m['anzeigename']}: {j['gesamt']} Buchungen, Soll {j['soll']} Haben {j['haben']}")
+    print(f"{m['display_name']}: {j['total']} Buchungen, Soll {j['soll']} Haben {j['haben']}")

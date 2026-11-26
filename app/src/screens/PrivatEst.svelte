@@ -17,7 +17,7 @@
 
   laden()
   const e = $derived(est.e)
-  const ersterOffen = $derived(e?.abschnitte.find((a) => !a.erledigt && (SCHRITTE as readonly string[]).includes(a.abschnitt))?.abschnitt as Schritt | undefined)
+  const ersterOffen = $derived(e?.abschnitte.find((a) => !a.done && (SCHRITTE as readonly string[]).includes(a.abschnitt))?.abschnitt as Schritt | undefined)
   const id = $derived<Schritt>((SCHRITTE as readonly string[]).includes(seg()[2] ?? '') ? (seg()[2] as Schritt) : (ersterOffen ?? 'personen'))
   const nr = $derived(SCHRITTE.indexOf(id))
   const ihr = $derived(zwei(e))
@@ -29,8 +29,8 @@
     id
     leiste?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
   })
-  const erledigt = (x: string) => !!e?.abschnitte.find((a) => a.abschnitt === x)?.erledigt
-  const fertig = $derived(e ? e.abschnitte.filter((a) => a.erledigt).length : 0)
+  const erledigt = (x: string) => !!e?.abschnitte.find((a) => a.abschnitt === x)?.done
+  const fertig = $derived(e ? e.abschnitte.filter((a) => a.done).length : 0)
 
   // "Dieser Abschnitt": the outcome with and without the section's Angaben, after every change.
   let wirkung = $state<string | null>(null)
@@ -39,7 +39,7 @@
     void e
     wirkung = null
     if (!e || abschnitt === 'personen' || abschnitt === 'pruefung') return
-    query('tax_return.effect', { jahr: JAHR, abschnitt }).then(
+    query('tax_return.effect', { year: JAHR, abschnitt }).then(
       (r) => abschnitt === id && (wirkung = String(r.wirkung)),
       () => {},
     )
@@ -53,7 +53,7 @@
 
   async function weiter(ev: SubmitEvent) {
     ev.preventDefault()
-    const r = await tun(() => command('tax_return.set_section', { jahr: JAHR, abschnitt: id, erledigt: true }))
+    const r = await tun(() => command('tax_return.set_section', { year: JAHR, abschnitt: id, done: true }))
     if (r) go(id === 'pruefung' ? ERGEBNIS : pfad(SCHRITTE[nr + 1]))
   }
 
@@ -64,7 +64,7 @@
     try {
       const seiten = []
       for (const f of files) seiten.push((await hochladen(f)).hash)
-      const r = await command('beleg.deliver', { seiten, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+      const r = await command('beleg.deliver', { pages: seiten, channel: 'app' }, { idempotencyKey: crypto.randomUUID() })
       await setze(art, bezug, {}, aufwand, r.beleg_id)
     } catch (x) {
       est.error = x
@@ -75,7 +75,7 @@
   const arbeit = (p: string) => (e ? angaben(e, 'arbeit', p)[0] : undefined)
   const vorsorge = (p: string) => (e ? angaben(e, 'vorsorge', p)[0] : undefined)
   const aufwand = (art: string) => (e ? angaben(e, 'aufwand', null, art)[0] : undefined)
-  const kinder = $derived(e?.stamm.filter((s) => s.art === 'kind') ?? [])
+  const kinder = $derived(e?.stamm.filter((s) => s.kind === 'kind') ?? [])
   const LSB = [
     ['bruttoarbeitslohn', 'nr3'],
     ['lohnsteuer', 'nr4'],
@@ -132,8 +132,8 @@
   {:else}
     <main class="cols">
       <section class="ergebnis" aria-live="polite">
-        <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.richtung === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
-        {#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />{:else}<p class="hero" data-testid="schaetzung">{eur(String(e.einfach.betrag).replace('-', ''))}</p>{/if}
+        <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.direction === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
+        {#if e.einfach.amount === null || e.einfach.amount === undefined}<EstZurueck {e} />{:else}<p class="hero" data-testid="schaetzung">{eur(String(e.einfach.amount).replace('-', ''))}</p>{/if}
         {#if id === 'personen' && e.einfach.vergleich}
           <p class="dieser">{e.einfach.vergleich}</p>
         {:else if wirkung !== null}
@@ -152,30 +152,30 @@
 
           {#if id === 'personen'}
             <ul class="plain wer">
-              {#each e.personen as p (p.id)}<li><strong>{p.name}</strong></li>{/each}
+              {#each e.persons as p (p.id)}<li><strong>{p.name}</strong></li>{/each}
               <li><span>{t('es.pe.kinder', { n: kinder.length })}</span> <a href={pfad('kinder')}>{t('es.s.kinder')}</a></li>
             </ul>
             <p class="small"><a href="#/konto/unternehmen/haushalt">{t('es.pe.konto')}</a></p>
             {#if ihr}
               <label class="field" for="person-a"><span><span class="term" use:tip={t('es.pe.person_a.tip')}>{t('es.pe.person_a')}</span></span>
-                <select id="person-a" value={e.personen[0].id} onchange={(ev) => tun(() => command('tax_return.configure', { jahr: JAHR, person_a: ev.currentTarget.value }))}>{#each e.personen as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
+                <select id="person-a" value={e.persons[0].id} onchange={(ev) => tun(() => command('tax_return.configure', { year: JAHR, person_a: ev.currentTarget.value }))}>{#each e.persons as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
               </label>
               <fieldset>
                 <legend class="label"><span class="term" use:tip={t('es.pe.wahl.tip')}>{t('es.pe.wahl')}</span></legend>
-                {#each [['zusammenveranlagung', e.ergebnis.zusammen], ['einzelveranlagung_ehegatten', null]] as const as [art, z] (art)}
-                  <label class="opt" class:on={e.gewaehlt === art}>
-                    <input type="radio" name="veranlagung" value={art} checked={e.gewaehlt === art} disabled={art === 'zusammenveranlagung' && !e.zusammen_moeglich} onchange={() => tun(() => command('tax_return.configure', { jahr: JAHR, veranlagungsart: art }))} />
+                {#each [['zusammenveranlagung', e.result.zusammen], ['einzelveranlagung_ehegatten', null]] as const as [art, z] (art)}
+                  <label class="opt" class:on={e.selected === art}>
+                    <input type="radio" name="veranlagung" value={art} checked={e.selected === art} disabled={art === 'zusammenveranlagung' && !e.zusammen_moeglich} onchange={() => tun(() => command('tax_return.configure', { year: JAHR, veranlagungsart: art }))} />
                     <span><strong>{t(`es.art.${art}` as Key)}</strong><br /><span class="small">{t(`es.art.${art}.line` as Key)}</span></span>
-                    <span class="num">{eur(z ? Number(z.festzusetzende_einkommensteuer) + Number(z.solidaritaetszuschlag) : e.ergebnis.einzeln.reduce((s, x) => s + Number(x.festzusetzende_einkommensteuer) + Number(x.solidaritaetszuschlag), 0))}</span>
+                    <span class="num">{eur(z ? Number(z.festzusetzende_einkommensteuer) + Number(z.solidaritaetszuschlag) : e.result.einzeln.reduce((s, x) => s + Number(x.festzusetzende_einkommensteuer) + Number(x.solidaritaetszuschlag), 0))}</span>
                   </label>
                 {/each}
               </fieldset>
               <p class="small">{t('es.pe.keine')}</p>
-              {#if e.gewaehlt === 'einzelveranlagung_ehegatten'}
-                <label class="field" for="split-35a"><span><span class="term" use:tip={t('es.pe.35a.tip')}>{t('es.pe.35a', { name: vorname(e.personen[0].name) })}</span></span>
-                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" value={e.aufteilung_35a_a == null ? '' : Math.round(Number(e.aufteilung_35a_a) * 100)} onchange={(ev) => tun(() => command('tax_return.configure', { jahr: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
+              {#if e.selected === 'einzelveranlagung_ehegatten'}
+                <label class="field" for="split-35a"><span><span class="term" use:tip={t('es.pe.35a.tip')}>{t('es.pe.35a', { name: vorname(e.persons[0].name) })}</span></span>
+                  <span class="eingabe"><input id="split-35a" type="number" min="0" max="100" step="1" placeholder="50" value={e.aufteilung_35a_a == null ? '' : Math.round(Number(e.aufteilung_35a_a) * 100)} onchange={(ev) => tun(() => command('tax_return.configure', { year: JAHR, aufteilung_35a_a: ev.currentTarget.value === '' ? null : String(Math.min(100, Math.max(0, Number(ev.currentTarget.value))) / 100) }))} /><span aria-hidden="true">%</span></span>
                 </label>
-                <button type="button" class="link-btn" onclick={() => tun(() => command('tax_return.configure', { jahr: JAHR, aufteilung_35a_a: null }))}>{t('es.pe.35a.haelfte')}</button>
+                <button type="button" class="link-btn" onclick={() => tun(() => command('tax_return.configure', { year: JAHR, aufteilung_35a_a: null }))}>{t('es.pe.35a.haelfte')}</button>
               {/if}
               {@render merke(t('es.pe.getrennt'), true)}
             {/if}
@@ -183,18 +183,18 @@
               <legend class="label">{tz('es.pe.ausserhalb')}</legend>
               {#each e.ausserhalb_fragen as f (f.key)}
                 {@const an = e.ausserhalb}
-                <label class="check"><input type="checkbox" checked={an.includes(f.key)} onchange={(ev) => tun(() => command('tax_return.configure', { jahr: JAHR, ausserhalb: ev.currentTarget.checked ? [...an, f.key] : an.filter((x) => x !== f.key) }))} /> <span>{f.frage}</span></label>
+                <label class="check"><input type="checkbox" checked={an.includes(f.key)} onchange={(ev) => tun(() => command('tax_return.configure', { year: JAHR, ausserhalb: ev.currentTarget.checked ? [...an, f.key] : an.filter((x) => x !== f.key) }))} /> <span>{f.question}</span></label>
               {/each}
-              {#if e.unvollstaendig}<p class="note attn">{t('es.pe.unvollstaendig')}</p>{/if}
+              {#if e.incomplete}<p class="note attn">{t('es.pe.unvollstaendig')}</p>{/if}
             </fieldset>
           {:else if id === 'arbeit'}
             <div class="spalten">
-              {#each e.personen as p (p.id)}
+              {#each e.persons as p (p.id)}
                 {@const a = lsb(p.id)}
                 <section class="person">
                   <h2>{vorname(p.name)}</h2>
                   {#if a?.beleg_ids.length}
-                    {@const neu = e.belege.find((b) => b.angabe_id === a.id)?.gelesen.some((g) => !g.uebernommen)}
+                    {@const neu = e.belege.find((b) => b.angabe_id === a.id)?.read.some((g) => !g.uebernommen)}
                     <p><span class="status {neu ? 'attn' : 'an'}">{t(neu ? 'es.ar.gelesen' : 'es.ar.abgelegt')}</span> <a href={'#/belege/' + a.beleg_ids[0]}>{t(neu ? 'es.ar.pruefen' : 'es.ansehen')}</a></p>
                   {:else}
                     <label class="ablage small"><Icon name="hochladen" size={16} /> {t('es.ar.drop', { name: vorname(p.name) })}<input class="sr" type="file" accept="application/pdf,image/*" onchange={(ev) => belegZu('lohnsteuerbescheinigung', p.id, ev.currentTarget.files)} /></label>
@@ -210,7 +210,7 @@
             <p class="small">{t('es.ar.finanzamt')}</p>
           {:else if id === 'wege'}
             <div class="spalten">
-              {#each e.personen as p (p.id)}
+              {#each e.persons as p (p.id)}
                 {@const a = arbeit(p.id)}
                 <section class="person">
                   <h2>{vorname(p.name)}</h2>
@@ -224,7 +224,7 @@
             {@render merke(t('es.we.staette'), true)}
           {:else if id === 'arbeitsmittel'}
             <div class="spalten">
-              {#each e.personen as p (p.id)}
+              {#each e.persons as p (p.id)}
                 {@const a = arbeit(p.id)}
                 <section class="person">
                   <h2>{vorname(p.name)}</h2>
@@ -236,13 +236,13 @@
           {:else if id === 'vorsorge'}
             <table class="tbl">
               <caption class="label">{t('es.vo.aus')}</caption>
-              <thead><tr><th scope="col">{t('es.vo.nummer')}</th>{#each e.personen as p (p.id)}<th scope="col" class="num">{vorname(p.name)}</th>{/each}</tr></thead>
+              <thead><tr><th scope="col">{t('es.vo.nummer')}</th>{#each e.persons as p (p.id)}<th scope="col" class="num">{vorname(p.name)}</th>{/each}</tr></thead>
               <tbody>
-                {#each LSB.slice(4) as [k, n] (k)}<tr><th scope="row"><span class="term" use:tip={t(`es.f.lsb.${n}.tip` as Key)}>{t(`es.f.lsb.${n}` as Key)}</span></th>{#each e.personen as p (p.id)}<td class="num">{eur(String((lsb(p.id)?.werte as Record<string, string> | undefined)?.[k] ?? 0))}</td>{/each}</tr>{/each}
+                {#each LSB.slice(4) as [k, n] (k)}<tr><th scope="row"><span class="term" use:tip={t(`es.f.lsb.${n}.tip` as Key)}>{t(`es.f.lsb.${n}` as Key)}</span></th>{#each e.persons as p (p.id)}<td class="num">{eur(String((lsb(p.id)?.werte as Record<string, string> | undefined)?.[k] ?? 0))}</td>{/each}</tr>{/each}
               </tbody>
             </table>
             <p class="small"><a href={pfad('arbeit')}>{t('es.vo.aendern')}</a></p>
-            {#each e.personen as p (p.id)}
+            {#each e.persons as p (p.id)}
               {#if offen(e, 'vorsorge_zuschuss_frage', p.id) || feld(vorsorge(p.id), 'zuschuss')}
                 {@render janein('zuschuss-' + p.id, (ihr ? p.name + ': ' : '') + (punkt(e, 'vorsorge_zuschuss_frage', p.id)?.text ?? t('es.frage')), feld(vorsorge(p.id), 'zuschuss'), (v) => setze('vorsorge', p.id, { zuschuss: v }))}
               {/if}
@@ -254,14 +254,14 @@
               {@const w = k.werte as { name: string; monate?: number }}
               <section class="person">
                 <h2>{w.name}</h2>
-                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('private.set_master_record', { id: k.id, art: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
-                {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('private.set_master_record', { id: k.id, art: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
+                <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
+                {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
                 <button type="button" class="btn" onclick={() => tun(() => command('private.remove_master_record', { id: k.id }))}>{t('es.ki.entfernen', { name: w.name })}</button>
               </section>
             {/each}
             <div class="neu">
               <label class="field" for="kind-name"><span>{t('es.ki.name')}</span><input id="kind-name" autocomplete="off" /></label>
-              <button type="button" class="btn" onclick={() => { const el = document.getElementById('kind-name') as HTMLInputElement; const name = el.value.trim(); if (name) tun(() => command('private.set_master_record', { art: 'kind', werte: { name } })).then(() => (el.value = '')) }}>{t('es.ki.hinzu')}</button>
+              <button type="button" class="btn" onclick={() => { const el = document.getElementById('kind-name') as HTMLInputElement; const name = el.value.trim(); if (name) tun(() => command('private.set_master_record', { kind: 'kind', werte: { name } })).then(() => (el.value = '')) }}>{t('es.ki.hinzu')}</button>
             </div>
             {#each ['kinderbetreuung_ohne_kind', 'kinderbetreuung_alter'] as c (c)}{#if offen(e, c)}<p class="note attn" data-frage={c}><span class="status attn">{t('es.frage')}</span> {e.offene_punkte.find((x) => x.code === c)?.text}</p>{/if}{/each}
             {#if kinder.length && aufwand('kinderbetreuung')}
@@ -276,7 +276,7 @@
           {:else if id === 'spenden'}
             {@render geldfeld('betrag:spende', 'spenden', aufwand('spende'), (v) => setze('aufwand', null, { betrag: v }, 'spende'))}
             <div class="spalten">
-              {#each e.personen as p (p.id)}
+              {#each e.persons as p (p.id)}
                 {@render geldfeld(`kirchensteuer_gezahlt:${p.id}`, 'kirchensteuer', vorsorge(p.id), (v) => setze('vorsorge', p.id, { kirchensteuer_gezahlt: v }), p.name)}
               {/each}
             </div>
@@ -295,12 +295,12 @@
           {:else}
             <ul class="plain liste">
               {#each e.abschnitte.filter((a) => a.abschnitt !== 'pruefung') as a (a.abschnitt)}
-                <li><span>{t(`es.s.${a.abschnitt}` as Key)}</span><span class="status {a.erledigt ? 'an' : 'attn'}">{t(a.erledigt ? 'es.pr.fertig' : 'es.pr.offen')}</span><a href={(SCHRITTE as readonly string[]).includes(a.abschnitt) ? pfad(a.abschnitt) : '#/privat/est/anlagen'}>{t(a.erledigt ? 'es.aendern' : 'es.oeffnen')}</a></li>
+                <li><span>{t(`es.s.${a.abschnitt}` as Key)}</span><span class="status {a.done ? 'an' : 'attn'}">{t(a.done ? 'es.pr.fertig' : 'es.pr.offen')}</span><a href={(SCHRITTE as readonly string[]).includes(a.abschnitt) ? pfad(a.abschnitt) : '#/privat/est/anlagen'}>{t(a.done ? 'es.aendern' : 'es.oeffnen')}</a></li>
               {/each}
             </ul>
             {#if e.belege.some((b) => !b.da)}
               <h2 class="label">{t('eb.title')}</h2>
-              <ul class="plain liste">{#each e.belege.filter((b) => !b.da) as b (b.angabe_id)}<li><span>{t('eb.fehlt', { was: b.art })}</span><a href="#/belege">{t('es.oeffnen')}</a></li>{/each}</ul>
+              <ul class="plain liste">{#each e.belege.filter((b) => !b.da) as b (b.angabe_id)}<li><span>{t('eb.fehlt', { was: b.kind })}</span><a href="#/belege">{t('es.oeffnen')}</a></li>{/each}</ul>
             {/if}
             <p class="small">{t('es.pr.punkte')} <a href={ERGEBNIS}>{t('es.ergebnis.open')}</a></p>
           {/if}

@@ -214,7 +214,12 @@ pub enum Vorzeichen {
     /// The amount carries its sign (`-200,00` is a debit).
     ImBetrag,
     /// A column says debit or credit; the amount has no sign.
-    Kennzeichen { #[serde(rename = "column")] spalte: usize, soll: String, haben: String },
+    Kennzeichen {
+        #[serde(rename = "column")]
+        spalte: usize,
+        soll: String,
+        haben: String,
+    },
 }
 
 impl Vorzeichen {

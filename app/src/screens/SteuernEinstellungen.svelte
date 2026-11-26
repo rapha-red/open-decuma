@@ -33,23 +33,23 @@
   let error = $state<unknown>(null)
   async function laden() {
     try {
-      const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { datum: heute() }), query('master_data.history', {}).catch(() => null)])
+      const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { date: heute() }), query('master_data.history', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
-      const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string; erfasst_am: string }[]
-      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.gueltig_ab).sort()[0] ?? null
-      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.gueltig_ab <= heute()).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)
-      beraterSeit = b && b.wert === true ? b.gueltig_ab.slice(0, 4) : null
-      const letzter = (feld: string) => alle.filter((v) => v.feld === feld).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab) || a.erfasst_am.localeCompare(b.erfasst_am)).at(-1)
+      const alle = (verlauf ?? []) as { feld: string; wert: unknown; valid_from: string; recorded_at: string }[]
+      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.valid_from).sort()[0] ?? null
+      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.valid_from <= heute()).sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)
+      beraterSeit = b && b.wert === true ? b.valid_from.slice(0, 4) : null
+      const letzter = (feld: string) => alle.filter((v) => v.feld === feld).sort((a, b) => a.valid_from.localeCompare(b.valid_from) || a.recorded_at.localeCompare(b.recorded_at)).at(-1)
       const g = letzter('gwg_als_abgang')
-      gwgSeit = g && g.wert === true ? g.gueltig_ab.slice(0, 4) : null
-      gwgAusSeit = g && g.wert === false ? g.gueltig_ab.slice(0, 4) : null
+      gwgSeit = g && g.wert === true ? g.valid_from.slice(0, 4) : null
+      gwgAusSeit = g && g.wert === false ? g.valid_from.slice(0, 4) : null
       // A change for the same year corrects it (the newest entry wins).
-      if (g) gwgAb = g.gueltig_ab.slice(0, 4)
+      if (g) gwgAb = g.valid_from.slice(0, 4)
       bufaGespeichert = (letzter('bundesfinanzamtsnummer')?.wert as string | undefined) ?? null
       bufa = bufaGespeichert ?? ''
-      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
-      dfvSeit = eintraege.sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)?.gueltig_ab.slice(0, 4) ?? null
+      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.valid_from <= heute())
+      dfvSeit = eintraege.sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)?.valid_from.slice(0, 4) ?? null
     } catch (x) {
       error = x
     }
@@ -76,13 +76,13 @@
       busy = false
     }
   }
-  const land = (v: string) => setzen({ gueltig_ab: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
+  const land = (v: string) => setzen({ valid_from: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
   // The Bundesfinanzamtsnummer completes the Steuernummer of every year: entered for the first time, it applies from the first Voranmeldung on.
   function bufaSpeichern(ev: SubmitEvent) {
     ev.preventDefault()
-    setzen({ gueltig_ab: bufaGespeichert ? heute() : (erstesVaz ?? heute()), bundesfinanzamtsnummer: bufa.trim() })
+    setzen({ valid_from: bufaGespeichert ? heute() : (erstesVaz ?? heute()), bundesfinanzamtsnummer: bufa.trim() })
   }
-  const gwg = (an: boolean) => setzen({ gueltig_ab: `${gwgAb}-01-01`, gwg_als_abgang: an })
+  const gwg = (an: boolean) => setzen({ valid_from: `${gwgAb}-01-01`, gwg_als_abgang: an })
 
   let svzAuf = $state(false)
   let svz = $state({ jahr: heute().slice(0, 4), betrag: '', angemeldet_am: heute() })
@@ -90,7 +90,7 @@
     ev.preventDefault()
     error = null
     try {
-      await ausfuehren('sondervorauszahlung.record', { jahr: Number(svz.jahr), betrag: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
+      await ausfuehren('sondervorauszahlung.record', { year: Number(svz.jahr), amount: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
       toast(t('toast.gespeichert'))
       svzAuf = false
       await laden()
@@ -99,8 +99,8 @@
     }
   }
   type Gewinn = NonNullable<Einstellungen['gewinnermittlung']>
-  const gewinn = (v: Gewinn) => setzen({ gueltig_ab: heute(), gewinnermittlung: v })
-  const berater = (an: boolean) => setzen({ gueltig_ab: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
+  const gewinn = (v: Gewinn) => setzen({ valid_from: heute(), gewinnermittlung: v })
+  const berater = (an: boolean) => setzen({ valid_from: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
   const monatlichMitDfv = $derived(e?.voranmeldungszeitraum === 'monat' && stand?.dauerfristverlaengerung === true)
 </script>
 
@@ -169,7 +169,7 @@
       <li class="row">
         <span class="row-label"><span class="term" use:tip={t('einst.svz.tip')}>{t('einst.svz')}</span></span>
         <span class="row-value">
-          {#each e.sondervorauszahlungen as v (v.jahr + v.erfasst_am)}<span class="block">{t('einst.svz.v', { jahr: v.jahr, betrag: geld(v.betrag), datum: datum(v.angemeldet_am), in: v.abzug_in })}</span>{:else}{t('einst.svz.keine')}{/each}
+          {#each e.sondervorauszahlungen as v (v.year + v.recorded_at)}<span class="block">{t('einst.svz.v', { jahr: v.year, betrag: geld(v.amount), datum: datum(v.angemeldet_am), in: v.abzug_in })}</span>{:else}{t('einst.svz.keine')}{/each}
         </span>
         <button type="button" class="link-btn" aria-expanded={svzAuf} onclick={() => (svzAuf = !svzAuf)}>{t('einst.svz.erfassen')}</button>
       </li>
@@ -225,7 +225,7 @@
       <p><strong><span class="term" use:tip={t('einst.alt.tip')}>{t('einst.alt')}</span></strong></p>
       <ul class="plain">
         {#each e.unter_altem_wert as a (a.meldung + a.version + a.feld)}
-          <li><a href={`#/steuern/${a.meldung}`}>{t('einst.alt.v', { meldung: a.meldung, version: a.version, feld: a.feld, damals: String(a.damals), heute: String(a.heute) })}</a></li>
+          <li><a href={`#/steuern/${a.meldung}`}>{t('einst.alt.v', { meldung: a.meldung, version: a.version, feld: a.feld, damals: String(a.damals), heute: String(a.today) })}</a></li>
         {/each}
       </ul>
     </section>

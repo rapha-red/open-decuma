@@ -10,7 +10,7 @@
 
   let { frist, kurz = false, zahllast = true }: { frist: Frist; kurz?: boolean; zahllast?: boolean } = $props()
   const wann = $derived(frist.tage === 0 ? t('frist.heute') : frist.tage === 1 ? t('frist.morgen') : frist.tage > 0 ? t('frist.in_tagen', { n: frist.tage }) : t('frist.vor_tagen', { n: -frist.tage }))
-  const verschoben = $derived(frist.verschoben.map((v) => v.feiertag ?? t(`frist.grund.${v.grund}` as Key)).join(', '))
+  const verschoben = $derived(frist.verschoben.map((v) => v.feiertag ?? t(`frist.grund.${v.reason}` as Key)).join(', '))
 </script>
 
 <p class="frist" data-testid="frist">

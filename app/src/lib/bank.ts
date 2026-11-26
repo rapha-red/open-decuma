@@ -8,9 +8,9 @@ export type Profil = Schemas['Profil']
 export type Abgleich = Schemas['Abgleich']
 export type Kandidat = Schemas['Kandidat']
 export type Posten = Schemas['OffenerPosten']
-export type Umsatzzeile = Schemas['Bankumsatz'] & { zustand: string; zugeordnet: string; passt: boolean; vorgang_id: string | null }
-export type Umsatzsummen = { summe_eingang: string; summe_ausgang: string; summe_offen: string }
-export type Postensummen = { summe_forderungen: string; summe_verbindlichkeiten: string; altersklassen: { klasse: string; anzahl: number; summe: string }[] }
+export type Umsatzzeile = Schemas['Bankumsatz'] & { state: string; assigned: string; passt: boolean; case_id: string | null }
+export type Umsatzsummen = { summe_eingang: string; summe_ausgang: string; total_open: string }
+export type Postensummen = { summe_forderungen: string; summe_verbindlichkeiten: string; altersklassen: { klasse: string; count: number; total: string }[] }
 
 export const UMSATZ_ZUSTAENDE = ['offen', 'zugeordnet', 'rueckfrage'] as const
 export const ALTERSKLASSEN = ['bis_30', '31_60', '61_90', 'ueber_90'] as const

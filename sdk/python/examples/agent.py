@@ -21,7 +21,7 @@ if not os.environ.get("DECUMA_API_KEY"):
     sys.exit("DECUMA_API_KEY: the api-key line of `decuma dev --seed muster-gmbh`")
 
 # The Inhaber (a person, signed in) decides what the key may do alone: bookings up to 1000.00.
-inhaber = Decuma(url).anmelden("erika.muster@example.com", "muster-passwort-2026")  # leakguard: allow (password of the synthetic seed)
+inhaber = Decuma(url).sign_in("erika.muster@example.com", "muster-passwort-2026")  # leakguard: allow (password of the synthetic seed)
 inhaber.mandant = inhaber.mandant_list()["rows"][0]["mandant_id"]
 inhaber.approval_policy_set_cell(
     {"approval_class": "ledger_write", "column": "api_schluessel", "entscheidung": "darf_allein", "until_amount": "1000.00"}
@@ -51,14 +51,14 @@ vorschlaege = [
 
 agent = Decuma.from_env()  # the API-Schluessel is bound to one Mandant; no Decuma-Mandant needed
 werkzeuge = {w["name"]: w for w in agent.access_tools()}
-print(f"{len(werkzeuge)} tools; buchung.post: {werkzeuge['buchung.post']['freigabeklasse']}, Begruendung required: {werkzeuge['buchung.post']['begruendung_pflicht']}")
+print(f"{len(werkzeuge)} tools; buchung.post: {werkzeuge['buchung.post']['approval_class']}, Begruendung required: {werkzeuge['buchung.post']['rationale_required']}")
 
 ausgang = []
-for befehl, payload, begruendung in vorschlaege:
+for befehl, payload, rationale in vorschlaege:
     if befehl not in werkzeuge:
         ausgang.append("kein_werkzeug")
         continue
-    pruefung = agent.command_check({"command": befehl, "payload": payload, "rationale": begruendung})
+    pruefung = agent.command_check({"command": befehl, "payload": payload, "rationale": rationale})
     if pruefung["result"] == "braucht_menschen":
         print(f"stop: {befehl} needs a human: {pruefung['next_step']}")
         ausgang.append("braucht_menschen")
@@ -69,18 +69,18 @@ for befehl, payload, begruendung in vorschlaege:
         continue
     try:
         # The same key repeats safely: a retry after a lost answer returns this result, books nothing twice.
-        ergebnis = agent.command(befehl, payload, begruendung=begruendung, idempotency_key="agent-beispiel-" + payload["rows"][0]["amount"])
+        ergebnis = agent.command(befehl, payload, rationale=rationale, idempotency_key="agent-beispiel-" + payload["rows"][0]["amount"])
     except Problem as p:  # the handler's own refusals show only on execution
         if p.needs_human:
             ausgang.append("braucht_menschen")
             break
         ausgang.append(p.code)
         continue
-    print(f"done: {befehl} -> Buchung {ergebnis['nummer']}")
+    print(f"done: {befehl} -> Buchung {ergebnis['number']}")
     ausgang.append("ausgefuehrt")
 
 assert ausgang == ["abgelehnt", "ausgefuehrt", "braucht_menschen"], ausgang
 # The Journal is the independent witness: exactly one Buchung more (a second run books none).
-buchungen = [b for b in agent.zeilen("journal.list", {"text": "Wechselgeld in die Kasse"}) if b["date"] == "2026-01-20"]
+buchungen = [b for b in agent.rows("journal.list", {"text": "Wechselgeld in die Kasse"}) if b["date"] == "2026-01-20"]
 assert len(buchungen) == 1, buchungen
 print("agent example: ok")

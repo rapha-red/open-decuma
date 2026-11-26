@@ -68,18 +68,18 @@
   const konten = $derived(plan?.klassen.flatMap((k) => k.konten) ?? [])
 
   const cols = $derived<Col<Bu>[]>([
-    { key: 'nummer', label: t('journal.nr'), sort: true, value: (b) => String(b.nummer) },
-    { key: 'datum', label: t('journal.datum'), sort: true, date: true, value: (b) => datum(b.datum) },
+    { key: 'number', label: t('journal.nr'), sort: true, value: (b) => String(b.number) },
+    { key: 'date', label: t('journal.datum'), sort: true, date: true, value: (b) => datum(b.date) },
     { key: 'text', label: t('journal.text'), main: true, value: (b) => b.text },
-    { key: 'konto', label: t('journal.konto'), combo: true, hidden: true, options: konten.map((k) => [k.nummer, `${k.nummer} ${k.bezeichnung}`] as [string, string]), value: () => '' },
-    { key: 'art', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.art === 'storno' ? t('journal.art.storno') : '') },
+    { key: 'konto', label: t('journal.konto'), combo: true, hidden: true, options: konten.map((k) => [k.number, `${k.number} ${k.name}`] as [string, string]), value: () => '' },
+    { key: 'kind', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.kind === 'storno' ? t('journal.art.storno') : '') },
     { key: 'soll', label: t('journal.soll'), num: true, value: (b) => geld(b.soll) },
     { key: 'haben', label: t('journal.haben'), num: true, value: (b) => geld(b.haben) },
   ])
   // Folded: a Buchung with more than two lines shows its lines on request.
   let auf = $state<Record<string, boolean>>({})
   let alle = $state(false)
-  const offen = (b: Bu) => alle || auf[b.buchung_id] || b.zeilen.length <= 2
+  const offen = (b: Bu) => alle || auf[b.buchung_id] || b.rows.length <= 2
   let reload = $state(0)
   $effect(() => {
     if (!s[2]) untrack(() => reload++)
@@ -137,16 +137,16 @@
     <p class="actions left"><button type="button" class="btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'journal.alle_zu' : 'journal.alle_auf')}</button></p>
     <Table label={t('auswertungen.journal')} columns={cols} liste="journal.list" csv="journal.csv" {reload}>
       {#snippet cell(b, c)}
-        {#if c.key === 'nummer'}<span class="mono">{b.nummer}</span>
+        {#if c.key === 'number'}<span class="mono">{b.number}</span>
         {:else if c.key === 'text'}
-          <a href={zeigen(b.buchung_id)} class:storno={b.art === 'storno'}>{b.art === 'storno' ? `${t('journal.art.storno')}: ` : ''}{b.text}</a>
-          {#if b.zeilen.length > 2 && !alle}
-            <button type="button" class="link-btn" aria-expanded={offen(b)} onclick={() => (auf[b.buchung_id] = !auf[b.buchung_id])}>{t(offen(b) ? 'journal.zuklappen' : 'journal.aufklappen', { n: b.zeilen.length })}</button>
+          <a href={zeigen(b.buchung_id)} class:storno={b.kind === 'storno'}>{b.kind === 'storno' ? `${t('journal.art.storno')}: ` : ''}{b.text}</a>
+          {#if b.rows.length > 2 && !alle}
+            <button type="button" class="link-btn" aria-expanded={offen(b)} onclick={() => (auf[b.buchung_id] = !auf[b.buchung_id])}>{t(offen(b) ? 'journal.zuklappen' : 'journal.aufklappen', { n: b.rows.length })}</button>
           {/if}
           {#if offen(b)}
             <ul class="plain buchungszeilen">
-              {#each b.zeilen as z (z.pos)}
-                <li><span>{app.profi ? `${z.konto} ` : ''}{z.konto_bezeichnung}{app.profi && z.steuerschluessel ? ` · ${z.steuerschluessel}` : ''}</span><span class="betrag">{z.seite === 'soll' ? t('journal.soll') : t('journal.haben')} {geld(z.betrag)}</span></li>
+              {#each b.rows as z (z.pos)}
+                <li><span>{app.profi ? `${z.konto} ` : ''}{z.konto_bezeichnung}{app.profi && z.steuerschluessel ? ` · ${z.steuerschluessel}` : ''}</span><span class="betrag">{z.seite === 'soll' ? t('journal.soll') : t('journal.haben')} {geld(z.amount)}</span></li>
               {/each}
             </ul>
           {/if}
@@ -176,15 +176,15 @@
           <tbody>
             <tr class="gruppe">
               <th scope="rowgroup" colspan="2">
-                <button type="button" class="th-btn" aria-expanded={!zu[k.klasse]} onclick={() => (zu[k.klasse] = !zu[k.klasse])}>{k.klasse} {k.bezeichnung} <span class="quiet">{t('kontenplan.anzahl', { n: k.konten.length })}</span></button>
+                <button type="button" class="th-btn" aria-expanded={!zu[k.klasse]} onclick={() => (zu[k.klasse] = !zu[k.klasse])}>{k.klasse} {k.name} <span class="quiet">{t('kontenplan.anzahl', { n: k.konten.length })}</span></button>
               </th>
               <td class="betrag"><strong>{geld(k.saldo)}</strong></td>
             </tr>
             {#if !zu[k.klasse]}
-              {#each k.konten as konto (konto.nummer)}
+              {#each k.konten as konto (konto.number)}
                 <tr>
-                  <td class="first mono" data-label={t('kontenplan.konto')}>{konto.nummer}</td>
-                  <td data-label={t('kontenplan.bezeichnung')}><a href={href(`/auswertungen/kontenplan/${konto.nummer}`, route.query)}>{konto.bezeichnung}</a></td>
+                  <td class="first mono" data-label={t('kontenplan.konto')}>{konto.number}</td>
+                  <td data-label={t('kontenplan.bezeichnung')}><a href={href(`/auswertungen/kontenplan/${konto.number}`, route.query)}>{konto.name}</a></td>
                   <td class="betrag" data-label={t('kontenplan.saldo')}>{geld(konto.saldo)}</td>
                 </tr>
               {/each}

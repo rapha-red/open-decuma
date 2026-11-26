@@ -22,7 +22,7 @@
   async function antworten(antwort: 'ja' | 'nein') {
     error = null
     try {
-      await ausfuehren('organkreis.answer', antwort === 'ja' ? { antwort, ab, ...(bis ? { bis } : {}) } : { antwort })
+      await ausfuehren('organkreis.answer', antwort === 'ja' ? { answer: antwort, ab, ...(bis ? { bis } : {}) } : { answer: antwort })
       if (antwort === 'nein') toast(t('organ.nein.toast'))
       nochmal = false
       ja = false
@@ -31,7 +31,7 @@
       error = e
     }
   }
-  const vz = $derived(m.voranmeldungszeitraum ? t(`meldung.vz.${m.zeitraum.art}` as Key) : '')
+  const vz = $derived(m.voranmeldungszeitraum ? t(`meldung.vz.${m.period.kind}` as Key) : '')
   const art = $derived(m.besteuerungsart ? t(`wert.besteuerung.${m.besteuerungsart}` as Key) : '')
 </script>
 

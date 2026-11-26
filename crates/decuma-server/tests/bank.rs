@@ -356,10 +356,7 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
         (Some(0), Some(2))
     );
     assert_eq!(codes(&r), ["zeilen_bekannt"]);
-    assert!(
-        r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"),
-        "{r}"
-    );
+    assert!(r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;
     assert_eq!(
         (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
@@ -693,10 +690,7 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     let neu = |n: u32| json!({ "name": format!("Konto {n}"), "iban": iban(n), "anfangssaldo": "5000.00", "eroeffnet_am": "2026-11-01" });
     let a = i.ok(&t, &m, "bank_account.create", neu(1)).await;
     assert_eq!(codes(&a), ["opening_balance_not_posted"]);
-    assert!(
-        a["warnings"][0]["text"].as_str().unwrap().contains("5.000,00 €"),
-        "{a}"
-    );
+    assert!(a["warnings"][0]["text"].as_str().unwrap().contains("5.000,00 €"), "{a}");
     let b = i.ok(&t, &m, "bank_account.create", neu(2)).await;
     assert_eq!(codes(&b), ["opening_balance_not_posted", "konto_shared"]);
     // Answer 3 of the requirements session: a neutral fact, the reason, the next step as an offer.
@@ -715,9 +709,7 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
         .find(|z| z["state"] == "rueckfrage")
         .unwrap()
         .clone();
-    let v = i
-        .q(&t, &m, "case.get", json!({ "case_id": zeile["case_id"] }))
-        .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": zeile["case_id"] })).await;
     let rf = &v["questions"][0];
     let antworten: Vec<&str> = rf["antworten"]
         .as_array()
@@ -859,8 +851,7 @@ async fn csv_without_balance_column() {
     let konto = |l: Value| l["bank_accounts"][0].clone();
     let offen = konto(i.q(&t, &m, "bank_account.list", json!({})).await)["saldo_nicht_geprueft"].clone();
     assert_eq!(offen.as_array().unwrap().len(), 1);
-    let pruefung =
-        |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "endsaldo": e });
+    let pruefung = |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "endsaldo": e });
     let (s, r) = i.cmd(&t, &m, "bank_import.check_balance", pruefung("9990.00")).await;
     assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
     de_texte(&r, &mut texte);
@@ -1026,9 +1017,7 @@ async fn mt940_without_opening_date_asks_once() {
         (1, json!("12440.00"))
     );
     let rf = r["question_ids"][0].clone();
-    let (s, _) = i
-        .cmd(&t, &m, "question.withdraw", json!({ "question_id": rf }))
-        .await;
+    let (s, _) = i.cmd(&t, &m, "question.withdraw", json!({ "question_id": rf })).await;
     assert_eq!(s, 422, "lines that count in the balance are not withdrawn");
     let a = i
         .ok(

@@ -21,7 +21,7 @@
     }}
   >
     {#if !app.mandant}<option value="">{t('mandant.keiner')}</option>{/if}
-    {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.anzeigename}</option>{/each}
+    {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.display_name}</option>{/each}
     <option value="neu">{t('mandant.create')}</option>
   </select>
 </div>

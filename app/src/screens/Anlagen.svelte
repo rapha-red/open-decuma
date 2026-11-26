@@ -35,7 +35,7 @@
   $effect(() => {
     void neu
     const j = jahr
-    query('asset.list', { jahr: j }).then(
+    query('asset.list', { year: j }).then(
       (x) => ((v = x), (error = null)),
       (e) => {
         if (!route.query.jahr && j === jetzt - 1) jahr = jetzt
@@ -48,18 +48,18 @@
     setQuery({ jahr: String(j) })
   }
   const g = $derived(v?.grenzen as { aufwand: string; gwg: string; sammelposten: string } | undefined)
-  const zeile = (a: A) => a.plan.find((p) => p.jahr === jahr)
+  const zeile = (a: A) => a.plan.find((p) => p.year === jahr)
   const afa = (a: A) => zeile(a)?.afa ?? '0'
   /** The book value at the end of the chosen year: the plan row, the cost before it, zero after it. */
-  const buchwert = (a: A) => zeile(a)?.buchwert ?? (a.plan[0] && jahr < a.plan[0].jahr ? a.anschaffungskosten : '0')
+  const buchwert = (a: A) => zeile(a)?.buchwert ?? (a.plan[0] && jahr < a.plan[0].year ? a.anschaffungskosten : '0')
   const liste = $derived((v?.anlagen ?? []).filter((a) => Number(a.lieferung.slice(0, 4)) <= jahr))
   const GRUPPEN = ['anlage', 'gwg', 'sammelposten'] as const
   const summe = (f: (a: A) => string | number) => liste.reduce((x, a) => x + (c(f(a)) ?? 0), 0)
-  const nd = (a: A) => (a.behandlung === 'anlage' ? (a.jahre === 1 ? t('av.jahr1') : t('av.jahre', { n: a.jahre ?? 0 })) : a.behandlung === 'sammelposten' ? t('av.jahre', { n: 5 }) : '–')
-  const vorgeschlagen = $derived(liste.filter((a) => zeile(a)?.zustand === 'vorgeschlagen'))
+  const nd = (a: A) => (a.behandlung === 'anlage' ? (a.years === 1 ? t('av.jahr1') : t('av.jahre', { n: a.years ?? 0 })) : a.behandlung === 'sammelposten' ? t('av.jahre', { n: 5 }) : '–')
+  const vorgeschlagen = $derived(liste.filter((a) => zeile(a)?.state === 'vorgeschlagen'))
   const schritt = $derived(
     v?.offene_kaeufe.length
-      ? { text: t('av.ns.offen', { n: v.offene_kaeufe.length, was: v.offene_kaeufe[0].text, betrag: geld(v.offene_kaeufe[0].betrag) }), action: t('av.ns.offen.do'), href: href(base + '/neu', { jahr: String(jahr) }), attn: true }
+      ? { text: t('av.ns.offen', { n: v.offene_kaeufe.length, was: v.offene_kaeufe[0].text, betrag: geld(v.offene_kaeufe[0].amount) }), action: t('av.ns.offen.do'), href: href(base + '/neu', { jahr: String(jahr) }), attn: true }
       : vorgeschlagen.length
         ? { text: t('av.ns.afa', { jahr, betrag: geld(vorgeschlagen.reduce((x, a) => x + (c(afa(a)) ?? 0), 0)) }), action: t('av.ns.afa.do'), href: `#/steuern/jahresabschluss/${jahr}/buchungen` }
         : { text: t('av.ns.fertig') },
@@ -67,9 +67,9 @@
   /** Every year of a plan, with the sum of Abschreibung and book value. */
   const jahresplan = $derived.by(() => {
     const alle = v?.anlagen ?? []
-    const jahre = [...new Set(alle.flatMap((a) => a.plan.map((p) => p.jahr)))].sort()
+    const jahre = [...new Set(alle.flatMap((a) => a.plan.map((p) => p.year)))].sort()
     return jahre.map((j) => {
-      const teile = alle.flatMap((a) => a.plan.filter((p) => p.jahr === j).map((p) => ({ a, p })))
+      const teile = alle.flatMap((a) => a.plan.filter((p) => p.year === j).map((p) => ({ a, p })))
       return { jahr: j, teile, afa: teile.reduce((x, y) => x + (c(y.p.afa) ?? 0), 0) }
     })
   })
@@ -83,13 +83,13 @@
   let ndHerkunft = $state<'eigene_schaetzung' | 'tabelle' | 'bmf_computer'>('eigene_schaetzung')
   let ndGrund = $state('')
   let sheetError = $state<unknown>(null)
-  const afaGebucht = (x: A) => x.plan.some((p) => p.zustand === 'gebucht')
+  const afaGebucht = (x: A) => x.plan.some((p) => p.state === 'gebucht')
   async function ndSpeichern(e: SubmitEvent) {
     e.preventDefault()
     if (!a) return
     sheetError = null
     try {
-      await command('asset.update_useful_life', { anlage_id: a.anlage_id, jahre: ndJahre, herkunft: ndHerkunft, begruendung: ndGrund })
+      await command('asset.update_useful_life', { anlage_id: a.anlage_id, years: ndJahre, origin: ndHerkunft, rationale: ndGrund })
       ndAuf = false
       toast(t('av.nd.done'))
       neu++
@@ -108,8 +108,8 @@
     if (!a) return
     sheetError = null
     try {
-      const r = await command('asset.record_disposal', { anlage_id: a.anlage_id, datum: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
-      abWarn = r.warnungen
+      const r = await command('asset.record_disposal', { anlage_id: a.anlage_id, date: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
+      abWarn = r.warnings
       zeitFrage = null
       zeit = ''
       toast(t('av.abgang.done'))
@@ -145,9 +145,9 @@
   let grund = $state('')
   let voll = $state(false)
   $effect(() => {
-    if (kauf) [name, lieferung, selbst, wahl] = [kauf.text, kauf.datum, '', '']
+    if (kauf) [name, lieferung, selbst, wahl] = [kauf.text, kauf.date, '', '']
   })
-  const ak = $derived(c(kauf?.betrag) ?? 0)
+  const ak = $derived(c(kauf?.amount) ?? 0)
   const art = $derived(!g || !kauf ? null : ak <= (c(g.aufwand) ?? 0) ? 'aufwand' : ak <= (c(g.sammelposten) ?? 0) ? 'klein' : 'anlage')
   /** The useful life is asked for an asset over its life (also one that is not usable on its own). */
   const mitNd = $derived(art === 'anlage' || (art === 'klein' && selbst === 'nein'))
@@ -166,15 +166,15 @@
     try {
       const r = await command('asset.create', {
         buchung_id: kauf.buchung_id,
-        bezeichnung: name.trim(),
+        name: name.trim(),
         lieferung,
-        ...(kategorie ? { kategorie } : {}),
+        ...(kategorie ? { category: kategorie } : {}),
         ...(art === 'klein' ? { selbstaendig_nutzbar: selbst === 'ja' } : {}),
         ...(art === 'klein' && selbst === 'ja' && !v?.wahl_des_jahres ? { wahl_des_jahres: wahl } : {}),
-        ...(mitNd && abweichung ? { jahre, herkunft: 'eigene_schaetzung' as const, begruendung: grund.trim() } : {}),
+        ...(mitNd && abweichung ? { years: jahre, origin: 'eigene_schaetzung' as const, rationale: grund.trim() } : {}),
         ...(voll ? { voll_im_ersten_jahr: true } : {}),
       })
-      neuWarn = r.warnungen
+      neuWarn = r.warnings
       toast(t('av.neu.done'))
       neu++
       go(`${base}/${r.anlage_id}`, { jahr: String(jahr) })
@@ -217,7 +217,7 @@
               <tr class="gruppe"><th scope="rowgroup" colspan="6"><span use:tip={t(`av.g.${gr}.tip` as Key)}>{t(`av.g.${gr}` as Key)}</span></th></tr>
               {#each teil as x (x.anlage_id)}
                 <tr>
-                  <td class="first"><a href={href(`${base}/${x.anlage_id}`, { jahr: String(jahr) })}>{x.bezeichnung}</a>{#if x.abgang}<span class="quiet"> · {t('av.abgang.am', { datum: datum(x.abgang) })}</span>{/if}</td>
+                  <td class="first"><a href={href(`${base}/${x.anlage_id}`, { jahr: String(jahr) })}>{x.name}</a>{#if x.abgang}<span class="quiet"> · {t('av.abgang.am', { datum: datum(x.abgang) })}</span>{/if}</td>
                   <td>{datum(x.lieferung)}</td>
                   <td class="num"><span class="m-lab">{t('av.col.ak')}:&nbsp;</span>{geld(x.anschaffungskosten)}</td>
                   <td class="num"><span class="m-lab">{t('av.col.nd')}:&nbsp;</span>{nd(x)}</td>
@@ -270,7 +270,7 @@
     <summary>{t('av.plan')}</summary>
     <ul class="plain plan">
       {#each jahresplan as r (r.jahr)}
-        <li><strong>{r.jahr}</strong><span class="quiet">{r.teile.map((x) => `${x.a.bezeichnung} ${geld(x.p.afa)}`).join(' · ')}</span><span class="num">{geld(r.afa)}</span></li>
+        <li><strong>{r.jahr}</strong><span class="quiet">{r.teile.map((x) => `${x.a.name} ${geld(x.p.afa)}`).join(' · ')}</span><span class="num">{geld(r.afa)}</span></li>
       {/each}
     </ul>
   </details>
@@ -297,15 +297,15 @@
 
 {#if a}
   {@const x = a}
-  <Sheet title={x.bezeichnung} sub={`${t(`av.g.${x.behandlung}` as Key)} · ${t('av.col.bw', { datum: tag(jahr, true) })} ${geld(buchwert(x))}`} {close} trail={[[t('av.titel'), close]]}>
+  <Sheet title={x.name} sub={`${t(`av.g.${x.behandlung}` as Key)} · ${t('av.col.bw', { datum: tag(jahr, true) })} ${geld(buchwert(x))}`} {close} trail={[[t('av.titel'), close]]}>
     <dl class="kv">
       <div><dt>{t('av.col.datum')}</dt><dd>{datum(x.lieferung)}</dd></div>
       <div><dt>{t('av.col.ak')}</dt><dd>{geld(x.anschaffungskosten)}</dd></div>
       <div><dt>{t('av.beleg')}</dt><dd><a href={`#/auswertungen/journal/${x.buchung_id}`}>{t('av.beleg')}</a></dd></div>
       <div><dt>{t('av.behandlung')}</dt><dd><span use:tip={t(`av.g.${x.behandlung}.tip` as Key)}>{t(`av.g.${x.behandlung}` as Key)}</span></dd></div>
       {#if x.behandlung === 'anlage'}
-        <div><dt>{t('av.col.nd')}</dt><dd>{nd(x)}{#if x.herkunft}{' · '}{t(`av.herkunft.${x.herkunft}` as Key)}{/if}</dd></div>
-        {#if x.begruendung}<div><dt>{t('av.begruendung')}</dt><dd>{x.begruendung}</dd></div>{/if}
+        <div><dt>{t('av.col.nd')}</dt><dd>{nd(x)}{#if x.origin}{' · '}{t(`av.herkunft.${x.origin}` as Key)}{/if}</dd></div>
+        {#if x.rationale}<div><dt>{t('av.begruendung')}</dt><dd>{x.rationale}</dd></div>{/if}
       {/if}
     </dl>
     <Warnungen warnungen={neuWarn} />
@@ -314,7 +314,7 @@
       {#if afaGebucht(x)}
         <p class="quiet">{t('av.nd.fest')}</p>
       {:else if !ndAuf}
-        <p><button type="button" class="btn" onclick={() => ([ndJahre, ndHerkunft, ndGrund, ndAuf] = [x.jahre ?? 1, 'eigene_schaetzung', '', true])}>{t('av.nd.aendern')}</button></p>
+        <p><button type="button" class="btn" onclick={() => ([ndJahre, ndHerkunft, ndGrund, ndAuf] = [x.years ?? 1, 'eigene_schaetzung', '', true])}>{t('av.nd.aendern')}</button></p>
       {:else}
         <form class="form" onsubmit={ndSpeichern}>
           <div class="field"><label for="nd-herkunft">{t('av.nd.woher')}</label>
@@ -325,7 +325,7 @@
           <div class="field"><label for="nd-jahre">{t('av.nd.jahre')}</label><input id="nd-jahre" type="number" min="1" max="50" bind:value={ndJahre} required /></div>
           <div class="field"><label for="nd-grund">{t('av.begruendung')}</label><input id="nd-grund" bind:value={ndGrund} required autocomplete="off" placeholder={t('av.nd.grund.ph')} /></div>
           <div class="actions left">
-            <button class="btn primary" disabled={ndJahre === x.jahre || !ndGrund.trim()}>{t('aktion.speichern')}</button>
+            <button class="btn primary" disabled={ndJahre === x.years || !ndGrund.trim()}>{t('aktion.speichern')}</button>
             <button type="button" class="btn" onclick={() => (ndAuf = false)}>{t('aktion.abbrechen')}</button>
           </div>
         </form>
@@ -337,12 +337,12 @@
       <table aria-label={t('av.plan.eins')}>
         <thead><tr><th scope="col">{t('av.plan.jahr')}</th><th scope="col" class="num">{t('av.plan.afa')}</th><th scope="col" class="num">{t('av.plan.bw')}</th><th scope="col">{t('av.plan.stand')}</th></tr></thead>
         <tbody>
-          {#each x.plan as p (p.jahr)}
+          {#each x.plan as p (p.year)}
             <tr>
-              <td class="first">{p.jahr}</td>
+              <td class="first">{p.year}</td>
               <td class="num amount">{geld(p.afa)}</td>
               <td class="num"><span class="m-lab">{t('av.plan.bw')}:&nbsp;</span>{geld(p.buchwert)}</td>
-              <td>{#if p.zustand === 'vorgeschlagen'}<a href={`#/steuern/jahresabschluss/${p.jahr}/buchungen`}>{t('av.st.vorgeschlagen')}</a>{:else}{t(`av.st.${p.zustand}` as Key)}{/if}</td>
+              <td>{#if p.state === 'vorgeschlagen'}<a href={`#/steuern/jahresabschluss/${p.year}/buchungen`}>{t('av.st.vorgeschlagen')}</a>{:else}{t(`av.st.${p.state}` as Key)}{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -382,7 +382,7 @@
         <fieldset>
           <legend>{t('av.neu.kauf')}</legend>
           {#each v.offene_kaeufe as k (k.buchung_id)}
-            <label class="check"><input type="radio" name="kauf" checked={kauf.buchung_id === k.buchung_id} onchange={() => (kaufId = k.buchung_id)} /> <span><strong>{k.text}</strong> · {geld(k.betrag)}<br /><span class="quiet">{datum(k.datum)} · {t('buchung.nummer', { n: k.nummer })}</span></span></label>
+            <label class="check"><input type="radio" name="kauf" checked={kauf.buchung_id === k.buchung_id} onchange={() => (kaufId = k.buchung_id)} /> <span><strong>{k.text}</strong> · {geld(k.amount)}<br /><span class="quiet">{datum(k.date)} · {t('buchung.nummer', { n: k.number })}</span></span></label>
           {/each}
         </fieldset>
         <div class="field"><label for="neu-name">{t('av.neu.name')}</label><input id="neu-name" bind:value={name} required autocomplete="off" /></div>

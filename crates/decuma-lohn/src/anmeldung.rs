@@ -40,7 +40,7 @@ pub struct ZeitraumPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// The Anmeldungszeitraum: `YYYY-MM` (month), `YYYY-Qn` (quarter) or `YYYY` (calendar year).
-    #[serde(alias = "monat")]
+    #[serde(alias = "month")]
     #[serde(rename = "period")]
     pub zeitraum: String,
 }

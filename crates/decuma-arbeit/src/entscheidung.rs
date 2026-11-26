@@ -49,7 +49,7 @@ impl Entscheider {
         if regel_handelte {
             return Ok(());
         }
-        self.fragen(event, "case.propose_category", json!({ "vorgang_id": vorgang }))
+        self.fragen(event, "case.propose_category", json!({ "case_id": vorgang }))
             .await
     }
 

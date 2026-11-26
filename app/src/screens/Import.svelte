@@ -23,15 +23,15 @@
   let error = $state<unknown>(null)
   Promise.all([query('bank_account.list', {}), query('bank_profile.list', {})]).then(
     ([k, p]) => {
-      konten = k.bankkonten.filter((x) => !x.geschlossen_am)
+      konten = k.bank_accounts.filter((x) => !x.geschlossen_am)
       profile = p
-      if (konten.length) waehle(konten[0].bankkonto_id)
+      if (konten.length) waehle(konten[0].bank_account_id)
     },
     (e) => (error = e),
   )
   function waehle(id: string) {
     kontoId = id
-    profilId = konten?.find((k) => k.bankkonto_id === id)?.profil_id ?? profile[0]?.profil_id ?? ''
+    profilId = konten?.find((k) => k.bank_account_id === id)?.profile_id ?? profile[0]?.profile_id ?? ''
   }
 
   let datei = $state<File | null>(null)
@@ -39,15 +39,15 @@
   let schluessel = ''
   let ziehen = $state(false)
   let input = $state<HTMLInputElement>()
-  let ergebnis = $state<(Schemas['Import'] & { warnungen?: Warnung[] }) | null>(null)
+  let ergebnis = $state<(Schemas['Import'] & { warnings?: Warnung[] }) | null>(null)
   let busy = $state(false)
   /** The chosen profile names no headings yet (saved before they were required): confirmed here once. */
   let uebernehmen = $state(false)
   /** For a CSV profile without a balance column: the closing balance of the statement, if known. */
   let endsaldo = $state('')
-  const ohneSaldo = $derived(art === 'csv' && profile.find((x) => x.profil_id === profilId)?.profil.spalten.saldo == null)
+  const ohneSaldo = $derived(art === 'csv' && profile.find((x) => x.profile_id === profilId)?.profile.columns.saldo == null)
   const ohneKopf = $derived.by(() => {
-    const p = profile.find((x) => x.profil_id === profilId)?.profil
+    const p = profile.find((x) => x.profile_id === profilId)?.profile
     return art === 'csv' && !!p && !p.ueberschriften && !p.ohne_ueberschriften
   })
 
@@ -76,7 +76,7 @@
     if (error) schluessel = crypto.randomUUID()
     error = null
     try {
-      ergebnis = await command('bank_file.import', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
+      ergebnis = await command('bank_file.import', { bank_account_id: kontoId, content: await base64(datei), profile_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
       zaehlen()
     } catch (e) {
       error = e
@@ -106,7 +106,7 @@
       <div class="field">
         <label for="imp-konto">{t('import.bankkonto')}</label>
         <select id="imp-konto" value={kontoId} onchange={(e) => waehle(e.currentTarget.value)}>
-          {#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name} · {k.iban}</option>{/each}
+          {#each konten as k (k.bank_account_id)}<option value={k.bank_account_id}>{k.name} · {k.iban}</option>{/each}
         </select>
       </div>
       <div
@@ -137,7 +137,7 @@
         <div class="field">
           <label for="imp-profil" use:tip={t('import.profil.tip')}>{t('import.profil')}</label>
           <select id="imp-profil" bind:value={profilId}>
-            {#each profile as p (p.profil_id)}<option value={p.profil_id}>{p.name}</option>{/each}
+            {#each profile as p (p.profile_id)}<option value={p.profile_id}>{p.name}</option>{/each}
           </select>
           <a class="small" href="#/eingang/einstellungen">{t('import.profil.bearbeiten')}</a>
         </div>
@@ -167,13 +167,13 @@
           <div class="fact"><dt>{t('import.neu')}</dt><dd data-testid="zeilen-neu">{ergebnis.zeilen_neu}</dd></div>
           <div class="fact"><dt use:tip={t('import.bekannt.tip')}>{t('import.bekannt')}</dt><dd data-testid="zeilen-bekannt">{ergebnis.zeilen_bekannt}</dd></div>
           {#if ergebnis.zeilen_vorgelegt}<div class="fact"><dt use:tip={t('import.vorgelegt.tip')}>{t('import.vorgelegt')}</dt><dd data-testid="zeilen-vorgelegt">{ergebnis.zeilen_vorgelegt}</dd></div>{/if}
-          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{ergebnis.anfangssaldo ? `${geld(ergebnis.anfangssaldo.betrag)} · ${datum(ergebnis.anfangssaldo.datum)}` : t('import.ohne_saldo')}</dd></div>
-          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{ergebnis.endsaldo ? `${geld(ergebnis.endsaldo.betrag)} · ${datum(ergebnis.endsaldo.datum)}` : t('import.ohne_saldo')}</dd></div>
-          <div class="fact"><dt>{t('import.saldo')}</dt><dd data-testid="saldo">{geld(ergebnis.saldo.betrag)} · {datum(ergebnis.saldo.datum)}</dd></div>
+          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{ergebnis.anfangssaldo ? `${geld(ergebnis.anfangssaldo.amount)} · ${datum(ergebnis.anfangssaldo.date)}` : t('import.ohne_saldo')}</dd></div>
+          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{ergebnis.endsaldo ? `${geld(ergebnis.endsaldo.amount)} · ${datum(ergebnis.endsaldo.date)}` : t('import.ohne_saldo')}</dd></div>
+          <div class="fact"><dt>{t('import.saldo')}</dt><dd data-testid="saldo">{geld(ergebnis.saldo.amount)} · {datum(ergebnis.saldo.date)}</dd></div>
         </dl>
         {#if ergebnis.endsaldo}<p class="quiet">{t('import.lueckenlos')}</p>{/if}
         <!-- Without balances the warning says it once; the closing balance is entered at the Bankkonto. -->
-        <Warnungen warnungen={ergebnis.warnungen} />
+        <Warnungen warnungen={ergebnis.warnings} />
         {#if !ergebnis.endsaldo}<p><a class="btn" href="#/konto/unternehmen/bank" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
       </section>
     {/if}

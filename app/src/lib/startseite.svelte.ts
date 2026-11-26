@@ -10,8 +10,8 @@ export type Gruppe = { schluessel: string; regel_id: string; regel_name: string;
 export const bestaetigungen = $state<{ liste: Bestaetigung[]; geladen: boolean }>({ liste: [], geladen: false })
 
 export async function bestaetigungenLaden() {
-  const r = await query('confirmation.list', { filter: { state: ['offen'] }, pro_seite: 100 })
-  bestaetigungen.liste = r.zeilen
+  const r = await query('confirmation.list', { filter: { state: ['offen'] }, per_page: 100 })
+  bestaetigungen.liste = r.rows
   bestaetigungen.geladen = true
 }
 
@@ -19,8 +19,8 @@ export async function bestaetigungenLaden() {
 export function gruppiert(liste: Bestaetigung[]): Gruppe[] {
   const m = new Map<string, Gruppe>()
   for (const b of liste) {
-    const k = `${b.regel_id}|${b.command}|${b.satz}`
-    const g = m.get(k) ?? { schluessel: k, regel_id: b.regel_id, regel_name: b.regel_name, satz: b.satz, command: b.command, liste: [] }
+    const k = `${b.rule_id}|${b.command}|${b.satz}`
+    const g = m.get(k) ?? { schluessel: k, regel_id: b.rule_id, regel_name: b.rule_name, satz: b.satz, command: b.command, liste: [] }
     g.liste.push(b)
     m.set(k, g)
   }

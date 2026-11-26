@@ -20,9 +20,9 @@
   let fehler = $state<unknown>(null)
   async function laden() {
     try {
-      const [x, p] = await Promise.all([query('lohnsteuer_anmeldung.get', { zeitraum }), query('employee.list', {})])
+      const [x, p] = await Promise.all([query('lohnsteuer_anmeldung.get', { period: zeitraum }), query('employee.list', {})])
       a = x
-      personen = p.arbeitnehmer
+      personen = p.employee
     } catch (e) {
       error = e
     }
@@ -36,18 +36,18 @@
   let auf = $state<string | null>(null)
   let andere = $state<number | null>(null)
   const zahl = (kz: string, w: string | number) => (kz === '86' ? (offen86 ? '–' : String(w)) : geld(w))
-  const zaehlungen = $derived(rf ? ([['ende', rf.am_ende], ['alle', rf.beschaeftigt], ['lohn', rf.mit_lohn]] as const) : [])
+  const zaehlungen = $derived(rf ? ([['ende', rf.at_end], ['alle', rf.beschaeftigt], ['lohn', rf.mit_lohn]] as const) : [])
   async function bestaetigen(n: number) {
     fehler = null
     try {
-      await command('lohnsteuer_anmeldung.confirm_employee_count', { zeitraum, anzahl: n })
+      await command('lohnsteuer_anmeldung.confirm_employee_count', { period: zeitraum, count: n })
       toast(t('lohn.k86.ok', { n }))
       await laden()
     } catch (e) {
       fehler = e
     }
   }
-  const zustand = $derived(a?.zustand ?? '')
+  const zustand = $derived(a?.state ?? '')
   const cta = $derived(zustand === 'uebermittelt' ? 'meldung.cta.protokoll' : zustand === 'freigegeben' ? 'meldung.cta.ticket' : zustand === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')
 </script>
 
@@ -60,11 +60,11 @@
     <p class="small quiet">
       {#if a.stand && (a.stand as { steuernummer?: string }).steuernummer}{t('lb.stnr')} <span class="mono">{(a.stand as { steuernummer?: string }).steuernummer}</span> · {/if}
       {#if a.frist}{t('lohn.lsta.frist', { datum: datum(a.frist) })}{/if}
-      {#if a.zahlung_bis}{' · '}{t('lohn.lsta.zahlung', { datum: datum(a.zahlung_bis) })}{/if}
+      {#if a.payment_until}{' · '}{t('lohn.lsta.zahlung', { datum: datum(a.payment_until) })}{/if}
     </p>
   </header>
 
-  <Naechster text={a.naechster_schritt.text} attn={!!a.freigabe_fehlt} />
+  <Naechster text={a.next_step.text} attn={!!a.freigabe_fehlt} />
 
   {#if rf && zustand !== 'uebermittelt'}
     <section class="note" class:attn={offen86} data-testid="kz86">
@@ -89,8 +89,8 @@
     </section>
   {/if}
 
-  {#each a.uebermittelt as u (u.version)}<p class="note">{t('lohn.lsta.gesendet', { n: u.version, datum: datum(u.uebermittelt_am), ticket: u.transferticket ?? '' })}</p>{/each}
-  {#each a.abweichungen as w (w.kennzahl)}<p class="note attn">{t('lohn.lsta.abweichung', { kz: w.kennzahl, alt: w.uebermittelt ?? '', neu: w.berechnet ?? '' })}</p>{/each}
+  {#each a.transmitted as u (u.version)}<p class="note">{t('lohn.lsta.gesendet', { n: u.version, datum: datum(u.transmitted_on), ticket: u.transferticket ?? '' })}</p>{/each}
+  {#each a.deviations as w (w.kennzahl)}<p class="note attn">{t('lohn.lsta.abweichung', { kz: w.kennzahl, alt: w.transmitted ?? '', neu: w.berechnet ?? '' })}</p>{/each}
 
   <div class="table">
     <table aria-label={titel}>
@@ -99,14 +99,14 @@
         {#each a.kennzahlen as k (k.kz)}
           <tr class:ergebnis={k.kz === '83'}>
             <td class="first">
-              <span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' }) + ' '}</span>{/if}{k.bezeichnung + ' '}<span class="mono quiet">Kz {k.kz}</span></span>
+              <span>{#if k.zeile}<span class="mono quiet">{t('anl.zeile', { n: k.zeile ?? '' }) + ' '}</span>{/if}{k.name + ' '}<span class="mono quiet">Kz {k.kz}</span></span>
               {#if k.abrechnungen.length}<button type="button" class="link-btn" aria-expanded={auf === k.kz} onclick={() => (auf = auf === k.kz ? null : k.kz)}>{t('lohn.lsta.abrechnungen', { n: k.abrechnungen.length })}</button>{/if}
             </td>
             <td class="num amount" data-testid={'kz-' + k.kz}>{zahl(k.kz, k.wert)}</td>
           </tr>
           {#if auf === k.kz}
             {#each k.abrechnungen as h, i (i)}
-              <tr class="unter"><td class="first quiet"><a href={`#/lohn/abrechnungen?monat=${h.monat}`}>{monatName(h.monat)}</a> · {name(h.personalnummer)}</td><td class="num">{k.kz === '86' ? '1' : geld(h.betrag)}</td></tr>
+              <tr class="unter"><td class="first quiet"><a href={`#/lohn/abrechnungen?monat=${h.month}`}>{monatName(h.month)}</a> · {name(h.personalnummer)}</td><td class="num">{k.kz === '86' ? '1' : geld(h.amount)}</td></tr>
             {/each}
           {/if}
         {/each}
@@ -116,7 +116,7 @@
   {#if a.nicht_unterstuetzt.length}
     <details class="mehr">
       <summary>{t('lohn.lsta.leer', { n: a.nicht_unterstuetzt.length })}</summary>
-      <ul class="plain small">{#each a.nicht_unterstuetzt as n (n.kennzahl)}<li><span class="mono quiet">Kz {n.kennzahl}</span> {n.grund}</li>{/each}</ul>
+      <ul class="plain small">{#each a.nicht_unterstuetzt as n (n.kennzahl)}<li><span class="mono quiet">Kz {n.kennzahl}</span> {n.reason}</li>{/each}</ul>
     </details>
   {/if}
 

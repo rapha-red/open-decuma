@@ -356,11 +356,10 @@ async fn eintraege(ctx: &mut Ctx) -> Result<Vec<Eintrag>, Error> {
 
 /// The version of a Regel when the entry `seq` ran: 1 plus the rule.update entries before it.
 async fn aenderungen(ctx: &mut Ctx) -> Result<HashMap<Uuid, Vec<i64>>, Error> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(
-        "select payload->>'regel_id', seq from command_log where command = 'rule.update' order by seq",
-    )
-    .fetch_all(ctx.db())
-    .await?;
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("select payload->>'rule_id', seq from command_log where command = 'rule.update' order by seq")
+            .fetch_all(ctx.db())
+            .await?;
     let mut m: HashMap<Uuid, Vec<i64>> = HashMap::new();
     for (r, s) in rows {
         if let Ok(r) = r.parse() {
@@ -502,7 +501,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     // A locked year (I-28): `year.festschreiben` of Year-end 1 (not built yet; keyed on its planned
     // name). Nobody includes its Buchungen.
     let gesperrt: Vec<i32> = sqlx::query_scalar(
-        "select distinct (payload->>'jahr')::int from command_log where command = 'year.festschreiben' and payload ? 'jahr'",
+        "select distinct (payload->>'year')::int from command_log where command = 'year.festschreiben' and payload ? 'year'",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -523,7 +522,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         }
         let e = nach_seq[seq];
         // Rechnungen and Mahnungen: only listed (below).
-        if ["rechnung.", "mahnung.", "serie."]
+        if ["invoice.", "dunning_notice.", "recurring_invoice."]
             .iter()
             .any(|p| e.command.starts_with(p))
         {
@@ -727,7 +726,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                         sqlx::query_scalar(
                             "select exists(select 1 from rechnung where id = $1 and nummer is null)
                            and not exists(select 1 from command_log where command = 'invoice.update_draft'
-                             and payload->>'rechnung_id' = $1::text and actor->>'kind' <> 'regel')",
+                             and payload->>'invoice_id' = $1::text and actor->>'kind' <> 'regel')",
                         )
                         .bind(id)
                         .fetch_one(ctx.db())
@@ -1112,7 +1111,7 @@ async fn vorpruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, actor: &Actor) -> R
         let darf: bool = sqlx::query_scalar(
             "select exists(select 1 from mandant where inhaber_account_id = $1)
                  or exists(select 1 from zugriff where mitglied = $1 and zustand = 'erteilt' and not nur_lesen
-                           and coalesce((rechte->>'freigabe')::boolean, false))",
+                           and coalesce((rechte->>'release')::boolean, false))",
         )
         .bind(account_id.0)
         .fetch_one(ctx.db())
@@ -1225,11 +1224,7 @@ impl Command for Zuruecknehmen {
                 continue;
             }
             let r = ctx
-                .ausfuehren(
-                    "buchung.storno",
-                    json!({ "buchung_id": f.buchung_id }),
-                    Some(&origin),
-                )
+                .ausfuehren("buchung.storno", json!({ "buchung_id": f.buchung_id }), Some(&origin))
                 .await?;
             stornos.push(StornoPaar {
                 buchung_id: f.buchung_id,
@@ -1249,9 +1244,9 @@ impl Command for Zuruecknehmen {
             .await?;
         for (k, e) in &v.entwurf_ids {
             let (c, feld) = if k == "rechnung" {
-                ("invoice.delete_draft", "rechnung_id")
+                ("invoice.delete_draft", "invoice_id")
             } else {
-                ("dunning_notice.discard", "mahnung_id")
+                ("dunning_notice.discard", "dunning_notice_id")
             };
             ctx.ausfuehren(c, json!({ feld: e }), Some(&origin)).await?;
         }
@@ -1443,8 +1438,8 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
     let r = regel::lesen(ctx, regel_id).await?;
     let typ = ereignisse::typ(&r.regel.ausloeser);
     let rows: Vec<(DateTime<Utc>, Value, Value)> = sqlx::query_as(
-        "select at, actor, result from command_log where command = 'rule.roll_back' and payload->>'regel_id' = $1
-           and ($2::text is null or result->>'ruecknahme_id' = $2) order by seq desc",
+        "select at, actor, result from command_log where command = 'rule.roll_back' and payload->>'rule_id' = $1
+           and ($2::text is null or result->>'rollback_id' = $2) order by seq desc",
     )
     .bind(regel_id.to_string())
     .bind(nur.map(|n| n.to_string()))
@@ -1459,12 +1454,12 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
                 .bind(id)
                 .fetch_one(ctx.db())
                 .await?;
-            if !erledigt && f["grund"] != "bereits_storniert" {
+            if !erledigt && f["reason"] != "bereits_storniert" {
                 uebersprungen.push(f.clone());
             }
         }
         let mut vorgaenge = vec![];
-        for v in res["vorgaenge"].as_array().into_iter().flatten() {
+        for v in res["cases"].as_array().into_iter().flatten() {
             let Some(vid) = v.as_str().and_then(|s| s.parse::<Uuid>().ok()) else {
                 continue;
             };
@@ -1477,14 +1472,14 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
             });
         }
         out.push(Ruecknahme {
-            ruecknahme_id: res["ruecknahme_id"]
+            ruecknahme_id: res["rollback_id"]
                 .as_str()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or_default(),
             am,
             actor,
-            begruendung: res["begruendung"].as_str().unwrap_or_default().into(),
-            anzahl: res["anzahl"].as_u64().unwrap_or(0) as usize,
+            begruendung: res["rationale"].as_str().unwrap_or_default().into(),
+            anzahl: res["count"].as_u64().unwrap_or(0) as usize,
             brutto: res["brutto"].as_str().and_then(|s| s.parse().ok()).unwrap_or_default(),
             uebersprungen,
             vorgaenge,
@@ -1618,8 +1613,8 @@ impl Command for ErneutAnwenden {
 /// After a Rücknahme, a Regel switched on again without a change warns (it may be the data).
 pub(crate) async fn unveraendert(ctx: &mut Ctx, regel_id: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
-        "select coalesce((select max(seq) from command_log where command = 'rule.roll_back' and payload->>'regel_id' = $1), 0)
-              > coalesce((select max(seq) from command_log where command = 'rule.update' and payload->>'regel_id' = $1), 0)",
+        "select coalesce((select max(seq) from command_log where command = 'rule.roll_back' and payload->>'rule_id' = $1), 0)
+              > coalesce((select max(seq) from command_log where command = 'rule.update' and payload->>'rule_id' = $1), 0)",
     )
     .bind(regel_id.to_string())
     .fetch_one(ctx.db())

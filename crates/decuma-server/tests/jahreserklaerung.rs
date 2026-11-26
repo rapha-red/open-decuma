@@ -96,8 +96,7 @@ impl I {
             json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-            .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
         (t, m)
     }
     /// A confirmed Account with the second factor, signed in: its token.
@@ -231,7 +230,7 @@ async fn adviser_engaged_moves_the_abgabefrist() {
     let i = start("2027-03-01T09:00:00Z").await;
     let (t, m) = i.gmbh().await;
     async fn frist(i: &I, t: &str, m: &str, art: &str) -> Option<String> {
-        let (s, r) = i.query(t, m, &format!("{art}.lesen"), json!({ "year": 2026 })).await;
+        let (s, r) = i.query(t, m, &format!("{art}.get"), json!({ "year": 2026 })).await;
         assert_eq!(s, 200, "{r}");
         r["frist"].as_str().map(str::to_owned)
     }
@@ -351,9 +350,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let jahr = json!({ "year": 2026 });
 
     // Before the Aufstellung: waiting, and the Freigabe names the workbook.
-    let (s, k) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (s, k) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     assert_eq!(
         (s, k["state"].as_str()),
         (200, Some("wartet_auf_jahresabschluss")),
@@ -415,9 +412,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     i.ok(&t, &m, "jahresabschluss.prepare", jahr.clone()).await;
 
     // A missing Angabe blocks the Freigabe with its question; setting it changes the hash.
-    let (_, k) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (_, k) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     {
         let q = &k["questions"][0];
         assert_eq!(q["schluessel"], "verlustvortrag", "{k}");
@@ -446,9 +441,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         json!({ "meldungsart": "gewerbesteuererklaerung", "year": 2026, "zeile": "fehlbetrag", "wert": "0.00", "reason": "Neugründung 2026" }),
     )
     .await;
-    let (_, k2) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (_, k2) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     assert_ne!(k2["stand_hash"], k["stand_hash"]);
     assert_eq!(k2["state"], "entwurf");
 
@@ -481,9 +474,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             .collect::<String>()
             + &format!("abschluss {}\n", x["abschluss"])
     };
-    let (_, k) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (_, k) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.get", jahr.clone()).await;
     assert!(
         k["questions"].as_array().unwrap().is_empty() && g["questions"].as_array().unwrap().is_empty(),
@@ -501,8 +492,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // The vGA trigger: a Buchung with a Geschäftspartner who is Gesellschafter is listed on the flag
     // (never an amount); a partner without beziehung is not.
     let partner = |name: &str, extra: Value| {
-        let mut p =
-            json!({ "roles": ["lieferant"], "name": name, "street": "Weg 1", "postal_code": "12345", "city": "Musterstadt" });
+        let mut p = json!({ "roles": ["lieferant"], "name": name, "street": "Weg 1", "postal_code": "12345", "city": "Musterstadt" });
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
@@ -524,9 +514,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         )
         .await;
     }
-    let (_, k3) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (_, k3) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     let vga = k3["markers"]
         .as_array()
         .unwrap()
@@ -551,9 +539,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         json!({ "business_partner_id": id, "beziehung": "keine" }),
     )
     .await;
-    let (_, k4) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (_, k4) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     assert!(!k4["markers"].to_string().contains("Erika Muster"), "{k4}");
 
     let f = json!({ "year": 2026, "hash": k2["stand_hash"], "checked": true, "markierungen_gesehen": true });
@@ -575,9 +561,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         v["notice"].as_str().unwrap().contains("Bescheid") || v["abschluss"] == "0.00",
         "{v}"
     );
-    let (_, k3) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
-        .await;
+    let (_, k3) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
     assert_eq!(k3["state"], "uebermittelt");
     let (s, _) = i.cmd(&t, &m, "koerperschaftsteuererklaerung.release", f).await;
     assert_eq!(s, 409, "locked after the transmission");
@@ -654,10 +638,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // Named by the question, not by its key.
     let d = r["detail"].as_str().unwrap();
     assert!(d.contains("Kapitalanpassung") && !d.contains("kapitalanpassung"), "{r}");
-    assert!(
-        r["next_step"].as_str().unwrap().contains("filing.set_input"),
-        "{r}"
-    );
+    assert!(r["next_step"].as_str().unwrap().contains("filing.set_input"), "{r}");
     for (zeile, wert, grund) in [
         (
             "betriebsvermoegen_vorjahr",

@@ -887,7 +887,10 @@ pub enum Herkunft {
     Gelesen,
     /// Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,
     /// `betrag`).
-    Entscheidung { #[serde(rename = "reasons")] gruende: Vec<String> },
+    Entscheidung {
+        #[serde(rename = "reasons")]
+        gruende: Vec<String>,
+    },
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     Gewaehlt,
 }
