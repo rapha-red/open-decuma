@@ -59,6 +59,10 @@ pub struct AnlegenPayload {
     /// The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
     #[serde(default)]
     pub kontenrahmen: Option<String>,
+    /// natürliche Person only: true for a household (it keeps the private shell when it adds a
+    /// Betrieb), false for a Selbstständige; left out, a household while it has no Betrieb.
+    #[serde(default)]
+    pub haushalt: Option<bool>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -206,6 +210,14 @@ impl Command for Anlegen {
             return Err(Error::new(Code::Validation, "only a natürliche Person has Personen")
                 .de("Nur eine natürliche Person hat Personen."));
         }
+        if !natuerlich && p.haushalt.is_some() {
+            return Err(
+                Error::new(Code::Validation, "only a natürliche Person is a household or not")
+                    .de("Nur bei einer natürlichen Person gibt es die Angabe Haushalt.")
+                    .next("Leave haushalt out.")
+                    .next_de("Lass die Angabe Haushalt weg."),
+            );
+        }
         if natuerlich && p.betrieb.is_some() {
             return Err(Error::new(
                 Code::Validation,
@@ -239,11 +251,11 @@ impl Command for Anlegen {
             (true, None) => {}
         }
         let id = MandantId::new();
-        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "personen": p.personen });
+        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "personen": p.personen, "haushalt": p.haushalt });
         ctx.set_target(Target::Mandant(id)).await?;
         sqlx::query(
-            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id, rechtsform)
-             values ($1, $2, $3, $4, $5, $6)",
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id, rechtsform, haushalt)
+             values ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(id.0)
         .bind(&p.anzeigename)
@@ -251,6 +263,7 @@ impl Command for Anlegen {
         .bind(p.mandantenart.as_str())
         .bind(account.0)
         .bind(p.rechtsform.map(Rechtsform::as_str))
+        .bind(p.haushalt)
         .execute(ctx.db())
         .await?;
         let mut personen = vec![];
@@ -386,6 +399,8 @@ pub struct MandantInfo {
     pub mandant_id: MandantId,
     pub anzeigename: String,
     pub mandantenart: Mandantenart,
+    /// natürliche Person: true for a household, false for a Selbstständige; null when not stated.
+    pub haushalt: Option<bool>,
     /// none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen).
     pub rechtsform: Option<Rechtsform>,
     /// A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.
@@ -449,6 +464,10 @@ impl Command for Lesen {
         )
                 .fetch_all(ctx.db())
                 .await?;
+        let haushalt: Option<bool> = sqlx::query_scalar("select haushalt from mandant where mandant_id = $1")
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
         let heute = ctx.heute();
         let bilanz = !betriebe.is_empty() && gewinnermittlung(ctx, heute).await? == Some(Gewinnermittlung::Bilanz);
         let mandantenart = Mandantenart::parse(&art)?;
@@ -462,6 +481,7 @@ impl Command for Lesen {
             mandant_id: MandantId(id),
             anzeigename,
             mandantenart,
+            haushalt,
             rechtsform,
             steuernummer,
             ust_idnr,
@@ -712,17 +732,29 @@ pub enum Gewinnermittlung {
 
 /// The Gewinnermittlung on a day: always `bilanz` for a Kapitalgesellschaft (GmbH, UG: § 13 Abs. 3
 /// GmbHG, § 6 Abs. 1, § 238 Abs. 1 HGB, § 140 AO, kb jahresabschluss/euer-und-anlage-aveuer.md),
-/// else the master data; none when unset.
+/// else the master data; none when unset. The first value recorded holds from the start of the
+/// first Wirtschaftsjahr in Decuma (the year the Mandant was created, or of its earliest Buchung),
+/// so no year kept in Decuma is asked twice and no year before Decuma is claimed.
 pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Gewinnermittlung>, Error> {
     if roh(ctx).await?.1.is_some_and(Rechtsform::kapitalgesellschaft) {
         return Ok(Some(Gewinnermittlung::Bilanz));
     }
     let v: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+        "select coalesce(
+           (select wert from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $1
+             order by gueltig_ab desc limit 1),
+           (select wert from stammdaten_verlauf where feld = 'gewinnermittlung' and $1 >= (
+              select make_date(extract(year from a)::int - (extract(month from a)::int < m)::int, m, 1)
+              from (select least((select min(datum) from buchung), (select erstellt_am::date from mandant where mandant_id = $2)) a,
+                           coalesce((select (wert #>> '{}')::int from stammdaten_verlauf where feld = 'wirtschaftsjahr_beginn_monat'
+                                     order by gueltig_ab limit 1), 1) m) x)
+             order by gueltig_ab limit 1))",
     )
     .bind(tag)
+    .bind(ctx.target.id())
     .fetch_optional(ctx.db())
-    .await?;
+    .await?
+    .flatten();
     v.map(serde_json::from_value).transpose().map_err(internal)
 }
 
@@ -978,12 +1010,6 @@ impl Command for StammdatenAbSetzen {
             let ab = match feld {
                 "kleinunternehmer" => ku_ab,
                 "voranmeldungszeitraum" => vaz_ab,
-                // The first answer, given "from today" (onboarding, Steuern > Einstellungen), is how
-                // the profit is determined: it holds from 1 January of the previous year, whose
-                // return is the one still open.
-                "gewinnermittlung" if !hat_wert && p.gueltig_ab == ctx.heute() => {
-                    NaiveDate::from_ymd_opt(ctx.heute().year() - 1, 1, 1).unwrap_or(p.gueltig_ab)
-                }
                 _ => p.gueltig_ab,
             };
             let res = sqlx::query(

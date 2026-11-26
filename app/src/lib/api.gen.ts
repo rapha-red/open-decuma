@@ -8691,6 +8691,12 @@ export interface components {
              */
             betrieb?: string | null;
             /**
+             * @description natürliche Person only: true for a household (it keeps the private shell when it adds a
+             *     Betrieb), false for a Selbstständige; left out, a household while it has no Betrieb.
+             * @default null
+             */
+            haushalt?: boolean | null;
+            /**
              * @description The Kontenrahmen of the Betrieb (a loaded kennung; default skr04); fixed at creation.
              * @default null
              */
@@ -15112,6 +15118,8 @@ export interface components {
             finanzamt?: string | null;
             /** @description A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung. */
             gemeldet: boolean;
+            /** @description natürliche Person: true for a household, false for a Selbstständige; null when not stated. */
+            haushalt?: boolean | null;
             /** Format: uuid */
             mandant_id: string;
             mandantenart: components["schemas"]["Mandantenart"];

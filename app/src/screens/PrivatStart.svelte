@@ -3,6 +3,7 @@
   // progress of the interview, the estimate with one plain sentence and "Wie wird das gerechnet?",
   // what is still to do, the Hinweise and the Belege.
   import { t } from '../lib/i18n.svelte'
+  import { app } from '../lib/app.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
   import { est, laden, eur, naechster, meldungenLesen, pfad, ERGEBNIS, SCHRITTE, type EstMeldung } from '../lib/est.svelte'
@@ -22,6 +23,9 @@
 </script>
 
 <Refusal error={est.error} />
+{#if app.info?.betriebe.length}
+  <p class="small" data-testid="hh-betriebe"><span class="term" use:tip={t('bt.tip')}>{t('bt.zeile', { namen: app.info.betriebe.map((b) => b.bezeichnung).join(', ') })}</span> · <a href="#/konto/unternehmen/betriebe">{t('bt.alle')}</a></p>
+{/if}
 {#if e && n}
   <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
   <section class="est">

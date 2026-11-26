@@ -858,8 +858,9 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
 
 /// An unset Gewinnermittlung is asked with the proposal, never read as a balance sheet (kb
 /// jahresabschluss/euer-und-anlage-aveuer.md, "Wer die Einnahmenüberschussrechnung nutzen darf"):
-/// a Freiberufler gets the Rückfrage with the Einnahmenüberschussrechnung as proposal; confirmed
-/// "from today", it holds for the open return of the previous year.
+/// a Freiberufler gets the Rückfrage with the Einnahmenüberschussrechnung as proposal. The first
+/// answer holds from the first Wirtschaftsjahr in Decuma: not for a year before it, but for a
+/// year whose Buchungen are kept here.
 #[tokio::test]
 async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
     let i = start("2027-03-01T09:00:00Z").await;
@@ -874,13 +875,15 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
         .await;
     assert_eq!(s, 200, "{r}");
     let m = r["mandant_id"].as_str().unwrap().to_string();
-    i.ok(
-        &t,
-        &m,
-        "betrieb.anlegen",
-        json!({ "bezeichnung": "Muster Design", "person_id": r["personen"][0], "taetigkeitsart": "freiberuflich" }),
-    )
-    .await;
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.anlegen",
+            json!({ "bezeichnung": "Muster Design", "person_id": r["personen"][0], "taetigkeitsart": "freiberuflich" }),
+        )
+        .await["id"]
+        .clone();
     let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     assert!(!r.to_string().contains("bilanziert"), "{r}");
@@ -904,12 +907,23 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
         json!({ "gueltig_ab": "2027-03-01", "gewinnermittlung": "einnahmenueberschuss" }),
     )
     .await;
-    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
-    assert_eq!(s, 200, "{r}");
     assert_eq!(
         i.query(&t, &m, "steuern.einstellungen", json!({})).await.1["gewinnermittlung"],
         "einnahmenueberschuss"
     );
+    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 409, "2026 lies before Decuma: still asked {r}");
+    i.ok(
+        &t,
+        &m,
+        "buchung.buchen",
+        json!({ "betrieb_id": b, "datum": "2026-06-01", "text": "Rechnung", "zeilen": [
+            { "konto": "1200", "seite": "soll", "betrag": "100.00" }, { "konto": "9000", "seite": "haben", "betrag": "100.00" }],
+            "eigenbeleg": { "begruendung": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
+    )
+    .await;
+    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "2026 is kept in Decuma now: {r}");
 }
 
 /// The warning buchfuehrungsgrenze_ueberschritten (catalog ja-euer-018 to -020; kb

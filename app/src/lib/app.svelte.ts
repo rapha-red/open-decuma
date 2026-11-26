@@ -69,9 +69,9 @@ export async function kanzleiLaden() {
   app.kanzlei = await query('kanzlei.liste', {}).catch(() => [])
 }
 
-/** A Mandant "Privat" (a household: natürliche Person without a Betrieb) collects Belege, prepares
- * its Einkommensteuererklärung and has no Journal. With a Betrieb (Freiberufler, Gewerbe) it keeps
- * books and gets the shell of a business. */
+/** A Mandant "Privat" (a household) collects Belege and prepares its Einkommensteuererklärung; a
+ * Betrieb it adds shows on its Startseite. A Selbstständige (Freiberufler, Gewerbe) keeps books and
+ * gets the shell of a business. */
 export const privat = () => !!app.info && gruppe(app.info) === 'privat'
 
 export function setProfi(on: boolean) {

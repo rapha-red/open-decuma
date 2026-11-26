@@ -130,7 +130,7 @@
       if (avv) await command('account.rechtstexte_annehmen', { texte: [{ art: 'avv', version: avv.version }] })
       const r = await command(
         'mandant.anlegen',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
+        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id

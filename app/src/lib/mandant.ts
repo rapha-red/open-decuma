@@ -8,10 +8,10 @@ export type Bereitschaft = Schemas['Bereitschaft']
 /** GmbH and UG; Personengesellschaft; a natürliche Person with a Betrieb (selbstständig); without one (Privat). */
 export type Gruppe = 'firma' | 'gesellschaft' | 'selbst' | 'privat'
 
-// ponytail: a natürliche Person counts as Privat while it has no Betrieb; a field for the kind
-// of a natürliche Person replaces this once the Mandant stores it.
-export const gruppe = (m: Pick<MandantInfo, 'mandantenart' | 'betriebe'>): Gruppe =>
-  m.mandantenart === 'juristische_person' ? 'firma' : m.mandantenart === 'personengesellschaft' ? 'gesellschaft' : m.betriebe.length ? 'selbst' : 'privat'
+// A natürliche Person is Privat when it is a household (it keeps the private shell with a Betrieb,
+// as in the prototype); without the stated kind (older Mandanten), while it has no Betrieb.
+export const gruppe = (m: Pick<MandantInfo, 'mandantenart' | 'betriebe' | 'haushalt'>): Gruppe =>
+  m.mandantenart === 'juristische_person' ? 'firma' : m.mandantenart === 'personengesellschaft' ? 'gesellschaft' : (m.haushalt ?? !m.betriebe.length) ? 'privat' : 'selbst'
 
 export type Thema = 'rechtsform' | 'ust' | 'wirtschaftsjahr' | 'firma' | 'register' | 'personen' | 'betriebe' | 'gesellschafter'
 export type Rechtsform = NonNullable<MandantInfo['rechtsform']>

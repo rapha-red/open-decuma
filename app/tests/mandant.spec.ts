@@ -104,6 +104,17 @@ for (const [pfad, art, form, desktop, phone] of [
   })
 }
 
+test('Haushalt mit Betrieb: bleibt bei der privaten Navigation und nennt den Betrieb auf der Startseite', async ({ page, isMobile }) => {
+  await konto(page)
+  const r = page.request
+  const m = (await api(r, 'commands', 'mandant.anlegen', { anzeigename: 'Erika Muster', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Erika', nachname: 'Muster' }], haushalt: true })).body
+  expect((await api(r, 'commands', 'betrieb.anlegen', { bezeichnung: 'Muster Fotografie', person_id: m.personen[0], taetigkeitsart: 'freiberuflich' }, { 'Decuma-Mandant': m.mandant_id })).status).toBe(200)
+  await page.goto('/#/startseite')
+  await expect(page.getByTestId('hh-betriebe')).toContainText('Muster Fotografie')
+  const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
+  expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr'] : ['Startseite', 'Steuererklärung', 'Belege'])
+})
+
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
   await page.goto('/#/konto/unternehmen/ust')
