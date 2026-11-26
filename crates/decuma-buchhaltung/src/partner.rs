@@ -964,13 +964,13 @@ impl Command for UstIdPruefen {
 
 const FELDER: [&str; 12] = [
     "name",
-    "nummer",
-    "strasse",
-    "plz",
-    "ort",
+    "number",
+    "street",
+    "postal_code",
+    "city",
     "land",
     "sitz",
-    "email_rechnung",
+    "email_invoice",
     "ust_idnr",
     "steuernummer",
     "zahlungsziel_tage",
@@ -990,13 +990,13 @@ fn vorschlag(name: &str) -> &'static str {
         .collect();
     match n.as_str() {
         "name" | "firma" | "kunde" | "lieferant" | "firmenname" | "kundenname" => "name",
-        "nummer" | "kundennummer" | "kundennr" | "nr" | "lieferantennummer" => "nummer",
-        "strasse" | "adresse" | "anschrift" | "strassehausnummer" => "strasse",
-        "plz" | "postleitzahl" => "plz",
-        "ort" | "stadt" => "ort",
+        "nummer" | "kundennummer" | "kundennr" | "nr" | "lieferantennummer" => "number",
+        "strasse" | "adresse" | "anschrift" | "strassehausnummer" => "street",
+        "plz" | "postleitzahl" => "postal_code",
+        "ort" | "stadt" => "city",
         "land" | "laendercode" => "land",
         "sitz" => "sitz",
-        "email" | "emailrechnung" | "rechnungsemail" | "mail" => "email_rechnung",
+        "email" | "emailrechnung" | "rechnungsemail" | "mail" => "email_invoice",
         "ustidnr" | "ustid" | "umsatzsteueridentifikationsnummer" | "vatid" => "ust_idnr",
         "steuernummer" | "stnr" => "steuernummer",
         "zahlungsziel" | "zahlungszieltage" => "zahlungsziel_tage",
@@ -1140,7 +1140,7 @@ impl Command for Importieren {
                 m.insert(f.clone(), v);
             }
             let name = m.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
-            m.insert("rollen".into(), json!([p.rolle]));
+            m.insert("roles".into(), json!([p.rolle]));
             if p.rolle == PartnerRolle::Kunde
                 && !m.contains_key("kundenart")
                 && let Some(k) = p.kundenart
