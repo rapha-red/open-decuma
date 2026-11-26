@@ -487,8 +487,6 @@ impl Policy for Richtlinie {
                     return Err(nur_lesen(app, entry));
                 }
                 klassen = ks;
-            }
-            if kind == "api_schluessel" {
                 // A key a team member created acts within that member's capabilities as they are.
                 let ersteller: Option<Option<Uuid>> =
                     sqlx::query_scalar("select erstellt_von from api_schluessel where id = $1")
@@ -521,13 +519,11 @@ impl Policy for Richtlinie {
                 return Err(Error::new(Code::NotAllowed, "a Regel never releases an Einreichung")
                     .de("Eine Regel gibt nie eine Einreichung frei."));
             }
-            if kind == "api_schluessel" {
-                if !in_klassen(&klassen, klasse) {
-                    return Err(
-                        Error::new(Code::NotAllowed, "outside the Freigabeklassen of this API-Schlüssel")
-                            .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels."),
-                    );
-                }
+            if kind == "api_schluessel" && !in_klassen(&klassen, klasse) {
+                return Err(
+                    Error::new(Code::NotAllowed, "outside the Freigabeklassen of this API-Schlüssel")
+                        .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels."),
+                );
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
