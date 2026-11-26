@@ -515,6 +515,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         b.zeilen.push(Zeile {
             schluessel: p.name.clone(),
             nr: None,
+            formularzeile: None,
             bezeichnung: e.bezeichnung(&p.name).into(),
             herkunft: if p.eltern.is_none() || e.positionen.iter().any(|c| c.eltern.as_ref() == Some(&p.name)) {
                 "rechenschritt".into()
@@ -531,6 +532,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
             b.zeilen.push(Zeile {
                 schluessel: n.into(),
                 nr: None,
+                formularzeile: None,
                 bezeichnung: e.bezeichnung(n).into(),
                 herkunft: if n.ends_with("capAdjustments") {
                     "angabe"

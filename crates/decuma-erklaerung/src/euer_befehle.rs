@@ -344,6 +344,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
             .map(|(z, v)| Zeile {
                 schluessel: format!("zeile_{z}"),
                 nr: Some(*z),
+                formularzeile: None,
                 bezeichnung: zeilenname(*z).into(),
                 herkunft: if [23, 76, 98].contains(z) {
                     "rechenschritt"

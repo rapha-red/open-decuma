@@ -212,7 +212,7 @@
           {#each sichtbar as z (z.schluessel)}
             <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
               <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
-              <td class="first">{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
+              <td class="first">{z.text}{#if z.formularzeile}{' '}<span class="quiet small" data-testid="formularzeile">{z.formularzeile}</span>{/if}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
               <td class="num amount">{zahl(z)}</td>
             </tr>
           {/each}

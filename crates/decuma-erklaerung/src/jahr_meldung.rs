@@ -93,6 +93,10 @@ pub struct Zeile {
     /// Anlage EÜR); none for a position of the E-Bilanz.
     pub nr: Option<u32>,
     pub bezeichnung: String,
+    /// The line of the official form, where known for the year (rule data `abschluss`
+    /// `formularzeilen`), e.g. "Anlage GK, Zeile 11".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formularzeile: Option<String>,
     /// berechnet, angabe, markierung or rechenschritt.
     pub herkunft: String,
     /// None: the line does not apply ("entfällt"), or NIL in the E-Bilanz.
@@ -579,6 +583,8 @@ impl<const A: usize> Command for Freigeben<A> {
 #[schemars(rename = "JahrMeldungBlattzeile")]
 pub struct Blattzeile {
     pub nr: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formularzeile: Option<String>,
     pub bezeichnung: String,
     pub wert: String,
 }
@@ -617,17 +623,26 @@ impl<const A: usize> Command for Uebermitteln<A> {
                 .filter_map(|z| {
                     Some(Blattzeile {
                         nr: z.nr,
+                        formularzeile: z.formularzeile.clone(),
                         bezeichnung: z.bezeichnung.clone(),
                         wert: s.werte.get(&z.schluessel)?.clone(),
                     })
                 })
                 .collect();
         if a.ohne_formularzeilen() {
-            ctx.warn(
-                "ohne_formularzeilen",
-                "The input sheet follows the order of the scheme, without the line numbers of the official form.",
-                "Das Eingabeblatt folgt dem Rechenschema, ohne Zeilennummern des amtlichen Formulars.",
-            );
+            if blatt.iter().any(|z| z.formularzeile.is_some()) {
+                ctx.warn(
+                    "ohne_formularzeilen",
+                    "The input sheet follows the order of the scheme; the line of the official form stands beside the lines that have one here.",
+                    "Das Eingabeblatt folgt dem Rechenschema; die Zeile des amtlichen Formulars steht bei den Zeilen, die hier eine haben.",
+                );
+            } else {
+                ctx.warn(
+                    "ohne_formularzeilen",
+                    "The input sheet follows the order of the scheme, without the line numbers of the official form.",
+                    "Das Eingabeblatt folgt dem Rechenschema, ohne Zeilennummern des amtlichen Formulars.",
+                );
+            }
         }
         let (von, bis) = zeitraum(s.jahr)?;
         let id = angaben::uebermittlung_beginnen(

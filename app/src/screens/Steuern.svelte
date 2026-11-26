@@ -23,6 +23,7 @@
   import Einstellungen from './SteuernEinstellungen.svelte'
   import Jahresabschluss from './Jahresabschluss.svelte'
   import Jahreserklaerung from './Jahreserklaerung.svelte'
+  import Feststellung from './Feststellung.svelte'
   import { jahrMeldung, sichtLesen, type Art } from '../lib/jahr'
   import { app } from '../lib/app.svelte'
   import Verwaltung from './Verwaltung.svelte'
@@ -156,7 +157,7 @@
 {#if s[1] === 'jahresabschluss'}
   {#key s[2]}<Jahresabschluss tabs={tabNav} />{/key}
 {:else if !tab}
-  {#key s[1]}{#if s[1].startsWith('zm-')}<Zm id={s[1]} />{:else if jahrMeldung(s[1])}<Jahreserklaerung id={s[1]} />{:else}<Meldung id={s[1]} />{/if}{/key}
+  {#key s[1]}{#if s[1].startsWith('zm-')}<Zm id={s[1]} />{:else if /^feststellung-\d{4}$/.test(s[1])}<Feststellung jahr={Number(s[1].slice(13))} />{:else if jahrMeldung(s[1])}<Jahreserklaerung id={s[1]} />{:else}<Meldung id={s[1]} />{/if}{/key}
 {:else}
   <section class="page">
     <div class="page-head"><h1>{t('nav.steuern')}</h1></div>
@@ -198,6 +199,7 @@
       {#if kommende.length > gezeigt.length}<p><button type="button" class="btn" onclick={() => (alleFristen = true)}>{t('frist.weitere', { n: kommende.length - gezeigt.length })}</button></p>{/if}
       {/if}
     {:else if tab === 'meldungen'}
+      {#if app.info?.mandantenart === 'personengesellschaft'}<p class="note"><a href={`#/steuern/feststellung-${jahr}`}>{t('fe.titel', { jahr })}</a> · {t('fe.bald')}</p>{/if}
       {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
       <div class="toolbar">
         <input class="search" type="search" aria-label={t('meldungen.suchen')} placeholder={t('tabelle.suchen.platzhalter')} value={route.query.q ?? ''} oninput={(e) => setQuery({ q: e.currentTarget.value || undefined })} />
