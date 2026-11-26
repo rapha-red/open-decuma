@@ -711,18 +711,6 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         } else {
             (v.netto, v.brutto, v.steuer)
         };
-        // Paid before a supply in a later month (no Anzahlungsrechnung): the capture asks the person
-        // for the period (supply_date::prepaid_open), the product does not decide it.
-        if key.starts_with("VST_")
-            && key != "VST_KEINE"
-            && !v.anzahlung
-            && let Some(l) = v.leistung()
-            && v.zahlungen
-                .iter()
-                .any(|z| decuma_buchhaltung::supply_date::prepaid_open(l, z.datum))
-        {
-            return Err("refused: paid before a supply in a later month; the person chooses the period".into());
-        }
         nr_index.insert(v.nr, g.buchung.len());
         g.buchung.push(Buchung {
             schluessel: key,

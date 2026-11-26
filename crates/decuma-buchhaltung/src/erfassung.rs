@@ -688,7 +688,9 @@ pub(crate) async fn erfassen(
                         crate::supply_date::question(r, d.belegart, brutto, grenze).error(n, &regel.bezeichnung)
                     );
                 }
-                (Some(l), Some(r)) if bezahlt_sofort && crate::supply_date::prepaid_open(l, r) => {
+                // Paid in cash or privately on the Beleg: kb rule 6 decides the period (no question; the
+                // Tage below cap the supply at the day Beleg and payment are both given).
+                (Some(l), Some(r)) if bezahlt_sofort && !vorab && crate::supply_date::prepaid_open(l, r) => {
                     match e.prepaid_period {
                         Some(PrepaidPeriod::Payment) => leistung = Some(r),
                         Some(PrepaidPeriod::Supply) => {}

@@ -119,7 +119,7 @@ pub fn buchwert(summe: Betrag, bildungsjahr: i32, jahr: i32, rundung: Rundung) -
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 pub struct Anlageart {
     pub schluessel: String,
-    #[serde(rename = "name")]
+    #[serde(rename = "name", alias = "bezeichnung")] // the rule data keeps the German key
     pub bezeichnung: String,
     pub konto: String,
     #[serde(default)]
@@ -130,10 +130,10 @@ pub struct Anlageart {
     /// Sofortabzug and Sammelposten apply (abnutzbare bewegliche Wirtschaftsgüter).
     pub beweglich: bool,
     #[serde(default)]
-    #[serde(rename = "years")]
+    #[serde(rename = "years", alias = "jahre")] // the rule data keeps the German key
     pub jahre: Option<u32>,
     #[serde(default)]
-    #[serde(rename = "origin")]
+    #[serde(rename = "origin", alias = "herkunft")] // the rule data keeps the German key
     pub herkunft: Option<String>,
     #[serde(default)]
     pub fundstelle: Option<String>,
