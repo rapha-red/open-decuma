@@ -17,7 +17,7 @@ app.exec.services = std::sync::Arc::new(services);
 | `accounts()` | `Vec<BankAccountInfo>`: `{iban, name?, currency}` |
 | `statement(iban, from, to)` | `BankStatement`: `{currency, opening_balance: {date, amount}, closing_balance: {date, amount}, transactions: [BankTransaction]}`, the booked lines from `from` to `to` (inclusive); `BankTransaction` = `{booking_date, value_date?, amount, name?, iban?, reference_text?, bank_reference?, end_to_end_reference?}`, `amount` credit positive with at most two decimals, `name` and `iban` of the other side |
 
-`bank_transaction.fetch {bank_account_id, from, to}` asks the port and hands the statement to `bank_transaction.deliver`: it is kept as a Beleg, known lines are skipped, and the opening balance must continue the lines held (docs/app-contract.md, "Books 2: bank import"). A statement in another currency than EUR is refused; the port never books. `bank_connection.accounts` lists what `accounts()` gives.
+`bank_transaction.fetch {bank_account_id, first_day, last_day}` asks the port and hands the statement to `bank_transaction.deliver`: it is kept as a Beleg, known lines are skipped, and the opening balance must continue the lines held (docs/app-contract.md, "Books 2: bank import"). A statement in another currency than EUR is refused; the port never books. `bank_connection.accounts` lists what `accounts()` gives.
 
 **Without Rust: the HTTP provider.** `DECUMA_BANK=http` with `DECUMA_BANK_URL` (and optionally `DECUMA_BANK_API_KEY`, sent as `Authorization: Bearer`) asks a service you run in front of your bank:
 

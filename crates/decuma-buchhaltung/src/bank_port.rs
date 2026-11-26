@@ -63,9 +63,9 @@ impl Command for BankConnectionAccounts {
 pub struct Fetch {
     pub bank_account_id: Uuid,
     /// First booking day, inclusive.
-    pub from: NaiveDate,
+    pub first_day: NaiveDate,
     /// Last booking day, inclusive.
-    pub to: NaiveDate,
+    pub last_day: NaiveDate,
 }
 
 pub struct BankTransactionFetch;
@@ -78,12 +78,12 @@ impl Command for BankTransactionFetch {
     type Payload = Fetch;
     type Output = Import;
     async fn handle(p: Fetch, ctx: &mut Ctx) -> Result<Import, Error> {
-        if p.from > p.to {
-            return Err(validation("from is after to", "Der erste Tag liegt nach dem letzten."));
+        if p.first_day > p.last_day {
+            return Err(validation("first_day is after last_day", "Der erste Tag liegt nach dem letzten."));
         }
         let bank = port(ctx)?;
         let k = bankkonto(ctx, p.bank_account_id).await?;
-        let s: BankStatement = bank.0.statement(&k.iban, p.from, p.to).await.map_err(gescheitert)?;
+        let s: BankStatement = bank.0.statement(&k.iban, p.first_day, p.last_day).await.map_err(gescheitert)?;
         if s.currency != "EUR" {
             return Err(validation(
                 format!(

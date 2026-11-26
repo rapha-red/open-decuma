@@ -1137,7 +1137,7 @@ async fn the_bank_port_fetches_a_statement_into_the_import_path() {
             },
         ],
     };
-    let p = json!({ "bank_account_id": k, "from": "2026-01-15", "to": "2026-01-16" });
+    let p = json!({ "bank_account_id": k, "first_day": "2026-01-15", "last_day": "2026-01-16" });
 
     // A provider without the account's statement: refused, nothing stored.
     i.bank.set(konto("EUR"), None);
