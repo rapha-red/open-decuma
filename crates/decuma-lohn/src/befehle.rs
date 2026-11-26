@@ -1217,6 +1217,8 @@ impl Command for Abrechnen {
         .execute(ctx.db())
         .await?;
         crate::dokumente::ablegen(ctx, id, d.monat, &d.personen, &ergebnis.abrechnungen).await?;
+        // Under a Beitragsschätzung: the Restbeitrag of the previous month is owed with this one.
+        crate::schaetzung::schaetzung(ctx, d.betrieb, d.monat).await?;
         Ok(Abgerechnet {
             lohnlauf_id: id,
             beleg_id: beleg,

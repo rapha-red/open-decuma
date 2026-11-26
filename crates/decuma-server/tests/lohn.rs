@@ -567,7 +567,7 @@ async fn stammdaten_ergaenzen(i: &I, t: &str, m: &str, id: &str, geburt: &str) {
         t,
         m,
         "arbeitnehmer.aendern",
-        json!({ "arbeitnehmer_id": id, "gueltig_ab": "2026-01-01", "stand": s }),
+        json!({ "arbeitnehmer_id": id, "gueltig_ab": "2026-01-02", "stand": s }),
     )
     .await;
 }
@@ -825,7 +825,7 @@ async fn beitragsschaetzung_restbeitrag() {
         &t,
         &m,
         "lohn.einstellungen_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
+        json!({ "gueltig_ab": "2026-01-02", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
                 "contribution_estimate": verfahren } }),
     )
     .await;
@@ -851,12 +851,19 @@ async fn beitragsschaetzung_restbeitrag() {
                 "contribution_estimate": verfahren } }),
     )
     .await;
-    lauf("2026-03", "2026-03-31").await;
     // March: Restbeitrag of February is carried in and owed with March's estimate.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "lohnlauf.abrechnen",
+            json!({ "monat": "2026-03", "lohnzahlung": "2026-03-31" }),
+        )
+        .await;
+    assert!(codes(&r).contains(&"restbeitrag_aus_vormonat".into()), "{r}");
     let (_, r) = i
         .q(&t, &m, "contribution_estimate.get", json!({ "monat": "2026-03" }))
         .await;
-    assert!(codes(&r).contains(&"restbeitrag_aus_vormonat".into()), "{r}");
     assert_eq!(
         rest(&r, "restbeitrag_previous_month"),
         (gesamt(6000.0) - gesamt(5000.0)),
