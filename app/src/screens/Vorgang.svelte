@@ -131,8 +131,8 @@
   const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.state !== 'erledigt_ohne_buchung')
   // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
   const KOPF = ['aussteller', 'belegdatum', 'leistungsdatum', 'rechnungsnummer'] as const
-  const pruefen = $derived(KOPF.filter((k) => fe[k]?.state === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
-  const zeilenPruefen = $derived((bd?.felder.rows ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.state === 'bitte_pruefen')) && !bestaetigt.zeilen)
+  const pruefen = $derived(KOPF.filter((k) => fe[k]?.zustand === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
+  const zeilenPruefen = $derived((bd?.felder.rows ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.zustand === 'bitte_pruefen')) && !bestaetigt.zeilen)
 
   /** The record before the current one, for "korrigiert" and the earlier value. */
   const vorher = $derived<Belegdaten | null>(bd?.replaced ? (beleg?.history.find((x) => x.id === bd.replaced) ?? null) : null)
@@ -318,7 +318,7 @@
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
                   {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.state}` as Key)}</span>{/if}
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>

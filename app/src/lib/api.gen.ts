@@ -8368,7 +8368,7 @@ export interface components {
             date: string;
             /**
              * Format: uuid
-             * @description The Rückfrage `start_date_missing` of the import.
+             * @description The Rückfrage `anfangsdatum_fehlt` of the import.
              */
             question_id: string;
         };
@@ -8620,17 +8620,17 @@ export interface components {
         AnlageV: {
             abschreibung_basis: string | number;
             anschaffungsnah: components["schemas"]["Anschaffungsnah"];
-            nicht_abgezogen: string[];
             /** @description Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice. */
-            notices: string[];
+            hinweise: string[];
+            nicht_abgezogen: string[];
             /** Format: uint */
             objekt: number;
             offen: components["schemas"]["Offen"][];
-            rows: {
-                [key: string]: string | number;
-            };
             ueberschuss: string | number;
             verbilligt?: components["schemas"]["Verbilligt"] | null;
+            zeilen: {
+                [key: string]: string | number;
+            };
             zurechnung: (string | number)[];
         };
         /** @description An Anlage with its record id and current state. */
@@ -8765,10 +8765,10 @@ export interface components {
         };
         Anschaffungsnah: {
             grenze: string | number;
-            /** Format: date */
-            period_until: string;
             summe_im_zeitraum: string | number;
             ueberschritten: boolean;
+            /** Format: date */
+            zeitraum_bis: string;
         };
         Antrag: {
             /**
@@ -9597,25 +9597,25 @@ export interface components {
             waehrung?: string | null;
         };
         BelegfeldBelegart: {
-            state: components["schemas"]["Zustand"];
             wert: components["schemas"]["Belegart"];
+            zustand: components["schemas"]["Zustand"];
         };
         BelegfeldDecimal: {
-            state: components["schemas"]["Zustand"];
             wert: string | number;
+            zustand: components["schemas"]["Zustand"];
         };
         BelegfeldNaiveDate: {
-            state: components["schemas"]["Zustand"];
             /** Format: date */
             wert: string;
+            zustand: components["schemas"]["Zustand"];
         };
         BelegfeldSkonto: {
-            state: components["schemas"]["Zustand"];
             wert: components["schemas"]["Skonto"];
+            zustand: components["schemas"]["Zustand"];
         };
         Belegfeldstring: {
-            state: components["schemas"]["Zustand"];
             wert: string;
+            zustand: components["schemas"]["Zustand"];
         };
         Belegzeile: {
             /**
@@ -10100,10 +10100,10 @@ export interface components {
         BetriebErgebnis: {
             /** @description Messbetrag and Gewerbesteuer come from the Bescheide. */
             aus_bescheid: boolean;
+            bezeichnung: string;
             einkunftsart?: components["schemas"]["Einkunftsart"] | null;
             gewerbesteuer?: components["schemas"]["Gewerbesteuer"] | null;
             gewinn: string | number;
-            name: string;
             /** Format: uint */
             person: number;
         };
@@ -10313,7 +10313,7 @@ export interface components {
         BuchungstagFestlegung: {
             /**
              * Format: uuid
-             * @description The Rückfrage `posting_date_missing` of the import.
+             * @description The Rückfrage `buchungstag_fehlt` of the import.
              */
             question_id: string;
             /** @description One booking day per line of the Rückfrage. */
@@ -11068,7 +11068,7 @@ export interface components {
             nichtselbstaendig: string | number;
             selbstaendig: string | number;
             sonstige: string | number;
-            total: string | number;
+            summe: string | number;
             vermietung: string | number;
             werbungskosten_n: string | number;
         };
@@ -12096,7 +12096,7 @@ export interface components {
             lohnsteuer: string | number;
             offen: components["schemas"]["Offen"][];
             /** @description Indices of the Personen in this computation. */
-            persons: number[];
+            personen: number[];
             solidaritaetszuschlag: string | number;
             solz_einbehalten: string | number;
             sonderausgaben: components["schemas"]["Sonderausgaben"];
@@ -12605,7 +12605,7 @@ export interface components {
              */
             anlage: string;
             /** @description The official wording of the line, or the heading of the section where no line is documented. */
-            name: string;
+            bezeichnung: string;
             /** Format: uint */
             objekt?: number | null;
             /**
@@ -15167,9 +15167,14 @@ export interface components {
             /** Format: uint32 */
             per_page: number;
             rows: components["schemas"]["Mahnzeile"][];
+            summe: string | number;
             summe_gebuehren: string | number;
             summe_zinsen: string | number;
-            total: string | number;
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            total: number;
             total_open: string | number;
         };
         MahnSchritt: {
@@ -15836,8 +15841,8 @@ export interface components {
          *     state of our sources (ADR 0039).
          */
         Offen: {
+            art: components["schemas"]["OffenArt"];
             code: string;
-            kind: components["schemas"]["OffenArt"];
             /**
              * Format: uint
              * @description The Person it belongs to (index), where it touches only her Meldung.
@@ -16133,7 +16138,7 @@ export interface components {
              * Format: date
              * @default null
              */
-            date_of_birth?: string | null;
+            geburtsdatum?: string | null;
             /**
              * @description männlich, weiblich, divers: decides Person A on the form together with the names.
              * @default null
@@ -16152,6 +16157,7 @@ export interface components {
             land?: string | null;
         };
         Pflicht: {
+            art: components["schemas"]["PflichtArt"];
             elektronisch_pflicht: boolean;
             /** @description The case that triggers it (norm). */
             fall: string;
@@ -16161,7 +16167,6 @@ export interface components {
              *     a deadline is shown.
              */
             frist?: string | null;
-            kind: components["schemas"]["PflichtArt"];
             /** @description Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG). */
             nebeneinkuenfte: string | number;
         };
@@ -17376,7 +17381,7 @@ export interface components {
             /** @description Part of the sonstige Vorsorge that has an effect (0: it has none). */
             sonstige_vorsorge_wirkung: string | number;
             spenden: string | number;
-            total: string | number;
+            summe: string | number;
             vorsorge: string | number;
         };
         /** @enum {string} */
@@ -18575,15 +18580,15 @@ export interface components {
             betriebe: components["schemas"]["BetriebErgebnis"][];
             /** @description Each Person alone (Einzelveranlagung of spouses, or the one Person). */
             einzeln: components["schemas"]["EstRechnung"][];
+            gewaehlt: components["schemas"]["Veranlagungsart"];
+            /** Format: int32 */
+            jahr: number;
             meldungen: components["schemas"]["MeldungStand"][];
             offen: components["schemas"]["Offen"][];
             pflicht: components["schemas"]["Pflicht"];
             renten: components["schemas"]["Renteneinkuenfte"][];
-            selected: components["schemas"]["Veranlagungsart"];
             /** @description Sum of the separate assessments minus the joint one (positive: joint is lower). */
             unterschied?: string | number | null;
-            /** Format: int32 */
-            year: number;
             /** @description The Zusammenveranlagung, when two Personen may be assessed together. */
             zusammen?: components["schemas"]["EstRechnung"] | null;
         };
@@ -31585,8 +31590,8 @@ export interface operations {
                     "application/json": {
                         /** @description SHA-256 of the content, hex: the page reference of beleg.deliver. */
                         hash: string;
-                        media_type?: string;
-                        size?: number;
+                        media_type: string;
+                        size: number;
                     };
                 };
             };

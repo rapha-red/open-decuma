@@ -149,7 +149,7 @@
         <h2 class="label"><span class="term" use:tip={t('fr.werte.tip')}>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         {#each gruppen as [a, ws] (a)}
           <h3 class="anlage">{a}</h3>
-          <ul class="vals">{#each ws as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {wer(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}</ul>
+          <ul class="vals">{#each ws as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.bezeichnung}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {wer(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}</ul>
         {/each}
       </section>
       <section class="schaetzung">

@@ -6,7 +6,7 @@ import { speichern } from './liste'
 import { route, href } from './router.svelte'
 import { heute } from './mandant'
 
-export type Feld<T> = { wert: T; state: 'gelesen' | 'bitte_pruefen' }
+export type Feld<T> = { wert: T; zustand: 'gelesen' | 'bitte_pruefen' }
 export type Vorgang = Schemas['Vorgang']
 export type Beleg = Schemas['Beleg']
 export type Belegdaten = Schemas['Belegdaten']

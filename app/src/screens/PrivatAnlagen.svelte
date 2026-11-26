@@ -68,14 +68,14 @@
         <p class="satz"><strong class="hero">{eur(s)}</strong><br />{t(`anl.${anlage}.satz` as Key, { betrag: eur(s) })}</p>
         <dl class="kurz">
           {#if anlage === 'v'}{#each e.result.anlagen_v as v (v.objekt)}{#each v.zurechnung as z, i (i)}{#if Number(z)}<div><dt>{t('anl.zurechnung', { name: name(i) })}</dt><dd class="num">{eur(z)}</dd></div>{/if}{/each}{/each}{/if}
-          {#if anlage === 's' || anlage === 'g'}{#each e.result.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.name)}<div><dt>{b.name}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet" use:tip={t('anl.gs.berechnet.tip')}>{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
+          {#if anlage === 's' || anlage === 'g'}{#each e.result.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.bezeichnung)}<div><dt>{b.bezeichnung}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet" use:tip={t('anl.gs.berechnet.tip')}>{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
           {#if anlage === 'r'}{#each e.result.renten as r, i (i)}{#if r.renten.length}<div><dt>{t('anl.rente', { name: name(i) })}</dt><dd class="num">{eur(r.einkuenfte)}</dd></div>{/if}{/each}{/if}
         </dl>
         {#if offen(anlage).length}<p class="note attn">{t('anl.offen', { n: offen(anlage).length })} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>{/if}
       {:else}
         <h2 class="label">{t('anl.zeilen')}</h2>
         <ul class="plain liste" data-testid="zeilen">
-          {#each werte(anlage) as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {name(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}
+          {#each werte(anlage) as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.bezeichnung}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {name(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}
         </ul>
         {#if anlage === 'v'}
           {#each e.result.anlagen_v as v (v.objekt)}

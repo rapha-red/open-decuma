@@ -51,7 +51,7 @@
     kategorien(String(feld('belegdatum')?.wert ?? '') || undefined).then((k) => (liste = k), () => {})
   })
   const NAMEN: Name[] = ['aussteller', 'belegdatum', 'brutto', 'kategorie']
-  const offen = $derived(NAMEN.filter((n) => (!feld(n) || feld(n)!.state === 'bitte_pruefen') && !bestaetigt[n] && !(werte[n] && werte[n] !== String(feld(n)?.wert ?? ''))))
+  const offen = $derived(NAMEN.filter((n) => (!feld(n) || feld(n)!.zustand === 'bitte_pruefen') && !bestaetigt[n] && !(werte[n] && werte[n] !== String(feld(n)?.wert ?? ''))))
   const fehlt = $derived(NAMEN.filter((n) => !werte[n]))
   // The warning before "Passt": the typed gross amount differs from the one on the document.
   const weicht = $derived(feld('brutto') && cent(werte.brutto) !== null && cent(werte.brutto) !== cent(String(feld('brutto')!.wert)))
@@ -130,7 +130,7 @@
           {@const f = feld(n)}
           <div class="feldzeile">
             <label class="field" for={`k${karte.id}-${n}`}>
-              <span>{t(`beleg.feld.${n}` as Key)} <span class="mark" class:attn={!f || (f.state === 'bitte_pruefen' && offen.includes(n))}>{!f ? t('mark.fehlt') : bestaetigt[n] ? t('mark.von_dir') : t(`mark.${f.state}` as Key)}</span></span>
+              <span>{t(`beleg.feld.${n}` as Key)} <span class="mark" class:attn={!f || (f.zustand === 'bitte_pruefen' && offen.includes(n))}>{!f ? t('mark.fehlt') : bestaetigt[n] ? t('mark.von_dir') : t(`mark.${f.zustand}` as Key)}</span></span>
               {#if n === 'kategorie'}
                 <select id={`k${karte.id}-${n}`} bind:value={werte.kategorie}>
                   <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
@@ -140,7 +140,7 @@
                 <input id={`k${karte.id}-${n}`} type={n === 'belegdatum' ? 'date' : 'text'} inputmode={n === 'brutto' ? 'decimal' : undefined} bind:value={werte[n]} />
               {/if}
             </label>
-            {#if f?.state === 'bitte_pruefen' && offen.includes(n)}
+            {#if f?.zustand === 'bitte_pruefen' && offen.includes(n)}
               <button type="button" class="btn" onclick={() => (bestaetigt[n] = true)}>{t('karte.stimmt')}<span class="sr"> {t(`beleg.feld.${n}` as Key)}</span></button>
             {/if}
             {#if n === 'brutto' && weicht}
@@ -149,7 +149,7 @@
             {#if n === 'kategorie' && werte.kategorie && f?.wert && f.wert !== werte.kategorie}<p class="quiet">{t('mark.gelesen_war', { wert: katText(String(f.wert)) })}</p>{/if}
           </div>
         {/each}
-        {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.state === 'bitte_pruefen'}
+        {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.zustand === 'bitte_pruefen'}
           <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={leistungsdatum} /></label>
         {/if}
         {#if erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={erhalten} required /></label>{/if}

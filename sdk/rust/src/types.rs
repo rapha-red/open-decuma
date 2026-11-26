@@ -626,7 +626,7 @@ pub enum AndererWeg {
 pub struct AnfangsdatumFestlegung {
     /// The day of the opening balance: the statement runs from the day after it.
     pub date: chrono::NaiveDate,
-    /// The Rückfrage `start_date_missing` of the import.
+    /// The Rückfrage `anfangsdatum_fehlt` of the import.
     pub question_id: uuid::Uuid,
 }
 
@@ -866,15 +866,15 @@ pub struct AnlageNeu {
 pub struct AnlageV {
     pub abschreibung_basis: rust_decimal::Decimal,
     pub anschaffungsnah: Anschaffungsnah,
-    pub nicht_abgezogen: Vec<String>,
     /// Earlier years whose Bescheid changes (15-Prozent-Regel), as a notice.
-    pub notices: Vec<String>,
+    pub hinweise: Vec<String>,
+    pub nicht_abgezogen: Vec<String>,
     pub objekt: u64,
     pub offen: Vec<Offen>,
-    pub rows: std::collections::BTreeMap<String, rust_decimal::Decimal>,
     pub ueberschuss: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verbilligt: Option<Verbilligt>,
+    pub zeilen: std::collections::BTreeMap<String, rust_decimal::Decimal>,
     pub zurechnung: Vec<rust_decimal::Decimal>,
 }
 
@@ -1014,9 +1014,9 @@ pub struct Anrechnung {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Anschaffungsnah {
     pub grenze: rust_decimal::Decimal,
-    pub period_until: chrono::NaiveDate,
     pub summe_im_zeitraum: rust_decimal::Decimal,
     pub ueberschritten: bool,
+    pub zeitraum_bis: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1878,32 +1878,32 @@ pub struct BelegdatenEingabe {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegfeldBelegart {
-    pub state: Zustand,
     pub wert: Belegart,
+    pub zustand: Zustand,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegfeldDecimal {
-    pub state: Zustand,
     pub wert: rust_decimal::Decimal,
+    pub zustand: Zustand,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegfeldNaiveDate {
-    pub state: Zustand,
     pub wert: chrono::NaiveDate,
+    pub zustand: Zustand,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegfeldSkonto {
-    pub state: Zustand,
     pub wert: Skonto,
+    pub zustand: Zustand,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Belegfeldstring {
-    pub state: Zustand,
     pub wert: String,
+    pub zustand: Zustand,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2367,12 +2367,12 @@ pub struct BetriebAnteil {
 pub struct BetriebErgebnis {
     /// Messbetrag and Gewerbesteuer come from the Bescheide.
     pub aus_bescheid: bool,
+    pub bezeichnung: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub einkunftsart: Option<Einkunftsart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gewerbesteuer: Option<Gewerbesteuer>,
     pub gewinn: rust_decimal::Decimal,
-    pub name: String,
     pub person: u64,
 }
 
@@ -2612,7 +2612,7 @@ pub struct BuchungenZeile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BuchungstagFestlegung {
-    /// The Rückfrage `posting_date_missing` of the import.
+    /// The Rückfrage `buchungstag_fehlt` of the import.
     pub question_id: uuid::Uuid,
     /// One booking day per line of the Rückfrage.
     pub rows: Vec<Datierung>,
@@ -3369,7 +3369,7 @@ pub struct Einkuenfte {
     pub nichtselbstaendig: rust_decimal::Decimal,
     pub selbstaendig: rust_decimal::Decimal,
     pub sonstige: rust_decimal::Decimal,
-    pub total: rust_decimal::Decimal,
+    pub summe: rust_decimal::Decimal,
     pub vermietung: rust_decimal::Decimal,
     pub werbungskosten_n: rust_decimal::Decimal,
 }
@@ -4382,7 +4382,7 @@ pub struct EstRechnung {
     pub lohnsteuer: rust_decimal::Decimal,
     pub offen: Vec<Offen>,
     /// Indices of the Personen in this computation.
-    pub persons: Vec<u64>,
+    pub personen: Vec<u64>,
     pub solidaritaetszuschlag: rust_decimal::Decimal,
     pub solz_einbehalten: rust_decimal::Decimal,
     pub sonderausgaben: Sonderausgaben,
@@ -4928,7 +4928,7 @@ pub struct Formularwert {
     /// Haushaltsnahe Aufwendungen, V, R, S, G.
     pub anlage: String,
     /// The official wording of the line, or the heading of the section where no line is documented.
-    pub name: String,
+    pub bezeichnung: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objekt: Option<u64>,
     /// 0 Person A, 1 Person B; none for a joint form.
@@ -7593,9 +7593,11 @@ pub struct MahnListe {
     pub page: u32,
     pub per_page: u32,
     pub rows: Vec<Mahnzeile>,
+    pub summe: rust_decimal::Decimal,
     pub summe_gebuehren: rust_decimal::Decimal,
     pub summe_zinsen: rust_decimal::Decimal,
-    pub total: rust_decimal::Decimal,
+    /// Rows after the filters.
+    pub total: u64,
     pub total_open: rust_decimal::Decimal,
 }
 
@@ -8297,8 +8299,8 @@ pub struct NutzungsdauerAendern {
 /// state of our sources (ADR 0039).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Offen {
+    pub art: OffenArt,
     pub code: String,
-    pub kind: OffenArt,
     /// The Person it belongs to (index), where it touches only her Meldung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<u64>,
@@ -8622,7 +8624,7 @@ pub struct PersonNeu {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PersonStamm {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date_of_birth: Option<chrono::NaiveDate>,
+    pub geburtsdatum: Option<chrono::NaiveDate>,
     /// männlich, weiblich, divers: decides Person A on the form together with the names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geschlecht: Option<String>,
@@ -8639,6 +8641,7 @@ pub struct PersonStamm {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Pflicht {
+    pub art: PflichtArt,
     pub elektronisch_pflicht: bool,
     /// The case that triggers it (norm).
     pub fall: String,
@@ -8646,7 +8649,6 @@ pub struct Pflicht {
     /// a deadline is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frist: Option<chrono::NaiveDate>,
-    pub kind: PflichtArt,
     /// Income without Lohnsteuerabzug (§ 46 Abs. 2 Nr. 1 EStG).
     pub nebeneinkuenfte: rust_decimal::Decimal,
 }
@@ -9974,7 +9976,7 @@ pub struct Sonderausgaben {
     /// Part of the sonstige Vorsorge that has an effect (0: it has none).
     pub sonstige_vorsorge_wirkung: rust_decimal::Decimal,
     pub spenden: rust_decimal::Decimal,
-    pub total: rust_decimal::Decimal,
+    pub summe: rust_decimal::Decimal,
     pub vorsorge: rust_decimal::Decimal,
 }
 
@@ -11165,15 +11167,15 @@ pub struct VeranlagungErgebnis {
     pub betriebe: Vec<BetriebErgebnis>,
     /// Each Person alone (Einzelveranlagung of spouses, or the one Person).
     pub einzeln: Vec<EstRechnung>,
+    pub gewaehlt: Veranlagungsart,
+    pub jahr: i32,
     pub meldungen: Vec<MeldungStand>,
     pub offen: Vec<Offen>,
     pub pflicht: Pflicht,
     pub renten: Vec<Renteneinkuenfte>,
-    pub selected: Veranlagungsart,
     /// Sum of the separate assessments minus the joint one (positive: joint is lower).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unterschied: Option<rust_decimal::Decimal>,
-    pub year: i32,
     /// The Zusammenveranlagung, when two Personen may be assessed together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zusammen: Option<EstRechnung>,

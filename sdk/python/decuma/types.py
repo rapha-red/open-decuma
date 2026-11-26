@@ -535,13 +535,13 @@ class AnlageNeu(TypedDict):
 class AnlageV(TypedDict):
     abschreibung_basis: Decimal | str
     anschaffungsnah: Anschaffungsnah
+    hinweise: list[str]
     nicht_abgezogen: list[str]
-    notices: list[str]
     objekt: int
     offen: list[Offen]
-    rows: dict[str, Decimal | str]
     ueberschuss: Decimal | str
     verbilligt: NotRequired[Verbilligt | None]
+    zeilen: dict[str, Decimal | str]
     zurechnung: list[Decimal | str]
 
 
@@ -631,9 +631,9 @@ class Anrechnung(TypedDict):
 
 class Anschaffungsnah(TypedDict):
     grenze: Decimal | str
-    period_until: str
     summe_im_zeitraum: Decimal | str
     ueberschritten: bool
+    zeitraum_bis: str
 
 
 class AntragFristverlaengerung(TypedDict):
@@ -1158,28 +1158,28 @@ class BelegdatenEingabe(TypedDict):
 
 
 class BelegfeldBelegart(TypedDict):
-    state: Zustand
     wert: Belegart
+    zustand: Zustand
 
 
 class BelegfeldDecimal(TypedDict):
-    state: Zustand
     wert: Decimal | str
+    zustand: Zustand
 
 
 class BelegfeldNaiveDate(TypedDict):
-    state: Zustand
     wert: str
+    zustand: Zustand
 
 
 class BelegfeldSkonto(TypedDict):
-    state: Zustand
     wert: Skonto
+    zustand: Zustand
 
 
 class Belegfeldstring(TypedDict):
-    state: Zustand
     wert: str
+    zustand: Zustand
 
 
 class Belegzeile(TypedDict):
@@ -1461,10 +1461,10 @@ class BetriebAnteil(TypedDict):
 
 class BetriebErgebnis(TypedDict):
     aus_bescheid: bool
+    bezeichnung: str
     einkunftsart: NotRequired[Einkunftsart | None]
     gewerbesteuer: NotRequired[Gewerbesteuer | None]
     gewinn: Decimal | str
-    name: str
     person: int
 
 
@@ -2057,7 +2057,7 @@ class Einkuenfte(TypedDict):
     nichtselbstaendig: Decimal | str
     selbstaendig: Decimal | str
     sonstige: Decimal | str
-    total: Decimal | str
+    summe: Decimal | str
     vermietung: Decimal | str
     werbungskosten_n: Decimal | str
 
@@ -2694,7 +2694,7 @@ class EstRechnung(TypedDict):
     krankheitskosten: Decimal | str
     lohnsteuer: Decimal | str
     offen: list[Offen]
-    persons: list[int]
+    personen: list[int]
     solidaritaetszuschlag: Decimal | str
     solz_einbehalten: Decimal | str
     sonderausgaben: Sonderausgaben
@@ -3021,7 +3021,7 @@ class FormularPruefung(TypedDict):
 
 class Formularwert(TypedDict):
     anlage: str
-    name: str
+    bezeichnung: str
     objekt: NotRequired[int | None]
     person: NotRequired[int | None]
     quelle: str
@@ -4646,9 +4646,10 @@ class MahnListe(TypedDict):
     page: int
     per_page: int
     rows: list[Mahnzeile]
+    summe: Decimal | str
     summe_gebuehren: Decimal | str
     summe_zinsen: Decimal | str
-    total: Decimal | str
+    total: int
     total_open: Decimal | str
 
 
@@ -5115,8 +5116,8 @@ class NutzungsdauerAendern(TypedDict):
 
 class Offen(TypedDict):
     "A point the engine does not decide. The texts describe the household's case and never the\nstate of our sources (ADR 0039)."
+    art: OffenArt
     code: str
-    kind: OffenArt
     person: NotRequired[int | None]
     text: str
     text_en: str
@@ -5308,7 +5309,7 @@ class PersonNeu(TypedDict):
 
 
 class PersonStamm(TypedDict):
-    date_of_birth: NotRequired[str | None]
+    geburtsdatum: NotRequired[str | None]
     geschlecht: NotRequired[str | None]
     haushaltsgemeinschaft: NotRequired[bool]
     identifikationsnummer: NotRequired[str | None]
@@ -5317,10 +5318,10 @@ class PersonStamm(TypedDict):
 
 
 class Pflicht(TypedDict):
+    art: PflichtArt
     elektronisch_pflicht: bool
     fall: str
     frist: NotRequired[str | None]
-    kind: PflichtArt
     nebeneinkuenfte: Decimal | str
 
 
@@ -6132,7 +6133,7 @@ class Sonderausgaben(TypedDict):
     sonstige_vorsorge: Decimal | str
     sonstige_vorsorge_wirkung: Decimal | str
     spenden: Decimal | str
-    total: Decimal | str
+    summe: Decimal | str
     vorsorge: Decimal | str
 
 
@@ -6865,13 +6866,13 @@ class VeranlagungErgebnis(TypedDict):
     anlagen_v: list[AnlageV]
     betriebe: list[BetriebErgebnis]
     einzeln: list[EstRechnung]
+    gewaehlt: Veranlagungsart
+    jahr: int
     meldungen: list[MeldungStand]
     offen: list[Offen]
     pflicht: Pflicht
     renten: list[Renteneinkuenfte]
-    selected: Veranlagungsart
     unterschied: NotRequired[Decimal | str | None]
-    year: int
     zusammen: NotRequired[EstRechnung | None]
 
 

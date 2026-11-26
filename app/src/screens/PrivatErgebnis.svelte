@@ -31,8 +31,8 @@
   function baum(r: Rechnung): Pos[] {
     const P = e!.persons
     const einkuenfte: Pos[] = r.einkuenfte.flatMap((k, i) => {
-      const name = vorname(P[r.persons[i]]?.name ?? '')
-      const pid = P[r.persons[i]]?.id
+      const name = vorname(P[r.personen[i]]?.name ?? '')
+      const pid = P[r.personen[i]]?.id
       const lsb = e!.belege.filter((b) => b.belegart === 'lohnsteuerbescheinigung' && e!.angaben.find((a) => a.id === b.angabe_id)?.bezug === pid)
       return [
         { id: 'nsa', op: '+', betrag: k.nichtselbstaendig, norm: '§ 19 EStG', kb: 'n' as KbDok, name, belege: lsb.map((b) => b.angabe_id) },
@@ -47,7 +47,7 @@
       { id: 'summe', op: '=', betrag: r.summe_der_einkuenfte, norm: '§ 2 Abs. 1 bis 3 EStG', kb: 'ueberblick', teile: einkuenfte },
       { id: 'gde', op: '=', betrag: r.gesamtbetrag_der_einkuenfte, norm: '§ 2 Abs. 3 EStG', kb: 'ueberblick' },
       {
-        id: 'sa', op: '−', betrag: sa.total, norm: '§§ 10, 10b, 10c EStG', kb: 'sa',
+        id: 'sa', op: '−', betrag: sa.summe, norm: '§§ 10, 10b, 10c EStG', kb: 'sa',
         teile: [
           { id: 'av', op: '+', betrag: sa.altersvorsorge, norm: '§ 10 Abs. 1 Nr. 2, Abs. 3 EStG', kb: 'sa' as KbDok },
           { id: 'sonstige_vorsorge', op: '+', betrag: sa.sonstige_vorsorge, norm: '§ 10 Abs. 1 Nr. 3a, Abs. 4 EStG', kb: 'sa' as KbDok },
@@ -156,7 +156,7 @@
         <section class="block" id="vergleich">
           <h2 class="label"><span>{t('es.vgl')}</span></h2>
           <table class="tbl">
-            <thead><tr><th scope="col"></th><th scope="col" class="num">{t('es.art.zusammenveranlagung')}</th>{#each e.result.einzeln as r, i (i)}<th scope="col" class="num">{vorname(e.persons[r.persons[0]]?.name ?? '')}</th>{/each}<th scope="col" class="num">{t('es.vgl.summe')}</th></tr></thead>
+            <thead><tr><th scope="col"></th><th scope="col" class="num">{t('es.art.zusammenveranlagung')}</th>{#each e.result.einzeln as r, i (i)}<th scope="col" class="num">{vorname(e.persons[r.personen[0]]?.name ?? '')}</th>{/each}<th scope="col" class="num">{t('es.vgl.summe')}</th></tr></thead>
             <tbody>
               {#each VGL as [k, f] (k)}<tr><th scope="row">{t(`es.z.${k}` as Key)}</th><td class="num">{eur(f(e.result.zusammen))}</td>{#each e.result.einzeln as r, i (i)}<td class="num">{eur(f(r))}</td>{/each}<td class="num">{eur(summe(f))}</td></tr>{/each}
             </tbody>
