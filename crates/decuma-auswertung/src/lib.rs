@@ -1554,13 +1554,13 @@ pub async fn bilanz_ausgabe(ctx: &mut Ctx, b: &Basis, q: &Berichtsabfrage) -> Re
         ergebnis,
         ergebnis_v,
         mut ohne,
-    } = bilanz(&b, q.form);
+    } = bilanz(b, q.form);
     virtuell_benennen(ctx, &mut passiva);
     {
         let mut o = ohne.clone();
         o.sort();
         o.dedup();
-        ohne_position_pruefen(&b, &o)?;
+        ohne_position_pruefen(b, &o)?;
     }
     let s =
         |k: &[Knoten]| -> (Betrag, Betrag) { (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum()) };
@@ -1571,7 +1571,7 @@ pub async fn bilanz_ausgabe(ctx: &mut Ctx, b: &Basis, q: &Berichtsabfrage) -> Re
     baum_csv(&passiva, 0, "passiva", &mut rows);
     rows.push(summe_csv("passiva", tx(ctx, "Total Passiva", "Summe Passiva"), sp, spv));
     let csv = csv_text(BAUM_CSV, &rows);
-    let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+    let mut kopf = kopf(ctx, b, q.format, Some(csv)).await?;
     kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
     ohne.sort();
     ohne.dedup();

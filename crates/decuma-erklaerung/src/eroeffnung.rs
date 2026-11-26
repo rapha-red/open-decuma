@@ -26,8 +26,8 @@ fn anderes_programm(en: &str, de: &str) -> Error {
     conflict(
         en,
         de,
-        "Transmit the E-Bilanz of the Eröffnungsbilanz with another program or through a tax adviser; the Eröffnungsbilanz and its Buchungen stay.",
-        "E-Bilanz der Eröffnungsbilanz mit einem anderen Programm oder durch die Steuerberatung übermitteln; die Eröffnungsbilanz und ihre Buchungen bleiben",
+        "Transmit the E-Bilanz of the Eröffnungsbilanz with another program; the Eröffnungsbilanz and its Buchungen stay.",
+        "E-Bilanz der Eröffnungsbilanz mit einem anderen Programm übermitteln; die Eröffnungsbilanz und ihre Buchungen bleiben",
     )
 }
 
