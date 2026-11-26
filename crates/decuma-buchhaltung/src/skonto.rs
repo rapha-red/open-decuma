@@ -152,8 +152,8 @@ pub(crate) async fn korrektur(
                     r.bezeichnung
                 ),
             )
-            .next("That depends on your case. Decuma does not decide it. Record the payment without a deduction; the rest stays open.")
-            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Zahlung ohne Abzug; der Rest bleibt offen."));
+            .next("That depends on your case. Decuma does not decide it. The open amount stays; record a payment without a deduction.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Der offene Betrag bleibt stehen; eine Zahlung erfasst du ohne Abzug."));
         }
         anteile.push(Anteil {
             brutto: *brutto,

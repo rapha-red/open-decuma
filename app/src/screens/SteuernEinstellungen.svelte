@@ -243,7 +243,7 @@
     display: block;
   }
   .bufa {
-    width: 7ch;
+    width: 12ch;
   }
   .inline-form {
     display: flex;

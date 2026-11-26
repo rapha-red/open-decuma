@@ -674,7 +674,7 @@ async fn forderungsausfall_and_a_later_quota() {
     assert_eq!(
         e["next_step"].as_str(),
         Some(
-            "Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Zahlung ohne Abzug; der Rest bleibt offen."
+            "Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Der offene Betrag bleibt stehen; eine Zahlung erfasst du ohne Abzug."
         ),
         "{e}"
     );
