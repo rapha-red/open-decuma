@@ -27,7 +27,7 @@
   <div><dt>{t('fr.hash', { hash: '' }).trim()}</dt><dd class="mono">{hash}</dd></div>
 </dl>
 <ol class="blatt" data-testid="eingabeblatt">
-  {#each blatt.zeilen as z (z.zeile + ':' + (z.kennzahl ?? z.label))}
+  {#each blatt.rows as z (z.zeile + ':' + (z.kennzahl ?? z.label))}
     <li>
       <span class="mono kz">{z.kennzahl ? 'Kz ' + z.kennzahl : t('meldung.zeile', { n: z.zeile })}</span>
       <span class="lbl">{labelVon(z)}{#if !z.eingeben}{' '}<button type="button" class="mark term" use:tip={t('hand.kontrollwert.tip')}>{t('hand.kontrollwert')}</button>{/if}</span>

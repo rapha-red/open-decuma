@@ -8,7 +8,7 @@
 
   let { m }: { m: Meldung } = $props()
   const name = (schluessel: string) => {
-    const k = m.kennzahlen.find((x) => x.schluessel === schluessel) ?? (m.ergebnis.schluessel === schluessel ? m.ergebnis : null)
+    const k = m.kennzahlen.find((x) => x.key === schluessel) ?? (m.result.key === schluessel ? m.result : null)
     return k ? labelVon(k) : schluessel
   }
 </script>
@@ -23,10 +23,10 @@
       </tr>
     </thead>
     <tbody>
-      {#each m.abweichungen as a (a.schluessel)}
+      {#each m.deviations as a (a.key)}
         <tr>
-          <td class="first">{name(a.schluessel)} {#if a.kennzahl}<span class="mono quiet">Kz {a.kennzahl}</span>{/if}</td>
-          <td class="num" data-label={t('meldung.vergleich.uebermittelt')}><span class="m-lab">{t('meldung.vergleich.uebermittelt')}: </span>{geld(a.uebermittelt)}</td>
+          <td class="first">{name(a.key)} {#if a.kennzahl}<span class="mono quiet">Kz {a.kennzahl}</span>{/if}</td>
+          <td class="num" data-label={t('meldung.vergleich.uebermittelt')}><span class="m-lab">{t('meldung.vergleich.uebermittelt')}: </span>{geld(a.transmitted)}</td>
           <td class="num" data-label={t('meldung.vergleich.berechnet')}><span class="m-lab">{t('meldung.vergleich.berechnet')}: </span><strong>{geld(a.berechnet)}</strong></td>
         </tr>
       {/each}

@@ -42,3 +42,31 @@ for rnd in range(8):
     print(f'round {rnd}: {errors} errors, {n} fixed')
     if n == 0:
         break
+
+# Shorthand properties renamed by the first pass ({ amount }) take their old variable: { amount: betrag }.
+R = {}
+for k, v in F.items():
+    R.setdefault(v, []).append(k)
+out = subprocess.run(['npx', 'svelte-check', '--tsconfig', './tsconfig.json', '--output', 'machine'], cwd=APP,
+                     capture_output=True, text=True).stdout
+fixes = {}
+for line in out.splitlines():
+    m = re.match(r'\d+ ERROR "([^"]+)" (\d+):(\d+) "No value exists in scope for the shorthand property \'([a-z_0-9]+)\'', line)
+    if m and m.group(4) in R:
+        fixes.setdefault(m.group(1), []).append((int(m.group(2)), int(m.group(3)), m.group(4)))
+n = 0
+for f, fx in fixes.items():
+    path = os.path.join(APP, f)
+    text = open(path).read()
+    lines = text.split('\n')
+    for ln, col, new in sorted(fx, reverse=True):
+        olds = [o for o in R[new] if re.search(r'(?<![A-Za-z0-9_.])' + o + r'(?![A-Za-z0-9_])', text)]
+        if not olds:
+            continue
+        s = lines[ln - 1]
+        i = s.find(new, col - 1)
+        if i >= 0:
+            lines[ln - 1] = s[:i] + f'{new}: {olds[0]}' + s[i + len(new):]
+            n += 1
+    open(path, 'w').write('\n'.join(lines))
+print(f'shorthand: {n} fixed')

@@ -9,10 +9,10 @@ import { gruppe } from './mandant'
 export type Begriff = 'unternehmen' | 'haushalt' | 'mandant'
 
 export function begriff(): Begriff {
-  if (app.account?.nutzung === 'mehrere' || app.mandanten.length > 1 || kanzleiDa() || berater()) return 'mandant'
+  if (app.account?.usage === 'mehrere' || app.mandanten.length > 1 || kanzleiDa() || berater()) return 'mandant'
   // One Mandant: its kind speaks, the stated use only before there is one.
   if (app.info) return gruppe(app.info) === 'privat' ? 'haushalt' : 'unternehmen'
-  return app.account?.nutzung === 'haushalt' ? 'haushalt' : 'unternehmen'
+  return app.account?.usage === 'haushalt' ? 'haushalt' : 'unternehmen'
 }
 
 type Fall = 'nom' | 'akk' | 'dat' | 'gen'

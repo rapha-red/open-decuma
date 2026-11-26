@@ -28,16 +28,16 @@
     vaz: stand?.voranmeldungszeitraum ?? '',
     art: stand?.besteuerungsart ?? '',
     wj: String(stand?.wirtschaftsjahr_beginn_monat ?? 1),
-    person: info.personen[0]?.id ?? '',
+    person: info.persons[0]?.id ?? '',
     form: (info.rechtsform ?? '') as Rechtsform | '',
     f: {
-      anzeigename: info.anzeigename,
+      anzeigename: info.display_name,
       steuernummer: info.steuernummer ?? '',
       ust_idnr: info.ust_idnr ?? '',
       finanzamt: info.finanzamt ?? '',
-      strasse: info.strasse ?? '',
-      plz: info.plz ?? '',
-      ort: info.ort ?? '',
+      strasse: info.street ?? '',
+      plz: info.postal_code ?? '',
+      ort: info.city ?? '',
       registergericht: info.registergericht ?? '',
       registernummer: info.registernummer ?? '',
     },
@@ -109,7 +109,7 @@
   async function artSetzen(b: MandantInfo['betriebe'][number], art: 'gewerbebetrieb' | 'freiberuflich') {
     error = null
     try {
-      await command('betrieb.set_activity', { betrieb_id: b.id, beginn: b.taetigkeit_beginn ?? null, ende: b.taetigkeit_ende ?? null, taetigkeitsart: art })
+      await command('betrieb.set_activity', { betrieb_id: b.id, start: b.taetigkeit_beginn ?? null, end: b.taetigkeit_ende ?? null, taetigkeitsart: art })
       geaendert()
       toast(t('toast.gespeichert'))
     } catch (err) {
@@ -130,7 +130,7 @@
   // I-26: after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung.
   let idGrund = $state('')
   const identitaetGeaendert = $derived(
-    info.gemeldet && (f.anzeigename.trim() !== info.anzeigename || (FELDER[thema] ?? []).some((k) => (k === 'steuernummer' || k === 'ust_idnr') && leer(f[k]) !== (info[k] ?? null))),
+    info.gemeldet && (f.anzeigename.trim() !== info.display_name || (FELDER[thema] ?? []).some((k) => (k === 'steuernummer' || k === 'ust_idnr') && leer(f[k]) !== (info[k] ?? null))),
   )
 
   async function speichern(e: SubmitEvent) {
@@ -140,18 +140,18 @@
     warnungen = undefined
     try {
       if (thema === 'ust' || thema === 'wirtschaftsjahr') {
-        const p: Parameters<typeof command<'master_data.set_from'>>[1] = { gueltig_ab: giltAb }
+        const p: Parameters<typeof command<'master_data.set_from'>>[1] = { valid_from: giltAb }
         let gesendet = false
         if (thema === 'ust') {
           // The start of the activity is a day of its own, so it is set first with that day.
           if (beginn && beginn !== beginnVorher) {
             if (beginn === giltAb) p.taetigkeit_beginn = true
-            else await command('master_data.set_from', { gueltig_ab: beginn, taetigkeit_beginn: true })
+            else await command('master_data.set_from', { valid_from: beginn, taetigkeit_beginn: true })
             beginnVorher = beginn
             gesendet = true
           }
           if (vorjahr.trim() && vorjahr !== vorjahrVorher) {
-            await command('master_data.set_from', { gueltig_ab: `${jahr}-01-01`, gesamtumsatz_vorjahr: dezimal(cent(vorjahr) ?? 0) })
+            await command('master_data.set_from', { valid_from: `${jahr}-01-01`, gesamtumsatz_vorjahr: dezimal(cent(vorjahr) ?? 0) })
             vorjahrVorher = vorjahr
             gesendet = true
           }
@@ -181,11 +181,11 @@
         for (const b of info.betriebe) {
           const z = zeit[b.id]
           if (z.beginn === zeitVorher[b.id].beginn && z.ende === zeitVorher[b.id].ende) continue
-          const r = await command('betrieb.set_activity', { betrieb_id: b.id, beginn: z.beginn || null, ende: z.ende || null })
+          const r = await command('betrieb.set_activity', { betrieb_id: b.id, start: z.beginn || null, end: z.ende || null })
           zeitVorher[b.id] = { ...z }
-          if (r.hinweis) hinweise.push({ code: 'taetigkeit', text: r.hinweis })
+          if (r.notice) hinweise.push({ code: 'taetigkeit', text: r.notice })
         }
-        if (betrieb.trim()) await command('betrieb.create', { bezeichnung: betrieb.trim(), person_id: person, taetigkeitsart: taetigkeit as 'gewerbebetrieb' | 'freiberuflich' })
+        if (betrieb.trim()) await command('betrieb.create', { name: betrieb.trim(), person_id: person, taetigkeitsart: taetigkeit as 'gewerbebetrieb' | 'freiberuflich' })
         betrieb = ''
         taetigkeit = ''
         warnungen = hinweise
@@ -193,10 +193,10 @@
         toast(t('toast.gespeichert'))
       } else {
         if (thema === 'personen' && vorname.trim()) {
-          await command('person.create', { vorname: vorname.trim(), nachname: nachname.trim() })
+          await command('person.create', { first_name: vorname.trim(), last_name: nachname.trim() })
           vorname = nachname = ''
         }
-        const vorher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? info.anzeigename : (info[k] ?? null)]))
+        const vorher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? info.display_name : (info[k] ?? null)]))
         const nachher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
           const r = await command('master_data.set', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
@@ -285,8 +285,8 @@
     {:else if thema === 'firma' || thema === 'register' || thema === 'personen'}
       {#if thema === 'personen'}
         <h3>{t('fakt.personen')}</h3>
-        <ul class="plain">{#each info.personen as p (p.id)}<li>{p.vorname} {p.nachname}</li>{/each}</ul>
-        {#if gruppe === 'privat' && info.personen.length === 1}
+        <ul class="plain">{#each info.persons as p (p.id)}<li>{p.first_name} {p.last_name}</li>{/each}</ul>
+        {#if gruppe === 'privat' && info.persons.length === 1}
           <fieldset>
             <legend use:tip={t('personen.zweite.tip')}>{t('personen.zweite')}</legend>
             <div class="field"><label for="p-vor">{t('feld.vorname')}</label><input id="p-vor" bind:value={vorname} autocomplete="off" /></div>
@@ -328,10 +328,10 @@
     {:else if thema === 'betriebe'}
       <ul class="plain">
         {#each info.betriebe as b (b.id)}
-          {@const p = info.personen.find((x) => x.id === b.person_id)}
+          {@const p = info.persons.find((x) => x.id === b.person_id)}
           <li>
             <fieldset>
-              <legend>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}{#if b.taetigkeitsart}<span class="quiet">, {t(`ta.${b.taetigkeitsart}`)}</span>{/if}</legend>
+              <legend>{b.name}{#if p}<span class="quiet">, {p.first_name} {p.last_name}</span>{/if}{#if b.taetigkeitsart}<span class="quiet">, {t(`ta.${b.taetigkeitsart}`)}</span>{/if}</legend>
               <div class="satz zwei">
                 <div class="field"><label for={`b-beginn-${b.id}`} use:tip={t('feld.taetigkeit_beginn.tip')}>{t('feld.taetigkeit_beginn')}</label><input id={`b-beginn-${b.id}`} type="date" bind:value={zeit[b.id].beginn} /></div>
                 <div class="field"><label for={`b-ende-${b.id}`} use:tip={t('feld.taetigkeit_ende.tip')}>{t('feld.taetigkeit_ende')}</label><input id={`b-ende-${b.id}`} type="date" bind:value={zeit[b.id].ende} /></div>
@@ -359,10 +359,10 @@
           <option value="freiberuflich">{t('ta.freiberuflich')}</option>
         </select>
       </div>
-      {#if info.personen.length > 1}
+      {#if info.persons.length > 1}
         <div class="field">
           <label for="b-person">{t('feld.person')}</label>
-          <select id="b-person" bind:value={person}>{#each info.personen as p (p.id)}<option value={p.id}>{p.vorname} {p.nachname}</option>{/each}</select>
+          <select id="b-person" bind:value={person}>{#each info.persons as p (p.id)}<option value={p.id}>{p.first_name} {p.last_name}</option>{/each}</select>
         </div>
       {/if}
     {/if}

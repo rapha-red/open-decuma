@@ -40,7 +40,7 @@
 
   // ---- trees ----
   type K = Schemas['Knoten']
-  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: `${app.profi ? k.position.replace(/^(guv|aktiva|passiva)\./, '') + ' ' : ''}${k.bezeichnung}`, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
+  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: `${app.profi ? k.position.replace(/^(guv|aktiva|passiva)\./, '') + ' ' : ''}${k.name}`, wert: k.wert, vergleich: k.vergleich, total: k.total, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
   const g = $derived(tab === 'guv' && r ? (r as unknown as Schemas['GuvAusgabe']) : null)
   const bil = $derived(tab === 'bilanz' && r ? (r as unknown as Schemas['BilanzAusgabe']) : null)
   const bwa = $derived(tab === 'bwa' && r ? (r as unknown as Schemas['BwaAusgabe']) : null)
@@ -51,14 +51,14 @@
     if (g) return [...g.knoten.map(baum), ...(g.nicht_zugeordnet.length ? [{ id: 'nicht_zugeordnet', bezeichnung: t('au.nicht_zugeordnet'), wert: '', vergleich: '', kinder: [], konten: g.nicht_zugeordnet }] : [])]
     if (bwa) {
       // Short form: a line without a value and without Konten stays out, and a heading with nothing under it.
-      type Z = (typeof bwa.zeilen)[number]
-      const posten = (z: Z) => z.art !== 'summe' && z.art !== 'ueberschrift'
+      type Z = (typeof bwa.rows)[number]
+      const posten = (z: Z) => z.kind !== 'summe' && z.kind !== 'ueberschrift'
       const voll = (z: Z) => posten(z) && (n(z.wert) || n(z.vergleich) || z.konten.length)
-      const unter = (i: number) => bwa.zeilen.slice(i + 1).findIndex((x) => !posten(x)) // rows up to the next sum or heading
-      const zeilen = bwa.zeilen.filter((z, i, all) => alle || (z.art === 'summe' ? true : z.art === 'ueberschrift' ? all.slice(i + 1, unter(i) < 0 ? undefined : i + 1 + unter(i)).some(voll) : voll(z)))
-      return zeilen.map((z) => ({ id: z.zeile, bezeichnung: z.bezeichnung, wert: z.art === 'ueberschrift' ? '' : z.wert, vergleich: z.art === 'ueberschrift' ? '' : z.vergleich, summe: z.art === 'summe' || z.art === 'ueberschrift', kinder: [], konten: z.konten }))
+      const unter = (i: number) => bwa.rows.slice(i + 1).findIndex((x) => !posten(x)) // rows up to the next sum or heading
+      const zeilen = bwa.rows.filter((z, i, all) => alle || (z.kind === 'summe' ? true : z.kind === 'ueberschrift' ? all.slice(i + 1, unter(i) < 0 ? undefined : i + 1 + unter(i)).some(voll) : voll(z)))
+      return zeilen.map((z) => ({ id: z.zeile, bezeichnung: z.name, wert: z.kind === 'ueberschrift' ? '' : z.wert, vergleich: z.kind === 'ueberschrift' ? '' : z.vergleich, summe: z.kind === 'summe' || z.kind === 'ueberschrift', kinder: [], konten: z.konten }))
     }
-    if (kst) return kst.kostenstellen.map((k) => ({ id: 'ks-' + (k.kostenstelle_id ?? 'ohne'), bezeichnung: k.kostenstelle_id ? `${k.nummer} ${k.bezeichnung}${k.archiviert ? ` (${t('kst.archiviert')})` : ''}` : t('kst.ohne'), wert: k.ergebnis, vergleich: k.ergebnis_vergleich, kinder: [], konten: k.konten }))
+    if (kst) return kst.cost_centers.map((k) => ({ id: 'ks-' + (k.cost_center_id ?? 'ohne'), bezeichnung: k.cost_center_id ? `${k.number} ${k.name}${k.archived ? ` (${t('kst.archiviert')})` : ''}` : t('kst.ohne'), wert: k.result, vergleich: k.ergebnis_vergleich, kinder: [], konten: k.konten }))
     if (bil) return [...bil.aktiva.map(baum), ...bil.passiva.map(baum)]
     return []
   })
@@ -70,11 +70,11 @@
   const setAlle = (v: boolean) => (auf = Object.fromEntries(alleIds.map((i) => [i, v])))
   const cols = $derived<[string, string?]>([kurz(r?.zeitraum) ?? '', r?.vergleich ? kurz(r.vergleich) : undefined])
   const bilCols = $derived<[string, string?]>([bil ? datum(bil.stichtag) : '', bil?.vergleich_stichtag ? datum(bil.vergleich_stichtag) : undefined])
-  const guvHref = (v: string) => (v === 'ergebnis' && bil ? href('/auswertungen/guv', { zr: 'eigen', von: bil.ergebnis.guv.von, bis: bil.ergebnis.guv.bis }) : undefined)
+  const guvHref = (v: string) => (v === 'ergebnis' && bil ? href('/auswertungen/guv', { zr: 'eigen', von: bil.result.guv.von, bis: bil.result.guv.bis }) : undefined)
 
   /** nothing booked in the period: a note instead of a table of zeros (Bilanz and Liquidität are Stichtag reports) */
   const keinWert = (list: Knoten[]): boolean => list.every((k) => !n(k.wert) && keinWert(k.kinder) && k.konten.every((x) => !n(x.wert)))
-  const leer = $derived(!!r && (tab === 'susa' ? !!su && su.zeilen.every((z) => !n(z.soll) && !n(z.haben)) : ['guv', 'bwa', 'kostenstellen'].includes(tab) && keinWert(knoten)))
+  const leer = $derived(!!r && (tab === 'susa' ? !!su && su.rows.every((z) => !n(z.soll) && !n(z.haben)) : ['guv', 'bwa', 'kostenstellen'].includes(tab) && keinWert(knoten)))
   const wjHref = $derived(href(`/auswertungen/${tab}`, { zr: 'wj', ...spanne('wj') } as Record<string, string>))
 
   // ---- exports: the same query with a format, produced by the instance ----
@@ -83,8 +83,8 @@
     menu = false
     const x = (await query(name, abfrage({ format }))) as { datei?: Schemas['ExportDatei'] | null }
     if (!x.datei) return
-    const bytes = Uint8Array.from(atob(x.datei.inhalt), (c) => c.charCodeAt(0))
-    speichern(new Blob([bytes], { type: x.datei.medientyp }), x.datei.dateiname)
+    const bytes = Uint8Array.from(atob(x.datei.content), (c) => c.charCodeAt(0))
+    speichern(new Blob([bytes], { type: x.datei.media_type }), x.datei.file_name)
   }
 </script>
 
@@ -113,15 +113,15 @@
     <div><Baum eng knoten={bil.aktiva.map(baum)} cols={bilCols} bind:auf titel={t('au.aktiva')} {kontoHref} fuss={{ label: t('au.summe_aktiva'), wert: bil.summe_aktiva, vergleich: bil.summe_aktiva_vergleich }} /></div>
     <div><Baum eng knoten={bil.passiva.map(baum)} cols={bilCols} bind:auf titel={t('au.passiva')} {kontoHref} virtHref={guvHref} fuss={{ label: t('au.summe_passiva'), wert: bil.summe_passiva, vergleich: bil.summe_passiva_vergleich }} /></div>
   </div>
-  <p class="check-zeile" class:attn={!bil.geprueft}>
-    <strong data-testid="bilanz-check">{bil.geprueft ? t('au.check.ok') : t('au.check.fail', { amount: geld(bil.differenz) })}</strong>
+  <p class="check-zeile" class:attn={!bil.checked}>
+    <strong data-testid="bilanz-check">{bil.checked ? t('au.check.ok') : t('au.check.fail', { amount: geld(bil.difference) })}</strong>
     <span class="betrag">{geld(bil.summe_aktiva)} = {geld(bil.summe_passiva)}</span>
-    {#if guvHref('ergebnis')}<a href={guvHref('ergebnis')}>{t('au.bil.guv', { amount: geld(bil.ergebnis.wert) })}</a>{/if}
+    {#if guvHref('ergebnis')}<a href={guvHref('ergebnis')}>{t('au.bil.guv', { amount: geld(bil.result.wert) })}</a>{/if}
   </p>
 {:else if knoten.length}
-  <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.kostenstellen.reduce((s, k) => s + (cent(String(k.ergebnis)) ?? 0), 0), vergleich: kst.kostenstellen.reduce((s, k) => s + (cent(String(k.ergebnis_vergleich)) ?? 0), 0) } : undefined} />
+  <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.cost_centers.reduce((s, k) => s + (cent(String(k.result)) ?? 0), 0), vergleich: kst.cost_centers.reduce((s, k) => s + (cent(String(k.ergebnis_vergleich)) ?? 0), 0) } : undefined} />
   {#if g && app.info?.bilanz}
-    <p class="check-zeile"><span>{t('au.guv.ergebnis', { amount: geld(g.ergebnis) })}</span> <a href={href('/auswertungen/bilanz', { zr: 'eigen', von: r?.zeitraum.von, bis: r?.zeitraum.bis })}>{t('au.guv.flow.do')}</a></p>
+    <p class="check-zeile"><span>{t('au.guv.ergebnis', { amount: geld(g.result) })}</span> <a href={href('/auswertungen/bilanz', { zr: 'eigen', von: r?.zeitraum.von, bis: r?.zeitraum.bis })}>{t('au.guv.flow.do')}</a></p>
   {/if}
 {:else if kst}
   <p class="quiet">{t('kst.leer')}</p>
@@ -141,10 +141,10 @@
         </tr>
       </thead>
       <tbody>
-        {#each su.zeilen as z (z.konto)}
+        {#each su.rows as z (z.konto)}
           <tr>
             {#if app.profi}<td class="mono" data-label={t('kontenplan.konto')}>{z.konto}</td>{/if}
-            <td class="first"><a href={kontoHref(z.konto)}>{z.bezeichnung}</a></td>
+            <td class="first"><a href={kontoHref(z.konto)}>{z.name}</a></td>
             <td class="num" data-label={t('au.eb')}><a href={kontoHref(z.konto)}><span class="m-lab">{t('au.eb')}:&nbsp;</span>{geld(z.anfangswert)}</a></td>
             <td class="num" data-label={t('journal.soll')}><a href={kontoHref(z.konto)}><span class="m-lab"><Glosse text={t('journal.soll')} imLink />:&nbsp;</span>{geld(z.soll)}</a></td>
             <td class="num" data-label={t('journal.haben')}><a href={kontoHref(z.konto)}><span class="m-lab"><Glosse text={t('journal.haben')} imLink />:&nbsp;</span>{geld(z.haben)}</a></td>
@@ -155,10 +155,10 @@
       <tfoot>
         <tr class="summe">
           <td colspan={app.profi ? 2 : 1}>{t('au.summe')}</td>
-          <td class="betrag">{geld(su.summe.anfangswert)}</td>
-          <td class="betrag" data-testid="susa-soll">{geld(su.summe.soll)}</td>
-          <td class="betrag" data-testid="susa-haben">{geld(su.summe.haben)}</td>
-          <td class="betrag">{geld(su.summe.saldo)}</td>
+          <td class="betrag">{geld(su.total.anfangswert)}</td>
+          <td class="betrag" data-testid="susa-soll">{geld(su.total.soll)}</td>
+          <td class="betrag" data-testid="susa-haben">{geld(su.total.haben)}</td>
+          <td class="betrag">{geld(su.total.saldo)}</td>
         </tr>
         {#if Number(su.vortrag)}<tr class="summe"><td colspan={app.profi ? 5 : 4}>{t('au.virt.vortrag')}</td><td class="betrag">{geld(su.vortrag)}</td></tr>{/if}
       </tfoot>
@@ -170,8 +170,8 @@
   <div class="liq-kopf">
     <div>
       <p class="label">{t('lq.bank')}</p>
-      <p class="hero" data-testid="liq-bestand">{geld(lq.bestand.betrag)}</p>
-      <ul class="plain small">{#each lq.bestand.konten as k (k.konto)}<li><a href={kontoHref(k.konto)}>{app.profi ? k.konto + ' ' : ''}{k.bezeichnung}</a> {geld(k.saldo)}</li>{/each}</ul>
+      <p class="hero" data-testid="liq-bestand">{geld(lq.bestand.amount)}</p>
+      <ul class="plain small">{#each lq.bestand.konten as k (k.konto)}<li><a href={kontoHref(k.konto)}>{app.profi ? k.konto + ' ' : ''}{k.name}</a> {geld(k.saldo)}</li>{/each}</ul>
     </div>
     {#if lq.wochen.length}<div><p class="label">{t('lq.end', { date: datum(lq.wochen.at(-1)!.bis) })}</p><p class="zweit">{geld(lq.wochen.at(-1)!.bestand)}</p></div>{/if}
   </div>
@@ -181,7 +181,7 @@
       <thead><tr><th scope="col">{t('lq.woche')}</th><th scope="col">{t('lq.was')}</th><th scope="col" class="num">{t('lq.rein')}</th><th scope="col" class="num">{t('lq.raus')}</th><th scope="col" class="num">{t('lq.steuern')}</th><th scope="col" class="num">{t('lq.bestand')}</th></tr></thead>
       <tbody>
         {#each lq.wochen as w (w.von)}
-          {@const posten = lq.posten.filter((p) => p.datum >= w.von && p.datum <= w.bis)}
+          {@const posten = lq.posten.filter((p) => p.date >= w.von && p.date <= w.bis)}
           <tr>
             <td class="first">{t('lq.ab', { date: datum(w.von) })}</td>
             <td data-label={t('lq.was')}>{#each posten as p, i (i)}{i ? ', ' : ''}<a href={p.meldung ? `#/steuern/${p.meldung}` : p.posten_id ? `#/auswertungen/offene-posten/${p.posten_id}` : undefined}>{p.text}</a>{/each}</td>

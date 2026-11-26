@@ -28,10 +28,10 @@
   const SITZ = ['inland', 'eu', 'drittland'] as const
   const cols = $derived<Col<Partner>[]>([
     { key: 'name', label: t('gp.name'), sort: true, value: (p) => p.name },
-    { key: 'nummer', label: t('gp.nummer'), sort: true, value: (p) => p.nummer ?? '' },
-    { key: 'ort', label: t('gp.ort'), value: (p) => [p.plz, p.ort].filter(Boolean).join(' ') + (p.land !== 'DE' ? ` · ${p.land}` : '') },
+    { key: 'nummer', label: t('gp.nummer'), sort: true, value: (p) => p.number ?? '' },
+    { key: 'ort', label: t('gp.ort'), value: (p) => [p.postal_code, p.city].filter(Boolean).join(' ') + (p.land !== 'DE' ? ` · ${p.land}` : '') },
     { key: 'sitz', label: t('gp.sitz'), hidden: true, options: SITZ.map((x) => [x, t(`gp.sitz.${x}` as Key)]), value: () => '' },
-    { key: 'email_rechnung', label: t('gp.email'), value: (p) => p.email_rechnung ?? '' },
+    { key: 'email_rechnung', label: t('gp.email'), value: (p) => p.email_invoice ?? '' },
   ])
   let reload = $state(0)
   $effect(() => {
@@ -54,7 +54,7 @@
       f = leer()
       return
     }
-    query('business_partner.get', { geschaeftspartner_id: id! }).then(
+    query('business_partner.get', { business_partner_id: id! }).then(
       (r) => {
         p = r as typeof p
         f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.kundenart ?? 'unternehmer' }
@@ -87,12 +87,12 @@
     } as Record<string, unknown>
     try {
       const r = p
-        ? await command('business_partner.update', { geschaeftspartner_id: p.geschaeftspartner_id, ...eingabe } as never)
+        ? await command('business_partner.update', { geschaeftspartner_id: p.business_partner_id, ...eingabe } as never)
         : await command('business_partner.create', { rollen: [rolle], ...eingabe } as never)
       toast(t('gp.gespeichert'))
       if (r.warnungen?.length) {
         warnungen = r.warnungen
-        if (!p) go(`${basis}/${r.geschaeftspartner_id}`)
+        if (!p) go(`${basis}/${r.business_partner_id}`)
       } else go(basis)
     } catch (err) {
       error = err
@@ -104,14 +104,14 @@
   async function pruefen() {
     error = null
     try {
-      pruefung = await command('ust_idnr.check', { ust_idnr: f.ust_idnr.trim(), geschaeftspartner_id: p?.geschaeftspartner_id })
+      pruefung = await command('ust_idnr.check', { ust_idnr: f.ust_idnr.trim(), business_partner_id: p?.business_partner_id })
     } catch (err) {
       error = err
     }
   }
   async function archivieren() {
     try {
-      await command('business_partner.archive', { geschaeftspartner_id: p!.geschaeftspartner_id })
+      await command('business_partner.archive', { business_partner_id: p!.business_partner_id })
       toast(t('gp.archiviert'))
       go(basis)
     } catch (err) {
@@ -122,7 +122,7 @@
 
 <Table label={titel} columns={cols} liste="business_partner.list" csv={rolle === 'kunde' ? 'kunden.csv' : 'lieferanten.csv'} fest={{ rolle: [rolle], archiviert: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
-    {#if c.key === 'name'}<a href={`#${basis}/${r.geschaeftspartner_id}`}>{r.name}</a>{:else}<Glosse text={c.value(r)} />{/if}
+    {#if c.key === 'name'}<a href={`#${basis}/${r.business_partner_id}`}>{r.name}</a>{:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
 </Table>
 <p class="actions left unter">
@@ -198,7 +198,7 @@
       {/if}
     {/if}
     {#snippet foot()}
-      {#if p && !p.archiviert_am}<button type="button" class="btn quiet-btn" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}
+      {#if p && !p.archived_at}<button type="button" class="btn quiet-btn" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}
       <a class="btn" href={'#' + basis}>{t('aktion.abbrechen')}</a>
       <button type="submit" form="gp-form" class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
     {/snippet}

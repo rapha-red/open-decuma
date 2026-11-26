@@ -13523,7 +13523,7 @@ impl crate::Client {
         &self,
         payload: &AnpassenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschlussUebernommen>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschlussUebernommen>, crate::Error> {
         self.command("abschlussbuchung.adjust", payload, opts).await
     }
     /// Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here.
@@ -13531,7 +13531,7 @@ impl crate::Client {
         &self,
         payload: &UebernehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschlussUebernommen>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschlussUebernommen>, crate::Error> {
         self.command("abschlussbuchung.adopt", payload, opts).await
     }
     /// Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
@@ -13539,7 +13539,7 @@ impl crate::Client {
         &self,
         payload: &EinladenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Eingeladen>, crate::Error> {
+    ) -> Result<crate::Outcome<Eingeladen>, crate::Error> {
         self.command("access.invite", payload, opts).await
     }
     /// Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.
@@ -13547,7 +13547,7 @@ impl crate::Client {
         &self,
         payload: &ZugriffId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Entzogen>, crate::Error> {
+    ) -> Result<crate::Outcome<Entzogen>, crate::Error> {
         self.command("access.revoke", payload, opts).await
     }
     /// Change the capabilities of a Zugriff; they apply from the next request.
@@ -13555,7 +13555,7 @@ impl crate::Client {
         &self,
         payload: &RechtePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Zugriff>, crate::Error> {
+    ) -> Result<crate::Outcome<Zugriff>, crate::Error> {
         self.command("access.set_permissions", payload, opts).await
     }
     /// Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).
@@ -13563,7 +13563,7 @@ impl crate::Client {
         &self,
         payload: &NurLesenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Zugriff>, crate::Error> {
+    ) -> Result<crate::Outcome<Zugriff>, crate::Error> {
         self.command("access.set_read_only", payload, opts).await
     }
     /// As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.
@@ -13571,7 +13571,7 @@ impl crate::Client {
         &self,
         payload: &BerufPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Zugriff>, crate::Error> {
+    ) -> Result<crate::Outcome<Zugriff>, crate::Error> {
         self.command("access.update_profession", payload, opts).await
     }
     /// Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.
@@ -13579,7 +13579,7 @@ impl crate::Client {
         &self,
         payload: &RechtstexteAnnehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<RechtstexteAngenommen>, crate::Error> {
+    ) -> Result<crate::Outcome<RechtstexteAngenommen>, crate::Error> {
         self.command("account.accept_legal_texts", payload, opts).await
     }
     /// Confirm the e-mail address with the token of the confirmation link.
@@ -13587,7 +13587,7 @@ impl crate::Client {
         &self,
         payload: &EmailTokenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.confirm_email", payload, opts).await
     }
     /// Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
@@ -13595,7 +13595,7 @@ impl crate::Client {
         &self,
         payload: &NurPasswort,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geloescht>, crate::Error> {
+    ) -> Result<crate::Outcome<Geloescht>, crate::Error> {
         self.command("account.delete", payload, opts).await
     }
     /// Send a link to set a new password. Answers the same whether the address has an Account or not.
@@ -13603,7 +13603,7 @@ impl crate::Client {
         &self,
         payload: &EmailPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.forgot_password", payload, opts).await
     }
     /// Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.
@@ -13611,7 +13611,7 @@ impl crate::Client {
         &self,
         payload: &NurPasswort,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Codes>, crate::Error> {
+    ) -> Result<crate::Outcome<Codes>, crate::Error> {
         self.command("account.generate_recovery_codes", payload, opts).await
     }
     /// Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs).
@@ -13619,7 +13619,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.mark_email_confirmed", payload, opts).await
     }
     /// Register an Account with e-mail and password.
@@ -13627,7 +13627,7 @@ impl crate::Client {
         &self,
         payload: &AccountRegistrierenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountRef>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountRef>, crate::Error> {
         self.command("account.register", payload, opts).await
     }
     /// Send a new confirmation link to the address. Answers the same whether the address has an Account or not.
@@ -13635,7 +13635,7 @@ impl crate::Client {
         &self,
         payload: &EmailPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.request_email_confirmation", payload, opts).await
     }
     /// Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma reset-access on the server).
@@ -13643,7 +13643,7 @@ impl crate::Client {
         &self,
         payload: &EinrichtungEmailPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einmallink>, crate::Error> {
+    ) -> Result<crate::Outcome<Einmallink>, crate::Error> {
         self.command("account.reset_access", payload, opts).await
     }
     /// Set a new password with the token of the reset link; ends every session of the Account.
@@ -13651,7 +13651,7 @@ impl crate::Client {
         &self,
         payload: &ZuruecksetzenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.reset_password", payload, opts).await
     }
     /// Set a new password with your e-mail address and an unused recovery code; ends every session.
@@ -13659,7 +13659,7 @@ impl crate::Client {
         &self,
         payload: &MitCodePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.reset_password_with_recovery_code", payload, opts)
             .await
     }
@@ -13668,7 +13668,7 @@ impl crate::Client {
         &self,
         payload: &Code6,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.second_factor.confirm", payload, opts).await
     }
     /// Switch the second factor off and remove the recovery codes. Needs your password.
@@ -13676,7 +13676,7 @@ impl crate::Client {
         &self,
         payload: &NurPasswort,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.second_factor.disable", payload, opts).await
     }
     /// Start the second factor: returns a secret for an authenticator app; confirm it with a code.
@@ -13684,7 +13684,7 @@ impl crate::Client {
         &self,
         payload: &NurPasswort,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZweiterFaktor>, crate::Error> {
+    ) -> Result<crate::Outcome<ZweiterFaktor>, crate::Error> {
         self.command("account.second_factor.set_up", payload, opts).await
     }
     /// Set your name or your language; fields left out stay.
@@ -13692,7 +13692,7 @@ impl crate::Client {
         &self,
         payload: &DatenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountInfo>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountInfo>, crate::Error> {
         self.command("account.set_data", payload, opts).await
     }
     /// Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: "your business", "your household" or "client" (Mandant) for several.
@@ -13700,7 +13700,7 @@ impl crate::Client {
         &self,
         payload: &NutzungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountInfo>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountInfo>, crate::Error> {
         self.command("account.set_usage", payload, opts).await
     }
     /// Change your password; needs the current one.
@@ -13708,7 +13708,7 @@ impl crate::Client {
         &self,
         payload: &PasswortAendernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountOk>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.update_password", payload, opts).await
     }
     /// Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung.
@@ -13716,7 +13716,7 @@ impl crate::Client {
         &self,
         payload: &Antrag,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Vorbereitet>, crate::Error> {
+    ) -> Result<crate::Outcome<Vorbereitet>, crate::Error> {
         self.command("antrag.prepare", payload, opts).await
     }
     /// Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
@@ -13724,7 +13724,7 @@ impl crate::Client {
         &self,
         payload: &SchluesselAnlegenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Neu>, crate::Error> {
+    ) -> Result<crate::Outcome<Neu>, crate::Error> {
         self.command("api_key.create", payload, opts).await
     }
     /// Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).
@@ -13732,7 +13732,7 @@ impl crate::Client {
         &self,
         payload: &SchluesselIdPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<SchluesselIdPayload>, crate::Error> {
+    ) -> Result<crate::Outcome<SchluesselIdPayload>, crate::Error> {
         self.command("api_key.revoke", payload, opts).await
     }
     /// Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
@@ -13740,7 +13740,7 @@ impl crate::Client {
         &self,
         payload: &RichtlinieSetzenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gesetzt>, crate::Error> {
+    ) -> Result<crate::Outcome<Gesetzt>, crate::Error> {
         self.command("approval_policy.set", payload, opts).await
     }
     /// Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
@@ -13748,7 +13748,7 @@ impl crate::Client {
         &self,
         payload: &ZellePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Tabelle>, crate::Error> {
+    ) -> Result<crate::Outcome<Tabelle>, crate::Error> {
         self.command("approval_policy.set_cell", payload, opts).await
     }
     /// Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.
@@ -13756,7 +13756,7 @@ impl crate::Client {
         &self,
         payload: &AnlageNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AnlageAngelegt>, crate::Error> {
+    ) -> Result<crate::Outcome<AnlageAngelegt>, crate::Error> {
         self.command("asset.create", payload, opts).await
     }
     /// Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.
@@ -13764,7 +13764,7 @@ impl crate::Client {
         &self,
         payload: &AbgangPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbgangErgebnis>, crate::Error> {
+    ) -> Result<crate::Outcome<AbgangErgebnis>, crate::Error> {
         self.command("asset.record_disposal", payload, opts).await
     }
     /// Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
@@ -13772,7 +13772,7 @@ impl crate::Client {
         &self,
         payload: &NutzungsdauerAendern,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AnlageZeile>, crate::Error> {
+    ) -> Result<crate::Outcome<AnlageZeile>, crate::Error> {
         self.command("asset.update_useful_life", payload, opts).await
     }
     /// Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.
@@ -13780,7 +13780,7 @@ impl crate::Client {
         &self,
         payload: &GrundPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Pausiert>, crate::Error> {
+    ) -> Result<crate::Outcome<Pausiert>, crate::Error> {
         self.command("automation.pause", payload, opts).await
     }
     /// Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.
@@ -13788,7 +13788,7 @@ impl crate::Client {
         &self,
         payload: &GrundPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Pausiert>, crate::Error> {
+    ) -> Result<crate::Outcome<Pausiert>, crate::Error> {
         self.command("automation.resume", payload, opts).await
     }
     /// Close a Bankkonto from a day on: lines booked after it are refused from then on.
@@ -13796,7 +13796,7 @@ impl crate::Client {
         &self,
         payload: &Schliessung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bankkonto>, crate::Error> {
+    ) -> Result<crate::Outcome<Bankkonto>, crate::Error> {
         self.command("bank_account.close", payload, opts).await
     }
     /// Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto.
@@ -13804,7 +13804,7 @@ impl crate::Client {
         &self,
         payload: &BankkontoNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bankkonto>, crate::Error> {
+    ) -> Result<crate::Outcome<Bankkonto>, crate::Error> {
         self.command("bank_account.create", payload, opts).await
     }
     /// Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
@@ -13812,7 +13812,7 @@ impl crate::Client {
         &self,
         payload: &BankkontoAenderung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bankkonto>, crate::Error> {
+    ) -> Result<crate::Outcome<Bankkonto>, crate::Error> {
         self.command("bank_account.update", payload, opts).await
     }
     /// Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
@@ -13820,7 +13820,7 @@ impl crate::Client {
         &self,
         payload: &DateiImport,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Import>, crate::Error> {
+    ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_file.import", payload, opts).await
     }
     /// Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
@@ -13828,7 +13828,7 @@ impl crate::Client {
         &self,
         payload: &SaldoPruefung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bankkonto>, crate::Error> {
+    ) -> Result<crate::Outcome<Bankkonto>, crate::Error> {
         self.command("bank_import.check_balance", payload, opts).await
     }
     /// Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).
@@ -13836,7 +13836,7 @@ impl crate::Client {
         &self,
         payload: &AnfangsdatumFestlegung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
+    ) -> Result<crate::Outcome<VorgelegtEntschieden>, crate::Error> {
         self.command("bank_import.set_start_date", payload, opts).await
     }
     /// Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.
@@ -13844,7 +13844,7 @@ impl crate::Client {
         &self,
         payload: &ProfilNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bankprofil>, crate::Error> {
+    ) -> Result<crate::Outcome<Bankprofil>, crate::Error> {
         self.command("bank_profile.create", payload, opts).await
     }
     /// Change a mapping profile of the Mandant; the example profile is copied, never changed.
@@ -13852,7 +13852,7 @@ impl crate::Client {
         &self,
         payload: &ProfilAenderung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bankprofil>, crate::Error> {
+    ) -> Result<crate::Outcome<Bankprofil>, crate::Error> {
         self.command("bank_profile.update", payload, opts).await
     }
     /// Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
@@ -13860,7 +13860,7 @@ impl crate::Client {
         &self,
         payload: &AbgleichZuordnenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbgleichZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<AbgleichZugeordnet>, crate::Error> {
         self.command("bank_transaction.assign", payload, opts).await
     }
     /// Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
@@ -13868,7 +13868,7 @@ impl crate::Client {
         &self,
         payload: &PassendePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Passende>, crate::Error> {
+    ) -> Result<crate::Outcome<Passende>, crate::Error> {
         self.command("bank_transaction.assign_matching", payload, opts).await
     }
     /// Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
@@ -13876,7 +13876,7 @@ impl crate::Client {
         &self,
         payload: &AbgleichKlaerenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbgleichGeklaert>, crate::Error> {
+    ) -> Result<crate::Outcome<AbgleichGeklaert>, crate::Error> {
         self.command("bank_transaction.clarify", payload, opts).await
     }
     /// Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.
@@ -13884,7 +13884,7 @@ impl crate::Client {
         &self,
         payload: &VorgelegtEntscheidung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
+    ) -> Result<crate::Outcome<VorgelegtEntschieden>, crate::Error> {
         self.command("bank_transaction.decide_held_back", payload, opts).await
     }
     /// Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.
@@ -13892,7 +13892,7 @@ impl crate::Client {
         &self,
         payload: &Lieferung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Import>, crate::Error> {
+    ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.deliver", payload, opts).await
     }
     /// Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
@@ -13900,7 +13900,7 @@ impl crate::Client {
         &self,
         payload: &BuchungstagFestlegung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
+    ) -> Result<crate::Outcome<VorgelegtEntschieden>, crate::Error> {
         self.command("bank_transaction.set_posting_date", payload, opts).await
     }
     /// Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.
@@ -13908,7 +13908,7 @@ impl crate::Client {
         &self,
         payload: &UmsatzId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geloest>, crate::Error> {
+    ) -> Result<crate::Outcome<Geloest>, crate::Error> {
         self.command("bank_transaction.unassign", payload, opts).await
     }
     /// Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.
@@ -13916,7 +13916,7 @@ impl crate::Client {
         &self,
         payload: &EingangZuordnenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EingangZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<EingangZugeordnet>, crate::Error> {
         self.command("beleg.assign", payload, opts).await
     }
     /// Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.
@@ -13924,7 +13924,7 @@ impl crate::Client {
         &self,
         payload: &EinliefernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EingangEingeliefert>, crate::Error> {
+    ) -> Result<crate::Outcome<EingangEingeliefert>, crate::Error> {
         self.command("beleg.deliver", payload, opts).await
     }
     /// Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
@@ -13932,7 +13932,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Export>, crate::Error> {
+    ) -> Result<crate::Outcome<Export>, crate::Error> {
         self.command("beleg.export_zip", payload, opts).await
     }
     /// Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed.
@@ -13940,7 +13940,7 @@ impl crate::Client {
         &self,
         payload: &ZusammenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Zusammengefuehrt>, crate::Error> {
+    ) -> Result<crate::Outcome<Zusammengefuehrt>, crate::Error> {
         self.command("beleg.merge", payload, opts).await
     }
     /// Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
@@ -13948,7 +13948,7 @@ impl crate::Client {
         &self,
         payload: &KorrekturPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ErfassungKorrigiert>, crate::Error> {
+    ) -> Result<crate::Outcome<ErfassungKorrigiert>, crate::Error> {
         self.command("beleg_data.correct", payload, opts).await
     }
     /// Confirms a Bescheid ("Passt"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.
@@ -13956,7 +13956,7 @@ impl crate::Client {
         &self,
         payload: &BescheideIdPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bescheid>, crate::Error> {
+    ) -> Result<crate::Outcome<Bescheid>, crate::Error> {
         self.command("bescheid.confirm", payload, opts).await
     }
     /// Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.
@@ -13964,7 +13964,7 @@ impl crate::Client {
         &self,
         payload: &ErfassenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bescheid>, crate::Error> {
+    ) -> Result<crate::Outcome<Bescheid>, crate::Error> {
         self.command("bescheid.record", payload, opts).await
     }
     /// Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
@@ -13972,7 +13972,7 @@ impl crate::Client {
         &self,
         payload: &BetriebNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Id>, crate::Error> {
+    ) -> Result<crate::Outcome<Id>, crate::Error> {
         self.command("betrieb.create", payload, opts).await
     }
     /// Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.
@@ -13980,7 +13980,7 @@ impl crate::Client {
         &self,
         payload: &TaetigkeitPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Taetigkeit>, crate::Error> {
+    ) -> Result<crate::Outcome<Taetigkeit>, crate::Error> {
         self.command("betrieb.set_activity", payload, opts).await
     }
     /// Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.
@@ -13988,7 +13988,7 @@ impl crate::Client {
         &self,
         payload: &MitteilungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mitteilung>, crate::Error> {
+    ) -> Result<crate::Outcome<Mitteilung>, crate::Error> {
         self.command("betrieb.set_buchfuehrungspflicht_notice", payload, opts)
             .await
     }
@@ -13997,7 +13997,7 @@ impl crate::Client {
         &self,
         payload: &DatevNummernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DatevNummern>, crate::Error> {
+    ) -> Result<crate::Outcome<DatevNummern>, crate::Error> {
         self.command("betrieb.set_datev", payload, opts).await
     }
     /// Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.
@@ -14005,7 +14005,7 @@ impl crate::Client {
         &self,
         payload: &KorrigierenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JournalKorrigiert>, crate::Error> {
+    ) -> Result<crate::Outcome<JournalKorrigiert>, crate::Error> {
         self.command("buchung.correct", payload, opts).await
     }
     /// Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.
@@ -14013,7 +14013,7 @@ impl crate::Client {
         &self,
         payload: &ManuelleBuchung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JournalGebucht>, crate::Error> {
+    ) -> Result<crate::Outcome<JournalGebucht>, crate::Error> {
         self.command("buchung.post", payload, opts).await
     }
     /// Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.
@@ -14021,7 +14021,7 @@ impl crate::Client {
         &self,
         payload: &Erfassung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ErfassungErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<ErfassungErfasst>, crate::Error> {
         self.command("buchung.record", payload, opts).await
     }
     /// Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also "Rückgängig").
@@ -14029,7 +14029,7 @@ impl crate::Client {
         &self,
         payload: &BuchungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Storniert>, crate::Error> {
+    ) -> Result<crate::Outcome<Storniert>, crate::Error> {
         self.command("buchung.storno", payload, opts).await
     }
     /// Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
@@ -14037,7 +14037,7 @@ impl crate::Client {
         &self,
         payload: &PartnerId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geschaeftspartner>, crate::Error> {
+    ) -> Result<crate::Outcome<Geschaeftspartner>, crate::Error> {
         self.command("business_partner.archive", payload, opts).await
     }
     /// Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer.
@@ -14045,7 +14045,7 @@ impl crate::Client {
         &self,
         payload: &GeschaeftspartnerEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geschaeftspartner>, crate::Error> {
+    ) -> Result<crate::Outcome<Geschaeftspartner>, crate::Error> {
         self.command("business_partner.create", payload, opts).await
     }
     /// PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
@@ -14053,7 +14053,7 @@ impl crate::Client {
         &self,
         payload: &ImportPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<PartnerImport>, crate::Error> {
+    ) -> Result<crate::Outcome<PartnerImport>, crate::Error> {
         self.command("business_partner.import", payload, opts).await
     }
     /// Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.
@@ -14061,7 +14061,7 @@ impl crate::Client {
         &self,
         payload: &GeschaeftspartnerEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geschaeftspartner>, crate::Error> {
+    ) -> Result<crate::Outcome<Geschaeftspartner>, crate::Error> {
         self.command("business_partner.update", payload, opts).await
     }
     /// Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
@@ -14069,7 +14069,7 @@ impl crate::Client {
         &self,
         payload: &VorgangPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<KategorieVorschlagEntschieden>, crate::Error> {
+    ) -> Result<crate::Outcome<KategorieVorschlagEntschieden>, crate::Error> {
         self.command("case.propose_category", payload, opts).await
     }
     /// Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
@@ -14077,7 +14077,7 @@ impl crate::Client {
         &self,
         payload: &ErledigenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<VorgangZustand>, crate::Error> {
+    ) -> Result<crate::Outcome<VorgangZustand>, crate::Error> {
         self.command("case.resolve_without_buchung", payload, opts).await
     }
     /// Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day.
@@ -14085,7 +14085,7 @@ impl crate::Client {
         &self,
         payload: &EintragNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Eingetragen>, crate::Error> {
+    ) -> Result<crate::Outcome<Eingetragen>, crate::Error> {
         self.command("cash_book.enter", payload, opts).await
     }
     /// Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew.
@@ -14093,7 +14093,7 @@ impl crate::Client {
         &self,
         payload: &EintragId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Eingetragen>, crate::Error> {
+    ) -> Result<crate::Outcome<Eingetragen>, crate::Error> {
         self.command("cash_book.storno", payload, opts).await
     }
     /// Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
@@ -14101,7 +14101,7 @@ impl crate::Client {
         &self,
         payload: &KasseNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kasse>, crate::Error> {
+    ) -> Result<crate::Outcome<Kasse>, crate::Error> {
         self.command("cash_box.create", payload, opts).await
     }
     /// Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg.
@@ -14109,7 +14109,7 @@ impl crate::Client {
         &self,
         payload: &Sturz,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kassensturz>, crate::Error> {
+    ) -> Result<crate::Outcome<Kassensturz>, crate::Error> {
         self.command("cash_count.record", payload, opts).await
     }
     /// The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.
@@ -14117,7 +14117,7 @@ impl crate::Client {
         &self,
         payload: &PruefungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<PruefungDateien>, crate::Error> {
+    ) -> Result<crate::Outcome<PruefungDateien>, crate::Error> {
         self.command("check.export", payload, opts).await
     }
     /// Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
@@ -14125,7 +14125,7 @@ impl crate::Client {
         &self,
         payload: &AbschlussAngabePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschlussErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschlussErfasst>, crate::Error> {
         self.command("closing.set_input", payload, opts).await
     }
     /// Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
@@ -14133,7 +14133,7 @@ impl crate::Client {
         &self,
         payload: &BestaetigungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<RegelEntschieden>, crate::Error> {
+    ) -> Result<crate::Outcome<RegelEntschieden>, crate::Error> {
         self.command("confirmation.accept", payload, opts).await
     }
     /// Decline a Command of a Regel; nothing runs.
@@ -14141,7 +14141,7 @@ impl crate::Client {
         &self,
         payload: &BestaetigungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<RegelEntschieden>, crate::Error> {
+    ) -> Result<crate::Outcome<RegelEntschieden>, crate::Error> {
         self.command("confirmation.reject", payload, opts).await
     }
     /// Record a Command of a Regel that needs a person's confirmation (the Regel engine only).
@@ -14149,7 +14149,7 @@ impl crate::Client {
         &self,
         payload: &RegelVormerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<BestaetigungId>, crate::Error> {
+    ) -> Result<crate::Outcome<BestaetigungId>, crate::Error> {
         self.command("confirmation.stage", payload, opts).await
     }
     /// Archive a Kostenstelle: new lines can no longer name it; it stays in the reports.
@@ -14157,7 +14157,7 @@ impl crate::Client {
         &self,
         payload: &KostenstelleId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kostenstelle>, crate::Error> {
+    ) -> Result<crate::Outcome<Kostenstelle>, crate::Error> {
         self.command("cost_center.archive", payload, opts).await
     }
     /// Create a Kostenstelle (number and label) that Buchungszeilen may name.
@@ -14165,7 +14165,7 @@ impl crate::Client {
         &self,
         payload: &KostenstelleNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kostenstelle>, crate::Error> {
+    ) -> Result<crate::Outcome<Kostenstelle>, crate::Error> {
         self.command("cost_center.create", payload, opts).await
     }
     /// Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
@@ -14173,7 +14173,7 @@ impl crate::Client {
         &self,
         payload: &KostenstelleId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<KostenstelleId>, crate::Error> {
+    ) -> Result<crate::Outcome<KostenstelleId>, crate::Error> {
         self.command("cost_center.delete", payload, opts).await
     }
     /// Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.
@@ -14181,7 +14181,7 @@ impl crate::Client {
         &self,
         payload: &DatevExportPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DatevExport>, crate::Error> {
+    ) -> Result<crate::Outcome<DatevExport>, crate::Error> {
         self.command("datev.export", payload, opts).await
     }
     /// Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to.
@@ -14189,7 +14189,7 @@ impl crate::Client {
         &self,
         payload: &DauerfristBeendenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DauerfristBeendet>, crate::Error> {
+    ) -> Result<crate::Outcome<DauerfristBeendet>, crate::Error> {
         self.command("dauerfristverlaengerung.end", payload, opts).await
     }
     /// Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December.
@@ -14197,7 +14197,7 @@ impl crate::Client {
         &self,
         payload: &DauerfristVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DfvVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<DfvVermerkt>, crate::Error> {
         self.command("dauerfristverlaengerung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -14206,7 +14206,7 @@ impl crate::Client {
         &self,
         payload: &DauerfristExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DfvVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<DfvVermerkt>, crate::Error> {
         self.command("dauerfristverlaengerung.record_external", payload, opts)
             .await
     }
@@ -14215,7 +14215,7 @@ impl crate::Client {
         &self,
         payload: &DauerfristFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DfvFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<DfvFreigegeben>, crate::Error> {
         self.command("dauerfristverlaengerung.release", payload, opts).await
     }
     /// Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.
@@ -14223,7 +14223,7 @@ impl crate::Client {
         &self,
         payload: &NurJahr,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DfvBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<DfvBegonnen>, crate::Error> {
         self.command("dauerfristverlaengerung.transmit", payload, opts).await
     }
     /// Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.
@@ -14231,7 +14231,7 @@ impl crate::Client {
         &self,
         payload: &BuchenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AusschuettungenGebucht>, crate::Error> {
+    ) -> Result<crate::Outcome<AusschuettungenGebucht>, crate::Error> {
         self.command("distribution.post", payload, opts).await
     }
     /// "Beschluss gefasst und unterschrieben": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution.
@@ -14239,7 +14239,7 @@ impl crate::Client {
         &self,
         payload: &UnterschriebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Beschluss>, crate::Error> {
+    ) -> Result<crate::Outcome<Beschluss>, crate::Error> {
         self.command("distribution.record_signed", payload, opts).await
     }
     /// Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded.
@@ -14247,7 +14247,7 @@ impl crate::Client {
         &self,
         payload: &BeschliessenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Beschluss>, crate::Error> {
+    ) -> Result<crate::Outcome<Beschluss>, crate::Error> {
         self.command("distribution.resolve", payload, opts).await
     }
     /// Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
@@ -14255,7 +14255,7 @@ impl crate::Client {
         &self,
         payload: &MahnEinstellungen,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnwesen>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnwesen>, crate::Error> {
         self.command("dunning.configure", payload, opts).await
     }
     /// Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay.
@@ -14263,7 +14263,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnwesen>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnwesen>, crate::Error> {
         self.command("dunning.disable", payload, opts).await
     }
     /// Resume a suspended Mahnung case.
@@ -14271,7 +14271,7 @@ impl crate::Client {
         &self,
         payload: &MahnfallId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnfall>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnfall>, crate::Error> {
         self.command("dunning_case.resume", payload, opts).await
     }
     /// Suspend the Mahnung case of a Rechnung, with a required reason.
@@ -14279,7 +14279,7 @@ impl crate::Client {
         &self,
         payload: &AussetzenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnfall>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnfall>, crate::Error> {
         self.command("dunning_case.suspend", payload, opts).await
     }
     /// Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.
@@ -14287,7 +14287,7 @@ impl crate::Client {
         &self,
         payload: &MahnfallId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnung>, crate::Error> {
         self.command("dunning_notice.create", payload, opts).await
     }
     /// Drop the draft of a Mahnung.
@@ -14295,7 +14295,7 @@ impl crate::Client {
         &self,
         payload: &MahnungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnung>, crate::Error> {
         self.command("dunning_notice.discard", payload, opts).await
     }
     /// Mark a Mahnung as sent outside the product, with day and way.
@@ -14303,7 +14303,7 @@ impl crate::Client {
         &self,
         payload: &MahnungMarkieren,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnung>, crate::Error> {
         self.command("dunning_notice.mark_as_sent", payload, opts).await
     }
     /// Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt.
@@ -14311,7 +14311,7 @@ impl crate::Client {
         &self,
         payload: &MahnungSenden,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Mahnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Mahnung>, crate::Error> {
         self.command("dunning_notice.send", payload, opts).await
     }
     /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
@@ -14319,7 +14319,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungExternErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungExternErfasst>, crate::Error> {
         self.command("ebilanz.record_external", payload, opts).await
     }
     /// Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
@@ -14327,7 +14327,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
         self.command("ebilanz.release", payload, opts).await
     }
     /// Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.
@@ -14335,7 +14335,7 @@ impl crate::Client {
         &self,
         payload: &EinspruchPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einspruch>, crate::Error> {
+    ) -> Result<crate::Outcome<Einspruch>, crate::Error> {
         self.command("einspruch.prepare", payload, opts).await
     }
     /// A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
@@ -14343,7 +14343,7 @@ impl crate::Client {
         &self,
         payload: &EmpfangenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Empfangen>, crate::Error> {
+    ) -> Result<crate::Outcome<Empfangen>, crate::Error> {
         self.command("email.receive", payload, opts).await
     }
     /// Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.
@@ -14351,7 +14351,7 @@ impl crate::Client {
         &self,
         payload: &AdressePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Adresse>, crate::Error> {
+    ) -> Result<crate::Outcome<Adresse>, crate::Error> {
         self.command("email_inbound.create_address", payload, opts).await
     }
     /// Set the senders whose mail the address accepts (addresses or @domain); empty means everyone.
@@ -14359,7 +14359,7 @@ impl crate::Client {
         &self,
         payload: &AbsenderPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbsenderPayload>, crate::Error> {
+    ) -> Result<crate::Outcome<AbsenderPayload>, crate::Error> {
         self.command("email_inbound.set_sender", payload, opts).await
     }
     /// Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.
@@ -14367,7 +14367,7 @@ impl crate::Client {
         &self,
         payload: &ArbeitnehmerNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ArbeitnehmerId>, crate::Error> {
+    ) -> Result<crate::Outcome<ArbeitnehmerId>, crate::Error> {
         self.command("employee.create", payload, opts).await
     }
     /// Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
@@ -14375,7 +14375,7 @@ impl crate::Client {
         &self,
         payload: &Austritt,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ArbeitnehmerId>, crate::Error> {
+    ) -> Result<crate::Outcome<ArbeitnehmerId>, crate::Error> {
         self.command("employee.record_departure", payload, opts).await
     }
     /// A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
@@ -14383,7 +14383,7 @@ impl crate::Client {
         &self,
         payload: &ArbeitnehmerAenderung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ArbeitnehmerId>, crate::Error> {
+    ) -> Result<crate::Outcome<ArbeitnehmerId>, crate::Error> {
         self.command("employee.update", payload, opts).await
     }
     /// Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
@@ -14391,7 +14391,7 @@ impl crate::Client {
         &self,
         payload: &EstVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EstVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<EstVermerkt>, crate::Error> {
         self.command("est.mark_as_transmitted", payload, opts).await
     }
     /// Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen.
@@ -14399,7 +14399,7 @@ impl crate::Client {
         &self,
         payload: &EstFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EstFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<EstFreigegeben>, crate::Error> {
         self.command("est.release", payload, opts).await
     }
     /// Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
@@ -14407,7 +14407,7 @@ impl crate::Client {
         &self,
         payload: &EstMeldungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<MeldungBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<MeldungBegonnen>, crate::Error> {
         self.command("est.transmit", payload, opts).await
     }
     /// Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
@@ -14415,7 +14415,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungVermerkt>, crate::Error> {
         self.command("euer.mark_as_transmitted", payload, opts).await
     }
     /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
@@ -14423,7 +14423,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungExternErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungExternErfasst>, crate::Error> {
         self.command("euer.record_external", payload, opts).await
     }
     /// Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
@@ -14431,7 +14431,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
         self.command("euer.release", payload, opts).await
     }
     /// Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
@@ -14439,7 +14439,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungJahrPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("euer.transmit", payload, opts).await
     }
     /// Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.
@@ -14447,7 +14447,7 @@ impl crate::Client {
         &self,
         payload: &KursEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<KursErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<KursErfasst>, crate::Error> {
         self.command("exchange_rate.record", payload, opts).await
     }
     /// Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64.
@@ -14455,7 +14455,7 @@ impl crate::Client {
         &self,
         payload: &EingangDateiPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Abgelegt>, crate::Error> {
+    ) -> Result<crate::Outcome<Abgelegt>, crate::Error> {
         self.command("file.store", payload, opts).await
     }
     /// Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe.
@@ -14463,7 +14463,7 @@ impl crate::Client {
         &self,
         payload: &MeldungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<MeldungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<MeldungVermerkt>, crate::Error> {
         self.command("filing.mark_as_transmitted", payload, opts).await
     }
     /// Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.
@@ -14471,7 +14471,7 @@ impl crate::Client {
         &self,
         payload: &MeldungExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Extern>, crate::Error> {
+    ) -> Result<crate::Outcome<Extern>, crate::Error> {
         self.command("filing.record_external", payload, opts).await
     }
     /// Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.
@@ -14479,7 +14479,7 @@ impl crate::Client {
         &self,
         payload: &MeldungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<MeldungFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<MeldungFreigegeben>, crate::Error> {
         self.command("filing.release", payload, opts).await
     }
     /// Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.
@@ -14487,7 +14487,7 @@ impl crate::Client {
         &self,
         payload: &ErtragAngabePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AngabeGesetzt>, crate::Error> {
+    ) -> Result<crate::Outcome<AngabeGesetzt>, crate::Error> {
         self.command("filing.set_input", payload, opts).await
     }
     /// Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.
@@ -14495,7 +14495,7 @@ impl crate::Client {
         &self,
         payload: &UebermittelnPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Uebermittelt>, crate::Error> {
+    ) -> Result<crate::Outcome<Uebermittelt>, crate::Error> {
         self.command("filing.transmit", payload, opts).await
     }
     /// Ends the Gründung of the Mandant: the checklist is done.
@@ -14503,7 +14503,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gruendungscheckliste>, crate::Error> {
+    ) -> Result<crate::Outcome<Gruendungscheckliste>, crate::Error> {
         self.command("formation.complete", payload, opts).await
     }
     /// Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
@@ -14511,7 +14511,7 @@ impl crate::Client {
         &self,
         payload: &GruendungTage,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gruendungscheckliste>, crate::Error> {
+    ) -> Result<crate::Outcome<Gruendungscheckliste>, crate::Error> {
         self.command("formation.start", payload, opts).await
     }
     /// Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
@@ -14519,7 +14519,7 @@ impl crate::Client {
         &self,
         payload: &GesellschafterNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gesellschafter>, crate::Error> {
+    ) -> Result<crate::Outcome<Gesellschafter>, crate::Error> {
         self.command("gesellschafter.create", payload, opts).await
     }
     /// Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
@@ -14527,7 +14527,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungVermerkt>, crate::Error> {
         self.command("gewerbesteuererklaerung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -14536,7 +14536,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungExternErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungExternErfasst>, crate::Error> {
         self.command("gewerbesteuererklaerung.record_external", payload, opts)
             .await
     }
@@ -14545,7 +14545,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
         self.command("gewerbesteuererklaerung.release", payload, opts).await
     }
     /// Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
@@ -14553,7 +14553,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungJahrPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("gewerbesteuererklaerung.transmit", payload, opts).await
     }
     /// A request of the inbound webhook becomes an Einlieferung (the route of the installation only).
@@ -14561,7 +14561,7 @@ impl crate::Client {
         &self,
         payload: &WebhookPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<WebhookEingeliefert>, crate::Error> {
+    ) -> Result<crate::Outcome<WebhookEingeliefert>, crate::Error> {
         self.command("inbox.deliver_webhook", payload, opts).await
     }
     /// Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
@@ -14569,7 +14569,7 @@ impl crate::Client {
         &self,
         payload: &EingangEinstellungen,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EingangEinstellungen>, crate::Error> {
+    ) -> Result<crate::Outcome<EingangEinstellungen>, crate::Error> {
         self.command("inbox.set_settings", payload, opts).await
     }
     /// Create or rotate the inbound webhook of the Mandant; the secret is shown once.
@@ -14577,7 +14577,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EingangNeu>, crate::Error> {
+    ) -> Result<crate::Outcome<EingangNeu>, crate::Error> {
         self.command("inbox_webhook.create", payload, opts).await
     }
     /// The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.
@@ -14585,7 +14585,7 @@ impl crate::Client {
         &self,
         payload: &BerichtigungErhaltenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<BerichtigungErhalten>, crate::Error> {
+    ) -> Result<crate::Outcome<BerichtigungErhalten>, crate::Error> {
         self.command("incoming_invoice.receive_amendment", payload, opts).await
     }
     /// Removes an Angabe; the Command-Log keeps its old value.
@@ -14593,7 +14593,7 @@ impl crate::Client {
         &self,
         payload: &EstIdPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EstIdOut>, crate::Error> {
+    ) -> Result<crate::Outcome<EstIdOut>, crate::Error> {
         self.command("input.remove", payload, opts).await
     }
     /// Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case.
@@ -14601,7 +14601,7 @@ impl crate::Client {
         &self,
         payload: &PrivatAngabePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AngabeOut>, crate::Error> {
+    ) -> Result<crate::Outcome<AngabeOut>, crate::Error> {
         self.command("input.set", payload, opts).await
     }
     /// Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma setup-link on the server).
@@ -14609,7 +14609,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einmallink>, crate::Error> {
+    ) -> Result<crate::Outcome<Einmallink>, crate::Error> {
         self.command("installation.generate_setup_code", payload, opts).await
     }
     /// Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
@@ -14617,7 +14617,7 @@ impl crate::Client {
         &self,
         payload: &TeamAnnehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<TeamAngenommen>, crate::Error> {
+    ) -> Result<crate::Outcome<TeamAngenommen>, crate::Error> {
         self.command("invitation.accept", payload, opts).await
     }
     /// A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working.
@@ -14625,7 +14625,7 @@ impl crate::Client {
         &self,
         payload: &EinladungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Link>, crate::Error> {
+    ) -> Result<crate::Outcome<Link>, crate::Error> {
         self.command("invitation.link", payload, opts).await
     }
     /// Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
@@ -14633,7 +14633,7 @@ impl crate::Client {
         &self,
         payload: &TeamRegistrierenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Registriert>, crate::Error> {
+    ) -> Result<crate::Outcome<Registriert>, crate::Error> {
         self.command("invitation.register", payload, opts).await
     }
     /// Send an open invitation again with a new link and expiry; the earlier link stops working.
@@ -14641,7 +14641,7 @@ impl crate::Client {
         &self,
         payload: &EinladungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Eingeladen>, crate::Error> {
+    ) -> Result<crate::Outcome<Eingeladen>, crate::Error> {
         self.command("invitation.send_again", payload, opts).await
     }
     /// Withdraw an open invitation; its link stops working.
@@ -14649,7 +14649,7 @@ impl crate::Client {
         &self,
         payload: &EinladungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<TeamZurueckgezogen>, crate::Error> {
+    ) -> Result<crate::Outcome<TeamZurueckgezogen>, crate::Error> {
         self.command("invitation.withdraw", payload, opts).await
     }
     /// A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with invoice.issue. Refused when no e-invoice was due (then invoice.xml_copy).
@@ -14657,7 +14657,7 @@ impl crate::Client {
         &self,
         payload: &RechnungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.amend_as_e_invoice", payload, opts).await
     }
     /// Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.
@@ -14665,7 +14665,7 @@ impl crate::Client {
         &self,
         payload: &StornoPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.correct", payload, opts).await
     }
     /// Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule.
@@ -14673,7 +14673,7 @@ impl crate::Client {
         &self,
         payload: &RechnungEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.create_draft", payload, opts).await
     }
     /// Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.
@@ -14681,7 +14681,7 @@ impl crate::Client {
         &self,
         payload: &RechnungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<RechnungGeloescht>, crate::Error> {
+    ) -> Result<crate::Outcome<RechnungGeloescht>, crate::Error> {
         self.command("invoice.delete_draft", payload, opts).await
     }
     /// An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns.
@@ -14689,7 +14689,7 @@ impl crate::Client {
         &self,
         payload: &RechnungEinliefern,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.deliver", payload, opts).await
     }
     /// Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (invoice.send).
@@ -14697,7 +14697,7 @@ impl crate::Client {
         &self,
         payload: &AusstellenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.issue", payload, opts).await
     }
     /// Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
@@ -14705,7 +14705,7 @@ impl crate::Client {
         &self,
         payload: &RechnungMarkieren,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.mark_as_sent", payload, opts).await
     }
     /// Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed).
@@ -14713,7 +14713,7 @@ impl crate::Client {
         &self,
         payload: &ZustimmungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZustimmungErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<ZustimmungErfasst>, crate::Error> {
         self.command("invoice.record_consent_14c", payload, opts).await
     }
     /// Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.
@@ -14721,7 +14721,7 @@ impl crate::Client {
         &self,
         payload: &RechnungSenden,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gesendet>, crate::Error> {
+    ) -> Result<crate::Outcome<Gesendet>, crate::Error> {
         self.command("invoice.send", payload, opts).await
     }
     /// Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.
@@ -14729,7 +14729,7 @@ impl crate::Client {
         &self,
         payload: &StornoPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.storno", payload, opts).await
     }
     /// Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung.
@@ -14737,7 +14737,7 @@ impl crate::Client {
         &self,
         payload: &RechnungEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("invoice.update_draft", payload, opts).await
     }
     /// Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
@@ -14745,7 +14745,7 @@ impl crate::Client {
         &self,
         payload: &AngabenSetzen,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnungsangaben>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
         self.command("invoice_details.set", payload, opts).await
     }
     /// Confirm the day of receipt of one or many Belege (the proposal of invoice_receipt.pending or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
@@ -14753,7 +14753,7 @@ impl crate::Client {
         &self,
         payload: &BestaetigenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Bestaetigt>, crate::Error> {
+    ) -> Result<crate::Outcome<Bestaetigt>, crate::Error> {
         self.command("invoice_receipt.confirm", payload, opts).await
     }
     /// Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here.
@@ -14761,7 +14761,7 @@ impl crate::Client {
         &self,
         payload: &AbschlussJahrPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gespeichert>, crate::Error> {
+    ) -> Result<crate::Outcome<Gespeichert>, crate::Error> {
         self.command("jahresabschluss.prepare", payload, opts).await
     }
     /// Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.
@@ -14769,7 +14769,7 @@ impl crate::Client {
         &self,
         payload: &OffenlegungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschlussErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschlussErfasst>, crate::Error> {
         self.command("jahresabschluss.record_disclosure", payload, opts).await
     }
     /// Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.
@@ -14777,7 +14777,7 @@ impl crate::Client {
         &self,
         payload: &FeststellungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Festgestellt>, crate::Error> {
+    ) -> Result<crate::Outcome<Festgestellt>, crate::Error> {
         self.command("jahresabschluss.record_feststellung", payload, opts).await
     }
     /// Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.
@@ -14785,7 +14785,7 @@ impl crate::Client {
         &self,
         payload: &AusschuettungenVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AusschuettungenAnmeldung>, crate::Error> {
+    ) -> Result<crate::Outcome<AusschuettungenAnmeldung>, crate::Error> {
         self.command("kapitalertragsteuer_anmeldung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -14794,7 +14794,7 @@ impl crate::Client {
         &self,
         payload: &AusschuettungenExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AusschuettungenAnmeldung>, crate::Error> {
+    ) -> Result<crate::Outcome<AusschuettungenAnmeldung>, crate::Error> {
         self.command("kapitalertragsteuer_anmeldung.record_external", payload, opts)
             .await
     }
@@ -14803,7 +14803,7 @@ impl crate::Client {
         &self,
         payload: &AusschuettungenFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AusschuettungenAnmeldung>, crate::Error> {
+    ) -> Result<crate::Outcome<AusschuettungenAnmeldung>, crate::Error> {
         self.command("kapitalertragsteuer_anmeldung.release", payload, opts)
             .await
     }
@@ -14812,7 +14812,7 @@ impl crate::Client {
         &self,
         payload: &ZuflussPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AusschuettungenAnmeldung>, crate::Error> {
+    ) -> Result<crate::Outcome<AusschuettungenAnmeldung>, crate::Error> {
         self.command("kapitalertragsteuer_anmeldung.transmit", payload, opts)
             .await
     }
@@ -14821,7 +14821,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungVermerkt>, crate::Error> {
         self.command("koerperschaftsteuererklaerung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -14830,7 +14830,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungExternErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungExternErfasst>, crate::Error> {
         self.command("koerperschaftsteuererklaerung.record_external", payload, opts)
             .await
     }
@@ -14839,7 +14839,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
         self.command("koerperschaftsteuererklaerung.release", payload, opts)
             .await
     }
@@ -14848,7 +14848,7 @@ impl crate::Client {
         &self,
         payload: &JahrMeldungJahrPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrMeldungBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("koerperschaftsteuererklaerung.transmit", payload, opts)
             .await
     }
@@ -14857,7 +14857,7 @@ impl crate::Client {
         &self,
         payload: &KontenrahmenWahl,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<KontenrahmenGewaehlt>, crate::Error> {
+    ) -> Result<crate::Outcome<KontenrahmenGewaehlt>, crate::Error> {
         self.command("kontenrahmen.select", payload, opts).await
     }
     /// Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
@@ -14865,7 +14865,7 @@ impl crate::Client {
         &self,
         payload: &KontoNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Konto>, crate::Error> {
+    ) -> Result<crate::Outcome<Konto>, crate::Error> {
         self.command("konto.create", payload, opts).await
     }
     /// Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.
@@ -14873,7 +14873,7 @@ impl crate::Client {
         &self,
         payload: &KrankenkasseNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<KrankenkasseId>, crate::Error> {
+    ) -> Result<crate::Outcome<KrankenkasseId>, crate::Error> {
         self.command("krankenkasse.create", payload, opts).await
     }
     /// State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.
@@ -14881,7 +14881,7 @@ impl crate::Client {
         &self,
         payload: &RechtsformPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<RechtsformGesetzt>, crate::Error> {
+    ) -> Result<crate::Outcome<RechtsformGesetzt>, crate::Error> {
         self.command("legal_form.set", payload, opts).await
     }
     /// Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.
@@ -14889,7 +14889,7 @@ impl crate::Client {
         &self,
         payload: &DarlehenNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschlussErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschlussErfasst>, crate::Error> {
         self.command("loan.create", payload, opts).await
     }
     /// Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.
@@ -14897,7 +14897,7 @@ impl crate::Client {
         &self,
         payload: &LstaZahlPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LstaZahlBestaetigt>, crate::Error> {
+    ) -> Result<crate::Outcome<LstaZahlBestaetigt>, crate::Error> {
         self.command("lohnsteuer_anmeldung.confirm_employee_count", payload, opts)
             .await
     }
@@ -14906,7 +14906,7 @@ impl crate::Client {
         &self,
         payload: &LstaVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LstaVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<LstaVermerkt>, crate::Error> {
         self.command("lohnsteuer_anmeldung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -14915,7 +14915,7 @@ impl crate::Client {
         &self,
         payload: &LstaExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LstaExtern>, crate::Error> {
+    ) -> Result<crate::Outcome<LstaExtern>, crate::Error> {
         self.command("lohnsteuer_anmeldung.record_external", payload, opts)
             .await
     }
@@ -14924,7 +14924,7 @@ impl crate::Client {
         &self,
         payload: &LstaFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LstaFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<LstaFreigegeben>, crate::Error> {
         self.command("lohnsteuer_anmeldung.release", payload, opts).await
     }
     /// Starts the Übermittlung of the Lohnsteuer-Anmeldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
@@ -14932,7 +14932,7 @@ impl crate::Client {
         &self,
         payload: &ZeitraumPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LstaBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<LstaBegonnen>, crate::Error> {
         self.command("lohnsteuer_anmeldung.transmit", payload, opts).await
     }
     /// Create a Mandant of one Mandantenart; you become its Inhaber.
@@ -14940,7 +14940,7 @@ impl crate::Client {
         &self,
         payload: &MandantAnlegenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Angelegt>, crate::Error> {
+    ) -> Result<crate::Outcome<Angelegt>, crate::Error> {
         self.command("mandant.create", payload, opts).await
     }
     /// Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.
@@ -14948,7 +14948,7 @@ impl crate::Client {
         &self,
         payload: &NurPasswort,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<MandantGeloescht>, crate::Error> {
+    ) -> Result<crate::Outcome<MandantGeloescht>, crate::Error> {
         self.command("mandant.delete", payload, opts).await
     }
     /// Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.
@@ -14956,7 +14956,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Export>, crate::Error> {
+    ) -> Result<crate::Outcome<Export>, crate::Error> {
         self.command("mandant.export", payload, opts).await
     }
     /// Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.
@@ -14964,7 +14964,7 @@ impl crate::Client {
         &self,
         payload: &StammdatenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<StammdatenGesetzt>, crate::Error> {
+    ) -> Result<crate::Outcome<StammdatenGesetzt>, crate::Error> {
         self.command("master_data.set", payload, opts).await
     }
     /// Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.
@@ -14972,7 +14972,7 @@ impl crate::Client {
         &self,
         payload: &AbPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbPayload>, crate::Error> {
+    ) -> Result<crate::Outcome<AbPayload>, crate::Error> {
         self.command("master_data.set_from", payload, opts).await
     }
     /// Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
@@ -14980,7 +14980,7 @@ impl crate::Client {
         &self,
         payload: &DifferenzPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.accept_difference", payload, opts).await
     }
     /// Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result.
@@ -14988,7 +14988,7 @@ impl crate::Client {
         &self,
         payload: &UmstiegDateiPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<DateiAufgenommen>, crate::Error> {
+    ) -> Result<crate::Outcome<DateiAufgenommen>, crate::Error> {
         self.command("migration.add_file", payload, opts).await
     }
     /// Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).
@@ -14996,7 +14996,7 @@ impl crate::Client {
         &self,
         payload: &UmstiegMeldungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.answer_filing", payload, opts).await
     }
     /// Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.
@@ -15004,7 +15004,7 @@ impl crate::Client {
         &self,
         payload: &ZeilePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.answer_row", payload, opts).await
     }
     /// Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.
@@ -15012,7 +15012,7 @@ impl crate::Client {
         &self,
         payload: &AnwendenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Angewendet>, crate::Error> {
+    ) -> Result<crate::Outcome<Angewendet>, crate::Error> {
         self.command("migration.apply", payload, opts).await
     }
     /// Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.
@@ -15020,7 +15020,7 @@ impl crate::Client {
         &self,
         payload: &UmstiegZuordnenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.assign", payload, opts).await
     }
     /// Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day.
@@ -15028,7 +15028,7 @@ impl crate::Client {
         &self,
         payload: &UmstiegAnlegenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegAngelegt>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegAngelegt>, crate::Error> {
         self.command("migration.create", payload, opts).await
     }
     /// Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
@@ -15036,7 +15036,7 @@ impl crate::Client {
         &self,
         payload: &DateiEntfernenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.remove_file", payload, opts).await
     }
     /// Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew.
@@ -15044,7 +15044,7 @@ impl crate::Client {
         &self,
         payload: &UmstiegZuruecknehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZurueckgenommen>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZurueckgenommen>, crate::Error> {
         self.command("migration.roll_back", payload, opts).await
     }
     /// Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben).
@@ -15052,7 +15052,7 @@ impl crate::Client {
         &self,
         payload: &SaldenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<SaldenGesetzt>, crate::Error> {
+    ) -> Result<crate::Outcome<SaldenGesetzt>, crate::Error> {
         self.command("migration.set_balances", payload, opts).await
     }
     /// Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter.
@@ -15060,7 +15060,7 @@ impl crate::Client {
         &self,
         payload: &ChecklistePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.set_checklist", payload, opts).await
     }
     /// Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied.
@@ -15068,7 +15068,7 @@ impl crate::Client {
         &self,
         payload: &KontoPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UmstiegZugeordnet>, crate::Error> {
+    ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.set_konto", payload, opts).await
     }
     /// Takes over a Hinweis: writes its proposed Angabe with the origin hinweis.
@@ -15076,7 +15076,7 @@ impl crate::Client {
         &self,
         payload: &EstIdPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<PrivatUebernommen>, crate::Error> {
+    ) -> Result<crate::Outcome<PrivatUebernommen>, crate::Error> {
         self.command("notice.adopt", payload, opts).await
     }
     /// Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.
@@ -15084,7 +15084,7 @@ impl crate::Client {
         &self,
         payload: &AusBelegPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AusBelegOut>, crate::Error> {
+    ) -> Result<crate::Outcome<AusBelegOut>, crate::Error> {
         self.command("notice.create_from_beleg", payload, opts).await
     }
     /// Sets a Hinweis aside ("Nicht relevant"), or takes that back.
@@ -15092,7 +15092,7 @@ impl crate::Client {
         &self,
         payload: &BeiseitePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EstZustand>, crate::Error> {
+    ) -> Result<crate::Outcome<EstZustand>, crate::Error> {
         self.command("notice.dismiss", payload, opts).await
     }
     /// Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without).
@@ -15100,7 +15100,7 @@ impl crate::Client {
         &self,
         payload: &HinweisPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<HinweisOut>, crate::Error> {
+    ) -> Result<crate::Outcome<HinweisOut>, crate::Error> {
         self.command("notice.record", payload, opts).await
     }
     /// Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).
@@ -15108,7 +15108,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<BenachrichtigungFaellig>, crate::Error> {
+    ) -> Result<crate::Outcome<BenachrichtigungFaellig>, crate::Error> {
         self.command("notification.check_fristen", payload, opts).await
     }
     /// Mark your notifications read (the given ones, or all).
@@ -15116,7 +15116,7 @@ impl crate::Client {
         &self,
         payload: &GelesenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<BenachrichtigungGelesen>, crate::Error> {
+    ) -> Result<crate::Outcome<BenachrichtigungGelesen>, crate::Error> {
         self.command("notification.mark_read", payload, opts).await
     }
     /// Change your notification preferences.
@@ -15124,7 +15124,7 @@ impl crate::Client {
         &self,
         payload: &BenachrichtigungSetzenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<BenachrichtigungEinstellungen>, crate::Error> {
+    ) -> Result<crate::Outcome<BenachrichtigungEinstellungen>, crate::Error> {
         self.command("notification.set_settings", payload, opts).await
     }
     /// Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.
@@ -15132,7 +15132,7 @@ impl crate::Client {
         &self,
         payload: &ZustimmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Weiterleitung>, crate::Error> {
+    ) -> Result<crate::Outcome<Weiterleitung>, crate::Error> {
         self.command("oauth.consent", payload, opts).await
     }
     /// Takes a duty set aside up again.
@@ -15140,7 +15140,7 @@ impl crate::Client {
         &self,
         payload: &AufnehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kalender>, crate::Error> {
+    ) -> Result<crate::Outcome<Kalender>, crate::Error> {
         self.command("obligation.restore", payload, opts).await
     }
     /// Sets a duty of the calendar aside ("betrifft mich nicht") with a required reason; it stays visible and can be taken up again.
@@ -15148,7 +15148,7 @@ impl crate::Client {
         &self,
         payload: &ZuruecklegenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kalender>, crate::Error> {
+    ) -> Result<crate::Outcome<Kalender>, crate::Error> {
         self.command("obligation.set_aside", payload, opts).await
     }
     /// Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.
@@ -15156,7 +15156,7 @@ impl crate::Client {
         &self,
         payload: &AngabenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Kalender>, crate::Error> {
+    ) -> Result<crate::Outcome<Kalender>, crate::Error> {
         self.command("obligation.set_inputs", payload, opts).await
     }
     /// Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (receivable.write_off).
@@ -15164,7 +15164,7 @@ impl crate::Client {
         &self,
         payload: &ErlassenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Ausgebucht>, crate::Error> {
+    ) -> Result<crate::Outcome<Ausgebucht>, crate::Error> {
         self.command("open_item.write_off_remainder", payload, opts).await
     }
     /// Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
@@ -15172,7 +15172,7 @@ impl crate::Client {
         &self,
         payload: &OrgankreisPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<OrgankreisAntwort>, crate::Error> {
+    ) -> Result<crate::Outcome<OrgankreisAntwort>, crate::Error> {
         self.command("organkreis.answer", payload, opts).await
     }
     /// Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.
@@ -15180,7 +15180,7 @@ impl crate::Client {
         &self,
         payload: &ZugriffId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Uebertragen>, crate::Error> {
+    ) -> Result<crate::Outcome<Uebertragen>, crate::Error> {
         self.command("ownership.transfer", payload, opts).await
     }
     /// The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
@@ -15188,7 +15188,7 @@ impl crate::Client {
         &self,
         payload: &VerbindlichkeitPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Ausgebucht>, crate::Error> {
+    ) -> Result<crate::Outcome<Ausgebucht>, crate::Error> {
         self.command("payable.write_off", payload, opts).await
     }
     /// Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
@@ -15196,7 +15196,7 @@ impl crate::Client {
         &self,
         payload: &ZahlungEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZahlungErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<ZahlungErfasst>, crate::Error> {
         self.command("payment.record", payload, opts).await
     }
     /// Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
@@ -15204,7 +15204,7 @@ impl crate::Client {
         &self,
         payload: &KirchensteuersatzPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LohnOk>, crate::Error> {
+    ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
         self.command("payroll.confirm_kirchensteuer_rate", payload, opts).await
     }
     /// Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
@@ -15212,7 +15212,7 @@ impl crate::Client {
         &self,
         payload: &LohnZahlungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LohnZahlungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<LohnZahlungVermerkt>, crate::Error> {
         self.command("payroll.record_payment", payload, opts).await
     }
     /// Take back a payment recorded with payroll.record_payment: Storno of its Buchung; the item is open again.
@@ -15220,7 +15220,7 @@ impl crate::Client {
         &self,
         payload: &LohnZahlungZuruecknehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LohnZahlungZurueckgenommen>, crate::Error> {
+    ) -> Result<crate::Outcome<LohnZahlungZurueckgenommen>, crate::Error> {
         self.command("payroll.roll_back_payment", payload, opts).await
     }
     /// Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
@@ -15228,7 +15228,7 @@ impl crate::Client {
         &self,
         payload: &EinstellungenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LohnOk>, crate::Error> {
+    ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
         self.command("payroll.set_settings", payload, opts).await
     }
     /// Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one.
@@ -15236,7 +15236,7 @@ impl crate::Client {
         &self,
         payload: &MonatPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LohnKorrigiert>, crate::Error> {
+    ) -> Result<crate::Outcome<LohnKorrigiert>, crate::Error> {
         self.command("payroll_run.correct", payload, opts).await
     }
     /// Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by payroll_run.correct.
@@ -15244,7 +15244,7 @@ impl crate::Client {
         &self,
         payload: &AbrechnenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Abgerechnet>, crate::Error> {
+    ) -> Result<crate::Outcome<Abgerechnet>, crate::Error> {
         self.command("payroll_run.finalize", payload, opts).await
     }
     /// Add the second Person to a natürliche Person (Zusammenveranlagung).
@@ -15252,7 +15252,7 @@ impl crate::Client {
         &self,
         payload: &PersonNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Id>, crate::Error> {
+    ) -> Result<crate::Outcome<Id>, crate::Error> {
         self.command("person.create", payload, opts).await
     }
     /// Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
@@ -15260,7 +15260,7 @@ impl crate::Client {
         &self,
         payload: &EstIdPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EstIdOut>, crate::Error> {
+    ) -> Result<crate::Outcome<EstIdOut>, crate::Error> {
         self.command("private.remove_master_record", payload, opts).await
     }
     /// Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.
@@ -15268,7 +15268,7 @@ impl crate::Client {
         &self,
         payload: &StammPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EstIdOut>, crate::Error> {
+    ) -> Result<crate::Outcome<EstIdOut>, crate::Error> {
         self.command("private.set_master_record", payload, opts).await
     }
     /// Archive a Produkt: no longer offered in the editor.
@@ -15276,7 +15276,7 @@ impl crate::Client {
         &self,
         payload: &ProduktId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Produkt>, crate::Error> {
+    ) -> Result<crate::Outcome<Produkt>, crate::Error> {
         self.command("product.archive", payload, opts).await
     }
     /// Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate.
@@ -15284,7 +15284,7 @@ impl crate::Client {
         &self,
         payload: &ProduktEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Produkt>, crate::Error> {
+    ) -> Result<crate::Outcome<Produkt>, crate::Error> {
         self.command("product.create", payload, opts).await
     }
     /// Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung.
@@ -15292,7 +15292,7 @@ impl crate::Client {
         &self,
         payload: &ProduktEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Produkt>, crate::Error> {
+    ) -> Result<crate::Outcome<Produkt>, crate::Error> {
         self.command("product.update", payload, opts).await
     }
     /// Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.
@@ -15300,7 +15300,7 @@ impl crate::Client {
         &self,
         payload: &FesthaltenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Pruefvermerk>, crate::Error> {
+    ) -> Result<crate::Outcome<Pruefvermerk>, crate::Error> {
         self.command("pruefvermerk.record", payload, opts).await
     }
     /// Register this browser's push subscription for your notifications.
@@ -15308,7 +15308,7 @@ impl crate::Client {
         &self,
         payload: &AboPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<PushId>, crate::Error> {
+    ) -> Result<crate::Outcome<PushId>, crate::Error> {
         self.command("push.subscribe", payload, opts).await
     }
     /// Remove a push subscription.
@@ -15316,7 +15316,7 @@ impl crate::Client {
         &self,
         payload: &PushId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<PushId>, crate::Error> {
+    ) -> Result<crate::Outcome<PushId>, crate::Error> {
         self.command("push.unsubscribe", payload, opts).await
     }
     /// Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.
@@ -15324,7 +15324,7 @@ impl crate::Client {
         &self,
         payload: &EingangAntwortPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Beantwortet>, crate::Error> {
+    ) -> Result<crate::Outcome<Beantwortet>, crate::Error> {
         self.command("question.answer", payload, opts).await
     }
     /// Withdraw an open Rückfrage; the Vorgang returns to the state before it.
@@ -15332,7 +15332,7 @@ impl crate::Client {
         &self,
         payload: &RueckfrageId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<EingangZurueckgezogen>, crate::Error> {
+    ) -> Result<crate::Outcome<EingangZurueckgezogen>, crate::Error> {
         self.command("question.withdraw", payload, opts).await
     }
     /// Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position).
@@ -15340,7 +15340,7 @@ impl crate::Client {
         &self,
         payload: &AngebotId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+    ) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.command("quote.convert_to_invoice", payload, opts).await
     }
     /// Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books.
@@ -15348,7 +15348,7 @@ impl crate::Client {
         &self,
         payload: &AngebotEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Angebot>, crate::Error> {
+    ) -> Result<crate::Outcome<Angebot>, crate::Error> {
         self.command("quote.create", payload, opts).await
     }
     /// Set an Angebot offen, angenommen or abgelehnt.
@@ -15356,7 +15356,7 @@ impl crate::Client {
         &self,
         payload: &StatusPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Angebot>, crate::Error> {
+    ) -> Result<crate::Outcome<Angebot>, crate::Error> {
         self.command("quote.set_status", payload, opts).await
     }
     /// Change an Angebot (angebot_id and the fields sent).
@@ -15364,7 +15364,7 @@ impl crate::Client {
         &self,
         payload: &AngebotEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Angebot>, crate::Error> {
+    ) -> Result<crate::Outcome<Angebot>, crate::Error> {
         self.command("quote.update", payload, opts).await
     }
     /// Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal.
@@ -15372,7 +15372,7 @@ impl crate::Client {
         &self,
         payload: &AusbuchenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Ausgebucht>, crate::Error> {
+    ) -> Result<crate::Outcome<Ausgebucht>, crate::Error> {
         self.command("receivable.write_off", payload, opts).await
     }
     /// The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.
@@ -15380,7 +15380,7 @@ impl crate::Client {
         &self,
         payload: &FixkostenBelegPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Erfuellt>, crate::Error> {
+    ) -> Result<crate::Outcome<Erfuellt>, crate::Error> {
         self.command("recurring_expense.assign_beleg", payload, opts).await
     }
     /// Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.
@@ -15388,7 +15388,7 @@ impl crate::Client {
         &self,
         payload: &FixkostenKlaerenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<FixkostenGeklaert>, crate::Error> {
+    ) -> Result<crate::Outcome<FixkostenGeklaert>, crate::Error> {
         self.command("recurring_expense.clarify_deviation", payload, opts).await
     }
     /// Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice.
@@ -15396,7 +15396,7 @@ impl crate::Client {
         &self,
         payload: &LaufId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Erfuellt>, crate::Error> {
+    ) -> Result<crate::Outcome<Erfuellt>, crate::Error> {
         self.command("recurring_expense.confirm_received", payload, opts).await
     }
     /// Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.
@@ -15404,7 +15404,7 @@ impl crate::Client {
         &self,
         payload: &FixkostenEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Fixkosten>, crate::Error> {
+    ) -> Result<crate::Outcome<Fixkosten>, crate::Error> {
         self.command("recurring_expense.create", payload, opts).await
     }
     /// End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented.
@@ -15412,7 +15412,7 @@ impl crate::Client {
         &self,
         payload: &FixkostenBeendenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Fixkosten>, crate::Error> {
+    ) -> Result<crate::Outcome<Fixkosten>, crate::Error> {
         self.command("recurring_expense.end", payload, opts).await
     }
     /// One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.
@@ -15420,7 +15420,7 @@ impl crate::Client {
         &self,
         payload: &FixkostenAusfuehrenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<FixLauf>, crate::Error> {
+    ) -> Result<crate::Outcome<FixLauf>, crate::Error> {
         self.command("recurring_expense.execute", payload, opts).await
     }
     /// Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.
@@ -15428,7 +15428,7 @@ impl crate::Client {
         &self,
         payload: &ErgaenzenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Fixkosten>, crate::Error> {
+    ) -> Result<crate::Outcome<Fixkosten>, crate::Error> {
         self.command("recurring_expense.supplement_inputs", payload, opts).await
     }
     /// Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.
@@ -15436,7 +15436,7 @@ impl crate::Client {
         &self,
         payload: &FixkostenAendernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Fixkosten>, crate::Error> {
+    ) -> Result<crate::Outcome<Fixkosten>, crate::Error> {
         self.command("recurring_expense.update", payload, opts).await
     }
     /// Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it.
@@ -15444,7 +15444,7 @@ impl crate::Client {
         &self,
         payload: &SerieEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Serie>, crate::Error> {
+    ) -> Result<crate::Outcome<Serie>, crate::Error> {
         self.command("recurring_invoice.create", payload, opts).await
     }
     /// One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.
@@ -15452,7 +15452,7 @@ impl crate::Client {
         &self,
         payload: &SerieAusfuehrenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Ausgefuehrt>, crate::Error> {
+    ) -> Result<crate::Outcome<Ausgefuehrt>, crate::Error> {
         self.command("recurring_invoice.execute", payload, opts).await
     }
     /// Pause a series: it creates nothing until it is resumed.
@@ -15460,7 +15460,7 @@ impl crate::Client {
         &self,
         payload: &SerieId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Serie>, crate::Error> {
+    ) -> Result<crate::Outcome<Serie>, crate::Error> {
         self.command("recurring_invoice.pause", payload, opts).await
     }
     /// Resume a paused series; the runs missed while paused are not caught up.
@@ -15468,7 +15468,7 @@ impl crate::Client {
         &self,
         payload: &SerieId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Serie>, crate::Error> {
+    ) -> Result<crate::Outcome<Serie>, crate::Error> {
         self.command("recurring_invoice.resume", payload, opts).await
     }
     /// Change a series (serie_id and the fields sent); applies from the next run.
@@ -15476,7 +15476,7 @@ impl crate::Client {
         &self,
         payload: &SerieEingabe,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Serie>, crate::Error> {
+    ) -> Result<crate::Outcome<Serie>, crate::Error> {
         self.command("recurring_invoice.update", payload, opts).await
     }
     /// Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else.
@@ -15484,7 +15484,7 @@ impl crate::Client {
         &self,
         payload: &AnfragePayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Angefragt>, crate::Error> {
+    ) -> Result<crate::Outcome<Angefragt>, crate::Error> {
         self.command("release.request", payload, opts).await
     }
     /// Switch a Regel on; warns regel_ungetestet without a test run of its current definition.
@@ -15492,7 +15492,7 @@ impl crate::Client {
         &self,
         payload: &AktivierenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Automatisierungsregel>, crate::Error> {
+    ) -> Result<crate::Outcome<Automatisierungsregel>, crate::Error> {
         self.command("rule.activate", payload, opts).await
     }
     /// Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang.
@@ -15500,7 +15500,7 @@ impl crate::Client {
         &self,
         payload: &ErneutPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Erneut>, crate::Error> {
+    ) -> Result<crate::Outcome<Erneut>, crate::Error> {
         self.command("rule.apply_again", payload, opts).await
     }
     /// Create a Regel (trigger, condition, action); it is off until rule.activate.
@@ -15508,7 +15508,7 @@ impl crate::Client {
         &self,
         payload: &RegelAnlegenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Automatisierungsregel>, crate::Error> {
+    ) -> Result<crate::Outcome<Automatisierungsregel>, crate::Error> {
         self.command("rule.create", payload, opts).await
     }
     /// Pause a Regel: it issues nothing until switched on again.
@@ -15516,7 +15516,7 @@ impl crate::Client {
         &self,
         payload: &RegelPausierenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Automatisierungsregel>, crate::Error> {
+    ) -> Result<crate::Outcome<Automatisierungsregel>, crate::Error> {
         self.command("rule.pause", payload, opts).await
     }
     /// Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.
@@ -15524,7 +15524,7 @@ impl crate::Client {
         &self,
         payload: &ZuruecknehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Zurueckgenommen>, crate::Error> {
+    ) -> Result<crate::Outcome<Zurueckgenommen>, crate::Error> {
         self.command("rule.roll_back", payload, opts).await
     }
     /// Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only).
@@ -15532,7 +15532,7 @@ impl crate::Client {
         &self,
         payload: &RuecknahmeVormerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Vorgemerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<Vorgemerkt>, crate::Error> {
         self.command("rule.stage_rollback", payload, opts).await
     }
     /// Change a Regel; one paused by the loop limit may be switched on again afterwards.
@@ -15540,7 +15540,7 @@ impl crate::Client {
         &self,
         payload: &RegelAendernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Automatisierungsregel>, crate::Error> {
+    ) -> Result<crate::Outcome<Automatisierungsregel>, crate::Error> {
         self.command("rule.update", payload, opts).await
     }
     /// End one of your sessions, for example on a lost device.
@@ -15548,7 +15548,7 @@ impl crate::Client {
         &self,
         payload: &SitzungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountBeendet>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountBeendet>, crate::Error> {
         self.command("session.end", payload, opts).await
     }
     /// Sign out everywhere: end every session of your Account, this one included.
@@ -15556,7 +15556,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AlleBeendet>, crate::Error> {
+    ) -> Result<crate::Outcome<AlleBeendet>, crate::Error> {
         self.command("session.end_all", payload, opts).await
     }
     /// Sign in with e-mail, password and, if on, the second factor; returns a session token.
@@ -15564,7 +15564,7 @@ impl crate::Client {
         &self,
         payload: &AnmeldenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<SitzungNeu>, crate::Error> {
+    ) -> Result<crate::Outcome<SitzungNeu>, crate::Error> {
         self.command("session.sign_in", payload, opts).await
     }
     /// Sign out: end the session this call comes with.
@@ -15572,7 +15572,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AccountBeendet>, crate::Error> {
+    ) -> Result<crate::Outcome<AccountBeendet>, crate::Error> {
         self.command("session.sign_out", payload, opts).await
     }
     /// Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.
@@ -15580,7 +15580,7 @@ impl crate::Client {
         &self,
         payload: &SvzPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<SvzErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<SvzErfasst>, crate::Error> {
         self.command("sondervorauszahlung.record", payload, opts).await
     }
     /// Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.
@@ -15588,7 +15588,7 @@ impl crate::Client {
         &self,
         payload: &EingereichtPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einreichung>, crate::Error> {
+    ) -> Result<crate::Outcome<Einreichung>, crate::Error> {
         self.command("submission.mark_as_submitted", payload, opts).await
     }
     /// Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.
@@ -15596,7 +15596,7 @@ impl crate::Client {
         &self,
         payload: &VorbereitenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einreichung>, crate::Error> {
+    ) -> Result<crate::Outcome<Einreichung>, crate::Error> {
         self.command("submission.prepare", payload, opts).await
     }
     /// Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.
@@ -15604,7 +15604,7 @@ impl crate::Client {
         &self,
         payload: &EinreichungAntwortPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einreichung>, crate::Error> {
+    ) -> Result<crate::Outcome<Einreichung>, crate::Error> {
         self.command("submission.record_answer", payload, opts).await
     }
     /// Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.
@@ -15612,7 +15612,7 @@ impl crate::Client {
         &self,
         payload: &EinreichungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einreichung>, crate::Error> {
+    ) -> Result<crate::Outcome<Einreichung>, crate::Error> {
         self.command("submission.release", payload, opts).await
     }
     /// Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.
@@ -15620,7 +15620,7 @@ impl crate::Client {
         &self,
         payload: &EinreichungAendernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Einreichung>, crate::Error> {
+    ) -> Result<crate::Outcome<Einreichung>, crate::Error> {
         self.command("submission.update", payload, opts).await
     }
     /// Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it.
@@ -15628,7 +15628,7 @@ impl crate::Client {
         &self,
         payload: &SvMeldungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<SvMeldungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<SvMeldungVermerkt>, crate::Error> {
         self.command("sv_meldung.record", payload, opts).await
     }
     /// Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
@@ -15636,7 +15636,7 @@ impl crate::Client {
         &self,
         payload: &SvMeldungZuruecknehmenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<LohnOk>, crate::Error> {
+    ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
         self.command("sv_meldung.roll_back", payload, opts).await
     }
     /// Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.
@@ -15644,7 +15644,7 @@ impl crate::Client {
         &self,
         payload: &AbgleichenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZahlungsplanVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<ZahlungsplanVermerkt>, crate::Error> {
         self.command("tax_payment.reconcile", payload, opts).await
     }
     /// Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.
@@ -15652,7 +15652,7 @@ impl crate::Client {
         &self,
         payload: &ZahlungsplanVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZahlungsplanVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<ZahlungsplanVermerkt>, crate::Error> {
         self.command("tax_payment.record", payload, opts).await
     }
     /// Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope.
@@ -15660,7 +15660,7 @@ impl crate::Client {
         &self,
         payload: &EinstellenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Eingestellt>, crate::Error> {
+    ) -> Result<crate::Outcome<Eingestellt>, crate::Error> {
         self.command("tax_return.configure", payload, opts).await
     }
     /// Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.
@@ -15668,7 +15668,7 @@ impl crate::Client {
         &self,
         payload: &EstJahr,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<JahrOut>, crate::Error> {
+    ) -> Result<crate::Outcome<JahrOut>, crate::Error> {
         self.command("tax_return.create", payload, opts).await
     }
     /// Marks a section of the interview as done, or reopens it.
@@ -15676,7 +15676,7 @@ impl crate::Client {
         &self,
         payload: &AbschnittPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschnittOut>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschnittOut>, crate::Error> {
         self.command("tax_return.set_section", payload, opts).await
     }
     /// Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again.
@@ -15684,7 +15684,7 @@ impl crate::Client {
         &self,
         payload: &UmbuchenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Umgebucht>, crate::Error> {
+    ) -> Result<crate::Outcome<Umgebucht>, crate::Error> {
         self.command("umsatzsteuer.reclassify_not_due", payload, opts).await
     }
     /// Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent.
@@ -15692,7 +15692,7 @@ impl crate::Client {
         &self,
         payload: &ErklaerungVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ErklaerungVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<ErklaerungVermerkt>, crate::Error> {
         self.command("umsatzsteuererklaerung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -15701,7 +15701,7 @@ impl crate::Client {
         &self,
         payload: &ErklaerungExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ErklaerungExternErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<ErklaerungExternErfasst>, crate::Error> {
         self.command("umsatzsteuererklaerung.record_external", payload, opts)
             .await
     }
@@ -15710,7 +15710,7 @@ impl crate::Client {
         &self,
         payload: &ErklaerungFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ErklaerungFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<ErklaerungFreigegeben>, crate::Error> {
         self.command("umsatzsteuererklaerung.release", payload, opts).await
     }
     /// Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket.
@@ -15718,7 +15718,7 @@ impl crate::Client {
         &self,
         payload: &ErklaerungJahrPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ErklaerungBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<ErklaerungBegonnen>, crate::Error> {
         self.command("umsatzsteuererklaerung.transmit", payload, opts).await
     }
     /// Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
@@ -15726,7 +15726,7 @@ impl crate::Client {
         &self,
         payload: &PartnerPruefenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<UstIdErgebnis>, crate::Error> {
+    ) -> Result<crate::Outcome<UstIdErgebnis>, crate::Error> {
         self.command("ust_idnr.check", payload, opts).await
     }
     /// The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template.
@@ -15734,7 +15734,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<PruefungDateien>, crate::Error> {
+    ) -> Result<crate::Outcome<PruefungDateien>, crate::Error> {
         self.command("verfahrensdokumentation.export", payload, opts).await
     }
     /// Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
@@ -15742,7 +15742,7 @@ impl crate::Client {
         &self,
         payload: &Leer,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
+    ) -> Result<crate::Outcome<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.check", payload, opts).await
     }
     /// Switch a paused webhook on again.
@@ -15750,7 +15750,7 @@ impl crate::Client {
         &self,
         payload: &WebhookId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Webhook>, crate::Error> {
+    ) -> Result<crate::Outcome<Webhook>, crate::Error> {
         self.command("webhook.activate", payload, opts).await
     }
     /// Subscribe a URL to event types; every delivery is signed with the secret shown once.
@@ -15758,7 +15758,7 @@ impl crate::Client {
         &self,
         payload: &WebhookAnlegenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geheimnis>, crate::Error> {
+    ) -> Result<crate::Outcome<Geheimnis>, crate::Error> {
         self.command("webhook.create", payload, opts).await
     }
     /// Remove a webhook; its deliveries stay recorded.
@@ -15766,7 +15766,7 @@ impl crate::Client {
         &self,
         payload: &WebhookId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<WebhookId>, crate::Error> {
+    ) -> Result<crate::Outcome<WebhookId>, crate::Error> {
         self.command("webhook.delete", payload, opts).await
     }
     /// Pause a webhook: nothing is delivered to it until it is switched on.
@@ -15774,7 +15774,7 @@ impl crate::Client {
         &self,
         payload: &WebhookPausierenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Webhook>, crate::Error> {
+    ) -> Result<crate::Outcome<Webhook>, crate::Error> {
         self.command("webhook.pause", payload, opts).await
     }
     /// Replace the signing secret of a webhook; the new one is shown once.
@@ -15782,7 +15782,7 @@ impl crate::Client {
         &self,
         payload: &WebhookId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Geheimnis>, crate::Error> {
+    ) -> Result<crate::Outcome<Geheimnis>, crate::Error> {
         self.command("webhook.rotate_secret", payload, opts).await
     }
     /// Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.message.
@@ -15790,7 +15790,7 @@ impl crate::Client {
         &self,
         payload: &SendenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<WebhookId>, crate::Error> {
+    ) -> Result<crate::Outcome<WebhookId>, crate::Error> {
         self.command("webhook.send", payload, opts).await
     }
     /// Change the URL, the event types or the description of a webhook.
@@ -15798,7 +15798,7 @@ impl crate::Client {
         &self,
         payload: &WebhookAendernPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Webhook>, crate::Error> {
+    ) -> Result<crate::Outcome<Webhook>, crate::Error> {
         self.command("webhook.update", payload, opts).await
     }
     /// Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for year.festschreiben.
@@ -15806,7 +15806,7 @@ impl crate::Client {
         &self,
         payload: &FestschreibenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gesperrt>, crate::Error> {
+    ) -> Result<crate::Outcome<Gesperrt>, crate::Error> {
         self.command("year.complete_amendment", payload, opts).await
     }
     /// Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.
@@ -15814,7 +15814,7 @@ impl crate::Client {
         &self,
         payload: &FestschreibenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gesperrt>, crate::Error> {
+    ) -> Result<crate::Outcome<Gesperrt>, crate::Error> {
         self.command("year.festschreiben", payload, opts).await
     }
     /// Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.
@@ -15822,7 +15822,7 @@ impl crate::Client {
         &self,
         payload: &BerichtigungPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<AbschlussErfasst>, crate::Error> {
+    ) -> Result<crate::Outcome<AbschlussErfasst>, crate::Error> {
         self.command("year.start_amendment", payload, opts).await
     }
     /// Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked. Refused when a line changed since the Freigabe.
@@ -15830,7 +15830,7 @@ impl crate::Client {
         &self,
         payload: &ZmVermerkenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZmVermerkt>, crate::Error> {
+    ) -> Result<crate::Outcome<ZmVermerkt>, crate::Error> {
         self.command("zusammenfassende_meldung.mark_as_transmitted", payload, opts)
             .await
     }
@@ -15839,7 +15839,7 @@ impl crate::Client {
         &self,
         payload: &ZmExternPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZmExtern>, crate::Error> {
+    ) -> Result<crate::Outcome<ZmExtern>, crate::Error> {
         self.command("zusammenfassende_meldung.record_external", payload, opts)
             .await
     }
@@ -15848,7 +15848,7 @@ impl crate::Client {
         &self,
         payload: &ZmFreigebenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZmFreigegeben>, crate::Error> {
+    ) -> Result<crate::Outcome<ZmFreigegeben>, crate::Error> {
         self.command("zusammenfassende_meldung.release", payload, opts).await
     }
     /// Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
@@ -15856,7 +15856,7 @@ impl crate::Client {
         &self,
         payload: &ZmPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<ZmBegonnen>, crate::Error> {
+    ) -> Result<crate::Outcome<ZmBegonnen>, crate::Error> {
         self.command("zusammenfassende_meldung.transmit", payload, opts).await
     }
     /// List the Commands and queries you can use on this Mandant (MCP tools follow it).

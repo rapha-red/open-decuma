@@ -320,7 +320,7 @@ class Rust:
         for o in ops:
             p = f"&{o['payload']}" if o["payload"] else "&Leer"
             r = self.ty(o["result"], o["name"])
-            r = f"crate::Ergebnis<{r}>" if o["kind"] == "commands" else r
+            r = f"crate::Outcome<{r}>" if o["kind"] == "commands" else r
             methods += doc_lines(o["summary"], "    ", "/// ")
             if o["kind"] == "commands":
                 methods += [

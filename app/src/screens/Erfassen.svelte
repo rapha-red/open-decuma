@@ -43,7 +43,7 @@
   async function partnerVon(): Promise<string | undefined> {
     if (partnerId !== NEU) return partnerId || undefined
     const p = await command('business_partner.create', { rollen: ['lieferant'], name: f.aussteller.trim() } as never)
-    partnerId = p.geschaeftspartner_id
+    partnerId = p.business_partner_id
     return partnerId
   }
 
@@ -113,7 +113,7 @@
 <Sheet title={t('erfassen.titel')} sub={belegId ? t('erfassen.sub.beleg') : t('erfassen.sub.eigenbeleg')} close={schliessen} trail={[[t('nav.eingang'), schliessen]]} wide>
   <form id="erfassen" class="vorgang" onsubmit={buchen}>
     {#if belegId}
-      {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{:else}<div class="dokument"></div>{/if}
+      {#if beleg}<Dokument seiten={beleg.pages} name={`beleg-${beleg.number}`} />{:else}<div class="dokument"></div>{/if}
     {/if}
     <div class:breit={!belegId}>
       <label class="field"><span><Glosse text={t('beleg.feld.aussteller')} imLink /></span><input bind:value={f.aussteller} autocomplete="off" /></label>

@@ -31,7 +31,7 @@
   let bildLogo = $state<string | null>(null)
   liste<Partner>('business_partner.list', { filter: { role: ['kunde'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   liste<Produkt>('product.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (produkte = r.rows), () => {})
-  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {})
+  kategorien().then((k) => (kats = k.filter((x) => x.direction === 'einnahme')), () => {})
   query('invoice_details.get', {}).then(
     async (a) => ((angaben = a), (bildLogo = await logo(a.logo))),
     () => {},
@@ -39,9 +39,9 @@
 
   const start = untrack(() => entwurf)
   let r = $state<Rechnung | null>(start)
-  let kunde = $state(start?.kunde.geschaeftspartner_id ?? '')
+  let kunde = $state(start?.customer.business_partner_id ?? '')
   let zeilen = $state<Zeile[]>(
-    start?.positionen.map((p) => ({ produkt_id: p.produkt_id ?? FREI, bezeichnung: p.bezeichnung, menge: String(p.menge), einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.produkt_id ? '' : p.kategorie })) ?? [
+    start?.positionen.map((p) => ({ produkt_id: p.produkt_id ?? FREI, bezeichnung: p.name, menge: String(p.menge), einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.produkt_id ? '' : p.category })) ?? [
       { produkt_id: FREI, bezeichnung: '', menge: '1', einheit: '', preis: '', kategorie: '' },
     ],
   )
@@ -92,7 +92,7 @@
       const json = JSON.stringify(e)
       if (!kunde || !e.positionen.length || json === gespeichert) return
       try {
-        r = r ? await command('invoice.update_draft', { rechnung_id: r.rechnung_id, ...e } as never) : await command('invoice.create_draft', e as never)
+        r = r ? await command('invoice.update_draft', { rechnung_id: r.invoice_id, ...e } as never) : await command('invoice.create_draft', e as never)
         gespeichert = json
         error = null
       } catch (err) {
@@ -112,7 +112,7 @@
   // ---- issuing and sending ----
   let frage = $state<'senden' | 'ausstellen' | null>(null)
   let offen = $state(false)
-  const kundeJetzt = $derived(kunden.find((k) => k.geschaeftspartner_id === kunde))
+  const kundeJetzt = $derived(kunden.find((k) => k.business_partner_id === kunde))
   const mail = $derived(angaben?.mail_konfiguriert ?? true)
   async function bereit() {
     clearTimeout(timer)
@@ -126,19 +126,19 @@
   }
   async function ausstellen() {
     await bereit()
-    const a = await command('invoice.issue', { rechnung_id: r!.rechnung_id }, { idempotencyKey: `ausstellen-${r!.rechnung_id}` })
+    const a = await command('invoice.issue', { invoice_id: r!.invoice_id }, { idempotencyKey: `ausstellen-${r!.invoice_id}` })
     let w: Warnung[] = a.warnungen ?? []
     if (frage === 'senden') {
       try {
-        const s = await command('invoice.send', { rechnung_id: r!.rechnung_id })
-        toast(t(s.zustand === 'nicht_zugestellt' ? 're.nicht_zugestellt' : 're.gesendet', { nr: a.nummer ?? '' }))
+        const s = await command('invoice.send', { invoice_id: r!.invoice_id })
+        toast(t(s.state === 'nicht_zugestellt' ? 're.nicht_zugestellt' : 're.gesendet', { nr: a.number ?? '' }))
       } catch (err) {
         // Issued anyway: the Rechnung opens and shows why it was not sent.
         w = [...w, { code: 'senden', text: err instanceof Error ? err.message : String(err) }]
       }
-    } else toast(t('re.ausgestellt', { nr: a.nummer ?? '' }))
+    } else toast(t('re.ausgestellt', { nr: a.number ?? '' }))
     hinweis.warnungen = w
-    go(`/einnahmen/rechnungen/${r!.rechnung_id}`)
+    go(`/einnahmen/rechnungen/${r!.invoice_id}`)
     fertig?.()
   }
   async function speichern() {
@@ -154,14 +154,14 @@
     try {
       clearTimeout(timer)
       await laeuft
-      if (r) await command('invoice.delete_draft', { rechnung_id: r.rechnung_id })
+      if (r) await command('invoice.delete_draft', { invoice_id: r.invoice_id })
       toast(t('re.entwurf.geloescht'))
       go(close)
     } catch (err) {
       error = err
     }
   }
-  const titel = $derived(r?.art === 'storno' ? t('re.editor.storno') : r?.art === 'korrektur' ? t('re.editor.korrektur') : r?.art === 'berichtigung' ? t('re.editor.berichtigung') : t('re.neu'))
+  const titel = $derived(r?.kind === 'storno' ? t('re.editor.storno') : r?.kind === 'korrektur' ? t('re.editor.korrektur') : r?.kind === 'berichtigung' ? t('re.editor.berichtigung') : t('re.neu'))
 </script>
 
 <Sheet title={titel} sub={t('re.nummer_spaeter')} {close} {trail} wide>
@@ -171,7 +171,7 @@
         <span>{t('re.kunde')}</span>
         <select bind:value={kunde} required aria-label={t('re.kunde')}>
           <option value="" disabled>{t('re.kunde.waehlen')}</option>
-          {#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}
+          {#each kunden as k (k.business_partner_id)}<option value={k.business_partner_id}>{k.name}</option>{/each}
         </select>
       </label>
       {#if !kunden.length}<p class="quiet small"><a href="#/einnahmen/kunden/neu">{t('gp.neu.kunde')}</a></p>{/if}
@@ -195,12 +195,12 @@
               <label class="field"><span>{t('re.preis')}</span><input inputmode="decimal" bind:value={z.preis} placeholder="0,00" /></label>
               <label class="field"><span>{t('pr.einheit')}</span><input bind:value={z.einheit} autocomplete="off" placeholder={t('pr.einheit.beispiel')} /></label>
               <label class="field"><span>{t('pr.kategorie')}</span>
-                <select bind:value={z.kategorie}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>
+                <select bind:value={z.kategorie}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}</select>
               </label>
             </div>
           {:else if fragtKategorie || wahl[i] !== undefined}
             <label class="field frei"><span>{t('pr.kategorie')}</span>
-              <select value={wahl[i] ?? ''} onchange={(e) => (wahl[i] = e.currentTarget.value)}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>
+              <select value={wahl[i] ?? ''} onchange={(e) => (wahl[i] = e.currentTarget.value)}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}</select>
             </label>
           {/if}
         {/each}
@@ -222,12 +222,12 @@
       <label class="field"><span>{t('re.text')}</span><textarea class="md" rows="6" bind:value={text} spellcheck="false"></textarea></label>
       <p class="quiet small">{t('re.text.hilfe')}</p>
       {#if r?.positionen.length}
-        <ul class="behandlung quiet small">{#each r.positionen as p (p.pos)}<li>{p.bezeichnung}: {p.behandlung}</li>{/each}</ul>
+        <ul class="behandlung quiet small">{#each r.positionen as p (p.pos)}<li>{p.name}: {p.behandlung}</li>{/each}</ul>
       {/if}
-      {#if r?.fehlend.length}
-        <div class="note" data-testid="fehlend"><p><strong>{t('re.fehlend')}</strong></p><ul>{#each r.fehlend as f (f.feld)}<li>{f.text}</li>{/each}</ul></div>
+      {#if r?.missing.length}
+        <div class="note" data-testid="fehlend"><p><strong>{t('re.fehlend')}</strong></p><ul>{#each r.missing as f (f.feld)}<li>{f.text}</li>{/each}</ul></div>
       {/if}
-      {#if r?.hinweise.some((h) => h.code === 'e_rechnung_zustimmung')}<p class="note">{r.hinweise.find((h) => h.code === 'e_rechnung_zustimmung')!.text}</p>{/if}
+      {#if r?.notices.some((h) => h.code === 'e_rechnung_zustimmung')}<p class="note">{r.notices.find((h) => h.code === 'e_rechnung_zustimmung')!.text}</p>{/if}
       <Warnungen {warnungen} />
       <Refusal {error} />
     </form>
@@ -239,14 +239,14 @@
   {#snippet foot()}
     {#if r}<button type="button" class="btn weg" onclick={loeschen}>{t('re.entwurf.loeschen')}</button>{/if}
     <button type="button" class="btn" onclick={speichern}>{t('re.entwurf.speichern')}</button>
-    <button type="button" class="btn" disabled={!r || !!r.fehlend.length} onclick={() => fragen('ausstellen')}>{t('re.nur_ausstellen')}</button>
-    {#if mail}<button type="button" class="btn primary" disabled={!r || !!r.fehlend.length} onclick={() => fragen('senden')}>{t('re.ausstellen_senden')}</button>{:else}<span class="quiet small" data-testid="ohne-mail">{t('re.ohne_mail')}</span>{/if}
+    <button type="button" class="btn" disabled={!r || !!r.missing.length} onclick={() => fragen('ausstellen')}>{t('re.nur_ausstellen')}</button>
+    {#if mail}<button type="button" class="btn primary" disabled={!r || !!r.missing.length} onclick={() => fragen('senden')}>{t('re.ausstellen_senden')}</button>{:else}<span class="quiet small" data-testid="ohne-mail">{t('re.ohne_mail')}</span>{/if}
   {/snippet}
 </Sheet>
 
 <Confirm bind:open={offen} title={t(frage === 'senden' ? 're.frage.senden' : 're.frage.ausstellen')} action={t(frage === 'senden' ? 're.ausstellen_senden' : 're.nur_ausstellen')} onconfirm={ausstellen}>
   <p>{t('re.frage.satz')}</p>
-  {#if frage === 'senden'}<p>{t('re.frage.an', { kunde: kundeJetzt?.name ?? '', an: kundeJetzt?.email_rechnung ?? '–', format: 'PDF' })}</p>{/if}
+  {#if frage === 'senden'}<p>{t('re.frage.an', { kunde: kundeJetzt?.name ?? '', an: kundeJetzt?.email_invoice ?? '–', format: 'PDF' })}</p>{/if}
 </Confirm>
 
 <style>

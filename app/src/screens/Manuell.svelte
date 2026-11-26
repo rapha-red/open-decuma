@@ -28,11 +28,11 @@
   let busy = $state(false)
   query('chart_of_accounts.get', {}).then((p) => (konten = p.klassen.flatMap((k) => k.konten)), (e) => (error = e))
   $effect(() => {
-    query('steuerschluessel.valid', { datum: f.datum || heute() }).then((r) => (schluessel = r.eintraege), () => {})
+    query('steuerschluessel.valid', { date: f.datum || heute() }).then((r) => (schluessel = r.entries), () => {})
   })
   // The Kostenstelle of a line is offered once one exists (active ones only).
   let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
-  query('cost_center.list', { filter: { state: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
+  query('cost_center.list', { filter: { state: ['aktiv'] }, per_page: 100 }).then((r) => (kostenstellen = r.rows as typeof kostenstellen), () => {})
   liste<Schemas['Belegzeile']>('beleg.list', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
 
   const summe = (s: 'soll' | 'haben') => zeilen.filter((z) => z.seite === s).reduce((a, z) => a + (cent(z.betrag) ?? 0), 0)
@@ -44,11 +44,11 @@
     error = null
     try {
       const r = await command('buchung.post', {
-        datum: f.datum,
+        date: f.datum,
         text: f.text.trim(),
-        zeilen: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, kostenstelle_id: z.kostenstelle || undefined })),
+        rows: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, kostenstelle_id: z.kostenstelle || undefined })),
         belege: f.eigen || !f.beleg ? undefined : [f.beleg],
-        eigenbeleg: f.eigen ? { begruendung: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() } : undefined,
+        eigenbeleg: f.eigen ? { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() } : undefined,
       })
       toast([t('toast.gebucht'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
       go(`/auswertungen/journal/${r.buchung_id}`)
@@ -66,7 +66,7 @@
       <label class="field"><span>{t('journal.datum')}</span><input type="date" bind:value={f.datum} required /></label>
       <label class="field"><span>{t('journal.text')}</span><input bind:value={f.text} required /></label>
     </div>
-    <datalist id="konten">{#each konten as k (k.nummer)}<option value={`${k.nummer} ${k.bezeichnung}`}></option>{/each}</datalist>
+    <datalist id="konten">{#each konten as k (k.number)}<option value={`${k.number} ${k.name}`}></option>{/each}</datalist>
     {#each zeilen as z, i (i)}
       <fieldset class="zeile">
         <legend>{t('erfassen.zeile_n', { n: i + 1 })}</legend>
@@ -78,7 +78,7 @@
             <span><Glosse text={t('buchung.steuerschluessel')} /></span>
             <select bind:value={z.steuerschluessel}>
               <option value="">{t('manuell.ohne_steuer')}</option>
-              {#each schluessel as s (s.schluessel)}<option value={s.schluessel}>{s.schluessel} · {s.bezeichnung}</option>{/each}
+              {#each key as s (s.key)}<option value={s.key}>{s.schluessel} · {s.name}</option>{/each}
             </select>
           </label>
           {#if kostenstellen.length}
@@ -107,7 +107,7 @@
         <span>{t('manuell.beleg')}</span>
         <select bind:value={f.beleg} disabled={f.eigen}>
           <option value="">{t('manuell.beleg.waehlen')}</option>
-          {#each belege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.nummer })}{b.aussteller ? ` · ${b.aussteller}` : ''}{b.brutto ? ` · ${geld(b.brutto)}` : ''}</option>{/each}
+          {#each belege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.number })}{b.aussteller ? ` · ${b.aussteller}` : ''}{b.brutto ? ` · ${geld(b.brutto)}` : ''}</option>{/each}
         </select>
       </label>
       <label class="check"><input type="checkbox" bind:checked={f.eigen} /><span>{t('manuell.eigenbeleg')}</span></label>

@@ -29,10 +29,10 @@
   type Pos = { id: string; op: string; betrag: string | number; norm?: string; kb?: KbDok; anlage?: string; belege?: string[]; teile?: Pos[]; name?: string; vermerk?: string }
   const z = (x: unknown) => Number(x ?? 0)
   function baum(r: Rechnung): Pos[] {
-    const P = e!.personen
+    const P = e!.persons
     const einkuenfte: Pos[] = r.einkuenfte.flatMap((k, i) => {
-      const name = vorname(P[r.personen[i]]?.name ?? '')
-      const pid = P[r.personen[i]]?.id
+      const name = vorname(P[r.persons[i]]?.name ?? '')
+      const pid = P[r.persons[i]]?.id
       const lsb = e!.belege.filter((b) => b.belegart === 'lohnsteuerbescheinigung' && e!.angaben.find((a) => a.id === b.angabe_id)?.bezug === pid)
       return [
         { id: 'nsa', op: '+', betrag: k.nichtselbstaendig, norm: '§ 19 EStG', kb: 'n' as KbDok, name, belege: lsb.map((b) => b.angabe_id) },
@@ -47,7 +47,7 @@
       { id: 'summe', op: '=', betrag: r.summe_der_einkuenfte, norm: '§ 2 Abs. 1 bis 3 EStG', kb: 'ueberblick', teile: einkuenfte },
       { id: 'gde', op: '=', betrag: r.gesamtbetrag_der_einkuenfte, norm: '§ 2 Abs. 3 EStG', kb: 'ueberblick' },
       {
-        id: 'sa', op: '−', betrag: sa.summe, norm: '§§ 10, 10b, 10c EStG', kb: 'sa',
+        id: 'sa', op: '−', betrag: sa.total, norm: '§§ 10, 10b, 10c EStG', kb: 'sa',
         teile: [
           { id: 'av', op: '+', betrag: sa.altersvorsorge, norm: '§ 10 Abs. 1 Nr. 2, Abs. 3 EStG', kb: 'sa' as KbDok },
           { id: 'sonstige_vorsorge', op: '+', betrag: sa.sonstige_vorsorge, norm: '§ 10 Abs. 1 Nr. 3a, Abs. 4 EStG', kb: 'sa' as KbDok },
@@ -62,7 +62,7 @@
       ...(r.guenstigerpruefung?.freibetraege_abgezogen ? [{ id: 'kfb', op: '−', betrag: r.guenstigerpruefung.freibetraege, norm: '§§ 31, 32 Abs. 6 EStG', kb: 'sa' as KbDok }] : []),
       { id: 'zve', op: '=', betrag: r.zu_versteuerndes_einkommen, norm: '§ 2 Abs. 5 EStG', kb: 'ueberblick' },
       { id: r.splitting ? 'tarif_splitting' : 'tarif', op: '', betrag: r.tarifliche_einkommensteuer, norm: '§ 32a EStG', kb: 'ueberblick' },
-      ...(r.ermaessigung_35 ? [{ id: 'p35', op: '−', betrag: r.ermaessigung_35.ermaessigung, norm: '§ 35 Abs. 1 EStG', kb: 'sg' as KbDok, anlage: 'g', ...(e!.ergebnis.betriebe.some((b) => b.gewerbesteuer && !b.aus_bescheid) ? { vermerk: t('anl.gs.berechnet') } : {}) }] : []),
+      ...(r.ermaessigung_35 ? [{ id: 'p35', op: '−', betrag: r.ermaessigung_35.ermaessigung, norm: '§ 35 Abs. 1 EStG', kb: 'sg' as KbDok, anlage: 'g', ...(e!.result.betriebe.some((b) => b.gewerbesteuer && !b.aus_bescheid) ? { vermerk: t('anl.gs.berechnet') } : {}) }] : []),
       ...(z(r.ermaessigung_35a) ? [{ id: 'p35a', op: '−', betrag: r.ermaessigung_35a, norm: '§ 35a Abs. 2, 3 EStG', kb: 'sa' as KbDok }] : []),
       ...(z(r.hinzurechnung_kindergeld) ? [{ id: 'kg', op: '+', betrag: r.hinzurechnung_kindergeld, norm: '§ 31 Satz 4 EStG', kb: 'sa' as KbDok }] : []),
       { id: 'fest', op: '=', betrag: r.festzusetzende_einkommensteuer, norm: '§ 2 Abs. 6 EStG', kb: 'ueberblick' },
@@ -74,8 +74,8 @@
   }
   const baeume = $derived.by(() => {
     if (!e) return []
-    if (e.gewaehlt === 'einzelveranlagung_ehegatten') return e.ergebnis.einzeln.map((r, i) => ({ name: vorname(e.personen[i]?.name ?? ''), pos: baum(r) }))
-    const r = e.gewaehlt === 'zusammenveranlagung' ? e.ergebnis.zusammen : e.ergebnis.einzeln[0]
+    if (e.selected === 'einzelveranlagung_ehegatten') return e.result.einzeln.map((r, i) => ({ name: vorname(e.persons[i]?.name ?? ''), pos: baum(r) }))
+    const r = e.selected === 'zusammenveranlagung' ? e.result.zusammen : e.result.einzeln[0]
     return r ? [{ name: '', pos: baum(r) }] : []
   })
   const VGL: [string, (r: Rechnung) => number][] = [
@@ -84,11 +84,11 @@
     ['soli', (r) => z(r.solidaritaetszuschlag)],
     ['erstattung', (r) => z(r.erstattung)],
   ]
-  const summe = (f: (r: Rechnung) => number) => e!.ergebnis.einzeln.reduce((s, r) => s + f(r), 0)
+  const summe = (f: (r: Rechnung) => number) => e!.result.einzeln.reduce((s, r) => s + f(r), 0)
   /** the sentence around its amount, so the amount can stand large inside it */
   const satzTeile = $derived.by(() => {
     const m = e?.einfach.satz.match(/^(.*?)(\d[\d.]*,\d\d\s?€)(.*)$/s)
-    return e?.einfach.betrag != null && m ? { vor: m[1], betrag: m[2], nach: m[3] } : null
+    return e?.einfach.amount != null && m ? { vor: m[1], betrag: m[2], nach: m[3] } : null
   })
   const belegName = (id: string) => e?.belege.find((b) => b.angabe_id === id)
 </script>
@@ -102,7 +102,7 @@
         {#if p.vermerk}<p class="small quiet">{p.vermerk}</p>{/if}
         {#if p.anlage}<p class="small"><a href={'#/privat/est/anlagen/' + p.anlage}>{t('anl.oeffnen', { anlage: p.anlage.toUpperCase() })}</a></p>{/if}
         {#if p.belege?.length}
-          <p class="small">{t('es.belege')}: {#each p.belege as b (b)}{@const x = belegName(b)}{#if x?.da}<a href={'#/belege/' + x.beleg_ids[0]}>{x.art}</a>{:else if x}<span class="status attn">{t('eb.fehlt', { was: x.art })}</span>{/if} {/each}</p>
+          <p class="small">{t('es.belege')}: {#each p.belege as b (b)}{@const x = belegName(b)}{#if x?.da}<a href={'#/belege/' + x.beleg_ids[0]}>{x.kind}</a>{:else if x}<span class="status attn">{t('eb.fehlt', { was: x.kind })}</span>{/if} {/each}</p>
         {/if}
         {#if p.teile?.length}<ul class="baum">{#each p.teile as x (x.id + (x.name ?? ''))}{@render zeile(x)}{/each}</ul>{/if}
       </div>
@@ -115,7 +115,7 @@
   <header class="page-head">
     <div>
       <h1>{t('pv.title')}</h1>
-      {#if e}<p class="small quiet">{e.personen.map((p) => vorname(p.name)).join(' & ')} · {t(`es.art.${e.gewaehlt}` as Key)} · <span class="term" use:tip={e.frist.fall}>{e.frist.text}</span></p>{/if}
+      {#if e}<p class="small quiet">{e.persons.map((p) => vorname(p.name)).join(' & ')} · {t(`es.art.${e.selected}` as Key)} · <span class="term" use:tip={e.frist.fall}>{e.frist.text}</span></p>{/if}
     </div>
     <div class="seg" role="group" aria-label={t('es.ansicht')}>
       <button type="button" aria-pressed={!detail} onclick={() => ansicht(false)}>{t('es.ansicht.einfach')}</button>
@@ -126,13 +126,13 @@
 
   {#if e && n}
     {#if !detail}
-      {#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />
+      {#if e.einfach.amount === null || e.einfach.amount === undefined}<EstZurueck {e} />
       {:else if satzTeile}<p class="hauptsatz" data-testid="satz">{satzTeile.vor}<strong class="hero">{satzTeile.betrag}</strong>{satzTeile.nach}</p>
-      {:else}<p class="hauptsatz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.betrag).replace('-', ''))}</strong> {e.einfach.satz}</p>{/if}
-      <p class="small quiet">{e.schaetzung}{e.unvollstaendig ? ' · ' + t('es.unvollstaendig') : ''}</p>
+      {:else}<p class="hauptsatz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.amount).replace('-', ''))}</strong> {e.einfach.satz}</p>{/if}
+      <p class="small quiet">{e.schaetzung}{e.incomplete ? ' · ' + t('es.unvollstaendig') : ''}</p>
       <ul class="baum kurz">
-        {#each e.einfach.zeilen as x (x.label)}
-          <li><details><summary><span class="was">{x.label}</span><span class="num">{eur(x.betrag)}</span></summary><dl class="teile">{#each x.teile as y (y.label)}<div><dt>{y.label}</dt><dd class="num">{eur(y.betrag)}</dd></div>{/each}</dl></details></li>
+        {#each e.einfach.rows as x (x.label)}
+          <li><details><summary><span class="was">{x.label}</span><span class="num">{eur(x.amount)}</span></summary><dl class="teile">{#each x.teile as y (y.label)}<div><dt>{y.label}</dt><dd class="num">{eur(y.amount)}</dd></div>{/each}</dl></details></li>
         {/each}
       </ul>
       <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
@@ -145,20 +145,20 @@
       {/if}
     {:else}
       <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
-      <p class="small quiet">{e.schaetzung}{e.unvollstaendig ? ' · ' + t('es.unvollstaendig') : ''}</p>
+      <p class="small quiet">{e.schaetzung}{e.incomplete ? ' · ' + t('es.unvollstaendig') : ''}</p>
       {#each baeume as b, i (i)}
         <section class="block">
           <h2 class="label"><span>{b.name ? t('es.weg.person', { name: b.name }) : t('es.weg')}</span>{#if i === 0}<button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'es.zu' : 'es.auf')}</button>{/if}</h2>
           <ul class="baum" data-testid="schema">{#each b.pos as p (p.id)}{@render zeile(p)}{/each}</ul>
         </section>
       {/each}
-      {#if zwei(e) && e.ergebnis.zusammen}
+      {#if zwei(e) && e.result.zusammen}
         <section class="block" id="vergleich">
           <h2 class="label"><span>{t('es.vgl')}</span></h2>
           <table class="tbl">
-            <thead><tr><th scope="col"></th><th scope="col" class="num">{t('es.art.zusammenveranlagung')}</th>{#each e.ergebnis.einzeln as r, i (i)}<th scope="col" class="num">{vorname(e.personen[r.personen[0]]?.name ?? '')}</th>{/each}<th scope="col" class="num">{t('es.vgl.summe')}</th></tr></thead>
+            <thead><tr><th scope="col"></th><th scope="col" class="num">{t('es.art.zusammenveranlagung')}</th>{#each e.result.einzeln as r, i (i)}<th scope="col" class="num">{vorname(e.persons[r.persons[0]]?.name ?? '')}</th>{/each}<th scope="col" class="num">{t('es.vgl.summe')}</th></tr></thead>
             <tbody>
-              {#each VGL as [k, f] (k)}<tr><th scope="row">{t(`es.z.${k}` as Key)}</th><td class="num">{eur(f(e.ergebnis.zusammen))}</td>{#each e.ergebnis.einzeln as r, i (i)}<td class="num">{eur(f(r))}</td>{/each}<td class="num">{eur(summe(f))}</td></tr>{/each}
+              {#each VGL as [k, f] (k)}<tr><th scope="row">{t(`es.z.${k}` as Key)}</th><td class="num">{eur(f(e.result.zusammen))}</td>{#each e.result.einzeln as r, i (i)}<td class="num">{eur(f(r))}</td>{/each}<td class="num">{eur(summe(f))}</td></tr>{/each}
             </tbody>
           </table>
           {#if e.einfach.vergleich}<p class="small">{e.einfach.vergleich}</p>{/if}

@@ -31,7 +31,7 @@
   // A Berater confirms the Beruf; the Inhaber's choice is the prefill (D-132, D-282).
   const BERUFE = ['steuerberater', 'wirtschaftspruefer', 'rechtsanwalt', 'buchhalter'] as const
   let beruf = $state<(typeof BERUFE)[number] | undefined>(undefined)
-  const berater = $derived(info?.art === 'berater')
+  const berater = $derived(info?.kind === 'berater')
   const mitBeruf = () => (berater ? { beruf: beruf ?? info?.beruf ?? undefined } : {})
 
   onMount(() => {
@@ -42,7 +42,7 @@
   })
   const ev = $derived({ wer: info?.eingeladen_von ?? '', mandant: info?.mandant_anzeigename ?? '', mail: info?.email ?? '', ich: andere ?? '' })
   const rechte = $derived(
-    info ? [t('recht.buecher'), ...(['verwalten', 'freigabe', 'lohn'] as const).filter((k) => info!.rechte[k]).map((k) => t(`recht.${k}` as Key))].join(', ') : '',
+    info ? [t('recht.buecher'), ...(['verwalten', 'release', 'lohn'] as const).filter((k) => info!.permissions[k]).map((k) => t(`recht.${k}` as Key))].join(', ') : '',
   )
 
   async function run(fn: () => Promise<unknown>) {
@@ -91,7 +91,7 @@
     e.preventDefault()
     return run(async () => {
       try {
-        await command('session.sign_in', { email: info!.email, passwort, ...(mitCode ? { code } : {}) })
+        await command('session.sign_in', { email: info!.email, password: passwort, ...(mitCode ? { code } : {}) })
       } catch (p) {
         // `validation` on sign-in: the second factor is on and the code is missing.
         if (p instanceof Problem && p.code === 'validation' && !mitCode) return void (mitCode = true)
@@ -104,8 +104,8 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      const r = await command('invitation.register', { token, passwort, anzeigename: anzeigename.trim() || undefined, rechtstexte_angenommen: agb, ...mitBeruf() })
-      await command('session.sign_in', { email: info!.email, passwort })
+      const r = await command('invitation.register', { token, password: passwort, display_name: anzeigename.trim() || undefined, rechtstexte_angenommen: agb, ...mitBeruf() })
+      await command('session.sign_in', { email: info!.email, password: passwort })
       await drin(r.mandant_id)
     })
   }
@@ -139,10 +139,10 @@
     <p><a href="#/anmelden">{t('ei.zur_anmeldung')}</a></p>
   {:else if !info}
     <p class="quiet" role="status">{t('ei.laedt')}</p>
-  {:else if info.zustand !== 'offen'}
-    <h1 tabindex="-1" bind:this={heading}>{t(`ei.${info.zustand}.titel` as Key)}</h1>
-    <p>{t(`ei.${info.zustand}.zeile` as Key, ev)}</p>
-    {#if info.zustand === 'angenommen'}<a class="btn primary wide" href="#/anmelden">{t('anmelden.aktion')}</a>
+  {:else if info.state !== 'offen'}
+    <h1 tabindex="-1" bind:this={heading}>{t(`ei.${info.state}.titel` as Key)}</h1>
+    <p>{t(`ei.${info.state}.zeile` as Key, ev)}</p>
+    {#if info.state === 'angenommen'}<a class="btn primary wide" href="#/anmelden">{t('anmelden.aktion')}</a>
     {:else}<p><a href="#/anmelden">{t('ei.zur_anmeldung')}</a></p>{/if}
   {:else if schritt === 'anmelden'}
     <h1 tabindex="-1" bind:this={heading}>{t('anmelden.titel')}</h1>

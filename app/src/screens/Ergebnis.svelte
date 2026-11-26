@@ -27,7 +27,7 @@
   type Name = 'aussteller' | 'belegdatum' | 'brutto' | 'kategorie'
   const feld = (n: Name): Feld<string> | undefined => {
     const f = gelesen as Record<string, Feld<string> | undefined> | null
-    if (n === 'kategorie') return (gelesen?.zeilen?.[0]?.kategorie as Feld<string> | undefined) ?? undefined
+    if (n === 'kategorie') return (gelesen?.rows?.[0]?.category as Feld<string> | undefined) ?? undefined
     return f?.[n]
   }
   // What the person typed or confirmed, per field; a field to check needs "Stimmt" or a value.
@@ -55,23 +55,23 @@
   const fehlt = $derived(NAMEN.filter((n) => !werte[n]))
   // The warning before "Passt": the typed gross amount differs from the one on the document.
   const weicht = $derived(feld('brutto') && cent(werte.brutto) !== null && cent(werte.brutto) !== cent(String(feld('brutto')!.wert)))
-  const katText = (k: string) => liste.find((x) => x.schluessel === k)?.satz ?? k
+  const katText = (k: string) => liste.find((x) => x.key === k)?.satz ?? k
 
   async function buchen() {
     busy = true
     error = null
     try {
-      const z = gelesen?.zeilen ?? []
+      const z = gelesen?.rows ?? []
       const brutto = dezimal(cent(werte.brutto)!)
       // One line: the gross amount as typed decides; several lines stay as read.
       const zeilen = z.length > 1
-        ? z.map((l: (typeof z)[number]) => ({ kategorie: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
+        ? z.map((l: (typeof z)[number]) => ({ kategorie: (l.category?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
         : [{ kategorie: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
       const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,
-        vorgang_id: e!.vorgang_id ?? undefined,
-        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
-        bezahlt,
+        case_id: e!.case_id ?? undefined,
+        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, rows: zeilen },
+        paid: bezahlt,
       })
       nach = r
       zaehlen()
@@ -115,15 +115,15 @@
     <p class="actions left"><a class="btn" href={href(`/belege/alle/${e.beleg_id}`, { von: hier })}>{t('karte.dublette.ansehen')}</a><a class="link-btn" href="#/eingang/einstellungen">{t('karte.dublette.einstellung')}</a></p>
   {:else if e}
     {#if e.dublette_von}<Warnungen warnungen={karte.warnungen} />{/if}
-    {#if !e.vorgang_id || privat()}
+    {#if !e.case_id || privat()}
       <p>{t('karte.privat')}</p>
       <p><a class="btn" href={href(`/belege/alle/${e.beleg_id}`, { von: hier })}>{t('karte.ansehen')}</a></p>
     {:else if !gelesen}
       <p>{t('karte.ungelesen')}</p>
-      <p class="actions left"><a class="btn primary" href={href('/eingang/neu', { beleg: e.beleg_id, vorgang: e.vorgang_id, von: hier })}>{t('karte.erfassen')}</a></p>
+      <p class="actions left"><a class="btn primary" href={href('/eingang/neu', { beleg: e.beleg_id, vorgang: e.case_id, von: hier })}>{t('karte.erfassen')}</a></p>
     {:else if karte.gebucht}
       <Warnungen warnungen={nach?.warnungen} />
-      <p class="actions left"><a class="btn" href={href(`${hier}/${e.vorgang_id}`)}>{t('karte.ansehen')}</a></p>
+      <p class="actions left"><a class="btn" href={href(`${hier}/${e.case_id}`)}>{t('karte.ansehen')}</a></p>
     {:else}
       <div class="felder">
         {#each NAMEN as n (n)}
@@ -134,7 +134,7 @@
               {#if n === 'kategorie'}
                 <select id={`k${karte.id}-${n}`} bind:value={werte.kategorie}>
                   <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
-                  {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
+                  {#each liste as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}
                 </select>
               {:else}
                 <input id={`k${karte.id}-${n}`} type={n === 'belegdatum' ? 'date' : 'text'} inputmode={n === 'brutto' ? 'decimal' : undefined} bind:value={werte[n]} />
@@ -149,7 +149,7 @@
             {#if n === 'kategorie' && werte.kategorie && f?.wert && f.wert !== werte.kategorie}<p class="quiet">{t('mark.gelesen_war', { wert: katText(String(f.wert)) })}</p>{/if}
           </div>
         {/each}
-        {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.zustand === 'bitte_pruefen'}
+        {#if !gelesen.leistungsdatum || gelesen.leistungsdatum.state === 'bitte_pruefen'}
           <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={leistungsdatum} /></label>
         {/if}
         {#if erhalten || fragtErhalten(error)}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={erhalten} required /></label>{/if}
@@ -158,7 +158,7 @@
       <Refusal {error} />
       <p class="actions left">
         {#if !offen.length && !fehlt.length}<button type="button" class="btn primary" disabled={busy} onclick={buchen}>{t('karte.passt')}</button>{/if}
-        <a class="btn" href={href(`${hier}/${e.vorgang_id}`)}>{t('karte.ansehen')}</a>
+        <a class="btn" href={href(`${hier}/${e.case_id}`)}>{t('karte.ansehen')}</a>
       </p>
       {#if offen.length || fehlt.length}<p class="quiet">{t('karte.erst_pruefen')}</p>{/if}
     {/if}

@@ -23,7 +23,7 @@
   })
   const c = (v: string | number | null | undefined) => Math.abs(cent(v == null ? null : String(v)) ?? 0)
   // The months of the Wirtschaftsjahr so far (the answer also carries the months before it).
-  const monate = $derived((u?.monate ?? []).filter((m) => !!u && m.monat >= u.zeitraum.von.slice(0, 7) && m.monat <= u.zeitraum.bis.slice(0, 7)).map((m) => ({ monat: m.monat, wert: c(ein ? m.ertrag : m.aufwand) })))
+  const monate = $derived((u?.months ?? []).filter((m) => !!u && m.month >= u.period.von.slice(0, 7) && m.month <= u.period.bis.slice(0, 7)).map((m) => ({ monat: m.month, wert: c(ein ? m.ertrag : m.aufwand) })))
   const summe = $derived(monate.reduce((a, m) => a + m.wert, 0))
   const max = $derived(Math.max(1, ...monate.map((m) => m.wert)))
   const offen = $derived(u ? c(ein ? u.offene_posten.summe_forderungen : u.offene_posten.summe_verbindlichkeiten) : 0)
@@ -39,8 +39,8 @@
 {#if !u && !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
 {#if u}
   <div class="kopf">
-    <a class="zahl" href={href('/auswertungen/guv', { zr: 'wj', von: u.zeitraum.von, bis: u.zeitraum.bis })} data-testid="bu-summe">
-      <span class="label">{t(k('summe'), { jahr: u.zeitraum.von.slice(0, 4) })}</span>
+    <a class="zahl" href={href('/auswertungen/guv', { zr: 'wj', von: u.period.von, bis: u.period.bis })} data-testid="bu-summe">
+      <span class="label">{t(k('summe'), { jahr: u.period.von.slice(0, 4) })}</span>
       <span class="hero-betrag">{geld(summe)}</span>
     </a>
     <a class="zahl" href={href('/auswertungen/offene-posten', { 'f.art': ein ? 'forderung' : 'verbindlichkeit' })} data-testid="bu-offen">
@@ -62,7 +62,7 @@
   <section class="block">
     <h2 class="label">{t(k('groesste'))}</h2>
     <ul class="rows top">
-      {#each groesste as g (g.konto)}<li><span>{g.kategorie ?? g.bezeichnung}</span><span class="betrag">{geld(c(g.wert))}</span></li>
+      {#each groesste as g (g.konto)}<li><span>{g.category ?? g.name}</span><span class="betrag">{geld(c(g.wert))}</span></li>
       {:else}<li class="quiet">{t('ch.leer')}</li>{/each}
     </ul>
   </section>

@@ -39,11 +39,11 @@ async fn main() -> Result<(), decuma_sdk::Error> {
     inhaber
         .mandant(mandant)
         .approval_policy_set_cell(
-            &types::FreigaberichtlinieZelleSetzenPayload {
-                freigabeklasse: types::Freigabeklasse::LedgerWrite,
-                spalte: types::Spalte::ApiSchluessel,
+            &types::ApprovalPolicySetCellPayload {
+                approval_class: types::Freigabeklasse::LedgerWrite,
+                column: types::Spalte::ApiSchluessel,
                 entscheidung: types::Entscheidung::DarfAllein,
-                bis_betrag: Some("1000.00".parse().unwrap()),
+                until_amount: Some("1000.00".parse().unwrap()),
             },
             &Opts::default(),
         )
@@ -70,8 +70,8 @@ async fn main() -> Result<(), decuma_sdk::Error> {
     println!(
         "{} tools; buchung.post: {:?}, Begruendung required: {}",
         werkzeuge.len(),
-        buchen.freigabeklasse,
-        buchen.begruendung_pflicht
+        buchen.approval_class,
+        buchen.rationale_required
     );
 
     let mut ausgang = Vec::new();
@@ -82,12 +82,12 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         }
         let pruefung = agent
             .command_check(&types::BefehlPruefenPayload {
-                befehl: befehl.into(),
+                command: befehl.into(),
                 payload: payload.clone(),
                 rationale: Some(rationale.into()),
             })
             .await?;
-        match pruefung.ergebnis {
+        match pruefung.result {
             types::BefehlPruefenErgebnis::BrauchtMenschen => {
                 println!(
                     "stop: {befehl} needs a human: {}",
@@ -141,7 +141,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         ..Default::default()
     };
     let buchungen: Vec<types::Buchung> = agent.rows("journal.list", &params).await?;
-    let gleiche = buchungen.iter().filter(|b| b.datum.to_string() == "2026-01-20").count();
+    let gleiche = buchungen.iter().filter(|b| b.date.to_string() == "2026-01-20").count();
     assert_eq!(gleiche, 1, "{buchungen:?}");
     println!("agent example: ok");
     Ok(())

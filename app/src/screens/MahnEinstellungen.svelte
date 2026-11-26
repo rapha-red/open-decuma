@@ -25,8 +25,8 @@
   query('dunning.settings', {}).then(
     (m) => {
       mw = m
-      stufen = m.stufen.map((s) => ({ tage: s.tage, betreff: s.betreff, text: s.text, gebuehr: s.gebuehr == null ? '' : eingabe(cent(String(s.gebuehr))) }))
-      Object.assign(f, { verzugszinsen: m.verzugszinsen, absender_email: m.absender_email ?? '', vor_dem_senden_bestaetigen: m.vor_dem_senden_bestaetigen, automatisch_erstellen: m.automatisch_erstellen })
+      stufen = m.stufen.map((s) => ({ tage: s.tage, betreff: s.subject, text: s.text, gebuehr: s.gebuehr == null ? '' : eingabe(cent(String(s.gebuehr))) }))
+      Object.assign(f, { verzugszinsen: m.verzugszinsen, absender_email: m.sender_email ?? '', vor_dem_senden_bestaetigen: m.vor_dem_senden_bestaetigen, automatisch_erstellen: m.automatisch_erstellen })
       for (const k of OFFEN) if (typeof m[k] === 'boolean') f[k] = m[k]!
     },
     (e) => (error = e),
@@ -35,7 +35,7 @@
     while (stufen.length > n) stufen.pop()
     while (stufen.length < n) {
       const l = stufen.at(-1)
-      stufen.push({ tage: (l?.tage ?? 0) + 14, betreff: l?.betreff ?? '', text: l?.text ?? mw?.beispiele.text ?? '', gebuehr: '' })
+      stufen.push({ tage: (l?.tage ?? 0) + 14, betreff: l?.betreff ?? '', text: l?.text ?? mw?.examples.text ?? '', gebuehr: '' })
     }
   }
   async function speichern(e: SubmitEvent) {
@@ -79,7 +79,7 @@
           <legend>{t('ma.stufe.n', { n: i + 1 })}</legend>
           <div class="paar">
             <label class="field"><span>{t('ma.tage_nach')}</span><input type="number" min="1" bind:value={s.tage} required /></label>
-            <label class="field"><span>{t('ma.gebuehr')}</span><input inputmode="decimal" bind:value={s.gebuehr} placeholder={eingabe(cent(mw.beispiele.gebuehr))} /></label>
+            <label class="field"><span>{t('ma.gebuehr')}</span><input inputmode="decimal" bind:value={s.gebuehr} placeholder={eingabe(cent(mw.examples.gebuehr))} /></label>
           </div>
           <label class="field"><span>{t('ma.betreff')}</span><input bind:value={s.betreff} required /></label>
           <label class="field"><span>{t('ma.text')}</span><textarea class="md" rows="5" bind:value={s.text} required></textarea></label>
@@ -88,8 +88,8 @@
       <p class="quiet small">{t('ma.platzhalter')}: {#each mw.platzhalter as p (p)}<code class="mono">{'{' + p + '}'}</code> {/each}</p>
       <label class="check"><input type="checkbox" bind:checked={f.verzugszinsen} /><span>{t('ma.verzugszinsen')}</span></label>
       {#if mw.basiszins}<p class="quiet small">{t('ma.basiszins', { satz: String(mw.basiszins.satz) })}</p>{/if}
-      {#if mw.hinweise.length}
-        <ul class="hinweise quiet small">{#each mw.hinweise as h (h.text)}<li>{h.text} <a href={h.quelle_url} target="_blank" rel="noreferrer">{h.norm}</a></li>{/each}</ul>
+      {#if mw.notices.length}
+        <ul class="hinweise quiet small">{#each mw.notices as h (h.text)}<li>{h.text} <a href={h.source_url} target="_blank" rel="noreferrer">{h.norm}</a></li>{/each}</ul>
       {/if}
       <fieldset class="stufe">
         <legend>{t('ma.regeln')}</legend>

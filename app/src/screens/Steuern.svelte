@@ -73,11 +73,11 @@
         () => null,
       )
     const abschluss = (j: number) =>
-      query('closing.workbook', { jahr: j }).then(
+      query('closing.workbook', { year: j }).then(
         (am): JahrZeile => {
-          const n = am.schritte.filter((x) => x.zustand === 'erledigt').length
-          const z = am.naechster_schritt
-          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.schritte.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
+          const n = am.steps.filter((x) => x.state === 'erledigt').length
+          const z = am.next_step
+          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.steps.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.steps.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
         },
         () => null,
       )
@@ -87,7 +87,7 @@
   $effect(() => {
     if (tab !== 'fristen') return
     // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
-    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
+    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { year: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
   })
   // Back from the sheet "extern abgegeben": the list shows the new state.
   $effect(() => {
@@ -106,20 +106,20 @@
   let alleFristen = $state(false)
   const gezeigt = $derived(alleFristen ? kommende : kommende.slice(0, 12))
   /** "bereit zur Freigabe" is an Entwurf whose step is the Freigabe. */
-  const stand = (z: Meldungszeile | undefined) => zustandText(z?.zustand, z?.aktion.code)
-  const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.zustand, z?.aktion.code)
+  const stand = (z: Meldungszeile | undefined) => zustandText(z?.zustand, z?.action.code)
+  const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.zustand, z?.action.code)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const wann = (f: Frist) => (f.tage === 0 ? t('frist.heute') : f.tage === 1 ? t('frist.morgen') : f.tage > 0 ? t('frist.in_tagen', { n: f.tage }) : t('frist.vor_tagen', { n: -f.tage }))
 
   // Meldungen: grouped by year, filtered in the URL.
   const fJahr = $derived(route.query['f.jahr'] ?? '')
   const fZustand = $derived(route.query['f.zustand'] ?? '')
-  const jahre = $derived([...new Set([...zeilen.map((z) => z.jahr), ...jahresZeilen.map((z) => String(z.jahr))])].sort((a, b) => b.localeCompare(a)))
+  const jahre = $derived([...new Set([...zeilen.map((z) => z.year), ...jahresZeilen.map((z) => String(z.jahr))])].sort((a, b) => b.localeCompare(a)))
   const fArt = $derived(route.query['f.art'] ?? '')
   const fText = $derived((route.query.q ?? '').toLowerCase())
   const ARTEN = ['ustva', 'zm', 'jahr'] as const
   const passt = (art: string, titel: string) => (!fArt || art === fArt) && (!fText || titel.toLowerCase().includes(fText))
-  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.bezeichnung)))
+  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.year) === fJahr) && (!fZustand || z.zustand === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.name)))
   const filterAktiv = $derived(!!(fJahr || fZustand || fArt || fText))
   // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
   const sort = $derived(route.query.sort ?? '')
@@ -127,7 +127,7 @@
     meldung: (z) => z.von,
     frist: (z) => z.frist?.abgabe_bis ?? '',
     zustand: (z) => stand(z),
-    betrag: (z) => Number(z.betrag),
+    betrag: (z) => Number(z.amount),
   }
   const sortiert = (g: Meldungszeile[]) => {
     const f = SORT[sort.replace(/^-/, '')]
@@ -142,7 +142,7 @@
   const ariaSort = (k: string) => (sort === k ? 'ascending' : sort === '-' + k ? 'descending' : undefined)
   const jGefiltert = $derived(jahresZeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand) && passt('jahr', z.titel)))
   /** Per year: the yearly returns and the Jahresabschluss first, then the Voranmeldungen. */
-  const gruppen = $derived(jahre.map((j) => [j, jGefiltert.filter((z) => String(z.jahr) === j), sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, a, b]) => a.length || b.length))
+  const gruppen = $derived(jahre.map((j) => [j, jGefiltert.filter((z) => String(z.jahr) === j), sortiert(gefiltert.filter((z) => z.year === j))] as const).filter(([, a, b]) => a.length || b.length))
   let zu = $state<Record<string, boolean>>({})
   const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
 </script>
@@ -177,15 +177,15 @@
             <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.zustand !== 'uebermittelt' && z.zustand !== 'entfaellt'}></div>
             <div class="was">
               <div>
-                {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
+                {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
                   {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
-                  {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
+                  {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.dauerfristverlaengerung}<p class="quiet klein"><Glosse text={t('frist.dfv')} /></p>{/if}
               </div>
-              {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
-                <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>
+              {#if z && aktion(z.action) && z.action.code !== 'keiner'}
+                <a class="btn" class:primary={i === 0} href={ziel(z.action.href)} use:tip={z.action.text}>{aktion(z.action)}</a>
               {:else if z}
                 <a class="btn" class:primary={i === 0} href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
               {:else if !meldungVon(f)}
@@ -268,12 +268,12 @@
                 </tr>
                 {#each zu[j] ? [] : g as z (z.meldung)}
                   <tr data-testid="zeile-{z.meldung}">
-                    <td class="first"><a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a></td>
+                    <td class="first"><a href={`#/steuern/${z.meldung}`}>{z.name}</a></td>
                     <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist.abgabe_bis) : ''}</td>
                     <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
-                    <td class="num amount" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
+                    <td class="num amount" data-label={t('meldungen.betrag')}>{geld(z.amount)}</td>
                     <td class="act">
-                      {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else if freigabeFremd(z.aktion)}<a class="btn" href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
+                      {#if aktion(z.action) && z.action.code !== 'keiner'}<a class="btn" href={ziel(z.action.href)} use:tip={z.action.text}>{aktion(z.action)}</a>{:else if freigabeFremd(z.action)}<a class="btn" href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
                     </td>
                   </tr>
                 {/each}

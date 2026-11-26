@@ -41,7 +41,7 @@
   const felder = $derived((formular?.kennzahlen ?? []).filter((k) => k.kennzahl && k.kennzahl !== '10' && k.kennzahl !== '83'))
   const zuerst = $derived(felder.filter((k) => genutzt.includes(k.kennzahl!)))
   const weitere = $derived(felder.filter((k) => !genutzt.includes(k.kennzahl!)))
-  const euro = (k: Formular['kennzahlen'][number]) => (k.einheit ? k.einheit === 'euro' : k.art === 'bemessungsgrundlage')
+  const euro = (k: Formular['kennzahlen'][number]) => (k.einheit ? k.einheit === 'euro' : k.kind === 'bemessungsgrundlage')
 
   let werte = $state<Record<string, string>>({})
   let ticket = $state('')
@@ -66,7 +66,7 @@
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
-      const r = await ausfuehren('filing.record_external', { meldung, uebermittelt_am: am, transferticket: ticket.trim(), werte: w, protokoll })
+      const r = await ausfuehren('filing.record_external', { meldung, transmitted_on: am, transferticket: ticket.trim(), werte: w, log: protokoll })
       toast([t('extern.gespeichert'), ...(r.warnungen ?? []).map((x) => x.text)].join(' '))
       go(`/steuern/${r.meldung ?? meldung}`)
     } catch (x) {
@@ -79,7 +79,7 @@
 
 {#snippet feld(k: Formular['kennzahlen'][number])}
   <label class="field kz">
-    <span><span class="term" use:tip={`${k.bezeichnung}. ${k.quelle.text}`}>{labelVon(k)}</span> <span class="mono quiet">Kz {k.kennzahl}</span><br /><span class="quiet klein">{t(euro(k) ? 'extern.euro' : 'extern.cent')}</span></span>
+    <span><span class="term" use:tip={`${k.name}. ${k.source.text}`}>{labelVon(k)}</span> <span class="mono quiet">Kz {k.kennzahl}</span><br /><span class="quiet klein">{t(euro(k) ? 'extern.euro' : 'extern.cent')}</span></span>
     <input class="betrag" inputmode="decimal" placeholder={euro(k) ? '0' : '0,00'} autocomplete="off" bind:value={werte[k.kennzahl!]} aria-label={`Kz ${k.kennzahl}`} />
   </label>
 {/snippet}
@@ -90,11 +90,11 @@
   {:else}
     <form id="extern-form" class="extern" onsubmit={speichern}>
       <label class="field"><span>{t('extern.zeitraum')}</span>
-        <select bind:value={meldung}>{#each wahl as z (z.meldung)}<option value={z.meldung}>{z.bezeichnung}</option>{/each}</select>
+        <select bind:value={meldung}>{#each wahl as z (z.meldung)}<option value={z.meldung}>{z.name}</option>{/each}</select>
       </label>
       <fieldset>
         <legend><span class="term" use:tip={t('extern.kz.tip')}>{t('extern.kz')}</span></legend>
-        {#each zuerst as k (k.schluessel)}{@render feld(k)}{/each}
+        {#each zuerst as k (k.key)}{@render feld(k)}{/each}
         <label class="field kz">
           <span><span class="term" use:tip={t('meldung.ergebnis.tip')}>{t('meldung.zahllast')}</span> <span class="mono quiet">Kz 83</span><br /><span class="quiet klein">{t('extern.cent')}</span></span>
           <input class="betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" required bind:value={werte['83']} aria-label="Kz 83" />
@@ -102,7 +102,7 @@
         {#if weitere.length}
           <details>
             <summary>{t('extern.weitere')}</summary>
-            {#each weitere as k (k.schluessel)}{@render feld(k)}{/each}
+            {#each weitere as k (k.key)}{@render feld(k)}{/each}
           </details>
         {/if}
       </fieldset>

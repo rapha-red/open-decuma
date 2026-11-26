@@ -42,7 +42,7 @@
 <section class="page">
   <div class="page-head">
     <h1>{t('konto.titel')}</h1>
-    <p class="quiet">{[app.mandant?.anzeigename, app.account?.anzeigename].filter(Boolean).join(' · ')}</p>
+    <p class="quiet">{[app.mandant?.display_name, app.account?.display_name].filter(Boolean).join(' · ')}</p>
   </div>
   <nav class="tabs gruppen" use:reiter aria-label={t('konto.titel')}>
     {#each tabs as [k, label, hint] (k)}

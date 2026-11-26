@@ -35,7 +35,7 @@ Two kinds of credential, both sent as `Authorization: Bearer`:
 
 Every change is a Command, every read a query; both are called by their name, or through a generated method (`buchung_post`, `command_check`) in Python and Rust. Payloads and results are typed from the OpenAPI document: TypedDicts in Python, structs in Rust, `openapi-typescript` types in TypeScript. Money is a decimal string (`"119.00"`), never a float; in Python results parse to `Decimal`, in Rust to `rust_decimal::Decimal`.
 
-Every schema of the document has an explicit, stable name (`BefehlPruefung`, `JournalGebucht`, `ListeEreigniszeile`; a test refuses a name the generator would number). On top, per operation: `<Operation>Payload` and `<Operation>Output` in Python and Rust (`BefehlPruefenPayload`, `BefehlPruefenOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
+Every schema of the document has an explicit, stable name (`BefehlPruefung`, `JournalGebucht`, `ListeEreigniszeile`; a test refuses a name the generator would number). On top, per operation: `<Operation>Payload` and `<Operation>Output` in Python and Rust (`CommandCheckPayload`, `CommandCheckOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
 
 Options of a Command call: `rationale` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
 

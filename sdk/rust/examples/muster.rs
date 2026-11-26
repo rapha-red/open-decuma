@@ -26,7 +26,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
             .await?;
         println!(
             "{}: {} Buchungen, Soll {} Haben {}",
-            m.anzeigename, journal.gesamt, journal.soll, journal.haben
+            m.display_name, journal.total, journal.soll, journal.haben
         );
     }
     Ok(())

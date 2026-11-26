@@ -26,9 +26,9 @@
   async function laden() {
     try {
       a = await query('invoice_details.get', {})
-      abs = Object.fromEntries(FELDER.map((k) => [k, a!.absender[k] ?? '']))
-      muster = a.muster
-      naechste = String(a.naechste_nummer)
+      abs = Object.fromEntries(FELDER.map((k) => [k, a!.sender[k] ?? '']))
+      muster = a.sample
+      naechste = String(a.next_number)
       ziel = a.zahlungsziel_tage == null ? '' : String(a.zahlungsziel_tage)
       bild = await logo(a.logo)
     } catch (e) {
@@ -63,8 +63,8 @@
       const nummer = Number(naechste)
       await command('invoice_details.set', {
         absender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [k, v.trim() || null])),
-        muster: muster !== a!.muster ? muster : undefined,
-        naechste_nummer: nummer !== a!.naechste_nummer ? nummer : undefined,
+        muster: muster !== a!.sample ? muster : undefined,
+        naechste_nummer: nummer !== a!.next_number ? nummer : undefined,
         zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
       } as never)
       toast(t('ra.gespeichert'))
@@ -99,7 +99,7 @@
         <label class="field"><span>{t('ra.muster')}</span><input class="mono" bind:value={muster} autocomplete="off" /></label>
         <label class="field"><span>{t('ra.naechste')}</span><input type="number" min="1" bind:value={naechste} /></label>
       </div>
-      <p class="quiet small" data-testid="beispiel">{t('ra.beispiel', { nr: a.beispiel })}</p>
+      <p class="quiet small" data-testid="beispiel">{t('ra.beispiel', { nr: a.example })}</p>
       <label class="field"><span>{t('re.ziel')}</span><input type="number" min="0" bind:value={ziel} placeholder="14" /></label>
     </form>
   {/if}

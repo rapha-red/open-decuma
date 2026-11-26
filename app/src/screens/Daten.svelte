@@ -79,10 +79,10 @@
   }
 
   async function mandantLoeschen(passwort: string) {
-    const r: { warnungen?: Warnung[] } = await command('mandant.delete', { passwort })
+    const r: { warnungen?: Warnung[] } = await command('mandant.delete', { password: passwort })
     await laden()
     // The warnings of the Command (kein_export) come with the confirmation, as they arrived.
-    toast([t('daten.mandant.geloescht', { name: info.anzeigename }), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
+    toast([t('daten.mandant.geloescht', { name: info.display_name }), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
     go(app.mandanten.length ? '/konto/unternehmen' : '/start')
   }
 
@@ -144,8 +144,8 @@
   }
 </style>
 
-<Confirm bind:open={mandantFrage} title={t('daten.mandant.frage', { name: info.anzeigename })} action={t('daten.mandant.aktion')} passwort onconfirm={mandantLoeschen}>
-  <p>{t('daten.mandant.was', { name: info.anzeigename })}</p>
+<Confirm bind:open={mandantFrage} title={t('daten.mandant.frage', { name: info.display_name })} action={t('daten.mandant.aktion')} passwort onconfirm={mandantLoeschen}>
+  <p>{t('daten.mandant.was', { name: info.display_name })}</p>
   <p>{bereit ? t('daten.export.liegt_bereit') : t('daten.export.zuerst')}</p>
   <p class="quiet">{t('daten.pflicht')}</p>
 </Confirm>

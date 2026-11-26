@@ -45,20 +45,20 @@
       const r = await command(
         'invoice.deliver',
         {
-          kunde_id: f.kunde_id,
-          nummer: f.nummer.trim(),
+          customer_id: f.kunde_id,
+          number: f.nummer.trim(),
           rechnungsdatum: f.rechnungsdatum,
-          faellig_am: f.faellig_am || undefined,
+          due_on: f.faellig_am || undefined,
           leistungsdatum: f.leistungsdatum || undefined,
           netto: c === null ? f.netto : dezimal(c),
           steuersatz: f.steuersatz,
-          seiten: datei ? [datei.hash] : undefined,
+          pages: datei ? [datei.hash] : undefined,
         },
         { idempotencyKey: schluessel },
       )
       hinweis.warnungen = (r.warnungen ?? []) as Warnung[]
       toast(t('re.hochgeladen'))
-      go(`/einnahmen/rechnungen/${r.rechnung_id}`)
+      go(`/einnahmen/rechnungen/${r.invoice_id}`)
     } catch (err) {
       error = err
     } finally {
@@ -94,7 +94,7 @@
   <input bind:this={input} hidden type="file" accept="application/pdf,image/*" data-testid="re-dokument" onchange={(e) => nehmen(e.currentTarget.files)} />
   <form id="re-hoch" class="unter" onsubmit={speichernJetzt}>
     <label class="field"><span>{t('re.kunde')}</span>
-      <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
+      <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.business_partner_id)}<option value={k.business_partner_id}>{k.name}</option>{/each}</select>
     </label>
     <div class="paar">
       <label class="field"><span>{t('re.nummer')}</span><input class="mono" bind:value={f.nummer} required autocomplete="off" /></label>

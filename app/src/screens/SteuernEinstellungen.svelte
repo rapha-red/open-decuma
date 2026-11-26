@@ -26,7 +26,7 @@
   let error = $state<unknown>(null)
   async function laden() {
     try {
-      const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { datum: heute() }), query('master_data.history', {}).catch(() => null)])
+      const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { date: heute() }), query('master_data.history', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
       const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]
@@ -69,7 +69,7 @@
     ev.preventDefault()
     error = null
     try {
-      await ausfuehren('sondervorauszahlung.record', { jahr: Number(svz.jahr), betrag: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
+      await ausfuehren('sondervorauszahlung.record', { year: Number(svz.jahr), amount: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
       toast(t('toast.gespeichert'))
       svzAuf = false
       await laden()
@@ -119,7 +119,7 @@
       <li class="row">
         <span class="row-label"><span class="term" use:tip={t('einst.svz.tip')}>{t('einst.svz')}</span></span>
         <span class="row-value">
-          {#each e.sondervorauszahlungen as v (v.jahr + v.erfasst_am)}<span class="block">{t('einst.svz.v', { jahr: v.jahr, betrag: geld(v.betrag), datum: datum(v.angemeldet_am), in: v.abzug_in })}</span>{:else}{t('einst.svz.keine')}{/each}
+          {#each e.sondervorauszahlungen as v (v.year + v.recorded_at)}<span class="block">{t('einst.svz.v', { jahr: v.year, betrag: geld(v.amount), datum: datum(v.angemeldet_am), in: v.abzug_in })}</span>{:else}{t('einst.svz.keine')}{/each}
         </span>
         <button type="button" class="link-btn" aria-expanded={svzAuf} onclick={() => (svzAuf = !svzAuf)}>{t('einst.svz.erfassen')}</button>
       </li>
@@ -167,7 +167,7 @@
       <p><strong><span class="term" use:tip={t('einst.alt.tip')}>{t('einst.alt')}</span></strong></p>
       <ul class="plain">
         {#each e.unter_altem_wert as a (a.meldung + a.version + a.feld)}
-          <li><a href={`#/steuern/${a.meldung}`}>{t('einst.alt.v', { meldung: a.meldung, version: a.version, feld: a.feld, damals: String(a.damals), heute: String(a.heute) })}</a></li>
+          <li><a href={`#/steuern/${a.meldung}`}>{t('einst.alt.v', { meldung: a.meldung, version: a.version, feld: a.feld, damals: String(a.damals), heute: String(a.today) })}</a></li>
         {/each}
       </ul>
     </section>

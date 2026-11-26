@@ -25,15 +25,15 @@
   let busy = $state(false)
 
   function bearbeiten(b: Bankprofil, kopie: boolean) {
-    const p = $state.snapshot(b.profil) as Profil
+    const p = $state.snapshot(b.profile) as Profil
     form = {
-      id: kopie ? '' : b.profil_id,
+      id: kopie ? '' : b.profile_id,
       name: kopie ? t('profil.kopie', { name: b.name }) : b.name,
       p,
       kopf: (p.ueberschriften ?? []).join(p.trennzeichen),
       ohne: !!p.ohne_ueberschriften,
-      spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.spalten[k] == null ? '' : String(p.spalten[k])])),
-      vz: p.vorzeichen.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.spalte), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
+      spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.columns[k] == null ? '' : String(p.columns[k])])),
+      vz: p.vorzeichen.kind === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.column), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
     }
   }
 
@@ -50,12 +50,12 @@
       tausendertrenner: form.p.tausendertrenner || null,
       ueberschriften: form.ohne ? null : form.kopf.split(form.p.trennzeichen).map((x) => x.trim()),
       ohne_ueberschriften: form.ohne || undefined,
-      spalten: Object.fromEntries(SPALTEN.map((k) => [k, zahl(form!.spalten[k])])) as Profil['spalten'],
-      vorzeichen: form.vz.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { art: 'im_betrag' },
+      columns: Object.fromEntries(SPALTEN.map((k) => [k, zahl(form!.spalten[k])])) as Profil['columns'],
+      vorzeichen: form.vz.art === 'kennzeichen' ? { kind: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { kind: 'im_betrag' },
     }
     try {
-      if (form.id) await command('bank_profile.update', { profil_id: form.id, name: form.name.trim(), profil })
-      else await command('bank_profile.create', { name: form.name.trim(), profil })
+      if (form.id) await command('bank_profile.update', { profile_id: form.id, name: form.name.trim(), profile })
+      else await command('bank_profile.create', { name: form.name.trim(), profile })
       toast(t('toast.gespeichert'))
       form = null
       await laden()
@@ -70,11 +70,11 @@
 <section class="profile" aria-labelledby="profile-h">
   <h3 id="profile-h" use:tip={t('profil.tip')}>{t('profil.titel')}</h3>
   <ul class="rows">
-    {#each profile as b (b.profil_id)}
+    {#each profile as b (b.profile_id)}
       <li class="profil">
-        <span><strong>{b.name}</strong><br /><span class="quiet small">{b.beispiel ? t('profil.beispiel') : t('profil.eigen')} · {t('profil.felder', { n: Object.values(b.profil.spalten).filter((x) => x != null).length })}</span>{#if ohneKopf(b.profil)}<br /><span class="mark attn" data-testid="ohne-ueberschriften">{t('profil.ueberschriften_fehlen')}</span>{/if}</span>
+        <span><strong>{b.name}</strong><br /><span class="quiet small">{b.example ? t('profil.beispiel') : t('profil.eigen')} · {t('profil.felder', { n: Object.values(b.profile.columns).filter((x) => x != null).length })}</span>{#if ohneKopf(b.profile)}<br /><span class="mark attn" data-testid="ohne-ueberschriften">{t('profil.ueberschriften_fehlen')}</span>{/if}</span>
         <span class="actions">
-          {#if !b.beispiel}<button type="button" class="link-btn" onclick={() => bearbeiten(b, false)}>{t('profil.aendern')}<span class="sr"> {b.name}</span></button>{/if}
+          {#if !b.example}<button type="button" class="link-btn" onclick={() => bearbeiten(b, false)}>{t('profil.aendern')}<span class="sr"> {b.name}</span></button>{/if}
           <button type="button" class="link-btn" onclick={() => bearbeiten(b, true)}>{t('profil.kopieren')}<span class="sr"> {b.name}</span></button>
         </span>
       </li>

@@ -19,7 +19,7 @@
   const arten: Schemas['Mandantenart'][] = ['juristische_person', 'personengesellschaft', 'natuerliche_person']
   const artLabel = (a: string) => t(`art.${a}` as Key)
   const cols: Col<M>[] = [
-    { key: 'anzeigename', label: t('feld.anzeigename'), sort: true, value: (m) => m.anzeigename },
+    { key: 'anzeigename', label: t('feld.anzeigename'), sort: true, value: (m) => m.display_name },
     { key: 'mandantenart', label: t('feld.mandantenart'), tip: t('feld.mandantenart.tip'), sort: true, options: arten.map((a) => [a, artLabel(a)]), value: (m) => artLabel(m.mandantenart) },
     { key: 'erstellt_am', label: t('mandanten.angelegt'), sort: true, date: true, value: (m) => datum(m.erstellt_am) },
   ]
@@ -42,7 +42,7 @@
       const natuerlich = art === 'natuerliche_person'
       const r = await command(
         'mandant.create',
-        { anzeigename: name.trim(), mandantenart: art, rechtsform: natuerlich || !form ? undefined : form, personen: natuerlich ? [{ vorname: vorname.trim(), nachname: nachname.trim() }] : [], kontenrahmen: natuerlich ? undefined : rahmen },
+        { display_name: name.trim(), mandantenart: art, rechtsform: natuerlich || !form ? undefined : form, persons: natuerlich ? [{ first_name: vorname.trim(), last_name: nachname.trim() }] : [], kontenrahmen: natuerlich ? undefined : rahmen },
         { idempotencyKey: key },
       )
       await laden()
@@ -93,7 +93,7 @@
     <Table label={t('mandanten.titel')} columns={cols} liste="mandant.list" csv="mandanten.csv">
       {#snippet actions(m)}
         {#if m.mandant_id === app.mandant?.mandant_id}<span class="quiet">{t('mandanten.aktiv')}</span>
-        {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.anzeigename}</span></button>{/if}
+        {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.display_name}</span></button>{/if}
       {/snippet}
     </Table>
     {#snippet foot()}

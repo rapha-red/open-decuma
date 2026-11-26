@@ -21,13 +21,13 @@
 
   const s = $derived(seg())
   let konten = $state<Bankkonto[]>([])
-  query('bank_account.list', {}).then((r) => (konten = r.bankkonten), () => {})
+  query('bank_account.list', {}).then((r) => (konten = r.bank_accounts), () => {})
   const cols = $derived<Col<Umsatzzeile>[]>([
     { key: 'name', label: t('zahlungen.wer'), main: true, value: (u) => u.name || u.verwendungszweck },
     { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.buchungstag) },
     { key: 'zustand', label: t('zahlungen.abgleich'), options: UMSATZ_ZUSTAENDE.map((z) => [z, t(`umsatz.${z}` as Key)]), value: (u) => t(`umsatz.${u.zustand}` as Key) },
-    ...(konten.length > 1 ? [{ key: 'bankkonto_id', label: t('zahlungen.bankkonto'), hidden: true, options: konten.map((k) => [k.bankkonto_id, k.name] as [string, string]), value: () => '' }] : []),
-    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (u) => geld(u.betrag) },
+    ...(konten.length > 1 ? [{ key: 'bankkonto_id', label: t('zahlungen.bankkonto'), hidden: true, options: konten.map((k) => [k.bank_account_id, k.name] as [string, string]), value: () => '' }] : []),
+    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (u) => geld(u.amount) },
   ])
   let reload = $state(0)
   // Open Bankumsätze marked "passt": the count for "Alle passenden zuordnen".
@@ -47,7 +47,7 @@
     if (!route.query.sort) untrack(() => setQuery({ sort: '-buchungstag' }))
   })
   function zaehlePassende() {
-    query('bank_transaction.list', { filter: { state: ['offen'] }, pro_seite: 500 }).then((r) => (passend = (r as unknown as { zeilen: Umsatzzeile[] }).zeilen.filter((u) => u.passt).length), () => {})
+    query('bank_transaction.list', { filter: { state: ['offen'] }, per_page: 500 }).then((r) => (passend = (r as unknown as { zeilen: Umsatzzeile[] }).zeilen.filter((u) => u.passt).length), () => {})
   }
   $effect(() => {
     // Back from the Abgleich: the list shows what changed there.
@@ -62,7 +62,7 @@
     error = null
     try {
       const r = await command('bank_transaction.assign_matching', {})
-      toast(t('zahlungen.passende.ok', { n: r.anzahl }))
+      toast(t('zahlungen.passende.ok', { n: r.count }))
       zaehlen()
       reload++
       zaehlePassende()
@@ -88,7 +88,7 @@
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
   <Refusal {error} />
-  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.einlieferung_id}|${u.eintrag.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bankreferenz ?? '', betrag: geld(u.eintrag.betrag), datum: datum(u.buchungstag) }) } : null)}>
+  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.entry ? { key: `${u.delivery_id}|${u.entry.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.entry', { ref: u.entry.bankreferenz ?? '', betrag: geld(u.entry.amount), datum: datum(u.buchungstag) }) } : null)}>
     {#snippet cell(u, c)}
       {#if c.key === 'name'}<a href={offen_(u.umsatz_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.verwendungszweck}</span>{/if}
       {:else if c.key === 'betrag'}<span class="betrag">{c.value(u)}</span>

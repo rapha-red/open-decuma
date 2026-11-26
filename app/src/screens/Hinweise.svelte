@@ -15,22 +15,22 @@
 
   async function laden() {
     const jahr = Number(heute().slice(0, 4))
-    const [{ zeilen }, ...jahre] = await Promise.all([meldungListe(), ...[jahr, jahr - 1].map((j) => query('closing.workbook', { jahr: j }).then((am) => ({ j, am }), () => null))])
+    const [{ zeilen }, ...jahre] = await Promise.all([meldungListe(), ...[jahr, jahr - 1].map((j) => query('closing.workbook', { year: j }).then((am) => ({ j, am }), () => null))])
     // the open Meldungen, the latest first; the same note of several periods is one row
     const offen = zeilen.filter((z) => z.zustand === 'entwurf' || z.zustand === 'berichtigung_noetig').sort((a, b) => b.bis.localeCompare(a.bis)).slice(0, 8)
     const ms = await Promise.all(offen.map((z) => lesen<Meldung>('filing.get', { meldung: z.meldung }).then((m) => ({ z, m }), () => null)))
     const out = new Map<string, H>()
     for (const x of ms) {
-      for (const h of x?.m.hinweise ?? []) {
+      for (const h of x?.m.notices ?? []) {
         const e = out.get(h.code)
         if (e) e.anzahl++
-        else out.set(h.code, { code: h.code, text: h.text, betrag: null, anzahl: 1, href: `#/steuern/${x!.z.meldung}`, von: x!.z.bezeichnung })
+        else out.set(h.code, { code: h.code, text: h.text, betrag: null, anzahl: 1, href: `#/steuern/${x!.z.meldung}`, von: x!.z.name })
       }
     }
     for (const y of jahre) {
-      for (const p of y?.am.pruefungen.filter((p) => p.stand === 'hinweis') ?? []) {
-        const k = `${p.schluessel}-${y!.j}`
-        out.set(k, { code: k, text: p.text, betrag: p.betrag == null ? null : String(p.betrag), anzahl: 1, href: `#/steuern/jahresabschluss/${y!.j}/vorbereiten`, von: t('ja.titel', { jahr: y!.j }) })
+      for (const p of y?.am.checks.filter((p) => p.stand === 'hinweis') ?? []) {
+        const k = `${p.key}-${y!.j}`
+        out.set(k, { code: k, text: p.text, betrag: p.amount == null ? null : String(p.amount), anzahl: 1, href: `#/steuern/jahresabschluss/${y!.j}/vorbereiten`, von: t('ja.titel', { jahr: y!.j }) })
       }
     }
     liste = [...out.values()]

@@ -36,9 +36,9 @@
 </script>
 
 {#if b}
-  <Sheet title={t('buchung.nummer', { n: b.nummer }) + ' · ' + b.text} sub={datum(b.datum)} {close} {trail} wide>
+  <Sheet title={t('buchung.nummer', { n: b.number }) + ' · ' + b.text} sub={datum(b.date)} {close} {trail} wide>
     <Refusal {error} />
-    {#if b.art === 'storno' && b.storno_von}<p class="note">{t('buchung.ist_storno')} <a href={dorthin(`/auswertungen/journal/${b.storno_von}`)}>{t('buchung.original')}</a></p>{/if}
+    {#if b.kind === 'storno' && b.storno_von}<p class="note">{t('buchung.ist_storno')} <a href={dorthin(`/auswertungen/journal/${b.storno_von}`)}>{t('buchung.original')}</a></p>{/if}
     {#if b.storniert_durch}<p class="note">{t('buchung.wurde_storniert')} <a href={dorthin(`/auswertungen/journal/${b.storniert_durch}`)}>{t('buchung.zum_storno')}</a></p>{/if}
     {#if b.korrektur_von}<p class="quiet"><Glosse text={t('buchung.korrektur_von')} /> <a href={dorthin(`/auswertungen/journal/${b.korrektur_von}`)}>{t('buchung.original')}</a></p>{/if}
     {#if b.korrigiert_durch}<p class="quiet">{t('buchung.korrigiert_durch')} <a href={dorthin(`/auswertungen/journal/${b.korrigiert_durch}`)}>{t('buchung.zur_korrektur')}</a></p>{/if}
@@ -53,35 +53,35 @@
         </tr>
       </thead>
       <tbody>
-        {#each b.zeilen as z (z.pos)}
+        {#each b.rows as z (z.pos)}
           <tr>
             <td><a href={kontoHref(z.konto)}>{#if app.profi}<span class="mono">{z.konto}</span> {/if}{z.konto_bezeichnung}</a></td>
             {#if app.profi}<td class="mono">{z.steuerschluessel ?? ''}</td>{/if}
             <td>{z.meldedatum ? datum(z.meldedatum) : ''}</td>
-            <td class="betrag">{z.seite === 'soll' ? geld(z.betrag) : ''}</td>
-            <td class="betrag">{z.seite === 'haben' ? geld(z.betrag) : ''}</td>
+            <td class="betrag">{z.page === 'soll' ? geld(z.amount) : ''}</td>
+            <td class="betrag">{z.page === 'haben' ? geld(z.amount) : ''}</td>
           </tr>
         {/each}
       </tbody>
       <tfoot><tr class="summe"><td colspan={app.profi ? 3 : 2}>{t('journal.summe_kurz')}</td><td class="betrag">{geld(b.soll)}</td><td class="betrag">{geld(b.haben)}</td></tr></tfoot>
     </table>
     <dl class="facts">
-      <div class="fact"><dt>{t('buchung.wer')}</dt><dd>{wer(b.actor)} · {datum(b.erstellt_am, true)}</dd></div>
-      <div class="fact"><dt><Glosse text={t('buchung.begruendung')} /></dt><dd>{b.begruendung || '–'}</dd></div>
+      <div class="fact"><dt>{t('buchung.wer')}</dt><dd>{wer(b.actor)} · {datum(b.created_at, true)}</dd></div>
+      <div class="fact"><dt><Glosse text={t('buchung.begruendung')} /></dt><dd>{b.rationale || '–'}</dd></div>
       <div class="fact">
         <dt>{t('nav.belege')}</dt>
-        <dd>{#each b.belege as x, i (x.beleg_id)}{i ? ', ' : ''}<a href={belegHref(x.beleg_id, i)}>{t('beleg.nummer', { n: x.nummer })}</a>{/each}</dd>
+        <dd>{#each b.belege as x, i (x.beleg_id)}{i ? ', ' : ''}<a href={belegHref(x.beleg_id, i)}>{t('beleg.nummer', { n: x.number })}</a>{/each}</dd>
       </div>
     </dl>
     {#snippet foot()}
       {#if b}<a class="link-btn" href={`#/verlauf?f.objekt_id=${b.buchung_id}`}>{t('log.dieses')}</a>{/if}
-      {#if b && b.art === 'buchung' && !b.storniert_durch}
-        {#if b.vorgang_id}<a class="btn" href={dorthin(`/eingang/${b.vorgang_id}`)}>{t('vorgang.korrigieren')}</a>{/if}
+      {#if b && b.kind === 'buchung' && !b.storniert_durch}
+        {#if b.case_id}<a class="btn" href={dorthin(`/eingang/${b.case_id}`)}>{t('vorgang.korrigieren')}</a>{/if}
         <button type="button" class="btn" onclick={() => ((grund = ''), (frage = true))}>{t('buchung.storno')}</button>
       {/if}
     {/snippet}
   </Sheet>
-  <Confirm bind:open={frage} title={t('buchung.stornieren.frage', { n: b.nummer })} action={t('buchung.storno')} onconfirm={stornieren}>
+  <Confirm bind:open={frage} title={t('buchung.stornieren.frage', { n: b.number })} action={t('buchung.storno')} onconfirm={stornieren}>
     <p>{t('buchung.stornieren.was')}</p>
     <label class="field"><span><Glosse text={t('vorgang.begruendung')} imLink /></span><input bind:value={grund} /></label>
   </Confirm>

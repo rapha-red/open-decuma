@@ -9,19 +9,19 @@
 
   let { info }: { info: MandantInfo } = $props()
   laden()
-  const kinder = $derived(est.e?.stamm.filter((s) => s.art === 'kind').map((s) => (s.werte as { name: string }).name) ?? [])
-  const person = (id: string | null | undefined) => info.personen.find((p) => p.id === id)
+  const kinder = $derived(est.e?.stamm.filter((s) => s.kind === 'kind').map((s) => (s.werte as { name: string }).name) ?? [])
+  const person = (id: string | null | undefined) => info.persons.find((p) => p.id === id)
 </script>
 
 <Sheet title={t('hh.titel')} close="#/konto/unternehmen" trail={[[t('nav.konto'), '#/konto/unternehmen']]}>
   <h3>{t('hh.personen')}</h3>
-  <ul class="plain" data-testid="hh-personen">{#each info.personen as p (p.id)}<li>{p.vorname} {p.nachname}</li>{/each}</ul>
+  <ul class="plain" data-testid="hh-personen">{#each info.persons as p (p.id)}<li>{p.first_name} {p.last_name}</li>{/each}</ul>
   <p class="small"><a href="#/konto/unternehmen/personen">{t('hh.personen.aendern')}</a></p>
   <h3>{t('hh.kinder')}</h3>
   <ul class="plain" data-testid="hh-kinder">{#each kinder as k (k)}<li>{k}</li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
   <p class="small"><a href={pfad('kinder')}>{t('hh.kinder.aendern')}</a></p>
   <h3>{t('hh.betriebe')}</h3>
-  <ul class="plain" data-testid="hh-betriebe">{#each info.betriebe as b (b.id)}{@const p = person(b.person_id)}<li>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}</li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
+  <ul class="plain" data-testid="hh-betriebe">{#each info.betriebe as b (b.id)}{@const p = person(b.person_id)}<li>{b.name}{#if p}<span class="quiet">, {p.first_name} {p.last_name}</span>{/if}</li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
   <p class="small"><a href="#/konto/unternehmen/betriebe">{t('hh.betriebe.aendern')}</a></p>
 </Sheet>
 

@@ -23,9 +23,9 @@
   const cols: Col<R>[] = [
     { key: 'satz', label: t('regel.satz'), main: true, value: (r) => r.satz },
     { key: 'name', label: t('regel.name'), sort: true, value: (r) => r.name },
-    { key: 'art', label: t('regel.art'), tip: t('regel.art.tip'), options: ['kontierungsregel', 'automatisierung', 'webhook_aktion'].map((a) => [a, t(`regel.art.${a}` as Key)]), value: (r) => t(`regel.art.${r.art}` as Key) },
-    { key: 'aktiv', label: t('regel.zustand'), options: [['true', t('regel.an')], ['false', t('rule.paused')]], value: (r) => (r.aktiv ? t('regel.an') : t('rule.paused')) },
-    { key: 'geaendert_am', label: t('regel.geaendert'), sort: true, value: (r) => datum(r.geaendert_am) },
+    { key: 'art', label: t('regel.art'), tip: t('regel.art.tip'), options: ['kontierungsregel', 'automatisierung', 'webhook_aktion'].map((a) => [a, t(`regel.art.${a}` as Key)]), value: (r) => t(`regel.art.${r.kind}` as Key) },
+    { key: 'aktiv', label: t('regel.zustand'), options: [['true', t('regel.an')], ['false', t('rule.paused')]], value: (r) => (r.active ? t('regel.an') : t('rule.paused')) },
+    { key: 'geaendert_am', label: t('regel.geaendert'), sort: true, value: (r) => datum(r.changed_at) },
   ]
   let reload = $state(0)
   let error = $state<unknown>(null)
@@ -35,7 +35,7 @@
     error = null
     warnungen = []
     try {
-      const x = an ? await command('rule.activate', { regel_id: r.regel_id }) : await command('rule.pause', { regel_id: r.regel_id })
+      const x = an ? await command('rule.activate', { rule_id: r.rule_id }) : await command('rule.pause', { rule_id: r.rule_id })
       warnungen = x.warnungen ?? []
       toast(t(an ? 'regel.eingeschaltet' : 'regel.pausiert.ok'))
     } catch (e) {
@@ -49,9 +49,9 @@
   async function ausVorlage(v: Schemas['Vorlage']) {
     error = null
     try {
-      const r = await command('rule.create', { regel: v.regel })
+      const r = await command('rule.create', { rule: v.rule })
       reload++
-      go(`/konto/automatisierung/regeln/${r.regel_id}`)
+      go(`/konto/automatisierung/regeln/${r.rule_id}`)
     } catch (e) {
       error = e
     }
@@ -60,7 +60,7 @@
   let tabelle = $state<Schemas['Tabelle'] | null>(null)
   const policyNeu = () => query('approval_policy.table', {}).then((x) => (tabelle = x), () => {})
   policyNeu()
-  const allein = $derived(tabelle ? tabelle.zeilen.flatMap((z) => Object.values(z.zellen)).filter((c) => c.entscheidung === 'darf_allein').length : 0)
+  const allein = $derived(tabelle ? tabelle.rows.flatMap((z) => Object.values(z.cells)).filter((c) => c.entscheidung === 'darf_allein').length : 0)
   const TABS = ['schluessel', 'webhooks', 'ereignisse', 'cli']
 </script>
 
@@ -73,19 +73,19 @@
   <Warnungen {warnungen} />
   <Table label={t('regel.titel')} columns={cols} liste="rule.list" {reload}>
     {#snippet cell(r, c)}
-      {#if c.key === 'satz'}<a href={`${basis}/regeln/${r.regel_id}`}>{r.satz}</a>
+      {#if c.key === 'satz'}<a href={`${basis}/regeln/${r.rule_id}`}>{r.satz}</a>
       {:else}<Glosse text={c.value(r)} />{/if}
     {/snippet}
     {#snippet actions(r)}
-      <label class="switch"><input type="checkbox" role="switch" checked={r.aktiv} onchange={(e) => schalten(r, e.currentTarget.checked)} aria-label={`${r.name}: ${t('regel.an')}`} /><span>{t(r.aktiv ? 'regel.an' : 'rule.paused')}</span></label>
+      <label class="switch"><input type="checkbox" role="switch" checked={r.active} onchange={(e) => schalten(r, e.currentTarget.checked)} aria-label={`${r.name}: ${t('regel.an')}`} /><span>{t(r.active ? 'regel.an' : 'rule.paused')}</span></label>
     {/snippet}
   </Table>
   <p class="actions left"><a class="btn primary" href={`${basis}/regeln/neu`}>{t('regel.neu')}</a></p>
   {#if vorlagen.length}
     <h3 class="list-head">{t('rule.templates')}</h3>
     <ul class="rows">
-      {#each vorlagen as v (v.vorlage)}
-        <li class="row static"><span class="row-label">{v.regel.name}</span><span class="row-value">{v.satz}</span><button type="button" class="btn" onclick={() => ausVorlage(v)}>{t('regel.vorlage.nutzen')}<span class="sr"> {v.regel.name}</span></button></li>
+      {#each vorlagen as v (v.template)}
+        <li class="row static"><span class="row-label">{v.rule.name}</span><span class="row-value">{v.satz}</span><button type="button" class="btn" onclick={() => ausVorlage(v)}>{t('regel.vorlage.nutzen')}<span class="sr"> {v.rule.name}</span></button></li>
       {/each}
     </ul>
   {/if}

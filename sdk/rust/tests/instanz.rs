@@ -25,7 +25,7 @@ async fn anmelden_lesen_und_problem() {
     let muster = mandanten
         .rows
         .iter()
-        .find(|m| m.anzeigename == "Muster GmbH")
+        .find(|m| m.display_name == "Muster GmbH")
         .expect("Muster GmbH");
     // Every row of the Journal deserializes into the generated types; the seed books a balanced Journal.
     let journal = client
@@ -33,7 +33,7 @@ async fn anmelden_lesen_und_problem() {
         .journal_list(&Default::default())
         .await
         .unwrap();
-    assert!(journal.gesamt > 0);
+    assert!(journal.total > 0);
     assert_eq!(journal.soll, journal.haben);
 }
 
@@ -50,7 +50,7 @@ async fn seiten_und_datei_per_pfad() {
     // Small pages give every row once, in the order of one big page.
     let alle = client
         .journal_list(&types::Listenabfrage {
-            pro_seite: Some(500),
+            per_page: Some(500),
             ..Default::default()
         })
         .await
@@ -59,16 +59,16 @@ async fn seiten_und_datei_per_pfad() {
         .rows(
             "journal.list",
             &types::Listenabfrage {
-                pro_seite: Some(7),
+                per_page: Some(7),
                 ..Default::default()
             },
         )
         .await
         .unwrap();
-    assert_eq!(klein.len() as u64, alle.gesamt);
+    assert_eq!(klein.len() as u64, alle.total);
     assert_eq!(
-        klein.iter().map(|b| b.nummer).collect::<Vec<_>>(),
-        alle.rows.iter().map(|b| b.nummer).collect::<Vec<_>>()
+        klein.iter().map(|b| b.number).collect::<Vec<_>>(),
+        alle.rows.iter().map(|b| b.number).collect::<Vec<_>>()
     );
     // A file by its path: stored unchanged, the media type from the extension.
     let ordner = std::env::temp_dir().join(format!("decuma-sdk-{}", std::process::id()));

@@ -30,7 +30,7 @@
   const fremd = $derived(!!waehrung && waehrung !== 'EUR')
   const betrag = (c: number | null) => (fremd ? geld(c).replace('€', waehrung!) : geld(c))
 
-  const saetze = (k: string) => Object.keys(liste.find((x) => x.schluessel === k)?.steuerschluessel ?? {})
+  const saetze = (k: string) => Object.keys(liste.find((x) => x.key === k)?.steuerschluessel ?? {})
   function kategorie(z: Zeile) {
     const s = saetze(z.kategorie)
     // A Kategorie that asks (Fachbücher, Porto, Fortbildung): no rate until the person answers what
@@ -80,10 +80,10 @@
     z.auto = { brutto: true }
   }
   const summe = (k: 'netto' | 'steuer' | 'brutto') => zeilen.reduce((a, z) => a + (cent(z[k]) ?? 0), 0)
-  const kat = (k: string) => liste.find((x) => x.schluessel === k)
+  const kat = (k: string) => liste.find((x) => x.key === k)
   // The Kostenstelle of a line is offered once one exists (active ones only).
   let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
-  query('cost_center.list', { filter: { state: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
+  query('cost_center.list', { filter: { state: ['aktiv'] }, per_page: 100 }).then((r) => (kostenstellen = r.rows as typeof kostenstellen), () => {})
 </script>
 
 {#each zeilen as z, i (i)}
@@ -93,14 +93,14 @@
       <span><Glosse text={t('beleg.feld.kategorie')} /></span>
       <select id={`${id}-kat-${i}`} bind:value={z.kategorie} onchange={(e) => ((z.kategorie = e.currentTarget.value), kategorie(z))} required>
         <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
-        {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
+        {#each liste as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}
       </select>
     </label>
     {#if kat(z.kategorie)?.nachfrage}
       <div class="naechster" class:attn={offen(z)} role="group" aria-label={t('naechster.label')} data-testid="nachfrage">
         <p>{kat(z.kategorie)!.nachfrage}</p>
         <div class="actions left">
-          {#each saetze(z.kategorie) as s (s)}<button type="button" class="btn" class:primary={offen(z) && s === kat(z.kategorie)!.vorschlag} aria-pressed={z.satz === s} onclick={() => antworten(z, s)}>{satzText(s)}</button>{/each}
+          {#each saetze(z.kategorie) as s (s)}<button type="button" class="btn" class:primary={offen(z) && s === kat(z.kategorie)!.proposal} aria-pressed={z.satz === s} onclick={() => antworten(z, s)}>{satzText(s)}</button>{/each}
         </div>
         <p class="small">{t(offen(z) ? 'kq.line' : 'kq.beantwortet')}</p>
       </div>

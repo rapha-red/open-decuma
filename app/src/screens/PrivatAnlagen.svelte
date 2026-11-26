@@ -22,11 +22,11 @@
   let detail = $state(imDetail(app.profi))
   const ansicht = (on: boolean) => (setDetail(on), (detail = on))
   const werte = (a: A) => ms.flatMap((m) => m.werte).filter((w) => w.anlage === a.toUpperCase())
-  const name = (i: number | null | undefined) => (i === null || i === undefined ? '' : vorname(e?.personen[i]?.name ?? ''))
+  const name = (i: number | null | undefined) => (i === null || i === undefined ? '' : vorname(e?.persons[i]?.name ?? ''))
   /** The one figure of an Anlage: the surplus, the profit or the taxable part of the Renten. */
   function summe(a: A): number | null {
     if (!e) return null
-    const g = e.ergebnis
+    const g = e.result
     if (a === 'v') return g.anlagen_v.length ? g.anlagen_v.reduce((s, x) => s + Number(x.ueberschuss), 0) : null
     if (a === 'r') return g.renten.some((r) => r.renten.length) ? g.renten.reduce((s, r) => s + Number(r.einkuenfte), 0) : null
     const b = g.betriebe.filter((x) => x.einkunftsart === (a === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb'))
@@ -67,18 +67,18 @@
       {:else if !detail}
         <p class="satz"><strong class="hero">{eur(s)}</strong><br />{t(`anl.${anlage}.satz` as Key, { betrag: eur(s) })}</p>
         <dl class="kurz">
-          {#if anlage === 'v'}{#each e.ergebnis.anlagen_v as v (v.objekt)}{#each v.zurechnung as z, i (i)}{#if Number(z)}<div><dt>{t('anl.zurechnung', { name: name(i) })}</dt><dd class="num">{eur(z)}</dd></div>{/if}{/each}{/each}{/if}
-          {#if anlage === 's' || anlage === 'g'}{#each e.ergebnis.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.bezeichnung)}<div><dt>{b.bezeichnung}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet" use:tip={t('anl.gs.berechnet.tip')}>{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
-          {#if anlage === 'r'}{#each e.ergebnis.renten as r, i (i)}{#if r.renten.length}<div><dt>{t('anl.rente', { name: name(i) })}</dt><dd class="num">{eur(r.einkuenfte)}</dd></div>{/if}{/each}{/if}
+          {#if anlage === 'v'}{#each e.result.anlagen_v as v (v.objekt)}{#each v.zurechnung as z, i (i)}{#if Number(z)}<div><dt>{t('anl.zurechnung', { name: name(i) })}</dt><dd class="num">{eur(z)}</dd></div>{/if}{/each}{/each}{/if}
+          {#if anlage === 's' || anlage === 'g'}{#each e.result.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.name)}<div><dt>{b.name}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet" use:tip={t('anl.gs.berechnet.tip')}>{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
+          {#if anlage === 'r'}{#each e.result.renten as r, i (i)}{#if r.renten.length}<div><dt>{t('anl.rente', { name: name(i) })}</dt><dd class="num">{eur(r.einkuenfte)}</dd></div>{/if}{/each}{/if}
         </dl>
         {#if offen(anlage).length}<p class="note attn">{t('anl.offen', { n: offen(anlage).length })} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>{/if}
       {:else}
         <h2 class="label">{t('anl.zeilen')}</h2>
         <ul class="plain liste" data-testid="zeilen">
-          {#each werte(anlage) as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.bezeichnung}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {name(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}
+          {#each werte(anlage) as w (w.key)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {name(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}
         </ul>
         {#if anlage === 'v'}
-          {#each e.ergebnis.anlagen_v as v (v.objekt)}
+          {#each e.result.anlagen_v as v (v.objekt)}
             <h2 class="label">{t('anl.pruefungen')}</h2>
             <p class="small">{t(v.anschaffungsnah.ueberschritten ? 'anl.v.15.ueber' : 'anl.v.15', { summe: eur(v.anschaffungsnah.summe_im_zeitraum), grenze: eur(v.anschaffungsnah.grenze) })}</p>
           {/each}
@@ -87,7 +87,7 @@
         {#if offen(anlage).length}<ul class="plain liste">{#each offen(anlage) as p (p.code)}<li><span>{p.text}</span>{#if p.sperrt}<span class="status attn">{t('es.punkt.sperrt')}</span>{/if}</li>{/each}</ul>{:else}<p class="small quiet">{t('es.punkte.keine')}</p>{/if}
       {/if}
       {#if anlage === 'v' && frage(e, 'fahrten_rhythmus')}
-        {#each e.angaben.filter((a) => a.art === 'mietobjekt_jahr' && (a.werte as { fahrten?: unknown }).fahrten) as a (a.id)}
+        {#each e.angaben.filter((a) => a.kind === 'mietobjekt_jahr' && (a.werte as { fahrten?: unknown }).fahrten) as a (a.id)}
           {@const f = (a.werte as { fahrten: Record<string, unknown> }).fahrten}
           <fieldset class="frage" data-frage="fahrten_rhythmus"><legend><span class="status attn">{t('es.frage')}</span> {e.offene_punkte.find((x) => x.code === 'fahrten_rhythmus')?.text}</legend>
             <label class="check"><input type="radio" name={'rh-' + a.id} checked={f.regelmaessig === true} onchange={() => setze('mietobjekt_jahr', a.bezug ?? null, { fahrten: { ...f, regelmaessig: true } })} /> {t('es.ja')}</label>
@@ -96,7 +96,7 @@
         {/each}
       {/if}
       {#if anlage === 'g' && (frage(e, 'gewerbesteuer_hinzurechnungen') || frage(e, 'gewerbeertrag_fehlt'))}
-        {#each e.angaben.filter((a) => a.art === 'gewinn') as a (a.id)}
+        {#each e.angaben.filter((a) => a.kind === 'gewinn') as a (a.id)}
           <fieldset class="frage" data-frage="gewerbesteuer_hinzurechnungen"><legend><span class="status attn">{t('es.frage')}</span> {t('anl.g.hinzu')}</legend>
             <label class="check"><input type="radio" name={'hz-' + a.id} checked={feld(a, 'hinzurechnungen') === 'true'} onchange={() => setze('gewinn', a.bezug ?? null, { hinzurechnungen: true })} /> {t('es.ja')}</label>
             <label class="check"><input type="radio" name={'hz-' + a.id} checked={feld(a, 'hinzurechnungen') === 'false'} onchange={() => setze('gewinn', a.bezug ?? null, { hinzurechnungen: false })} /> {t('es.nein')}</label>

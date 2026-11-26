@@ -27,7 +27,7 @@
   const STATUS = ['gebucht', 'ohne_buchung', 'erledigt', 'abgelegt']
   const ZAHLUNG = ['bezahlt', 'teilweise', 'offen']
   const ARTEN = ['rechnung', 'kleinbetragsrechnung', 'fahrausweis', 'vertrag', 'sonstiges', 'eigenbeleg']
-  const name = (b: B) => b.aussteller || t('beleg.nummer', { n: b.nummer })
+  const name = (b: B) => b.aussteller || t('beleg.nummer', { n: b.number })
   const cols = $derived<Col<B>[]>([
     { key: 'nummer', label: t('belege.beleg'), sort: true, value: name },
     ...(tab === 'ohne-buchung'
@@ -38,8 +38,8 @@
         ]),
     { key: 'belegdatum', label: t('beleg.feld.belegdatum'), sort: true, value: (b: B) => datum(b.belegdatum) },
     { key: 'eingang_am', label: t('belege.eingang'), sort: true, date: true, value: (b: B) => datum(b.eingang_am) },
-    ...(privat() ? [] : [{ key: 'zahlung', label: t('belege.zahlung'), options: ZAHLUNG.map((x) => [x, t(`belege.zahlung.${x}` as Key)] as [string, string]), value: (b: B) => (b.zahlung ? t(`belege.zahlung.${b.zahlung}` as Key) : '') }]),
-    { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto ?? b.betrag_gebucht) },
+    ...(privat() ? [] : [{ key: 'zahlung', label: t('belege.zahlung'), options: ZAHLUNG.map((x) => [x, t(`belege.zahlung.${x}` as Key)] as [string, string]), value: (b: B) => (b.payment ? t(`belege.zahlung.${b.payment}` as Key) : '') }]),
+    { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto ?? b.amount_posted) },
   ])
   let anzahl = $state<number | null>(null)
   let reload = $state(0)
@@ -106,15 +106,15 @@
         {:else if c.key === 'brutto'}<span class="betrag">{c.value(b)}</span>
         {:else if c.key === 'warum_offen'}<span class="status" class:attn={b.warum_offen === 'rueckfrage_offen'}><Glosse text={c.value(b)} /></span>
         {:else if c.key === 'status'}<span class="status" class:an={b.status === 'ohne_buchung'}><Glosse text={c.value(b)} /></span>
-        {:else if c.key === 'zahlung'}{#if b.zahlung}<span class="status" class:attn={b.zahlung === 'offen'} class:an={b.zahlung === 'teilweise'} data-testid="beleg-zahlung"><Glosse text={c.value(b)} /></span>{/if}
+        {:else if c.key === 'zahlung'}{#if b.payment}<span class="status" class:attn={b.payment === 'offen'} class:an={b.payment === 'teilweise'} data-testid="beleg-zahlung"><Glosse text={c.value(b)} /></span>{/if}
         {:else}<Glosse text={c.value(b)} />{/if}
       {/snippet}
       {#snippet actions(b)}
         {#if tab === 'ohne-buchung'}
           <span class="actions left">
-            {#if b.naechste_schritte.includes('buchen')}<a class="btn" href={offen(b.beleg_id)}>{t(b.warum_offen === 'noch_nicht_erfasst' ? 'karte.erfassen' : b.warum_offen === 'rueckfrage_offen' ? 'schritt.beantworten' : 'belege.buchen')}<span class="sr"> {name(b)}</span></a>{/if}
-            {#if b.naechste_schritte.includes('zuordnen')}<button type="button" class="link-btn" onclick={() => ((frage = b), (zuordnen = true))}>{t('belege.zuordnen')}<span class="sr"> {name(b)}</span></button>{/if}
-            {#if b.naechste_schritte.includes('nicht_relevant') && b.vorgang_id}<button type="button" class="link-btn" onclick={() => ((frage = b), (nichtRelevant = true))}>{t('belege.nicht_relevant')}<span class="sr"> {name(b)}</span></button>{/if}
+            {#if b.next_steps.includes('buchen')}<a class="btn" href={offen(b.beleg_id)}>{t(b.warum_offen === 'noch_nicht_erfasst' ? 'karte.erfassen' : b.warum_offen === 'rueckfrage_offen' ? 'schritt.beantworten' : 'belege.buchen')}<span class="sr"> {name(b)}</span></a>{/if}
+            {#if b.next_steps.includes('zuordnen')}<button type="button" class="link-btn" onclick={() => ((frage = b), (zuordnen = true))}>{t('belege.zuordnen')}<span class="sr"> {name(b)}</span></button>{/if}
+            {#if b.next_steps.includes('nicht_relevant') && b.case_id}<button type="button" class="link-btn" onclick={() => ((frage = b), (nichtRelevant = true))}>{t('belege.nicht_relevant')}<span class="sr"> {name(b)}</span></button>{/if}
           </span>
         {/if}
       {/snippet}
@@ -122,8 +122,8 @@
   {/key}
 </section>
 
-{#if frage?.vorgang_id}
-  <NichtRelevant bind:open={nichtRelevant} vorgangId={frage.vorgang_id} titel={t('belege.nicht_relevant.frage', { beleg: name(frage) })} ondone={fertig(t('toast.erledigt'))} />
+{#if frage?.case_id}
+  <NichtRelevant bind:open={nichtRelevant} vorgangId={frage.case_id} titel={t('belege.nicht_relevant.frage', { beleg: name(frage) })} ondone={fertig(t('toast.erledigt'))} />
 {/if}
 {#if frage}
   <Zuordnen bind:open={zuordnen} belegId={frage.beleg_id} titel={t('belege.zuordnen.frage', { beleg: name(frage) })} ondone={fertig(t('toast.zugeordnet'))} />

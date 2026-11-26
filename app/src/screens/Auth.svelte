@@ -38,8 +38,8 @@
   const oeffentliche = $derived(app.seiten.filter((p) => p.ort === 'oeffentlich'))
   // The hosted edition (DECUMA_EDITION=gehostet): hosted texts, never a command for a server.
   const gehostet = $derived(app.links.gehostet === true)
-  const ohneMail = $derived(app.links.zustellung === 'protokoll')
-  const dev = $derived(app.links.zustellung === 'dev_post')
+  const ohneMail = $derived(app.links.dispatch === 'protokoll')
+  const dev = $derived(app.links.dispatch === 'dev_post')
   const LINK_BEFEHL = 'docker compose exec decuma decuma setup-link'
   const resetBefehl = $derived(`docker compose exec decuma decuma reset-access ${/^\S+@\S+\.\S+$/.test(email.trim()) ? email.trim() : t('sh.fp.platz')}`)
   const kopieren = async (text: string) => {
@@ -54,7 +54,7 @@
     if (schritt === 'registrieren/bestaetigen' && route.query.token) bestaetigen(route.query.token)
     if (schritt === 'einrichtung')
       route.query.code
-        ? query('installation.get_setup_code', { code: route.query.code }).then((r) => (codeStand = r.zustand), (e) => ((codeStand = 'unbekannt'), (error = e)))
+        ? query('installation.get_setup_code', { code: route.query.code }).then((r) => (codeStand = r.state), (e) => ((codeStand = 'unbekannt'), (error = e)))
         : (codeStand = 'ohne')
   })
 
@@ -86,7 +86,7 @@
     e.preventDefault()
     return run(async () => {
       try {
-        await command('session.sign_in', { email, passwort })
+        await command('session.sign_in', { email, password })
         await angemeldet()
       } catch (p) {
         // `validation` on sign-in means the second factor is on and the code is missing: the code
@@ -104,7 +104,7 @@
   const mitCode = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('session.sign_in', { email: merk.email, passwort: merk.passwort, code })
+      await command('session.sign_in', { email: merk.email, password: merk.passwort, code })
       await angemeldet()
     })
   }
@@ -112,11 +112,11 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.register', { email, passwort, rechtstexte_angenommen: agb })
+      await command('account.register', { email, password, rechtstexte_angenommen: agb })
       merk.email = email
       // Without SMTP the operator's open registration counts the address as confirmed: straight in.
       if (ohneMail) {
-        await command('session.sign_in', { email, passwort })
+        await command('session.sign_in', { email, password })
         return angemeldet()
       }
       go('/registrieren/bestaetigen')
@@ -127,8 +127,8 @@
   const einrichten = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.register', { email, passwort, einrichtungscode: route.query.code })
-      await command('session.sign_in', { email, passwort })
+      await command('account.register', { email, password, einrichtungscode: route.query.code })
+      await command('session.sign_in', { email, password })
       merk.passwort = passwort
       app.links.eingerichtet = true
       go('/einrichtung/zweiter-faktor')
@@ -145,7 +145,7 @@
   const mitWiederherstellung = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.reset_password_with_recovery_code', { email, code, neues_passwort: passwort })
+      await command('account.reset_password_with_recovery_code', { email, code, new_password: passwort })
       fertig = true
     })
   }
@@ -179,7 +179,7 @@
   const neu = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.reset_password', { token: route.query.token ?? '', neues_passwort: passwort })
+      await command('account.reset_password', { token: route.query.token ?? '', new_password: passwort })
       fertig = true
     })
   }

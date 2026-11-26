@@ -20,11 +20,11 @@
   let error = $state<unknown>(null)
   let warnungen = $state<{ code: string; text: string }[]>([])
   // Transferticket, day and next steps as est.get_filing returns them, also after a reload.
-  const fertig = $derived(m?.uebermittelt ?? null)
+  const fertig = $derived(m?.transmitted ?? null)
   async function laden() {
     try {
       const x = await query('est.get_filing', { meldung: id })
-      blatt = x.zustand === 'freigegeben' || druck ? await query('est.input_sheet', { meldung: id }).catch(() => null) : null
+      blatt = x.state === 'freigegeben' || druck ? await query('est.input_sheet', { meldung: id }).catch(() => null) : null
       m = x
     } catch (x) {
       error = x
@@ -37,7 +37,7 @@
   let busy = $state(false)
   // A hosted build may charge the Erklärung before its Freigabe (ErweiterungEinschub).
   let bezahlt = $state(true)
-  const zwei = $derived((m?.personen.length ?? 0) === 2 && !!m?.haftung)
+  const zwei = $derived((m?.persons.length ?? 0) === 2 && !!m?.haftung)
   const sperrt = $derived(m?.offene_punkte.filter((p) => p.sperrt) ?? [])
   const fehlt = $derived.by((): string | null => {
     if (!m) return null
@@ -49,7 +49,7 @@
   })
   const hash = $derived(m ? m.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
   const gruppen = $derived(m ? [...new Set(m.werte.map((w) => w.anlage))].map((a) => [a, m!.werte.filter((w) => w.anlage === a)] as const) : [])
-  const wer = (p: number | string | null | undefined) => (p === null || p === undefined ? '' : typeof p === 'number' ? vorname(m?.personen[p] ?? '') : p === 'a' || p === 'b' ? vorname(m?.personen[p === 'a' ? 0 : 1] ?? '') : p)
+  const wer = (p: number | string | null | undefined) => (p === null || p === undefined ? '' : typeof p === 'number' ? vorname(m?.persons[p] ?? '') : p === 'a' || p === 'b' ? vorname(m?.persons[p === 'a' ? 0 : 1] ?? '') : p)
   const zahl = (w: string) => (/^-?\d+(\.\d+)?$/.test(w) ? eur(w) : w)
 
   async function freigeben() {
@@ -95,16 +95,16 @@
 
 {#snippet eingabeblatt(b: EstBlatt)}
   <ol class="blatt" data-testid="eingabeblatt">
-    {#each b.zeilen as z, i (i)}
+    {#each b.rows as z, i (i)}
       <li>
         <span class="mono quiet">{z.anlage}{z.zeile ? ' · ' + t('anl.zeile', { n: z.zeile }) : ''}</span>
-        <span>{z.bezeichnung}{#if z.person}<span class="quiet">, {wer(z.person)}</span>{/if}</span>
+        <span>{z.name}{#if z.person}<span class="quiet">, {wer(z.person)}</span>{/if}</span>
         <span class="num">{z.wert}</span>
-        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.bezeichnung })}>{t('hand.kopieren')}</button>{/if}
+        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.name })}>{t('hand.kopieren')}</button>{/if}
       </li>
     {/each}
   </ol>
-  {#each b.hinweise as h (h)}<p class="note">{h}</p>{/each}
+  {#each b.notices as h (h)}<p class="note">{h}</p>{/each}
 {/snippet}
 
 <div class="frame">
@@ -112,24 +112,24 @@
   <main class="col">
     <Refusal {error} />
     {#if druck && blatt}
-      <h1>{m?.bezeichnung}</h1>
+      <h1>{m?.name}</h1>
       {@render eingabeblatt(blatt)}
-    {:else if m && (m.zustand === 'uebermittelt' || fertig)}
+    {:else if m && (m.state === 'uebermittelt' || fertig)}
       <h1>{t('fertig.titel')}</h1>
       <dl class="facts">
         {#if fertig}<div class="fact"><dt><span class="term" use:tip={t('hand.ticket.tip')}>{t('fertig.ticket')}</span></dt><dd class="mono" data-testid="transferticket">{fertig.transferticket}</dd></div>
-          <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(fertig.uebermittelt_am)}</dd></div>{/if}
+          <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(fertig.transmitted_on)}</dd></div>{/if}
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{m.weg}</dd></div>
-        {#if m.schaetzung}<div class="fact"><dt>{t(Number(m.schaetzung.erstattung) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</dt><dd><strong>{eur(String(m.schaetzung.erstattung).replace('-', ''))}</strong> <span class="small quiet">{m.schaetzung.hinweis}</span></dd></div>{/if}
+        {#if m.schaetzung}<div class="fact"><dt>{t(Number(m.schaetzung.erstattung) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</dt><dd><strong>{eur(String(m.schaetzung.erstattung).replace('-', ''))}</strong> <span class="small quiet">{m.schaetzung.notice}</span></dd></div>{/if}
       </dl>
       {#if fertig}<section><h2 class="label">{t('ef.weiter')}</h2><p>{fertig.wie_es_weitergeht}</p></section>{/if}
-      {#each m.abweichungen as a (a.schluessel)}<p class="note attn">{t('ef.abweichung', { was: a.schluessel, alt: a.uebermittelt ?? '', neu: a.berechnet ?? '' })}</p>{/each}
+      {#each m.deviations as a (a.key)}<p class="note attn">{t('ef.abweichung', { was: a.key, alt: a.transmitted ?? '', neu: a.berechnet ?? '' })}</p>{/each}
       <Naechster text={t('ef.fertig')} action={t('es.ergebnis.open')} href="#/privat/est/ergebnis" />
-    {:else if m && m.zustand === 'freigegeben' && blatt}
+    {:else if m && m.state === 'freigegeben' && blatt}
       <h1>{t('hand.titel')}</h1>
       <Warnungen {warnungen} />
       <Naechster text={t('hand.naechster')} attn />
-      {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         {@render eingabeblatt(blatt)}
@@ -142,21 +142,21 @@
     {:else if m}
       <div class="head">
         <h1>{t('fr.titel')}</h1>
-        <p class="quiet">{m.bezeichnung} · {m.personen.join(', ')}</p>
+        <p class="quiet">{m.name} · {m.persons.join(', ')}</p>
       </div>
-      {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if m.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('fr.werte.tip')}>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         {#each gruppen as [a, ws] (a)}
           <h3 class="anlage">{a}</h3>
-          <ul class="vals">{#each ws as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.bezeichnung}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {wer(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}</ul>
+          <ul class="vals">{#each ws as w (w.key)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {wer(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}</ul>
         {/each}
       </section>
       <section class="schaetzung">
         <h2 class="label">{t('ef.schaetzung')}</h2>
         {#if m.schaetzung}
           <p><strong>{eur(String(m.schaetzung.erstattung).replace('-', ''))}</strong> {t(Number(m.schaetzung.erstattung) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</p>
-          <p class="small quiet">{m.schaetzung.hinweis}</p>
+          <p class="small quiet">{m.schaetzung.notice}</p>
         {:else}<p class="small">{t('ef.schaetzung.zurueck')}</p>{/if}
       </section>
       {#if m.offene_punkte.length}
@@ -174,7 +174,7 @@
       {#if zwei}
         <section>
           <p data-testid="haftung">{m.haftung}</p>
-          <label class="check big"><input type="checkbox" bind:checked={beide} /> <span>{t('ef.beide', { a: vorname(m.personen[0]), b: vorname(m.personen[1]) })}</span></label>
+          <label class="check big"><input type="checkbox" bind:checked={beide} /> <span>{t('ef.beide', { a: vorname(m.persons[0]), b: vorname(m.persons[1]) })}</span></label>
         </section>
       {/if}
       <ErweiterungEinschub ort="est.freigabe" daten={{ meldung: id }} bind:frei={bezahlt} />

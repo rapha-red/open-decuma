@@ -21,12 +21,12 @@
   const trail = $derived<[string, string][]>([[t('nav.einnahmen'), '#/einnahmen'], [t('ein.tab.produkte'), '#' + basis]])
 
   let kats = $state<Kategorie[]>([])
-  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {})
-  const satzVon = (k: string) => kats.find((x) => x.schluessel === k)?.satz ?? k
+  kategorien().then((k) => (kats = k.filter((x) => x.direction === 'einnahme')), () => {})
+  const satzVon = (k: string) => kats.find((x) => x.key === k)?.satz ?? k
   const cols = $derived<Col<Produkt>[]>([
     { key: 'name', label: t('pr.name'), sort: true, value: (p) => p.name },
     { key: 'einheit', label: t('pr.einheit'), value: (p) => p.einheit },
-    { key: 'kategorie', label: t('pr.kategorie'), options: kats.map((k) => [k.schluessel, k.satz] as [string, string]), value: (p) => satzVon(p.kategorie) },
+    { key: 'kategorie', label: t('pr.kategorie'), options: kats.map((k) => [k.key, k.satz] as [string, string]), value: (p) => satzVon(p.category) },
     { key: 'preis_netto', label: t('pr.preis'), sort: true, value: (p) => geld(p.preis_netto) },
   ])
   let reload = $state(0)
@@ -49,12 +49,12 @@
     liste<Produkt>('product.list', { filter: {}, seite: 1, pro: 500 }).then(
       (r) => {
         p = r.rows.find((x) => x.produkt_id === id) ?? null
-        if (p) f = { name: p.name, einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.kategorie, steuersatz: p.steuersatz == null ? '' : String(p.steuersatz), art: p.art, beschreibung: p.beschreibung ?? '' }
+        if (p) f = { name: p.name, einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.category, steuersatz: p.steuersatz == null ? '' : String(p.steuersatz), art: p.kind, beschreibung: p.description ?? '' }
       },
       (e) => (error = e),
     )
   })
-  const saetze = $derived(Object.keys(kats.find((k) => k.schluessel === f.kategorie)?.steuerschluessel ?? {}))
+  const saetze = $derived(Object.keys(kats.find((k) => k.key === f.kategorie)?.steuerschluessel ?? {}))
   $effect(() => {
     if (saetze.length && !saetze.includes(f.steuersatz)) f.steuersatz = saetze[0]
   })
@@ -108,7 +108,7 @@
         <span>{t('pr.kategorie')}</span>
         <select bind:value={f.kategorie} required>
           <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
-          {#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
+          {#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}
         </select>
       </label>
       <div class="paar">
@@ -117,12 +117,12 @@
         {/if}
         <label class="field"><span>{t('pr.art')}</span><select bind:value={f.art}><option value="leistung">{t('pr.art.leistung')}</option><option value="lieferung">{t('pr.art.lieferung')}</option></select></label>
       </div>
-      {#if app.profi && f.kategorie}{@const k = kats.find((x) => x.schluessel === f.kategorie)}{#if k}<p class="quiet mono">{k.konto} · {k.steuerschluessel[f.steuersatz] ?? ''}</p>{/if}{/if}
+      {#if app.profi && f.kategorie}{@const k = kats.find((x) => x.key === f.kategorie)}{#if k}<p class="quiet mono">{k.konto} · {k.steuerschluessel[f.steuersatz] ?? ''}</p>{/if}{/if}
       <label class="field"><span>{t('pr.beschreibung')}</span><input bind:value={f.beschreibung} autocomplete="off" /></label>
     </form>
     <Refusal {error} />
     {#snippet foot()}
-      {#if p && !p.archiviert_am}<button type="button" class="btn links-weg" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}
+      {#if p && !p.archived_at}<button type="button" class="btn links-weg" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}
       <a class="btn" href={'#' + basis}>{t('aktion.abbrechen')}</a>
       <button type="submit" form="pr-form" class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
     {/snippet}

@@ -18,7 +18,7 @@
   let neu = $state('')
   const laden = () =>
     query('email_inbound.get', {}).then(
-      (x) => ((e = x), (absender = [...x.absender]), (liste = x.absender.length > 0)),
+      (x) => ((e = x), (absender = [...x.sender]), (liste = x.sender.length > 0)),
       (x) => (error = x),
     )
   laden()
@@ -34,9 +34,9 @@
     await laden()
     geaendert?.()
   }
-  const setzen = (a: string[]) => tun(() => command('email_inbound.set_sender', { absender: a }))
+  const setzen = (a: string[]) => tun(() => command('email_inbound.set_sender', { sender: a }))
   const kopieren = async () => {
-    await navigator.clipboard.writeText(e?.adresse ?? '').catch(() => {})
+    await navigator.clipboard.writeText(e?.address ?? '').catch(() => {})
     toast(t('toast.kopiert'))
   }
   let frage = $state(false)
@@ -46,8 +46,8 @@
   <Refusal {error} />
   {#if e}
     <h3>{t('email.adresse')}</h3>
-    {#if e.adresse}
-      <div class="secret"><code data-testid="email-adresse">{e.adresse}</code><button type="button" class="btn" onclick={kopieren}>{t('aktion.kopieren')}</button></div>
+    {#if e.address}
+      <div class="secret"><code data-testid="email-adresse">{e.address}</code><button type="button" class="btn" onclick={kopieren}>{t('aktion.kopieren')}</button></div>
       <p><button type="button" class="link-btn" onclick={() => (frage = true)}>{t('email.neue_adresse')}</button></p>
     {:else}
       <p class="quiet">{t('email.ohne_adresse')}</p>
@@ -74,13 +74,13 @@
     {/if}
 
     <h3>{t('email.letzte')}</h3>
-    {#if e.nachrichten.length}
+    {#if e.messages.length}
       <ul class="rows">
-        {#each e.nachrichten as n (n.nachricht_id)}
-          <li class="row static" data-ergebnis={n.ergebnis}>
-            <span class="row-label"><span class="mono small">{n.von}</span><br /><span class="quiet small">{datum(n.empfangen_am, true)}</span></span>
-            <span class="row-value">{n.betreff ?? ''}<br /><span class="status" class:an={n.ergebnis === 'angenommen'} class:attn={n.ergebnis !== 'angenommen'}>{n.ergebnis === 'angenommen' ? t(n.rueckfrage_id ? 'email.ok.link' : 'email.ok', { n: n.beleg_ids.length }) : t(`email.grund.${n.grund}` as Key)}</span></span>
-            {#if n.einlieferung_id && n.ergebnis === 'angenommen'}<a class="btn" href="#/eingang">{t('nav.eingang')}</a>{:else}<span></span>{/if}
+        {#each e.messages as n (n.nachricht_id)}
+          <li class="row static" data-ergebnis={n.result}>
+            <span class="row-label"><span class="mono small">{n.von}</span><br /><span class="quiet small">{datum(n.received_at, true)}</span></span>
+            <span class="row-value">{n.subject ?? ''}<br /><span class="status" class:an={n.result === 'angenommen'} class:attn={n.result !== 'angenommen'}>{n.result === 'angenommen' ? t(n.question_id ? 'email.ok.link' : 'email.ok', { n: n.beleg_ids.length }) : t(`email.reason.${n.reason}` as Key)}</span></span>
+            {#if n.delivery_id && n.result === 'angenommen'}<a class="btn" href="#/eingang">{t('nav.eingang')}</a>{:else}<span></span>{/if}
           </li>
         {/each}
       </ul>

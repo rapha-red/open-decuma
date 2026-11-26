@@ -48,10 +48,10 @@
     error = null
     schluessel = crypto.randomUUID()
     try {
-      const r = await command('business_partner.import', { inhalt: datei.inhalt, rolle, vorschau: true, zuordnung: Object.keys(zuordnung).length ? zuordnung : undefined, kundenart: art() })
+      const r = await command('business_partner.import', { content: datei.inhalt, role: rolle, preview: true, assignment: Object.keys(zuordnung).length ? zuordnung : undefined, kundenart: art() })
       vorschau = r
       warnungen = r.warnungen ?? []
-      zuordnung = Object.fromEntries(r.spalten.map((s) => [s.name, s.feld]))
+      zuordnung = Object.fromEntries(r.columns.map((s) => [s.name, s.feld]))
     } catch (e) {
       error = e
     }
@@ -60,8 +60,8 @@
     busy = true
     error = null
     try {
-      const r = await command('business_partner.import', { inhalt: datei!.inhalt, rolle, vorschau: false, zuordnung, kundenart: art() }, { idempotencyKey: schluessel })
-      toast(r.ergebnis)
+      const r = await command('business_partner.import', { content: datei!.inhalt, role: rolle, preview: false, assignment: zuordnung, kundenart: art() }, { idempotencyKey: schluessel })
+      toast(r.result)
       go(close)
     } catch (e) {
       error = e
@@ -88,9 +88,9 @@
   {#if vorschau}
     <h3>{t('imp.zuordnung')}</h3>
     <ul class="rows">
-      {#each vorschau.spalten as s (s.spalte)}
+      {#each vorschau.columns as s (s.column)}
         <li class="row static zuo">
-          <span><strong>{s.name}</strong><br /><span class="quiet small">{s.erster_wert || t('imp.leer')}</span></span>
+          <span><strong>{s.name}</strong><br /><span class="quiet small">{s.first_value || t('imp.leer')}</span></span>
           <label><span class="sr">{t('imp.ziel', { spalte: s.name })}</span>
             <select value={zuordnung[s.name]} onchange={(e) => ((zuordnung[s.name] = e.currentTarget.value), pruefen())}>
               <option value="nicht_uebernehmen">{t('imp.nicht')}</option>
@@ -105,13 +105,13 @@
       <table class="zeilen">
         <thead><tr><th scope="col">{t('imp.zeile_nr')}</th><th scope="col">{t('gp.name')}</th><th scope="col">{t('imp.stand')}</th></tr></thead>
         <tbody>
-          {#each vorschau.zeilen as z (z.zeile)}
-            <tr data-status={z.status}><td>{z.zeile}</td><td>{z.name}</td><td><span class="status" class:an={z.status === 'neu'} class:attn={z.status === 'fehler'}>{t(`imp.s.${z.status}` as Key)}</span>{z.fehler ? ` ${z.fehler}` : ''}</td></tr>
+          {#each vorschau.rows as z (z.zeile)}
+            <tr data-status={z.status}><td>{z.zeile}</td><td>{z.name}</td><td><span class="status" class:an={z.status === 'neu'} class:attn={z.status === 'fehler'}>{t(`imp.s.${z.status}` as Key)}</span>{z.error ? ` ${z.error}` : ''}</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
-    <p class="note" data-testid="imp-ergebnis">{vorschau.ergebnis}</p>
+    <p class="note" data-testid="imp-ergebnis">{vorschau.result}</p>
     <Warnungen {warnungen} />
   {:else}
     <p class="note">{t('imp.start')}</p>

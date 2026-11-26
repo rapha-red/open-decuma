@@ -17,7 +17,7 @@
   <Refusal {error} />
   {#if blatt}
     <h1>{t('hand.blatt')}: {blatt.zeitraum.bezeichnung}</h1>
-    {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+    {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
     <Blatt {blatt} druck />
   {/if}
 </main>

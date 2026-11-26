@@ -17,16 +17,16 @@
   const basis = '#/konto/du'
   const trail: [string, string][] = [[t('konto.titel'), '#/konto'], [t('konto.tab.du'), basis]]
   const s = $derived(seg())
-  let anzeigename = $state(app.account?.anzeigename ?? '')
+  let anzeigename = $state(app.account?.display_name ?? '')
   let sprache = $state<Lang>(lang())
-  let nutzung = $state(app.account?.nutzung ?? 'unternehmen')
+  let nutzung = $state(app.account?.usage ?? 'unternehmen')
   let error = $state<unknown>(null)
 
   async function speichern(e: SubmitEvent, payload: { anzeigename?: string; sprache?: Lang; nutzung?: typeof nutzung }) {
     e.preventDefault()
     error = null
     try {
-      if (payload.nutzung) await command('account.set_usage', { nutzung: payload.nutzung })
+      if (payload.nutzung) await command('account.set_usage', { usage: payload.nutzung })
       else await command('account.set_data', payload)
       if (app.account) Object.assign(app.account, payload)
       if (payload.sprache) setLang(payload.sprache)
@@ -39,7 +39,7 @@
 
   let loeschFrage = $state(false)
   async function accountLoeschen(passwort: string) {
-    await command('account.delete', { passwort })
+    await command('account.delete', { password: passwort })
     abgemeldet()
     go('/anmelden')
   }
@@ -50,9 +50,9 @@
     go('/anmelden')
   }
   const rows = $derived([
-    ['daten', t('du.daten'), app.account?.anzeigename || app.account?.email || ''],
+    ['daten', t('du.daten'), app.account?.display_name || app.account?.email || ''],
     ['sprache', t('du.sprache'), lang() === 'de' ? 'Deutsch' : 'English'],
-    ['nutzung', t('du.nutzung'), t(`ob.nutzung.${app.account?.nutzung ?? 'unternehmen'}` as Key)],
+    ['nutzung', t('du.nutzung'), t(`ob.nutzung.${app.account?.usage ?? 'unternehmen'}` as Key)],
     ['benachrichtigungen', t('du.benachrichtigungen'), t('du.benachrichtigungen.wert')],
     ['sicherheit', t('du.sicherheit'), app.account?.zweiter_faktor_aktiv ? t('du.sicherheit.mit') : t('du.sicherheit.ohne')],
   ])
@@ -66,8 +66,8 @@
 {#if app.account?.rechtstexte?.length}
   <h2>{t('du.rechtstexte')}</h2>
   <ul class="plain">
-    {#each app.account.rechtstexte as r (r.art)}
-      <li class="quiet">{t('du.rechtstexte.wert', { name: t(`rt.${r.art}` as 'rt.agb'), v: r.version, d: datum(r.angenommen_am.slice(0, 10)) })}</li>
+    {#each app.account.rechtstexte as r (r.kind)}
+      <li class="quiet">{t('du.rechtstexte.wert', { name: t(`rt.${r.kind}` as 'rt.agb'), v: r.version, d: datum(r.accepted_at.slice(0, 10)) })}</li>
     {/each}
   </ul>
 {/if}
@@ -121,7 +121,7 @@
   <Sheet title={t('du.loeschen')} close={basis} {trail}>
     <p>{t('du.loeschen.text')}</p>
     {#if app.mandanten.length}
-      <ul class="plain" data-testid="loeschen-mandanten">{#each app.mandanten as m (m.mandant_id)}<li>{m.anzeigename}</li>{/each}</ul>
+      <ul class="plain" data-testid="loeschen-mandanten">{#each app.mandanten as m (m.mandant_id)}<li>{m.display_name}</li>{/each}</ul>
       {#if app.mandant && verwaltet()}<p>{t('du.loeschen.export')} <a href="#/konto/unternehmen/daten">{t('du.daten_link')}</a></p>{/if}
     {:else}
       <p class="quiet">{t('du.loeschen.keine')}</p>
@@ -133,7 +133,7 @@
 
 <Confirm bind:open={loeschFrage} title={t('daten.account.frage')} action={t('daten.account.aktion')} passwort onconfirm={accountLoeschen}>
   <p>{t('daten.account.was')}</p>
-  <ul class="plain">{#each app.mandanten as m (m.mandant_id)}<li>{m.anzeigename}</li>{/each}</ul>
+  <ul class="plain">{#each app.mandanten as m (m.mandant_id)}<li>{m.display_name}</li>{/each}</ul>
   <p class="quiet">{t('daten.pflicht')}</p>
 </Confirm>
 

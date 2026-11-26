@@ -39,36 +39,36 @@
     for (const k of m.kennzahlen) {
       if (k.kennzahl === '83') continue
       const z = by.get(k.zeile) ?? { zeile: k.zeile, lead: k }
-      if (k.art === 'bemessungsgrundlage') ((z.base = k), (z.lead = k))
+      if (k.kind === 'bemessungsgrundlage') ((z.base = k), (z.lead = k))
       else z.tax = k
       by.set(k.zeile, z)
     }
     return [...by.values()]
   })
-  const hatWert = (z: Zeile) => z.lead.art !== 'summe' && [z.base, z.tax].some((k) => k && (Number(k.gemeldet) !== 0 || k.buchungen.length))
+  const hatWert = (z: Zeile) => z.lead.kind !== 'summe' && [z.base, z.tax].some((k) => k && (Number(k.gemeldet) !== 0 || k.buchungen.length))
   const alle = $derived(route.query.alle === '1')
   const sichtbar = $derived(alle ? zeilen : zeilen.filter(hatWert))
   /** Output tax from sales first, then input tax from expenses, then what the form adds. */
   const GRUPPEN = ['ust', 'vst', 'rest'] as const
-  const gruppe = (z: Zeile) => (z.lead.art === 'vorsteuer' ? 'vst' : z.lead.art === 'summe' || z.lead.art === 'angabe' ? 'rest' : 'ust')
+  const gruppe = (z: Zeile) => (z.lead.kind === 'vorsteuer' ? 'vst' : z.lead.kind === 'summe' || z.lead.kind === 'angabe' ? 'rest' : 'ust')
   const offen = $derived(route.query.kz)
-  const auf = (z: Zeile) => href(`/steuern/${id}`, { ...route.query, kz: offen === z.lead.schluessel ? undefined : z.lead.schluessel })
-  const wert = (k: Kennzahlwert | undefined) => (!k ? '' : k.art === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
+  const auf = (z: Zeile) => href(`/steuern/${id}`, { ...route.query, kz: offen === z.lead.key ? undefined : z.lead.key })
+  const wert = (k: Kennzahlwert | undefined) => (!k ? '' : k.kind === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
   /** The Buchungen behind a row, one line each, with what they add to the base and to the tax. */
   function beitraege(z: Zeile) {
     const by = new Map<string, { b: Beitrag; base: number; tax: number }>()
     for (const [k, seite] of [[z.base, 'base'], [z.tax, 'tax']] as const)
       for (const b of k?.buchungen ?? []) {
         const x = by.get(b.buchung_id) ?? { b, base: 0, tax: 0 }
-        x[seite] += cent(String(b.betrag)) ?? 0
+        x[seite] += cent(String(b.amount)) ?? 0
         by.set(b.buchung_id, x)
       }
     return [...by.values()]
   }
-  const tipVon = (k: Kennzahlwert) => `${k.bezeichnung}. ${t('meldung.quelle')}: ${k.quelle.text}${k.hinweis ? '. ' + k.hinweis : ''}`
-  const schritt = $derived(m?.naechster_schritt)
+  const tipVon = (k: Kennzahlwert) => `${k.name}. ${t('meldung.source')}: ${k.source.text}${k.notice ? '. ' + k.notice : ''}`
+  const schritt = $derived(m?.next_step)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
-  const letzte = $derived(m?.versionen.at(-1))
+  const letzte = $derived(m?.versions.at(-1))
   const zurueckZu = $derived(href(`/steuern/${id}`, { kz: route.query.kz }))
 
   // Prüfvermerk of a Berater: scope and comment, bound to the hash of this Meldungsstand (D-282).
@@ -80,7 +80,7 @@
     e.preventDefault()
     pvFehler = null
     try {
-      await command('pruefvermerk.record', { meldung: id, hash: m!.stand_hash, umfang, kommentar: kommentar.trim() || undefined })
+      await command('pruefvermerk.record', { meldung: id, hash: m!.stand_hash, umfang, comment: kommentar.trim() || undefined })
       toast(t('pv.gespeichert'))
       kommentar = ''
       pvNeu++
@@ -94,16 +94,16 @@
 <section class="page meldung">
   <Refusal {error} />
   {#if m}
-    <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [t('steuern.meldungen'), '#/steuern/meldungen']]} current={m.bezeichnung} />
+    <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [t('steuern.meldungen'), '#/steuern/meldungen']]} current={m.name} />
     <div class="page-head">
       <div>
-        <h1>{m.bezeichnung}</h1>
+        <h1>{m.name}</h1>
         <p class="quiet">
-          {app.mandant?.anzeigename} · {t('meldung.meta', { von: datum(m.zeitraum.von), bis: datum(m.zeitraum.bis) })}
+          {app.mandant?.display_name} · {t('meldung.meta', { von: datum(m.period.von), bis: datum(m.period.bis) })}
           · <span class="status {zustandKlasse(m.zustand, schritt?.code)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand, schritt?.code)}</span></span>
           {#if m.berichtigte_anmeldung}{' · '}<Glosse text={t('meldung.berichtigt')} />{/if}
         </p>
-        {#if m.frist}<FristZeile frist={m.frist} zahllast={Number(m.ergebnis.gemeldet) > 0} />{/if}
+        {#if m.frist}<FristZeile frist={m.frist} zahllast={Number(m.result.gemeldet) > 0} />{/if}
       </div>
     </div>
 
@@ -111,18 +111,18 @@
     {#if schritt && schritt.code !== 'keiner' && m.organkreis !== 'offen' && !freigabeFremd(schritt)}
       <Naechster text={schritt.text} action={aktion(schritt) || undefined} href={ziel(schritt.href)} attn={['vorgaenge_klaeren', 'pruefung_fehlgeschlagen', 'steuernummer_fehlt', 'uebermitteln', 'berichtigen'].includes(schritt.code)} />
     {/if}
-    {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
-    {#each m.hinweise as h (h.code)}<p class="note" data-hinweis={h.code}>{h.text}</p>{/each}
+    {#if m.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+    {#each m.notices as h (h.code)}<p class="note" data-hinweis={h.code}>{h.text}</p>{/each}
 
     {#if letzte}
       <p class="note" class:attn={m.zustand === 'berichtigung_noetig'}>
-        {t(letzte.weg === 'extern' ? 'meldung.extern' : 'meldung.sent', { datum: datum(letzte.uebermittelt_am) })} <span class="mono">{letzte.transferticket}</span>
+        {t(letzte.weg === 'extern' ? 'meldung.extern' : 'meldung.sent', { datum: datum(letzte.transmitted_on) })} <span class="mono">{letzte.transferticket}</span>
       </p>
     {/if}
-    {#if m.abweichungen.length}<Vergleich {m} />{/if}
+    {#if m.deviations.length}<Vergleich {m} />{/if}
 
     <div class="table kennzahlen">
-      <table aria-label={m.bezeichnung}>
+      <table aria-label={m.name}>
         <thead>
           <tr>
             <th scope="col"><span class="sr">{t('meldungen.meldung')}</span></th>
@@ -136,24 +136,24 @@
           <tr class="gruppe"><th scope="rowgroup" colspan="3"><span use:tip={t(`meldung.g.${g}.tip` as Key)}>{t(`meldung.g.${g}` as Key)}</span></th></tr>
           {#each sichtbar.filter((z) => gruppe(z) === g) as z (z.zeile)}
             {@const n = beitraege(z).length}
-            <tr class:summe={z.lead.art === 'summe'}>
+            <tr class:summe={z.lead.kind === 'summe'}>
               <td class="first">
                 <span class="lbl">
                   <strong use:tip={tipVon(z.lead)}>{labelVon(z.lead)}</strong>
                   <span class="mono quiet"><span use:tip={t('meldung.kz.tip')}>{[z.base?.kennzahl, z.tax?.kennzahl].filter(Boolean).map((k) => 'Kz ' + k).join(' / ') || t('meldung.zeile', { n: z.zeile })}</span></span>
-                  {#if n}<a class="link-btn mehr" href={auf(z)} aria-expanded={offen === z.lead.schluessel}>{n === 1 ? t('meldung.buchung') : t('meldung.buchungen', { n })}</a>{/if}
+                  {#if n}<a class="link-btn mehr" href={auf(z)} aria-expanded={offen === z.lead.key}>{n === 1 ? t('meldung.buchung') : t('meldung.buchungen', { n })}</a>{/if}
                 </span>
               </td>
               <td class="num" data-label={t('meldung.col.base')}>{wert(z.base)}</td>
               <td class="num" data-label={t('meldung.col.tax')}>{wert(z.tax)}</td>
             </tr>
-            {#if offen === z.lead.schluessel}
+            {#if offen === z.lead.key}
               {#each [z.base, z.tax].filter((k) => k && k.betriebe.length > 1) as k}
-                {#each k!.betriebe as b}<tr class="unter"><td colspan="3" class="quiet">{t('meldung.betrieb', { betrieb: b.bezeichnung, betrag: geld(b.exakt) })}</td></tr>{/each}
+                {#each k!.betriebe as b}<tr class="unter"><td colspan="3" class="quiet">{t('meldung.betrieb', { betrieb: b.name, betrag: geld(b.exakt) })}</td></tr>{/each}
               {/each}
               {#each beitraege(z) as { b, base, tax } (b.buchung_id)}
                 <tr class="unter">
-                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.schluessel })}><span class="quiet datum">{datum(b.datum)}</span> {b.text}</a></td>
+                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.key })}><span class="quiet date">{datum(b.date)}</span> {b.text}</a></td>
                   <td class="num" data-label={t('meldung.col.base')}>{z.base ? geld(base) : ''}</td>
                   <td class="num" data-label={t('meldung.col.tax')}>{z.tax ? geld(tax) : ''}</td>
                 </tr>
@@ -166,11 +166,11 @@
         <tfoot>
           <tr class="ergebnis">
             <td colspan="2">
-              <strong class="h-ergebnis"><span class="term" use:tip={t('meldung.ergebnis.tip')}>{t(Number(m.ergebnis.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</span></strong>
+              <strong class="h-ergebnis"><span class="term" use:tip={t('meldung.ergebnis.tip')}>{t(Number(m.result.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</span></strong>
               <span class="mono quiet">Kz 83</span>
-              {#if m.frist && m.zustand !== 'entfaellt' && Number(m.ergebnis.gemeldet) > 0}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}</span>{/if}
+              {#if m.frist && m.zustand !== 'entfaellt' && Number(m.result.gemeldet) > 0}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.payment_until) })}</span>{/if}
             </td>
-            <td class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</span></td>
+            <td class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.result.gemeldet).replace('-', ''))}</span></td>
           </tr>
         </tfoot>
       </table>
@@ -181,11 +181,11 @@
       <section class="note attn offen">
         <p><strong><span class="term" use:tip={t('meldung.offen.tip')}>{t('meldung.offen', { n: m.offene_vorgaenge.length })}</span></strong></p>
         <ul class="plain">
-          {#each m.offene_vorgaenge as v (v.vorgang_id)}
+          {#each m.offene_vorgaenge as v (v.case_id)}
             <li>
-              <a href={`#/eingang/${v.vorgang_id}`}>{v.belegdatum ? t('meldung.offen.vorgang', { datum: datum(v.belegdatum) }) : t('meldung.offen.ohne_datum')}</a>
+              <a href={`#/eingang/${v.case_id}`}>{v.belegdatum ? t('meldung.offen.vorgang', { datum: datum(v.belegdatum) }) : t('meldung.offen.ohne_datum')}</a>
               {#if v.wirkung}<span class="quiet">{t('meldung.offen.wirkung', { betrag: geld(v.wirkung.zahllast) })}</span>{/if}
-              <a class="link-btn" href={`#/eingang/${v.vorgang_id}`}>{t('fr.offen.klaeren')}</a>
+              <a class="link-btn" href={`#/eingang/${v.case_id}`}>{t('fr.offen.klaeren')}</a>
             </li>
           {/each}
         </ul>
@@ -195,21 +195,21 @@
     <details class="regeln">
       <summary><span class="term" use:tip={t('meldung.regeln.tip')}>{t('meldung.regeln')}</span></summary>
       <ul class="plain">
-        {#each m.regeln as r}
-          <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+        {#each m.rules as r}
+          <li><span>{t(`meldung.regel.${r.kind}` as Key)} {r.kennung}, {datum(r.valid_from)}</span><a class="quiet" href={r.source_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
         {#each m.formular.rundung as r}
-          <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+          <li><span use:tip={r.source.text}>{rundung(r)}</span><a class="quiet" href={r.source.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
       </ul>
     </details>
 
-    {#if m.versionen.length}
+    {#if m.versions.length}
       <section>
         <h2 class="list-head">{t('meldung.versionen')}</h2>
         <ul class="plain versionen">
-          {#each m.versionen as v (v.version)}
-            <li>{t('meldung.versionen.v', { n: v.version, weg: t(`meldung.weg.${v.weg}` as Key), datum: datum(v.uebermittelt_am), ticket: v.transferticket })} · {t(v.zustand === 'berichtigt' ? 'zustand.berichtigt' : 'zustand.uebermittelt')}</li>
+          {#each m.versions as v (v.version)}
+            <li>{t('meldung.versionen.v', { n: v.version, weg: t(`meldung.weg.${v.weg}` as Key), datum: datum(v.transmitted_on), ticket: v.transferticket })} · {t(v.state === 'berichtigt' ? 'zustand.berichtigt' : 'zustand.uebermittelt')}</li>
           {/each}
         </ul>
       </section>
@@ -232,7 +232,7 @@
           <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(m.zustand === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')}</a>
         {/if}
       </div>
-      {#if !m.versionen.length && m.zustand !== 'freigegeben'}
+      {#if !m.versions.length && m.zustand !== 'freigegeben'}
         <p class="quiet woanders"><a href={`#/steuern/meldungen/extern?meldung=${id}`}>{t('meldung.woanders')}</a> {t('meldung.woanders.zeile')}</p>
       {/if}
     {/if}
@@ -240,13 +240,13 @@
 </section>
 
 {#if s[2] === 'pruefvermerk' && m && berater()}
-  <Sheet title={t('pv.festhalten')} sub={`${m.bezeichnung} · ${t('fr.hash', { hash: m.stand_hash.slice(0, 12) })}`} close={`#/steuern/${id}`} trail={[[m.bezeichnung, `#/steuern/${id}`]]}>
+  <Sheet title={t('pv.festhalten')} sub={`${m.name} · ${t('fr.hash', { hash: m.stand_hash.slice(0, 12) })}`} close={`#/steuern/${id}`} trail={[[m.name, `#/steuern/${id}`]]}>
     <form id="pv-form" onsubmit={festhalten}>
       <div class="field"><label for="pv-umfang"><span use:tip={t('pv.umfang.tip')}>{t('pv.umfang')}</span></label>
         <select id="pv-umfang" bind:value={umfang}>{#each ['ganz', 'umsatz', 'vorsteuer'] as const as u (u)}<option value={u}>{t(`pv.umfang.${u}`)}</option>{/each}</select>
       </div>
       <div class="field"><label for="pv-kommentar">{t('pv.kommentar')}</label><textarea id="pv-kommentar" rows="3" bind:value={kommentar}></textarea></div>
-      <p class="quiet small">{[app.account?.anzeigename ?? app.account?.email, app.meiner?.beruf && t(`beruf.${app.meiner.beruf}`), t('beruf.selbst')].filter(Boolean).join(' · ')}</p>
+      <p class="quiet small">{[app.account?.display_name ?? app.account?.email, app.meiner?.beruf && t(`beruf.${app.meiner.beruf}`), t('beruf.selbst')].filter(Boolean).join(' · ')}</p>
       <Refusal error={pvFehler} />
     </form>
     {#snippet foot()}
@@ -257,7 +257,7 @@
 {/if}
 
 {#if s[2] === 'buchung' && s[3]}
-  {#key s[3]}<Buchung buchungId={s[3]} close={zurueckZu} trail={[[m?.bezeichnung ?? t('nav.steuern'), zurueckZu]]} />{/key}
+  {#key s[3]}<Buchung buchungId={s[3]} close={zurueckZu} trail={[[m?.name ?? t('nav.steuern'), zurueckZu]]} />{/key}
 {/if}
 
 <style>

@@ -23,11 +23,11 @@
   const trail = $derived<[string, string][]>([[t('nav.einnahmen'), '#/einnahmen'], [t('ein.tab.angebote'), '#' + basis]])
   const STATUS = ['offen', 'angenommen', 'abgelehnt'] as const
   const cols = $derived<Col<Angebot>[]>([
-    { key: 'nummer', label: t('re.nummer'), value: (a) => a.nummer || a.bezeichnung || t('an.ohne_nummer') },
-    { key: 'kunde', label: t('re.kunde'), value: (a) => a.kunde },
-    { key: 'datum', label: t('re.datum'), sort: true, date: true, value: (a) => datum(a.datum) },
-    { key: 'gueltig_bis', label: t('an.gueltig'), sort: true, value: (a) => datum(a.gueltig_bis) },
-    { key: 'zustand', label: t('re.stand'), options: STATUS.map((s) => [s, t(`an.s.${s}` as Key)]), value: (a) => (a.rechnung_id ? t('an.s.abgerechnet') : t(`an.s.${a.zustand}` as Key)) },
+    { key: 'nummer', label: t('re.nummer'), value: (a) => a.number || a.name || t('an.ohne_nummer') },
+    { key: 'kunde', label: t('re.kunde'), value: (a) => a.customer },
+    { key: 'datum', label: t('re.datum'), sort: true, date: true, value: (a) => datum(a.date) },
+    { key: 'gueltig_bis', label: t('an.gueltig'), sort: true, value: (a) => datum(a.valid_until) },
+    { key: 'zustand', label: t('re.stand'), options: STATUS.map((s) => [s, t(`an.s.${s}` as Key)]), value: (a) => (a.invoice_id ? t('an.s.abgerechnet') : t(`an.s.${a.state}` as Key)) },
     { key: 'netto', label: t('re.netto'), sort: true, value: (a) => geld(a.netto) },
   ])
   let reload = $state(0)
@@ -62,18 +62,18 @@
     const c = cent(f.netto)
     try {
       const a = await command('quote.create', {
-        kunde_id: f.kunde_id,
-        datum: f.datum,
+        customer_id: f.kunde_id,
+        date: f.datum,
         netto: c === null ? f.netto : dezimal(c),
         steuersatz: f.steuersatz,
-        gueltig_bis: f.gueltig_bis || undefined,
-        nummer: f.nummer.trim() || undefined,
-        bezeichnung: f.bezeichnung.trim() || undefined,
-        seiten: datei ? [datei.hash] : undefined,
+        valid_until: f.gueltig_bis || undefined,
+        number: f.nummer.trim() || undefined,
+        name: f.bezeichnung.trim() || undefined,
+        pages: datei ? [datei.hash] : undefined,
       })
       toast(t('an.gespeichert'))
       datei = null
-      go(`${basis}/${a.angebot_id}`)
+      go(`${basis}/${a.quote_id}`)
     } catch (err) {
       error = err
     } finally {
@@ -86,7 +86,7 @@
   $effect(() => {
     if (!id || form) return
     error = null
-    query('quote.get', { angebot_id: id }).then(
+    query('quote.get', { quote_id: id }).then(
       (x) => (a = x),
       (e) => (error = e),
     )
@@ -94,7 +94,7 @@
   async function status(zustand: (typeof STATUS)[number]) {
     error = null
     try {
-      a = await command('quote.set_status', { angebot_id: a!.angebot_id, zustand })
+      a = await command('quote.set_status', { quote_id: a!.quote_id, state: zustand })
     } catch (e) {
       error = e
     }
@@ -102,9 +102,9 @@
   async function umwandeln() {
     error = null
     try {
-      const r = await command('quote.convert_to_invoice', { angebot_id: a!.angebot_id })
+      const r = await command('quote.convert_to_invoice', { quote_id: a!.quote_id })
       toast(t('an.umgewandelt'))
-      go(`/einnahmen/rechnungen/${r.rechnung_id}`)
+      go(`/einnahmen/rechnungen/${r.invoice_id}`)
     } catch (e) {
       error = e
     }
@@ -113,9 +113,9 @@
 
 <Table label={t('ein.tab.angebote')} columns={cols} liste="quote.list" csv="angebote.csv" {reload}>
   {#snippet cell(r, c)}
-    {#if c.key === 'nummer'}<a href={`#${basis}/${r.angebot_id}`}><strong>{c.value(r)}</strong></a>
+    {#if c.key === 'nummer'}<a href={`#${basis}/${r.quote_id}`}><strong>{c.value(r)}</strong></a>
     {:else if c.key === 'netto'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}"><Glosse text={c.value(r)} /></span>
+    {:else if c.key === 'zustand'}<span class="status {punkt(r.state)}"><Glosse text={c.value(r)} /></span>
     {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
 </Table>
@@ -136,7 +136,7 @@
     {/if}
     <form id="an-form" class="unter" onsubmit={anlegen}>
       <label class="field"><span>{t('re.kunde')}</span>
-        <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
+        <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.business_partner_id)}<option value={k.business_partner_id}>{k.name}</option>{/each}</select>
       </label>
       <div class="paar">
         <label class="field"><span>{t('re.nummer')}</span><input bind:value={f.nummer} autocomplete="off" /></label>
@@ -157,31 +157,31 @@
     {/snippet}
   </Sheet>
 {:else if id}
-  <Sheet title={a ? a.nummer || a.bezeichnung || t('an.ohne_nummer') : t('an.titel')} sub={a?.kunde} close={'#' + basis} {trail}>
+  <Sheet title={a ? a.number || a.name || t('an.ohne_nummer') : t('an.titel')} sub={a?.customer} close={'#' + basis} {trail}>
     {#if a}
       <p class="hero-betrag">{geld(a.netto)}</p>
       <dl class="kv">
-        <div><dt>{t('re.datum')}</dt><dd>{datum(a.datum)}</dd></div>
-        {#if a.gueltig_bis}<div><dt>{t('an.gueltig')}</dt><dd>{datum(a.gueltig_bis)}</dd></div>{/if}
+        <div><dt>{t('re.datum')}</dt><dd>{datum(a.date)}</dd></div>
+        {#if a.valid_until}<div><dt>{t('an.gueltig')}</dt><dd>{datum(a.valid_until)}</dd></div>{/if}
         <div><dt>{t('re.steuersatz')}</dt><dd>{a.steuersatz} %</dd></div>
         <div><dt>{t('an.brutto')}</dt><dd>{geld(a.brutto)}</dd></div>
-        {#if a.rechnung_id}<div><dt>{t('ein.tab.rechnungen')}</dt><dd><a href={'#/einnahmen/rechnungen/' + a.rechnung_id}>{t('an.zur_rechnung')}</a></dd></div>{/if}
+        {#if a.invoice_id}<div><dt>{t('ein.tab.rechnungen')}</dt><dd><a href={'#/einnahmen/rechnungen/' + a.invoice_id}>{t('an.zur_rechnung')}</a></dd></div>{/if}
       </dl>
-      {#if !a.rechnung_id}
+      {#if !a.invoice_id}
         <div class="field">
           <span class="label" id="an-st">{t('re.stand')}</span>
           <div class="seg" role="group" aria-labelledby="an-st">
-            {#each STATUS as s (s)}<button type="button" class="btn" aria-pressed={a.zustand === s} onclick={() => status(s)}>{t(`an.s.${s}` as Key)}</button>{/each}
+            {#each STATUS as s (s)}<button type="button" class="btn" aria-pressed={a.state === s} onclick={() => status(s)}>{t(`an.s.${s}` as Key)}</button>{/each}
           </div>
         </div>
       {/if}
-      {#each a.seiten as h, i (h)}<button type="button" class="btn" onclick={() => original({ hash: h, medientyp: 'application/pdf' }, `angebot-${a!.nummer ?? i + 1}`)}><Icon name="runterladen" size={18} />{t('an.dokument')}</button>{/each}
+      {#each a.pages as h, i (h)}<button type="button" class="btn" onclick={() => original({ hash: h, medientyp: 'application/pdf' }, `angebot-${a!.number ?? i + 1}`)}><Icon name="runterladen" size={18} />{t('an.dokument')}</button>{/each}
     {/if}
     <Refusal {error} />
     {#snippet foot()}
-      {#if a && !a.rechnung_id}
-        {#if a.zustand !== 'angenommen'}<span class="quiet small">{t('an.erst_annehmen')}</span>{/if}
-        <button type="button" class="btn primary" disabled={a.zustand !== 'angenommen'} onclick={umwandeln}>{t('an.umwandeln')}</button>
+      {#if a && !a.invoice_id}
+        {#if a.state !== 'angenommen'}<span class="quiet small">{t('an.erst_annehmen')}</span>{/if}
+        <button type="button" class="btn primary" disabled={a.state !== 'angenommen'} onclick={umwandeln}>{t('an.umwandeln')}</button>
       {/if}
     {/snippet}
   </Sheet>

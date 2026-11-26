@@ -36,13 +36,13 @@
     if (teil === 'antraege') return
     error = null
     query('bescheid.list', {}).then((r) => (bescheide = r), (e) => (error = e))
-    if (teil === '' || teil === 'zahlungen') query('tax_payment.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
+    if (teil === '' || teil === 'zahlungen') query('tax_payment.plan', { year: jahr }).then((r) => (plan = r), (e) => (error = e))
     if (teil === 'ausschuettung' && !id) query('distribution.available', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
     if (teil === 'ausschuettung' && id) query('distribution.get_resolution', { id }).then((r) => (beschluss = r), (e) => (error = e))
-    if (teil === 'ausschuettung') query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    if (teil === 'ausschuettung') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
     if (teil === '' || teil === 'gruendung') query('formation.checklist', {}).then((r) => (gruendung = r), (e) => (error = e))
-    if (teil === '') query('obligation.calendar', { jahr }).then((r) => (kalender = r), (e) => (error = e))
-    if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
+    if (teil === '') query('obligation.calendar', { year: jahr }).then((r) => (kalender = r), (e) => (error = e))
+    if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
 
   async function tun(f: () => Promise<unknown>, ok?: string) {
@@ -60,7 +60,7 @@
   }
 
   const offenePost = $derived(bescheide.filter((b) => !b.bestaetigt))
-  const offeneZahlungen = $derived((plan?.zeilen ?? []).filter((z) => z.zustand === 'offen' && z.faellig && z.faellig >= heute()))
+  const offeneZahlungen = $derived((plan?.rows ?? []).filter((z) => z.state === 'offen' && z.due && z.due >= heute()))
   const st = (x: string) => t(`vw.st.${x}` as Key) || x
 
   // ---------- Post ----------
@@ -70,7 +70,7 @@
   const erfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('bescheid.record', { ...form, jahr: Number(form.jahr) })
+      const b = await command('bescheid.record', { ...form, year: Number(form.jahr) })
       formAuf = false
       location.hash = `#/steuern/verwaltung/post/${b.id}`
     }, t('toast.gespeichert'))
@@ -78,19 +78,19 @@
 
   // ---------- Zahlungen ----------
   const filter = $derived(route.query['f.zustand'] ?? 'offen')
-  const zahlZeilen = $derived((plan?.zeilen ?? []).filter((z) => filter === 'alle' || z.zustand === filter))
+  const zahlZeilen = $derived((plan?.rows ?? []).filter((z) => filter === 'alle' || z.state === filter))
   let bezahlt = $state<Record<string, string>>({})
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
-  const vermerken = (schluessel: string) => tun(() => command('tax_payment.record', { jahr, schluessel, gezahlt_am: bezahlt[schluessel] || heute(), bankkonto_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
-  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { jahr, schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
+  const vermerken = (schluessel: string) => tun(() => command('tax_payment.record', { year: jahr, key: schluessel, paid_on: bezahlt[schluessel] || heute(), bank_account_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
+  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { year: jahr, key: schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
 
   // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
   let kalender = $state<Schemas['Kalender'] | null>(null)
   let grundFuer = $state('')
   let grund = $state('')
-  const zuruecklegen = (pflicht: string) => tun(() => command('obligation.set_aside', { pflicht, grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
+  const zuruecklegen = (pflicht: string) => tun(() => command('obligation.set_aside', { pflicht, reason: grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
   const aufnehmen = (pflicht: string) => tun(() => command('obligation.restore', { pflicht }), t('toast.gespeichert'))
 
   // ---------- Gewinnausschüttung ----------
@@ -103,7 +103,7 @@
   const beschliessen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, betrag: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
+      const b = await command('distribution.resolve', { geschaeftsjahr: jahr - 1, beschluss_am: aus.beschluss_am, amount: aus.betrag, ...(aus.auszahlungstag ? { auszahlungstag: aus.auszahlungstag } : {}), gesellschafter: ges })
       location.hash = `#/steuern/verwaltung/ausschuettung/${b.id}`
     }, t('toast.gespeichert'))
   }
@@ -111,11 +111,11 @@
     ev.preventDefault()
     tun(async () => {
       const d = await hochladen(signiert!)
-      const b = await command('beleg.deliver', { seiten: [d.hash] })
+      const b = await command('beleg.deliver', { pages: [d.hash] })
       await command('distribution.record_signed', { id, am: signiertAm, beleg_id: b.beleg_id })
     }, t('toast.gespeichert'))
   }
-  const ausBuchen = () => tun(() => command('distribution.post', { beschluss_id: id, bankkonto_id: konto }), t('toast.gespeichert'))
+  const ausBuchen = () => tun(() => command('distribution.post', { beschluss_id: id, bank_account_id: konto }), t('toast.gespeichert'))
 
   // ---------- Anträge (Einreichungen) ----------
   const FORM: Record<string, string> = { frist: 'fristverlaengerung', vz: 'vorauszahlung_anpassen', bank: 'bankverbindung', adresse: 'adresse', nachricht: 'sonstige_nachricht' }
@@ -144,8 +144,8 @@
     if (teil !== 'antraege' || id === 'dfv') return
     error = null
     query('antrag.catalog', {}).then((r) => (katalog = r), (e) => (error = e))
-    if (!id) query('submission.list', {}).then((r) => (eingaben_ = r.filter((x) => x.art === 'antrag')), () => {})
-    if (id === 'bank') query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    if (!id) query('submission.list', {}).then((r) => (eingaben_ = r.filter((x) => x.kind === 'antrag')), () => {})
+    if (id === 'bank') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
     const e = route.query.e
     if (e) query('submission.get', { id: e }).then((r) => (einr = r), (x) => (error = x))
     else einr = null
@@ -165,7 +165,7 @@
     const f = FORM[id]
     tun(async () => {
       const r = await command('antrag.prepare', { formular: f, ...antragDaten(f) } as never)
-      hinweise = r.hinweise
+      hinweise = r.notices
       setQuery({ e: r.einreichung.id })
     }, t('toast.gespeichert'))
   }
@@ -177,13 +177,13 @@
   $effect(() => {
     void neu
     const e = teil === 'post' && s[4] === 'einspruch' ? bescheid?.einspruch_id : null
-    if (e) query('submission.get', { id: e }).then((r) => ((einspruch = r), (ergaenzt = Object.fromEntries((r.inhalt.felder ?? []).filter(([k]) => OFFEN.includes(k))))), (x) => (error = x))
+    if (e) query('submission.get', { id: e }).then((r) => ((einspruch = r), (ergaenzt = Object.fromEntries((r.content.felder ?? []).filter(([k]) => OFFEN.includes(k))))), (x) => (error = x))
   })
   const einspruchSpeichern = (ev: SubmitEvent) => {
     ev.preventDefault()
     const e = einspruch!
-    const felder = (e.inhalt.felder ?? []).map(([k, v]) => [k, OFFEN.includes(k) ? (ergaenzt[k] ?? '') : v] as [string, string])
-    tun(() => command('submission.update', { id: e.id, inhalt: { ...e.inhalt, felder } }), t('toast.gespeichert'))
+    const felder = (e.content.felder ?? []).map(([k, v]) => [k, OFFEN.includes(k) ? (ergaenzt[k] ?? '') : v] as [string, string])
+    tun(() => command('submission.update', { id: e.id, content: { ...e.content, felder } }), t('toast.gespeichert'))
   }
 
   // ---------- Gründung ----------
@@ -209,37 +209,37 @@
     void neu
     if (teil !== 'antraege' || id !== 'dfv') return
     error = null
-    query('dauerfristverlaengerung.get', { jahr: dfvJahr, eingaben: eingaben() }).then((r) => (dfv = r), (e) => ((dfv = null), (error = e)))
+    query('dauerfristverlaengerung.get', { year: dfvJahr, eingaben: eingaben() }).then((r) => (dfv = r), (e) => ((dfv = null), (error = e)))
   })
 </script>
 
 {#snippet einreichungAnsicht(e: Schemas['Einreichung'], name: string)}
-    <Naechster text={e.naechster_schritt} />
-    <ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
-    {#if e.inhalt.text}<blockquote class="beschluss">{e.inhalt.text}</blockquote>
-      <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
+    <Naechster text={e.next_step} />
+    <ul class="rows" data-testid="antrag-felder">{#each e.content.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
+    {#if e.content.text}<blockquote class="beschluss">{e.content.text}</blockquote>
+      <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.content.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
     {#each hinweise as h}<p class="note">{h}</p>{/each}
-    {#if e.zustand === 'vorbereitet'}
-      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.release', { id: e.id, hash: e.hash, geprueft: anGeprueft }), t('toast.gespeichert')))}>
+    {#if e.state === 'vorbereitet'}
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.release', { id: e.id, hash: e.hash, checked: anGeprueft }), t('toast.gespeichert')))}>
         <label class="check"><input type="checkbox" bind:checked={anGeprueft} required /> <span>{t('vw.dfv.geprueft')}</span></label>
         <button class="btn primary" disabled={busy}>{t('vw.dfv.freigeben')}</button>
       </form>
-    {:else if e.zustand === 'freigegeben'}
+    {:else if e.state === 'freigegeben'}
       <details><summary>{t('vw.dfv.eintragen')}</summary><p class="quiet">{t('vw.an.weg', { name })}</p></details>
       <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.mark_as_submitted', { id: e.id, ...ein }), t('toast.gespeichert')))}>
         <label class="field"><span>{t('vw.an.eingereicht')}</span><input type="date" bind:value={ein.am} required /></label>
         <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ein.referenz} required /></label>
         <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
       </form>
-    {:else if e.zustand === 'eingereicht'}
-      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.record_answer', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
+    {:else if e.state === 'eingereicht'}
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.record_answer', { id: e.id, result: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
         <label class="field"><span>{t('vw.an.antwort')}</span><select bind:value={antw.ergebnis}><option value="bewilligt">{t('vw.an.bewilligt')}</option><option value="abgelehnt">{t('vw.an.abgelehnt')}</option></select></label>
         <label class="field"><span>{t('vw.an.am')}</span><input type="date" bind:value={antw.am} required /></label>
         {#if id === 'frist' && antw.ergebnis === 'bewilligt'}<label class="field"><span>{t('vw.an.gewaehrt')}</span><input type="date" bind:value={antw.gewaehrter_tag} required /></label>{/if}
         <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
       </form>
     {:else}
-      <p class="quiet">{t(e.zustand === 'bewilligt' ? 'vw.an.bewilligt' : 'vw.an.abgelehnt')}</p>
+      <p class="quiet">{t(e.state === 'bewilligt' ? 'vw.an.bewilligt' : 'vw.an.abgelehnt')}</p>
     {/if}
 {/snippet}
 
@@ -267,7 +267,7 @@
         <div class="was">
           <span class="punkt" class:attn={!!offeneZahlungen[0]}></span><a class="strong" href="#/steuern/verwaltung/zahlungen">{t('vw.gr.zahlungen')}</a>
           <p class="quiet">
-            {#if offeneZahlungen[0]}{t('vw.zahl.offen', { was: offeneZahlungen[0].bezeichnung, tag: datum(offeneZahlungen[0].faellig) })}{:else}{t('vw.zahl.ruhig')}{/if}
+            {#if offeneZahlungen[0]}{t('vw.zahl.offen', { was: offeneZahlungen[0].name, tag: datum(offeneZahlungen[0].due) })}{:else}{t('vw.zahl.ruhig')}{/if}
           </p>
         </div>
         <a class="btn" href="#/steuern/verwaltung/zahlungen">{t('vw.do.zahlungen')}</a>
@@ -297,11 +297,11 @@
     {#if kalender}
       <h2 class="titel" id="vw-kalender">{t('vw.kal', { jahr })}</h2>
       <ul class="rows kal">
-        {#each kalender.eintraege as e (e.id)}
+        {#each kalender.entries as e (e.id)}
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
               <span class="strong">{e.pflicht}</span>
-              <p class="quiet">{[e.datum ? datum(e.datum) : e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
+              <p class="quiet">{[e.date ? datum(e.date) : e.notice, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
@@ -326,18 +326,18 @@
     <p class="lead">{t('vw.aus.lead')}</p>
     {#if rahmen}
       {@const r = rahmen}
-      <Naechster text={r.naechster_schritt} />
+      <Naechster text={r.next_step} />
       <ul class="rows" data-testid="aus-rahmen">
         <li><span>{t('vw.aus.jue')}</span><span class="amount">{geld(r.jahresueberschuss)}</span></li>
         <li><span>{t('vw.aus.gv')}</span><span class="amount">{geld(r.gewinnvortrag)}</span></li>
         {#if Number(r.verlustvortrag)}<li><span>{t('vw.aus.vv')}</span><span class="amount">{geld(r.verlustvortrag)}</span></li>{/if}
         {#if Number(r.einstellung_gesetzliche_ruecklage)}<li data-testid="aus-ruecklage"><span use:tip={t('vw.aus.rl.tip')}>{t('vw.aus.rl')}</span><span class="amount">−{geld(r.einstellung_gesetzliche_ruecklage)}</span></li>{/if}
-        <li><span class="strong">{t('vw.aus.verf')}</span><span class="amount strong">{geld(r.verfuegbar)}</span></li>
+        <li><span class="strong">{t('vw.aus.verf')}</span><span class="amount strong">{geld(r.available)}</span></li>
         <li><span>{t('vw.aus.ek')} · {t('vw.aus.sk')}</span><span class="amount">{geld(r.eigenkapital)} · {geld(r.stammkapital)}</span></li>
         <li><span>{t('vw.aus.frist')}</span><span>{datum(r.frist_des_beschlusses)}</span></li>
         <li><span>{t('vw.aus.bank')} · {t('vw.aus.steuern')}</span><span class="amount">{geld(r.bankguthaben)} · {geld(r.steuern_offen)}</span></li>
       </ul>
-      <ul class="hinweise">{#each r.fragen as f}<li class="quiet">{f}</li>{/each}</ul>
+      <ul class="hinweise">{#each r.questions as f}<li class="quiet">{f}</li>{/each}</ul>
       <form class="inline-form" onsubmit={beschliessen}>
         <label class="field"><span>{t('vw.aus.betrag')}</span><input inputmode="decimal" bind:value={aus.betrag} required /></label>
         <label class="field"><span>{t('vw.aus.am')}</span><input type="date" bind:value={aus.beschluss_am} required /></label>
@@ -354,9 +354,9 @@
     {#if beschluss}
       {@const b = beschluss}
       <h2 class="titel">{t('vw.aus.titel', { jahr: b.geschaeftsjahr })}</h2>
-      <Naechster text={b.naechster_schritt} />
+      <Naechster text={b.next_step} />
       <ul class="rows">
-        <li><span>{t('vw.aus.betrag')}</span><span class="amount">{geld(b.betrag)}</span></li>
+        <li><span>{t('vw.aus.betrag')}</span><span class="amount">{geld(b.amount)}</span></li>
         <li><span>{t('vw.aus.zufluss')}</span><span>{datum(b.zufluss)}</span></li>
         {#each b.je_gesellschafter as [n, x] (n)}<li><span>{n}</span><span class="amount">{geld(x)}</span></li>{/each}
       </ul>
@@ -372,10 +372,10 @@
           <label class="field"><span>{t('vw.aus.datei')}</span><input type="file" accept="application/pdf,image/*" required onchange={(e) => (signiert = e.currentTarget.files?.[0] ?? null)} /></label>
           <button class="btn primary" disabled={busy}>{t('vw.aus.unterschrieben')}</button>
         </form>
-      {:else if !b.gebucht}
+      {:else if !b.posted}
         <p class="quiet">{t('vw.aus.unterschrieben')} · {datum(b.unterschrieben_am)}</p>
         <div class="inline-form">
-          {#if konten.length > 1}<label class="field"><span>{t('vw.aus.konto')}</span><select bind:value={konto}>{#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name}</option>{/each}</select></label>{/if}
+          {#if konten.length > 1}<label class="field"><span>{t('vw.aus.konto')}</span><select bind:value={konto}>{#each konten as k (k.bank_account_id)}<option value={k.bank_account_id}>{k.name}</option>{/each}</select></label>{/if}
           <button type="button" class="btn primary" disabled={busy || !konto} onclick={ausBuchen}>{t('vw.aus.buchen')}</button>
         </div>
       {/if}
@@ -392,8 +392,8 @@
       </form>
       {#if gruendung.in_gruendung}
         <ul class="rows" data-testid="gruendung-schritte">
-          {#each gruendung.schritte as x (x.aufgabe)}
-            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art}{' · '}{x.art}{/if}</span></li>
+          {#each gruendung.steps as x (x.aufgabe)}
+            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.date}{datum(x.date)}{/if}{#if x.kind}{' · '}{x.kind}{/if}</span></li>
           {/each}
         </ul>
         <p class="quiet">{gruendung.methode}</p>
@@ -424,10 +424,10 @@
         {#each bescheide as b (b.id)}
           <li data-testid="bescheid-{b.id}">
             <div class="was">
-              <a class="strong" href={`#/steuern/verwaltung/post/${b.id}`}>{st(b.steuerart)} {b.jahr} · {t(`vw.art.${b.art}` as Key)}</a>
-              <p class="quiet">{datum(b.datum)}{#if b.frist_bis && !b.bestaetigt}{' · '}{t('vw.frist', { tag: datum(b.frist_bis) })}{/if}</p>
+              <a class="strong" href={`#/steuern/verwaltung/post/${b.id}`}>{st(b.steuerart)} {b.year} · {t(`vw.art.${b.kind}` as Key)}</a>
+              <p class="quiet">{datum(b.date)}{#if b.frist_bis && !b.bestaetigt}{' · '}{t('vw.frist', { tag: datum(b.frist_bis) })}{/if}</p>
             </div>
-            <span class="status" class:an={b.bestaetigt}>{b.bestaetigt ? t('vw.bestaetigt') : b.naechster_schritt}</span>
+            <span class="status" class:an={b.bestaetigt}>{b.bestaetigt ? t('vw.bestaetigt') : b.next_step}</span>
           </li>
         {/each}
       </ul>
@@ -435,10 +435,10 @@
       <p class="quiet">{t('vw.post.leer')}</p>
     {/if}
   {:else if teil === 'post' && bescheid && s[4] === 'einspruch'}
-    <h2 class="titel">{t('vw.einspruch')} · {st(bescheid.steuerart)} {bescheid.jahr}</h2>
+    <h2 class="titel">{t('vw.einspruch')} · {st(bescheid.steuerart)} {bescheid.year}</h2>
     {#if bescheid.einspruchsfrist}<p>{t('vw.frist', { tag: datum(bescheid.einspruchsfrist.fristende) })}</p>{/if}
     {#if einspruch}
-      {#if einspruch.zustand === 'vorbereitet'}
+      {#if einspruch.state === 'vorbereitet'}
         <form class="inline-form block" onsubmit={einspruchSpeichern}>
           {#each OFFEN as k}<label class="field"><span use:tip={t('vw.wege.fall')}>{k}</span><textarea rows="3" bind:value={ergaenzt[k]}></textarea></label>{/each}
           <button class="btn" disabled={busy}>{t('aktion.speichern')}</button>
@@ -448,8 +448,8 @@
     {/if}
   {:else if teil === 'post' && bescheid}
     {@const b = bescheid}
-    <h2 class="titel">{st(b.steuerart)} {b.jahr} · {t(`vw.art.${b.art}` as Key)}</h2>
-    {#if !b.bestaetigt}<Naechster text={b.naechster_schritt} />{/if}
+    <h2 class="titel">{st(b.steuerart)} {b.year} · {t(`vw.art.${b.kind}` as Key)}</h2>
+    {#if !b.bestaetigt}<Naechster text={b.next_step} />{/if}
     {#if b.einspruchsfrist}
       <p>{t('vw.kette', { a: datum(b.einspruchsfrist.aufgabe), b: datum(b.einspruchsfrist.bekanntgabe), c: datum(b.einspruchsfrist.fristende) })}</p>
     {:else if b.frist_bis}
@@ -464,18 +464,18 @@
         <table aria-label={t('vw.vergleich')}>
           <thead><tr><th scope="col"></th><th scope="col" class="num">{t('vw.erklaert')}</th><th scope="col" class="num">{t('vw.bescheid')}</th><th scope="col" class="num">{t('vw.abweichung')}</th></tr></thead>
           <tbody>
-            {#each b.verglichen as z (z.bezeichnung)}
-              <tr><td class="first">{z.bezeichnung}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{Number(z.abweichung) ? geld(z.abweichung) : '–'}</td></tr>
+            {#each b.verglichen as z (z.name)}
+              <tr><td class="first">{z.name}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{Number(z.deviation) ? geld(z.deviation) : '–'}</td></tr>
             {/each}
           </tbody>
         </table>
       </div>
-      {#if !b.abweichungen.length}<p class="quiet">{t('vw.keine_abweichung')}</p>{/if}
+      {#if !b.deviations.length}<p class="quiet">{t('vw.keine_abweichung')}</p>{/if}
     {:else}
       <p class="quiet">{t('vw.vergleich.leer')}</p>
     {/if}
-    {#if b.zahlungen.length}
-      <ul class="rows">{#each b.zahlungen as z (z.bezeichnung + z.faellig)}<li><span>{z.bezeichnung}</span><span>{geld(z.betrag)}{#if z.faellig}{' · '}{datum(z.faellig)}{/if}</span></li>{/each}</ul>
+    {#if b.payments.length}
+      <ul class="rows">{#each b.payments as z (z.name + z.due)}<li><span>{z.name}</span><span>{geld(z.amount)}{#if z.due}{' · '}{datum(z.due)}{/if}</span></li>{/each}</ul>
     {/if}
     <details><summary>{t('vw.wege')}</summary><ul>{#each b.wege as w}<li>{w}</li>{/each}</ul><p class="quiet">{t('vw.wege.fall')}</p></details>
     <p class="actions left">
@@ -489,25 +489,25 @@
     </nav>
     {#if zahlZeilen.length}
       <ul class="rows">
-        {#each zahlZeilen as z (z.schluessel)}
-          <li data-testid="zahlung-{z.schluessel}">
+        {#each zahlZeilen as z (z.key)}
+          <li data-testid="zahlung-{z.key}">
             <div class="was">
-              <span class="strong">{z.bezeichnung}</span>
-              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
+              <span class="strong">{z.name}</span>
+              <p class="quiet">{z.due ? datum(z.due) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
             </div>
             <div class="tun">
-              <span class="amount">{z.betrag ? geld(z.betrag) : t('vw.zahl.ohne_betrag')}</span>
-              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id}{' · '}{t('vw.zahl.bank')}{:else if z.buchung_id}{' · '}{t('vw.zahl.gebucht')}{/if}</span>
-                {#if z.kandidat}<button type="button" class="btn primary" disabled={busy} use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => abgleichen(z.schluessel, z.kandidat!, false)}>{t('vw.zahl.abgleichen')}</button>{/if}
-              {:else if z.betrag}
-                {#if offenFuer === z.schluessel}
-                  <form class="inline-form" onsubmit={(e) => (e.preventDefault(), z.kandidat ? abgleichen(z.schluessel, z.kandidat, true) : vermerken(z.schluessel))}>
-                    <label class="field"><span>{t('vw.zahl.am')}</span><input type="date" bind:value={bezahlt[z.schluessel]} required /></label>
-                    {#if !z.kandidat && konten.length > 1}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name}</option>{/each}</select></label>{/if}
-                    <button class="btn primary" disabled={busy}>{z.kandidat ? t('vw.zahl.abgleichen') : t('aktion.speichern')}</button>
+              <span class="amount">{z.amount ? geld(z.amount) : t('vw.zahl.ohne_betrag')}</span>
+              {#if z.state === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.paid_on) })}{#if z.bank_transaction_id}{' · '}{t('vw.zahl.bank')}{:else if z.buchung_id}{' · '}{t('vw.zahl.gebucht')}{/if}</span>
+                {#if z.candidate}<button type="button" class="btn primary" disabled={busy} use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => abgleichen(z.key, z.candidate!, false)}>{t('vw.zahl.abgleichen')}</button>{/if}
+              {:else if z.amount}
+                {#if offenFuer === z.key}
+                  <form class="inline-form" onsubmit={(e) => (e.preventDefault(), z.candidate ? abgleichen(z.key, z.candidate, true) : vermerken(z.key))}>
+                    <label class="field"><span>{t('vw.zahl.am')}</span><input type="date" bind:value={bezahlt[z.key]} required /></label>
+                    {#if !z.candidate && konten.length > 1}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as k (k.bank_account_id)}<option value={k.bank_account_id}>{k.name}</option>{/each}</select></label>{/if}
+                    <button class="btn primary" disabled={busy}>{z.candidate ? t('vw.zahl.abgleichen') : t('aktion.speichern')}</button>
                   </form>
-                {:else if z.kandidat}<button type="button" class="btn primary" use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = z.kandidat_datum ?? heute()))}>{t('vw.zahl.abgleichen')}</button>
-                {:else}<button type="button" class="btn" onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = heute()))}>{t('vw.zahl.bezahlt')}</button>{/if}
+                {:else if z.candidate}<button type="button" class="btn primary" use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => ((offenFuer = z.key), (bezahlt[z.key] = z.candidate_date ?? heute()))}>{t('vw.zahl.abgleichen')}</button>
+                {:else}<button type="button" class="btn" onclick={() => ((offenFuer = z.key), (bezahlt[z.key] = heute()))}>{t('vw.zahl.bezahlt')}</button>{/if}
               {/if}
             </div>
           </li>
@@ -530,7 +530,7 @@
         <ul class="rows" data-testid="antraege-stand">
           {#each eingaben_ as x (x.id)}
             {@const k = katalog.find((y) => y.formular === x.formular)}
-            <li><div class="was"><a class="strong" href={`#/steuern/verwaltung/antraege/${ROUTE[x.formular]}?e=${x.id}`}>{k?.name ?? x.formular}</a></div><span class="status" class:an={x.zustand === 'bewilligt'}>{t(`vw.an.st.${x.zustand}` as Key)}</span></li>
+            <li><div class="was"><a class="strong" href={`#/steuern/verwaltung/antraege/${ROUTE[x.formular]}?e=${x.id}`}>{k?.name ?? x.formular}</a></div><span class="status" class:an={x.state === 'bewilligt'}>{t(`vw.an.st.${x.state}` as Key)}</span></li>
           {/each}
         </ul>
       {/if}
@@ -546,7 +546,7 @@
           {#if id === 'frist'}<label class="field"><span>{t('vw.an.bis')}</span><input type="date" bind:value={af.bis} required /></label>{/if}
           {#if id === 'vz'}<label class="field"><span>{t('vw.an.einkommen')}</span><input inputmode="decimal" bind:value={af.einkommen} required /></label>{/if}
           {#if id === 'frist' || id === 'vz'}<label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.an.begruendung')}</span><input bind:value={af.begruendung} /></label>{/if}
-          {#if id === 'bank'}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as b (b.bankkonto_id)}<option value={b.bankkonto_id}>{b.name}</option>{/each}</select></label>{/if}
+          {#if id === 'bank'}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as b (b.bank_account_id)}<option value={b.bank_account_id}>{b.name}</option>{/each}</select></label>{/if}
           {#if id === 'adresse'}
             <label class="field"><span>{t('vw.an.anschrift')}</span><input bind:value={af.anschrift} required /></label>
             <label class="field"><span>{t('vw.an.ab')}</span><input type="date" bind:value={af.ereignis_am} required /></label>
@@ -568,10 +568,10 @@
     <label class="field inline" for="dfv-jahr"><span>{t('vw.post.jahr')}</span></label>
       <select id="dfv-jahr" bind:value={dfvJahr}>{#each [jahr - 1, jahr, jahr + 1] as j}<option value={j}>{j}</option>{/each}</select>
     {#if dfv}
-      <Naechster text={dfv.naechster_schritt} />
-      <p>{dfv.art === 'monatlich' ? t('vw.dfv.monatlich') : t('vw.dfv.quartal')}</p>
+      <Naechster text={dfv.next_step} />
+      <p>{dfv.kind === 'monatlich' ? t('vw.dfv.monatlich') : t('vw.dfv.quartal')}</p>
       <ul class="rows">
-        <li><span>{t('vw.dfv.gilt_ab')}</span><span>{datum(dfv.gilt_ab)}</span></li>
+        <li><span>{t('vw.dfv.gilt_ab')}</span><span>{datum(dfv.valid_from)}</span></li>
         <li><span>{t('vw.dfv.bis')}</span><span>{datum(dfv.bis)}</span></li>
         {#if dfv.sondervorauszahlung}
           <li data-testid="kz38">
@@ -581,21 +581,21 @@
         {/if}
       </ul>
       {#if dfv.erlaeuterung}<details open><summary>{t('vw.dfv.erlaeuterung')}</summary><p>{dfv.erlaeuterung}</p></details>{/if}
-      {#if dfv.zustand === 'entwurf'}
+      {#if dfv.state === 'entwurf'}
         <label class="check"><input type="checkbox" bind:checked={geprueft} /> {t('vw.dfv.geprueft')}</label>
         <p class="actions left">
-          <button class="btn primary" disabled={busy || !geprueft} onclick={() => tun(() => command('dauerfristverlaengerung.release', { jahr: dfvJahr, eingaben: eingaben(), hash: dfv!.stand_hash, geprueft: true }), t('toast.gespeichert'))}>{t('vw.dfv.freigeben')}</button>
+          <button class="btn primary" disabled={busy || !geprueft} onclick={() => tun(() => command('dauerfristverlaengerung.release', { year: dfvJahr, eingaben: eingaben(), hash: dfv!.stand_hash, checked: true }), t('toast.gespeichert'))}>{t('vw.dfv.freigeben')}</button>
         </p>
-      {:else if dfv.zustand === 'freigegeben'}
-        <p class="actions left"><button class="btn primary" disabled={busy} onclick={() => tun(async () => (blatt = (await command('dauerfristverlaengerung.transmit', { jahr: dfvJahr })).eingabeblatt as [string, string][]))}>{t('vw.dfv.eintragen')}</button></p>
+      {:else if dfv.state === 'freigegeben'}
+        <p class="actions left"><button class="btn primary" disabled={busy} onclick={() => tun(async () => (blatt = (await command('dauerfristverlaengerung.transmit', { year: dfvJahr })).eingabeblatt as [string, string][]))}>{t('vw.dfv.eintragen')}</button></p>
         {#if blatt}
           <ul class="rows">{#each blatt as [k, v]}<li><span>{k}</span><span class="strong">{v}</span></li>{/each}</ul>
-          <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.mark_as_transmitted', { jahr: dfvJahr, transferticket: ticket }), t('toast.gespeichert')))}>
+          <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.mark_as_transmitted', { year: dfvJahr, transferticket: ticket }), t('toast.gespeichert')))}>
             <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ticket} required /></label>
             <button class="btn primary" disabled={busy}>{t('vw.dfv.vermerken')}</button>
           </form>
         {/if}
-      {:else if dfv.zustand === 'uebermittelt'}
+      {:else if dfv.state === 'uebermittelt'}
         <p class="note">{t('vw.dfv.uebermittelt')}</p>
       {:else}
         <p class="note">{t('vw.dfv.nicht_noetig')}</p>
@@ -606,10 +606,10 @@
         <button class="btn">{t('vw.dfv.berechnen')}</button>
       </form>
     {/if}
-    {#if !dfv || dfv.zustand === 'entwurf'}
+    {#if !dfv || dfv.state === 'entwurf'}
       <p class="actions left"><button type="button" class="btn" aria-expanded={externAuf} onclick={() => (externAuf = !externAuf)}>{t('vw.dfv.extern')}</button></p>
       {#if externAuf}
-        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { jahr: dfvJahr, uebermittelt_am: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: externKz38.trim().replace(/\./g, '') } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
+        <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('dauerfristverlaengerung.record_external', { year: dfvJahr, transmitted_on: externAm, transferticket: ticket, ...(externKz38.trim() ? { kz38: externKz38.trim().replace(/\./g, '') } : {}) }), t('toast.gespeichert')).then(() => (externAuf = false)))}>
           <label class="field"><span>{t('vw.dfv.extern_am')}</span><input type="date" bind:value={externAm} required /></label>
           <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ticket} required /></label>
           <label class="field"><span>{t('vw.dfv.kz38')}</span><input inputmode="numeric" bind:value={externKz38} /></label>
