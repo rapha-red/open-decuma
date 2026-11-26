@@ -231,6 +231,7 @@ Everything comes from the environment.
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
 | `DECUMA_READING`, `DECUMA_DECISION` | `serve` | Model steps, off by default (ADR 0045): `http` reads Belege (`DECUMA_READING`) or answers decision questions (`DECUMA_DECISION`) through an OpenAI-compatible chat-completions endpoint of your choice. Each then needs `<VAR>_URL` (base address; the server posts to `<URL>/chat/completions`), `<VAR>_MODEL`, `<VAR>_THRESHOLD` (0 to 1: a field read below it is marked "bitte prüfen", a decision below it becomes a Rückfrage) and optionally `<VAR>_API_KEY` and `<VAR>_EXTRA_FIELDS` (a JSON object added to every request body, such as a data-policy field your endpoint accepts). Belege and their content go to that endpoint. Without it a Beleg is stored unread and entered by hand |
+| `DECUMA_BANK` | `serve` | Bank connection, off by default (ADR 0051): `http` fetches accounts and statements from a service you run in front of your bank, at `DECUMA_BANK_URL` with optional `DECUMA_BANK_API_KEY` (bearer token); the JSON contract is in docs/ports.md. Without it bank lines come by file or delivery |
 
 ## Backups
 

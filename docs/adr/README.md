@@ -52,3 +52,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0046 | [Remote MCP over Streamable HTTP and OAuth for connected apps](0046-remote-mcp-and-oauth.md) | accepted |
 | 0047 | [An API-Schlüssel without Freigabeklassen only reads](0047-read-only-api-schluessel.md) | accepted |
 | 0048 | [English public names](0048-english-public-names.md) | accepted |
+| 0051 | [Bank port and agent-runtime port](0051-bank-port-and-agent-runtime-port.md) | accepted |
