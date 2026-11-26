@@ -2878,6 +2878,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/lohn.kirchensteuersatz_bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it. */
+        post: operations["lohn.kirchensteuersatz_bestaetigen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/lohn.zahlung_vermerken": {
         parameters: {
             query?: never;
@@ -2887,7 +2904,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day. */
+        /** Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day. */
         post: operations["lohn.zahlung_vermerken"];
         delete?: never;
         options?: never;
@@ -5454,7 +5471,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data. */
+        /** Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data. */
         post: operations["bericht.liquiditaet"];
         delete?: never;
         options?: never;
@@ -6525,7 +6542,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment. */
+        /** The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment. */
         post: operations["lohn.zahlungsdatei"];
         delete?: never;
         options?: never;
@@ -13684,6 +13701,17 @@ export interface components {
             /** @description 8 or 9 (percent), as the Bundeszentralamt für Steuern returned it. */
             satz: string | number;
         };
+        KirchensteuersatzPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            /** @description Percent of the Lohnsteuer: the proposed rate, or the rate of your payroll. */
+            satz: string | number;
+        };
         KleinunternehmerJahrPayload: {
             /**
              * Format: int32
@@ -13932,11 +13960,28 @@ export interface components {
             /** Format: date */
             gueltig_ab: string;
             /**
+             * @description The account the Kasse publishes for contributions; the transfer file uses it, it is never
+             *     estimated.
+             * @default null
+             */
+            iban?: string | null;
+            /**
+             * @description The Einzugsstelle is the Deutsche Rentenversicherung Knappschaft-Bahn-See: paid to the
+             *     published account of the Minijob-Zentrale, marked FKAG beside Minijob contributions.
+             * @default false
+             */
+            knappschaft?: boolean;
+            /**
              * Format: uuid
              * @description An existing Krankenkasse gets a new state from `gueltig_ab`.
              * @default null
              */
             krankenkasse_id?: string | null;
+            /**
+             * @description The Kasse collects the contributions by SEPA mandate: nothing is transferred.
+             * @default false
+             */
+            lastschriftmandat?: boolean;
             name: string;
             /** @description Land of the seat of its Hauptverwaltung (two letters): it decides the Bankarbeitstage. */
             sitz_land: string;
@@ -13948,8 +13993,11 @@ export interface components {
             betriebsnummer: string;
             /** Format: date */
             gueltig_ab: string;
+            iban?: string | null;
+            knappschaft: boolean;
             /** Format: uuid */
             krankenkasse_id: string;
+            lastschriftmandat: boolean;
             name: string;
             sitz_land: string;
             umlagesatz_u1: string | number;
@@ -14522,6 +14570,11 @@ export interface components {
             betrieb_id?: string | null;
         };
         LohnBezahlt: {
+            /**
+             * Format: uuid
+             * @description The Bankumsatz linked to the payment Buchung.
+             */
+            bankumsatz_id?: string | null;
             betrag: string | number;
             /** Format: uuid */
             buchung_id: string;
@@ -14547,6 +14600,12 @@ export interface components {
              */
             anmeldungszeitraum?: components["schemas"]["Anmeldungszeitraum"] | null;
             /**
+             * @description The eight-digit Betriebsnummer of the Betrieb: the purpose of the transfers to the
+             *     Einzugsstellen and the reports to the Sozialversicherung name it.
+             * @default null
+             */
+            betriebsnummer?: string | null;
+            /**
              * @description IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
              * @default null
              */
@@ -14561,6 +14620,11 @@ export interface components {
             lohnsteuer_finanzamt?: string | null;
             /** @default null */
             lohnsteuer_steuernummer?: string | null;
+            /**
+             * @description The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.
+             * @default false
+             */
+            minijob_lastschriftmandat?: boolean;
             /** @description The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined). */
             u1_pflichtig: boolean;
         };
@@ -14581,6 +14645,16 @@ export interface components {
             lohnzahlung: string;
             monat: string;
         };
+        LohnNichtUeberwiesen: {
+            betrag: string | number;
+            empfaenger: string;
+            /** Format: date */
+            faellig?: string | null;
+            /** @description Why, with the next step. */
+            grund: string;
+            schluessel: string;
+            verwendungszweck?: string | null;
+        };
         LohnOk: {
             ok: boolean;
         };
@@ -14596,6 +14670,12 @@ export interface components {
              */
             jahr: number;
         };
+        LohnZahlungKandidat: {
+            /** Format: uuid */
+            bankumsatz_id: string;
+            /** Format: date */
+            buchungstag: string;
+        };
         LohnZahlungVermerkenPayload: {
             /**
              * Format: uuid
@@ -14604,14 +14684,22 @@ export interface components {
             bankkonto_id?: string | null;
             /**
              * Format: uuid
+             * @description The Bankumsatz that pays the item (a transfer or the debit of a mandate): the payment is
+             *     posted on its booking day from its Bankkonto and linked to it, like an Offener Posten.
+             * @default null
+             */
+            bankumsatz_id?: string | null;
+            /**
+             * Format: uuid
              * @default null
              */
             betrieb_id?: string | null;
             /**
              * Format: date
-             * @description The day of the payment (value date); never assumed.
+             * @description The day of the payment (value date); never assumed. Without it, `bankumsatz_id` gives it.
+             * @default null
              */
-            datum: string;
+            datum?: string | null;
             /** @description YYYY-MM */
             monat: string;
             /** @description The `schluessel` of the item (lohn.zahlungen). */
@@ -14645,6 +14733,8 @@ export interface components {
             dateiname: string;
             /** @description ISO 20022 pain.001.001.09, UTF-8. */
             inhalt: string;
+            /** @description Contributions of an Einzugsstelle without account and without mandate: not in the file. */
+            nicht_erzeugt: components["schemas"]["LohnNichtUeberwiesen"][];
             summe: string | number;
         };
         LohnZahlungsdateiPayload: {
@@ -14666,6 +14756,13 @@ export interface components {
             gruppe: components["schemas"]["LohnZahlungsgruppe"];
             /** @description YYYY-MM */
             monat: string;
+            /**
+             * @description Another purpose per item (`schluessel` of lohn.zahlungen) instead of the proposed one.
+             * @default {}
+             */
+            verwendungszwecke?: {
+                [key: string]: string;
+            };
         };
         /** @enum {string} */
         LohnZahlungsgruppe: "nettolohn" | "lohnsteuer" | "beitraege";
@@ -14679,6 +14776,14 @@ export interface components {
              */
             faellig?: string | null;
             gruppe: components["schemas"]["LohnZahlungsgruppe"];
+            /** @description Why no transfer can be created for this item, with the next step. */
+            hinweis?: string | null;
+            /** @description The account the transfer goes to, when known. */
+            iban?: string | null;
+            /** @description The one open Bankumsatz that pays this item (same amount, outgoing), to match. */
+            kandidat?: components["schemas"]["LohnZahlungKandidat"] | null;
+            /** @description Collected by mandate on the due day: no transfer; open until the debit is matched. */
+            lastschrift: boolean;
             /** @description The rule behind the day, in words with its norm. */
             regel: string;
             /**
@@ -14686,6 +14791,8 @@ export interface components {
              *     `beitraege-<Einzugsstelle>`.
              */
             schluessel: string;
+            /** @description The proposed purpose; the transfer file takes another one per item. */
+            verwendungszweck?: string | null;
         };
         Lohnkonto: {
             /** Format: uuid */
@@ -17435,6 +17542,12 @@ export interface components {
             krankenkasse_id?: string | null;
             lohnsteuer: components["schemas"]["LohnsteuerMerkmale"];
             /**
+             * @description Personengruppenschlüssel of the reports to the Sozialversicherung, confirmed by the person;
+             *     without it the reports propose 101 for confirmation (Minijob: from the run).
+             * @default null
+             */
+            personengruppe?: string | null;
+            /**
              * @description For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
              * @default null
              */
@@ -17683,6 +17796,8 @@ export interface components {
             formular: string;
             /** Format: date */
             frist?: string | null;
+            /** @description What the person settles before typing: a proposed value to confirm, a value to enter. */
+            rueckfrage?: string | null;
             /**
              * @description Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
              *     `jm-<jahr>-<arbeitnehmer_id>`.
@@ -17693,6 +17808,8 @@ export interface components {
         };
         SvMeldungFeld: {
             feld: string;
+            /** @description A proposal the person confirms before typing it (see the report's `rueckfrage`). */
+            vorschlag: boolean;
             /** @description None: the product does not hold it; the person enters it in the portal. */
             wert?: string | null;
         };
@@ -26571,6 +26688,46 @@ export interface operations {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
                     payload?: components["schemas"]["EinstellungenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnOk"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohn.kirchensteuersatz_bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KirchensteuersatzPayload"];
                 };
             };
         };

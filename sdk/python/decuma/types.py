@@ -3784,6 +3784,12 @@ class Kirchensteuermerkmal(TypedDict):
     satz: Decimal | str
 
 
+class KirchensteuersatzPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    jahr: int
+    satz: Decimal | str
+
+
 class KleinunternehmerJahrPayload(TypedDict):
     jahr: NotRequired[int | None]
 
@@ -3959,7 +3965,10 @@ class KrankenkasseId(TypedDict):
 class KrankenkasseNeu(TypedDict):
     betriebsnummer: str
     gueltig_ab: str
+    iban: NotRequired[str | None]
+    knappschaft: NotRequired[bool]
     krankenkasse_id: NotRequired[str | None]
+    lastschriftmandat: NotRequired[bool]
     name: str
     sitz_land: str
     umlagesatz_u1: Decimal | str
@@ -3970,7 +3979,10 @@ class KrankenkasseNeu(TypedDict):
 class KrankenkasseZeile(TypedDict):
     betriebsnummer: str
     gueltig_ab: str
+    iban: NotRequired[str | None]
+    knappschaft: bool
     krankenkasse_id: str
+    lastschriftmandat: bool
     name: str
     sitz_land: str
     umlagesatz_u1: Decimal | str
@@ -4277,6 +4289,7 @@ class LohnBetriebPayload(TypedDict):
 
 
 class LohnBezahlt(TypedDict):
+    bankumsatz_id: NotRequired[str | None]
     betrag: Decimal | str
     buchung_id: str
     datum: str
@@ -4292,10 +4305,12 @@ class LohnEinstellungen(TypedDict):
 
 class LohnEinstellungenAngaben(TypedDict):
     anmeldungszeitraum: NotRequired[Anmeldungszeitraum | None]
+    betriebsnummer: NotRequired[str | None]
     finanzamt_iban: NotRequired[str | None]
     land: str
     lohnsteuer_finanzamt: NotRequired[str | None]
     lohnsteuer_steuernummer: NotRequired[str | None]
+    minijob_lastschriftmandat: NotRequired[bool]
     u1_pflichtig: bool
 
 
@@ -4314,6 +4329,15 @@ class LohnLauf(TypedDict):
     monat: str
 
 
+class LohnNichtUeberwiesen(TypedDict):
+    betrag: Decimal | str
+    empfaenger: str
+    faellig: NotRequired[str | None]
+    grund: str
+    schluessel: str
+    verwendungszweck: NotRequired[str | None]
+
+
 class LohnOk(TypedDict):
     ok: bool
 
@@ -4328,10 +4352,16 @@ class LohnVorschlagPayload(TypedDict):
     jahr: int
 
 
+class LohnZahlungKandidat(TypedDict):
+    bankumsatz_id: str
+    buchungstag: str
+
+
 class LohnZahlungVermerkenPayload(TypedDict):
     bankkonto_id: NotRequired[str | None]
+    bankumsatz_id: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
-    datum: str
+    datum: NotRequired[str | None]
     monat: str
     posten: str
 
@@ -4360,6 +4390,7 @@ class LohnZahlungsdatei(TypedDict):
     anzahl: int
     dateiname: str
     inhalt: str
+    nicht_erzeugt: list[LohnNichtUeberwiesen]
     summe: Decimal | str
 
 
@@ -4369,6 +4400,7 @@ class LohnZahlungsdateiPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
     gruppe: LohnZahlungsgruppe
     monat: str
+    verwendungszwecke: NotRequired[dict[str, str]]
 
 
 class LohnZahlungsposten(TypedDict):
@@ -4377,8 +4409,13 @@ class LohnZahlungsposten(TypedDict):
     empfaenger: str
     faellig: NotRequired[str | None]
     gruppe: LohnZahlungsgruppe
+    hinweis: NotRequired[str | None]
+    iban: NotRequired[str | None]
+    kandidat: NotRequired[LohnZahlungKandidat | None]
+    lastschrift: bool
     regel: str
     schluessel: str
+    verwendungszweck: NotRequired[str | None]
 
 
 class Lohnkonto(TypedDict):
@@ -6185,6 +6222,7 @@ class Stand(TypedDict):
     iban: NotRequired[str | None]
     krankenkasse_id: NotRequired[str | None]
     lohnsteuer: LohnsteuerMerkmale
+    personengruppe: NotRequired[str | None]
     status_herkunft: NotRequired[str | None]
     sv: SvMerkmale
     von_rv_befreit: NotRequired[bool]
@@ -6338,6 +6376,7 @@ class SvMeldung(TypedDict):
     felder: list[SvMeldungFeld]
     formular: str
     frist: NotRequired[str | None]
+    rueckfrage: NotRequired[str | None]
     schluessel: str
     titel: str
     vermerk: NotRequired[SvMeldungVermerk | None]
@@ -6345,6 +6384,7 @@ class SvMeldung(TypedDict):
 
 class SvMeldungFeld(TypedDict):
     feld: str
+    vorschlag: bool
     wert: NotRequired[str | None]
 
 
@@ -8139,6 +8179,8 @@ KursErfassenPayload = KursEingabe
 KursErfassenOutput = KursErfasst
 LohnEinstellungenSetzenPayload = EinstellungenPayload
 LohnEinstellungenSetzenOutput = LohnOk
+LohnKirchensteuersatzBestaetigenPayload = KirchensteuersatzPayload
+LohnKirchensteuersatzBestaetigenOutput = LohnOk
 LohnZahlungVermerkenOutput = LohnZahlungVermerkt
 LohnZahlungZuruecknehmenOutput = LohnZahlungZurueckgenommen
 LohnlaufAbrechnenPayload = AbrechnenPayload
@@ -9366,8 +9408,12 @@ class Methods:
         "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1."
         return self.command("lohn.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def lohn_kirchensteuersatz_bestaetigen(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnOk:
+        "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."
+        return self.command("lohn.kirchensteuersatz_bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def lohn_zahlung_vermerken(self, payload: LohnZahlungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungVermerkt:
-        "Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
+        "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
         return self.command("lohn.zahlung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def lohn_zahlung_zuruecknehmen(self, payload: LohnZahlungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungZurueckgenommen:
@@ -9963,7 +10009,7 @@ class Methods:
         return self.query("bericht.kostenstellen", payload)
 
     def bericht_liquiditaet(self, payload: Berichtsabfrage | None = None) -> LiquiditaetAusgabe:
-        "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data."
+        "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data."
         return self.query("bericht.liquiditaet", payload)
 
     def bericht_susa(self, payload: Berichtsabfrage | None = None) -> SusaAusgabe:
@@ -10215,7 +10261,7 @@ class Methods:
         return self.query("lohn.zahlungen", payload)
 
     def lohn_zahlungsdatei(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
-        "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment."
+        "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment."
         return self.query("lohn.zahlungsdatei", payload)
 
     def lohnkonto_lesen(self, payload: LohnkontoPayload) -> Lohnkonto:

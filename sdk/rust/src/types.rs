@@ -6154,6 +6154,15 @@ pub struct Kirchensteuermerkmal {
     pub satz: rust_decimal::Decimal,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KirchensteuersatzPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub jahr: i32,
+    /// Percent of the Lohnsteuer: the proposed rate, or the rate of your payroll.
+    pub satz: rust_decimal::Decimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct KleinunternehmerJahrPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6436,9 +6445,20 @@ pub struct KrankenkasseNeu {
     /// Its number as Einzugsstelle.
     pub betriebsnummer: String,
     pub gueltig_ab: chrono::NaiveDate,
+    /// The account the Kasse publishes for contributions; the transfer file uses it, it is never
+    /// estimated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    /// The Einzugsstelle is the Deutsche Rentenversicherung Knappschaft-Bahn-See: paid to the
+    /// published account of the Minijob-Zentrale, marked FKAG beside Minijob contributions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knappschaft: Option<bool>,
     /// An existing Krankenkasse gets a new state from `gueltig_ab`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub krankenkasse_id: Option<uuid::Uuid>,
+    /// The Kasse collects the contributions by SEPA mandate: nothing is transferred.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lastschriftmandat: Option<bool>,
     pub name: String,
     /// Land of the seat of its Hauptverwaltung (two letters): it decides the Bankarbeitstage.
     pub sitz_land: String,
@@ -6451,7 +6471,11 @@ pub struct KrankenkasseNeu {
 pub struct KrankenkasseZeile {
     pub betriebsnummer: String,
     pub gueltig_ab: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    pub knappschaft: bool,
     pub krankenkasse_id: uuid::Uuid,
+    pub lastschriftmandat: bool,
     pub name: String,
     pub sitz_land: String,
     pub umlagesatz_u1: rust_decimal::Decimal,
@@ -7009,6 +7033,9 @@ pub struct LohnBetriebPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LohnBezahlt {
+    /// The Bankumsatz linked to the payment Buchung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankumsatz_id: Option<uuid::Uuid>,
     pub betrag: rust_decimal::Decimal,
     pub buchung_id: uuid::Uuid,
     pub datum: chrono::NaiveDate,
@@ -7033,6 +7060,10 @@ pub struct LohnEinstellungenAngaben {
     /// vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anmeldungszeitraum: Option<Anmeldungszeitraum>,
+    /// The eight-digit Betriebsnummer of the Betrieb: the purpose of the transfers to the
+    /// Einzugsstellen and the reports to the Sozialversicherung name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betriebsnummer: Option<String>,
     /// IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt_iban: Option<String>,
@@ -7044,6 +7075,9 @@ pub struct LohnEinstellungenAngaben {
     pub lohnsteuer_finanzamt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lohnsteuer_steuernummer: Option<String>,
+    /// The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minijob_lastschriftmandat: Option<bool>,
     /// The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).
     pub u1_pflichtig: bool,
 }
@@ -7066,6 +7100,19 @@ pub struct LohnLauf {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnNichtUeberwiesen {
+    pub betrag: rust_decimal::Decimal,
+    pub empfaenger: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faellig: Option<chrono::NaiveDate>,
+    /// Why, with the next step.
+    pub grund: String,
+    pub schluessel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verwendungszweck: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LohnOk {
     pub ok: bool,
 }
@@ -7084,13 +7131,24 @@ pub struct LohnVorschlagPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungKandidat {
+    pub bankumsatz_id: uuid::Uuid,
+    pub buchungstag: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LohnZahlungVermerkenPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bankkonto_id: Option<uuid::Uuid>,
+    /// The Bankumsatz that pays the item (a transfer or the debit of a mandate): the payment is
+    /// posted on its booking day from its Bankkonto and linked to it, like an Offener Posten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankumsatz_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
-    /// The day of the payment (value date); never assumed.
-    pub datum: chrono::NaiveDate,
+    /// The day of the payment (value date); never assumed. Without it, `bankumsatz_id` gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datum: Option<chrono::NaiveDate>,
     /// YYYY-MM
     pub monat: String,
     /// The `schluessel` of the item (lohn.zahlungen).
@@ -7129,6 +7187,8 @@ pub struct LohnZahlungsdatei {
     pub dateiname: String,
     /// ISO 20022 pain.001.001.09, UTF-8.
     pub inhalt: String,
+    /// Contributions of an Einzugsstelle without account and without mandate: not in the file.
+    pub nicht_erzeugt: Vec<LohnNichtUeberwiesen>,
     pub summe: rust_decimal::Decimal,
 }
 
@@ -7143,6 +7203,9 @@ pub struct LohnZahlungsdateiPayload {
     pub gruppe: LohnZahlungsgruppe,
     /// YYYY-MM
     pub monat: String,
+    /// Another purpose per item (`schluessel` of lohn.zahlungen) instead of the proposed one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verwendungszwecke: Option<std::collections::BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -7165,11 +7228,25 @@ pub struct LohnZahlungsposten {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faellig: Option<chrono::NaiveDate>,
     pub gruppe: LohnZahlungsgruppe,
+    /// Why no transfer can be created for this item, with the next step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hinweis: Option<String>,
+    /// The account the transfer goes to, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    /// The one open Bankumsatz that pays this item (same amount, outgoing), to match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kandidat: Option<LohnZahlungKandidat>,
+    /// Collected by mandate on the due day: no transfer; open until the debit is matched.
+    pub lastschrift: bool,
     /// The rule behind the day, in words with its norm.
     pub regel: String,
     /// Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
     /// `beitraege-<Einzugsstelle>`.
     pub schluessel: String,
+    /// The proposed purpose; the transfer file takes another one per item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verwendungszweck: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10065,6 +10142,10 @@ pub struct Stand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub krankenkasse_id: Option<uuid::Uuid>,
     pub lohnsteuer: LohnsteuerMerkmale,
+    /// Personengruppenschlüssel of the reports to the Sozialversicherung, confirmed by the person;
+    /// without it the reports propose 101 for confirmation (Minijob: from the run).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personengruppe: Option<String>,
     /// For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_herkunft: Option<String>,
@@ -10302,6 +10383,9 @@ pub struct SvMeldung {
     pub formular: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frist: Option<chrono::NaiveDate>,
+    /// What the person settles before typing: a proposed value to confirm, a value to enter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rueckfrage: Option<String>,
     /// Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
     /// `jm-<jahr>-<arbeitnehmer_id>`.
     pub schluessel: String,
@@ -10313,6 +10397,8 @@ pub struct SvMeldung {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SvMeldungFeld {
     pub feld: String,
+    /// A proposal the person confirms before typing it (see the report's `rueckfrage`).
+    pub vorschlag: bool,
     /// None: the product does not hold it; the person enters it in the portal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wert: Option<String>,
@@ -12837,6 +12923,8 @@ pub type KursErfassenPayload = KursEingabe;
 pub type KursErfassenOutput = KursErfasst;
 pub type LohnEinstellungenSetzenPayload = EinstellungenPayload;
 pub type LohnEinstellungenSetzenOutput = LohnOk;
+pub type LohnKirchensteuersatzBestaetigenPayload = KirchensteuersatzPayload;
+pub type LohnKirchensteuersatzBestaetigenOutput = LohnOk;
 pub type LohnZahlungVermerkenOutput = LohnZahlungVermerkt;
 pub type LohnZahlungZuruecknehmenOutput = LohnZahlungZurueckgenommen;
 pub type LohnlaufAbrechnenPayload = AbrechnenPayload;
@@ -14766,7 +14854,15 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<LohnOk>, crate::Error> {
         self.command("lohn.einstellungen_setzen", payload, opts).await
     }
-    /// Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
+    /// Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
+    pub async fn lohn_kirchensteuersatz_bestaetigen(
+        &self,
+        payload: &KirchensteuersatzPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<LohnOk>, crate::Error> {
+        self.command("lohn.kirchensteuersatz_bestaetigen", payload, opts).await
+    }
+    /// Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
     pub async fn lohn_zahlung_vermerken(
         &self,
         payload: &LohnZahlungVermerkenPayload,
@@ -15862,7 +15958,7 @@ impl crate::Client {
     pub async fn bericht_kostenstellen(&self, payload: &Berichtsabfrage) -> Result<KostenstellenAusgabe, crate::Error> {
         self.query("bericht.kostenstellen", payload).await
     }
-    /// Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.
+    /// Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.
     pub async fn bericht_liquiditaet(&self, payload: &Berichtsabfrage) -> Result<LiquiditaetAusgabe, crate::Error> {
         self.query("bericht.liquiditaet", payload).await
     }
@@ -16129,7 +16225,7 @@ impl crate::Client {
     pub async fn lohn_zahlungen(&self, payload: &MonatPayload) -> Result<LohnZahlungen, crate::Error> {
         self.query("lohn.zahlungen", payload).await
     }
-    /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.
+    /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.
     pub async fn lohn_zahlungsdatei(
         &self,
         payload: &LohnZahlungsdateiPayload,
