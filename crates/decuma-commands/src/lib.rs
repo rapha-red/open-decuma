@@ -809,6 +809,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<chain::KontoVerlaufPruefen>(),
         entry::<outbox::UnzustellbareEvents>(),
         entry::<surface::Flags>(),
+        entry::<surface::AccessFlags>(),
         entry::<surface::Befehle>(),
         entry::<surface::Werkzeuge>(),
         entry::<surface::BefehlPruefen>(),
