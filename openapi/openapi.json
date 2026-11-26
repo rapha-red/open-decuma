@@ -2491,6 +2491,14 @@
       "AnlageNeu": {
         "additionalProperties": false,
         "properties": {
+          "art": {
+            "default": null,
+            "description": "The kind of the rule data abschluss anlagearten (anlage.arten); else the kind of the Konto\nof the purchase where only one kind has it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "begruendung": {
             "default": null,
             "type": [
@@ -2505,6 +2513,25 @@
             "description": "The Buchung of the purchase: cost, Konto and Beleg come from it.",
             "format": "uuid",
             "type": "string"
+          },
+          "erstes_jahr": {
+            "default": null,
+            "description": "How the year of acquisition of a building is counted: volle_monate_mit_anschaffungsmonat\n(the person's answer to the proposal).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gebaeude": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GebaeudeAngabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A building: what decides its rate (§ 7 Abs. 4 Satz 1 EStG)."
           },
           "herkunft": {
             "anyOf": [
@@ -2530,6 +2557,14 @@
           "kategorie": {
             "default": null,
             "description": "computerhardware, software, pkw, ... (the proposals of the rule data), or none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "konto": {
+            "default": null,
+            "description": "The Konto of the line of the Buchung (Grund und Boden and Gebäude of one purchase are two\nentries); default: the first line on an Anlagekonto.",
             "type": [
               "string",
               "null"
@@ -2672,6 +2707,14 @@
               "null"
             ]
           },
+          "afa_konto": {
+            "default": null,
+            "description": "The Konto of its Abschreibung (the kind's); none: Abschreibungen auf Sachanlagen.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "anlage_id": {
             "format": "uuid",
             "type": "string"
@@ -2681,6 +2724,13 @@
             "type": [
               "string",
               "number"
+            ]
+          },
+          "art": {
+            "description": "The kind of the rule data abschluss anlagearten, if given.",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "begruendung": {
@@ -2717,6 +2767,18 @@
               }
             ]
           },
+          "im_bau": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImBau"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Completed from an Anlage im Bau (lieferung is the day of completion)."
+          },
           "jahre": {
             "default": null,
             "format": "uint32",
@@ -2739,12 +2801,38 @@
             "format": "date",
             "type": "string"
           },
+          "nachtraege": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Nachtrag"
+            },
+            "type": "array"
+          },
           "plan": {
             "description": "The AfA-Plan: year, amount, book value, state (gebucht, vorgeschlagen, geplant).",
             "items": {
               "$ref": "#/components/schemas/PlanZeile"
             },
             "type": "array"
+          },
+          "satz": {
+            "default": null,
+            "description": "A building: the yearly rate in percent (§ 7 Abs. 4 EStG) instead of a useful life.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "umgebucht_am": {
+            "default": null,
+            "description": "Left this position by an Umbuchung on this day (the Anlage im Bau after completion).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "voll_im_ersten_jahr": {
             "default": false,
@@ -2772,6 +2860,85 @@
           "anschaffungskosten",
           "lieferung",
           "plan"
+        ],
+        "type": "object"
+      },
+      "Anlageart": {
+        "description": "A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,\n\"Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts\"): its Konto and Konto of\nthe Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.",
+        "properties": {
+          "afa": {
+            "description": "linear, gebaeude (§ 7 Abs. 4 EStG), keine (Grund und Boden, Finanzanlagen) or im_bau (none\nbefore completion).",
+            "type": "string"
+          },
+          "afa_konto": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beweglich": {
+            "description": "Sofortabzug and Sammelposten apply (abnutzbare bewegliche Wirtschaftsgüter).",
+            "type": "boolean"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "fundstelle": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "herkunft": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jahre": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "konto": {
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "voll_im_ersten_jahr_zulaessig": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schluessel",
+          "bezeichnung",
+          "konto",
+          "afa",
+          "beweglich"
+        ],
+        "type": "object"
+      },
+      "Anlagearten": {
+        "properties": {
+          "arten": {
+            "description": "The kinds with their Konten in the Kontenplan of the Betrieb.",
+            "items": {
+              "$ref": "#/components/schemas/Anlageart"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "arten"
         ],
         "type": "object"
       },
@@ -3896,6 +4063,10 @@
           }
         ]
       },
+      "ArtenPayload": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "Aufbewahrung": {
         "description": "The retention of one kind of record.",
         "properties": {
@@ -4525,6 +4696,15 @@
               "number"
             ]
           },
+          "anfangssaldo_eur": {
+            "description": "An account in another currency: the euro value of the opening balance.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "bankkonto_id": {
             "format": "uuid",
             "type": "string"
@@ -4536,6 +4716,15 @@
           "eroeffnet_am": {
             "format": "date",
             "type": "string"
+          },
+          "euro_saldo": {
+            "description": "An account in another currency: the euro sum of the opening balance and the lines held.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           },
           "geschlossen_am": {
             "format": "date",
@@ -4572,6 +4761,10 @@
               "$ref": "#/components/schemas/OffeneSaldenpruefung"
             },
             "type": "array"
+          },
+          "waehrung": {
+            "description": "The currency the account is kept in (ISO 4217); balances and lines in it, each line also in\neuro (kb umsatzsteuer/waehrungsumrechnung.md, \"Bankkonto in fremder Währung\").",
+            "type": "string"
           }
         },
         "required": [
@@ -4583,7 +4776,8 @@
           "anfangssaldo",
           "eroeffnet_am",
           "saldo",
-          "saldo_nicht_geprueft"
+          "saldo_nicht_geprueft",
+          "waehrung"
         ],
         "type": "object"
       },
@@ -4659,6 +4853,16 @@
               "number"
             ]
           },
+          "anfangssaldo_eur": {
+            "default": null,
+            "description": "An account in another currency with an opening balance: its euro value (as booked on the\nKonto at the opening).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "betrieb_id": {
             "default": null,
             "format": "uuid",
@@ -4685,6 +4889,14 @@
           },
           "name": {
             "type": "string"
+          },
+          "waehrung": {
+            "default": null,
+            "description": "The currency the account is kept in (ISO 4217), default EUR.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4769,6 +4981,17 @@
               "string",
               "null"
             ]
+          },
+          "fremd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fremd"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A line of an account in another currency: its amount there and how the euro amount\n(`betrag`) came about."
           },
           "iban": {
             "description": "Of the other side.",
@@ -7447,6 +7670,21 @@
         ],
         "type": "object"
       },
+      "Buchen": {
+        "additionalProperties": false,
+        "properties": {
+          "bis": {
+            "default": null,
+            "description": "Book every month due up to this day (default today).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "BuchenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -8118,6 +8356,14 @@
             ],
             "default": null,
             "description": "The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1)."
+          },
+          "kurse": {
+            "default": [],
+            "description": "An account in another currency: documented rates or euro amounts of single lines; the\nother lines take the ECB reference rate of their booking day.",
+            "items": {
+              "$ref": "#/components/schemas/KursAngabe"
+            },
+            "type": "array"
           },
           "profil_id": {
             "default": null,
@@ -13547,6 +13793,58 @@
         ],
         "type": "string"
       },
+      "FertigstellenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anlage_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "art": {
+            "description": "The kind it is completed into (abschluss anlagearten, written off linearly).",
+            "type": "string"
+          },
+          "begruendung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datum": {
+            "description": "The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.",
+            "format": "date",
+            "type": "string"
+          },
+          "herkunft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Herkunft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jahre": {
+            "default": null,
+            "description": "The useful life when it deviates from the proposal of the kind or none exists.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "anlage_id",
+          "datum",
+          "art"
+        ],
+        "type": "object"
+      },
       "Festgestellt": {
         "description": "The resolution on the result (§ 29 GmbHG): what may be used is the Jahresüberschuss plus the\nGewinnvortrag minus a Verlustvortrag; distribution and reserves come out of it, the rest is\ncarried forward. Err when the uses exceed it or are negative.",
         "properties": {
@@ -14746,6 +15044,46 @@
         ],
         "type": "object"
       },
+      "Fremd": {
+        "description": "The currency side of a line of an account in another currency.",
+        "properties": {
+          "betrag": {
+            "description": "Credit positive, debit negative, in the currency of the account.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kurs": {
+            "description": "Units of the currency per euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kursquelle": {
+            "description": "ezb (reference rate of the ECB), umtausch (the euro amount actually charged), angabe (the\nrate the bank stated, given by a person).",
+            "type": "string"
+          },
+          "kurstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "waehrung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "betrag",
+          "kurs",
+          "kursquelle",
+          "kurstag"
+        ],
+        "type": "object"
+      },
       "Frist": {
         "properties": {
           "abgabe_bis": {
@@ -14909,6 +15247,42 @@
         ],
         "type": "string"
       },
+      "GebaeudeAngabe": {
+        "additionalProperties": false,
+        "properties": {
+          "bauantrag": {
+            "default": null,
+            "description": "The day the Bauantrag was filed (a building not used for living).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fertigstellung": {
+            "default": null,
+            "description": "The day of completion.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ohne_grund_und_boden": {
+            "default": false,
+            "description": "The building stands on land the business holds already (or an Erbbaurecht): no share of\nGrund und Boden in this purchase.",
+            "type": "boolean"
+          },
+          "wohnzwecke": {
+            "description": "Used for living (Wohnzwecke).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "wohnzwecke"
+        ],
+        "type": "object"
+      },
       "Gebucht": {
         "properties": {
           "abfluss_bank": {
@@ -14981,6 +15355,33 @@
         "required": [
           "buchung_id",
           "nummer"
+        ],
+        "type": "object"
+      },
+      "Gebucht3": {
+        "properties": {
+          "gebucht": {
+            "description": "(month, Buchung) per month booked now.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "gebucht"
         ],
         "type": "object"
       },
@@ -16753,6 +17154,25 @@
         },
         "required": [
           "anzeigename"
+        ],
+        "type": "object"
+      },
+      "ImBau": {
+        "description": "An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb\nanlagenverzeichnis-und-afa.md, \"Anlagen im Bau und geleistete Anzahlungen\"): it entered its\nposition by an Umbuchung on the day of completion (`lieferung`).",
+        "properties": {
+          "konto": {
+            "description": "The Konto im Bau or of the Anzahlung.",
+            "type": "string"
+          },
+          "zugang": {
+            "description": "The day of the first cost on it.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "konto",
+          "zugang"
         ],
         "type": "object"
       },
@@ -19510,6 +19930,47 @@
         ],
         "type": "object"
       },
+      "KursAngabe": {
+        "additionalProperties": false,
+        "description": "A documented rate or euro amount of one line of a statement in another currency.",
+        "properties": {
+          "betrag_eur": {
+            "default": null,
+            "description": "The euro amount actually charged or credited (an exchange from the euro account).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "kurs": {
+            "default": null,
+            "description": "The rate the bank states for the line (units of the currency per euro).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "nachweis": {
+            "description": "What documents it (the euro account's statement, the bank's notice).",
+            "type": "string"
+          },
+          "position": {
+            "description": "The line of the file, counted from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "nachweis"
+        ],
+        "type": "object"
+      },
       "KursEingabe": {
         "additionalProperties": false,
         "properties": {
@@ -19769,6 +20230,10 @@
         "type": "object"
       },
       "Leer21": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer22": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -23212,6 +23677,11 @@
             "const": "forderungsbewertung",
             "description": "Receivables overdue at the Stichtag: whether and how much to write down.",
             "type": "string"
+          },
+          {
+            "const": "steuerbilanz_waehrung",
+            "description": "A gain from the conversion of a foreign-currency balance at the Stichtag: the tax balance\nsheet differs from the commercial one (§ 256a Satz 2 HGB has no counterpart in the EStG).",
+            "type": "string"
           }
         ]
       },
@@ -24117,6 +24587,47 @@
           "art": {
             "$ref": "#/components/schemas/Nutzungsart"
           },
+          "entgelt": {
+            "default": false,
+            "description": "A Personengesellschaft: the Gesellschafter pays for the use.",
+            "type": "boolean"
+          },
+          "erstmals_verwendet": {
+            "default": null,
+            "description": "Wholly assigned: the day of the first use (default the Leistungsdatum).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesellschafter_id": {
+            "default": null,
+            "description": "A Personengesellschaft: the Gesellschafter who uses privately (gesellschafter.liste).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monate": {
+            "default": null,
+            "description": "Wholly assigned: the months the cost is spread over, the person's confirmation of the\nproposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "natuerliche_person": {
+            "default": null,
+            "description": "A Personengesellschaft: whether that Gesellschafter is a natürliche Person.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "unternehmensanteil": {
             "description": "Business use in percent.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -24371,6 +24882,33 @@
         },
         "required": [
           "monat"
+        ],
+        "type": "object"
+      },
+      "Nachtrag": {
+        "description": "Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, \"Nicht selbständig nutzbares\nTeil\"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3\nEStR), the AfA is the book value at the beginning plus the amount over the remaining useful life\nthe person confirmed (H 7.4).",
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "restnutzungsdauer": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "datum",
+          "betrag",
+          "restnutzungsdauer"
         ],
         "type": "object"
       },
@@ -29356,6 +29894,15 @@
           "position": {
             "type": "string"
           },
+          "umbuchungen": {
+            "default": "0",
+            "description": "Umbuchungen (§ 284 Abs. 3 Satz 2 HGB): an Anlage im Bau completed, minus in its row, plus in\nthe row of its kind; over all rows they sum to zero.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "zugaenge": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -31871,6 +32418,17 @@
               "string",
               "null"
             ]
+          },
+          "fremd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fremd"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A line of an account in another currency: its amount there and how the euro amount\n(`betrag`) came about."
           },
           "iban": {
             "description": "Of the other side.",
@@ -34709,6 +35267,75 @@
         ],
         "type": "object"
       },
+      "WertabgabeZeile": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "erster_monat": {
+            "format": "date",
+            "type": "string"
+          },
+          "gebucht": {
+            "description": "Months booked, first days.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gegenkonto": {
+            "type": "string"
+          },
+          "je_monat": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monate": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "netto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "privat": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "wertabgabe_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wertabgabe_id",
+          "buchung_id",
+          "bezeichnung",
+          "netto",
+          "privat",
+          "monate",
+          "erster_monat",
+          "je_monat",
+          "gegenkonto",
+          "gebucht"
+        ],
+        "type": "object"
+      },
       "Werte": {
         "properties": {
           "aktiva": true,
@@ -34854,6 +35481,33 @@
       "WirtschaftsgutEingabe": {
         "additionalProperties": false,
         "properties": {
+          "art": {
+            "default": null,
+            "description": "The kind of the asset (anlage.arten): it decides Konto, balance sheet item and Abschreibung;\nasked when the asset is activated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gehoert_zu": {
+            "default": null,
+            "description": "Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restnutzungsdauer": {
+            "default": null,
+            "description": "With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,\nwhich the person confirms (R 7.4 Abs. 9 EStR).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "selbstaendig_nutzbar": {
             "description": "Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.",
             "type": "boolean"
@@ -39802,6 +40456,86 @@
           }
         ],
         "summary": "Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.",
+        "tags": [
+          "anlage"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/anlage.fertigstellen": {
+      "post": {
+        "operationId": "anlage.fertigstellen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FertigstellenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnlageZeile"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung.",
         "tags": [
           "anlage"
         ],
@@ -59932,6 +60666,86 @@
         }
       }
     },
+    "/v1/commands/wertabgabe.buchen": {
+      "post": {
+        "operationId": "wertabgabe.buchen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Buchen"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gebucht3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Book the unentgeltliche Wertabgabe of every month that has ended up to bis (default today) and is not booked: one Buchung per month on its last day, with the calculation as Eigenbeleg.",
+        "tags": [
+          "wertabgabe"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/zahlung.erfassen": {
       "post": {
         "operationId": "zahlung.erfassen",
@@ -61326,6 +62140,86 @@
         "summary": "Angebote with search, filter by state, sorting and CSV.",
         "tags": [
           "angebot"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/anlage.arten": {
+      "post": {
+        "operationId": "anlage.arten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ArtenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anlagearten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The kinds of an asset a capture or an entry of the Anlagenverzeichnis names: Konto, Konto of the Abschreibung, how it is written off, the proposed useful life with its origin.",
+        "tags": [
+          "anlage"
         ],
         "x-decuma": {
           "flag": null,
@@ -73322,6 +74216,89 @@
         }
       }
     },
+    "/v1/queries/wertabgabe.liste": {
+      "post": {
+        "operationId": "wertabgabe.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer21"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WertabgabeZeile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The unentgeltliche Wertabgaben of objects used privately: cost, private share, months, the amount per month and the months booked.",
+        "tags": [
+          "wertabgabe"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/zugang.befehle": {
       "post": {
         "operationId": "zugang.befehle",
@@ -73594,7 +74571,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer21"
+                    "$ref": "#/components/schemas/Leer22"
                   }
                 },
                 "type": "object"

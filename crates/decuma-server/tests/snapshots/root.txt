@@ -91,6 +91,10 @@ Commands:
           Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.
   anlage.anlegen
           Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.
+  anlage.arten
+          The kinds of an asset a capture or an entry of the Anlagenverzeichnis names: Konto, Konto of the Abschreibung, how it is written off, the proposed useful life with its origin.
+  anlage.fertigstellen
+          Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung.
   anlage.liste
           The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).
   anlage.nutzungsdauer_aendern
@@ -893,6 +897,10 @@ Commands:
           Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht.
   webhook.zustellungen
           The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
+  wertabgabe.buchen
+          Book the unentgeltliche Wertabgabe of every month that has ended up to bis (default today) and is not booked: one Buchung per month on its last day, with the calculation as Eigenbeleg.
+  wertabgabe.liste
+          The unentgeltliche Wertabgaben of objects used privately: cost, private share, months, the amount per month and the months booked.
   zahlung.erfassen
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
   zugang.befehle

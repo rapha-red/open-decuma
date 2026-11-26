@@ -481,6 +481,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/anlage.fertigstellen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung. */
+        post: operations["anlage.fertigstellen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/anlage.nutzungsdauer_aendern": {
         parameters: {
             query?: never;
@@ -4731,6 +4748,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/wertabgabe.buchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Book the unentgeltliche Wertabgabe of every month that has ended up to bis (default today) and is not booked: one Buchung per month on its last day, with the calculation as Eigenbeleg. */
+        post: operations["wertabgabe.buchen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/zahlung.erfassen": {
         parameters: {
             query?: never;
@@ -5031,6 +5065,23 @@ export interface paths {
         put?: never;
         /** Angebote with search, filter by state, sorting and CSV. */
         post: operations["angebot.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/anlage.arten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The kinds of an asset a capture or an entry of the Anlagenverzeichnis names: Konto, Konto of the Abschreibung, how it is written off, the proposed useful life with its origin. */
+        post: operations["anlage.arten"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7604,6 +7655,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/wertabgabe.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The unentgeltliche Wertabgaben of objects used privately: cost, private share, months, the amount per month and the months booked. */
+        post: operations["wertabgabe.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/zugang.befehle": {
         parameters: {
             query?: never;
@@ -8580,6 +8648,12 @@ export interface components {
             jahre?: number | null;
         };
         AnlageNeu: {
+            /**
+             * @description The kind of the rule data abschluss anlagearten (anlage.arten); else the kind of the Konto
+             *     of the purchase where only one kind has it.
+             * @default null
+             */
+            art?: string | null;
             /** @default null */
             begruendung?: string | null;
             bezeichnung: string;
@@ -8588,6 +8662,14 @@ export interface components {
              * @description The Buchung of the purchase: cost, Konto and Beleg come from it.
              */
             buchung_id: string;
+            /**
+             * @description How the year of acquisition of a building is counted: volle_monate_mit_anschaffungsmonat
+             *     (the person's answer to the proposal).
+             * @default null
+             */
+            erstes_jahr?: string | null;
+            /** @description A building: what decides its rate (§ 7 Abs. 4 Satz 1 EStG). */
+            gebaeude?: components["schemas"]["GebaeudeAngabe"] | null;
             /** @default null */
             herkunft?: components["schemas"]["Herkunft"] | null;
             /**
@@ -8601,6 +8683,12 @@ export interface components {
              * @default null
              */
             kategorie?: string | null;
+            /**
+             * @description The Konto of the line of the Buchung (Grund und Boden and Gebäude of one purchase are two
+             *     entries); default: the first line on an Anlagekonto.
+             * @default null
+             */
+            konto?: string | null;
             /**
              * Format: date
              * @description The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.
@@ -8645,9 +8733,16 @@ export interface components {
              * @default null
              */
             abgang?: string | null;
+            /**
+             * @description The Konto of its Abschreibung (the kind's); none: Abschreibungen auf Sachanlagen.
+             * @default null
+             */
+            afa_konto?: string | null;
             /** Format: uuid */
             anlage_id: string;
             anschaffungskosten: string | number;
+            /** @description The kind of the rule data abschluss anlagearten, if given. */
+            art?: string | null;
             begruendung?: string | null;
             behandlung: string;
             bezeichnung: string;
@@ -8655,6 +8750,11 @@ export interface components {
             buchung_id: string;
             erloes?: string | number | null;
             herkunft?: components["schemas"]["Herkunft"] | null;
+            /**
+             * @description Completed from an Anlage im Bau (lieferung is the day of completion).
+             * @default null
+             */
+            im_bau?: components["schemas"]["ImBau"] | null;
             /**
              * Format: uint32
              * @default null
@@ -8664,8 +8764,21 @@ export interface components {
             konto: string;
             /** Format: date */
             lieferung: string;
+            /** @default [] */
+            nachtraege?: components["schemas"]["Nachtrag"][];
             /** @description The AfA-Plan: year, amount, book value, state (gebucht, vorgeschlagen, geplant). */
             plan: components["schemas"]["PlanZeile"][];
+            /**
+             * @description A building: the yearly rate in percent (§ 7 Abs. 4 EStG) instead of a useful life.
+             * @default null
+             */
+            satz?: string | number | null;
+            /**
+             * Format: date
+             * @description Left this position by an Umbuchung on this day (the Anlage im Bau after completion).
+             * @default null
+             */
+            umgebucht_am?: string | null;
             /** @default false */
             voll_im_ersten_jahr?: boolean;
             /**
@@ -8673,6 +8786,40 @@ export interface components {
              * @default null
              */
             zeitanteil?: components["schemas"]["Zeitanteil"] | null;
+        };
+        /**
+         * @description A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,
+         *     "Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"): its Konto and Konto of
+         *     the Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.
+         */
+        Anlageart: {
+            /**
+             * @description linear, gebaeude (§ 7 Abs. 4 EStG), keine (Grund und Boden, Finanzanlagen) or im_bau (none
+             *     before completion).
+             */
+            afa: string;
+            /** @default null */
+            afa_konto?: string | null;
+            /** @description Sofortabzug and Sammelposten apply (abnutzbare bewegliche Wirtschaftsgüter). */
+            beweglich: boolean;
+            bezeichnung: string;
+            /** @default null */
+            fundstelle?: string | null;
+            /** @default null */
+            herkunft?: string | null;
+            /**
+             * Format: uint32
+             * @default null
+             */
+            jahre?: number | null;
+            konto: string;
+            schluessel: string;
+            /** @default false */
+            voll_im_ersten_jahr_zulaessig?: boolean;
+        };
+        Anlagearten: {
+            /** @description The kinds with their Konten in the Kontenplan of the Betrieb. */
+            arten: components["schemas"]["Anlageart"][];
         };
         AnlegenPayload: {
             bezeichnung: string;
@@ -8991,6 +9138,7 @@ export interface components {
         /** @enum {string} */
         Art6: "kontierungsregel" | "automatisierung" | "webhook_aktion";
         Art7: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss" | "verwaltung" | "datev";
+        ArtenPayload: Record<string, never>;
         /** @description The retention of one kind of record. */
         Aufbewahrung: {
             art: string;
@@ -9212,12 +9360,16 @@ export interface components {
         Bankkonto: {
             /** @description The balance at the start of `eroeffnet_am`. */
             anfangssaldo: string | number;
+            /** @description An account in another currency: the euro value of the opening balance. */
+            anfangssaldo_eur?: string | number | null;
             /** Format: uuid */
             bankkonto_id: string;
             /** Format: uuid */
             betrieb_id: string;
             /** Format: date */
             eroeffnet_am: string;
+            /** @description An account in another currency: the euro sum of the opening balance and the lines held. */
+            euro_saldo?: string | number | null;
             /** Format: date */
             geschlossen_am?: string | null;
             iban: string;
@@ -9236,6 +9388,11 @@ export interface components {
              *     is entered (bankimport.saldo_pruefen).
              */
             saldo_nicht_geprueft: components["schemas"]["OffeneSaldenpruefung"][];
+            /**
+             * @description The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
+             *     euro (kb umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung").
+             */
+            waehrung: string;
         };
         BankkontoAenderung: {
             /**
@@ -9270,6 +9427,12 @@ export interface components {
              */
             anfangssaldo: string | number;
             /**
+             * @description An account in another currency with an opening balance: its euro value (as booked on the
+             *     Konto at the opening).
+             * @default null
+             */
+            anfangssaldo_eur?: string | number | null;
+            /**
              * Format: uuid
              * @default null
              */
@@ -9288,6 +9451,11 @@ export interface components {
              */
             konto?: string | null;
             name: string;
+            /**
+             * @description The currency the account is kept in (ISO 4217), default EUR.
+             * @default null
+             */
+            waehrung?: string | null;
         };
         Bankprofil: {
             /** @description The example profile shipped with the build; copied, never changed. */
@@ -9313,6 +9481,11 @@ export interface components {
             eintrag?: components["schemas"]["Eintrag"] | null;
             /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
             ende_zu_ende_referenz?: string | null;
+            /**
+             * @description A line of an account in another currency: its amount there and how the euro amount
+             *     (`betrag`) came about.
+             */
+            fremd?: components["schemas"]["Fremd"] | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -10165,6 +10338,7 @@ export interface components {
         /** @description One entry of the input sheet: the line of the scheme, its label and the value. */
         Blattzeile: {
             bezeichnung: string;
+            formularzeile?: string | null;
             /** Format: uint32 */
             nr?: number | null;
             wert: string;
@@ -10198,6 +10372,14 @@ export interface components {
              * @default null
              */
             von?: string | null;
+        };
+        Buchen: {
+            /**
+             * Format: date
+             * @description Book every month due up to this day (default today).
+             * @default null
+             */
+            bis?: string | null;
         };
         BuchenPayload: {
             /**
@@ -10403,6 +10585,12 @@ export interface components {
              * @default null
              */
             kodierung?: components["schemas"]["Kodierung"] | null;
+            /**
+             * @description An account in another currency: documented rates or euro amounts of single lines; the
+             *     other lines take the ECB reference rate of their booking day.
+             * @default []
+             */
+            kurse?: components["schemas"]["KursAngabe"][];
             /**
              * Format: uuid
              * @description For a CSV file; remembered on the Bankkonto when the import succeeds.
@@ -11378,6 +11566,12 @@ export interface components {
              * @default null
              */
             bezahlt?: components["schemas"]["Bezahlt"] | null;
+            /**
+             * @description An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
+             *     rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+             * @default null
+             */
+            e_rechnung_weg?: components["schemas"]["FormWeg"] | null;
             /** @default null */
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /** @default null */
@@ -12115,6 +12309,27 @@ export interface components {
         };
         /** @enum {string} */
         Feldtyp: "text" | "betrag" | "datum" | "id";
+        FertigstellenPayload: {
+            /** Format: uuid */
+            anlage_id: string;
+            /** @description The kind it is completed into (abschluss anlagearten, written off linearly). */
+            art: string;
+            /** @default null */
+            begruendung?: string | null;
+            /**
+             * Format: date
+             * @description The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.
+             */
+            datum: string;
+            /** @default null */
+            herkunft?: components["schemas"]["Herkunft"] | null;
+            /**
+             * Format: uint32
+             * @description The useful life when it deviates from the proposal of the kind or none exists.
+             * @default null
+             */
+            jahre?: number | null;
+        };
         /**
          * @description The resolution on the result (§ 29 GmbHG): what may be used is the Jahresüberschuss plus the
          *     Gewinnvortrag minus a Verlustvortrag; distribution and reserves come out of it, the rest is
@@ -12316,6 +12531,12 @@ export interface components {
             regel_id: string;
         };
         Form: "gross" | "klein" | "kleinst";
+        /**
+         * @description The way the person names for Vorsteuer from an invoice that should have been an e-invoice
+         *     (BMF vom 15.10.2024, Rn. 58 and 59; the third way, the corrected e-invoice, is
+         *     `auf_berichtigung_warten`).
+         */
+        FormWeg: "objektiver_nachweis" | "uebergangsregel_angenommen";
         Format: ("json" | "csv" | "pdf") | "xlsx";
         Formular: {
             /** Format: date */
@@ -12518,6 +12739,21 @@ export interface components {
             hash: string;
             meldung: string;
         };
+        /** @description The currency side of a line of an account in another currency. */
+        Fremd: {
+            /** @description Credit positive, debit negative, in the currency of the account. */
+            betrag: string | number;
+            /** @description Units of the currency per euro. */
+            kurs: string | number;
+            /**
+             * @description ezb (reference rate of the ECB), umtausch (the euro amount actually charged), angabe (the
+             *     rate the bank stated, given by a person).
+             */
+            kursquelle: string;
+            /** Format: date */
+            kurstag: string;
+            waehrung: string;
+        };
         Frist: {
             /**
              * Format: date
@@ -12590,6 +12826,28 @@ export interface components {
          * @enum {string}
          */
         Funktion: "gehaelter" | "geschaeftsfuehrergehalt" | "gesetzliche_soziale_aufwendungen" | "verbindlichkeiten_lohnsteuer" | "verbindlichkeiten_soziale_sicherheit" | "verbindlichkeiten_lohn_gehalt" | "loehne_geringfuegig" | "pauschsteuer_geringfuegig" | "soziale_abgaben_geringfuegig" | "bank";
+        GebaeudeAngabe: {
+            /**
+             * Format: date
+             * @description The day the Bauantrag was filed (a building not used for living).
+             * @default null
+             */
+            bauantrag?: string | null;
+            /**
+             * Format: date
+             * @description The day of completion.
+             * @default null
+             */
+            fertigstellung?: string | null;
+            /**
+             * @description The building stands on land the business holds already (or an Erbbaurecht): no share of
+             *     Grund und Boden in this purchase.
+             * @default false
+             */
+            ohne_grund_und_boden?: boolean;
+            /** @description Used for living (Wohnzwecke). */
+            wohnzwecke: boolean;
+        };
         Gebucht: {
             abfluss_bank: string | number;
             /** Format: uuid */
@@ -12611,6 +12869,13 @@ export interface components {
             buchung_id: string;
             /** Format: int64 */
             nummer: number;
+        };
+        Gebucht3: {
+            /** @description (month, Buchung) per month booked now. */
+            gebucht: [
+                string,
+                string
+            ][];
         };
         Geheimnis: {
             /** @description The signing secret, shown once. */
@@ -13092,6 +13357,20 @@ export interface components {
             anzeigename: string;
             steuernummer?: string | null;
             ust_idnr?: string | null;
+        };
+        /**
+         * @description An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb
+         *     anlagenverzeichnis-und-afa.md, "Anlagen im Bau und geleistete Anzahlungen"): it entered its
+         *     position by an Umbuchung on the day of completion (`lieferung`).
+         */
+        ImBau: {
+            /** @description The Konto im Bau or of the Anzahlung. */
+            konto: string;
+            /**
+             * Format: date
+             * @description The day of the first cost on it.
+             */
+            zugang: string;
         };
         Import: {
             /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
@@ -13916,6 +14195,26 @@ export interface components {
             veroeffentlicht_am?: string | null;
             waehrung: string;
         };
+        /** @description A documented rate or euro amount of one line of a statement in another currency. */
+        KursAngabe: {
+            /**
+             * @description The euro amount actually charged or credited (an exchange from the euro account).
+             * @default null
+             */
+            betrag_eur?: string | number | null;
+            /**
+             * @description The rate the bank states for the line (units of the currency per euro).
+             * @default null
+             */
+            kurs?: string | number | null;
+            /** @description What documents it (the euro account's statement, the bank's notice). */
+            nachweis: string;
+            /**
+             * Format: uint32
+             * @description The line of the file, counted from 1.
+             */
+            position: number;
+        };
         KursEingabe: {
             /** @description Title or reference of the publication. */
             fundstelle: string;
@@ -13988,6 +14287,7 @@ export interface components {
         Leer2: Record<string, never>;
         Leer20: Record<string, never>;
         Leer21: Record<string, never>;
+        Leer22: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
@@ -15174,7 +15474,7 @@ export interface components {
             zeilen: components["schemas"]["ZeileEingabe"][];
         };
         /** @description A question of judgement the product flags and never decides (the text is the Command's). */
-        Markierung: "fremdueblichkeit" | "vertrag_fehlt" | "soll_saldo_gesellschafter" | "verzicht_kleinbetrag" | "bestaende" | "rechteueberlassung" | "forderungsbewertung";
+        Markierung: "fremdueblichkeit" | "vertrag_fehlt" | "soll_saldo_gesellschafter" | "verzicht_kleinbetrag" | "bestaende" | "rechteueberlassung" | "forderungsbewertung" | "steuerbilanz_waehrung";
         /** @description A question of judgement the person confirms having seen before the Freigabe. */
         Markierung2: {
             ausloeser: string[];
@@ -15443,6 +15743,45 @@ export interface components {
             email: string;
             neues_passwort: string;
         };
+        MitbenutzungEingabe: {
+            art: components["schemas"]["Nutzungsart"];
+            /**
+             * @description A Personengesellschaft: the Gesellschafter pays for the use.
+             * @default false
+             */
+            entgelt?: boolean;
+            /**
+             * Format: date
+             * @description Wholly assigned: the day of the first use (default the Leistungsdatum).
+             * @default null
+             */
+            erstmals_verwendet?: string | null;
+            /**
+             * Format: uuid
+             * @description A Personengesellschaft: the Gesellschafter who uses privately (gesellschafter.liste).
+             * @default null
+             */
+            gesellschafter_id?: string | null;
+            /**
+             * Format: uint32
+             * @description Wholly assigned: the months the cost is spread over, the person's confirmation of the
+             *     proposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).
+             * @default null
+             */
+            monate?: number | null;
+            /**
+             * @description A Personengesellschaft: whether that Gesellschafter is a natürliche Person.
+             * @default null
+             */
+            natuerliche_person?: boolean | null;
+            /** @description Business use in percent. */
+            unternehmensanteil: string | number;
+            /**
+             * @description For an object: ganz, anteilig or keine.
+             * @default null
+             */
+            zuordnung?: components["schemas"]["Zuordnung2"] | null;
+        };
         Mitglied: {
             gesamt: string | number;
             krankenversicherung: string | number;
@@ -15507,6 +15846,19 @@ export interface components {
             betrieb_id?: string | null;
             /** @description YYYY-MM */
             monat: string;
+        };
+        /**
+         * @description Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, "Nicht selbständig nutzbares
+         *     Teil"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3
+         *     EStR), the AfA is the book value at the beginning plus the amount over the remaining useful life
+         *     the person confirmed (H 7.4).
+         */
+        Nachtrag: {
+            betrag: string | number;
+            /** Format: date */
+            datum: string;
+            /** Format: uint32 */
+            restnutzungsdauer: number;
         };
         NachtragEingabe: {
             /**
@@ -15593,6 +15945,11 @@ export interface components {
         NutzungPayload: {
             nutzung: components["schemas"]["Nutzung"];
         };
+        /**
+         * @description What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
+         *     "Zwei Arten von Eingangsleistungen").
+         */
+        Nutzungsart: "laufend" | "gegenstand";
         NutzungsdauerAendern: {
             /** Format: uuid */
             anlage_id: string;
@@ -17067,6 +17424,12 @@ export interface components {
             buchwert_ende: string | number;
             buchwert_vorjahr: string | number;
             position: string;
+            /**
+             * @description Umbuchungen (§ 284 Abs. 3 Satz 2 HGB): an Anlage im Bau completed, minus in its row, plus in
+             *     the row of its kind; over all rows they sum to zero.
+             * @default 0
+             */
+            umbuchungen?: string | number;
             zugaenge: string | number;
         };
         /**
@@ -17887,6 +18250,11 @@ export interface components {
             eintrag?: components["schemas"]["Eintrag"] | null;
             /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
             ende_zu_ende_referenz?: string | null;
+            /**
+             * @description A line of an account in another currency: its amount there and how the euro amount
+             *     (`betrag`) came about.
+             */
+            fremd?: components["schemas"]["Fremd"] | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -18847,6 +19215,23 @@ export interface components {
             output_schema: unknown;
             payload_schema: unknown;
         };
+        WertabgabeZeile: {
+            bezeichnung: string;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            erster_monat: string;
+            /** @description Months booked, first days. */
+            gebucht: string[];
+            gegenkonto: string;
+            je_monat: string | number;
+            /** Format: uint32 */
+            monate: number;
+            netto: string | number;
+            privat: string | number;
+            /** Format: uuid */
+            wertabgabe_id: string;
+        };
         Werte: {
             aktiva: unknown;
             anlagenspiegel: components["schemas"]["Spiegelzeile"][];
@@ -18880,6 +19265,29 @@ export interface components {
             abschnitt: string;
             /** Format: int32 */
             jahr: number;
+        };
+        WirtschaftsgutEingabe: {
+            /**
+             * @description The kind of the asset (anlage.arten): it decides Konto, balance sheet item and Abschreibung;
+             *     asked when the asset is activated.
+             * @default null
+             */
+            art?: string | null;
+            /**
+             * Format: uuid
+             * @description Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).
+             * @default null
+             */
+            gehoert_zu?: string | null;
+            /**
+             * Format: uint32
+             * @description With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
+             *     which the person confirms (R 7.4 Abs. 9 EStR).
+             * @default null
+             */
+            restnutzungsdauer?: number | null;
+            /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to. */
+            selbstaendig_nutzbar: boolean;
         };
         Woche: {
             ausgaenge: string | number;
@@ -19010,6 +19418,11 @@ export interface components {
         /** @description One line of a scheme as shown and as entered. */
         Zeile3: {
             bezeichnung: string;
+            /**
+             * @description The line of the official form, where known for the year (rule data `abschluss`
+             *     `formularzeilen`), e.g. "Anlage GK, Zeile 11".
+             */
+            formularzeile?: string | null;
             /** @description berechnet, angabe, markierung or rechenschritt. */
             herkunft: string;
             /**
@@ -19176,6 +19589,12 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
+            /**
+             * @description Also used privately (an Einzelunternehmer only): what is used, the business share and, for
+             *     an object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md).
+             * @default null
+             */
+            mitbenutzung?: components["schemas"]["MitbenutzungEingabe"] | null;
             /** @default null */
             netto?: string | number | null;
             /**
@@ -19193,6 +19612,13 @@ export interface components {
              * @default null
              */
             steuerschluessel?: string | null;
+            /**
+             * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
+             *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
+             *     for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
+             * @default null
+             */
+            wirtschaftsgut?: components["schemas"]["WirtschaftsgutEingabe"] | null;
         };
         ZeileFelder: {
             brutto?: components["schemas"]["Feld4"] | null;
@@ -19594,6 +20020,8 @@ export interface components {
             /** Format: uuid */
             zuordnung_id: string;
         };
+        /** @description The assignment of an object used partly privately to the business. */
+        Zuordnung2: "ganz" | "anteilig" | "keine";
         Zurueckgenommen: {
             /** Format: uint */
             abgleiche: number;
@@ -20852,6 +21280,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnlageAngelegt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "anlage.fertigstellen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FertigstellenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnlageZeile"];
                 };
             };
             /** @description Problem */
@@ -30885,6 +31353,46 @@ export interface operations {
             };
         };
     };
+    "wertabgabe.buchen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Buchen"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gebucht3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "zahlung.erfassen": {
         parameters: {
             query?: never;
@@ -31583,6 +32091,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Liste"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "anlage.arten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ArtenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anlagearten"];
                 };
             };
             /** @description Problem */
@@ -37585,6 +38133,46 @@ export interface operations {
             };
         };
     };
+    "wertabgabe.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer21"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WertabgabeZeile"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "zugang.befehle": {
         parameters: {
             query?: never;
@@ -37720,7 +38308,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer21"];
+                    payload?: components["schemas"]["Leer22"];
                 };
             };
         };
