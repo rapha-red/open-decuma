@@ -8,9 +8,9 @@ From a checkout (the SDKs are not on a package index yet):
 
 | Language | Install | First call |
 |---|---|---|
-| Python 3.11+ | `pip install ./sdk/python` (no dependency) | `Decuma.from_env().journal_liste({"pro_seite": 5})` |
-| TypeScript, Node 22.18+ | `(cd sdk/typescript && npm ci)` builds `dist/`, then `npm install <checkout>/sdk/typescript` | `await Decuma.fromEnv().query('journal.liste', { pro_seite: 5 })` |
-| Rust | `decuma-sdk = { path = "<checkout>/sdk/rust" }` | `Client::from_env()?.journal_liste(&abfrage).await?` |
+| Python 3.11+ | `pip install ./sdk/python` (no dependency) | `Decuma.from_env().journal_list({"per_page": 5})` |
+| TypeScript, Node 22.18+ | `(cd sdk/typescript && npm ci)` builds `dist/`, then `npm install <checkout>/sdk/typescript` | `await Decuma.fromEnv().query('journal.list', { pro_seite: 5 })` |
+| Rust | `decuma-sdk = { path = "<checkout>/sdk/rust" }` | `Client::from_env()?.journal_list(&abfrage).await?` |
 
 The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` (README, "Build on it").
 
@@ -26,14 +26,14 @@ The examples in `sdk/*/examples/` run from the checkout without installing. A lo
 
 Two kinds of credential, both sent as `Authorization: Bearer`:
 
-- **API-Schlüssel**: for a harness. Bound to one Mandant (no `Decuma-Mandant`), limited to the Freigabeklassen it was created with (without any it only reads: queries and exports, no other Command; ADR 0047), never able to do what is for a human only. A person creates it (`api_schluessel.anlegen`, second factor required) and sees the secret once.
+- **API-Schlüssel**: for a harness. Bound to one Mandant (no `Decuma-Mandant`), limited to the Freigabeklassen it was created with (without any it only reads: queries and exports, no other Command; ADR 0047), never able to do what is for a human only. A person creates it (`api_key.create`, second factor required) and sees the secret once.
 - **Session**: for a person. `anmelden` keeps the token; a session works on every Mandant of the person, so set `mandant` (`Decuma-Mandant`) before a Mandant call. Use a session to set a harness up (create the key, set the Freigaberichtlinie), not to run it.
 
 `sprache` (`de` or `en`) chooses the language of `detail`, `next_step` and warning texts.
 
 ## Commands, queries, types
 
-Every change is a Command, every read a query; both are called by their name, or through a generated method (`buchung_buchen`, `befehl_pruefen`) in Python and Rust. Payloads and results are typed from the OpenAPI document: TypedDicts in Python, structs in Rust, `openapi-typescript` types in TypeScript. Money is a decimal string (`"119.00"`), never a float; in Python results parse to `Decimal`, in Rust to `rust_decimal::Decimal`.
+Every change is a Command, every read a query; both are called by their name, or through a generated method (`buchung_post`, `command_check`) in Python and Rust. Payloads and results are typed from the OpenAPI document: TypedDicts in Python, structs in Rust, `openapi-typescript` types in TypeScript. Money is a decimal string (`"119.00"`), never a float; in Python results parse to `Decimal`, in Rust to `rust_decimal::Decimal`.
 
 Every schema of the document has an explicit, stable name (`BefehlPruefung`, `JournalGebucht`, `ListeEreigniszeile`; a test refuses a name the generator would number). On top, per operation: `<Operation>Payload` and `<Operation>Output` in Python and Rust (`BefehlPruefenPayload`, `BefehlPruefenOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
 
@@ -41,8 +41,8 @@ Options of a Command call: `begruendung` (why; stored in the Command-Log) and `i
 
 ## Tools: what may I call, would this call work
 
-- `zugang.werkzeuge` (query): the Commands and queries this credential can use on its Mandant, filtered like `zugang.befehle`. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
-- `befehl.pruefen` (query): a dry run of one Command with a payload and Begründung. It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
+- `access.tools` (query): the Commands and queries this credential can use on its Mandant, filtered like `access.commands`. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
+- `command.check` (query): a dry run of one Command with a payload and Begründung. It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
   - `ausfuehrbar`: it would execute now, without anyone's confirmation.
   - `braucht_menschen`: a human must give or confirm it (`code` `needs_human`).
   - `abgelehnt`: refused, with `code`, `detail` and `next_step`.
@@ -73,25 +73,25 @@ A network failure is not a `Problem`: it is the language's own error (`URLError`
 
 ## Begründung
 
-Every Command an Agent issues needs a non-empty Begründung (`validation` otherwise); the MCP server requires it of every tool. With an API-Schlüssel over REST it is optional, but send it: it is stored with the Command in the Command-Log (GoBD evidence of who did what and why) and shows in `verlauf.liste`.
+Every Command an Agent issues needs a non-empty Begründung (`validation` otherwise); the MCP server requires it of every tool. With an API-Schlüssel over REST it is optional, but send it: it is stored with the Command in the Command-Log (GoBD evidence of who did what and why) and shows in `history.list`.
 
 ## Lists
 
 Every list query takes the same `Listenabfrage` (`text`, `von`, `bis`, `filter`, `sortierung`, `seite`, `pro_seite` up to 500, `format`) and answers one page: `zeilen`, `gesamt` (after the filters), `alle`, `seite`, `pro_seite`. To read all rows of a list use the iterator, which asks page after page:
 
-- Python: `for zeile in d.zeilen("journal.liste", {"filter": {...}})`
-- TypeScript: `for await (const zeile of d.zeilen('journal.liste', {...}))`
-- Rust: `let rows: Vec<types::Buchung> = client.zeilen("journal.liste", &abfrage).await?`
+- Python: `for zeile in d.zeilen("journal.list", {"filter": {...}})`
+- TypeScript: `for await (const zeile of d.zeilen('journal.list', {...}))`
+- Rust: `let rows: Vec<types::Buchung> = client.zeilen("journal.list", &abfrage).await?`
 
 The `format` values `csv`, `xlsx` and `pdf` return the file in `datei` (`dateiname`, `medientyp`, `inhalt`) for one query as it is, not per page.
 
 ## Files
 
-`hochladen_pfad(pfad)` (`hochladenPfad`, `hochladen_pfad`) stores one file unchanged in the Belegablage and returns its SHA-256 `hash`. The media type follows the extension (`.pdf`, `.jpg`, `.png`, `.webp`, `.heic`, `.xml`) unless passed; the instance checks that the content is what it claims. `hochladen(bytes, medientyp)` is the same for bytes in memory. Then `beleg.einliefern {seiten: [hash, ...]}` turns the stored pages into a Beleg, and `datei(hash)` returns a stored file or an export (the `download_url` of `mandant.exportieren` ends in its reference).
+`hochladen_pfad(pfad)` (`hochladenPfad`, `hochladen_pfad`) stores one file unchanged in the Belegablage and returns its SHA-256 `hash`. The media type follows the extension (`.pdf`, `.jpg`, `.png`, `.webp`, `.heic`, `.xml`) unless passed; the instance checks that the content is what it claims. `hochladen(bytes, medientyp)` is the same for bytes in memory. Then `beleg.deliver {seiten: [hash, ...]}` turns the stored pages into a Beleg, and `datei(hash)` returns a stored file or an export (the `download_url` of `mandant.export` ends in its reference).
 
 ## Events and webhooks
 
-Every change leaves Events in the outbox. `ereignis.typen` lists the types with their fields, `ereignis.liste` the Events of the Mandant with the state of their deliveries. A harness that is reachable by URL subscribes with `webhook.anlegen {url, ereignisse: [typ]}`; the signing secret is shown once.
+Every change leaves Events in the outbox. `event.types` lists the types with their fields, `event.list` the Events of the Mandant with the state of their deliveries. A harness that is reachable by URL subscribes with `webhook.create {url, ereignisse: [typ]}`; the signing secret is shown once.
 
 A delivery is `POST <url>` with the body `{id, typ, at, daten}` and the header `Decuma-Signatur: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`. Check it with the SDK on the raw bytes you received, before parsing anything else:
 
@@ -99,23 +99,23 @@ A delivery is `POST <url>` with the body `{id, typ, at, daten}` and the header `
 - TypeScript: `const ereignis = await webhookPruefen(geheimnis, header, body)` rejects
 - Rust: `webhook_pruefen(geheimnis, header, body, jetzt)` returns `Err(WebhookFehler)`
 
-A wrong signature, a changed body and a delivery more than five minutes old (replay) are refused. The result is the Event; `typ` stays a string, so an Event type a later version adds, such as the usage report of a reading provider (`lesung.verbrauch`), arrives like any other: route on `typ`, ignore what you do not know. Answer with a 2xx within 10 seconds; a failed delivery is retried with a growing delay and a webhook that fails three times in a row is paused (`webhook.pausiert`). Delivery is at least once: deduplicate on `id`.
+A wrong signature, a changed body and a delivery more than five minutes old (replay) are refused. The result is the Event; `typ` stays a string, so an Event type a later version adds, such as the usage report of a reading provider (`reading.usage`), arrives like any other: route on `typ`, ignore what you do not know. Answer with a 2xx within 10 seconds; a failed delivery is retried with a growing delay and a webhook that fails three times in a row is paused (`webhook.paused`). Delivery is at least once: deduplicate on `id`.
 
 ### Polling instead of webhooks
 
-A harness behind a firewall has no URL to subscribe with. It pulls the same Events with the query `ereignis.holen {nach, typen, anzahl}`: the Events of its Mandant after the cursor `nach`, oldest first, each with the body a webhook receives (`{id, typ, at, daten}`), at most `anzahl` (1 to 500, default 100). The answer is `{ereignisse, cursor, mehr}`: keep `cursor` and pass it as `nach` next time (store it, so a restart goes on where it stopped); `mehr` says more are waiting, so call again at once instead of sleeping. `typen` narrows the types (from `ereignis.typen`); the cursor still moves past the other types. Delivery is at least once: a harness that stops between handling an Event and storing the cursor sees it again, so deduplicate on `id`.
+A harness behind a firewall has no URL to subscribe with. It pulls the same Events with the query `event.poll {nach, typen, anzahl}`: the Events of its Mandant after the cursor `nach`, oldest first, each with the body a webhook receives (`{id, typ, at, daten}`), at most `anzahl` (1 to 500, default 100). The answer is `{ereignisse, cursor, mehr}`: keep `cursor` and pass it as `nach` next time (store it, so a restart goes on where it stopped); `mehr` says more are waiting, so call again at once instead of sleeping. `typen` narrows the types (from `event.types`); the cursor still moves past the other types. Delivery is at least once: a harness that stops between handling an Event and storing the cursor sees it again, so deduplicate on `id`.
 
 Python:
 
 ```python
 cursor = gespeichert() or 0
 while True:
-    antwort = d.ereignis_holen({"nach": cursor, "typen": ["buchung.gebucht"]})
-    for e in antwort["ereignisse"]:
-        verarbeiten(e)                      # route on e["typ"]; dedupe on e["id"]
+    antwort = d.event_poll({"nach": cursor, "types": ["buchung.posted"]})
+    for e in antwort["events"]:
+        verarbeiten(e)                      # route on e["type"]; dedupe on e["id"]
     cursor = antwort["cursor"]
     speichern(cursor)
-    if not antwort["mehr"]:
+    if not antwort["more"]:
         time.sleep(30)
 ```
 
@@ -124,7 +124,7 @@ TypeScript:
 ```ts
 let cursor = gespeichert() ?? 0
 for (;;) {
-  const antwort = await d.query('ereignis.holen', { nach: cursor, typen: ['buchung.gebucht'] })
+  const antwort = await d.query('event.poll', { nach: cursor, typen: ['buchung.posted'] })
   for (const e of antwort.ereignisse) await verarbeiten(e)
   cursor = antwort.cursor
   speichern(cursor)
@@ -138,7 +138,7 @@ Rust:
 let mut cursor = gespeichert().unwrap_or(0);
 loop {
     let antwort = client
-        .ereignis_holen(&types::EreignisHolenPayload { nach: Some(cursor), typen: Some(vec!["buchung.gebucht".into()]), anzahl: None })
+        .event_poll(&types::EreignisHolenPayload { nach: Some(cursor), typen: Some(vec!["buchung.posted".into()]), anzahl: None })
         .await?;
     for e in &antwort.ereignisse {
         verarbeiten(e).await?;
@@ -151,15 +151,15 @@ loop {
 }
 ```
 
-`sdk/python/examples/ereignisse.py` runs this loop against `decuma dev --seed muster-gmbh` (part of `scripts/sdk.sh test`). `ereignis.liste` is the list for people (with the state of webhook deliveries, newest first); a program reads `ereignis.holen`.
+`sdk/python/examples/ereignisse.py` runs this loop against `decuma dev --seed muster-gmbh` (part of `scripts/sdk.sh test`). `event.list` is the list for people (with the state of webhook deliveries, newest first); a program reads `event.poll`.
 
 ## The agent loop
 
 `sdk/python/examples/agent.py`, `sdk/typescript/examples/agent.ts` and `sdk/rust/examples/agent.rs` are one loop in three languages, against `decuma dev --seed muster-gmbh`:
 
-1. The Inhaber (a person, signed in) lets the API-Schlüssel of the seed book alone up to 1000.00 (`freigaberichtlinie.zelle_setzen`).
-2. The harness, with the key only, lists its tools (`zugang.werkzeuge`).
-3. For each proposal (a fixed list here; a model in a real harness) it dry-runs the Command (`befehl.pruefen`): `abgelehnt` is reported with `code`, `detail` and `next_step` so the proposer can correct it; `ausfuehrbar` is executed with a Begründung and an idempotency key; `braucht_menschen` stops the loop and hands over.
+1. The Inhaber (a person, signed in) lets the API-Schlüssel of the seed book alone up to 1000.00 (`approval_policy.set_cell`).
+2. The harness, with the key only, lists its tools (`access.tools`).
+3. For each proposal (a fixed list here; a model in a real harness) it dry-runs the Command (`command.check`): `abgelehnt` is reported with `code`, `detail` and `next_step` so the proposer can correct it; `ausfuehrbar` is executed with a Begründung and an idempotency key; `braucht_menschen` stops the loop and hands over.
 4. It checks the result in the Journal, not in the answer it was given.
 
 ```sh

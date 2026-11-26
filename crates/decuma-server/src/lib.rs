@@ -85,7 +85,7 @@ pub trait Build: Send + Sync {
         ablage: decuma_belege::Ablage,
         dev: bool,
     ) -> Result<(App, Router)>;
-    /// Who may register under `serve` when `DECUMA_REGISTRIERUNG` is unset (ADR 0036): closed in
+    /// Who may register under `serve` when `DECUMA_REGISTRATION` is unset (ADR 0036): closed in
     /// the open build, so that a self-hosted instance takes no stranger; a hosted build that
     /// lets everyone sign up returns `Registrierung::Offen`. `dev` is always open by default.
     fn registrierung(&self) -> decuma_mandant::Registrierung;
@@ -148,8 +148,8 @@ credentials from DECUMA_API_KEY or the configuration directory (decuma login).
 First steps:
   decuma dev --seed muster-gmbh                          a throwaway instance; prints address and api-key
   export DECUMA_URL=<address> DECUMA_API_KEY=<api-key>
-  decuma journal.liste --pro-seite 5                     a query
-  decuma buchung.buchen --help                           the payload fields of a Command
+  decuma journal.list --per-page 5                     a query
+  decuma buchung.post --help                           the payload fields of a Command
 
 The same Commands over REST: POST <address>/v1/commands/<name> or /v1/queries/<name> with the body \
 {\"payload\": {...}} and Authorization: Bearer <api-key>; the OpenAPI document is at /v1/openapi.json."
@@ -172,7 +172,7 @@ pub enum Builtin {
         flags: String,
         /// Belegablage: file:/absolute/path or s3://bucket (endpoint, region, credentials and
         /// AWS_VIRTUAL_HOSTED_STYLE_REQUEST from the AWS_* variables).
-        #[arg(long, env = "DECUMA_ABLAGE")]
+        #[arg(long, env = "DECUMA_STORAGE")]
         ablage: String,
     },
     /// Apply the migrations, as the owner role.
@@ -201,7 +201,7 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_FLAGS", default_value = "")]
         flags: String,
         /// Belegablage (default: a folder in the temporary directory, removed with the database).
-        #[arg(long, env = "DECUMA_ABLAGE")]
+        #[arg(long, env = "DECUMA_STORAGE")]
         ablage: Option<String>,
     },
     /// Sign in and keep the session in the configuration directory, for Account Commands.
@@ -227,10 +227,10 @@ pub enum Builtin {
         #[arg(long, env = "DECUMA_URL", default_value = "http://127.0.0.1:8080")]
         url: String,
     },
-    /// Download a file of the Mandant to a path: the hash of a stored file (datei.ablegen,
-    /// beleg.lesen) or the download_url of an export. Uploads take @PATH in datei.ablegen --inhalt.
+    /// Download a file of the Mandant to a path: the hash of a stored file (file.store,
+    /// beleg.get) or the download_url of an export. Uploads take @PATH in file.store --content.
     DateiLaden {
-        /// The SHA-256 of the file, or the download reference (`/v1/dateien/...`).
+        /// The SHA-256 of the file, or the download reference (`/v1/files/...`).
         r#ref: String,
         /// Where to write the file.
         #[arg(long)]
@@ -245,7 +245,7 @@ pub enum Builtin {
     Einrichtungslink {
         #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
         database_url: String,
-        #[arg(long, env = "DECUMA_ABLAGE")]
+        #[arg(long, env = "DECUMA_STORAGE")]
         ablage: String,
     },
     /// Print a one-time password reset link for an Account, for an installation without SMTP.
@@ -254,7 +254,7 @@ pub enum Builtin {
         email: String,
         #[arg(long, env = "DECUMA_DATABASE_URL", hide_env_values = true)]
         database_url: String,
-        #[arg(long, env = "DECUMA_ABLAGE")]
+        #[arg(long, env = "DECUMA_STORAGE")]
         ablage: String,
     },
     /// Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings.
@@ -399,20 +399,20 @@ impl App {
             .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen))
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
         // The model ports (ADR 0045, 0049): the open build ships no provider. An embedding build
-        // registers its own (docs/ports.md); `decuma dev` offers the fakes with DECUMA_LESUNG=fake
-        // and DECUMA_ENTSCHEIDUNG=fake. Without a provider a Beleg is stored unread and no decision
+        // registers its own (docs/ports.md); `decuma dev` offers the fakes with DECUMA_READING=fake
+        // and DECUMA_DECISION=fake. Without a provider a Beleg is stored unread and no decision
         // is asked.
-        let services = match (std::env::var("DECUMA_LESUNG").unwrap_or_default().as_str(), dev) {
+        let services = match (std::env::var("DECUMA_READING").unwrap_or_default().as_str(), dev) {
             ("", _) => services,
             ("fake", true) => {
                 let fake = Arc::new(LesungFake::default());
                 services.with(Lesung(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_LESUNG={other:?}: this build has no reading provider; the fake runs only under decuma dev (docs/ports.md)"
+                "DECUMA_READING={other:?}: this build has no reading provider; the fake runs only under decuma dev (docs/ports.md)"
             ),
         };
-        let services = match (std::env::var("DECUMA_ENTSCHEIDUNG").unwrap_or_default().as_str(), dev) {
+        let services = match (std::env::var("DECUMA_DECISION").unwrap_or_default().as_str(), dev) {
             ("", _) => services,
             // The fake answers nothing unless a test sets it: every question becomes a Rückfrage.
             ("fake", true) => {
@@ -425,19 +425,19 @@ impl App {
                     .with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_ENTSCHEIDUNG={other:?}: this build has no decision provider; the fake runs only under decuma dev (docs/ports.md)"
+                "DECUMA_DECISION={other:?}: this build has no decision provider; the fake runs only under decuma dev (docs/ports.md)"
             ),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
-        // dev` offers the fake with DECUMA_HINWEISQUELLE=fake. Without one only rule Hinweise exist.
-        let services = match (std::env::var("DECUMA_HINWEISQUELLE").unwrap_or_default().as_str(), dev) {
+        // dev` offers the fake with DECUMA_NOTICE_SOURCE=fake. Without one only rule Hinweise exist.
+        let services = match (std::env::var("DECUMA_NOTICE_SOURCE").unwrap_or_default().as_str(), dev) {
             ("", _) => services,
             ("fake", true) => {
                 let fake = Arc::new(decuma_ports::HinweisquelleFake::default());
                 services.with(decuma_ports::Hinweisquelle(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_HINWEISQUELLE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
+                "DECUMA_NOTICE_SOURCE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
             ),
         };
         // Web push needs the browser vendor's push service: only with the flag web_push.
@@ -459,7 +459,7 @@ impl App {
     }
 
     /// The installation with the OCR fake as its reading port (tests; `decuma dev` with
-    /// DECUMA_LESUNG=fake).
+    /// DECUMA_READING=fake).
     pub fn mit_lesung_fake(mut self) -> (Self, Arc<LesungFake>) {
         let fake = Arc::new(LesungFake::default());
         let services = (*self.exec.services)
@@ -563,12 +563,12 @@ fn routes(app: App, secure_cookie: bool) -> Router {
     Router::new()
         .route("/health", get(health))
         .route(
-            "/v1/dateien",
+            "/v1/files",
             post(dateien::hochladen).layer(DefaultBodyLimit::max(upload_limit)),
         )
-        .route("/v1/dateien/{ref}", get(export::laden))
+        .route("/v1/files/{ref}", get(export::laden))
         .route(
-            "/v1/eingang/{mandant}",
+            "/v1/inbox/{mandant}",
             post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
         )
         .with_state(app.clone())
@@ -634,7 +634,7 @@ async fn einrichtungslink(State(app): State<App>) -> Result<Json<serde_json::Val
         address: None,
         sprache: Default::default(),
         target: Target::Account(AccountId(Uuid::nil())),
-        name: "installation.einrichtungscode_erzeugen".into(),
+        name: "installation.generate_setup_code".into(),
         payload: serde_json::json!({}),
         idempotency_key: None,
         begruendung: None,
@@ -694,9 +694,9 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 }
 
 /// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
-/// series as `serie.ausfuehren` by the System named after the series, then issuing and sending
+/// series as `recurring_invoice.execute` by the System named after the series, then issuing and sending
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
-/// of a recurring expense as `fixkosten.ausfuehren` by the System named after it; and the
+/// of a recurring expense as `recurring_expense.execute` by the System named after it; and the
 /// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
 /// skipped; the clock never retries in a loop. It also removes apps that registered for OAuth
 /// and never connected.
@@ -722,23 +722,23 @@ pub async fn takt(app: &App) -> serde_json::Value {
     for m in ids {
         let Ok(f) = app
             .exec
-            .query(call(system("takt"), m, "einnahmen.faellig", serde_json::json!({})))
+            .query(call(system("takt"), m, "schedule.due", serde_json::json!({})))
             .await
         else {
             continue;
         };
         for l in f["laeufe"].as_array().into_iter().flatten() {
-            let serie = l["serie_id"].as_str().unwrap_or_default().to_string();
-            let p = serde_json::json!({ "serie_id": serie, "datum": l["datum"] });
+            let serie = l["recurring_invoice_id"].as_str().unwrap_or_default().to_string();
+            let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
             let Ok(r) = app
                 .exec
-                .execute(call(system(&format!("serie:{serie}")), m, "serie.ausfuehren", p))
+                .execute(call(system(&format!("serie:{serie}")), m, "recurring_invoice.execute", p))
                 .await
             else {
                 continue;
             };
             laeufe += 1;
-            let (Some(rechnung), Ok(regel)) = (r["rechnung_id"].as_str(), serie.parse::<Uuid>()) else {
+            let (Some(rechnung), Ok(regel)) = (r["invoice_id"].as_str(), serie.parse::<Uuid>()) else {
                 continue;
             };
             if l["ausstellen"] == true {
@@ -747,8 +747,8 @@ pub async fn takt(app: &App) -> serde_json::Value {
                     .execute(call(
                         Actor::Regel { id: regel },
                         m,
-                        "rechnung.ausstellen",
-                        serde_json::json!({ "rechnung_id": rechnung }),
+                        "invoice.issue",
+                        serde_json::json!({ "invoice_id": rechnung }),
                     ))
                     .await;
                 if a.is_ok() && l["senden"] == true {
@@ -757,21 +757,21 @@ pub async fn takt(app: &App) -> serde_json::Value {
                         .execute(call(
                             Actor::Regel { id: regel },
                             m,
-                            "rechnung.senden",
-                            serde_json::json!({ "rechnung_id": rechnung }),
+                            "invoice.send",
+                            serde_json::json!({ "invoice_id": rechnung }),
                         ))
                         .await;
                 }
             }
         }
-        // Each due date of a recurring expense as `fixkosten.ausfuehren` by the System named
+        // Each due date of a recurring expense as `recurring_expense.execute` by the System named
         // after it: the expected expense, never a Buchung.
-        for l in f["fixkosten"].as_array().into_iter().flatten() {
-            let id = l["fixkosten_id"].as_str().unwrap_or_default().to_string();
-            let p = serde_json::json!({ "fixkosten_id": id, "termin": l["termin"] });
+        for l in f["recurring_expense"].as_array().into_iter().flatten() {
+            let id = l["recurring_expense_id"].as_str().unwrap_or_default().to_string();
+            let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
             if app
                 .exec
-                .execute(call(system(&format!("fixkosten:{id}")), m, "fixkosten.ausfuehren", p))
+                .execute(call(system(&format!("fixkosten:{id}")), m, "recurring_expense.execute", p))
                 .await
                 .is_ok()
             {
@@ -784,8 +784,8 @@ pub async fn takt(app: &App) -> serde_json::Value {
                 .execute(call(
                     system("mahnwesen"),
                     m,
-                    "mahnung.erstellen",
-                    serde_json::json!({ "rechnung_id": r }),
+                    "dunning_notice.create",
+                    serde_json::json!({ "invoice_id": r }),
                 ))
                 .await
             else {
@@ -798,7 +798,7 @@ pub async fn takt(app: &App) -> serde_json::Value {
                     .execute(call(
                         system("mahnwesen"),
                         m,
-                        "mahnung.senden",
+                        "dunning_notice.send",
                         serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),
                     ))
                     .await;
@@ -851,7 +851,7 @@ async fn health(State(app): State<App>) -> Json<serde_json::Value> {
         .map(|z| *z)
         .unwrap_or_default();
     Json(
-        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time),
+        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "today": zeitzone.tag(time),
             "version": { "commit": option_env!("DECUMA_COMMIT"), "open_decuma": option_env!("DECUMA_OPEN_COMMIT"),
                          "schema": app.exec.services.get::<Version>().map(|v| v.schema).unwrap_or_default() } }),
     )
@@ -869,7 +869,9 @@ async fn set_clock(State(clock): State<Arc<SettableClock>>, Json(body): Json<Clo
 
 #[derive(serde::Deserialize)]
 struct Seed {
+    #[serde(rename = "time")]
     zeit: DateTime<Utc>,
+    #[serde(rename = "steps")]
     schritte: Vec<Schritt>,
 }
 
@@ -879,6 +881,7 @@ struct Schritt {
     payload: serde_json::Value,
     /// The instance time from this step on.
     #[serde(default)]
+    #[serde(rename = "time")]
     zeit: Option<DateTime<Utc>>,
     /// Variable holding the Account the step acts as; none means anonymous, `system` the
     /// installation itself.
@@ -895,6 +898,7 @@ struct Schritt {
     #[serde(default)]
     merke: std::collections::BTreeMap<String, String>,
     #[serde(default)]
+    #[serde(rename = "rationale")]
     begruendung: Option<String>,
     /// The step is a query (its result only feeds `merke`).
     #[serde(default)]
@@ -959,7 +963,7 @@ pub fn seed_zugang(name: &str) -> Result<(String, String)> {
     let p = seed
         .schritte
         .iter()
-        .find(|s| s.command == "account.registrieren")
+        .find(|s| s.command == "account.register")
         .map(|s| &s.payload)
         .with_context(|| format!("seed {name} registers no person"))?;
     let feld = |k: &str| {
@@ -1164,13 +1168,13 @@ pub async fn serve(
     jobs.push(tokio::spawn(decuma_arbeit::benachrichtigung::fristen_job(
         app.exec.clone(),
     )));
-    if let Some(addr) = std::env::var("DECUMA_EMAIL_EMPFANG")
+    if let Some(addr) = std::env::var("DECUMA_EMAIL_INBOUND")
         .ok()
         .filter(|v| !v.trim().is_empty())
     {
         let smtp = tokio::net::TcpListener::bind(addr.trim())
             .await
-            .with_context(|| format!("DECUMA_EMAIL_EMPFANG: cannot listen on {addr}"))?;
+            .with_context(|| format!("DECUMA_EMAIL_INBOUND: cannot listen on {addr}"))?;
         tracing::info!(%addr, "e-mail receiver listening");
         jobs.push(tokio::spawn(decuma_arbeit::smtp::dienen(smtp, app.exec.clone())));
     }
@@ -1216,15 +1220,15 @@ pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) 
     let f = app
         .exec
         .execute(call(
-            "account.zweiter_faktor.einrichten",
-            serde_json::json!({ "passwort": passwort }),
+            "account.second_factor.set_up",
+            serde_json::json!({ "password": passwort }),
         ))
         .await?;
-    let geheimnis = f["geheimnis"].as_str().context("no secret")?.to_string();
+    let geheimnis = f["secret"].as_str().context("no secret")?.to_string();
     let code = decuma_mandant::totp_code(&geheimnis, app.exec.clock.now()).context("secret")?;
     app.exec
         .execute(call(
-            "account.zweiter_faktor.bestaetigen",
+            "account.second_factor.confirm",
             serde_json::json!({ "code": code }),
         ))
         .await?;

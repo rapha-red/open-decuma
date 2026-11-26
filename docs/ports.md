@@ -10,15 +10,15 @@ There are two ways in. Both see the same Commands, the same Freigaberichtlinie a
 
 | Port (trait in `decuma_ports`) | Service you register | Asked when | Answer |
 |---|---|---|---|
-| `Lesen::lesen(&[Seite])` | `Lesung(Arc<dyn Lesen>)` | inside `beleg.einliefern`, once per Beleg | `Lesergebnis { felder, verbrauch }`: `felder` in the shape of `Belegdaten.felder` (docs/app-contract.md), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read |
-| `Entscheiden::entscheiden(&Frage)` | `Entscheidung { port, schwelle }` | after the Regeln on `vorgang.bereit`, when a read line has no Kategorie and no Kontierungsregel acted (ADR 0045) | `Antwort { wahrscheinlichkeiten, verbrauch }`: a probability per option of `Frage.optionen`, 0 to 1 |
-| `HinweisQuelle::hinweise(jahr, angaben, &[Seite])` | `Hinweisquelle(Arc<dyn HinweisQuelle>)` | `hinweis.aus_beleg` | `Vec<HinweisVorschlag>`: title, norm and the proposed Angabe; the effect in euro is computed by the engine |
+| `Lesen::lesen(&[Seite])` | `Lesung(Arc<dyn Lesen>)` | inside `beleg.deliver`, once per Beleg | `Lesergebnis { felder, verbrauch }`: `felder` in the shape of `Belegdaten.felder` (docs/app-contract.md), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read |
+| `Entscheiden::entscheiden(&Frage)` | `Entscheidung { port, schwelle }` | after the Regeln on `case.ready`, when a read line has no Kategorie and no Kontierungsregel acted (ADR 0045) | `Antwort { wahrscheinlichkeiten, verbrauch }`: a probability per option of `Frage.optionen`, 0 to 1 |
+| `HinweisQuelle::hinweise(jahr, angaben, &[Seite])` | `Hinweisquelle(Arc<dyn HinweisQuelle>)` | `notice.create_from_beleg` | `Vec<HinweisVorschlag>`: title, norm and the proposed Angabe; the effect in euro is computed by the engine |
 
 The guarantees stay above the port, whatever you implement:
 
 - A provider never books. A reading becomes a Vorschlag the person confirms; a decision becomes a Vorschlag only when the most probable option of the closed set reaches your `schwelle`, else a Rückfrage (`kategorie_waehlen`) with the same options. An option outside the set is ignored; there is no default answer.
-- An `Err`, or an answer that is not Belegdaten, leaves the Beleg stored unread with the warning `nicht_gelesen`, exactly as without a provider.
-- `verbrauch` (`Verbrauch { einheiten, kosten, modell }`, your provider's own count) becomes the Event `lesung.verbrauch` or `entscheidung.verbrauch`, so you meter from the outbox exactly once.
+- An `Err`, or an answer that is not Belegdaten, leaves the Beleg stored unread with the warning `not_read`, exactly as without a provider.
+- `verbrauch` (`Verbrauch { einheiten, kosten, modell }`, your provider's own count) becomes the Event `reading.usage` or `decision.usage`, so you meter from the outbox exactly once.
 - Without a registered decision port its consumer does not exist: nothing is asked, nothing changes.
 
 ## Way 1: implement the trait (in process)
@@ -59,16 +59,16 @@ let services = (*app.exec.services)
 app.exec.services = Arc::new(services);
 ```
 
-Test against the fakes first: `App::mit_lesung_fake()`, `App::mit_entscheidung_fake(schwelle)` and `App::mit_hinweisquelle_fake()` give you the same flow with answers you set (`LesungFake::setzen`, `EntscheidungFake::setzen` or `danach`). Under `decuma dev`, `DECUMA_LESUNG=fake` answers what `PUT /dev/lesung/{hash}` set, `DECUMA_ENTSCHEIDUNG=fake` registers a decision port that answers nothing (every question becomes the Rückfrage), and `DECUMA_HINWEISQUELLE=fake` answers what `PUT /dev/hinweisquelle/{hash}` set. Outside `dev` these values stop the start.
+Test against the fakes first: `App::mit_lesung_fake()`, `App::mit_entscheidung_fake(schwelle)` and `App::mit_hinweisquelle_fake()` give you the same flow with answers you set (`LesungFake::setzen`, `EntscheidungFake::setzen` or `danach`). Under `decuma dev`, `DECUMA_READING=fake` answers what `PUT /dev/lesung/{hash}` set, `DECUMA_DECISION=fake` registers a decision port that answers nothing (every question becomes the Rückfrage), and `DECUMA_NOTICE_SOURCE=fake` answers what `PUT /dev/hinweisquelle/{hash}` set. Outside `dev` these values stop the start.
 
 ## Way 2: an external service on the SDK (out of process)
 
 A separate program with an API-Schlüssel does what a person would do in the app, through the same Commands (docs/sdk.md). It needs no Rust and no rebuild:
 
-1. Find work: `eingang.liste` with `zustand` `neu` (stored unread), or the Events `vorgang.bereit` and `rueckfrage.geoeffnet` by webhook or `ereignis.holen`.
-2. Read the pages: `beleg.lesen` for the page hashes (`seiten[].hash`), `datei(hash)` for the bytes.
-3. Write the result as a Command with a Begründung: `belegdaten.korrigieren` with the values you read (a new Belegdaten record; the earlier stays readable), or `rueckfrage.beantworten` with one of the Rückfrage's `antworten`.
-4. Dry-run first with `befehl.pruefen`; whatever the Freigaberichtlinie of the key does not allow alone waits for a person.
+1. Find work: `inbox.list` with `zustand` `neu` (stored unread), or the Events `case.ready` and `question.opened` by webhook or `event.poll`.
+2. Read the pages: `beleg.get` for the page hashes (`seiten[].hash`), `datei(hash)` for the bytes.
+3. Write the result as a Command with a Begründung: `beleg_data.correct` with the values you read (a new Belegdaten record; the earlier stays readable), or `question.answer` with one of the Rückfrage's `antworten`.
+4. Dry-run first with `command.check`; whatever the Freigaberichtlinie of the key does not allow alone waits for a person.
 
 ```python
 from decuma import Decuma
@@ -78,11 +78,11 @@ d = Decuma.from_env()  # DECUMA_URL, DECUMA_API_KEY
 def read(pages: list[bytes]) -> dict:
     raise NotImplementedError("your provider: return BelegdatenEingabe")
 
-for zeile in d.zeilen("eingang.liste", {"filter": {"zustand": ["neu"]}}):
+for zeile in d.zeilen("inbox.list", {"filter": {"zustand": ["neu"]}}):
     for beleg_id in zeile["beleg_ids"]:
-        beleg = d.query("beleg.lesen", {"beleg_id": beleg_id})
+        beleg = d.query("beleg.get", {"beleg_id": beleg_id})
         pages = [d.datei(s["hash"]) for s in beleg["seiten"]]
-        d.command("belegdaten.korrigieren", {"beleg_id": beleg_id, "belegdaten": read(pages)},
+        d.command("beleg_data.correct", {"beleg_id": beleg_id, "belegdaten": read(pages)},
                   begruendung="read by my provider")
 ```
 
