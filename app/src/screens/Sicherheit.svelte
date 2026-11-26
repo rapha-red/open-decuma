@@ -23,7 +23,7 @@
   let pw = $state('')
   let neuesPw = $state('')
   let code = $state('')
-  let faktor = $state<{ geheimnis: string; otpauth_url: string } | null>(null)
+  let faktor = $state<{ secret: string; otpauth_url: string } | null>(null)
   let codes = $state<string[]>([])
   let gesichert = $state(false)
   let error = $state<unknown>(null)
@@ -168,8 +168,8 @@
         <div class="qr" role="img" aria-label={t('faktor.qr.alt')}>{@html qr}</div>
         <div>
           <p class="quiet">{t('faktor.schluessel')}</p>
-          <p><code data-testid="totp-geheimnis">{faktor.geheimnis}</code></p>
-          <button type="button" class="btn" onclick={() => kopieren(faktor!.geheimnis)}>{t('aktion.kopieren')}</button>
+          <p><code data-testid="totp-geheimnis">{faktor.secret}</code></p>
+          <button type="button" class="btn" onclick={() => kopieren(faktor!.secret)}>{t('aktion.kopieren')}</button>
         </div>
       </div>
       <form onsubmit={(e) => run(e, async () => {

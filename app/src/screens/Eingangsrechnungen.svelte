@@ -17,11 +17,11 @@
   const ZAHLUNG = ['offen', 'teilweise', 'bezahlt', 'ohne_posten']
   const PRUEFUNG = ['ok', 'fehlgeschlagen', 'nicht_geprueft']
   const cols: Col<Z>[] = [
-    { key: 'lieferant', label: t('er.lieferant'), value: (z) => z.supplier ?? t('er.ohne_lieferant') },
+    { key: 'supplier', label: t('er.lieferant'), value: (z) => z.supplier ?? t('er.ohne_lieferant') },
     { key: 'rechnungsnummer', label: t('er.nummer'), value: (z) => z.rechnungsnummer ?? '' },
     { key: 'belegdatum', label: t('er.datum'), sort: true, date: true, value: (z) => datum(z.belegdatum) },
-    { key: 'pruefung', label: t('er.pruefung'), tip: t('er.pruefung.tip'), options: PRUEFUNG.map((x) => [x, t(`er.pruefung.${x}` as Key)]), value: (z) => t(`er.pruefung.${z.check}` as Key) },
-    { key: 'zahlung', label: t('er.zahlung'), options: ZAHLUNG.map((x) => [x, t(`er.zahlung.${x}` as Key)]), value: (z) => t(`er.zahlung.${z.payment}` as Key) },
+    { key: 'check', label: t('er.pruefung'), tip: t('er.pruefung.tip'), options: PRUEFUNG.map((x) => [x, t(`er.pruefung.${x}` as Key)]), value: (z) => t(`er.pruefung.${z.check}` as Key) },
+    { key: 'payment', label: t('er.zahlung'), options: ZAHLUNG.map((x) => [x, t(`er.zahlung.${x}` as Key)]), value: (z) => t(`er.zahlung.${z.payment}` as Key) },
     { key: 'brutto', label: t('er.betrag'), sort: true, num: true, value: (z) => geld(z.brutto, z.waehrung) },
   ]
   let reload = $state(0)
@@ -34,10 +34,10 @@
 
 <Table label={t('er.tab')} columns={cols} liste="incoming_invoice.list" csv="eingangsrechnungen.csv" {reload}>
   {#snippet cell(z, c)}
-    {#if c.key === 'lieferant'}<a href={offen(z.case_id)}>{c.value(z)}</a>{#if z.question_open || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
+    {#if c.key === 'supplier'}<a href={offen(z.case_id)}>{c.value(z)}</a>{#if z.question_open || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(z)}</span>
-    {:else if c.key === 'zahlung'}<span class="status" class:an={z.payment === 'bezahlt'} class:attn={z.payment === 'offen'} data-testid="er-zahlung"><Glosse text={c.value(z)} /></span>
-    {:else if c.key === 'pruefung'}<span class="status" class:attn={z.check === 'fehlgeschlagen'}><Glosse text={c.value(z)} /></span>
+    {:else if c.key === 'payment'}<span class="status" class:an={z.payment === 'bezahlt'} class:attn={z.payment === 'offen'} data-testid="er-zahlung"><Glosse text={c.value(z)} /></span>
+    {:else if c.key === 'check'}<span class="status" class:attn={z.check === 'fehlgeschlagen'}><Glosse text={c.value(z)} /></span>
     {:else}<Glosse text={c.value(z)} />{/if}
   {/snippet}
 </Table>

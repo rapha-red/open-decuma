@@ -58,7 +58,7 @@
     error = null
     try {
       const r = await command('est.release', { meldung: id, hash: m.stand_hash, offene_punkte_gelesen: true, ...(zwei ? { fuer_beide: true } : {}) })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       await command('est.transmit', { meldung: id })
       await laden()
     } catch (x) {

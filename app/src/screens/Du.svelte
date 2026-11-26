@@ -22,14 +22,14 @@
   let nutzung = $state(app.account?.usage ?? 'unternehmen')
   let error = $state<unknown>(null)
 
-  async function speichern(e: SubmitEvent, payload: { anzeigename?: string; sprache?: Lang; nutzung?: typeof nutzung }) {
+  async function speichern(e: SubmitEvent, payload: { display_name?: string; language?: Lang; usage?: typeof nutzung }) {
     e.preventDefault()
     error = null
     try {
-      if (payload.nutzung) await command('account.set_usage', { usage: payload.nutzung })
-      else await command('account.set_data', payload)
+      if (payload.usage) await command('account.set_usage', { usage: payload.usage })
+      else await command('account.set_data', { display_name: payload.display_name, language: payload.language })
       if (app.account) Object.assign(app.account, payload)
-      if (payload.sprache) setLang(payload.sprache)
+      if (payload.language) setLang(payload.language)
       toast(t('toast.gespeichert'))
       go('/konto/du')
     } catch (err) {
@@ -81,7 +81,7 @@
 
 {#if s[2] === 'daten'}
   <Sheet title={t('du.daten')} close={basis} {trail}>
-    <form id="du-daten" onsubmit={(e) => speichern(e, { anzeigename: anzeigename.trim() })}>
+    <form id="du-daten" onsubmit={(e) => speichern(e, { display_name: anzeigename.trim() })}>
       <div class="field"><label for="d-name">{t('feld.dein_name')}</label><input id="d-name" bind:value={anzeigename} autocomplete="name" /></div>
       <div class="field"><span class="label">{t('feld.email')}</span><p>{app.account?.email}</p></div>
       <Refusal {error} />
@@ -90,7 +90,7 @@
   </Sheet>
 {:else if s[2] === 'sprache'}
   <Sheet title={t('du.sprache')} close={basis} {trail}>
-    <form id="du-sprache" onsubmit={(e) => speichern(e, { sprache })}>
+    <form id="du-sprache" onsubmit={(e) => speichern(e, { language: sprache })}>
       <fieldset class="choice">
         <legend>{t('du.sprache.frage')}</legend>
         <label class="option" class:on={sprache === 'de'}><input type="radio" name="sprache" value="de" bind:group={sprache} /><span lang="de">Deutsch</span></label>
@@ -102,7 +102,7 @@
   </Sheet>
 {:else if s[2] === 'nutzung'}
   <Sheet title={t('du.nutzung')} close={basis} {trail}>
-    <form id="du-nutzung" onsubmit={(e) => speichern(e, { nutzung })}>
+    <form id="du-nutzung" onsubmit={(e) => speichern(e, { usage: nutzung })}>
       <fieldset class="choice">
         <legend>{t('du.nutzung.frage')}</legend>
         {#each ['unternehmen', 'haushalt', 'mehrere'] as const as k (k)}

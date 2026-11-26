@@ -29,7 +29,7 @@
   const ARTEN = ['rechnung', 'kleinbetragsrechnung', 'fahrausweis', 'vertrag', 'sonstiges', 'eigenbeleg']
   const name = (b: B) => b.aussteller || t('beleg.nummer', { n: b.number })
   const cols = $derived<Col<B>[]>([
-    { key: 'nummer', label: t('belege.beleg'), sort: true, value: name },
+    { key: 'number', label: t('belege.beleg'), sort: true, value: name },
     ...(tab === 'ohne-buchung'
       ? [{ key: 'warum_offen', label: t('belege.warum'), value: (b: B) => (b.warum_offen ? t(`warum.${b.warum_offen}` as Key) : '') }]
       : [
@@ -38,7 +38,7 @@
         ]),
     { key: 'belegdatum', label: t('beleg.feld.belegdatum'), sort: true, value: (b: B) => datum(b.belegdatum) },
     { key: 'eingang_am', label: t('belege.eingang'), sort: true, date: true, value: (b: B) => datum(b.eingang_am) },
-    ...(privat() ? [] : [{ key: 'zahlung', label: t('belege.zahlung'), options: ZAHLUNG.map((x) => [x, t(`belege.zahlung.${x}` as Key)] as [string, string]), value: (b: B) => (b.payment ? t(`belege.zahlung.${b.payment}` as Key) : '') }]),
+    ...(privat() ? [] : [{ key: 'payment', label: t('belege.zahlung'), options: ZAHLUNG.map((x) => [x, t(`belege.zahlung.${x}` as Key)] as [string, string]), value: (b: B) => (b.payment ? t(`belege.zahlung.${b.payment}` as Key) : '') }]),
     { key: 'brutto', label: t('beleg.feld.brutto'), sort: true, num: true, value: (b: B) => geld(b.brutto ?? b.amount_posted) },
   ])
   let anzahl = $state<number | null>(null)
@@ -102,11 +102,11 @@
       onpage={(p) => (anzahl = p.gefiltert)}
     >
       {#snippet cell(b, c)}
-        {#if c.key === 'nummer'}<a href={offen(b.beleg_id)}>{name(b)}</a>
+        {#if c.key === 'number'}<a href={offen(b.beleg_id)}>{name(b)}</a>
         {:else if c.key === 'brutto'}<span class="betrag">{c.value(b)}</span>
         {:else if c.key === 'warum_offen'}<span class="status" class:attn={b.warum_offen === 'rueckfrage_offen'}><Glosse text={c.value(b)} /></span>
         {:else if c.key === 'status'}<span class="status" class:an={b.status === 'ohne_buchung'}><Glosse text={c.value(b)} /></span>
-        {:else if c.key === 'zahlung'}{#if b.payment}<span class="status" class:attn={b.payment === 'offen'} class:an={b.payment === 'teilweise'} data-testid="beleg-zahlung"><Glosse text={c.value(b)} /></span>{/if}
+        {:else if c.key === 'payment'}{#if b.payment}<span class="status" class:attn={b.payment === 'offen'} class:an={b.payment === 'teilweise'} data-testid="beleg-zahlung"><Glosse text={c.value(b)} /></span>{/if}
         {:else}<Glosse text={c.value(b)} />{/if}
       {/snippet}
       {#snippet actions(b)}

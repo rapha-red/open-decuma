@@ -6,7 +6,7 @@
   import { toast } from '../lib/toast.svelte'
   import Refusal from '../lib/Refusal.svelte'
 
-  type K = { kostenstelle_id: string; nummer: string; bezeichnung: string; angelegt_am: string; archiviert_am?: string | null }
+  type K = { cost_center_id: string; number: string; name: string; created_at: string; archived_at?: string | null }
   let liste = $state<K[]>([])
   let error = $state<unknown>(null)
   const f = $state({ nummer: '', bezeichnung: '' })
@@ -33,13 +33,13 @@
   <Refusal {error} />
   {#if liste.length}
     <ul class="plain rows">
-      {#each liste as k (k.kostenstelle_id)}
+      {#each liste as k (k.cost_center_id)}
         <li class="row static">
-          <span><span class="mono">{k.nummer}</span> {k.bezeichnung}{#if k.archiviert_am} <span class="quiet">· {t('kst.archiviert_am', { date: datum(k.archiviert_am) })}</span>{/if}</span>
-          {#if !k.archiviert_am}
+          <span><span class="mono">{k.number}</span> {k.name}{#if k.archived_at} <span class="quiet">· {t('kst.archiviert_am', { date: datum(k.archived_at) })}</span>{/if}</span>
+          {#if !k.archived_at}
             <span class="actions">
-              <button type="button" class="link-btn" onclick={() => tun(() => command('cost_center.archive', { cost_center_id: k.kostenstelle_id }), t('kst.archiviert.toast'))}>{t('kst.archivieren')}</button>
-              <button type="button" class="link-btn" onclick={() => tun(() => command('cost_center.delete', { cost_center_id: k.kostenstelle_id }), t('kst.geloescht'))}>{t('kst.loeschen')}</button>
+              <button type="button" class="link-btn" onclick={() => tun(() => command('cost_center.archive', { cost_center_id: k.cost_center_id }), t('kst.archiviert.toast'))}>{t('kst.archivieren')}</button>
+              <button type="button" class="link-btn" onclick={() => tun(() => command('cost_center.delete', { cost_center_id: k.cost_center_id }), t('kst.geloescht'))}>{t('kst.loeschen')}</button>
             </span>
           {/if}
         </li>

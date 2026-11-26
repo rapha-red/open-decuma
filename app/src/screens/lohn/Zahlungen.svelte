@@ -43,7 +43,7 @@
     error = null
     try {
       const r = await command('payroll.record_payment', { month: monat, posten: p.key, date: am, bank_account_id: bankkonto_id() })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t('lohn.z.vermerkt'))
       offen = ''
       am = ''
@@ -56,7 +56,7 @@
     error = null
     try {
       const r = await command('payroll.record_payment', { month: monat, posten: p.key, bank_transaction_id: p.candidate!.bank_transaction_id })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t('lohn.z.vermerkt'))
       await laden()
     } catch (x) {

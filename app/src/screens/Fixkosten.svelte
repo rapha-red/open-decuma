@@ -59,23 +59,23 @@
       const datei = vertrag?.[0]
       if (!datei) throw new Error(t('fx.vertrag'))
       const { hash } = await hochladen(datei)
-      const b = await command('beleg.deliver', { seiten: [hash], kanal: 'app' } as never)
+      const b = await command('beleg.deliver', { pages: [hash], channel: 'app' })
       const r = await command('recurring_expense.create', {
-        lieferant_id: f.lieferant_id,
-        kategorie: f.kategorie,
-        brutto: zahl(f.brutto),
+        supplier_id: f.lieferant_id,
+        category: f.kategorie,
+        brutto: zahl(f.brutto) as string,
         netto: zahl(f.netto),
         steuer: zahl(f.steuer),
         steuersatz: zahl(f.steuersatz),
         angaben: Object.fromEntries(Object.entries(a).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
         intervall: f.intervall,
         erster_termin: f.erster_termin,
-        ende: f.ende || undefined,
-        vertrag_beleg_id: (b as { beleg_id: string }).beleg_id,
+        end: f.ende || undefined,
+        vertrag_beleg_id: b.beleg_id,
         vertragsdatum: f.vertragsdatum,
         zeitraum_je_rate: f.zeitraum === 'ja',
-      } as never)
-      warnungen = r.warnungen ?? []
+      })
+      warnungen = r.warnings ?? []
       toast(t('fx.added'))
       f.brutto = f.netto = f.steuer = f.ende = ''
       vertrag = null

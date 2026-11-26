@@ -109,7 +109,7 @@
     sheetError = null
     try {
       const r = await command('asset.record_disposal', { anlage_id: a.anlage_id, date: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
-      abWarn = r.warnungen
+      abWarn = r.warnings
       zeitFrage = null
       zeit = ''
       toast(t('av.abgang.done'))
@@ -168,13 +168,13 @@
         buchung_id: kauf.buchung_id,
         name: name.trim(),
         lieferung,
-        ...(kategorie ? { kategorie } : {}),
+        ...(kategorie ? { category: kategorie } : {}),
         ...(art === 'klein' ? { selbstaendig_nutzbar: selbst === 'ja' } : {}),
         ...(art === 'klein' && selbst === 'ja' && !v?.wahl_des_jahres ? { wahl_des_jahres: wahl } : {}),
-        ...(mitNd && abweichung ? { jahre, herkunft: 'eigene_schaetzung' as const, begruendung: grund.trim() } : {}),
+        ...(mitNd && abweichung ? { years: jahre, origin: 'eigene_schaetzung' as const, rationale: grund.trim() } : {}),
         ...(voll ? { voll_im_ersten_jahr: true } : {}),
       })
-      neuWarn = r.warnungen
+      neuWarn = r.warnings
       toast(t('av.neu.done'))
       neu++
       go(`${base}/${r.anlage_id}`, { jahr: String(jahr) })

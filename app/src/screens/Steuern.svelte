@@ -45,7 +45,7 @@
   $effect(() => {
     void neu
     if (tab === 'einstellungen' || tab === 'verwaltung' || tab === 'hinweise' || !tab) return
-    meldungListe().then((r) => ((zeilen = r.zeilen), (zuerst = r.naechster_schritt), (error = null), (zeilenGeladen = true)), (e) => ((error = e), (zeilenGeladen = true)))
+    meldungListe().then((r) => ((zeilen = r.rows), (zuerst = r.next_step), (error = null), (zeilenGeladen = true)), (e) => ((error = e), (zeilenGeladen = true)))
   })
   // The yearly returns and the Jahresabschluss of the last two years, one row each with state, amount and next step;
   // a return the instance does not offer for the year (a year before the books) is left out.
@@ -98,16 +98,16 @@
   /** Upcoming, plus what is passed and still waits on the person; the next twelve unless all are asked for. */
   const kommende = $derived(
     fristen
-      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
+      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.state ?? ''))
       .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis)),
   )
   /** Passed and still open: the consequence of filing late is said once above the list, not on every row. */
-  const verspaetet = $derived(kommende.filter((f) => f.tage < 0 && f.folge && !zeile(f)?.transferticket && zeile(f)?.zustand !== 'entfaellt'))
+  const verspaetet = $derived(kommende.filter((f) => f.tage < 0 && f.folge && !zeile(f)?.transferticket && zeile(f)?.state !== 'entfaellt'))
   let alleFristen = $state(false)
   const gezeigt = $derived(alleFristen ? kommende : kommende.slice(0, 12))
   /** "bereit zur Freigabe" is an Entwurf whose step is the Freigabe. */
-  const stand = (z: Meldungszeile | undefined) => zustandText(z?.zustand, z?.action.code)
-  const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.zustand, z?.action.code)
+  const stand = (z: Meldungszeile | undefined) => zustandText(z?.state, z?.action.code)
+  const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.state, z?.action.code)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const wann = (f: Frist) => (f.tage === 0 ? t('frist.heute') : f.tage === 1 ? t('frist.morgen') : f.tage > 0 ? t('frist.in_tagen', { n: f.tage }) : t('frist.vor_tagen', { n: -f.tage }))
 
@@ -119,7 +119,7 @@
   const fText = $derived((route.query.q ?? '').toLowerCase())
   const ARTEN = ['ustva', 'zm', 'jahr'] as const
   const passt = (art: string, titel: string) => (!fArt || art === fArt) && (!fText || titel.toLowerCase().includes(fText))
-  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.year) === fJahr) && (!fZustand || z.zustand === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.name)))
+  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.year) === fJahr) && (!fZustand || z.state === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.name)))
   const filterAktiv = $derived(!!(fJahr || fZustand || fArt || fText))
   // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
   const sort = $derived(route.query.sort ?? '')
@@ -174,7 +174,7 @@
           {@const z = zeile(f)}
           <li data-testid="frist-{fristKey(f)}">
             <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
-            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.zustand !== 'uebermittelt' && z.zustand !== 'entfaellt'}></div>
+            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.state !== 'uebermittelt' && z.state !== 'entfaellt'}></div>
             <div class="was">
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}

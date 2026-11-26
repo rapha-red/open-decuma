@@ -42,7 +42,7 @@
   })
   const ev = $derived({ wer: info?.eingeladen_von ?? '', mandant: info?.mandant_anzeigename ?? '', mail: info?.email ?? '', ich: andere ?? '' })
   const rechte = $derived(
-    info ? [t('recht.buecher'), ...(['verwalten', 'release', 'lohn'] as const).filter((k) => info!.permissions[k]).map((k) => t(`recht.${k}` as Key))].join(', ') : '',
+    info ? [t('recht.buecher'), ...(['verwalten', 'release', 'lohn'] as const).filter((k) => info!.permissions[k]).map((k) => t(`recht.${k === 'release' ? 'freigabe' : k}` as Key))].join(', ') : '',
   )
 
   async function run(fn: () => Promise<unknown>) {

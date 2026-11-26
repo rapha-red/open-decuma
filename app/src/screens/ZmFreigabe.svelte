@@ -42,7 +42,7 @@
     error = null
     try {
       const r = await command('zusammenfassende_meldung.release', { meldung: z.meldung, hash: z.stand_hash, checked: true })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       await command('zusammenfassende_meldung.transmit', { meldung: z.meldung })
       await laden()
     } catch (x) {
@@ -77,7 +77,7 @@
     }
   }
   const letzte = $derived(z?.transmitted.at(-1) ?? null)
-  const zeilen = $derived(z ? (z.version > 1 ? z.meldezeilen : z.rows.map((l) => ({ ust_idnr: l.ust_idnr, art: l.kind, betrag: l.amount }))) : [])
+  const zeilen = $derived(z ? (z.version > 1 ? z.meldezeilen : z.rows.map((l) => ({ ust_idnr: l.ust_idnr, kind: l.kind, amount: l.amount }))) : [])
 </script>
 
 {#snippet eingabeblatt(b: Schemas['ZmEingabeblatt'])}

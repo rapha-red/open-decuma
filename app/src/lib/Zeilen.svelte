@@ -4,14 +4,14 @@
   export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
   /** A line whose Kategorie asks what tax the Beleg shows and which has no answer yet: no booking. */
-  export const frageOffen = (zeilen: Zeile[], liste: { schluessel: string; nachfrage?: string | null }[]) =>
-    zeilen.some((z) => !z.satz && !!liste.find((k) => k.schluessel === z.kategorie)?.nachfrage)
+  export const frageOffen = (zeilen: Zeile[], liste: { key: string; nachfrage?: string | null }[]) =>
+    zeilen.some((z) => !z.satz && !!liste.find((k) => k.key === z.kategorie)?.nachfrage)
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, kostenstelle_id: z.kostenstelle || undefined }
+    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, cost_center_id: z.kostenstelle || undefined }
   }
 </script>
 
@@ -82,7 +82,7 @@
   const summe = (k: 'netto' | 'steuer' | 'brutto') => zeilen.reduce((a, z) => a + (cent(z[k]) ?? 0), 0)
   const kat = (k: string) => liste.find((x) => x.key === k)
   // The Kostenstelle of a line is offered once one exists (active ones only).
-  let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
+  let kostenstellen = $state<{ cost_center_id: string; number: string; name: string }[]>([])
   query('cost_center.list', { filter: { state: ['aktiv'] }, per_page: 100 }).then((r) => (kostenstellen = r.rows as typeof kostenstellen), () => {})
 </script>
 
@@ -127,7 +127,7 @@
         <span>{t('kst')}</span>
         <select bind:value={z.kostenstelle}>
           <option value="">{t('kst.ohne')}</option>
-          {#each kostenstellen as k (k.kostenstelle_id)}<option value={k.kostenstelle_id}>{k.nummer} {k.bezeichnung}</option>{/each}
+          {#each kostenstellen as k (k.cost_center_id)}<option value={k.cost_center_id}>{k.number} {k.name}</option>{/each}
         </select>
       </label>
     {/if}

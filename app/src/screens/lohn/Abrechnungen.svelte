@@ -59,7 +59,7 @@
     busy = true
     try {
       const r = await command('payroll_run.finalize', { month: monat, lohnzahlung })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t('lohn.lauf.ok', { monat: monatName(monat) }))
       await laden()
     } catch (x) {
@@ -71,7 +71,7 @@
   let frage = $state(false)
   async function korrigieren() {
     const r = await command('payroll_run.correct', { month: monat })
-    warnungen = r.warnungen ?? []
+    warnungen = r.warnings ?? []
     frage = false
     toast(t('lohn.lauf.korrigiert'))
     await laden()

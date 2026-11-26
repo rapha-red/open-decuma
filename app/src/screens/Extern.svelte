@@ -18,7 +18,7 @@
 
   let { zeilen }: { zeilen: Meldungszeile[] } = $props()
   const close = '#/steuern/meldungen'
-  const wahl = $derived(zeilen.filter((z) => z.zustand !== 'uebermittelt' && z.zustand !== 'berichtigung_noetig'))
+  const wahl = $derived(zeilen.filter((z) => z.state !== 'uebermittelt' && z.state !== 'berichtigung_noetig'))
   let meldung = $state(untrack(() => route.query.meldung ?? ''))
   $effect(() => {
     if (!meldung && wahl.length) meldung = wahl[0].meldung
@@ -31,7 +31,7 @@
   $effect(() => {
     const z = zeile
     if (!z) return
-    lesen<Formular>('form_definition.get', { meldungsart: 'umsatzsteuer_voranmeldung', datum: z.von }).then((f) => (formular = f), (e) => (error = e))
+    lesen<Formular>('form_definition.get', { meldungsart: 'umsatzsteuer_voranmeldung', date: z.von }).then((f) => (formular = f), (e) => (error = e))
     // the Kennzahlen the Buchungen fill come first, the others fold away
     meldungLesen(z.meldung).then(
       (m) => (genutzt = m.kennzahlen.filter((k) => k.kennzahl && Number(k.gemeldet) !== 0).map((k) => k.kennzahl!)),
@@ -62,12 +62,12 @@
     try {
       const protokoll = datei ? (await hochladen(datei)).hash : undefined
       const w: Record<string, string> = {}
-      for (const k of [...felder, { kennzahl: '83', art: 'summe', einheit: 'cent' } as Formular['kennzahlen'][number]]) {
+      for (const k of [...felder, { kennzahl: '83', kind: 'summe', einheit: 'cent' } as Formular['kennzahlen'][number]]) {
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
       const r = await ausfuehren('filing.record_external', { meldung, transmitted_on: am, transferticket: ticket.trim(), werte: w, log: protokoll })
-      toast([t('extern.gespeichert'), ...(r.warnungen ?? []).map((x) => x.text)].join(' '))
+      toast([t('extern.gespeichert'), ...(r.warnings ?? []).map((x) => x.text)].join(' '))
       go(`/steuern/${r.meldung ?? meldung}`)
     } catch (x) {
       error = x

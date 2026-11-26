@@ -13,6 +13,9 @@
 
   let { close, trail }: { close: string; trail: [string, string][] } = $props()
   const FELDER = ['name', 'strasse', 'plz', 'ort', 'email', 'telefon', 'iban', 'bic', 'steuernummer', 'ust_idnr'] as const
+  /** The API name of a form field. */
+  const API: Record<string, keyof Rechnungsangaben['sender']> = { strasse: 'street', plz: 'postal_code', ort: 'city', telefon: 'phone' }
+  const api = (k: string) => API[k] ?? (k as keyof Rechnungsangaben['sender'])
   let a = $state<Rechnungsangaben | null>(null)
   let abs = $state<Record<string, string>>({})
   let muster = $state('')
@@ -26,7 +29,7 @@
   async function laden() {
     try {
       a = await query('invoice_details.get', {})
-      abs = Object.fromEntries(FELDER.map((k) => [k, a!.sender[k] ?? '']))
+      abs = Object.fromEntries(FELDER.map((k) => [k, a!.sender[api(k)] ?? '']))
       muster = a.sample
       naechste = String(a.next_number)
       ziel = a.zahlungsziel_tage == null ? '' : String(a.zahlungsziel_tage)
@@ -62,11 +65,11 @@
     try {
       const nummer = Number(naechste)
       await command('invoice_details.set', {
-        absender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [k, v.trim() || null])),
-        muster: muster !== a!.sample ? muster : undefined,
-        naechste_nummer: nummer !== a!.next_number ? nummer : undefined,
+        sender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [api(k), v.trim() || null])),
+        sample: muster !== a!.sample ? muster : undefined,
+        next_number: nummer !== a!.next_number ? nummer : undefined,
         zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
-      } as never)
+      })
       toast(t('ra.gespeichert'))
       go(close)
     } catch (err) {

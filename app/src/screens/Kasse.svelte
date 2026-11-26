@@ -59,8 +59,8 @@
       const betrag = dezimal(cent(e.betrag) ?? 0)
       const text = e.text.trim() || t(`kb.a.${e.art}` as Key)
       // The Eigenbeleg of a private movement or a transfer without a slip: who, what for, why no document.
-      const eigenbeleg = { begruendung: t('kb.eigen.begruendung'), empfaenger: e.art === 'geldtransit' ? t('kb.eigen.bank') : app.mandant?.display_name ?? '', zweck: text }
-      await command('cash_book.enter', { kasse_id: buch.kasse.kasse_id, art: e.art, datum: e.datum, betrag, text, zur_bank: e.art === 'geldtransit' ? e.zurBank : undefined, eigenbeleg })
+      const eigenbeleg = { rationale: t('kb.eigen.begruendung'), empfaenger: e.art === 'geldtransit' ? t('kb.eigen.bank') : app.mandant?.display_name ?? '', zweck: text }
+      await command('cash_book.enter', { kasse_id: buch.kasse.kasse_id, kind: e.art, date: e.datum, amount: betrag, text, zur_bank: e.art === 'geldtransit' ? e.zurBank : undefined, eigenbeleg })
       toast(t('toast.gespeichert'))
       e.betrag = ''
       e.text = ''

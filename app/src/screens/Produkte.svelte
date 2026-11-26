@@ -26,7 +26,7 @@
   const cols = $derived<Col<Produkt>[]>([
     { key: 'name', label: t('pr.name'), sort: true, value: (p) => p.name },
     { key: 'einheit', label: t('pr.einheit'), value: (p) => p.einheit },
-    { key: 'kategorie', label: t('pr.kategorie'), options: kats.map((k) => [k.key, k.satz] as [string, string]), value: (p) => satzVon(p.category) },
+    { key: 'category', label: t('pr.kategorie'), options: kats.map((k) => [k.key, k.satz] as [string, string]), value: (p) => satzVon(p.category) },
     { key: 'preis_netto', label: t('pr.preis'), sort: true, value: (p) => geld(p.preis_netto) },
   ])
   let reload = $state(0)
@@ -64,7 +64,7 @@
     busy = true
     error = null
     const c = cent(f.preis)
-    const eingabe = { name: f.name.trim(), einheit: f.einheit.trim(), preis_netto: c === null ? f.preis : dezimal(c), kategorie: f.kategorie, steuersatz: f.steuersatz || undefined, art: f.art as 'leistung' | 'lieferung', beschreibung: f.beschreibung.trim() || undefined }
+    const eingabe = { name: f.name.trim(), einheit: f.einheit.trim(), preis_netto: c === null ? f.preis : dezimal(c), category: f.kategorie, steuersatz: f.steuersatz || undefined, kind: f.art as 'leistung' | 'lieferung', description: f.beschreibung.trim() || undefined }
     try {
       if (p) await command('product.update', { produkt_id: p.produkt_id, ...eingabe })
       else await command('product.create', eingabe)
@@ -87,7 +87,7 @@
   }
 </script>
 
-<Table label={t('ein.tab.produkte')} columns={cols} liste="product.list" csv="produkte.csv" fest={{ archiviert: ['nein'] }} {reload}>
+<Table label={t('ein.tab.produkte')} columns={cols} liste="product.list" csv="produkte.csv" fest={{ archived: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'name'}<a href={`#${basis}/${r.produkt_id}`}>{r.name}</a>
     {:else if c.key === 'preis_netto'}<span class="betrag">{c.value(r)}</span>

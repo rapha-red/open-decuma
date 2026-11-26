@@ -41,7 +41,7 @@
   let erhalten = $state('')
   let error = $state<unknown>(null)
   let busy = $state(false)
-  let nach = $state<{ warnungen?: { code: string; text: string }[] } | null>(null)
+  let nach = $state<{ warnings?: { code: string; text: string }[] } | null>(null)
 
   $effect(() => {
     if (!gelesen) return
@@ -51,7 +51,7 @@
     kategorien(String(feld('belegdatum')?.wert ?? '') || undefined).then((k) => (liste = k), () => {})
   })
   const NAMEN: Name[] = ['aussteller', 'belegdatum', 'brutto', 'kategorie']
-  const offen = $derived(NAMEN.filter((n) => (!feld(n) || feld(n)!.zustand === 'bitte_pruefen') && !bestaetigt[n] && !(werte[n] && werte[n] !== String(feld(n)?.wert ?? ''))))
+  const offen = $derived(NAMEN.filter((n) => (!feld(n) || feld(n)!.state === 'bitte_pruefen') && !bestaetigt[n] && !(werte[n] && werte[n] !== String(feld(n)?.wert ?? ''))))
   const fehlt = $derived(NAMEN.filter((n) => !werte[n]))
   // The warning before "Passt": the typed gross amount differs from the one on the document.
   const weicht = $derived(feld('brutto') && cent(werte.brutto) !== null && cent(werte.brutto) !== cent(String(feld('brutto')!.wert)))
@@ -65,8 +65,8 @@
       const brutto = dezimal(cent(werte.brutto)!)
       // One line: the gross amount as typed decides; several lines stay as read.
       const zeilen = z.length > 1
-        ? z.map((l: (typeof z)[number]) => ({ kategorie: (l.category?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
-        : [{ kategorie: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
+        ? z.map((l: (typeof z)[number]) => ({ category: (l.category?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
+        : [{ category: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
       const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,
         case_id: e!.case_id ?? undefined,
@@ -122,7 +122,7 @@
       <p>{t('karte.ungelesen')}</p>
       <p class="actions left"><a class="btn primary" href={href('/eingang/neu', { beleg: e.beleg_id, vorgang: e.case_id, von: hier })}>{t('karte.erfassen')}</a></p>
     {:else if karte.gebucht}
-      <Warnungen warnungen={nach?.warnungen} />
+      <Warnungen warnungen={nach?.warnings} />
       <p class="actions left"><a class="btn" href={href(`${hier}/${e.case_id}`)}>{t('karte.ansehen')}</a></p>
     {:else}
       <div class="felder">
@@ -130,7 +130,7 @@
           {@const f = feld(n)}
           <div class="feldzeile">
             <label class="field" for={`k${karte.id}-${n}`}>
-              <span>{t(`beleg.feld.${n}` as Key)} <span class="mark" class:attn={!f || (f.zustand === 'bitte_pruefen' && offen.includes(n))}>{!f ? t('mark.fehlt') : bestaetigt[n] ? t('mark.von_dir') : t(`mark.${f.zustand}` as Key)}</span></span>
+              <span>{t(`beleg.feld.${n}` as Key)} <span class="mark" class:attn={!f || (f.state === 'bitte_pruefen' && offen.includes(n))}>{!f ? t('mark.fehlt') : bestaetigt[n] ? t('mark.von_dir') : t(`mark.${f.state}` as Key)}</span></span>
               {#if n === 'kategorie'}
                 <select id={`k${karte.id}-${n}`} bind:value={werte.kategorie}>
                   <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
@@ -140,7 +140,7 @@
                 <input id={`k${karte.id}-${n}`} type={n === 'belegdatum' ? 'date' : 'text'} inputmode={n === 'brutto' ? 'decimal' : undefined} bind:value={werte[n]} />
               {/if}
             </label>
-            {#if f?.zustand === 'bitte_pruefen' && offen.includes(n)}
+            {#if f?.state === 'bitte_pruefen' && offen.includes(n)}
               <button type="button" class="btn" onclick={() => (bestaetigt[n] = true)}>{t('karte.stimmt')}<span class="sr"> {t(`beleg.feld.${n}` as Key)}</span></button>
             {/if}
             {#if n === 'brutto' && weicht}

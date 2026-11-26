@@ -39,7 +39,7 @@
   let schluessel = ''
   let ziehen = $state(false)
   let input = $state<HTMLInputElement>()
-  let ergebnis = $state<(Schemas['Import'] & { warnungen?: Warnung[] }) | null>(null)
+  let ergebnis = $state<(Schemas['Import'] & { warnings?: Warnung[] }) | null>(null)
   let busy = $state(false)
   /** The chosen profile names no headings yet (saved before they were required): confirmed here once. */
   let uebernehmen = $state(false)
@@ -173,7 +173,7 @@
         </dl>
         {#if ergebnis.endsaldo}<p class="quiet">{t('import.lueckenlos')}</p>{/if}
         <!-- Without balances the warning says it once; the closing balance is entered at the Bankkonto. -->
-        <Warnungen warnungen={ergebnis.warnungen} />
+        <Warnungen warnungen={ergebnis.warnings} />
         {#if !ergebnis.endsaldo}<p><a class="btn" href="#/konto/unternehmen/bank" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
       </section>
     {/if}

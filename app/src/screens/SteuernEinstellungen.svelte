@@ -29,12 +29,12 @@
       const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { date: heute() }), query('master_data.history', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
-      const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]
-      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.gueltig_ab).sort()[0] ?? null
-      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.gueltig_ab <= heute()).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)
-      beraterSeit = b && b.wert === true ? b.gueltig_ab.slice(0, 4) : null
-      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
-      dfvSeit = eintraege.sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)?.gueltig_ab.slice(0, 4) ?? null
+      const alle = (verlauf ?? []) as { feld: string; wert: unknown; valid_from: string }[]
+      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.valid_from).sort()[0] ?? null
+      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.valid_from <= heute()).sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)
+      beraterSeit = b && b.wert === true ? b.valid_from.slice(0, 4) : null
+      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.valid_from <= heute())
+      dfvSeit = eintraege.sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)?.valid_from.slice(0, 4) ?? null
     } catch (x) {
       error = x
     }
@@ -61,7 +61,7 @@
       busy = false
     }
   }
-  const land = (v: string) => setzen({ gueltig_ab: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
+  const land = (v: string) => setzen({ valid_from: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
 
   let svzAuf = $state(false)
   let svz = $state({ jahr: heute().slice(0, 4), betrag: '', angemeldet_am: heute() })
@@ -77,7 +77,7 @@
       error = x
     }
   }
-  const berater = (an: boolean) => setzen({ gueltig_ab: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
+  const berater = (an: boolean) => setzen({ valid_from: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
   const monatlichMitDfv = $derived(e?.voranmeldungszeitraum === 'monat' && stand?.dauerfristverlaengerung === true)
 </script>
 

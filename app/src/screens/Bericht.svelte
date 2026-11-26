@@ -17,16 +17,17 @@
   type Tab = 'susa' | 'guv' | 'bilanz' | 'bwa' | 'kostenstellen' | 'liquiditaet'
   let { tab, kopf = $bindable() }: { tab: Tab; kopf?: { von: string; bis: string; vergleich: { von: string; bis: string } | null } | null } = $props()
 
-  type Antwort = { zeitraum: { von: string; bis: string }; vergleich?: { von: string; bis: string } | null; hinweise: Schemas['AuswertungHinweis'][] }
+  type Antwort = { period: { von: string; bis: string }; vergleich?: { von: string; bis: string } | null; notices: Schemas['AuswertungHinweis'][] }
   let r = $state<(Antwort & Record<string, unknown>) | null>(null)
   let error = $state<unknown>(null)
-  const name = $derived(`bericht.${tab}` as const)
+  const NAMEN = { susa: 'report.trial_balance', guv: 'report.profit_and_loss', bilanz: 'report.balance_sheet', bwa: 'report.bwa', kostenstellen: 'report.cost_centers', liquiditaet: 'report.liquidity' } as const
+  const name = $derived(NAMEN[tab])
   $effect(() => {
     const p = abfrage()
     r = null
     error = null
     ;(query(name, p) as Promise<Antwort & Record<string, unknown>>).then(
-      (x) => ((r = x), (kopf = { ...x.zeitraum, vergleich: x.vergleich ?? null })),
+      (x) => ((r = x), (kopf = { ...x.period, vergleich: x.vergleich ?? null })),
       (e) => (error = e),
     )
   })
@@ -40,7 +41,7 @@
 
   // ---- trees ----
   type K = Schemas['Knoten']
-  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: `${app.profi ? k.position.replace(/^(guv|aktiva|passiva)\./, '') + ' ' : ''}${k.name}`, wert: k.wert, vergleich: k.vergleich, total: k.total, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
+  const baum = (k: K): Knoten => ({ id: k.position, name: `${app.profi ? k.position.replace(/^(guv|aktiva|passiva)\./, '') + ' ' : ''}${k.name}`, wert: k.wert, vergleich: k.vergleich, summe: k.total, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
   const g = $derived(tab === 'guv' && r ? (r as unknown as Schemas['GuvAusgabe']) : null)
   const bil = $derived(tab === 'bilanz' && r ? (r as unknown as Schemas['BilanzAusgabe']) : null)
   const bwa = $derived(tab === 'bwa' && r ? (r as unknown as Schemas['BwaAusgabe']) : null)
@@ -48,7 +49,7 @@
   const su = $derived(tab === 'susa' && r ? (r as unknown as Schemas['SusaAusgabe']) : null)
   const lq = $derived(tab === 'liquiditaet' && r ? (r as unknown as Schemas['LiquiditaetAusgabe']) : null)
   const knoten = $derived.by((): Knoten[] => {
-    if (g) return [...g.knoten.map(baum), ...(g.nicht_zugeordnet.length ? [{ id: 'nicht_zugeordnet', bezeichnung: t('au.nicht_zugeordnet'), wert: '', vergleich: '', kinder: [], konten: g.nicht_zugeordnet }] : [])]
+    if (g) return [...g.knoten.map(baum), ...(g.nicht_zugeordnet.length ? [{ id: 'nicht_zugeordnet', name: t('au.nicht_zugeordnet'), wert: '', vergleich: '', kinder: [], konten: g.nicht_zugeordnet }] : [])]
     if (bwa) {
       // Short form: a line without a value and without Konten stays out, and a heading with nothing under it.
       type Z = (typeof bwa.rows)[number]
@@ -56,9 +57,9 @@
       const voll = (z: Z) => posten(z) && (n(z.wert) || n(z.vergleich) || z.konten.length)
       const unter = (i: number) => bwa.rows.slice(i + 1).findIndex((x) => !posten(x)) // rows up to the next sum or heading
       const zeilen = bwa.rows.filter((z, i, all) => alle || (z.kind === 'summe' ? true : z.kind === 'ueberschrift' ? all.slice(i + 1, unter(i) < 0 ? undefined : i + 1 + unter(i)).some(voll) : voll(z)))
-      return zeilen.map((z) => ({ id: z.zeile, bezeichnung: z.name, wert: z.kind === 'ueberschrift' ? '' : z.wert, vergleich: z.kind === 'ueberschrift' ? '' : z.vergleich, summe: z.kind === 'summe' || z.kind === 'ueberschrift', kinder: [], konten: z.konten }))
+      return zeilen.map((z) => ({ id: z.zeile, name: z.name, wert: z.kind === 'ueberschrift' ? '' : z.wert, vergleich: z.kind === 'ueberschrift' ? '' : z.vergleich, summe: z.kind === 'summe' || z.kind === 'ueberschrift', kinder: [], konten: z.konten }))
     }
-    if (kst) return kst.cost_centers.map((k) => ({ id: 'ks-' + (k.cost_center_id ?? 'ohne'), bezeichnung: k.cost_center_id ? `${k.number} ${k.name}${k.archived ? ` (${t('kst.archiviert')})` : ''}` : t('kst.ohne'), wert: k.result, vergleich: k.ergebnis_vergleich, kinder: [], konten: k.konten }))
+    if (kst) return kst.cost_centers.map((k) => ({ id: 'ks-' + (k.cost_center_id ?? 'ohne'), name: k.cost_center_id ? `${k.number} ${k.name}${k.archived ? ` (${t('kst.archiviert')})` : ''}` : t('kst.ohne'), wert: k.result, vergleich: k.ergebnis_vergleich, kinder: [], konten: k.konten }))
     if (bil) return [...bil.aktiva.map(baum), ...bil.passiva.map(baum)]
     return []
   })
@@ -68,7 +69,7 @@
   const alleIds = $derived(ids(knoten).filter((i) => knoten.length))
   const alleAuf = $derived(alleIds.length > 0 && alleIds.every((i) => auf[i]))
   const setAlle = (v: boolean) => (auf = Object.fromEntries(alleIds.map((i) => [i, v])))
-  const cols = $derived<[string, string?]>([kurz(r?.zeitraum) ?? '', r?.vergleich ? kurz(r.vergleich) : undefined])
+  const cols = $derived<[string, string?]>([kurz(r?.period) ?? '', r?.vergleich ? kurz(r.vergleich) : undefined])
   const bilCols = $derived<[string, string?]>([bil ? datum(bil.stichtag) : '', bil?.vergleich_stichtag ? datum(bil.vergleich_stichtag) : undefined])
   const guvHref = (v: string) => (v === 'ergebnis' && bil ? href('/auswertungen/guv', { zr: 'eigen', von: bil.result.guv.von, bis: bil.result.guv.bis }) : undefined)
 
@@ -81,10 +82,10 @@
   let menu = $state(false)
   async function exportieren(format: 'csv' | 'xlsx' | 'pdf') {
     menu = false
-    const x = (await query(name, abfrage({ format }))) as { datei?: Schemas['ExportDatei'] | null }
-    if (!x.datei) return
-    const bytes = Uint8Array.from(atob(x.datei.content), (c) => c.charCodeAt(0))
-    speichern(new Blob([bytes], { type: x.datei.media_type }), x.datei.file_name)
+    const x = (await query(name, abfrage({ format }))) as { file?: Schemas['ExportDatei'] | null }
+    if (!x.file) return
+    const bytes = Uint8Array.from(atob(x.file.content), (c) => c.charCodeAt(0))
+    speichern(new Blob([bytes], { type: x.file.media_type }), x.file.file_name)
   }
 </script>
 
@@ -105,8 +106,8 @@
 
 <Refusal {error} />
 {#if !r && !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
-{#if leer && r}<p class="note leer" data-testid="bericht-leer">{t('au.leer', { von: datum(r.zeitraum.von), bis: datum(r.zeitraum.bis) })} <a href={wjHref}>{t('au.leer.wj')}</a></p>{/if}
-{#if r?.hinweise.some((h) => h.code !== 'letzte_bankdaten')}<p class="note hinweise" data-testid="hinweise">{r.hinweise.filter((h) => h.code !== 'letzte_bankdaten').map((h) => h.text).join(' ')}</p>{/if}
+{#if leer && r}<p class="note leer" data-testid="bericht-leer">{t('au.leer', { von: datum(r.period.von), bis: datum(r.period.bis) })} <a href={wjHref}>{t('au.leer.wj')}</a></p>{/if}
+{#if r?.notices.some((h) => h.code !== 'letzte_bankdaten')}<p class="note hinweise" data-testid="hinweise">{r.notices.filter((h) => h.code !== 'letzte_bankdaten').map((h) => h.text).join(' ')}</p>{/if}
 
 {#if bil}
   <div class="seiten">
@@ -121,7 +122,7 @@
 {:else if knoten.length}
   <Baum {knoten} {cols} diff={tab !== 'kostenstellen'} bind:auf {kontoHref} fuss={kst ? { label: t('au.ergebnis'), wert: kst.cost_centers.reduce((s, k) => s + (cent(String(k.result)) ?? 0), 0), vergleich: kst.cost_centers.reduce((s, k) => s + (cent(String(k.ergebnis_vergleich)) ?? 0), 0) } : undefined} />
   {#if g && app.info?.bilanz}
-    <p class="check-zeile"><span>{t('au.guv.ergebnis', { amount: geld(g.result) })}</span> <a href={href('/auswertungen/bilanz', { zr: 'eigen', von: r?.zeitraum.von, bis: r?.zeitraum.bis })}>{t('au.guv.flow.do')}</a></p>
+    <p class="check-zeile"><span>{t('au.guv.ergebnis', { amount: geld(g.result) })}</span> <a href={href('/auswertungen/bilanz', { zr: 'eigen', von: r?.period.von, bis: r?.period.bis })}>{t('au.guv.flow.do')}</a></p>
   {/if}
 {:else if kst}
   <p class="quiet">{t('kst.leer')}</p>

@@ -31,7 +31,7 @@
     query('steuerschluessel.valid', { date: f.datum || heute() }).then((r) => (schluessel = r.entries), () => {})
   })
   // The Kostenstelle of a line is offered once one exists (active ones only).
-  let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
+  let kostenstellen = $state<{ cost_center_id: string; number: string; name: string }[]>([])
   query('cost_center.list', { filter: { state: ['aktiv'] }, per_page: 100 }).then((r) => (kostenstellen = r.rows as typeof kostenstellen), () => {})
   liste<Schemas['Belegzeile']>('beleg.list', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
 
@@ -46,11 +46,11 @@
       const r = await command('buchung.post', {
         date: f.datum,
         text: f.text.trim(),
-        rows: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, betrag: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, kostenstelle_id: z.kostenstelle || undefined })),
+        rows: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], page: z.seite, amount: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, cost_center_id: z.kostenstelle || undefined })),
         belege: f.eigen || !f.beleg ? undefined : [f.beleg],
         eigenbeleg: f.eigen ? { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() } : undefined,
       })
-      toast([t('toast.gebucht'), ...(r.warnungen ?? []).map((w) => w.text)].join(' '))
+      toast([t('toast.gebucht'), ...(r.warnings ?? []).map((w) => w.text)].join(' '))
       go(`/auswertungen/journal/${r.buchung_id}`)
     } catch (err) {
       error = err
@@ -78,7 +78,7 @@
             <span><Glosse text={t('buchung.steuerschluessel')} /></span>
             <select bind:value={z.steuerschluessel}>
               <option value="">{t('manuell.ohne_steuer')}</option>
-              {#each key as s (s.key)}<option value={s.key}>{s.schluessel} · {s.name}</option>{/each}
+              {#each schluessel as s (s.key)}<option value={s.key}>{s.key} · {s.name}</option>{/each}
             </select>
           </label>
           {#if kostenstellen.length}
@@ -86,7 +86,7 @@
               <span>{t('kst')}</span>
               <select bind:value={z.kostenstelle}>
                 <option value="">{t('kst.ohne')}</option>
-                {#each kostenstellen as k (k.kostenstelle_id)}<option value={k.kostenstelle_id}>{k.nummer} {k.bezeichnung}</option>{/each}
+                {#each kostenstellen as k (k.cost_center_id)}<option value={k.cost_center_id}>{k.number} {k.name}</option>{/each}
               </select>
             </label>
           {/if}

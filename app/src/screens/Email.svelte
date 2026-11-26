@@ -79,7 +79,7 @@
         {#each e.messages as n (n.nachricht_id)}
           <li class="row static" data-ergebnis={n.result}>
             <span class="row-label"><span class="mono small">{n.von}</span><br /><span class="quiet small">{datum(n.received_at, true)}</span></span>
-            <span class="row-value">{n.subject ?? ''}<br /><span class="status" class:an={n.result === 'angenommen'} class:attn={n.result !== 'angenommen'}>{n.result === 'angenommen' ? t(n.question_id ? 'email.ok.link' : 'email.ok', { n: n.beleg_ids.length }) : t(`email.reason.${n.reason}` as Key)}</span></span>
+            <span class="row-value">{n.subject ?? ''}<br /><span class="status" class:an={n.result === 'angenommen'} class:attn={n.result !== 'angenommen'}>{n.result === 'angenommen' ? t(n.question_id ? 'email.ok.link' : 'email.ok', { n: n.beleg_ids.length }) : t(`email.grund.${n.reason}` as Key)}</span></span>
             {#if n.delivery_id && n.result === 'angenommen'}<a class="btn" href="#/eingang">{t('nav.eingang')}</a>{:else}<span></span>{/if}
           </li>
         {/each}

@@ -113,7 +113,7 @@
   }
   async function folgeJetzt() {
     const mitDatum = g.grund === 'entgelt_geaendert' || g.grund === 'steuer_zu_hoch'
-    const p = { rechnung_id: id, grund: g.grund, datum: mitDatum ? g.datum : undefined, empfaenger_unternehmer: g.grund === 'steuer_zu_hoch' ? g.unternehmer : undefined, aufwandskonto: g.grund === 'unberechtigter_steuerausweis' ? g.aufwand : undefined }
+    const p = { invoice_id: id, reason: g.grund, date: mitDatum ? g.datum : undefined, empfaenger_unternehmer: g.grund === 'steuer_zu_hoch' ? g.unternehmer : undefined, aufwandskonto: g.grund === 'unberechtigter_steuerausweis' ? g.aufwand : undefined }
     // A wrong tax and wrong details are corrected by a correcting document, the rest is reversed.
     const korrektur = ['angaben_falsch', 'steuer_zu_niedrig', 'steuer_zu_hoch'].includes(g.grund) || folgeArt === 'korrektur'
     const n = korrektur ? await command('invoice.correct', p) : await command('invoice.storno', p)

@@ -23,7 +23,7 @@
 
 <dl class="kopf">
   <div><dt><Glosse text={t('hand.steuernummer')} /></dt><dd class="mono">{blatt.steuernummer}</dd></div>
-  <div><dt>{t('hand.zeitraum')}</dt><dd>{blatt.zeitraum.bezeichnung}</dd></div>
+  <div><dt>{t('hand.zeitraum')}</dt><dd>{blatt.period.name}</dd></div>
   <div><dt>{t('fr.hash', { hash: '' }).trim()}</dt><dd class="mono">{hash}</dd></div>
 </dl>
 <ol class="blatt" data-testid="eingabeblatt">

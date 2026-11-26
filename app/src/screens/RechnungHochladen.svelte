@@ -56,7 +56,7 @@
         },
         { idempotencyKey: schluessel },
       )
-      hinweis.warnungen = (r.warnungen ?? []) as Warnung[]
+      hinweis.warnungen = (r.warnings ?? []) as Warnung[]
       toast(t('re.hochgeladen'))
       go(`/einnahmen/rechnungen/${r.invoice_id}`)
     } catch (err) {

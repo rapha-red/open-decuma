@@ -4,7 +4,7 @@
   // Kunden (`#/einnahmen/kunden`) and Lieferanten (`#/ausgaben/lieferanten`): one list of
   // Geschäftspartner per role, a row opens its form with its Rechnungen, Offene Posten and
   // Buchungen; "neu" is the empty form and "import" the CSV import with mapping and preview.
-  import { command, query, type Warnung } from '../lib/api'
+  import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { app } from '../lib/app.svelte'
@@ -28,10 +28,10 @@
   const SITZ = ['inland', 'eu', 'drittland'] as const
   const cols = $derived<Col<Partner>[]>([
     { key: 'name', label: t('gp.name'), sort: true, value: (p) => p.name },
-    { key: 'nummer', label: t('gp.nummer'), sort: true, value: (p) => p.number ?? '' },
-    { key: 'ort', label: t('gp.ort'), value: (p) => [p.postal_code, p.city].filter(Boolean).join(' ') + (p.land !== 'DE' ? ` · ${p.land}` : '') },
+    { key: 'number', label: t('gp.nummer'), sort: true, value: (p) => p.number ?? '' },
+    { key: 'city', label: t('gp.ort'), value: (p) => [p.postal_code, p.city].filter(Boolean).join(' ') + (p.land !== 'DE' ? ` · ${p.land}` : '') },
     { key: 'sitz', label: t('gp.sitz'), hidden: true, options: SITZ.map((x) => [x, t(`gp.sitz.${x}` as Key)]), value: () => '' },
-    { key: 'email_rechnung', label: t('gp.email'), value: (p) => p.email_invoice ?? '' },
+    { key: 'email_invoice', label: t('gp.email'), value: (p) => p.email_invoice ?? '' },
   ])
   let reload = $state(0)
   $effect(() => {
@@ -39,9 +39,9 @@
   })
 
   // ---- the form: empty for "neu", filled for a record ----
-  const leer = () => ({ name: '', nummer: '', strasse: '', plz: '', ort: '', land: 'DE', sitz: 'inland', email_rechnung: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '', beziehung: '' })
+  const leer = () => ({ name: '', number: '', street: '', postal_code: '', city: '', land: 'DE', sitz: 'inland', email_invoice: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '', beziehung: '' })
   let f = $state(leer())
-  let p = $state<(Partner & { rechnungen?: { rechnung_id: string; nummer?: string | null; zustand: string; brutto: string | number }[]; offene_posten?: { posten_id: string; text: string; rest: string | number }[]; buchungen?: { buchung_id: string; nummer: number; datum: string; text: string; betrag: string | number }[] }) | null>(null)
+  let p = $state<Schemas['PartnerAkte'] | null>(null)
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
@@ -70,13 +70,13 @@
     warnungen = []
     const eingabe = {
       name: f.name.trim(),
-      nummer: opt(f.nummer),
-      strasse: opt(f.strasse),
-      plz: opt(f.plz),
-      ort: opt(f.ort),
+      number: opt(f.number),
+      street: opt(f.street),
+      postal_code: opt(f.postal_code),
+      city: opt(f.city),
       land: f.land.trim().toUpperCase() || 'DE',
       sitz: (f.land.trim().toUpperCase() || 'DE') === 'DE' ? 'inland' : f.sitz,
-      email_rechnung: opt(f.email_rechnung),
+      email_invoice: opt(f.email_invoice),
       ust_idnr: opt(f.ust_idnr),
       steuernummer: opt(f.steuernummer),
       zahlungsziel_tage: f.zahlungsziel_tage === '' ? undefined : Number(f.zahlungsziel_tage),
@@ -87,11 +87,11 @@
     } as Record<string, unknown>
     try {
       const r = p
-        ? await command('business_partner.update', { geschaeftspartner_id: p.business_partner_id, ...eingabe } as never)
-        : await command('business_partner.create', { rollen: [rolle], ...eingabe } as never)
+        ? await command('business_partner.update', { business_partner_id: p.business_partner_id, ...eingabe })
+        : await command('business_partner.create', { roles: [rolle], ...eingabe })
       toast(t('gp.gespeichert'))
-      if (r.warnungen?.length) {
-        warnungen = r.warnungen
+      if (r.warnings?.length) {
+        warnungen = r.warnings
         if (!p) go(`${basis}/${r.business_partner_id}`)
       } else go(basis)
     } catch (err) {
@@ -100,7 +100,7 @@
       busy = false
     }
   }
-  let pruefung = $state<{ ergebnis: string; folge?: string | null; format_gueltig?: boolean | null } | null>(null)
+  let pruefung = $state<{ result: string; folge?: string | null; format_gueltig?: boolean | null } | null>(null)
   async function pruefen() {
     error = null
     try {
@@ -120,7 +120,7 @@
   }
 </script>
 
-<Table label={titel} columns={cols} liste="business_partner.list" csv={rolle === 'kunde' ? 'kunden.csv' : 'lieferanten.csv'} fest={{ rolle: [rolle], archiviert: ['nein'] }} {reload}>
+<Table label={titel} columns={cols} liste="business_partner.list" csv={rolle === 'kunde' ? 'kunden.csv' : 'lieferanten.csv'} fest={{ role: [rolle], archived: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'name'}<a href={`#${basis}/${r.business_partner_id}`}>{r.name}</a>{:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
@@ -138,15 +138,15 @@
     <form id="gp-form" onsubmit={speichern}>
       <label class="field"><span>{t('gp.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
       <div class="paar">
-        <label class="field"><span>{t('gp.nummer')}</span><input bind:value={f.nummer} autocomplete="off" /></label>
+        <label class="field"><span>{t('gp.nummer')}</span><input bind:value={f.number} autocomplete="off" /></label>
         {#if rolle === 'kunde'}
           <label class="field"><span>{t('gp.kundenart')}</span><select bind:value={f.kundenart}><option value="unternehmer">{t('gp.kundenart.unternehmer')}</option><option value="verbraucher">{t('gp.kundenart.verbraucher')}</option></select></label>
         {/if}
       </div>
-      <label class="field"><span>{t('gp.strasse')}</span><input bind:value={f.strasse} autocomplete="off" /></label>
+      <label class="field"><span>{t('gp.strasse')}</span><input bind:value={f.street} autocomplete="off" /></label>
       <div class="paar">
-        <label class="field"><span>{t('gp.plz')}</span><input bind:value={f.plz} autocomplete="off" /></label>
-        <label class="field"><span>{t('gp.ort')}</span><input bind:value={f.ort} autocomplete="off" /></label>
+        <label class="field"><span>{t('gp.plz')}</span><input bind:value={f.postal_code} autocomplete="off" /></label>
+        <label class="field"><span>{t('gp.ort')}</span><input bind:value={f.city} autocomplete="off" /></label>
       </div>
       <div class="paar">
         <label class="field"><span>{t('gp.land')}</span><input bind:value={f.land} maxlength="2" autocomplete="off" /></label>
@@ -160,11 +160,11 @@
           <input id="gp-ust" class="mono" bind:value={f.ust_idnr} oninput={() => (pruefung = null)} autocomplete="off" />
           <button type="button" class="btn" disabled={!f.ust_idnr.trim()} onclick={pruefen}>{t('gp.pruefen')}</button>
         </div>
-        {#if pruefung}<p class="status" class:an={pruefung.ergebnis === 'bestaetigt'} class:attn={pruefung.ergebnis !== 'bestaetigt'} role="status">{t(`gp.pruefung.${pruefung.ergebnis}` as Key)}{pruefung.format_gueltig === false ? ` ${t('gp.pruefung.format')}` : ''}{pruefung.folge ? ` ${pruefung.folge}` : ''}</p>{/if}
+        {#if pruefung}<p class="status" class:an={pruefung.result === 'bestaetigt'} class:attn={pruefung.result !== 'bestaetigt'} role="status">{t(`gp.pruefung.${pruefung.result}` as Key)}{pruefung.format_gueltig === false ? ` ${t('gp.pruefung.format')}` : ''}{pruefung.folge ? ` ${pruefung.folge}` : ''}</p>{/if}
       </div>
       <label class="field"><span>{t('gp.steuernummer')}</span><input bind:value={f.steuernummer} autocomplete="off" /></label>
       <div class="paar">
-        <label class="field"><span>{t('gp.email')}</span><input type="email" bind:value={f.email_rechnung} autocomplete="off" /></label>
+        <label class="field"><span>{t('gp.email')}</span><input type="email" bind:value={f.email_invoice} autocomplete="off" /></label>
         <label class="field"><span>{t('gp.ziel')}</span><input type="number" min="0" bind:value={f.zahlungsziel_tage} /></label>
       </div>
       {#if app.info?.mandantenart === 'juristische_person'}
@@ -184,17 +184,17 @@
     <Warnungen {warnungen} />
     <Refusal {error} />
     {#if p}
-      {#if p.rechnungen?.length}
+      {#if p.invoices?.length}
         <h3>{t('ein.tab.rechnungen')}</h3>
-        <ul class="rows">{#each p.rechnungen as r (r.rechnung_id)}<li class="row static zwei-spalten"><a href={'#/einnahmen/rechnungen/' + r.rechnung_id}>{r.nummer ?? t('re.ohne_nummer')} · {t(`re.zustand.${r.zustand}` as Key)}</a><span class="betrag">{geld(r.brutto)}</span></li>{/each}</ul>
+        <ul class="rows">{#each p.invoices as r (r.invoice_id)}<li class="row static zwei-spalten"><a href={'#/einnahmen/rechnungen/' + r.invoice_id}>{r.number ?? t('re.ohne_nummer')} · {t(`re.zustand.${r.state}` as Key)}</a><span class="betrag">{geld(r.brutto)}</span></li>{/each}</ul>
       {/if}
       {#if p.offene_posten?.length}
         <h3>{t('gp.offene_posten')}</h3>
-        <ul class="rows">{#each p.offene_posten as o (o.posten_id)}<li class="row static zwei-spalten"><a href={'#/auswertungen/offene-posten/' + o.posten_id}>{o.text}</a><span class="betrag">{geld(o.rest)}</span></li>{/each}</ul>
+        <ul class="rows">{#each p.offene_posten as o (o.posten_id)}<li class="row static zwei-spalten"><a href={'#/auswertungen/offene-posten/' + o.posten_id}>{o.text}</a><span class="betrag">{geld(o.remainder)}</span></li>{/each}</ul>
       {/if}
       {#if p.buchungen?.length}
         <h3>{t('gp.buchungen')}</h3>
-        <ul class="rows">{#each p.buchungen as b (b.buchung_id)}<li class="row static zwei-spalten"><a href={'#/auswertungen/journal/' + b.buchung_id}>{b.nummer} · {datum(b.datum)} · {b.text}</a><span class="betrag">{geld(b.betrag)}</span></li>{/each}</ul>
+        <ul class="rows">{#each p.buchungen as b (b.buchung_id)}<li class="row static zwei-spalten"><a href={'#/auswertungen/journal/' + b.buchung_id}>{b.number} · {datum(b.date)} · {b.text}</a><span class="betrag">{geld(b.amount)}</span></li>{/each}</ul>
       {/if}
     {/if}
     {#snippet foot()}

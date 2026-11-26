@@ -65,7 +65,7 @@
       }
     return [...by.values()]
   }
-  const tipVon = (k: Kennzahlwert) => `${k.name}. ${t('meldung.source')}: ${k.source.text}${k.notice ? '. ' + k.notice : ''}`
+  const tipVon = (k: Kennzahlwert) => `${k.name}. ${t('meldung.quelle')}: ${k.source.text}${k.notice ? '. ' + k.notice : ''}`
   const schritt = $derived(m?.next_step)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const letzte = $derived(m?.versions.at(-1))
@@ -100,7 +100,7 @@
         <h1>{m.name}</h1>
         <p class="quiet">
           {app.mandant?.display_name} · {t('meldung.meta', { von: datum(m.period.von), bis: datum(m.period.bis) })}
-          · <span class="status {zustandKlasse(m.zustand, schritt?.code)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand, schritt?.code)}</span></span>
+          · <span class="status {zustandKlasse(m.state, schritt?.code)}" data-testid="zustand"><span use:tip={m.state === 'freigegeben' ? t('zustand.freigegeben.tip') : m.state === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.state, schritt?.code)}</span></span>
           {#if m.berichtigte_anmeldung}{' · '}<Glosse text={t('meldung.berichtigt')} />{/if}
         </p>
         {#if m.frist}<FristZeile frist={m.frist} zahllast={Number(m.result.gemeldet) > 0} />{/if}
@@ -115,7 +115,7 @@
     {#each m.notices as h (h.code)}<p class="note" data-hinweis={h.code}>{h.text}</p>{/each}
 
     {#if letzte}
-      <p class="note" class:attn={m.zustand === 'berichtigung_noetig'}>
+      <p class="note" class:attn={m.state === 'berichtigung_noetig'}>
         {t(letzte.weg === 'extern' ? 'meldung.extern' : 'meldung.sent', { datum: datum(letzte.transmitted_on) })} <span class="mono">{letzte.transferticket}</span>
       </p>
     {/if}
@@ -153,7 +153,7 @@
               {/each}
               {#each beitraege(z) as { b, base, tax } (b.buchung_id)}
                 <tr class="unter">
-                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.key })}><span class="quiet date">{datum(b.date)}</span> {b.text}</a></td>
+                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.key })}><span class="quiet datum">{datum(b.date)}</span> {b.text}</a></td>
                   <td class="num" data-label={t('meldung.col.base')}>{z.base ? geld(base) : ''}</td>
                   <td class="num" data-label={t('meldung.col.tax')}>{z.tax ? geld(tax) : ''}</td>
                 </tr>
@@ -168,7 +168,7 @@
             <td colspan="2">
               <strong class="h-ergebnis"><span class="term" use:tip={t('meldung.ergebnis.tip')}>{t(Number(m.result.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</span></strong>
               <span class="mono quiet">Kz 83</span>
-              {#if m.frist && m.zustand !== 'entfaellt' && Number(m.result.gemeldet) > 0}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.payment_until) })}</span>{/if}
+              {#if m.frist && m.state !== 'entfaellt' && Number(m.result.gemeldet) > 0}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.payment_until) })}</span>{/if}
             </td>
             <td class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.result.gemeldet).replace('-', ''))}</span></td>
           </tr>
@@ -177,7 +177,7 @@
     </div>
     <p class="actions left"><a class="link-btn" href={href(`/steuern/${id}`, { ...route.query, alle: alle ? undefined : '1' })}>{t(alle ? 'meldung.nur_werte' : 'meldung.alle_zeilen')}</a></p>
 
-    {#if m.offene_vorgaenge.length && m.zustand !== 'entfaellt'}
+    {#if m.offene_vorgaenge.length && m.state !== 'entfaellt'}
       <section class="note attn offen">
         <p><strong><span class="term" use:tip={t('meldung.offen.tip')}>{t('meldung.offen', { n: m.offene_vorgaenge.length })}</span></strong></p>
         <ul class="plain">
@@ -216,23 +216,23 @@
     {/if}
 
     {#key pvNeu}<Pruefvermerk meldung={id} />{/key}
-    {#if berater() && m.zustand !== 'entfaellt'}
+    {#if berater() && m.state !== 'entfaellt'}
       <!-- A Berater never gives the Freigabe (D-117): the one action here is the Prüfvermerk. -->
       <div class="actions left cta">
         <a class="btn primary" href={`#/steuern/${id}/pruefvermerk`}>{t('pv.festhalten')}</a>
         <span class="quiet" use:tip={t('recht.berater.keine_freigabe')}>{t('pv.nur_mandant')}</span>
       </div>
-    {:else if m.zustand !== 'entfaellt'}
+    {:else if m.state !== 'entfaellt'}
       <div class="actions left cta">
-        {#if m.zustand === 'freigegeben'}
+        {#if m.state === 'freigegeben'}
           <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t('meldung.cta.ticket')}</a>
-        {:else if m.zustand === 'uebermittelt'}
+        {:else if m.state === 'uebermittelt'}
           <a class="btn" href={`#/steuern/${id}/freigabe`}>{t('meldung.cta.protokoll')}</a>
         {:else if m.organkreis !== 'offen'}
-          <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(m.zustand === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')}</a>
+          <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(m.state === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')}</a>
         {/if}
       </div>
-      {#if !m.versions.length && m.zustand !== 'freigegeben'}
+      {#if !m.versions.length && m.state !== 'freigegeben'}
         <p class="quiet woanders"><a href={`#/steuern/meldungen/extern?meldung=${id}`}>{t('meldung.woanders')}</a> {t('meldung.woanders.zeile')}</p>
       {/if}
     {/if}

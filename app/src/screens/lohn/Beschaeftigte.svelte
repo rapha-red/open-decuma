@@ -102,7 +102,7 @@
           iban: f.iban.trim() || null,
         },
       })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t('lohn.p.angelegt'))
       f = leer()
       await laden()
@@ -136,7 +136,7 @@
   }
 
   // ---- Krankenkasse ----
-  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', iban: '', lastschriftmandat: false, knappschaft: false, gueltig_ab: `${heute().slice(0, 4)}-01-01` })
+  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', iban: '', lastschriftmandat: false, knappschaft: false, valid_from: `${heute().slice(0, 4)}-01-01` })
   let kk = $state(kkLeer())
   let kkFehler = $state<unknown>(null)
   async function kasseAnlegen(e: SubmitEvent) {
@@ -213,7 +213,7 @@
         <label class="field"><span>{t('lohn.kk.iban')}</span><input bind:value={kk.iban} autocomplete="off" class="mono" disabled={kk.lastschriftmandat || kk.knappschaft} /></label>
         <label class="check"><input type="checkbox" bind:checked={kk.lastschriftmandat} /> <span>{t('lohn.kk.lastschrift')}</span></label>
         <label class="check"><input type="checkbox" bind:checked={kk.knappschaft} /> <span>{t('lohn.kk.knappschaft')}</span></label>
-        <label class="field"><span>{t('lohn.gueltig_ab')}</span><input type="date" bind:value={kk.gueltig_ab} required /></label>
+        <label class="field"><span>{t('lohn.gueltig_ab')}</span><input type="date" bind:value={kk.valid_from} required /></label>
         <p><button class="btn">{t('lohn.kk.anlegen')}</button></p>
       </form>
     </details>

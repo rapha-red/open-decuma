@@ -29,7 +29,7 @@
     try {
       // both at once, so the screen never shows the release form of a Meldung already released
       const x = await meldungLesen(id)
-      blatt = x.zustand === 'freigegeben' ? await lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }) : null
+      blatt = x.state === 'freigegeben' ? await lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }) : null
       m = x
     } catch (e) {
       error = e
@@ -44,7 +44,7 @@
   /** Unresolved Bankumsätze of the period (#141): a warning under Soll; under Ist each incoming one needs a reason. */
   const bank = $derived(m?.offene_bankumsaetze ?? [])
   let gruende = $state<Record<string, string>>({})
-  const entfaellt = $derived(m?.zustand === 'entfaellt' || m?.organkreis === 'ja')
+  const entfaellt = $derived(m?.state === 'entfaellt' || m?.organkreis === 'ja')
   /** What keeps the button disabled: a reason of the instance first, then the two checkboxes. */
   const fehlt = $derived.by((): { text: string; href?: string } | null => {
     if (!m) return null
@@ -67,8 +67,8 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { ohne_bankumsaetze: bank.map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
-      warnungen = r.warnungen ?? []
+      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.map((b) => ({ umsatz_id: b.umsatz_id, reason: gruende[b.umsatz_id] })) } : {}) })
+      warnungen = r.warnings ?? []
       await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
       geprueft = false
       await laden()
@@ -123,7 +123,7 @@
 
   {#if !m}
     <main class="col"><Refusal {error} /></main>
-  {:else if m.zustand === 'uebermittelt' && letzte}
+  {:else if m.state === 'uebermittelt' && letzte}
     <main class="col">
       <div class="ok" aria-hidden="true"><svg viewBox="0 0 48 48" width="44" height="44"><circle cx="24" cy="24" r="22" /><path d="M14 25l7 7 14-15" /></svg></div>
       <h1>{t('fertig.titel')}</h1>
@@ -136,7 +136,7 @@
       <Naechster text={m.next_step.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
       <p class="note">{t('fertig.nachher')}</p>
     </main>
-  {:else if m.zustand === 'freigegeben' && blatt}
+  {:else if m.state === 'freigegeben' && blatt}
     <main class="col">
       <div class="head">
         <h1>{t('hand.titel')}</h1>

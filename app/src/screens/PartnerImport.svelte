@@ -50,7 +50,7 @@
     try {
       const r = await command('business_partner.import', { content: datei.inhalt, role: rolle, preview: true, assignment: Object.keys(zuordnung).length ? zuordnung : undefined, kundenart: art() })
       vorschau = r
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       zuordnung = Object.fromEntries(r.columns.map((s) => [s.name, s.feld]))
     } catch (e) {
       error = e

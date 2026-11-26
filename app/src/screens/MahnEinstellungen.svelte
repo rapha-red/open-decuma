@@ -46,16 +46,16 @@
       const r = await command('dunning.configure', {
         stufen: stufen.map((s) => {
           const c = cent(s.gebuehr)
-          return { tage: Number(s.tage), betreff: s.betreff, text: s.text, gebuehr: s.gebuehr.trim() ? (c === null ? s.gebuehr : dezimal(c)) : undefined }
+          return { tage: Number(s.tage), subject: s.betreff, text: s.text, gebuehr: s.gebuehr.trim() ? (c === null ? s.gebuehr : dezimal(c)) : undefined }
         }),
         verzugszinsen: f.verzugszinsen,
-        absender_email: f.absender_email.trim() || undefined,
+        sender_email: f.absender_email.trim() || undefined,
         vor_dem_senden_bestaetigen: f.vor_dem_senden_bestaetigen,
         automatisch_erstellen: f.automatisch_erstellen,
         ...Object.fromEntries(OFFEN.map((k) => [k, f[k]])),
       } as never)
       // Warnings (a fee before Verzug) come with the confirmation, as they arrived.
-      toast([t('ma.gespeichert'), ...((r as { warnungen?: { text: string }[] }).warnungen ?? []).map((w) => w.text)].join(' '))
+      toast([t('ma.gespeichert'), ...((r as { warnings?: { text: string }[] }).warnings ?? []).map((w) => w.text)].join(' '))
       go(close)
     } catch (err) {
       error = err

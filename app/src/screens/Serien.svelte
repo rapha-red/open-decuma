@@ -28,7 +28,7 @@
     { key: 'kunde', label: t('re.kunde'), value: (s) => s.customer },
     { key: 'intervall', label: t('se.intervall'), options: INTERVALLE.map((i) => [i, t(`se.i.${i}` as Key)]), value: (s) => t(`se.i.${s.intervall}` as Key) },
     { key: 'naechster_lauf', label: t('se.naechster'), sort: true, date: true, value: (s) => (s.naechster_lauf ? datum(s.naechster_lauf.date) : '–') },
-    { key: 'zustand', label: t('re.stand'), options: ZUST.map((z) => [z, t(`se.z.${z}` as Key)]), value: (s) => t(`se.z.${s.state}` as Key) },
+    { key: 'state', label: t('re.stand'), options: ZUST.map((z) => [z, t(`se.z.${z}` as Key)]), value: (s) => t(`se.z.${s.state}` as Key) },
     { key: 'betrag', label: t('re.betrag'), value: (s) => (s.naechster_lauf?.brutto != null ? geld(s.naechster_lauf.brutto) : '') },
   ])
   let reload = $state(0)
@@ -64,14 +64,14 @@
     error = null
     try {
       const s = await command('recurring_invoice.create', {
-        kunde_id: f.kunde_id,
+        customer_id: f.kunde_id,
         positionen: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ produkt_id: z.produkt_id, menge: z.menge || '1' })),
         intervall: f.intervall,
         erster_lauf: f.erster_lauf,
-        letzter_tag: f.ohneEnde ? undefined : f.letzter_tag,
+        last_day: f.ohneEnde ? undefined : f.letzter_tag,
         ausstellen: f.ausstellen,
         senden: f.ausstellen && f.senden,
-      } as never)
+      })
       toast(t('se.angelegt'))
       go(`${basis}/${s.recurring_invoice_id}`)
     } catch (err) {
@@ -98,7 +98,7 @@
   {#snippet cell(r, c)}
     {#if c.key === 'kunde'}<a href={`#${basis}/${r.recurring_invoice_id}`}>{r.customer}</a>
     {:else if c.key === 'betrag'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.state)}"><Glosse text={c.value(r)} /></span>
+    {:else if c.key === 'state'}<span class="status {punkt(r.state)}"><Glosse text={c.value(r)} /></span>
     {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
   {#snippet actions(r)}

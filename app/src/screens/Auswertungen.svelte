@@ -68,11 +68,11 @@
   const konten = $derived(plan?.klassen.flatMap((k) => k.konten) ?? [])
 
   const cols = $derived<Col<Bu>[]>([
-    { key: 'nummer', label: t('journal.nr'), sort: true, value: (b) => String(b.number) },
-    { key: 'datum', label: t('journal.datum'), sort: true, date: true, value: (b) => datum(b.date) },
+    { key: 'number', label: t('journal.nr'), sort: true, value: (b) => String(b.number) },
+    { key: 'date', label: t('journal.datum'), sort: true, date: true, value: (b) => datum(b.date) },
     { key: 'text', label: t('journal.text'), main: true, value: (b) => b.text },
     { key: 'konto', label: t('journal.konto'), combo: true, hidden: true, options: konten.map((k) => [k.number, `${k.number} ${k.name}`] as [string, string]), value: () => '' },
-    { key: 'art', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.kind === 'storno' ? t('journal.art.storno') : '') },
+    { key: 'kind', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.kind === 'storno' ? t('journal.art.storno') : '') },
     { key: 'soll', label: t('journal.soll'), num: true, value: (b) => geld(b.soll) },
     { key: 'haben', label: t('journal.haben'), num: true, value: (b) => geld(b.haben) },
   ])
@@ -137,7 +137,7 @@
     <p class="actions left"><button type="button" class="btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'journal.alle_zu' : 'journal.alle_auf')}</button></p>
     <Table label={t('auswertungen.journal')} columns={cols} liste="journal.list" csv="journal.csv" {reload}>
       {#snippet cell(b, c)}
-        {#if c.key === 'nummer'}<span class="mono">{b.number}</span>
+        {#if c.key === 'number'}<span class="mono">{b.number}</span>
         {:else if c.key === 'text'}
           <a href={zeigen(b.buchung_id)} class:storno={b.kind === 'storno'}>{b.kind === 'storno' ? `${t('journal.art.storno')}: ` : ''}{b.text}</a>
           {#if b.rows.length > 2 && !alle}

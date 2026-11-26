@@ -81,8 +81,8 @@
 
   const STATUS = ['offen', 'zugestellt', 'fehlgeschlagen']
   const cols: Col<Schemas['WebhookZustellung']>[] = [
-    { key: 'ereignis_typ', label: t('ereignis.typ'), value: (z) => typText(z.event_type) },
-    { key: 'erstellt_am', label: t('ereignis.zeit'), sort: true, date: true, value: (z) => datum(z.created_at, true) },
+    { key: 'event_type', label: t('ereignis.typ'), value: (z) => typText(z.event_type) },
+    { key: 'created_at', label: t('ereignis.zeit'), sort: true, date: true, value: (z) => datum(z.created_at, true) },
     { key: 'status', label: t('ereignis.status'), options: STATUS.map((x) => [x, t(`zustellung.${x}` as Key)]), value: (z) => t(`zustellung.${z.status}` as Key) },
     { key: 'http_code', label: t('zustellung.ergebnis'), value: (z) => [z.http_code ? `HTTP ${z.http_code}` : '', z.duration_ms != null ? `${z.duration_ms} ms` : '', t(z.attempts === 1 ? 'zustellung.versuch' : 'zustellung.versuche', { n: z.attempts }), z.error ?? ''].filter(Boolean).join(' · ') },
   ]

@@ -42,7 +42,7 @@
     error = null
     try {
       const r = await command('lohnsteuer_anmeldung.release', { period: zeitraum, hash: a.stand_hash, checked: true })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       await command('lohnsteuer_anmeldung.transmit', { period: zeitraum })
       await laden()
     } catch (x) {
