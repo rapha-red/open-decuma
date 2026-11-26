@@ -237,6 +237,8 @@ Commands:
           Record a Command of a Regel that needs a person's confirmation (the Regel engine only).
   betrieb.anlegen
           Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
+  betrieb.buchfuehrungspflicht_mitteilung_setzen
+          Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.
   betrieb.datev_setzen
           Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.
   betrieb.taetigkeit_setzen
@@ -293,6 +295,8 @@ Commands:
           Create or rotate the inbound webhook of the Mandant; the secret is shown once.
   eingang_webhook.lesen
           The inbound webhook of the Mandant (without its secret) and the last refused requests.
+  eingangsrechnung.berichtigung_erhalten
+          The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.
   eingangsrechnung.liste
           The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
   einladung.annehmen
@@ -675,6 +679,8 @@ Commands:
           Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.
   pruefvermerk.liste
           The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.
+  rechnung.als_e_rechnung_berichtigen
+          A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie).
   rechnung.als_gesendet_markieren
           Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
   rechnung.ausgeben
@@ -701,12 +707,18 @@ Commands:
           Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.
   rechnung.vorschau
           The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.
+  rechnung.xml_kopie
+          The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs.
   rechnung.zustimmung_14c_erfassen
           Record the Finanzamt's consent to the correction of tax shown without right (§ 14c Abs. 2 UStG) for a Rechnung reversed with grund unberechtigter_steuerausweis: the day of the notice, a day of the period it names and the amount. Kennzahl 69 keeps the tax until then; the reduction counts with a minus in Kennzahl 69 of that period (a Berichtigung where it is filed).
   rechnungsangaben.lesen
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
   rechnungsangaben.setzen
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
+  rechnungsbesitz.bestaetigen
+          Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
+  rechnungsbesitz.offen
+          The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.
   rechnungspruefung.lesen
           The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
   rechtsform.setzen

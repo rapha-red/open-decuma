@@ -207,6 +207,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("betrieb.anlegen", "Betrieb added", "Betrieb angelegt"),
     (
+        "betrieb.buchfuehrungspflicht_mitteilung_setzen",
+        "Notice of the duty to keep books recorded",
+        "Mitteilung über die Buchführungspflicht eingetragen",
+    ),
+    (
         "betrieb.taetigkeit_setzen",
         "Beginning or end of activity set",
         "Beginn oder Ende der Tätigkeit eingetragen",
@@ -262,6 +267,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "eingang_webhook.anlegen",
         "Eingang webhook created",
         "Webhook für den Eingang angelegt",
+    ),
+    (
+        "eingangsrechnung.berichtigung_erhalten",
+        "Corrected invoice received",
+        "Berichtigte Rechnung eingegangen",
     ),
     ("einladung.annehmen", "Invitation accepted", "Einladung angenommen"),
     (
@@ -668,6 +678,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Push-Benachrichtigungen abonniert",
     ),
     (
+        "rechnung.als_e_rechnung_berichtigen",
+        "Rechnung corrected as e-invoice",
+        "Rechnung als E-Rechnung berichtigt",
+    ),
+    (
         "rechnung.als_gesendet_markieren",
         "Rechnung marked as sent",
         "Rechnung als gesendet markiert",
@@ -701,6 +716,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "rechnungsangaben.setzen",
         "Invoice details set",
         "Rechnungsangaben festgelegt",
+    ),
+    (
+        "rechnungsbesitz.bestaetigen",
+        "Day of receipt of invoices confirmed",
+        "Rechnungseingang bestätigt",
     ),
     ("rechtsform.setzen", "Rechtsform set", "Rechtsform angegeben"),
     ("regel.aendern", "Regel changed", "Regel geändert"),

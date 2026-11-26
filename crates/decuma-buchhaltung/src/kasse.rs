@@ -482,6 +482,8 @@ impl Command for Eintragen {
                     })
                     .collect();
                 let e = Erfassung {
+                    auf_berichtigung_warten: false,
+                    berichtigung_zugang: None,
                     beleg_id: Some(t.beleg_id),
                     eigenbeleg: None,
                     vorgang_id: None,

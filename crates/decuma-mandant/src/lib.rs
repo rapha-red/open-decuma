@@ -67,6 +67,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::PersonAnlegen>(),
         entry::<mandant::BetriebAnlegen>(),
         entry::<mandant::TaetigkeitSetzen>(),
+        entry::<mandant::BuchfuehrungspflichtMitteilung>(),
         entry::<mandant::RechtsformSetzen>(),
         entry::<mandant::MandantLoeschen>(),
         entry::<schluessel::Anlegen>(),

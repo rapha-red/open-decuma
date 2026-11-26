@@ -1178,6 +1178,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/betrieb.buchfuehrungspflicht_mitteilung_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it. */
+        post: operations["betrieb.buchfuehrungspflicht_mitteilung_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/betrieb.datev_setzen": {
         parameters: {
             query?: never;
@@ -1495,6 +1512,23 @@ export interface paths {
         put?: never;
         /** Create or rotate the inbound webhook of the Mandant; the secret is shown once. */
         post: operations["eingang_webhook.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/eingangsrechnung.berichtigung_erhalten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
+        post: operations["eingangsrechnung.berichtigung_erhalten"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3541,6 +3575,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/rechnung.als_e_rechnung_berichtigen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie). */
+        post: operations["rechnung.als_e_rechnung_berichtigen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/rechnung.als_gesendet_markieren": {
         parameters: {
             query?: never;
@@ -3722,6 +3773,23 @@ export interface paths {
         put?: never;
         /** Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term. */
         post: operations["rechnungsangaben.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/rechnungsbesitz.bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
+        post: operations["rechnungsbesitz.bestaetigen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6941,6 +7009,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/rechnung.xml_kopie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs. */
+        post: operations["rechnung.xml_kopie"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/rechnungsangaben.lesen": {
         parameters: {
             query?: never;
@@ -6952,6 +7037,23 @@ export interface paths {
         put?: never;
         /** The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent. */
         post: operations["rechnungsangaben.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/rechnungsbesitz.offen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen. */
+        post: operations["rechnungsbesitz.offen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9403,6 +9505,8 @@ export interface components {
             verlauf: components["schemas"]["Belegdaten"][];
             /** Format: uuid */
             vorgang_id?: string | null;
+            /** @description Booked without Vorsteuer, waiting for the corrected invoice: the missing details. */
+            wartet_auf_berichtigung?: string | null;
         };
         BelegErwartet: {
             /** Format: uuid */
@@ -9625,7 +9729,47 @@ export interface components {
             /** @description One sentence: the first missing value, or that nothing is missing. */
             naechster_schritt: string;
         };
+        BerichtigungErhalten: {
+            /** Format: uuid */
+            buchung_id?: string | null;
+            /** @description When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung. */
+            naechster_schritt?: string | null;
+            /** @description The correction works back to the original's period. */
+            rueckwirkend: boolean;
+            /** Format: uuid */
+            storno_id: string;
+            /**
+             * Format: date
+             * @description The day the Vorsteuer counts on.
+             */
+            vorsteuer_tag?: string | null;
+            zeitraum?: string | null;
+        };
         BerichtigungPayload: {
+            /**
+             * Format: uuid
+             * @description The Beleg of the original invoice, waiting for its correction.
+             */
+            beleg_id: string;
+            /**
+             * @description The details the corrected invoice adds or changes (for example aussteller_steuernummer):
+             *     each field given replaces the captured one, the others stay as captured.
+             * @default null
+             */
+            belegdaten?: components["schemas"]["BelegdatenEingabe"] | null;
+            /**
+             * Format: uuid
+             * @description The corrected invoice as a Beleg, cited by the new Buchung.
+             * @default null
+             */
+            berichtigung_beleg_id?: string | null;
+            /**
+             * Format: date
+             * @description The day the corrected invoice (the document referring to the original's number) arrived.
+             */
+            zugang: string;
+        };
+        BerichtigungPayload2: {
             grund: string;
             /** Format: int32 */
             jahr: number;
@@ -9796,6 +9940,47 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        Besitz: {
+            /** Format: uuid */
+            beleg_id: string;
+            /**
+             * Format: date
+             * @description The Belegdatum, where no Belegdaten are recorded yet (a capture refused for the missing day).
+             * @default null
+             */
+            belegdatum?: string | null;
+            /**
+             * Format: date
+             * @description The Leistungsdatum, likewise.
+             * @default null
+             */
+            leistungsdatum?: string | null;
+            /**
+             * Format: date
+             * @description The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to
+             *     the Eingang in Decuma.
+             */
+            rechnung_erhalten_am: string;
+        };
+        BestaetigenPayload: {
+            /** @description Every Beleg the person confirms, with its day. */
+            belege: components["schemas"]["Besitz"][];
+        };
+        Bestaetigt: {
+            belege: components["schemas"]["Bestaetigter"][];
+        };
+        Bestaetigter: {
+            /** Format: uuid */
+            beleg_id: string;
+            naechster_schritt?: string | null;
+            /** Format: date */
+            rechnung_erhalten_am: string;
+            /** @description The Belegdatum was confirmed as proposed. */
+            vorschlag_bestaetigt: boolean;
+            /** Format: date */
+            vorsteuer_tag: string;
+            zeitraum: string;
+        };
         Bestaetigung: {
             /** Format: uuid */
             bestaetigung_id: string;
@@ -9856,6 +10041,11 @@ export interface components {
         };
         BetriebInfo: {
             bezeichnung: string;
+            /**
+             * Format: date
+             * @description The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
+             */
+            buchfuehrungspflicht_mitteilung_am?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -10639,6 +10829,8 @@ export interface components {
             /** Format: uuid */
             vorgang_id: string;
             waehrung: string;
+            /** @description Booked without Vorsteuer, waiting for the corrected invoice: what is missing. */
+            wartet_auf_berichtigung?: string | null;
             /** @description offen, teilweise, bezahlt, ohne_posten. */
             zahlung: string;
             /** @description The state of the Vorgang. */
@@ -11150,12 +11342,26 @@ export interface components {
         };
         Erfassung: {
             /**
+             * @description The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
+             *     without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
+             *     berichtigte Rechnung" until eingangsrechnung.berichtigung_erhalten.
+             * @default false
+             */
+            auf_berichtigung_warten?: boolean;
+            /**
              * Format: uuid
              * @description The document; or `eigenbeleg` for an entry without one.
              * @default null
              */
             beleg_id?: string | null;
             belegdaten: components["schemas"]["BelegdatenEingabe"];
+            /**
+             * Format: date
+             * @description Set by eingangsrechnung.berichtigung_erhalten when the correction does not work back: the
+             *     day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+             * @default null
+             */
+            berichtigung_zugang?: string | null;
             /**
              * Format: uuid
              * @default null
@@ -13101,6 +13307,11 @@ export interface components {
             uebermittelt: components["schemas"]["Abgegeben"][];
             /** Format: int32 */
             version: number;
+            /**
+             * @description The warnings of the reading (the ten-day rule, buchfuehrungsgrenze_ueberschritten); they
+             *     block nothing.
+             */
+            warnungen: components["schemas"]["Warnung"][];
             zeilen: components["schemas"]["Zeile3"][];
             /** @description wartet_auf_jahresabschluss, entwurf, freigegeben, uebermittelt or berichtigung_noetig. */
             zustand: string;
@@ -15238,6 +15449,28 @@ export interface components {
             pflegeversicherung_mit_zuschlag: string | number;
             zusatzbeitrag: string | number;
         };
+        Mitteilung: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /**
+             * Format: int32
+             * @description The first Wirtschaftsjahr with books, the year after the notice.
+             */
+            buecher_ab?: number | null;
+            /** Format: date */
+            mitteilung_am?: string | null;
+        };
+        MitteilungPayload: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /**
+             * Format: date
+             * @description The day the Finanzamt's notice of the duty to keep books was announced (§ 141 Abs. 2 AO);
+             *     null removes it.
+             * @default null
+             */
+            mitteilung_am?: string | null;
+        };
         Monat: {
             aufwand: string | number;
             ergebnis: string | number;
@@ -15401,6 +15634,9 @@ export interface components {
          *     points but configured rules of the rule data).
          */
         OffenArt: "freigabe" | "schaetzung" | "rueckfrage" | "fachlich";
+        OffeneListe: {
+            belege: components["schemas"]["Offener"][];
+        };
         OffenePostenKurz: {
             altersklassen: unknown;
             summe_forderungen: string | number;
@@ -15413,6 +15649,36 @@ export interface components {
             einlieferung_id: string;
             /** Format: date */
             von?: string | null;
+        };
+        /** @description One Beleg whose day of receipt decides its period. */
+        Offener: {
+            aussteller?: string | null;
+            /** Format: uuid */
+            beleg_id: string;
+            /** Format: date */
+            belegdatum: string;
+            /**
+             * Format: date
+             * @description The day the Beleg came into Decuma.
+             */
+            eingang: string;
+            /** Format: date */
+            leistungsdatum?: string | null;
+            /** @description When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung. */
+            naechster_schritt?: string | null;
+            rechnungsnummer?: string | null;
+            /**
+             * Format: date
+             * @description The proposal: the Belegdatum, valid only once confirmed.
+             */
+            vorschlag: string;
+            /**
+             * Format: date
+             * @description The day the Vorsteuer counts on with the proposal (the later of Leistung and receipt).
+             */
+            vorsteuer_tag: string;
+            /** @description The period that results from the proposal. */
+            zeitraum: string;
         };
         /**
          * @description A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
@@ -18625,6 +18891,12 @@ export interface components {
             steuern: string | number;
             /** Format: date */
             von: string;
+        };
+        XmlDatei: {
+            /** @description The XRechnung (UBL) of the same Rechnung. */
+            inhalt: string;
+            medientyp: string;
+            name: string;
         };
         Zaehler: {
             /** Format: int64 */
@@ -22246,6 +22518,46 @@ export interface operations {
             };
         };
     };
+    "betrieb.buchfuehrungspflicht_mitteilung_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MitteilungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mitteilung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "betrieb.datev_setzen": {
         parameters: {
             query?: never;
@@ -23003,6 +23315,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EingangNeu"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "eingangsrechnung.berichtigung_erhalten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BerichtigungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BerichtigungErhalten"];
                 };
             };
             /** @description Problem */
@@ -25188,7 +25540,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["BerichtigungPayload"];
+                    payload?: components["schemas"]["BerichtigungPayload2"];
                 };
             };
         };
@@ -27817,6 +28169,46 @@ export interface operations {
             };
         };
     };
+    "rechnung.als_e_rechnung_berichtigen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "rechnung.als_gesendet_markieren": {
         parameters: {
             query?: never;
@@ -28248,6 +28640,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rechnungsangaben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnungsbesitz.bestaetigen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BestaetigenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bestaetigt"];
                 };
             };
             /** @description Problem */
@@ -35765,6 +36197,46 @@ export interface operations {
             };
         };
     };
+    "rechnung.xml_kopie": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechnungId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["XmlDatei"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "rechnungsangaben.lesen": {
         parameters: {
             query?: never;
@@ -35792,6 +36264,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rechnungsangaben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "rechnungsbesitz.offen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffeneListe"];
                 };
             };
             /** @description Problem */

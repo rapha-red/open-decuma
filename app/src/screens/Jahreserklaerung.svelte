@@ -12,6 +12,9 @@
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
+  import Warnungen from '../lib/Warnungen.svelte'
+  import { command, query } from '../lib/api'
+  import { toast } from '../lib/toast.svelte'
 
   let { id }: { id: string } = $props()
   const j = $derived(jahrMeldung(id))
@@ -46,6 +49,35 @@
   const ohneWert = $derived(m ? m.zeilen.length - m.zeilen.filter((z) => z.wert !== null).length : 0)
   const blockiert = $derived(wartet || !!m?.nichtUnterstuetzt)
 
+  // § 141 AO: the day the Finanzamt announced its notice; from the following year no EÜR.
+  let mitteilung = $state('')
+  let gespeichert = $state(false)
+  let betriebId = $state('')
+  $effect(() => {
+    if (j?.art !== 'euer') return
+    query('mandant.lesen', {}).then(
+      (ml) => {
+        const b = ml.betriebe[0]
+        betriebId = b?.id ?? ''
+        mitteilung = b?.buchfuehrungspflicht_mitteilung_am ?? ''
+        gespeichert = !!mitteilung
+      },
+      () => {},
+    )
+  })
+  const grenze = $derived(gespeichert || !!m?.warnungen.some((w) => w.code === 'buchfuehrungsgrenze_ueberschritten'))
+  async function mitteilungSpeichern(e: SubmitEvent) {
+    e.preventDefault()
+    error = null
+    try {
+      await command('betrieb.buchfuehrungspflicht_mitteilung_setzen', { betrieb_id: betriebId, mitteilung_am: mitteilung || null })
+      gespeichert = !!mitteilung
+      toast(t('toast.gespeichert'))
+    } catch (err) {
+      error = err
+    }
+  }
+
   // An Angabe: an amount or a value; a yes/no question as two buttons.
   let eingaben = $state<Record<string, { wert: string; grund: string }>>({})
   let busy = $state(false)
@@ -79,6 +111,13 @@
   <Naechster text={m.naechster} attn={m.zustand !== 'uebermittelt'} />
   {#if m.berichtigung}<p class="note attn">{t('je.berichtigung')}</p>{/if}
   {#if m.nichtUnterstuetzt}<p class="note attn" data-testid="nicht-unterstuetzt">{m.nichtUnterstuetzt}</p>{/if}
+  <Warnungen warnungen={m.warnungen} />
+  {#if grenze}
+    <form class="felder" data-testid="mitteilung" onsubmit={mitteilungSpeichern}>
+      <label class="field"><span title={t('euer.mitteilung.tip')}>{t('euer.mitteilung')}</span><input type="date" bind:value={mitteilung} /></label>
+      <button class="btn">{t('euer.mitteilung.speichern')}</button>
+    </form>
+  {/if}
   {#if m.ausgelassen.length}<p class="note" data-testid="ausgelassen">{t('je.ust.ausgelassen', { kennzahlen: m.ausgelassen.join(', ') })}</p>{/if}
 
   {#if j.art === 'ust'}

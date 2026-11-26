@@ -4,7 +4,7 @@
 //! UStDV up to it. A missing datum is a warning naming it; whether Vorsteuer is taken is the
 //! person's decision (the product books none on its own: a Vorschlag waits for "Passt, buchen").
 
-use decuma_commands::{Command, Ctx, Error, Kind};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
@@ -261,6 +261,177 @@ pub fn zeitraeume_nach_berichtigung(rechnung: chrono::NaiveDate, zugang: chrono:
     [rechnung.with_day(1).unwrap(), zugang.with_day(1).unwrap()]
 }
 
+/// Whether a corrected invoice works back (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+/// "Warten auf eine berichtigte Eingangsrechnung", Regel 3; Abschnitt 15.2a Abs. 7 Satz 8 bis 10
+/// UStAE): the original showed the issuer, the recipient, the description of the service, the
+/// Entgelt and the separately shown tax. Then the Vorsteuer counts in the period of the Leistung and
+/// the possession of the original (Satz 15); otherwise from the day the correction arrived (Satz 17).
+pub fn berichtigung_wirkt_zurueck(f: &Felder) -> bool {
+    da(&f.aussteller)
+        && da(&f.empfaenger)
+        && da(&f.leistung)
+        && !f.zeilen.is_empty()
+        && f.zeilen
+            .iter()
+            .all(|z| (z.netto.is_some() || z.brutto.is_some()) && z.steuer.is_some())
+}
+
+/// Marks a Beleg booked without Vorsteuer as waiting for the corrected invoice (Regel 2).
+pub(crate) async fn warten(ctx: &mut Ctx, beleg: Uuid, buchung: Uuid, f: &Felder, brutto: Betrag) -> Result<(), Error> {
+    let fehlend: Vec<&str> = pruefen(f, brutto).fehlend().iter().map(|p| p.angabe).collect();
+    let fehlend = if fehlend.is_empty() {
+        "eine unzutreffende Angabe".to_string()
+    } else {
+        fehlend.join("; ")
+    };
+    sqlx::query(
+        "insert into berichtigung_erwartet (mandant_id, beleg_id, buchung_id, fehlend, actor, erfasst_am)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (beleg_id) do update set buchung_id = excluded.buchung_id, fehlend = excluded.fehlend",
+    )
+    .bind(ctx.target.id())
+    .bind(beleg)
+    .bind(buchung)
+    .bind(&fehlend)
+    .bind(crate::actor_json(ctx)?)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    ctx.warn(
+        "wartet_auf_berichtigte_rechnung",
+        &format!("Booked without Vorsteuer; the Beleg waits for the corrected invoice (missing: {fehlend}). When it arrives, record it with eingangsrechnung.berichtigung_erhalten."),
+        &format!("Ohne Vorsteuer gebucht; der Beleg wartet auf die berichtigte Rechnung (es fehlt: {fehlend}). Wenn sie da ist, trag ihren Eingang ein."),
+    );
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BerichtigungPayload {
+    /// The Beleg of the original invoice, waiting for its correction.
+    pub beleg_id: Uuid,
+    /// The day the corrected invoice (the document referring to the original's number) arrived.
+    pub zugang: chrono::NaiveDate,
+    /// The corrected invoice as a Beleg, cited by the new Buchung.
+    #[serde(default)]
+    pub berichtigung_beleg_id: Option<Uuid>,
+    /// The details the corrected invoice adds or changes (for example aussteller_steuernummer):
+    /// each field given replaces the captured one, the others stay as captured.
+    #[serde(default)]
+    pub belegdaten: Option<crate::erfassung::BelegdatenEingabe>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BerichtigungErhalten {
+    pub storno_id: Uuid,
+    pub buchung_id: Option<Uuid>,
+    /// The correction works back to the original's period.
+    pub rueckwirkend: bool,
+    /// The day the Vorsteuer counts on.
+    pub vorsteuer_tag: Option<chrono::NaiveDate>,
+    pub zeitraum: Option<String>,
+    /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
+    pub naechster_schritt: Option<String>,
+}
+
+/// `eingangsrechnung.berichtigung_erhalten`.
+pub struct BerichtigungEingegangen;
+
+impl Command for BerichtigungEingegangen {
+    const NAME: &'static str = "eingangsrechnung.berichtigung_erhalten";
+    const DESCRIPTION: &'static str = "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = BerichtigungPayload;
+    type Output = BerichtigungErhalten;
+    async fn handle(p: BerichtigungPayload, ctx: &mut Ctx) -> Result<BerichtigungErhalten, Error> {
+        let wartet: Option<Uuid> =
+            sqlx::query_scalar("select buchung_id from berichtigung_erwartet where beleg_id = $1 and zugang is null")
+                .bind(p.beleg_id)
+                .fetch_optional(ctx.db())
+                .await?;
+        let Some(alt) = wartet else {
+            return Err(
+                Error::new(Code::Conflict, "this Beleg does not wait for a corrected invoice")
+                    .de("Dieser Beleg wartet nicht auf eine berichtigte Rechnung.")
+                    .next("Correct the Belegdaten with belegdaten.korrigieren.")
+                    .next_de("Belegdaten korrigieren"),
+            );
+        };
+        let (erfassung, felder): (Option<serde_json::Value>, serde_json::Value) = sqlx::query_as(
+            "select x.erfassung, (select felder from belegdaten where beleg_id = $2 order by erfasst_am desc, id desc limit 1)
+               from buchung x where x.id = $1",
+        )
+        .bind(alt)
+        .bind(p.beleg_id)
+        .fetch_one(ctx.db())
+        .await?;
+        let mut e: crate::erfassung::Erfassung = erfassung
+            .and_then(|v| serde_json::from_value(v).ok())
+            .ok_or_else(|| crate::internal("the waiting Buchung has no capture"))?;
+        let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
+        let zurueck = berichtigung_wirkt_zurueck(&f);
+        if let Some(d) = p.belegdaten {
+            let mut alt = crate::json(&e.belegdaten)?;
+            if let (Some(a), serde_json::Value::Object(neu)) = (alt.as_object_mut(), crate::json(&d)?) {
+                for (k, v) in neu {
+                    let leer = v.is_null() || (k == "zeilen" && v.as_array().is_some_and(Vec::is_empty));
+                    if !leer {
+                        a.insert(k, v);
+                    }
+                }
+            }
+            e.belegdaten = serde_json::from_value(alt).map_err(crate::internal)?;
+        }
+        e.auf_berichtigung_warten = false;
+        e.berichtigung_zugang = (!zurueck).then_some(p.zugang);
+        let s = crate::journal::stornieren(ctx, alt).await?;
+        let neu = crate::erfassung::erfassen(ctx, e, Some(alt), None, None).await?;
+        if let (Some(b), Some(n)) = (p.berichtigung_beleg_id, neu.buchung_id) {
+            sqlx::query(
+                "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+            )
+            .bind(ctx.target.id())
+            .bind(n)
+            .bind(b)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
+        sqlx::query(
+            "update berichtigung_erwartet set zugang = $2, berichtigung_beleg_id = $3, rueckwirkend = $4, neue_buchung_id = $5
+             where beleg_id = $1",
+        )
+        .bind(p.beleg_id)
+        .bind(p.zugang)
+        .bind(p.berichtigung_beleg_id)
+        .bind(zurueck)
+        .bind(neu.buchung_id.unwrap_or(alt))
+        .execute(ctx.db())
+        .await?;
+        let tag: Option<chrono::NaiveDate> = sqlx::query_scalar(
+            "select min(meldedatum) from buchungszeile where buchung_id = $1 and rolle = 'vorsteuer'",
+        )
+        .bind(neu.buchung_id)
+        .fetch_one(ctx.db())
+        .await?;
+        let (zeitraum, naechster_schritt) = match tag {
+            Some(t) => {
+                let (z, n) = crate::rechnungsbesitz::zeitraum_und_schritt(ctx, t).await?;
+                (Some(z), n)
+            }
+            None => (None, None),
+        };
+        Ok(BerichtigungErhalten {
+            storno_id: s.storno_id,
+            buchung_id: neu.buchung_id,
+            rueckwirkend: zurueck,
+            vorsteuer_tag: tag,
+            zeitraum,
+            naechster_schritt,
+        })
+    }
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BelegPayload {
@@ -462,6 +633,8 @@ pub struct Eingangsrechnungszeile {
     pub pruefung: String,
     pub rueckfrage_offen: bool,
     pub buchung_id: Option<Uuid>,
+    /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
+    pub wartet_auf_berichtigung: Option<String>,
 }
 
 const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten {
@@ -482,7 +655,15 @@ const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten
     ]),
 };
 
-type ZeileRow = (Uuid, Uuid, String, serde_json::Value, Option<Uuid>, bool);
+type ZeileRow = (
+    Uuid,
+    Uuid,
+    String,
+    serde_json::Value,
+    Option<Uuid>,
+    bool,
+    Option<String>,
+);
 
 /// `eingangsrechnung.liste`: every Vorgang whose Beleg is an incoming invoice (Belegart rechnung or
 /// kleinbetragsrechnung, or booked as an expense), with its payment state and the check.
@@ -501,7 +682,8 @@ impl Command for EingangsrechnungListe {
                (select x.id from buchung x join buchung_beleg bb on bb.buchung_id = x.id
                 where bb.beleg_id = b.id and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)
                 order by x.nummer desc limit 1),
-               exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen')
+               exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
+             (select w.fehlend from berichtigung_erwartet w where w.beleg_id = b.id and w.zugang is null)
              from vorgang v join beleg b on b.vorgang_id = v.id
              join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
              where b.eigenbeleg is null",
@@ -510,7 +692,7 @@ impl Command for EingangsrechnungListe {
         .await?;
         let alle = crate::zahlung::alle(ctx, chrono::NaiveDate::MAX, None).await?;
         let mut zeilen = vec![];
-        for (vorgang, beleg, zustand, felder, buchung, rf) in rows {
+        for (vorgang, beleg, zustand, felder, buchung, rf, wartet) in rows {
             let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
             let posten = buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b));
             let art = f.belegart.as_ref().map(|x| x.wert);
@@ -547,6 +729,7 @@ impl Command for EingangsrechnungListe {
                 pruefung: pruefung.into(),
                 rueckfrage_offen: rf,
                 buchung_id: buchung,
+                wartet_auf_berichtigung: wartet,
             });
         }
         q.anwenden(zeilen, &SPALTEN)

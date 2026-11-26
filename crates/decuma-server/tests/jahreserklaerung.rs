@@ -851,3 +851,103 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     let (s, r) = i.query(&tg, &mg, "euer.lesen", json!({ "jahr": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
 }
+
+/// The warning buchfuehrungsgrenze_ueberschritten (catalog ja-euer-018 to -020; kb
+/// jahresabschluss/euer-und-anlage-aveuer.md, "Hinweis, wenn eine Grenze des § 141 AO überschritten
+/// ist"): the seeded Freiberuflerin above 80.000 Euro profit gets none; as a Gewerbebetrieb she gets
+/// it and the EÜR is still computed; the recorded notice of the Finanzamt refuses the EÜR from the
+/// following year.
+#[tokio::test]
+async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_year() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let vars = decuma_server::seed(&i.app, "muster-freiberuflerin").await.unwrap();
+    let m = vars["freib"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "mia.muster@example.com", "passwort": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let warnt = |r: &Value| {
+        r["warnungen"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|w| w["code"] == "buchfuehrungsgrenze_ueberschritten")
+            .cloned()
+    };
+    // 30.000 Euro more revenue with 5.700 Euro Umsatzsteuer received: profit 87.114 Euro (line 98).
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% AR-141\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let bel = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.erfassen",
+        json!({ "beleg_id": bel["beleg_id"], "bezahlt": "bank", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Mia Muster", "belegdatum": "2026-11-30", "leistungsdatum": "2026-11-30",
+            "rechnungsnummer": "AR-141", "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "30000.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    let (s, e) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "{e}");
+    assert!(warnt(&e).is_none(), "a Freiberuflerin: no warning {e}");
+    let ml = i.query(&t, &m, "mandant.lesen", json!({})).await.1;
+    let b = &ml["betriebe"][0];
+    i.ok(
+        &t,
+        &m,
+        "betrieb.taetigkeit_setzen",
+        json!({ "betrieb_id": b["id"], "beginn": b["taetigkeit_beginn"], "ende": b["taetigkeit_ende"], "taetigkeitsart": "gewerbebetrieb" }),
+    )
+    .await;
+    let (s, e) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "computed, not refused: {e}");
+    let w = warnt(&e).unwrap_or_else(|| panic!("{e}"));
+    let text = w["text"]
+        .as_str()
+        .or(w["detail"].as_str())
+        .unwrap_or_default()
+        .to_string()
+        + &w.to_string();
+    assert!(
+        text.contains("Der Gewinn dieses Betriebs liegt 2026 bei 87.114,00 Euro und damit über 80.000 Euro."),
+        "{w}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "betrieb.buchfuehrungspflicht_mitteilung_setzen",
+        json!({ "betrieb_id": b["id"], "mitteilung_am": "2026-06-01" }),
+    )
+    .await;
+    assert_eq!(
+        i.query(&t, &m, "mandant.lesen", json!({})).await.1["betriebe"][0]["buchfuehrungspflicht_mitteilung_am"],
+        "2026-06-01"
+    );
+    assert_eq!(i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await.0, 200);
+    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2027 })).await;
+    assert_eq!(s, 403, "{r}");
+    assert!(
+        r["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("Mitteilung des Finanzamts vom 01.06.2026")),
+        "{r}"
+    );
+}

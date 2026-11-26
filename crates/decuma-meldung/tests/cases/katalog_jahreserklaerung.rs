@@ -1388,6 +1388,83 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
+        // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
+        "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {
+            let grenzen = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+                .into_iter()
+                .find(|v| v.0 == Art::Grenze && v.1 == "buchfuehrungspflicht")
+                .and_then(|v| eu::Grenzen141::aus(v.3.as_array()?))
+                .ok_or("rule data grenze buchfuehrungspflicht")?;
+            let jahr = g["jahr"].as_integer().unwrap() as i32;
+            let betriebe: Vec<Value> = match g.get("betriebe") {
+                Some(x) => x.as_array().unwrap().clone(),
+                None => {
+                    let mut t = g["betrieb"].as_table().unwrap().clone();
+                    for k in [
+                        "gewinn_laut_euer",
+                        "gesamtumsatz",
+                        "erhoehte_absetzungen_und_sonderabschreibungen",
+                    ] {
+                        if let Some(x) = g.get(k) {
+                            t.insert(k.into(), x.clone());
+                        }
+                    }
+                    vec![Value::Table(t)]
+                }
+            };
+            let ergebnisse = arr(e, "ergebnis");
+            for (i, bt) in betriebe.iter().enumerate() {
+                let frei = s(bt, "einkunftsart").is_some_and(|x| x.starts_with("selbständige Arbeit"));
+                // The Gesamtumsatz counts the Entgelte received without the Umsatzsteuer.
+                let umsatz = b(bt, "gesamtumsatz")
+                    .or(b(bt, "vereinnahmte_entgelte_netto_19"))
+                    .unwrap_or_default();
+                let u = eu::buchfuehrungsgrenze(
+                    frei,
+                    umsatz,
+                    b(bt, "gewinn_laut_euer").unwrap_or_default(),
+                    b(bt, "erhoehte_absetzungen_und_sonderabschreibungen").unwrap_or_default(),
+                    grenzen,
+                );
+                let soll = ergebnisse.get(i).unwrap_or(e);
+                let warnt = soll
+                    .get("warnung")
+                    .is_some_and(|w| w.as_str().is_some() || w.as_bool() == Some(true));
+                if u.is_empty() == warnt {
+                    diff.push(format!("Betrieb {}: engine {u:?}", i + 1));
+                }
+                if let Some(v) = soll.get("verglichen") {
+                    let ist = u.iter().find(|x| x.groesse == "gewinn").map(|x| (x.betrag, x.grenze));
+                    if ist != Some((b(v, "betrag").unwrap(), b(v, "grenze").unwrap())) {
+                        diff.push(format!("compared: engine {ist:?}"));
+                    }
+                }
+                if let Some(bb) = b(soll, "betriebseinnahmen")
+                    && b(soll, "gesamtumsatz") == Some(umsatz)
+                    && bb <= umsatz
+                {
+                    diff.push("Betriebseinnahmen not above the Gesamtumsatz".into());
+                }
+                if warnt {
+                    let (_, de) = eu::buchfuehrungsgrenze_text(jahr, &u).unwrap_or_default();
+                    for t in [
+                        "über 80.000 Euro",
+                        "ab dem Wirtschaftsjahr nach seiner Mitteilung",
+                        "Handelsgesetzbuch",
+                        "Datum ihrer Bekanntgabe",
+                    ] {
+                        if !de.contains(t) {
+                            diff.push(format!("wording without \"{t}\": {de}"));
+                        }
+                    }
+                    // The EÜR is computed and stays allowed until a notice is recorded.
+                    if !eu::zulaessig(false, false, None, jahr + 1) {
+                        diff.push("EÜR refused without a notice".into());
+                    }
+                }
+            }
+        }
         _ => return Err("no runner".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
@@ -2967,6 +3044,11 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         ],
         // Kleinunternehmer revenue in Zeile 12; the row itself: decuma-erklaerung euer_befehle test.
         "ja-euer-012" => &["abschluss.euer.skr04.4184"],
+        // The limits of § 141 AO: profit above (ja-euer-018), both exactly at the limit (ja-euer-019).
+        "ja-euer-019" => &[
+            "grenze.buchfuehrungspflicht.gesamtumsatz",
+            "grenze.buchfuehrungspflicht.gewinn",
+        ],
         "ja-ebilanz-011" => Box::leak(ebilanz("version").into_boxed_slice()),
         "ja-ebilanz-027" => &["abschluss.ebilanz.abschreibungsart_sofort_und_aufloesung"],
         "ja-steuer-023" => &["abschluss.ertragsteuern.mindestbesteuerung"],

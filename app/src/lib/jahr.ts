@@ -47,6 +47,8 @@ export type Sicht = {
   /** E-Bilanz only: the checks of the run. */
   kontrollen: { pruefung: string; ok: boolean }[]
   abgegeben: { version: number; weg: string; transferticket: string | null; uebermittelt_am: string | null }[]
+  /** The warnings of the reading (for example buchfuehrungsgrenze_ueberschritten of the EÜR). */
+  warnungen: Warnung[]
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,6 +79,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
       zm: r.zusammenfassende_meldungen.filter((d: Differenz) => Number(d.differenz) !== 0),
       kontrollen: [],
       abgegeben: r.uebermittelt,
+      warnungen: r.warnungen ?? [],
     }
   }
   return {
@@ -100,6 +103,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     zm: [],
     abgegeben: r.uebermittelt,
     kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
+    warnungen: r.warnungen ?? [],
   }
 }
 

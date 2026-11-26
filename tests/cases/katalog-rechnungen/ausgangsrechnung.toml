@@ -99,3 +99,24 @@ quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „P
 norm = "§ 14a Abs. 1 Satz 2, Abs. 3 Satz 1 UStG; Abschnitt 14a.1 Abs. 3 Satz 4 UStAE; § 26a Abs. 2 Nr. 1 UStG"
 gegeben = { steuerfall = "innergemeinschaftliche Lieferung", leistung_ausgefuehrt = "2026-07-20", rechnung_ausgestellt = "2026-08-20" }
 erwartet = { rechnung_spaetestens = "2026-08-15", kennzeichnung = "ohne Wochenendverschiebung gerechnet", ausgestellt = true, ordnungswidrigkeit_nach_26a_ustg = false, moeglicher_spaeterer_tag = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "re-ausgang-015"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Nachträglich erzeugte E-Rechnung zu einer ausgestellten sonstigen Rechnung“ (Regel Nummer 1) und Abschnitt „Stichtage der Ausstellungspflicht“ (Nr. 1)"
+norm = "§ 14c Abs. 1, § 27 Abs. 38 Nr. 1 UStG; Abschnitt 14c.1 Abs. 4 Satz 5 bis 7 und Abs. 4a Satz 1 UStAE"
+gegeben = { rechnung = { empfaenger = "im Inland ansässiger Unternehmer, für sein Unternehmen", nummer = "RE-2026-0042", ausstellungsdatum = "2026-10-05", format = "PDF mit Zustimmung des Empfängers", leistung_ausgefuehrt = "2026-09-30", rechnung_uebermittelt = "2026-10-05", netto = "2000.00", steuer = "380.00", steuersatz = "19", angaben = "alle des § 14 Abs. 4 Satz 1 UStG" }, export = { tag = "2026-11-20", format = "XRechnung", pflichtangaben_wie_ausgestellt = true } }
+erwartet = { e_rechnung_pflicht_fuer_den_umsatz = false, xml_erzeugt = true, xml = { rechnungsnummer = "RE-2026-0042", ausstellungsdatum = "2026-10-05", rechnungstyp = "380", netto = "2000.00", steuer = "380.00" }, zustand = "inhaltlich identisches Mehrstück derselben Rechnung", steuer_nach_14c = "0.00", neue_buchung = false, kennzahl_69 = false }
+
+[[fall]]
+id = "re-ausgang-016"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Nachträglich erzeugte E-Rechnung zu einer ausgestellten sonstigen Rechnung“ (Regel Nummer 2) und Abschnitt „Stichtage der Ausstellungspflicht“ (Nr. 2); kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „4.4 Rechnungstypen BT-3“"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 Nr. 2 UStG; § 31 Abs. 5 UStDV; Abschnitt 14.11 Abs. 1 Satz 4 bis 6, Abschnitt 15.2a Abs. 7 Satz 2 und 3 UStAE"
+gegeben = { rechnung = { empfaenger = "im Inland ansässiger Unternehmer, für sein Unternehmen", nummer = "RE-2027-0007", ausstellungsdatum = "2027-02-12", format = "PDF", leistung_ausgefuehrt = "2027-02-10", rechnung_uebermittelt = "2027-02-12", netto = "2000.00", steuer = "380.00", steuersatz = "19" }, gesamtumsatz_vorjahr = "900000.00", export = { tag = "2027-03-01", format = "XRechnung" } }
+erwartet = { e_rechnung_pflicht_fuer_den_umsatz = true, download_derselben_rechnung = false, schritt = "als E-Rechnung berichtigen", xml = { rechnungstyp = "384", bezug_bt25 = "RE-2027-0007", bezug_bt26 = "2027-02-12", neue_rechnungsnummer_noetig = false }, steuer_nach_14c = "0.00", aenderung_der_umsatzsteuer_des_ausstellers = "0.00" }
+
+[[fall]]
+id = "re-ausgang-017"
+quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Nachträglich erzeugte E-Rechnung zu einer ausgestellten sonstigen Rechnung“ (Regel Nummern 1 und 3)"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1, § 14c Abs. 1 UStG; Abschnitt 14c.1 Abs. 4 Satz 5 und 6, Abs. 4a Satz 2 UStAE"
+erwartet_ablehnung = true
+gegeben = { rechnung = { nummer = "RE-2026-0043", ausstellungsdatum = "2026-10-06", format = "PDF mit Zustimmung des Empfängers", leistung_ausgefuehrt = "2026-10-01", anschrift_aussteller_auf_der_rechnung = "Musterweg 1, 12345 Musterstadt" }, stammdaten_heute = { anschrift_aussteller = "Beispielallee 9, 12345 Musterstadt" }, export = { tag = "2026-11-20", format = "XRechnung", verlangt = "mit heutiger Anschrift" } }

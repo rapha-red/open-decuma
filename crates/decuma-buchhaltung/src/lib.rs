@@ -29,6 +29,7 @@ pub mod mahnung;
 pub mod partner;
 pub mod pdf;
 pub mod rechnung;
+pub mod rechnungsbesitz;
 pub mod rechnungspruefung;
 pub mod regeln;
 pub mod serie;
@@ -83,6 +84,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<kasse::Lesen>(),
         entry::<rechnungspruefung::Lesen>(),
         entry::<rechnungspruefung::EingangsrechnungListe>(),
+        entry::<rechnungspruefung::BerichtigungEingegangen>(),
+        entry::<rechnungsbesitz::Offen>(),
+        entry::<rechnungsbesitz::Bestaetigen>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),
@@ -134,6 +138,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<rechnung::Lesen>(),
         entry::<rechnung::ListeAbfrage>(),
         entry::<rechnung::Ausgeben>(),
+        entry::<rechnung::XmlKopie>(),
+        entry::<rechnung::AlsERechnungBerichtigen>(),
         entry::<rechnung::AngabenLesen>(),
         entry::<rechnung::AngabenSetzenCmd>(),
         entry::<rechnung::Senden>(),
