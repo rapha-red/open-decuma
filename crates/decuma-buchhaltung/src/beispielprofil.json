@@ -7,15 +7,15 @@
   "datumsformat": "TT.MM.JJJJ",
   "dezimaltrenner": ",",
   "tausendertrenner": ".",
-  "spalten": {
+  "columns": {
     "buchungstag": 1,
     "valuta": 2,
     "name": 3,
     "iban": 4,
     "verwendungszweck": 5,
-    "betrag": 6,
+    "amount": 6,
     "saldo": 7,
     "bankreferenz": 8
   },
-  "vorzeichen": { "art": "im_betrag" }
+  "vorzeichen": { "kind": "im_betrag" }
 }

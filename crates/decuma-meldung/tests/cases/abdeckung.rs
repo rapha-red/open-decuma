@@ -20,7 +20,6 @@ struct Ausnahmen {
 #[serde(deny_unknown_fields)]
 struct Ausnahme {
     item: String,
-    #[serde(rename = "reason")]
     grund: String,
 }
 

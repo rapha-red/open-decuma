@@ -151,21 +151,17 @@ pub struct Frist {
 /// One entry of the Fristen or holiday rule data (one shape for both files).
 #[derive(Deserialize, Default)]
 pub struct Eintrag {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub tage_nach_ablauf: Option<u64>,
     #[serde(default)]
-    #[serde(rename = "months")]
     pub monate: Option<u32>,
     /// A limit in Euro (Zusammenfassende Meldung: Warenlieferungen per quarter).
     #[serde(default)]
-    #[serde(rename = "amount")]
     pub betrag: Option<decuma_core::Betrag>,
     /// Dauerfristverlängerung: the days the month runs from, as candidates while the rule is
     /// unsettled: `unverschoben` (the end before § 108 Abs. 3 AO) and `verschoben` (after it).
     #[serde(default)]
-    #[serde(rename = "start")]
     pub beginn: Vec<String>,
     #[serde(default)]
     pub norm: Option<String>,
@@ -183,7 +179,6 @@ pub struct Eintrag {
 
 #[derive(Deserialize)]
 pub struct Tag {
-    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub name: String,
 }

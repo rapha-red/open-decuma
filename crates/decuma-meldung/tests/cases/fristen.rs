@@ -14,7 +14,6 @@ use crate::{Fall, Gedeckt};
 struct Gegeben {
     /// `2026-03` or `2026-Q3`; or `fristende` for the shift of one day alone.
     #[serde(default)]
-    #[serde(rename = "period")]
     zeitraum: Option<String>,
     #[serde(default)]
     fristende: Option<NaiveDate>,
@@ -24,7 +23,6 @@ struct Gegeben {
     #[serde(default)]
     dauerfristverlaengerung: bool,
     #[serde(default)]
-    #[serde(rename = "today")]
     heute: Option<NaiveDate>,
 }
 
@@ -34,7 +32,6 @@ struct Erwartet {
     #[serde(default)]
     abgabe_bis: Option<NaiveDate>,
     #[serde(default)]
-    #[serde(rename = "payment_until")]
     zahlung_bis: Option<NaiveDate>,
     /// For `fristende`: the day it moves to.
     #[serde(default)]

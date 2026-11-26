@@ -40,12 +40,9 @@ pub struct BvvEingabe {
 /// form). `None` is NIL.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Bvv {
-    #[serde(rename = "result")]
     pub ergebnis: Betrag,
-    #[serde(rename = "end")]
     pub ende: Betrag,
     pub vorjahr_summe: Option<Betrag>,
-    #[serde(rename = "prior_year")]
     pub vorjahr: Option<Betrag>,
     pub kapitalanpassung: Option<Betrag>,
     pub ausschuettung: Option<Betrag>,
@@ -172,13 +169,11 @@ pub struct Zeile {
     /// The member of the row axis: a position of the Anlagevermögen.
     pub position: String,
     /// Column to value; None is NIL; a column not listed is not in the data set.
-    #[serde(rename = "columns")]
     pub spalten: BTreeMap<&'static str, Option<Betrag>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Anlagenspiegel {
-    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
 }
 

@@ -25,7 +25,6 @@ struct Gegeben {
 #[serde(deny_unknown_fields)]
 struct Erwartet {
     /// The warning codes, in the order the watch gives them.
-    #[serde(rename = "warnings")]
     warnungen: Vec<String>,
 }
 

@@ -84,14 +84,12 @@ fn gleich<T: PartialEq + std::fmt::Debug>(ist: T, soll: T) -> Result<Gedeckt, St
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KategorieSoll {
-    #[serde(rename = "category")]
     kategorie: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct HinweisGegeben {
-    #[serde(rename = "category")]
     kategorie: String,
 }
 
@@ -114,7 +112,6 @@ struct ZeitraumGegeben {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ZeitraumSoll {
-    #[serde(rename = "result")]
     ergebnis: String,
 }
 
@@ -125,7 +122,6 @@ struct ZinsGegeben {
     ab: NaiveDate,
     bis: NaiveDate,
     aufschlag: String,
-    #[serde(rename = "payments")]
     zahlungen: Vec<(NaiveDate, Betrag)>,
     #[serde(default)]
     kosten: Vec<(NaiveDate, Betrag)>,
@@ -135,7 +131,6 @@ struct ZinsGegeben {
 #[serde(deny_unknown_fields)]
 struct ZinsSoll {
     abschnitte: Vec<String>,
-    #[serde(rename = "amount")]
     betrag: String,
     /// Per payment "Datum Kosten Zinsen Hauptforderung".
     #[serde(default)]
@@ -214,7 +209,6 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct G {
-                #[serde(rename = "name")]
                 bezeichnung: String,
             }
             #[derive(Deserialize)]
@@ -283,7 +277,6 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             #[serde(deny_unknown_fields)]
             struct G {
                 syntax: String,
-                #[serde(rename = "file")]
                 datei: String,
                 beleg: erechnung::Beleg,
                 /// A mutation: (from, to) replaced once in the written file.
@@ -360,10 +353,8 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             #[serde(deny_unknown_fields)]
             struct G {
                 leistung: NaiveDate,
-                #[serde(rename = "transmitted")]
                 uebermittelt: NaiveDate,
                 #[serde(default)]
-                #[serde(rename = "prior_year")]
                 vorjahr: Option<Betrag>,
                 zustimmung: bool,
             }
@@ -372,7 +363,6 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             struct E {
                 erlaubt: bool,
                 #[serde(default)]
-                #[serde(rename = "next_step")]
                 naechster_schritt: Option<String>,
             }
             let g: G = gegeben(f)?;
@@ -394,7 +384,6 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             #[serde(deny_unknown_fields)]
             struct G {
                 leistung: NaiveDate,
-                #[serde(rename = "transmitted")]
                 uebermittelt: NaiveDate,
                 elektronisch: bool,
             }
@@ -413,11 +402,9 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct G {
-                #[serde(rename = "reason")]
                 grund: rechnung::Grund,
                 korrektur: bool,
                 #[serde(default)]
-                #[serde(rename = "date")]
                 datum: Option<NaiveDate>,
             }
             #[derive(Deserialize, PartialEq, Debug)]
@@ -458,7 +445,6 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         "ustidnr" if f.id.contains(".format_") => {
             #[derive(Deserialize)]
             struct G {
-                #[serde(rename = "number")]
                 nummer: String,
             }
             #[derive(Deserialize)]
@@ -472,12 +458,10 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         "ustidnr" => {
             #[derive(Deserialize)]
             struct G {
-                #[serde(rename = "answer")]
                 antwort: serde_json::Value,
             }
             #[derive(Deserialize)]
             struct E {
-                #[serde(rename = "result")]
                 ergebnis: String,
                 abweichend: Vec<String>,
             }
@@ -493,7 +477,6 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             struct E {
                 #[serde(default)]
                 ab: Option<NaiveDate>,
-                #[serde(rename = "reason")]
                 grund: String,
             }
             let g: mahnung::Verzugslage = gegeben(f)?;

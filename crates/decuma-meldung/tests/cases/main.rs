@@ -40,7 +40,6 @@ use serde::Deserialize;
 pub struct Fall {
     /// Stable, `<domain>.<topic>.<class>`; ported oracle cases keep their id.
     pub id: String,
-    #[serde(rename = "title")]
     pub titel: String,
     /// The equivalence class, free text.
     #[serde(default)]
@@ -54,7 +53,6 @@ pub struct Fall {
     pub herleitung: Option<String>,
     /// berechnung (default) or format.
     #[serde(default)]
-    #[serde(rename = "kind")]
     pub art: Option<String>,
     /// Coverage items the case proves that are not visible in its given and expected values.
     #[serde(default)]
@@ -70,7 +68,6 @@ pub struct Fall {
     #[serde(default)]
     pub erwartet_status: Option<String>,
     #[serde(default)]
-    #[serde(rename = "reason")]
     pub grund: Option<String>,
     #[serde(default)]
     pub erwartet_ablehnung: Option<Ablehnung>,
@@ -179,7 +176,6 @@ struct FormatGegeben {
     werte: Vec<(String, String)>,
     /// A file of the repository, for an external validator.
     #[serde(default)]
-    #[serde(rename = "file")]
     datei: Option<String>,
 }
 
@@ -263,7 +259,6 @@ struct FormatErwartet {
     #[serde(default)]
     gueltig: bool,
     #[serde(default)]
-    #[serde(rename = "rule")]
     regel: Option<String>,
 }
 

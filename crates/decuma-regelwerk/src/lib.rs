@@ -138,19 +138,14 @@ pub fn verzeichnis(dir: &std::path::Path) -> anyhow::Result<Vec<Datei>> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Kopf {
-    #[serde(rename = "kind")]
     art: Art,
     kennung: String,
-    #[serde(rename = "valid_from")]
     gueltig_ab: Option<toml::value::Datetime>,
-    #[serde(rename = "valid_until")]
     gueltig_bis: Option<toml::value::Datetime>,
     #[serde(default)]
-    #[serde(rename = "source")]
     quelle: QuelleRoh,
     verifikation: Verifikation,
     #[serde(default)]
-    #[serde(rename = "entry")]
     eintrag: Vec<toml::Table>,
 }
 

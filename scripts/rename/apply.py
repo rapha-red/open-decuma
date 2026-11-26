@@ -118,12 +118,16 @@ def serde_rename(path, text):
     lines = text.split('\n')
     out = []
     derived = False
+    schema = False
     i = 0
     while i < len(lines):
         line = lines[i]
         s = line.strip()
         if s.startswith('#[derive(') and re.search(r'\b(Serialize|Deserialize)\b', s):
             derived = True
+            schema = 'JsonSchema' in s
+        elif s.startswith('#[derive(') and 'JsonSchema' in s and derived:
+            schema = True
         m = RE_ITEM.match(line)
         if m and derived and line.rstrip().endswith('{'):
             derived = False
@@ -156,11 +160,18 @@ def serde_rename(path, text):
                     new = scoped.get(f) or F.get(f)
                     a = ' '.join(attrs)
                     final = new or f
-                    if re.search(r'serde\([^)]*\b(rename|flatten|skip)\b(?!_)', a):
+                    if schema and re.search(r'serde\([^)]*\b(rename|flatten|skip)\b(?!_)', a):
                         new = None
                         final = f
                     if new and (new in seen.values() or new in existing):
                         report.append(f'{path}: {name}.{f} -> {new} collides; kept')
+                        new = None
+                    if not schema:
+                        # only types of the public surface (they derive JsonSchema) are renamed; rule data,
+                        # case files and other formats keep their keys: undo an earlier rename
+                        mine = scoped.get(f) or F.get(f)
+                        if mine and body and body[-1].strip() == f'#[serde(rename = "{mine}")]':
+                            body.pop()
                         new = None
                     if new:
                         body.append(f'{fm.group(1)}#[serde(rename = "{new}")]')
@@ -233,7 +244,7 @@ def edit(path, text):
         t = RE_FILTER.sub(lambda m: re.sub(r'(?<![A-Za-z0-9_.])(' + FK + r')(\s*:)', lambda q: F[q.group(1)] + q.group(2), m.group(0)), t)
     if rel.endswith(('.rs', '.ts', '.svelte', '.py', '.md')):
         t = RE_WARN_Q.sub(lambda m: m.group(1) + WARN[m.group(2)] + m.group(1), t)
-    if rel not in NO_KEYS and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith('tests/')) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
+    if rel not in NO_KEYS and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
     if rel.endswith('.rs') and rel not in NO_KEYS:
         t = quoted_all(t)

@@ -113,7 +113,6 @@ fn serde_refusals_get_a_german_sentence_generically() {
     #[serde(deny_unknown_fields)]
     #[allow(dead_code)]
     struct P {
-        #[serde(rename = "amount")]
         betrag: decuma_core::Betrag,
     }
     for v in [

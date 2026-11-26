@@ -112,7 +112,6 @@ struct Envelope {
     #[serde(default = "empty")]
     payload: Value,
     #[serde(default)]
-    #[serde(rename = "rationale")]
     begruendung: Option<String>,
 }
 

@@ -41,11 +41,9 @@ pub struct Konten {
 /// A kind of Rückstellung the Kontenrahmen provides.
 #[derive(Clone, Debug, serde::Deserialize)]
 pub struct RueckstellungArt {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub rueckstellung: String,
     pub aufwand: String,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 

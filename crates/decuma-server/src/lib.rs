@@ -871,9 +871,7 @@ async fn set_clock(State(clock): State<Arc<SettableClock>>, Json(body): Json<Clo
 
 #[derive(serde::Deserialize)]
 struct Seed {
-    #[serde(rename = "time")]
     zeit: DateTime<Utc>,
-    #[serde(rename = "steps")]
     schritte: Vec<Schritt>,
 }
 
@@ -883,7 +881,6 @@ struct Schritt {
     payload: serde_json::Value,
     /// The instance time from this step on.
     #[serde(default)]
-    #[serde(rename = "time")]
     zeit: Option<DateTime<Utc>>,
     /// Variable holding the Account the step acts as; none means anonymous, `system` the
     /// installation itself.
@@ -900,7 +897,6 @@ struct Schritt {
     #[serde(default)]
     merke: std::collections::BTreeMap<String, String>,
     #[serde(default)]
-    #[serde(rename = "rationale")]
     begruendung: Option<String>,
     /// The step is a query (its result only feeds `merke`).
     #[serde(default)]

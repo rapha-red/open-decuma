@@ -44,7 +44,6 @@ pub struct Hinzurechnung {
     pub stille_gesellschaft: Betrag,
     pub miete_beweglich: Betrag,
     pub miete_unbeweglich: Betrag,
-    #[serde(rename = "permissions")]
     pub rechte: Betrag,
 }
 

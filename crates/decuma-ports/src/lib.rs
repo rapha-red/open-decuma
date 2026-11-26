@@ -19,7 +19,6 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Nachricht {
     pub an: String,
-    #[serde(rename = "subject")]
     pub betreff: String,
     pub text: String,
     /// The one link the message carries, for the dev sink and the operator's log.
@@ -37,9 +36,7 @@ pub struct Nachricht {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Anhang {
     pub name: String,
-    #[serde(rename = "media_type")]
     pub medientyp: String,
-    #[serde(rename = "size")]
     pub groesse: usize,
     #[serde(skip)]
     pub inhalt: Vec<u8>,
@@ -274,7 +271,6 @@ impl Lesen for LesungFake {
 /// answer may use. The options are stable keys (an account number, a Kategorie key).
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Frage {
-    #[serde(rename = "question")]
     pub frage: String,
     pub optionen: Vec<String>,
     #[serde(default)]
@@ -386,10 +382,8 @@ impl Entscheiden for EntscheidungFake {
 /// provider's: the engine computes it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HinweisVorschlag {
-    #[serde(rename = "title")]
     pub titel: String,
     pub norm: String,
-    #[serde(rename = "proposal")]
     pub vorschlag: serde_json::Value,
 }
 
@@ -541,13 +535,10 @@ pub struct Bestaetigungsanfrage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub firmenname: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "city")]
     pub ort: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "street")]
     pub strasse: Option<String>,
 }
 

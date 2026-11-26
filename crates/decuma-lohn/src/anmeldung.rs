@@ -105,25 +105,19 @@ impl Periode {
 /// Anmeldungszeitraum, the Kennzahlen left empty.
 #[derive(Deserialize)]
 struct Eintrag {
-    #[serde(rename = "key")]
     schluessel: String,
-    #[serde(rename = "type")]
     typ: String,
     #[serde(default)]
     zeile: Option<u32>,
     #[serde(default)]
-    #[serde(rename = "name")]
     bezeichnung: Option<String>,
     #[serde(default)]
-    #[serde(rename = "reason")]
     grund: Option<String>,
     #[serde(default)]
-    #[serde(rename = "month")]
     monat: Option<String>,
     #[serde(default)]
     vierteljahr: Option<String>,
     #[serde(default)]
-    #[serde(rename = "year")]
     jahr: Option<String>,
 }
 

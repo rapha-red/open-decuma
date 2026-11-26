@@ -147,7 +147,6 @@ struct Strukturiert {
     #[serde(default)]
     beleg: Option<BelegdatenEingabe>,
     #[serde(default)]
-    #[serde(rename = "bank_transactions")]
     bankumsaetze: Option<Value>,
 }
 

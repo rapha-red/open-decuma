@@ -13,9 +13,7 @@ use crate::{actor_json, internal, validation};
 #[derive(Deserialize)]
 struct KursRegel {
     waehrung: String,
-    #[serde(rename = "month")]
     monat: String,
-    #[serde(rename = "exchange_rate")]
     kurs: Betrag,
     fundstelle: String,
 }

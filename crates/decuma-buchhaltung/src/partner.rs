@@ -507,7 +507,6 @@ pub(crate) struct Protokoll {
 async fn ustid_formate(ctx: &mut Ctx) -> Result<Vec<(String, Vec<String>)>, Error> {
     #[derive(Deserialize)]
     struct E {
-        #[serde(rename = "key")]
         schluessel: String,
         formate: Vec<String>,
     }

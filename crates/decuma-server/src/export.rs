@@ -225,7 +225,6 @@ impl Write for Puffer {
 struct Eintrag {
     pfad: String,
     sha256: String,
-    #[serde(rename = "size")]
     groesse: usize,
 }
 

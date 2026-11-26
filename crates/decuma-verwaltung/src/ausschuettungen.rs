@@ -61,10 +61,8 @@ pub struct BuchenPayload {
 struct Eingaben {
     beschluss_am: NaiveDate,
     auszahlungstag: Option<NaiveDate>,
-    #[serde(rename = "amount")]
     betrag: Betrag,
     gesellschafter: Vec<Gesellschafter>,
-    #[serde(rename = "bank_account_id")]
     bankkonto_id: Uuid,
     beleg_id: Uuid,
     beschluss_id: Uuid,

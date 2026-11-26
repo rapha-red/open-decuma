@@ -367,7 +367,6 @@ pub struct Ableitung {
     pub sitz: Sitz,
     pub kundenart: Option<Kundenart>,
     pub ust_idnr: bool,
-    #[serde(rename = "kind")]
     pub art: ProduktArt,
     pub produkt_kategorie: Option<String>,
     pub satz: Option<String>,

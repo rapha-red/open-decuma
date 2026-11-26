@@ -42,7 +42,6 @@ struct KFall {
     erwartet_status: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
-    #[serde(rename = "reason")]
     grund: Option<String>,
     #[serde(default)]
     erwartet_ablehnung: Option<bool>,
@@ -53,7 +52,6 @@ struct KFall {
 struct KGegeben {
     mandant: Mandant,
     #[serde(default)]
-    #[serde(rename = "cases")]
     vorgaenge: Vec<Vorgang>,
     #[serde(default)]
     nur_arithmetik: bool,
@@ -61,7 +59,6 @@ struct KGegeben {
     #[serde(default)]
     eingaben: Vec<toml::Value>,
     #[serde(default)]
-    #[serde(rename = "transmitted")]
     uebermittelt: Option<EinOderViele<Uebermittelt>>,
     /// A Buchung that was wrong from the start, reversed later (kb berichtigte-voranmeldung-und-153-ao.md,
     /// "Fehlerhafte Buchung in einem übermittelten Zeitraum").
@@ -93,7 +90,6 @@ struct KGegeben {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Mandant {
-    #[serde(rename = "kind")]
     art: String,
     besteuerung: String,
     #[serde(default)]
@@ -130,7 +126,6 @@ struct Vorgang {
     nr: u32,
     #[serde(default)]
     gegenpartei: Option<String>,
-    #[serde(rename = "direction")]
     richtung: String,
     #[serde(default)]
     behandlung: Option<String>,
@@ -165,13 +160,11 @@ struct Vorgang {
     #[serde(default)]
     anlagevermoegen: bool,
     #[serde(default)]
-    #[serde(rename = "payments")]
     zahlungen: Vec<KZahlung>,
     #[serde(default)]
     vorsteuerabzug: Option<String>,
     /// Mixed use: the assignment of an asset to the business (no input of the product).
     #[serde(default)]
-    #[serde(rename = "assignment")]
     zuordnung: Option<String>,
     #[serde(default)]
     zu_vorgang: Option<u32>,
@@ -180,14 +173,12 @@ struct Vorgang {
     #[serde(default)]
     vereinbart_am: Option<NaiveDate>,
     #[serde(default)]
-    #[serde(rename = "posted_at")]
     gebucht_am: Option<NaiveDate>,
     #[serde(default)]
     erkannt_am: Option<NaiveDate>,
     #[serde(default)]
     betrag_fremdwaehrung: Option<String>,
     #[serde(default)]
-    #[serde(rename = "exchange_rate")]
     kurs: Option<String>,
     #[serde(default)]
     anzahlung: bool,
@@ -198,7 +189,6 @@ struct Vorgang {
     /// Kleinunternehmer cases: the amount of a Rechnung and the Skonto deducted at payment.
     #[serde(default)]
     #[allow(dead_code)]
-    #[serde(rename = "amount")]
     betrag: Option<Betrag>,
     #[serde(default)]
     #[allow(dead_code)]
@@ -232,23 +222,19 @@ struct Vorgang {
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct KZahlung {
-    #[serde(rename = "date")]
     datum: NaiveDate,
     #[serde(alias = "betrag")]
     brutto: Betrag,
     /// A refund to the customer (Kleinunternehmer cases).
     #[serde(default)]
     #[allow(dead_code)]
-    #[serde(rename = "kind")]
     art: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Auszahlung {
-    #[serde(rename = "date")]
     datum: NaiveDate,
-    #[serde(rename = "amount")]
     betrag: Betrag,
 }
 
@@ -272,7 +258,6 @@ impl<T> EinOderViele<T> {
 #[serde(deny_unknown_fields)]
 struct Fehlbuchung {
     zu_vorgang: u32,
-    #[serde(rename = "posted_at")]
     gebucht_am: NaiveDate,
     gebucht_als: String,
     #[serde(default)]
@@ -289,18 +274,14 @@ struct Fehlbuchung {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Jahreserklaerung {
-    #[serde(rename = "year")]
     jahr: String,
-    #[serde(rename = "transmitted_on")]
     uebermittelt_am: NaiveDate,
 }
 
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Uebermittelt {
-    #[serde(rename = "period")]
     zeitraum: String,
-    #[serde(rename = "transmitted_on")]
     uebermittelt_am: NaiveDate,
     kennzahlen: BTreeMap<String, String>,
 }
@@ -308,7 +289,6 @@ struct Uebermittelt {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Eingetragen {
-    #[serde(rename = "period")]
     zeitraum: String,
     kennzahlen: BTreeMap<String, Betrag>,
 }
@@ -323,23 +303,19 @@ struct Svz {
     #[serde(default)]
     angemeldet_am: Option<NaiveDate>,
     #[serde(default)]
-    #[serde(rename = "paid")]
     gezahlt: Option<bool>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Periode {
-    #[serde(rename = "period")]
     zeitraum: String,
     #[allow(dead_code)]
-    #[serde(rename = "cases")]
     vorgaenge: Vec<u32>,
     #[serde(default)]
     kennzahlen: Vec<Kz>,
     #[serde(default)]
     #[allow(dead_code)]
-    #[serde(rename = "result")]
     ergebnis: Option<String>,
     #[serde(default)]
     abgabe: Option<bool>,
@@ -365,18 +341,15 @@ struct Kz {
     #[serde(default)]
     exakt: Option<Betrag>,
     #[serde(default)]
-    #[serde(rename = "date")]
     datum: Option<String>,
     #[serde(default)]
     status: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
-    #[serde(rename = "reason")]
     grund: Option<String>,
     /// For an open field: true, the engine must ask (block the period); false, open but harmless,
     /// the field is not compared.
     #[serde(default)]
-    #[serde(rename = "question")]
     rueckfrage: Option<bool>,
 }
 
@@ -384,7 +357,6 @@ struct Kz {
 #[serde(deny_unknown_fields)]
 struct Abweichungen {
     #[serde(default)]
-    #[serde(rename = "deviation")]
     abweichung: Vec<Abweichung>,
 }
 

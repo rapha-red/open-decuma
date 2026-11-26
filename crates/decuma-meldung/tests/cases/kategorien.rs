@@ -26,9 +26,7 @@ struct Fall {
     #[serde(default)]
     erwartet_status: Option<String>,
     #[serde(default)]
-    #[serde(rename = "reason")]
     grund: Option<String>,
-    #[serde(rename = "name")]
     bezeichnung: Bezeichnung,
     gegeben: Gegeben,
     #[serde(default)]
@@ -39,13 +37,11 @@ struct Fall {
 struct Bezeichnung {
     urteil: String,
     #[serde(default)]
-    #[serde(rename = "proposal")]
     vorschlag: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct Gegeben {
-    #[serde(rename = "category")]
     kategorie: String,
 }
 
@@ -56,7 +52,6 @@ struct Erwartet {
     steuersatz: Option<String>,
     /// The treatment the Kategorie preselects ("Vorsteuer nach Beleg").
     #[serde(default)]
-    #[serde(rename = "proposal")]
     vorschlag: Option<String>,
     kennzahlen: Vec<Kz>,
     zusammenfassende_meldung: bool,
@@ -69,13 +64,11 @@ struct Erwartet {
 
 #[derive(Deserialize)]
 struct Kz {
-    #[serde(rename = "role")]
     rolle: String,
     #[serde(default)]
     kz: Option<String>,
     /// Only under a condition (a tax shown on the Beleg).
     #[serde(default)]
-    #[serde(rename = "condition")]
     bedingung: Option<String>,
 }
 

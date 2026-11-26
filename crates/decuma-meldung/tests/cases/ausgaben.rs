@@ -51,7 +51,6 @@ pub fn wahl(s: &str) -> Option<Wahl> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rest {
-    #[serde(rename = "remainder")]
     rest: Betrag,
 }
 

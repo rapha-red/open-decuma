@@ -22,7 +22,6 @@ use crate::{Fall, Gedeckt};
 #[serde(deny_unknown_fields)]
 pub struct Gegeben {
     /// `2026-03` or `2026-Q1`.
-    #[serde(rename = "period")]
     pub zeitraum: String,
     /// soll (default) or ist.
     #[serde(default)]
@@ -51,7 +50,6 @@ pub struct Gegeben {
 #[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Buchung {
-    #[serde(rename = "key")]
     pub schluessel: String,
     #[serde(default)]
     pub netto: Option<Betrag>,
@@ -66,7 +64,6 @@ pub struct Buchung {
     #[serde(default)]
     pub leistung: Option<NaiveDate>,
     #[serde(default)]
-    #[serde(rename = "invoice")]
     pub rechnung: Option<NaiveDate>,
     /// The day the invoice came into possession, as stated.
     #[serde(default)]
@@ -81,11 +78,9 @@ pub struct Buchung {
     pub vorsteuer_abziehbar: Option<bool>,
     /// sofort: paid on the Rechnung date (bank or cash); default noch offen.
     #[serde(default)]
-    #[serde(rename = "paid")]
     pub bezahlt: Option<String>,
     /// Later payments of a Forderung (gross; the last without amount takes the rest).
     #[serde(default)]
-    #[serde(rename = "payment")]
     pub zahlung: Vec<Zahlung>,
     /// Reversed by a Storno on this day.
     #[serde(default)]
@@ -102,10 +97,8 @@ pub struct Buchung {
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Zahlung {
-    #[serde(rename = "date")]
     pub datum: NaiveDate,
     #[serde(default)]
-    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// A payment captured wrongly and reversed on this day (journal::storno keeps its days).
     #[serde(default)]
@@ -123,7 +116,6 @@ struct Erwartet {
     exakt: BTreeMap<String, Betrag>,
     /// Failed checks as `code:kennzahl`.
     #[serde(default)]
-    #[serde(rename = "checks")]
     pruefungen: Vec<String>,
 }
 

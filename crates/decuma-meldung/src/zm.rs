@@ -30,15 +30,12 @@ const FORMULAR: &str = "zm";
 #[derive(Clone, Debug, Deserialize)]
 pub struct Art {
     /// L, S or D: the letter of the kind in the official data set.
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub kennzahl: String,
     /// Counts for the limit of the monthly Meldezeitraum (§ 18a Abs. 1 Satz 2 UStG).
     pub grenze: bool,
-    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub norm: String,
-    #[serde(rename = "selection")]
     pub auswahl: Vec<Auswahl>,
 }
 

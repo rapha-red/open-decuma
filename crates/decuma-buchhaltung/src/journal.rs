@@ -2044,27 +2044,20 @@ const JOURNAL: Spalten = Spalten {
 /// One CSV row per Buchungszeile.
 #[derive(Serialize)]
 struct CsvZeile {
-    #[serde(rename = "number")]
     nummer: i64,
-    #[serde(rename = "date")]
     datum: NaiveDate,
     text: String,
     pos: i32,
     konto: String,
     konto_bezeichnung: Option<String>,
-    #[serde(rename = "page")]
     seite: Seite,
-    #[serde(rename = "amount")]
     betrag: Betrag,
     steuerschluessel: Option<String>,
-    #[serde(rename = "role")]
     rolle: Option<Rolle>,
     meldedatum: Option<NaiveDate>,
     belege: String,
     betrieb_id: Uuid,
-    #[serde(rename = "kind")]
     art: String,
-    #[serde(rename = "search_text")]
     suchtext: String,
 }
 

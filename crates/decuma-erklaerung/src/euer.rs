@@ -243,9 +243,7 @@ pub fn zulaessig(kapitalgesellschaft: bool, freiberuflich: bool, mitteilung: Opt
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Ueberschritten {
     /// `gesamtumsatz` or `gewinn`.
-    #[serde(rename = "size")]
     pub groesse: &'static str,
-    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub grenze: Betrag,
 }

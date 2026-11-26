@@ -29,9 +29,7 @@ pub struct Grenzwerte {
 
 #[derive(Deserialize)]
 struct Eintrag {
-    #[serde(rename = "key")]
     schluessel: String,
-    #[serde(rename = "amount")]
     betrag: Betrag,
 }
 

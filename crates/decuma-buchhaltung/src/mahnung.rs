@@ -326,7 +326,6 @@ impl Zinsdaten {
 
 #[derive(Deserialize)]
 pub struct ZinsEintrag {
-    #[serde(rename = "key")]
     pub schluessel: String,
     pub satz: Betrag,
 }
@@ -415,7 +414,6 @@ pub struct Zinsaufstellung {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Verzugslage {
-    #[serde(rename = "due")]
     pub faellig: NaiveDate,
     /// The due date was agreed as a calendar date (§ 286 Abs. 2 Nr. 1 BGB).
     #[serde(default)]
