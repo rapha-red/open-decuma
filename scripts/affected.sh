@@ -24,6 +24,11 @@ if [ "$app" = 1 ] || { [ "$level" = affected ] && [ -n "$specs" ]; }; then
   [ -d app/node_modules ] || step npm-ci bash -c 'cd app && npm ci --silent'
 fi
 [ "$app" = 1 ] && step app-check bash -c 'cd app && npm run check'
+git diff --name-only "$(git merge-base "$base" HEAD)" -- scripts/affected.py scripts/affected.map | grep -q . && step affected-selftest python3 scripts/affected.py selftest "$base"
+# A Regelwerk version never changes in place (ADR 0016): against base and the merge base.
+if [ "$regel" = 1 ] || git diff --name-only "$(git merge-base "$base" HEAD)" -- scripts/regelwerk-versionen.py | grep -q .; then
+  step regelwerk-versionen bash -c "python3 scripts/regelwerk-versionen.py selftest && python3 scripts/regelwerk-versionen.py $base \$(git merge-base $base HEAD)"
+fi
 [ "$level" = check ] && { step_end; exit 0; }
 
 # shellcheck disable=SC2086
