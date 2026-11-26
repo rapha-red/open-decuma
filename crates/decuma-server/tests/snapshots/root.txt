@@ -612,7 +612,7 @@ Commands:
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft
-          Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
+          Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
   mandant.exportieren
           Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.
   mandant.lesen

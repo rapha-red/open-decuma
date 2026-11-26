@@ -1967,6 +1967,8 @@ pub struct Belegzeile {
     pub belegart: Option<Belegart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belegdatum: Option<chrono::NaiveDate>,
+    /// From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its
+    /// Buchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<rust_decimal::Decimal>,
     pub buchung_ids: Vec<uuid::Uuid>,
@@ -1983,6 +1985,10 @@ pub struct Belegzeile {
     /// For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warum_offen: Option<String>,
+    /// A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was
+    /// paid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zahlung: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2031,7 +2037,7 @@ pub struct Bereitschaft {
     /// Why it is or is not filed, where that is not the plain rule; one sentence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
-    /// The filing: umsatzsteuer_voranmeldung.
+    /// The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss.
     pub meldung: String,
     /// One sentence: the first missing value, or that nothing is missing.
     pub naechster_schritt: String,
@@ -4372,7 +4378,7 @@ pub enum FaultKind {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fehlend {
-    /// steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum.
+    /// steuernummer, finanzamt, besteuerungsart, voranmeldungszeitraum, registergericht or registernummer.
     pub feld: String,
     /// What is missing and why the filing needs it, in the caller's language.
     pub text: String,
@@ -11184,7 +11190,13 @@ pub struct Vorgangszeile {
     pub betrag: Option<rust_decimal::Decimal>,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub erstellt_von: serde_json::Value,
+    /// The Kategorie of the first line of the Belegdaten (kategorie.liste names it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kategorie: Option<String>,
     pub naechster_schritt: Schritt2,
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quelle: Option<String>,
     pub rueckfrage_offen: bool,
     pub vorgang_id: uuid::Uuid,
     /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
@@ -16212,7 +16224,7 @@ impl crate::Client {
     pub async fn mahnwesen_einstellungen(&self, payload: &Leer4) -> Result<Mahnwesen, crate::Error> {
         self.query("mahnwesen.einstellungen", payload).await
     }
-    /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
+    /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
     pub async fn mandant_bereitschaft(&self, payload: &Leer16) -> Result<Vec<Bereitschaft>, crate::Error> {
         self.query("mandant.bereitschaft", payload).await
     }

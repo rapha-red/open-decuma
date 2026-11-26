@@ -955,12 +955,16 @@ pub struct Vorgangszeile {
     pub rueckfrage_offen: bool,
     pub beleg_ids: Vec<Uuid>,
     pub erstellt_von: Value,
+    /// The Kategorie of the first line of the Belegdaten (kategorie.liste names it).
+    pub kategorie: Option<String>,
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    pub quelle: Option<String>,
 }
 
 const EINGANG: Spalten = Spalten {
     text: &["zeile"],
     datum: Some("erstellt_am"),
-    kategorien: &["zustand"],
+    kategorien: &["zustand", "quelle", "kategorie"],
     sortierbar: &["erstellt_am", "betrag", "zustand"],
     csv: Some(&[
         "vorgang_id",
@@ -970,6 +974,8 @@ const EINGANG: Spalten = Spalten {
         "waehrung",
         "erstellt_am",
         "rueckfrage_offen",
+        "kategorie",
+        "quelle",
     ]),
 };
 
@@ -983,6 +989,7 @@ type VorgangRow = (
     Option<DateTime<Utc>>,
     bool,
     Option<Value>,
+    Option<String>,
     Option<String>,
 );
 
@@ -1036,7 +1043,10 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
            (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
-           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1)
+           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
+           case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
+             (select case e.kanal when 'app' then 'upload' when 'email' then 'email' when 'datei_import' then 'bank' else 'api' end
+              from beleg b join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
@@ -1046,7 +1056,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     let mut zeilen: Vec<Vorgangszeile> = rows
         .into_iter()
         .map(
-            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext)| {
+            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext, quelle)| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
                 let bz = bezug.unwrap_or(Value::Null);
@@ -1080,6 +1090,12 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     rueckfrage_offen: offen,
                     beleg_ids: belege.unwrap_or_default(),
                     erstellt_von,
+                    kategorie: f
+                        .zeilen
+                        .first()
+                        .and_then(|z| z.kategorie.as_ref())
+                        .map(|k| k.wert.clone()),
+                    quelle,
                 }
             },
         )
@@ -1537,7 +1553,12 @@ pub struct Belegzeile {
     pub aussteller: Option<String>,
     pub belegdatum: Option<NaiveDate>,
     pub rechnungsnummer: Option<String>,
+    /// From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its
+    /// Buchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.
     pub brutto: Option<Betrag>,
+    /// A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was
+    /// paid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.
+    pub zahlung: Option<String>,
     /// gebucht, ohne_buchung, erledigt or abgelegt (a Mandant without Betrieb).
     pub status: String,
     /// For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet.
@@ -1551,7 +1572,7 @@ pub struct Belegzeile {
 const BELEGE: Spalten = Spalten {
     text: &["aussteller", "rechnungsnummer", "nummer"],
     datum: Some("eingang_am"),
-    kategorien: &["status", "belegart"],
+    kategorien: &["status", "belegart", "zahlung"],
     sortierbar: &["eingang_am", "belegdatum", "brutto", "nummer"],
     csv: Some(&[
         "nummer",
@@ -1561,6 +1582,7 @@ const BELEGE: Spalten = Spalten {
         "belegdatum",
         "rechnungsnummer",
         "brutto",
+        "zahlung",
         "status",
         "warum_offen",
     ]),
@@ -1598,12 +1620,57 @@ impl Command for BelegeListe {
         )
         .fetch_all(ctx.db())
         .await?;
+        // The money side of the Buchungen (Bank, Kasse, Forderungen, Verbindlichkeiten, Gesellschafter):
+        // the larger of its Soll and Haben is what the Beleg was about; the Posten say whether it is paid.
+        let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.7.first().copied()).collect();
+        let mut geld: std::collections::HashMap<Uuid, (Betrag, Betrag, bool)> = Default::default();
+        let mut posten = vec![];
+        if !gebucht.is_empty() {
+            let zeilen: Vec<(Uuid, String, String, Betrag)> = sqlx::query_as(concat!(
+                "with rolle as (",
+                crate::zahlung::rollen!(),
+                ") select l.buchung_id, ro.rolle, l.seite, sum(l.betrag) from buchungszeile l
+                   join buchung x on x.id = l.buchung_id join rolle ro on ro.betrieb_id = x.betrieb_id and ro.konto = l.konto
+                   where l.buchung_id = any($1)
+                     and ro.rolle in ('bank', 'kasse', 'forderungen', 'verbindlichkeiten', 'gesellschafter', 'privateinlage')
+                   group by 1, 2, 3",
+            ))
+            .bind(&gebucht)
+            .fetch_all(ctx.db())
+            .await?;
+            for (b, rolle, seite, betrag) in zeilen {
+                let e = geld.entry(b).or_insert((Betrag::ZERO, Betrag::ZERO, false));
+                if seite == "soll" {
+                    e.0 += betrag
+                } else {
+                    e.1 += betrag
+                }
+                e.2 |= !matches!(rolle.as_str(), "forderungen" | "verbindlichkeiten");
+            }
+            posten = crate::zahlung::alle(ctx, NaiveDate::MAX, None).await?;
+        }
         let zeilen = rows
             .into_iter()
             .map(
                 |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen)| {
                     let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-                    let brutto = f.brutto_gesamt();
+                    let art = if eigen.is_some() {
+                        Some(Belegart::Eigenbeleg)
+                    } else {
+                        f.belegart.as_ref().map(|x| x.wert)
+                    };
+                    let rechnungsartig = !matches!(art, Some(Belegart::Eigenbeleg | Belegart::Kontoauszug));
+                    let buchung = buchungen.first().filter(|_| rechnungsartig);
+                    let bewegt = buchung.and_then(|b| geld.get(b));
+                    let brutto = f
+                        .brutto_gesamt()
+                        .or_else(|| bewegt.map(|g| g.0.max(g.1)).filter(|b| !b.is_zero()));
+                    let zahlung = buchung.and_then(|b| match posten.iter().find(|p| p.buchung_id == *b) {
+                        Some(p) if p.rest <= Betrag::ZERO => Some("bezahlt"),
+                        Some(p) if p.rest < p.betrag => Some("teilweise"),
+                        Some(_) => Some("offen"),
+                        None => bewegt.filter(|g| g.2).map(|_| "bezahlt"),
+                    });
                     let status = if !buchungen.is_empty() {
                         "gebucht"
                     } else if vorgang_id.is_none() && eigen.is_none() {
@@ -1625,11 +1692,8 @@ impl Command for BelegeListe {
                         beleg_id: id,
                         nummer,
                         eingang_am,
-                        belegart: if eigen.is_some() {
-                            Some(Belegart::Eigenbeleg)
-                        } else {
-                            f.belegart.map(|x| x.wert)
-                        },
+                        belegart: art,
+                        zahlung: zahlung.map(String::from),
                         aussteller: f.aussteller.map(|x| x.wert),
                         belegdatum: f.belegdatum.map(|x| x.wert),
                         rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),

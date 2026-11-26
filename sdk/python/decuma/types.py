@@ -1155,6 +1155,7 @@ class Belegzeile(TypedDict):
     status: str
     vorgang_id: NotRequired[str | None]
     warum_offen: NotRequired[str | None]
+    zahlung: NotRequired[str | None]
 
 
 class Benachrichtigung(TypedDict):
@@ -6908,7 +6909,9 @@ class Vorgangszeile(TypedDict):
     betrag: NotRequired[Decimal | str | None]
     erstellt_am: str
     erstellt_von: Any
+    kategorie: NotRequired[str | None]
     naechster_schritt: Schritt2
+    quelle: NotRequired[str | None]
     rueckfrage_offen: bool
     vorgang_id: str
     waehrung: NotRequired[str | None]
@@ -10342,7 +10345,7 @@ class Methods:
         return self.query("mahnwesen.einstellungen", payload)
 
     def mandant_bereitschaft(self, payload: Leer16 | None = None) -> list[Bereitschaft]:
-        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung)."
+        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG)."
         return self.query("mandant.bereitschaft", payload)
 
     def mandant_lesen(self, payload: Leer16 | None = None) -> MandantInfo:

@@ -6711,7 +6711,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung). */
+        /** Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG). */
         post: operations["mandant.bereitschaft"];
         delete?: never;
         options?: never;
@@ -9664,6 +9664,10 @@ export interface components {
             belegart?: components["schemas"]["Belegart"] | null;
             /** Format: date */
             belegdatum?: string | null;
+            /**
+             * @description From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its
+             *     Buchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.
+             */
             brutto?: string | number | null;
             buchung_ids: string[];
             /** Format: date-time */
@@ -9679,6 +9683,11 @@ export interface components {
             vorgang_id?: string | null;
             /** @description For ohne_buchung: noch_nicht_erfasst, rueckfrage_offen or vorschlag_wartet. */
             warum_offen?: string | null;
+            /**
+             * @description A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was
+             *     paid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.
+             */
+            zahlung?: string | null;
         };
         Benachrichtigung: {
             anlass: string;
@@ -9723,7 +9732,7 @@ export interface components {
             fehlend: components["schemas"]["Fehlend"][];
             /** @description Why it is or is not filed, where that is not the plain rule; one sentence. */
             grund?: string | null;
-            /** @description The filing: umsatzsteuer_voranmeldung. */
+            /** @description The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss. */
             meldung: string;
             /** @description One sentence: the first missing value, or that nothing is missing. */
             naechster_schritt: string;
@@ -12039,7 +12048,7 @@ export interface components {
         };
         FaultKind: "content" | "previous" | "gap";
         Fehlend: {
-            /** @description steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum. */
+            /** @description steuernummer, finanzamt, besteuerungsart, voranmeldungszeitraum, registergericht or registernummer. */
             feld: string;
             /** @description What is missing and why the filing needs it, in the caller's language. */
             text: string;
@@ -18476,7 +18485,11 @@ export interface components {
             /** Format: date-time */
             erstellt_am: string;
             erstellt_von: unknown;
+            /** @description The Kategorie of the first line of the Belegdaten (kategorie.liste names it). */
+            kategorie?: string | null;
             naechster_schritt: components["schemas"]["Schritt2"];
+            /** @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook). */
+            quelle?: string | null;
             rueckfrage_offen: boolean;
             /** Format: uuid */
             vorgang_id: string;
