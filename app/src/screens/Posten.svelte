@@ -29,6 +29,7 @@
   const f = $state({ datum: heute(), betrag: '', weg: 'bank' as 'bank' | 'bar' | 'privat_ausgelegt', konto: '' })
   let erfassen = $state(false)
   let ausfall = $state(false)
+  const ausgebucht = $derived((p as unknown as { ausfall?: { buchung_id: string; datum: string; betrag: string } | null } | null)?.ausfall ?? null)
   let busy = $state(false)
 
   async function laden() {
@@ -85,6 +86,7 @@
       <div class="fact"><dt>{t('op.gezahlt.label')}</dt><dd class="betrag">{geld(p.gezahlt)}</dd></div>
       <div class="fact"><dt>{t('op.rest')}</dt><dd class="betrag" data-testid="rest">{geld(p.rest)}</dd></div>
       <div class="fact"><dt>{t('op.datum')}</dt><dd>{datum(p.datum)}{p.leistungsdatum && p.leistungsdatum !== p.datum ? ` · ${t('beleg.feld.leistungsdatum')} ${datum(p.leistungsdatum)}` : ''}</dd></div>
+      {#if ausgebucht}<div class="fact"><dt>{t('opd.aus')}</dt><dd><a href={href(`/auswertungen/journal/${ausgebucht.buchung_id}`)} data-testid="ausfall">{geld(ausgebucht.betrag)} · {datum(ausgebucht.datum)}</a></dd></div>{/if}
       <div class="fact"><dt>{t('op.alter')}</dt><dd>{t('op.tage', { n: p.alter_tage })}</dd></div>
       <div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.nummer })}</a></dd></div>
       {#if p.beleg_ids.length}<div class="fact"><dt>{t('nav.belege')}</dt><dd>{#each p.beleg_ids as b, i (b)}<a href={href(`/belege/alle/${b}`)}>{p.rechnungsnummer && i === 0 ? p.rechnungsnummer : t('op.beleg_ansehen')}</a> {/each}</dd></div>{/if}

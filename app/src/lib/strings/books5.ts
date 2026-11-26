@@ -21,6 +21,7 @@ export const BOOKS5 = {
   'opd.aus.befugnis.keine': { de: 'Keine davon', en: 'None of these' },
   'opd.aus.begruendung': { de: 'Begründung', en: 'Reason in your words' },
   'opd.aus.begruendung.bsp': { de: 'z. B. Beschluss des Amtsgerichts vom …', en: 'e.g. court order of …' },
+  'op.zustand.ausgebucht': { de: 'ausgebucht', en: 'written off' },
   'opd.aus.gebucht': { de: 'Forderungsausfall gebucht.', en: 'Forderungsausfall booked.' },
   // Feststellungserklärung of a Personengesellschaft: announced only (kb
   // jahresabschluss/feststellungserklaerung-personengesellschaft.md).
