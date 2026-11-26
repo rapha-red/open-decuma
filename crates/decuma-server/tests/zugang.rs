@@ -1363,7 +1363,7 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
     );
     let (_, _, en) = raw(&i, "/v1/commands/session.sign_in", &[("accept-language", "en")], falsch).await;
     assert_eq!(en["detail"], "e-mail or password wrong");
-    assert!(en["next_step"].as_str().unwrap().contains("passwort_vergessen"));
+    assert!(en["next_step"].as_str().unwrap().contains("forgot_password"));
     // The password rule names what is missing.
     for (weak, missing) in [
         ("Kurz-Passwo", "weniger als 12 Zeichen"),
@@ -1882,7 +1882,7 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
         .await;
     let csv = r["csv"].as_str().unwrap();
     assert_eq!(csv.lines().count(), 2, "header and exactly the filtered row: {csv}");
-    assert!(csv.starts_with("mandant_id,anzeigename,mandantenart,erstellt_am\r\n") && csv.contains(&m));
+    assert!(csv.starts_with("mandant_id,display_name,mandantenart,created_at\r\n") && csv.contains(&m));
     // Technical lists take the same parameters but have no export.
     let (_, r) = i
         .query("session.list", Some(&t), None, json!({ "sorting": "-created_at" }))
