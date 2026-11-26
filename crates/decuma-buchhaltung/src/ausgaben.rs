@@ -144,14 +144,23 @@ pub fn vorsteuer_bei_mitbenutzung(natuerliche_person: bool, anteil_prozent: Betr
     Ok(anteil_prozent >= MINDESTANTEIL_UNTERNEHMEN)
 }
 
-/// The Konten (SKR04) of an unentgeltliche Wertabgabe of an Einzelunternehmer (§ 3 Abs. 9a Nr. 1
-/// UStG): Soll 2131, Haben 4640 with the key of its rate, which puts the base in the Kennzahl of the
-/// taxable turnover of that rate in every period of use (no own Kennzahl). Refused for a company.
-pub fn wertabgabe(natuerliche_person: bool) -> Result<(&'static str, &'static str), &'static str> {
+/// The Konten (SKR04) and key of an unentgeltliche Wertabgabe of an Einzelunternehmer (§ 3 Abs. 9a
+/// Nr. 1 UStG): Soll 2131, Haben the Konto of the rate's Verwendung (19 percent 4640, 7 percent 4630;
+/// kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Konten in SKR04 und SKR03") with the key of
+/// that rate, which puts the base in the Kennzahl of the taxable turnover of the rate in every period
+/// of use (no own Kennzahl). Refused for a company and for any other rate.
+pub fn wertabgabe(
+    natuerliche_person: bool,
+    satz: Betrag,
+) -> Result<(&'static str, &'static str, &'static str), &'static str> {
     if !natuerliche_person {
         return Err("the private use of an asset of a company is not booked by this product");
     }
-    Ok(("2131", "4640"))
+    match satz {
+        s if s == Betrag::from(19) => Ok(("2131", "4640", "UST_19_WERTABGABE")),
+        s if s == Betrag::from(7) => Ok(("2131", "4630", "UST_7_WERTABGABE")),
+        _ => Err("a Wertabgabe at another rate than 19 or 7 percent is not booked by this product"),
+    }
 }
 
 /// What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,

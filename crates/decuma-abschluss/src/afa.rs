@@ -207,15 +207,49 @@ impl Zeitanteil {
 }
 
 /// The Abschreibung of the year of an Abgang on `abgang` and the book value left at that day
-/// (R 7.4 Abs. 8 Satz 1 EStR: only the share of the year up to the Abgang).
-pub fn bis_abgang(a: &Linear, wj_monat: u32, r: Rundung, abgang: NaiveDate, z: Zeitanteil) -> (Betrag, Betrag) {
-    let p = plan(a, wj_monat, r);
+/// (R 7.4 Abs. 8 Satz 1 EStR: only the share of the year up to the Abgang; for buildings as well).
+/// The share is taken of the year's full amount by the plan: the cost over the useful life, a
+/// building's rate of its cost (§ 7 Abs. 4 EStG), or after nachträgliche Anschaffungskosten the book
+/// value at the beginning of their year with them over the remaining useful life (R 7.4 Abs. 9 EStR).
+pub fn bis_abgang(
+    a: &Linear,
+    satz: Option<Betrag>,
+    nachtraege: &[Nachtrag],
+    wj_monat: u32,
+    r: Rundung,
+    abgang: NaiveDate,
+    z: Zeitanteil,
+) -> (Betrag, Betrag) {
+    let p = plan_voll(a, satz, nachtraege, wj_monat, r);
     let jahr = wj_jahr(abgang, wj_monat);
-    let vorher = buchwert(a, &p, jahr - 1).min(a.anschaffungskosten);
-    if vorher.is_zero() || abgang < a.lieferung {
-        return (Betrag::ZERO, vorher);
+    let ak_bis = |j: i32| {
+        a.anschaffungskosten
+            + nachtraege
+                .iter()
+                .filter(|n| wj_jahr(n.datum, wj_monat) <= j)
+                .map(|n| n.betrag)
+                .sum::<Betrag>()
+    };
+    let afa_vor = |j: i32| p.iter().filter(|x| x.jahr < j).map(|x| x.afa).sum::<Betrag>();
+    // Nachträgliche Anschaffungskosten of the year count as spent at its beginning.
+    let vorher = ak_bis(jahr) - afa_vor(jahr);
+    if vorher <= Betrag::ZERO || abgang < a.lieferung {
+        return (Betrag::ZERO, vorher.max(Betrag::ZERO));
     }
-    let jahresbetrag = a.anschaffungskosten / Betrag::from(a.jahre.max(1));
+    let letzter = nachtraege
+        .iter()
+        .filter(|n| wj_jahr(n.datum, wj_monat) <= jahr)
+        .max_by_key(|n| (wj_jahr(n.datum, wj_monat), n.datum));
+    let jahresbetrag = match letzter {
+        Some(n) => {
+            let nj = wj_jahr(n.datum, wj_monat);
+            (ak_bis(nj) - afa_vor(nj)) / Betrag::from(n.restnutzungsdauer.max(1))
+        }
+        None => match satz {
+            Some(s) => a.anschaffungskosten * s / Betrag::ONE_HUNDRED,
+            None => a.anschaffungskosten / Betrag::from(a.jahre.max(1)),
+        },
+    };
     let ab = beginn(jahr, wj_monat).max(a.lieferung);
     let anteil = match z {
         Zeitanteil::Tage => {
@@ -338,6 +372,75 @@ mod tests {
         let p = plan_voll(&g, Some(Betrag::from(3)), &[], 1, Rundung::Kaufmaennisch);
         assert_eq!((p[0].afa, p[1].afa), (Betrag::from(3000), Betrag::from(9000)));
         assert_eq!(p.iter().map(|j| j.afa).sum::<Betrag>(), Betrag::from(300000));
+    }
+
+    /// Books 7, own derivation (no catalog case yet): the Abgang of a building takes the share of
+    /// its yearly rate (R 7.4 Abs. 8 EStR, for buildings too), an asset with nachträgliche
+    /// Anschaffungskosten the share of the year's amount after them (R 7.4 Abs. 9 EStR); AfA and
+    /// book value left are the book value at the beginning of the year.
+    #[test]
+    fn abgang_of_a_building_and_after_subsequent_cost() {
+        let g = Linear {
+            anschaffungskosten: Betrag::from(300000),
+            lieferung: d("2026-09-15"),
+            jahre: 0,
+            voll_im_ersten_jahr: false,
+        };
+        let drei = Some(Betrag::from(3));
+        // 2026: 3000, 2027: 9000; on 20 June 2028 five or six twelfths of 9000.
+        let (x, rest) = bis_abgang(
+            &g,
+            drei,
+            &[],
+            1,
+            Rundung::Kaufmaennisch,
+            d("2028-06-20"),
+            Zeitanteil::MonateOhneAbgangsmonat,
+        );
+        assert_eq!((x, rest), (Betrag::from(3750), Betrag::from(284250)));
+        let (x, _) = bis_abgang(
+            &g,
+            drei,
+            &[],
+            1,
+            Rundung::Kaufmaennisch,
+            d("2028-06-20"),
+            Zeitanteil::MonateMitAbgangsmonat,
+        );
+        assert_eq!(x, Betrag::from(4500));
+        let m = Linear {
+            anschaffungskosten: Betrag::from(12000),
+            lieferung: d("2025-01-10"),
+            jahre: 6,
+            voll_im_ersten_jahr: false,
+        };
+        let n = [Nachtrag {
+            datum: d("2026-06-12"),
+            betrag: Betrag::from(1000),
+            restnutzungsdauer: 5,
+        }];
+        // 2025: 2000; 2026: (10000 + 1000) / 5 = 2200; Abgang 31 March 2027, two twelfths of 2200.
+        let (x, rest) = bis_abgang(
+            &m,
+            None,
+            &n,
+            1,
+            Rundung::Kaufmaennisch,
+            d("2027-03-31"),
+            Zeitanteil::MonateOhneAbgangsmonat,
+        );
+        assert_eq!((x, rest), (Betrag::new(36667, 2), Betrag::new(843333, 2)));
+        // In the year of the Nachtrag it counts from the beginning of the year.
+        let (x, rest) = bis_abgang(
+            &m,
+            None,
+            &n,
+            1,
+            Rundung::Kaufmaennisch,
+            d("2026-06-30"),
+            Zeitanteil::MonateMitAbgangsmonat,
+        );
+        assert_eq!((x, rest), (Betrag::from(1100), Betrag::from(9900)));
     }
 
     #[test]

@@ -1406,7 +1406,7 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
 }
 
 /// § 13b: Kz 67 is the deductible part of the declared tax (§ 15 Abs. 1 Satz 1 Nr. 4 UStG, kb
-/// rundung-und-berechnung-voranmeldung.md). 3 x 333.33 at 19 %: Kz 47 190.00 on the exact sum,
+/// rundung-und-berechnung-voranmeldung.md). 3 x 333.33 at 19 %: Kz 46 999 (cents cut), Kz 47 190.00 on the exact sum,
 /// booked Vorsteuer 189.99. Full deduction: Kz 67 reports 190.00, Zahllast 0.00, the booked sum
 /// and the lines stay visible. One line not deductible: the booked Vorsteuer and the Hinweis.
 #[tokio::test]
@@ -1425,7 +1425,7 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
             &k67["gemeldet"],
             &k67["exakt"]
         ),
-        (&json!("1000"), &json!("190.00"), &json!("190.00"), &json!("189.99"))
+        (&json!("999"), &json!("190.00"), &json!("190.00"), &json!("189.99"))
     );
     assert_eq!(k67["buchungen"].as_array().unwrap().len(), 3);
     // Zahllast zero (the JSON decimal carries no scale for zero).

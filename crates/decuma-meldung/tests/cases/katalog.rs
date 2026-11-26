@@ -150,6 +150,9 @@ struct Vorgang {
     leistung_von: Option<NaiveDate>,
     #[serde(default)]
     leistung_bis: Option<NaiveDate>,
+    /// A month of performance without a day (§ 31 Abs. 4 UStDV, "2026-03").
+    #[serde(default)]
+    leistungszeitraum: Option<String>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
     /// The day the Rechnung was received; `false`: no Rechnung is ever issued; a text: not recorded.
@@ -613,9 +616,12 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         // of ustva-vst-015 omit the description: its second event is that private use.
         let natuerlich = m.art.starts_with("Einzelunternehm");
         if b == "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)" || k.id == "ustva-vst-015" && v.nr == 2 {
-            decuma_buchhaltung::ausgaben::wertabgabe(natuerlich).map_err(|x| format!("refused: {x}"))?;
+            // A company is refused before the rate is read (-015 states none).
+            let satz = v.steuersatz.as_deref().and_then(|x| x.parse().ok()).unwrap_or_default();
+            let (_, _, key) =
+                decuma_buchhaltung::ausgaben::wertabgabe(natuerlich, satz).map_err(|x| format!("refused: {x}"))?;
             g.buchung.push(Buchung {
-                schluessel: je_satz_ust(v.steuersatz.as_deref())?,
+                schluessel: key.into(),
                 netto: v.netto,
                 tag: v.leistung(),
                 ..Default::default()
@@ -1216,13 +1222,13 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     Ok(Gedeckt::new())
 }
 
-/// Private use (Books 6, ustva-vst-018 to -023; kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
+/// Private use (Books 6, ustva-vst-018 to -023, Books 7 -026 at 7 percent; kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
 /// "Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils"): the first month and
 /// the amount of the distribution, its key in Kennzahl 81, the split of a running cost, the Konto of
 /// the Gesellschafter, the refusals.
 fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
     let n: u32 = k.id.strip_prefix("ustva-vst-")?.parse().ok()?;
-    if !(18..=23).contains(&n) {
+    if !(18..=23).contains(&n) && n != 26 {
         return None;
     }
     use decuma_buchhaltung::ausgaben::{self as a, Mitbenutzung as M, Nutzungsart, Wer, Zuordnung};
@@ -1231,7 +1237,7 @@ fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
     let erwartet = |x: &toml::Value, key: &str| x.get(key).and_then(|y| y.as_str()).map(str::to_string);
     let r_ = || -> Result<Gedeckt, String> {
         match n {
-            18 | 19 | 22 => {
+            18 | 19 | 22 | 26 => {
                 let (kauf, wa) = (v.first().ok_or("vorgang 1")?, v.get(1).ok_or("vorgang 2")?);
                 let netto = kauf.netto.ok_or("netto")?;
                 let monatlich = wa.netto.ok_or("netto")?;
@@ -1260,7 +1266,14 @@ fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
                 if w.erster_monat != tag.with_day(1).unwrap() || w.je_monat() != monatlich {
                     return Err(format!("first month {} at {}", w.erster_monat, w.je_monat()));
                 }
-                // The Buchung of the month in the Voranmeldung: Kennzahl 81 with the purchase's Vorsteuer.
+                // The Buchung of the month in the Voranmeldung with the key and Konto of its rate: Kennzahl
+                // 81 at 19 percent, 86 at 7 percent.
+                let satz: Betrag = wa
+                    .steuersatz
+                    .as_deref()
+                    .and_then(|x| x.parse().ok())
+                    .ok_or("steuersatz")?;
+                let (_, haben, key) = a::wertabgabe(true, satz).map_err(|x| format!("refused: {x}"))?;
                 let g = Gegeben {
                     zeitraum: String::new(),
                     besteuerungsart: None,
@@ -1271,7 +1284,7 @@ fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
                     berichtigt: false,
                     sondervorauszahlung: None,
                     buchung: vec![crate::ustva::Buchung {
-                        schluessel: decuma_buchhaltung::wertabgabe::SCHLUESSEL_19.into(),
+                        schluessel: key.into(),
                         netto: Some(monatlich),
                         tag: Some(tag),
                         ..Default::default()
@@ -1279,11 +1292,19 @@ fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
                 };
                 let l = melden(r, k, &g, &kennung(tag, false))?.ok_or("no Meldung")?;
                 let kz = decuma_meldung::kennzahlwerte(&r.def, &l.werte);
-                let steuer = decuma_buchhaltung::regeln::steuer_aus_netto(monatlich, Betrag::from(19));
-                if kz.get("81").map(String::as_str) != Some(&monatlich.trunc().to_string()) {
-                    return Err(format!("Kennzahl 81 {kz:?}"));
+                let steuer = decuma_buchhaltung::regeln::steuer_aus_netto(monatlich, satz);
+                let feld = if satz == Betrag::from(19) { "81" } else { "86" };
+                if kz.get(feld).map(String::as_str) != Some(&monatlich.trunc().to_string()) {
+                    return Err(format!("Kennzahl {feld} {kz:?}"));
                 }
-                let mut gedeckt = Gedeckt::from(["steuerschluessel.UST_19_WERTABGABE".to_string()]);
+                let mut gedeckt = Gedeckt::from([format!("steuerschluessel.{key}")]);
+                if let Some(e) = k.gegeben.buchung_erwartet.as_ref() {
+                    // The Ertragskonto of the rate (4640 / 4630), never the Entnahme.
+                    let h = e.get("haben").map(|x| x.to_string()).unwrap_or_default();
+                    if !h.contains(&format!("{haben} / ")) || !h.contains(&steuer.to_string()) {
+                        return Err(format!("Konto {haben} and tax {steuer}, expected {h}"));
+                    }
+                }
                 if n == 18 {
                     gedeckt.insert("grenze.wertabgabe.monate_hoechstens".into());
                 }
@@ -1607,8 +1628,15 @@ pub fn alle(r: &Regeln) -> Ergebnis {
                 continue;
             }
         };
-        for k in d.fall {
+        for mut k in d.fall {
             e.n += 1;
+            // A Rechnung naming only a month (§ 31 Abs. 4 UStDV, ustva-vst-024): the person enters a
+            // day of that month as the Leistungsdatum; every day gives the same period.
+            for v in &mut k.gegeben.vorgaenge {
+                if let (None, Some(m)) = (v.leistungsdatum, &v.leistungszeitraum) {
+                    v.leistungsdatum = NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").ok();
+                }
+            }
             let mut res = fall(r, &k);
             if !ids.insert(k.id.clone()) {
                 res = Err("duplicate id".into());

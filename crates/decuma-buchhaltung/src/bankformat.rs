@@ -266,6 +266,10 @@ pub struct Profil {
     #[serde(rename = "columns")]
     pub spalten: Spalten,
     pub vorzeichen: Vorzeichen,
+    /// The currency the account of the file is kept in (ISO 4217); none: EUR. A file read with
+    /// this profile is imported only into a Bankkonto of that currency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
 }
 
 impl Profil {
@@ -282,6 +286,9 @@ impl Profil {
         }
         if n.contains(&0) {
             return Err(validation("columns count from 1", "Spalten zählen ab 1."));
+        }
+        if let Some(w) = &self.currency {
+            crate::waehrung::waehrung_pruefen(w)?;
         }
         if self.ueberschriften.is_some() == self.ohne_ueberschriften {
             return Err(validation(
@@ -1432,7 +1439,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             anfangsdatum_fehlt: false,
             salden: None,
             zeilen,
-            waehrung: None,
+            waehrung: p.currency.clone(),
         });
     }
     // The running balance tells the order: oldest first, or newest first (then turned).
@@ -1459,7 +1466,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
     let (erste, letzte) = (&zeilen[0], &zeilen[zeilen.len() - 1]);
     Ok(Auszug {
         format: "csv",
-        waehrung: None,
+        waehrung: p.currency.clone(),
         iban: None,
         konto: None,
         nummer: None,

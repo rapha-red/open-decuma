@@ -69,7 +69,10 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 router,
                 crate::ratenbegrenzung::Begrenzer::neu(limits, Arc::new(SystemClock)),
             );
-            let jobs = build.jobs(&app);
+            let mut jobs = build.jobs(&app);
+            if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), true) {
+                jobs.push(crate::referenzkurse::job(app.clone(), url));
+            }
             let links = app.clone();
             serve(app, router, jobs, listen, move |a| {
                 tracing::info!("listening on http://{a}");
@@ -152,7 +155,11 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let router = dev_router(app.clone(), clock.clone()).merge(extra);
                 let router =
                     crate::ratenbegrenzung::begrenzen(router, crate::ratenbegrenzung::Begrenzer::neu(limits, clock));
-                let jobs = build.jobs(&app);
+                let mut jobs = build.jobs(&app);
+                if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), false)
+                {
+                    jobs.push(crate::referenzkurse::job(app.clone(), url));
+                }
                 let links = app.clone();
                 serve(app, router, jobs, listen, move |a| {
                     links.listening_on(a);

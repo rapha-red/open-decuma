@@ -133,6 +133,9 @@ pub struct OffenerPosten {
     pub text: String,
     pub rechnungsnummer: Option<String>,
     pub leistungsdatum: Option<NaiveDate>,
+    /// The day the Rechnung was held (Vorsteuer paid before the performance).
+    #[serde(skip)]
+    pub rechnung_erhalten: Option<NaiveDate>,
     pub beleg_ids: Vec<Uuid>,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -323,6 +326,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             text,
             rechnungsnummer: wert("rechnungsnummer"),
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
+            rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
             beleg_ids,
             betrag,
             gezahlt,
@@ -567,7 +571,16 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 let ist = regeln::status(ctx, md).await?.ist;
                 let ku = regeln::status(ctx, datum).await?.kleinunternehmer;
-                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, datum, ist, ku, betrag);
+                zaehlt = self::zaehlt(
+                    r,
+                    Some(md),
+                    p.leistungsdatum,
+                    p.rechnung_erhalten,
+                    datum,
+                    ist,
+                    ku,
+                    betrag,
+                );
                 // Vorsteuer of an invoice paid before the supply: deductible once invoice and
                 // payment exist (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; Abschnitt 15.3 Abs. 1 Satz 2
                 // UStAE; catalog op-anzahlung-007).
@@ -750,10 +763,16 @@ async fn rechnungsbesitz(ctx: &mut Ctx, p: &OffenerPosten) -> Result<Option<Naiv
 /// A payment received while a Kleinunternehmer (`ku_am_zahltag`) is no Anzahlung of own tax: when
 /// the turnover is taxed after the change by the limit, it is taxed whole on its own day
 /// (Abschnitt 19.7 Abs. 1 Satz 4 UStAE).
+/// Vorsteuer from a Rechnung paid before the performance (a ticket bought in advance): deductible in
+/// the period in which Rechnung and payment are first both given (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3
+/// UStG; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, Regel Nummer 6), so an Anzahlung when
+/// the Rechnung was held (`erhalten`) by the payment day; unknown possession keeps the later day.
+#[allow(clippy::too_many_arguments)]
 pub fn zaehlt(
     regel: &regeln::SchluesselRegel,
     meldedatum: Option<NaiveDate>,
     leistung: Option<NaiveDate>,
+    erhalten: Option<NaiveDate>,
     datum: NaiveDate,
     ist_am_tag: bool,
     ku_am_zahltag: bool,
@@ -761,7 +780,10 @@ pub fn zaehlt(
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
     let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
-    if regel.anzahlung_bei_zahlung && vorher && (empfaenger || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
+    let vorsteuer = regel.vorsteuer_aus_rechnung() && erhalten.is_some_and(|e| e <= datum);
+    if regel.anzahlung_bei_zahlung
+        && vorher
+        && (empfaenger || vorsteuer || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
     {
         return Zaehlt::Anzahlung;
     }

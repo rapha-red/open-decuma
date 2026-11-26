@@ -310,6 +310,7 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
         }
     }
     zuordnung(&versionen, &mut out);
+    nachtraege_pruefen(&versionen, &mut out);
     (versionen, out)
 }
 
@@ -432,21 +433,97 @@ pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
 /// The suffix of a Nachtrag's kennung.
 pub const NACHTRAG: &str = "_nachtrag_";
 
-/// Applies the entries of a Nachtrag: one with the `schluessel` of an entry replaces it, any other
-/// is added (before the entry named by its `vor`, else at the end).
+/// Applies the entries of a Nachtrag (regelwerk/README.md, "Nachtrag"): it only adds. An entry
+/// with a new `schluessel` is added, before the entry its `vor` names, else at the end; one with
+/// `ergaenzt` appends its lists (`auswahl`, `plus`, a field's further keys) to the lists of the entry
+/// it names; one that restates an entry is byte-identical to it (`lesen` refuses anything else).
 pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Value> {
     for mut e in nachtrag {
-        // `vor`: a new entry goes before the entry of that schluessel (an order the base needs).
-        let vor = e.as_object_mut().and_then(|o| o.remove("vor"));
-        match basis.iter_mut().find(|b| b["schluessel"] == e["schluessel"]) {
-            Some(b) => *b = e,
-            None => match vor.and_then(|v| basis.iter().position(|b| b["schluessel"] == v)) {
-                Some(i) => basis.insert(i, e),
-                None => basis.push(e),
-            },
+        let o = e.as_object_mut();
+        let vor = o.as_ref().and_then(|o| o.get("vor").cloned());
+        if let Some(o) = o {
+            o.remove("vor");
+        }
+        if let Some(ziel) = e["ergaenzt"].as_str() {
+            if let Some(b) = basis.iter_mut().find(|b| b["schluessel"] == ziel) {
+                for (k, v) in e.as_object().into_iter().flatten() {
+                    if let (Some(neu), false) =
+                        (v.as_array(), matches!(k.as_str(), "schluessel" | "ergaenzt" | "quelle"))
+                    {
+                        let alt = b[k].as_array().cloned().unwrap_or_default();
+                        b[k] = Value::Array([alt, neu.clone()].concat());
+                    }
+                }
+            }
+            continue;
+        }
+        if basis.iter().any(|b| b["schluessel"] == e["schluessel"]) {
+            continue;
+        }
+        match vor.and_then(|v| basis.iter().position(|b| b["schluessel"] == v)) {
+            Some(i) => basis.insert(i, e),
+            None => basis.push(e),
         }
     }
     basis
+}
+
+/// A Nachtrag only adds (decision of 2026-11-26): an entry restating an entry of its base or of an
+/// earlier Nachtrag must be byte-identical to it, else it would change a loaded version past the
+/// guard of ADR 0016; an `ergaenzt` names an entry that exists and changes none of its other values.
+fn nachtraege_pruefen(versionen: &[Version], out: &mut Vec<String>) {
+    let ueberlappt = |a: &Version, b: &Version| {
+        a.art == b.art
+            && a.gueltig_ab <= b.gueltig_bis.unwrap_or(NaiveDate::MAX)
+            && b.gueltig_ab <= a.gueltig_bis.unwrap_or(NaiveDate::MAX)
+    };
+    for n in versionen.iter().filter(|v| v.kennung.contains(NACHTRAG)) {
+        let basis = n.kennung.split(NACHTRAG).next().unwrap_or_default();
+        let vorher: Vec<&Value> = versionen
+            .iter()
+            .filter(|v| {
+                ueberlappt(v, n)
+                    && (v.kennung == basis
+                        || v.kennung.starts_with(&format!("{basis}{NACHTRAG}")) && v.kennung < n.kennung)
+            })
+            .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
+            .collect();
+        for e in n.inhalt.as_array().into_iter().flatten() {
+            let ohne_vor = |x: &Value| {
+                let mut x = x.clone();
+                if let Some(o) = x.as_object_mut() {
+                    o.remove("vor");
+                }
+                x
+            };
+            let s = e["schluessel"].as_str().unwrap_or_default();
+            if let Some(ziel) = e["ergaenzt"].as_str() {
+                let Some(b) = vorher.iter().find(|b| b["schluessel"] == ziel) else {
+                    out.push(format!("{}: entry {s} adds to {ziel}, which {basis} has not", n.datei));
+                    continue;
+                };
+                for (k, v) in e.as_object().into_iter().flatten() {
+                    if !matches!(k.as_str(), "schluessel" | "ergaenzt" | "quelle" | "vor")
+                        && !v.is_array()
+                        && b.get(k) != Some(v)
+                    {
+                        out.push(format!(
+                            "{}: entry {s} changes {k} of {ziel}; a Nachtrag only adds to lists",
+                            n.datei
+                        ));
+                    }
+                }
+            } else if vorher
+                .iter()
+                .any(|b| b["schluessel"] == e["schluessel"] && ohne_vor(b) != ohne_vor(e))
+            {
+                out.push(format!(
+                    "{}: entry {s} redefines an entry of {basis}; a Nachtrag only adds entries (a change is a new version)",
+                    n.datei
+                ));
+            }
+        }
+    }
 }
 
 /// Checks rule files: every file and entry has a source URL and a retrieval date, every file a

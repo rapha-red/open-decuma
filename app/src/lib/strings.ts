@@ -26,6 +26,7 @@ import { BERICHTE } from './strings/berichte.ts'
 import { BOOKS5 } from './strings/books5.ts'
 import { BOOKS6 } from './strings/books6.ts'
 import { ERFASSUNG } from './strings/erfassung.ts'
+import { BOOKS7 } from './strings/books7.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -2003,6 +2004,7 @@ export const S = {
   ...BOOKS5,
   ...BOOKS6,
   ...ERFASSUNG,
+  ...BOOKS7,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

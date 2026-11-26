@@ -93,6 +93,36 @@ fn check_fails_on_an_entry_without_source() {
     assert!(pruefen(&files)[0].ends_with("no valid-from date (gueltig_ab)"));
 }
 
+/// A Nachtrag only adds (ADR 0019 amendment): a new entry and an `ergaenzt` that appends to a list
+/// pass, a restated entry passes only byte-identical; any other change is a finding.
+#[test]
+fn a_nachtrag_only_adds() {
+    let datei = |kennung: &str, eintraege: &str| Datei {
+        name: format!("{kennung}.toml"),
+        text: format!(
+            "art = \"frist\"\nkennung = \"{kennung}\"\ngueltig_ab = 2026-01-01\n[quelle]\nurl = \"https://example.org\"\nabgerufen_am = 2026-01-01\n[verifikation]\nquelle = true\nzweite_ableitung = false\ngolden_tests = true\n{eintraege}"
+        ),
+    };
+    let mit = |n: &str| {
+        vec![
+            datei("f", "[[eintrag]]\nschluessel = \"a\"\nwert = 1\nliste = [\"x\"]\n"),
+            datei("f_nachtrag_1", n),
+        ]
+    };
+    assert!(pruefen(&mit("[[eintrag]]\nschluessel = \"b\"\nwert = 2\n")).is_empty());
+    assert!(pruefen(&mit("[[eintrag]]\nschluessel = \"a\"\nwert = 1\nliste = [\"x\"]\n")).is_empty());
+    let f = pruefen(&mit("[[eintrag]]\nschluessel = \"a\"\nwert = 3\nliste = [\"x\"]\n"));
+    assert!(f.iter().any(|x| x.contains("entry a redefines an entry of f")), "{f:?}");
+    let e = mit("[[eintrag]]\nschluessel = \"a.mehr\"\nergaenzt = \"a\"\nliste = [\"y\"]\n");
+    assert!(pruefen(&e).is_empty(), "{:?}", pruefen(&e));
+    let inhalt = &decuma_regelwerk::inhalte(&e)[0].3;
+    assert_eq!(inhalt, &json!([{ "schluessel": "a", "wert": 1, "liste": ["x", "y"] }]));
+    let f = pruefen(&mit(
+        "[[eintrag]]\nschluessel = \"a.mehr\"\nergaenzt = \"a\"\nwert = 4\n",
+    ));
+    assert!(f.iter().any(|x| x.contains("changes wert of a")), "{f:?}");
+}
+
 #[tokio::test]
 async fn two_versions_resolve_before_on_and_after_the_boundary() {
     let (db, exec) = instance().await;

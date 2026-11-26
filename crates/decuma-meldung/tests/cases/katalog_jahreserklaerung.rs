@@ -2833,7 +2833,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         }
         // One Konto per rule of the mapping, in both Kontenrahmen; and every Konto of the rule data
         // but the Vortragskonten has a row (kb, Folgen für die Software).
-        "ja-ebilanz-032" => {
+        "ja-ebilanz-032" | "ja-ebilanz-042" => {
             let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
             let flat: Vec<eb::Position> = taxonomie()
                 .ok_or("positions")?

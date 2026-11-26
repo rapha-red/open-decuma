@@ -1144,7 +1144,7 @@ fn fremdkonto(f: &Value) -> Option<Result<(), String>> {
                 let betrag = b(u, "betrag").ok_or("betrag")?;
                 let (eur, _, quelle, _) = {
                     let d = tag(u, "buchungsdatum").ok_or("tag")?;
-                    bank::euro_betrag(betrag, "USD", d, Some(&angabe), &[], d)
+                    bank::euro_betrag(betrag, d, Some(&angabe), None)
                 }
                 .ok_or("no euro amount")?;
                 let soll = &e.get("umsaetze").and_then(Value::as_array).ok_or("umsaetze")?[0];
@@ -1166,7 +1166,12 @@ fn fremdkonto(f: &Value) -> Option<Result<(), String>> {
                 let betrag = -b(u, "betrag").ok_or("betrag")?;
                 let (eur, _, quelle, kurstag) = {
                     let d = tag(u, "buchungsdatum").ok_or("tag")?;
-                    bank::euro_betrag(betrag, "USD", d, None, &kurse, d)
+                    bank::euro_betrag(
+                        betrag,
+                        d,
+                        None,
+                        waehrung::ezb_kurs(&kurse, "USD", d, d).map(|(t, k)| (t, k, "ezb")),
+                    )
                 }
                 .ok_or("no rate")?;
                 if quelle != "ezb" || Some(eur.abs()) != b(e, "betrag_des_umsatzes_eur") {

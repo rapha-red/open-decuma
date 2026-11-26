@@ -546,6 +546,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Exchange rate recorded",
         "Umrechnungskurs erfasst",
     ),
+    ("reference_rate.record", "Reference rate recorded", "Tageskurs erfasst"),
     (
         "payroll.set_settings",
         "Payroll settings changed",

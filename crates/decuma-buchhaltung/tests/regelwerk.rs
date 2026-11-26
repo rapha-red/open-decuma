@@ -197,3 +197,21 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
         }
     }
 }
+
+/// The engine's copy of the Nachtrag rule reads as the build's check does (Books 7).
+#[test]
+fn nachtrag_rule_of_the_engine_is_the_checks() {
+    let basis = vec![
+        serde_json::json!({ "schluessel": "a", "liste": ["x"] }),
+        serde_json::json!({ "schluessel": "c" }),
+    ];
+    let n = vec![
+        serde_json::json!({ "schluessel": "b", "vor": "c" }),
+        serde_json::json!({ "schluessel": "a.mehr", "ergaenzt": "a", "liste": ["y"] }),
+        serde_json::json!({ "schluessel": "c" }),
+    ];
+    assert_eq!(
+        decuma_buchhaltung::regeln::nachtrag_anwenden(basis.clone(), n.clone()),
+        decuma_regelwerk::nachtrag_anwenden(basis, n)
+    );
+}

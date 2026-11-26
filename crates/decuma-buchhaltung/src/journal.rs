@@ -784,7 +784,7 @@ pub struct Neu {
 /// Eigenbeleg, a key the kind of Beleg allows; the number is the next of the Journal, gapless
 /// because the Command holds the chain lock of the Mandant.
 /// The Mandantenart a Konto is reserved to, by its SKR04 function: the Privatkonten and the
-/// unentgeltliche Wertabgabe of an Einzelunternehmen (2101, 2131, 2181, 4640; the lists mark 2101 and
+/// unentgeltliche Wertabgabe of an Einzelunternehmen (2101, 2131, 2181, 4640, 4630; the lists mark 2101 and
 /// 2181 "nur Einzelunternehmen", Fußnote 22; the Wertabgabe of a company's asset is refused, verdict
 /// 5c) and the Vollhafter blocks of a Personengesellschaft (2100, 2180 and their per-Gesellschafter
 /// numbers 2 to 8; kb jahresabschluss/gliederung-bilanz-und-guv.md, verdict 11).
@@ -795,7 +795,7 @@ pub fn konto_nur_fuer(plan: &Plan, konto: &str) -> Option<&'static str> {
     } else {
         k.skr04.as_deref().unwrap_or("")
     };
-    if ["2101", "2131", "2181", "4640"].contains(&skr04) {
+    if ["2101", "2131", "2181", "4640", "4630"].contains(&skr04) {
         return Some("natuerliche_person");
     }
     let (entnahme, einlage) = if plan.version.kennung == KONTENRAHMEN {

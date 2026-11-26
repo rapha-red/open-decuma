@@ -4,7 +4,6 @@ export const BOOKS6 = {
   'av6.art.tip': { de: 'Die Art entscheidet über Konto, Bilanzposten und Abschreibung.', en: 'The kind decides the Konto, the balance sheet item and the Abschreibung.' },
   'av6.art.keine': { de: 'Art wählen', en: 'Choose the kind' },
   'av6.keine_afa': { de: 'Ohne planmäßige Abschreibung: Grund und Boden, Finanzanlagen und Anlagen im Bau werden nicht abgeschrieben.', en: 'No planned Abschreibung: land, financial assets and assets under construction are not written off.' },
-  'av6.geb.wohnen': { de: 'Dient Wohnzwecken', en: 'Used for living' },
   'av6.geb.bauantrag': { de: 'Bauantrag gestellt am', en: 'Building application filed on' },
   'av6.geb.fertig': { de: 'Fertiggestellt am', en: 'Completed on' },
   'av6.geb.ohne': { de: 'Der Kauf enthält keinen Grund und Boden', en: 'The purchase holds no land' },

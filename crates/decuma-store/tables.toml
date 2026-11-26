@@ -15,6 +15,7 @@ empfangsadresse = "the e-mail receiver finds the Mandant of an address before an
 mandant_verzeichnis = "ids of the Mandanten for the jobs of the installation (Fristen reminders), no content; kept by triggers"
 oauth_client = "programs that registered themselves for OAuth (RFC 7591): name and redirect addresses, no Mandant or Account data"
 takt = "ids of Mandanten the instance clock visits (series, automatic Mahnungen), no content"
+referenzkurs = "the euro reference rates of the ECB the installation fetched, the same for every Mandant"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
@@ -95,6 +96,8 @@ anlage_aenderung = "a new useful life, the completion or the Abgang of an Anlage
 anlage_nachtrag = "nachträgliche Anschaffungskosten of an Anlage, recorded with their Buchung"
 wertabgabe = "the distribution of an object used privately, recorded with its capture"
 wertabgabe_monat = "the Buchung of one month of a Wertabgabe, recorded once"
+referenzkurs = "a published reference rate never changes"
+referenzkurs_eingabe = "a rate a person recorded from a document is a fact"
 gwg_wahl = "the choice of a Wirtschaftsjahr between Sofortabzug and Sammelposten holds for all its assets"
 darlehen = "the terms of a loan; a changed term is a new record"
 abschluss_angabe = "an answer to a question of the closing; the newest counts, the earlier stay as evidence"
@@ -166,6 +169,7 @@ push_abo = "only a browser that allowed web push writes it (flag web_push, off b
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"
 kurs_eingabe = "the reference seed uses the rates of the rule data"
+referenzkurs_eingabe = "the reference seed has no Bankkonto in another currency"
 umrechnung = "the reference seed books in euro only"
 forderungsausfall = "the reference seed writes nothing off"
 gesellschafter = "only a Personengesellschaft has Gesellschafter with Privatkonten; the reference seed is a GmbH"

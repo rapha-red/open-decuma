@@ -108,13 +108,27 @@
   let feArt = $state('')
   let feJahre = $state(10)
   let feGrund = $state('')
+  let feBauantrag = $state('')
+  let feErstes = $state(false)
+  /** Completed into a building: its rate and first year instead of a useful life. */
+  const feGeb = () => arten.find((k) => k.schluessel === feArt)?.afa === 'gebaeude'
+  /** The kind says it: the engine treats `wohnbau` as Wohnzwecke. */
+  const feWohnen = () => feArt === 'wohnbau'
   async function fertigstellen(e: SubmitEvent) {
     e.preventDefault()
     if (!a || !feArt) return
     sheetError = null
     try {
-      const ohne = arten.find((k) => k.schluessel === feArt)?.jahre == null
-      await command('asset.complete', { anlage_id: a.anlage_id, datum: feDatum, art: feArt, ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}) })
+      const ohne = !feGeb() && arten.find((k) => k.schluessel === feArt)?.jahre == null
+      await command('asset.complete', {
+        anlage_id: a.anlage_id,
+        datum: feDatum,
+        art: feArt,
+        ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}),
+        ...(feGeb()
+          ? { gebaeude: { wohnzwecke: feWohnen(), ...(feBauantrag ? { bauantrag: feBauantrag } : {}) }, ...(feErstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}) }
+          : {}),
+      })
       toast(t('av6.fertig.done'))
       neu++
     } catch (err) {
@@ -179,7 +193,6 @@
   let wahl = $state<'' | 'sofortabzug' | 'sammelposten'>('')
   let kategorie = $state('')
   let artKey = $state('')
-  let wohnen = $state(false)
   let bauantrag = $state('')
   let fertigGeb = $state('')
   let ohneGub = $state(false)
@@ -198,6 +211,8 @@
   /** The useful life is asked for an asset over its life (also one that is not usable on its own). */
   const mitNd = $derived((art === 'anlage' || (art === 'klein' && selbst === 'nein')) && (!artWahl || artWahl.afa === 'linear'))
   const gebaeude = $derived(artWahl?.afa === 'gebaeude')
+  /** The kind says it: the engine treats `wohnbau` as Wohnzwecke. */
+  const wohnen = $derived(artWahl?.schluessel === 'wohnbau')
   const ohneAfa = $derived(artWahl?.afa === 'keine' || artWahl?.afa === 'im_bau')
   const vs = $derived<Vorschlag | undefined>(
     artWahl?.jahre != null
@@ -379,10 +394,13 @@
         <div class="field"><label for="fe-art">{t('av6.fertig.art')}</label>
           <select id="fe-art" bind:value={feArt} required>
             <option value="">{t('av6.art.keine')}</option>
-            {#each arten.filter((k) => k.afa === 'linear') as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}
+            {#each arten.filter((k) => k.afa === 'linear' || k.afa === 'gebaeude') as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}
           </select>
         </div>
-        {#if feArt && arten.find((k) => k.schluessel === feArt)?.jahre == null}
+        {#if feGeb()}
+          {#if !feWohnen()}<div class="field"><label for="fe-bauantrag">{t('av6.geb.bauantrag')}</label><input id="fe-bauantrag" type="date" bind:value={feBauantrag} /></div>{/if}
+          <label class="check"><input type="checkbox" bind:checked={feErstes} /> <span>{t('b7.fertig.erstes')}</span></label>
+        {:else if feArt && arten.find((k) => k.schluessel === feArt)?.jahre == null}
           <div class="field"><label for="fe-jahre">{t('av.nd.jahre')}</label><input id="fe-jahre" type="number" min="1" max="50" bind:value={feJahre} required /></div>
           <div class="field"><label for="fe-grund"><span use:tip={t('av.neu.grund.tip')}>{t('av.neu.grund')}</span></label><input id="fe-grund" bind:value={feGrund} required autocomplete="off" placeholder={t('av.nd.grund.ph')} /></div>
         {/if}
@@ -498,7 +516,6 @@
         {/if}
         {#if ohneAfa}<p class="note">{t('av6.keine_afa')}</p>{/if}
         {#if gebaeude}
-          <label class="check"><input type="checkbox" bind:checked={wohnen} /> <span>{t('av6.geb.wohnen')}</span></label>
           {#if !wohnen}<div class="field"><label for="neu-bauantrag">{t('av6.geb.bauantrag')}</label><input id="neu-bauantrag" type="date" bind:value={bauantrag} /></div>{/if}
           <div class="field"><label for="neu-fertig">{t('av6.geb.fertig')}</label><input id="neu-fertig" type="date" bind:value={fertigGeb} /></div>
           <label class="check"><input type="checkbox" bind:checked={ohneGub} /> <span use:tip={t('av6.geb.ohne.tip')}>{t('av6.geb.ohne')}</span></label>

@@ -46,11 +46,11 @@ golden_tests = true
 [[eintrag]]
 schluessel = "bemessungsgrundlage"
 typ = "parameter"
-wert = "kaufmaennisch"
+wert = "abschneiden"
 verifiziert = false
 fundstelle = "Anleitung USt 1 E 2026, allgemeiner Teil und Zeilen 13 bis 16: Bemessungsgrundlagen in vollen Euro (ohne Centbeträge)"
-# internal (ADR 0039, not shown): Richtung nicht geregelt [nicht verifiziert]. Vorläufig kaufmännisch gerundet, halbe Euro vom Nullpunkt weg, auch bei negativen Summen, wie das kb vorschlägt; vor der ersten Übermittlung über die amtliche Schnittstelle gegen deren Plausibilitätsprüfung prüfen.
-hinweis = "Kaufmännisch gerundet auf volle Euro, halbe Euro vom Nullpunkt weg, auch bei negativen Summen."
+# internal (ADR 0039, not shown): Richtung nicht geregelt [nicht verifiziert]. Produktentscheidung 26.11.2026 (kb rundung-und-berechnung-voranmeldung.md, Variante _abgeschnitten): die Cent weglassen, zur Null hin, auch bei negativen Summen (-100,60 wird -100), wie Anleitung und ELSTER-Anleitung wörtlich „in vollen Euro (ohne Centbeträge)“; vorher kaufmännisch. Vor der ersten Übermittlung über die amtliche Schnittstelle gegen deren Plausibilitätsprüfung prüfen.
+hinweis = "In vollen Euro ohne Centbeträge: die Cent werden weggelassen, auch bei negativen Summen."
 [eintrag.quelle]
 url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026"
 abgerufen_am = 2026-11-23

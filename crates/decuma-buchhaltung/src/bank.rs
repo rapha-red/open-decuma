@@ -1055,15 +1055,14 @@ impl VorgelegteZeile {
 
 /// The euro amount of a line of an account in another currency, a documented rate or amount the
 /// person gave for the line (an exchange from the euro account: the euro amount actually charged),
-/// else the ECB reference rate of the booking day or the last one before it (kb waehrungsumrechnung.md,
-/// "Bankkonto in fremder Währung", Regel Nr. 1 to 3). Returns (euro, rate, source, day of the rate).
+/// else the reference rate of the booking day or the last one before it (`waehrung::referenzkurs`;
+/// kb waehrungsumrechnung.md, "Bankkonto in fremder Währung", Regel Nr. 1 to 3). Returns (euro,
+/// rate, source, day of the rate).
 pub fn euro_betrag(
     betrag: Betrag,
-    waehrung: &str,
     tag: NaiveDate,
     angabe: Option<&KursAngabe>,
-    ezb: &[crate::waehrung::EzbTag],
-    bis: NaiveDate,
+    referenz: Option<(NaiveDate, Betrag, &'static str)>,
 ) -> Option<(Betrag, Betrag, &'static str, NaiveDate)> {
     let vorzeichen = |x: Betrag| if betrag < Betrag::ZERO { -x.abs() } else { x.abs() };
     match angabe {
@@ -1080,8 +1079,8 @@ pub fn euro_betrag(
             tag,
         )),
         _ => {
-            let (t, k) = crate::waehrung::ezb_kurs(ezb, waehrung, tag, bis)?;
-            Some((vorzeichen(crate::ausgaben::umrechnen(betrag.abs(), k)), k, "ezb", t))
+            let (t, k, quelle) = referenz?;
+            Some((vorzeichen(crate::ausgaben::umrechnen(betrag.abs(), k)), k, quelle, t))
         }
     }
 }
@@ -1123,14 +1122,14 @@ async fn umsatz_einfuegen(
     let fremd = if waehrung == "EUR" {
         None
     } else {
-        let (ezb, bis) = crate::waehrung::ezb_tage(ctx, z.buchungstag).await?;
-        let x = euro_betrag(z.betrag, &waehrung, z.buchungstag, angabe, &ezb, bis).ok_or_else(|| {
+        let referenz = crate::waehrung::referenzkurs(ctx, &waehrung, z.buchungstag).await?;
+        let x = euro_betrag(z.betrag, z.buchungstag, angabe, referenz).ok_or_else(|| {
             validation(
-                format!("no euro reference rate of the ECB for {waehrung} on {} is in the data yet (line {position})", z.buchungstag),
-                format!("Für {waehrung} liegt zum {} noch kein Euro-Referenzkurs der EZB vor (Umsatz {position}).", DE.tag(z.buchungstag)),
+                format!("no reference rate for {waehrung} on {} is known yet (line {position})", z.buchungstag),
+                format!("Für {waehrung} liegt zum {} noch kein Tageskurs vor (Umsatz {position}).", DE.tag(z.buchungstag)),
             )
-            .next(format!("Give the rate the bank states for line {position} (kurse: position, kurs, nachweis), or the euro amount of an exchange."))
-            .next_de(format!("Gib für Umsatz {position} den Kurs laut Bank mit Nachweis an, oder den Euro-Betrag eines Umtauschs."))
+            .next(format!("Record the rate of the day from the ECB's publication or the bank's notice (reference_rate.record), or give the rate the bank states for line {position} (kurse: position, kurs, nachweis), or the euro amount of an exchange."))
+            .next_de(format!("Erfasse den Tageskurs aus der Veröffentlichung der EZB oder der Mitteilung der Bank, oder gib für Umsatz {position} den Kurs laut Bank mit Nachweis an, oder den Euro-Betrag eines Umtauschs."))
         })?;
         Some(x)
     };
@@ -1250,15 +1249,15 @@ async fn einspielen(
         .next_de("Wähle das Bankkonto dieser Datei oder lege es zuerst an."));
     }
     // The statement is read in the currency of its account (kb waehrungsumrechnung.md, "Folgen für die Software").
-    let datei_waehrung = a.waehrung.clone().unwrap_or_else(|| k.waehrung.clone());
-    if datei_waehrung != k.waehrung || (k.waehrung != "EUR" && a.waehrung.is_none()) {
-        let w = a.waehrung.clone().unwrap_or_else(|| "?".into());
+    // A file without its currency (a CSV profile without one, an API delivery) is in EUR.
+    let w = a.waehrung.clone().unwrap_or_else(|| "EUR".into());
+    if w != k.waehrung {
         return Err(validation(
-            format!("the statement is in {w}, the Bankkonto in {}; a file without its currency (CSV) is read for an account in EUR only", k.waehrung),
-            format!("Der Auszug lautet auf {w}, das Bankkonto auf {}; eine Datei ohne Währung (CSV) wird nur für ein Konto in EUR gelesen.", k.waehrung),
+            format!("the statement is in {w}, the Bankkonto in {}; a CSV file is read in the currency of its mapping profile (currency, EUR when none)", k.waehrung),
+            format!("Der Auszug lautet auf {w}, das Bankkonto auf {}; eine CSV-Datei wird in der Währung ihres Zuordnungsprofils gelesen (ohne Angabe EUR).", k.waehrung),
         )
-        .next("Add the Bankkonto in the currency of the file (bank_account.create with waehrung), or import camt.053 or MT940.")
-        .next_de("Lege das Bankkonto in der Währung der Datei an, oder importiere camt.053 oder MT940."));
+        .next("Add the Bankkonto in the currency of the file (bank_account.create with waehrung), or give a mapping profile with that currency (bank_profile.update, currency).")
+        .next_de("Lege das Bankkonto in der Währung der Datei an, oder nimm ein Zuordnungsprofil mit dieser Währung."));
     }
     bankformat::saldenprobe(&a)?;
     if let Some(z) = a

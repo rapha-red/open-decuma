@@ -641,7 +641,14 @@ pub(crate) async fn erfassen(
             .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let bezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
-        if regel.anzahlung_bei_zahlung && bezahlt && d.leistungsdatum.is_some_and(|l| l > heute) {
+        // Paid on the Beleg (cash or privately, a ticket or receipt bought in advance): the Vorsteuer
+        // belongs to the period in which Beleg and payment are first both given, not to the later
+        // performance (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; kb buchfuehrung/belegfunktion-und-
+        // aufbewahrung.md, Regel Nummer 6); the Leistungsdatum is still asked. By bank the day of the
+        // payment is not captured: as before.
+        let vorab =
+            regel.vorsteuer_aus_rechnung() && matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+        if regel.anzahlung_bei_zahlung && bezahlt && !vorab && d.leistungsdatum.is_some_and(|l| l > heute) {
             return Err(validation(
                 format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
                 format!("Zeile {n}: Vor der Leistung bezahlt: Bei einer Anzahlung bestimmt die Zahlung den Zeitraum für {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), und deren Tag erfasst die Erfassung nicht."),
@@ -712,7 +719,14 @@ pub(crate) async fn erfassen(
                 vorsteuer_abziehbar: abziehbar,
                 kostenstelle_id: z.kostenstelle_id,
             },
-            &Tage { leistung, ..tage },
+            &Tage {
+                // Paid in advance: no later than the day Beleg and payment are both given.
+                leistung: leistung.map(|l| match (vorab, tage.erhalten.or(tage.rechnung)) {
+                    (true, Some(b)) => l.min(b),
+                    _ => l,
+                }),
+                ..tage
+            },
         )?;
         // The cost of an asset: net, plus the Vorsteuer that is not deductible (§ 9b Abs. 1 EStG).
         let anlage: Option<(crate::anlage::Behandlung, String)> = match (&z.wirtschaftsgut, &gwg) {
@@ -2099,7 +2113,7 @@ async fn gwg_jahr(
 
 /// An object wholly assigned and used privately: the distribution of its cost (kb "Laufende
 /// Wertabgabe je Voranmeldungszeitraum"). Refused: a vehicle or land (no automatic Wertabgabe), the
-/// 7 percent rate (no Konto of the kb), a cost below the limit (the period is not settled: asked),
+/// a rate other than 19 or 7 percent, a cost below the limit (the period is not settled: asked),
 /// the months not confirmed. The kind of the asset is required: it decides those refusals and the
 /// proposal of the months.
 #[allow(clippy::too_many_arguments)]
@@ -2140,10 +2154,10 @@ fn wertabgabe_pruefen(
         .next("That depends on your case. Book the private use by hand (buchung.post) and keep the calculation.")
         .next_de("Das hängt von deinem Fall ab. Buche die private Nutzung von Hand und bewahre die Berechnung auf."));
     }
-    if satz != Some(Betrag::from(19)) {
+    if satz.is_none_or(|s| crate::ausgaben::wertabgabe(true, s).is_err()) {
         return Err(validation(
-            format!("line {n}: the Wertabgabe of an object at another rate than 19 percent is not booked by Decuma"),
-            format!("Zeile {n}: Die Wertabgabe eines Gegenstands zu einem anderen Satz als 19 Prozent bucht Decuma nicht selbst."),
+            format!("line {n}: the Wertabgabe of an object at another rate than 19 or 7 percent is not booked by Decuma"),
+            format!("Zeile {n}: Die Wertabgabe eines Gegenstands zu einem anderen Satz als 19 oder 7 Prozent bucht Decuma nicht selbst."),
         )
         .next("Book the private use by hand (buchung.post) with the key of the Wertabgabe.")
         .next_de("Buche die private Nutzung von Hand mit dem Steuerschlüssel der Wertabgabe."));
