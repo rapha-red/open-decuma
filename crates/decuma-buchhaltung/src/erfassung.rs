@@ -69,9 +69,13 @@ pub struct BelegdatenEingabe {
     /// Invoice datum (Books 4): full address of the issuer.
     #[serde(default)]
     pub aussteller_anschrift: Option<String>,
-    /// Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..
+    /// Invoice datum (Books 4): the issuer's Steuernummer.
     #[serde(default)]
     pub aussteller_steuernummer: Option<String>,
+    /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
+    /// warning, never a refusal.
+    #[serde(default)]
+    pub issuer_ust_idnr: Option<String>,
     /// Invoice datum (Books 4): the recipient's name.
     #[serde(default)]
     pub empfaenger: Option<String>,
@@ -111,6 +115,7 @@ impl BelegdatenEingabe {
             skonto: feld(&self.skonto),
             aussteller_anschrift: feld(&self.aussteller_anschrift),
             aussteller_steuernummer: feld(&self.aussteller_steuernummer),
+            issuer_ust_idnr: feld(&self.issuer_ust_idnr.as_deref().map(crate::partner::normalisieren)),
             empfaenger: feld(&self.empfaenger),
             empfaenger_anschrift: feld(&self.empfaenger_anschrift),
             leistung: feld(&self.leistung),
@@ -321,7 +326,14 @@ pub(crate) async fn erfassen(
     let mut ohne_rechnung = false;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
-        let kname = z.kategorie.as_deref().unwrap_or_default();
+        let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {
+            return Err(validation(
+                format!("line {n}: choose a Kategorie"),
+                format!("Zeile {n}: Wähle eine Kategorie."),
+            )
+            .next("Choose a Kategorie from kategorie.liste.")
+            .next_de("Wähle eine Kategorie aus der Liste."));
+        };
         let k = kategorien.iter().find(|k| k.schluessel == kname).ok_or_else(|| {
             validation(
                 format!("line {n}: no Kategorie {kname:?} is valid on {belegdatum}"),
@@ -681,6 +693,7 @@ pub(crate) async fn erfassen(
     e.vorgang_id = Some(vorgang);
     // The Belegdaten keep the amounts in the Beleg's own currency.
     let mut felder = e.belegdaten.felder();
+    ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
     let vorsteuer_aus_rechnung = zeilen.iter().any(|z| {
         z.rolle == Some(journal::Rolle::Vorsteuer) && matches!(z.steuerschluessel.as_deref(), Some("VST_19" | "VST_7"))
@@ -727,7 +740,7 @@ pub(crate) async fn erfassen(
         && korrektur_von.is_none()
         && let Some(andere) = eingang::inhaltsdublette(ctx, beleg, &felder).await?
     {
-        let satz = format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg"));
+        let satz = eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None);
         sqlx::query("update vorgang set vorschlag = $2 where id = $1")
             .bind(vorgang)
             .bind(json(&Vorschlag {
@@ -776,7 +789,7 @@ pub(crate) async fn erfassen(
                     .bind(json(&Vorschlag {
                         herkunft: vec![],
                         grund: None,
-                        satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
+                        satz: eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None),
                         erfassung: e.clone(),
                     })?)
                     .execute(ctx.db())
@@ -1114,6 +1127,9 @@ impl Command for BelegdatenKorrigieren {
             .next_de("Bestätige mit korrektur_buchen: true."));
         }
         let mut felder = p.belegdaten.felder();
+        if aktiv.is_none() {
+            ust_idnr_format(ctx, &felder).await?;
+        }
         if beleg_ist_eigen(ctx, p.beleg_id).await? {
             felder.belegart = Some(Feld {
                 wert: Belegart::Eigenbeleg,
@@ -1124,6 +1140,7 @@ impl Command for BelegdatenKorrigieren {
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
         let Some((alt, erfassung, vorgang)) = aktiv else {
+            vorschlag_nach_korrektur(ctx, p.beleg_id, &felder).await?;
             return Ok(Korrigiert {
                 belegdaten_id,
                 storno_id: None,
@@ -1146,6 +1163,54 @@ impl Command for BelegdatenKorrigieren {
             buchung_id: neu.buchung_id,
         })
     }
+}
+
+/// The offline format check of the issuer's USt-IdNr. (kb umsatzsteuer/ust-idnr-pruefung.md,
+/// "Folgen für die Software"): a number without the format of its member state is a warning.
+async fn ust_idnr_format(ctx: &mut Ctx, f: &Felder) -> Result<(), Error> {
+    let Some(n) = f.issuer_ust_idnr.as_ref().map(|x| x.wert.clone()) else {
+        return Ok(());
+    };
+    let formate = crate::partner::ustid_formate(ctx).await?;
+    if !crate::partner::format_gueltig(&n, &formate) {
+        ctx.warn(
+            "ustidnr_format",
+            &format!("USt-IdNr. {n} does not have the format of its member state."),
+            &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
+        );
+    }
+    Ok(())
+}
+
+/// An unbooked Vorgang waiting with its Belegdaten (gelesen or vorgeschlagen) follows the corrected
+/// record: the Vorschlag from it when every line has a Kategorie; else none, and the Event
+/// `beleg_data.corrected` lets the decision port answer the lines without one, once per correction.
+async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -> Result<(), Error> {
+    let Some(vorgang): Option<Uuid> = sqlx::query_scalar(
+        "select v.id from beleg b join vorgang v on v.id = b.vorgang_id
+         where b.id = $1 and v.zustand in ('gelesen', 'vorgeschlagen')",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?
+    else {
+        return Ok(());
+    };
+    let vs = eingang::vorschlag_aus(beleg, felder);
+    sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+        .bind(vorgang)
+        .bind(vs.as_ref().map(json).transpose()?)
+        .execute(ctx.db())
+        .await?;
+    let zustand = if vs.is_some() { eingang::zustand_mit_vorschlag(felder) } else { "gelesen" };
+    eingang::zustand_setzen(ctx, vorgang, zustand).await?;
+    if felder.zeilen.iter().any(|z| z.kategorie.is_none()) {
+        ctx.emit(
+            "beleg_data.corrected",
+            serde_json::json!({ "vorgang_id": vorgang, "beleg_id": beleg }),
+        );
+    }
+    Ok(())
 }
 
 /// Revenue paid at once under Istversteuerung: the lines whose tax the Unternehmer owes are due

@@ -25,3 +25,10 @@ ADR 0008 makes OCR and decision models ports with a generic HTTP provider. The o
 - The reading port is still asked inside the transaction of `beleg.einliefern`; an HTTP provider holds it up to its 60 s timeout. Reading after the commit and appending the record by a Command is the upgrade when that hurts.
 - The provider asks for a subset of the Belegdaten fields (no Kategorie, Skonto or Lohnsteuerbescheinigung amounts); a Kategorie is a decision, for the decision port.
 - The port contracts (`Frage`, `Antwort`, `Lesergebnis`, `Verbrauch`) are the stable surface for any harness; which endpoint, model and threshold to use is the operator's choice and is not recorded here.
+
+## Addendum (capture round, 2026-11-26)
+
+- **The facts the decision uses.** The decision rests on Aussteller, text of the service and the amounts and rates of the lines; only one of these still "bitte prüfen" holds it back. Another field to check (Rechnungsnummer, a date) does not: the Vorschlag is set and preselects the capture, while the Vorgang stays `gelesen` until the person checked the field (bulk booking takes only `vorgeschlagen`).
+- **Again after a correction.** `belegdaten.korrigieren` on an unbooked Vorgang rebuilds the Vorschlag from the corrected record; a line without Kategorie emits `beleg_data.corrected`, on which the consumer asks the decision port once more (one Command, logged).
+- **A failed reading.** `Lesen::lesen` fails with a typed `ReadError`: `Retryable` (rate limited, busy, unreachable) or `Final`. The Beleg stays unread and the Event `beleg.reading_failed` carries `retryable`; `beleg.read_again` reads an unread Beleg again (a resend of the same file stays a duplicate), and `beleg.lesen` says `can_read_again` and the `reading_failure`.
+- **USt-IdNr.** The Belegdaten carry `issuer_ust_idnr` beside `aussteller_steuernummer`; a read Steuernummer with the format of a USt-IdNr. (rule data `ustid/format`) moves there; a typed number without the format of its member state is the warning `ustidnr_format`.

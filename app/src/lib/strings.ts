@@ -22,6 +22,7 @@ import { SHELL } from './strings/shell.ts'
 import { BUECHER } from './strings/buecher.ts'
 import { STEUERN } from './strings/steuern.ts'
 import { BERICHTE } from './strings/berichte.ts'
+import { ERFASSUNG } from './strings/erfassung.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1992,6 +1993,7 @@ export const S = {
   ...BUECHER,
   ...STEUERN,
   ...BERICHTE,
+  ...ERFASSUNG,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

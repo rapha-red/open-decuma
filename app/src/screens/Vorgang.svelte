@@ -22,7 +22,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
@@ -72,7 +72,8 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
-    zeilen = zeilenAus(fd)
+    // The Kategorie the decision proposed stands preselected where the reading named none.
+    zeilen = mitVorschlag(zeilenAus(fd), v?.vorschlag?.erfassung.belegdaten.zeilen)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
     if (v?.zustand === 'neu' && beleg && !fd && !privat()) {
       f.belegdatum ||= heute()
@@ -178,6 +179,16 @@
     zaehlen()
     await laden()
   }
+
+  /** An unread Beleg (its reading failed or found nothing) is read again through the port. */
+  const erneutLesen = () =>
+    tun(async () => {
+      const r = await command('beleg.read_again', { beleg_id: beleg!.beleg_id })
+      warnungen = r.warnungen ?? []
+      toast(t(r.belegdaten ? 'lesen.erneut.ok' : 'lesen.erneut.nichts'))
+      zaehlen()
+      await laden()
+    })
 
   const buchen = () =>
     tun(async () => {
@@ -312,12 +323,13 @@
   {#snippet kopfFelder(keys: readonly (typeof KOPF)[number][])}
           {#each keys as k (k)}
             {@const alt = korrigiert(k)}
+            {@const o = bd?.origin?.[k]}
             <div class="feldzeile">
               <label class="field" for={`vg-${k}`}>
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
                   {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.erfasst_von) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : (o?.source ?? bd?.quelle) === 'person' ? t('mark.eingetragen', { wer: vonWem(o?.entered_by ?? bd!.erfasst_von) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>
@@ -443,6 +455,14 @@
                 {#each offen.antworten as a (a.code)}<button type="button" class={offen.vorschlag?.antwort === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.vorschlag?.antwort === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
               </div>
             {/if}
+          </div>
+        {:else if beleg?.can_read_again && !privat()}
+          <div class="naechster attn" role="group" aria-label={t('naechster.label')} data-testid="erneut-lesen">
+            <p>{t(beleg.reading_failure === 'retryable' ? 'lesen.fehlgeschlagen' : 'lesen.ungelesen')}</p>
+            <div class="actions left">
+              <button type="button" class="btn primary" disabled={busy} onclick={erneutLesen}>{t('lesen.erneut')}</button>
+              <a class="btn" href={href('/eingang/neu', { beleg: beleg.beleg_id, vorgang: v.vorgang_id, von: location.hash.slice(1) })}>{t('karte.erfassen')}</a>
+            </div>
           </div>
         {:else if v.naechster_schritt.code === 'erfassen'}
           <Naechster text={leer ? t('vorgang.neu.schritt') : v.naechster_schritt.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.vorgang_id, von: location.hash.slice(1) })} attn />

@@ -484,7 +484,7 @@ pub(crate) struct Protokoll {
     antwort: Option<Value>,
 }
 
-async fn ustid_formate(ctx: &mut Ctx) -> Result<Vec<(String, Vec<String>)>, Error> {
+pub(crate) async fn ustid_formate(ctx: &mut Ctx) -> Result<Vec<(String, Vec<String>)>, Error> {
     #[derive(Deserialize)]
     struct E {
         schluessel: String,

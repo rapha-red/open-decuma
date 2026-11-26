@@ -13,6 +13,10 @@
     const z = (fd?.zeilen ?? []).map((z) => ({ kategorie: text(z.kategorie), netto: eingabe(cent(text(z.netto))), satz: text(z.steuersatz), steuer: eingabe(cent(text(z.steuer))), brutto: eingabe(cent(text(z.brutto))), kostenstelle: (z as { kostenstelle_id?: string | null }).kostenstelle_id ?? undefined }))
     return !z.length && fd?.brutto ? [{ kategorie: '', netto: '', satz: '', steuer: '', brutto: eingabe(cent(text(fd.brutto))) }] : z
   }
+  /** The lines with the Kategorie the Vorschlag proposes where the reading named none. */
+  export function mitVorschlag(z: Zeile[], vorschlag: { kategorie?: string | null }[] | null | undefined): Zeile[] {
+    return z.map((x, i) => (x.kategorie || !vorschlag?.[i]?.kategorie ? x : { ...x, kategorie: vorschlag[i].kategorie! }))
+  }
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {

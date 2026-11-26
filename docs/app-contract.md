@@ -876,7 +876,7 @@ Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung peri
 
 ### Events
 
-The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a reading or a correction), `lesung.verbrauch` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `entscheidung.verbrauch` (the same for the decision port, one per decision; `umsatz_id` instead of `beleg_id` for a debit without Beleg), `rueckfrage.geoeffnet`, `buchung.gebucht`, `bankumsatz.eingegangen`, `uebermittlung.ergebnis`, `freigabe.angefragt`, `frist.erinnerung`, `meldung.bereit`, `webhook.pausiert`, `webhook.nachricht`, `regel.pausiert`, plus the earlier `mandant.angelegt`, `stammdaten.geaendert`. Fields per type: `ereignis.typen`.
+The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a reading or a correction), `lesung.verbrauch` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `beleg.reading_failed` (a reading failed; `retryable` true when the provider could not answer then and `beleg.read_again` may succeed later), `beleg_data.corrected` (a person corrected the Belegdaten of an unbooked Beleg and a line has no Kategorie: the decision port answers it once more), `entscheidung.verbrauch` (the same for the decision port, one per decision; `umsatz_id` instead of `beleg_id` for a debit without Beleg), `rueckfrage.geoeffnet`, `buchung.gebucht`, `bankumsatz.eingegangen`, `uebermittlung.ergebnis`, `freigabe.angefragt`, `frist.erinnerung`, `meldung.bereit`, `webhook.pausiert`, `webhook.nachricht`, `regel.pausiert`, plus the earlier `mandant.angelegt`, `stammdaten.geaendert`. Fields per type: `ereignis.typen`.
 
 ### Export and isolation
 

@@ -65,11 +65,34 @@ pub async fn eingerichtet(ctx: &mut Ctx) -> Result<bool, Error> {
         .await?)
 }
 
-fn code_ungueltig() -> Error {
+/// How the operator runs a `decuma` subcommand on the server, for the texts that name one: a
+/// template with `{}` for the subcommand. The open build's default is its compose setup
+/// (docs/self-hosting.md); a build that runs otherwise puts its own into the services.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerCommand(pub String);
+
+impl Default for ServerCommand {
+    fn default() -> Self {
+        Self("docker compose exec decuma decuma {}".into())
+    }
+}
+
+impl ServerCommand {
+    /// The command line for `sub` (`einrichtungslink`).
+    pub fn line(&self, sub: &str) -> String {
+        self.0.replace("{}", sub)
+    }
+    pub(crate) fn of(ctx: &Ctx) -> Self {
+        ctx.services.get::<ServerCommand>().map(|s| (*s).clone()).unwrap_or_default()
+    }
+}
+
+fn code_ungueltig(ctx: &Ctx) -> Error {
+    let befehl = ServerCommand::of(ctx).line("einrichtungslink");
     Error::new(Code::Conflict, "the Einrichtungscode is wrong, used or expired")
         .de("Der Einrichtungscode stimmt nicht, wurde schon benutzt oder ist abgelaufen.")
-        .next("Make a new link on the server: docker compose exec decuma decuma einrichtungslink")
-        .next_de("Mach auf dem Server einen neuen Link: docker compose exec decuma decuma einrichtungslink")
+        .next(format!("Make a new link on the server: {befehl}"))
+        .next_de(format!("Mach auf dem Server einen neuen Link: {befehl}"))
 }
 
 async fn gesperrt(ctx: &mut Ctx) -> Result<(), Error> {
@@ -113,7 +136,7 @@ async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
         return Ok(());
     }
     fehler_merken(ctx).await;
-    Err(code_ungueltig())
+    Err(code_ungueltig(ctx))
 }
 
 /// The registration policy, checked by `account.registrieren` and nothing else. Returns whether
@@ -143,8 +166,14 @@ pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>
             "this installation has no Account yet; the first one needs an Einrichtungslink",
         )
         .de("Diese Installation hat noch kein Konto; das erste braucht einen Einrichtungslink.")
-        .next("Make the link on the server: docker compose exec decuma decuma einrichtungslink")
-        .next_de("Mach den Link auf dem Server: docker compose exec decuma decuma einrichtungslink")
+        .next(format!(
+            "Make the link on the server: {}",
+            ServerCommand::of(ctx).line("einrichtungslink")
+        ))
+        .next_de(format!(
+            "Mach den Link auf dem Server: {}",
+            ServerCommand::of(ctx).line("einrichtungslink")
+        ))
     })
 }
 

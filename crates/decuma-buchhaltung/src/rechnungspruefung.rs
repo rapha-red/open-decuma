@@ -91,7 +91,7 @@ pub fn pruefen(f: &Felder, brutto: Betrag) -> Ergebnis {
         );
         pr(
             "steuernummer_leistender",
-            da(&f.aussteller_steuernummer),
+            da(&f.aussteller_steuernummer) || da(&f.issuer_ust_idnr),
             "§ 14 Abs. 4 Satz 1 Nr. 2 UStG",
             "Steuernummer oder USt-IdNr. des leistenden Unternehmers",
         );

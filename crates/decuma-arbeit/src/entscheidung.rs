@@ -1,6 +1,7 @@
 //! The decision port (ADR 0045): a consumer of the outbox that runs after the Regeln. On
-//! `vorgang.bereit` it asks `vorgang.kategorie_vorschlagen` unless a Kontierungsregel acted on the
-//! Event (it booked, asked for a confirmation, or was refused); on `bankumsaetze.eingegangen` it
+//! `vorgang.bereit`, and once more on `beleg_data.corrected` (a person corrected the Belegdaten
+//! and a line has no Kategorie), it asks `vorgang.kategorie_vorschlagen` unless a Kontierungsregel
+//! acted on the Event (it booked, asked for a confirmation, or was refused); on `bankumsaetze.eingegangen` it
 //! asks `bankumsatz.kategorie_vorschlagen` for each Bankumsatz whose Rückfrage
 //! `bankumsatz_ohne_beleg` is still open and was not asked about (a Regel that matched the line
 //! closed it first). It is registered only when the installation has a decision port, so without
@@ -21,7 +22,7 @@ impl Entscheider {
             return Ok(());
         };
         match event.event_type.as_str() {
-            "vorgang.bereit" => self.beleg(event).await,
+            "vorgang.bereit" | "beleg_data.corrected" => self.beleg(event).await,
             "bankumsaetze.eingegangen" => self.bankumsaetze(event).await,
             _ => Ok(()),
         }

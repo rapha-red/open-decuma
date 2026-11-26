@@ -21,7 +21,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
 
   const belegId = route.query.beleg
   const vorgangId = route.query.vorgang
@@ -47,9 +47,10 @@
     return partnerId
   }
 
-  // The Belegdaten already stored for the Beleg (read or typed before) fill the form.
+  // The Belegdaten already stored for the Beleg (read or typed before) fill the form; the
+  // Kategorie the Vorschlag of the Vorgang proposes stands preselected where none was read.
   if (belegId)
-    query('beleg.lesen', { beleg_id: belegId }).then((b) => {
+    Promise.all([query('beleg.lesen', { beleg_id: belegId }), vorgangId ? query('vorgang.lesen', { vorgang_id: vorgangId }).catch(() => null) : null]).then(([b, v]) => {
       beleg = b
       const fd = b.belegdaten?.felder
       if (!fd) return
@@ -58,7 +59,7 @@
       f.belegdatum = text(fd.belegdatum) || f.belegdatum
       f.leistungsdatum = text(fd.leistungsdatum)
       f.rechnungsnummer = text(fd.rechnungsnummer)
-      const z = zeilenAus(fd)
+      const z = mitVorschlag(zeilenAus(fd), v?.vorschlag?.erfassung.belegdaten.zeilen)
       if (z.length) zeilen = z
     }, (e) => (error = e))
   $effect(() => {

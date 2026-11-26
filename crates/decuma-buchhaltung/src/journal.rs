@@ -545,12 +545,19 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
         };
     }
     let name = feld_name(feld);
-    validation(
+    let e = validation(
         format!("the {feld} is missing; it decides the Meldezeitraum of {key}"),
         format!("Das {name} fehlt; es bestimmt den Meldezeitraum für „{bez}“."),
-    )
-    .next(format!("Enter the {feld} from the Beleg."))
-    .next_de(format!("Trag das {name} vom Beleg ein."))
+    );
+    // A receipt often shows only its date: the day of the supply is asked, never assumed (no
+    // source read lets the Belegdatum stand for it; it decides the period, ADR 0039).
+    if feld == "leistungsdatum" {
+        return e
+            .next("Enter the Leistungsdatum: the day of the supply or service; if the Beleg names none, the day it was carried out.")
+            .next_de("Trag das Leistungsdatum ein: den Tag der Lieferung oder Leistung; nennt der Beleg keinen, den Tag, an dem sie ausgeführt wurde.");
+    }
+    e.next(format!("Enter the {feld} from the Beleg."))
+        .next_de(format!("Trag das {name} vom Beleg ein."))
 }
 
 /// The German name of a day field of the Beleg, for a text a person reads.

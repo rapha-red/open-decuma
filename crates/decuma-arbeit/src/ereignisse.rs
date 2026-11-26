@@ -36,6 +36,18 @@ pub const TYPEN: &[Typ] = &[
         felder: BELEG,
     },
     Typ {
+        typ: "beleg_data.corrected",
+        beschreibung: "die Belegdaten eines ungebuchten Belegs korrigiert wurden und eine Zeile keine Kategorie hat",
+        beschreibung_en: "the Belegdaten of an unbooked Beleg were corrected and a line has no Kategorie",
+        felder: BELEG,
+    },
+    Typ {
+        typ: "beleg.reading_failed",
+        beschreibung: "das Lesen eines Belegs fehlgeschlagen ist",
+        beschreibung_en: "the reading of a Beleg failed",
+        felder: &[("beleg_id", Id), ("vorgang_id", Id), ("retryable", Text)],
+    },
+    Typ {
         typ: "lesung.verbrauch",
         beschreibung: "ein Lesedienst Verbrauch gemeldet hat",
         beschreibung_en: "a reading provider reported usage",
@@ -190,6 +202,7 @@ pub fn feld_wort(name: &str, sp: Sprache) -> String {
         "grund" => ("reason", "Grund"),
         "ruecknahme_id" => ("the Rücknahme", "die Rücknahme"),
         "begruendung" => ("Begründung", "Begründung"),
+        "retryable" => ("may be read again later", "später erneut lesbar"),
         n => return n.to_string(),
     };
     sp.pick(en, de).to_string()
@@ -198,6 +211,7 @@ pub fn feld_wort(name: &str, sp: Sprache) -> String {
 fn text(v: &Value) -> Value {
     match v {
         Value::Number(n) => Value::String(n.to_string()),
+        Value::Bool(b) => Value::String(b.to_string()),
         other => other.clone(),
     }
 }
