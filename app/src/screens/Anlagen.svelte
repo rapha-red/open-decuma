@@ -165,8 +165,14 @@
   })
   type Art = QueryResult<'anlage.arten'>['arten'][number]
   let arten = $state<Art[]>([])
+  /** The kinds decide which fields the sheet asks: nothing of them before they are loaded. */
+  let artenGeladen = $state(false)
   $effect(() => {
-    if (s[2] === 'neu' || a) query('anlage.arten', {}).then((r) => (arten = r.arten), () => (arten = []))
+    if (s[2] === 'neu' || a)
+      query('anlage.arten', {}).then(
+        (r) => ((arten = r.arten), (artenGeladen = true)),
+        () => ((arten = []), (artenGeladen = true)),
+      )
   })
   let kaufId = $state('')
   /** A purchase is a line of a Buchung: Grund und Boden and Gebäude of one Buchung are two. */
@@ -191,10 +197,7 @@
   })
   /** The kinds whose Konto the purchase is booked on; one of them preselected. */
   const artenDesKaufs = $derived(arten.filter((x) => x.konto === kauf?.konto))
-  $effect(() => {
-    artKey = artenDesKaufs.length === 1 ? artenDesKaufs[0].schluessel : ''
-  })
-  const artWahl = $derived(artenDesKaufs.find((x) => x.schluessel === artKey))
+  const artWahl = $derived(artenDesKaufs.find((x) => x.schluessel === artKey) ?? (artenDesKaufs.length === 1 ? artenDesKaufs[0] : undefined))
   const ak = $derived(c(kauf?.betrag) ?? 0)
   const art = $derived(!g || !kauf ? null : ak <= (c(g.aufwand) ?? 0) ? 'aufwand' : ak <= (c(g.sammelposten) ?? 0) ? 'klein' : 'anlage')
   /** The useful life is asked for an asset over its life (also one that is not usable on its own). */
@@ -213,7 +216,7 @@
   })
   const abweichung = $derived(mitNd && (!vs || jahre !== vs.jahre))
   const katName = (x: Vorschlag) => x.bezeichnung ?? (x.schluessel === 'computerhardware' ? 'Computerhardware' : x.schluessel === 'software' ? 'Software' : x.schluessel)
-  const bereit = $derived(!!kauf && !!name.trim() && art !== 'aufwand' && (!artenDesKaufs.length || !!artWahl) && (art !== 'klein' || (selbst !== '' && (selbst === 'nein' || !!v?.wahl_des_jahres || wahl !== ''))) && (!abweichung || (jahre > 0 && !!grund.trim())))
+  const bereit = $derived(artenGeladen && !!kauf && !!name.trim() && art !== 'aufwand' && (!artenDesKaufs.length || !!artWahl) && (art !== 'klein' || (selbst !== '' && (selbst === 'nein' || !!v?.wahl_des_jahres || wahl !== ''))) && (!abweichung || (jahre > 0 && !!grund.trim())))
   let neuWarn = $state<Warnung[] | undefined>()
   async function anlegen(e: SubmitEvent) {
     e.preventDefault()
@@ -486,7 +489,9 @@
             <p class="small">{t('av.wahl', { jahr, wahl: t(`av.wahl.${v.wahl_des_jahres}` as Key), von: geld(g.aufwand), bis: geld(g.sammelposten) })}</p>
           {/if}
         {/if}
-        {#if artenDesKaufs.length > 1}
+        {#if !artenGeladen}
+          <p class="quiet" role="status">{t('au.laedt')}</p>
+        {:else if artenDesKaufs.length > 1}
           <div class="field"><label for="neu-art"><span use:tip={t('av6.art.tip')}>{t('av.neu.kategorie')}</span></label>
             <select id="neu-art" bind:value={artKey} required>
               <option value="">{t('av6.art.keine')}</option>
@@ -504,7 +509,7 @@
           <label class="check"><input type="checkbox" bind:checked={ohneGub} /> <span use:tip={t('av6.geb.ohne.tip')}>{t('av6.geb.ohne')}</span></label>
           <label class="check"><input type="checkbox" bind:checked={erstes} /> <span>{t('av6.geb.erstes')}</span></label>
         {/if}
-        {#if mitNd}
+        {#if mitNd && artenGeladen}
           {#if !artenDesKaufs.length}<div class="field"><label for="neu-kat">{t('av.neu.kategorie')}</label>
             <select id="neu-kat" bind:value={kategorie}>
               <option value="">{t('av.neu.kategorie.keine')}</option>
