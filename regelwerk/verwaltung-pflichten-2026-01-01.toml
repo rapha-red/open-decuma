@@ -131,27 +131,3 @@ norm = "§ 192 Abs. 1 SGB VII: binnen einer Woche nach Beginn; erfüllt durch di
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/sgb_7/__192.html"
 abgerufen_am = 2026-11-23
-
-# The last Besteuerungszeitraum of the suspension of § 18 Abs. 2 Satz 4 UStG by Satz 6: from the year
-# after it a founder files monthly in the year of the start and the next. Internal: whether the
-# legislator extends the suspension beyond 2026 is [nicht verifiziert] (kb open point; the text read on
-# 2026-11-24 has no extension); re-read § 18 Abs. 2 UStG before each new year. The product only proposes
-# the period for the person's confirmation; the notice of the Finanzamt decides.
-[[eintrag]]
-schluessel = "neugruender_aussetzung_bis"
-wert = "2026"
-norm = "§ 18 Abs. 2 Satz 6 UStG: für die Besteuerungszeiträume 2021 bis 2026 abweichend von Satz 4"
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
-abgerufen_am = 2026-11-24
-
-# Transparenzregister (kb verwaltung/offenlegung-feststellung-transparenzregister.md, "Transparenzregister"
-# and "Anwendung"): the yearly fee for keeping the register, an entry of the calendar beside the yearly
-# check of the details with the Feststellung.
-[[eintrag]]
-schluessel = "transparenzregister_gebuehr"
-wert = "19.80"
-norm = "§ 24 Abs. 1 Satz 1 GwG mit TrGebV, Anlage Nr. 1: ab dem Gebührenjahr 2024 19,80 Euro jährlich"
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/trgebv_2020/anlage.html"
-abgerufen_am = 2026-11-23

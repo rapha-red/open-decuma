@@ -320,11 +320,11 @@ fn eur(b: Option<Betrag>) -> String {
 const FRAGEBOGEN: &str = "fragebogen_kapitalgesellschaft";
 
 /// The Fragebogen prepared from the master data and the planning figures, in the sections the
-/// catalogue lists for the form version (rule data `verwaltung antraege`); a section the code
+/// catalogue lists for the form version (rule data `verwaltung gruendung`); a section the code
 /// has no data for stays empty, to be filled in the portal.
 pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Fragebogen, Error> {
     let heute = ctx.heute();
-    let katalog = crate::kalender::werte(ctx, "antraege", heute).await?;
+    let katalog = crate::kalender::werte(ctx, "gruendung", heute).await?;
     let c = checkliste(ctx).await?;
     if !c.in_gruendung {
         return Err(validation(

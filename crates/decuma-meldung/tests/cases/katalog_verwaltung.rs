@@ -1184,7 +1184,7 @@ fn bescheid(f: &Value) -> Result<(), String> {
 fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
     use decuma_mandant::fristen::{self, Land};
     use decuma_verwaltung::pflichten as p;
-    let w = werte(r, "pflichten");
+    let w = werte(r, "pflichten").mit(werte(r, "transparenzregister"));
     let leer = Value::Table(Default::default());
     let g = &f["gegeben"];
     let e = f.get("erwartet").unwrap_or(&leer);
@@ -1332,7 +1332,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
 }
 
 fn gruendung(r: &Regeln, f: &Value) -> Result<(), String> {
-    let bis = werte(r, "pflichten").ganz("neugruender_aussetzung_bis") as i32;
+    let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
         .as_array()

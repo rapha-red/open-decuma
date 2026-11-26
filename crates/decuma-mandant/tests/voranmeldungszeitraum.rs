@@ -22,10 +22,10 @@ fn betrag(f: &toml::Value, k: &str) -> Option<Betrag> {
     f.get(k).map(|v| v.as_str().unwrap().parse().unwrap())
 }
 
-/// The end of the suspension as the shipped rule data state it (`verwaltung pflichten`).
+/// The end of the suspension as the shipped rule data state it (`verwaltung gruendung`).
 fn aussetzung_bis() -> i32 {
     let pfad = format!(
-        "{}/../../regelwerk/verwaltung-pflichten-2026-01-01.toml",
+        "{}/../../regelwerk/verwaltung-gruendung-2026-01-01.toml",
         env!("CARGO_MANIFEST_DIR")
     );
     let t: toml::Table = toml::from_str(&std::fs::read_to_string(pfad).unwrap()).unwrap();

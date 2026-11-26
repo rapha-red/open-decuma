@@ -17,6 +17,11 @@ impl Werte {
     pub fn aus(eintraege: &Value) -> Self {
         Self(eintraege.as_array().cloned().unwrap_or_default())
     }
+    /// The entries of two versions together (a kennung split off another one).
+    pub fn mit(mut self, andere: Werte) -> Self {
+        self.0.extend(andere.0);
+        self
+    }
     fn eintrag(&self, k: &str) -> Option<&Value> {
         self.0.iter().find(|e| e["schluessel"] == k)
     }

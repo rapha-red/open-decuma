@@ -59,19 +59,3 @@ norm = "§ 87a Abs. 1 AO; nicht verwenden, wenn es für das Anliegen ein passend
 [eintrag.quelle]
 url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/eingsonstnachr"
 abgerufen_am = 2026-11-23
-
-# The Fragebogen of a new GmbH or UG (kb verwaltung/gruendung-steuerliche-erfassung.md, "Anzeige und
-# Fragebogen zur steuerlichen Erfassung"): the sections the Anleitung of version 202401 lists, and the
-# sections it does not name (Gesellschafter, capital, expected profit, documents; internal: the fields
-# exist presumably but are [nicht verifiziert]), which the product leaves to the portal.
-[[eintrag]]
-schluessel = "fragebogen_kapitalgesellschaft"
-wert = "Fragebogen zur steuerlichen Erfassung: Gründung einer Kapitalgesellschaft beziehungsweise Genossenschaft"
-gruppe = "Fragebogen zur steuerlichen Erfassung"
-version = "202401"
-norm = "§ 138 Abs. 1b und 4 AO: elektronisch, innerhalb eines Monats nach dem meldepflichtigen Ereignis"
-abschnitte = ["Steuernummer, zuständiges Finanzamt", "Art des ausgeübten Gewerbes oder der Tätigkeit", "Betriebstätten", "Vertretungs- und Empfangsvollmacht", "Bankverbindung", "Abweichendes Wirtschaftsjahr", "Betriebsaufspaltung", "Lohnsteuer", "Umsatzsteuer", "Anhänge"]
-nicht_enthalten = ["Gesellschafter", "Stammkapital", "Voraussichtlicher Gewinn für die Vorauszahlungen", "Beizufügende Unterlagen"]
-[eintrag.quelle]
-url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_fsekapg_202401"
-abgerufen_am = 2026-11-23

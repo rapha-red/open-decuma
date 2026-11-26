@@ -1,0 +1,47 @@
+# The values of a founding (Verwaltung 2, #134; kb verwaltung/gruendung-steuerliche-erfassung.md):
+# the Fragebogen zur steuerlichen Erfassung of a new GmbH or UG and the end of the suspension of the
+# monthly Voranmeldung for founders. Own version id beside `verwaltung antraege` and
+# `verwaltung pflichten`, whose loaded versions never change (ADR 0016). Read by
+# decuma-verwaltung::gruendung and decuma-mandant::voranmeldungszeitraum.
+art = "verwaltung"
+kennung = "gruendung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_fsekapg_202401"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+# The Fragebogen of a new GmbH or UG (kb verwaltung/gruendung-steuerliche-erfassung.md, "Anzeige und
+# Fragebogen zur steuerlichen Erfassung"): the sections the Anleitung of version 202401 lists, and the
+# sections it does not name (Gesellschafter, capital, expected profit, documents; internal: the fields
+# exist presumably but are [nicht verifiziert]), which the product leaves to the portal.
+[[eintrag]]
+schluessel = "fragebogen_kapitalgesellschaft"
+wert = "Fragebogen zur steuerlichen Erfassung: Gründung einer Kapitalgesellschaft beziehungsweise Genossenschaft"
+gruppe = "Fragebogen zur steuerlichen Erfassung"
+version = "202401"
+norm = "§ 138 Abs. 1b und 4 AO: elektronisch, innerhalb eines Monats nach dem meldepflichtigen Ereignis"
+abschnitte = ["Steuernummer, zuständiges Finanzamt", "Art des ausgeübten Gewerbes oder der Tätigkeit", "Betriebstätten", "Vertretungs- und Empfangsvollmacht", "Bankverbindung", "Abweichendes Wirtschaftsjahr", "Betriebsaufspaltung", "Lohnsteuer", "Umsatzsteuer", "Anhänge"]
+nicht_enthalten = ["Gesellschafter", "Stammkapital", "Voraussichtlicher Gewinn für die Vorauszahlungen", "Beizufügende Unterlagen"]
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_fsekapg_202401"
+abgerufen_am = 2026-11-23
+
+# The last Besteuerungszeitraum of the suspension of § 18 Abs. 2 Satz 4 UStG by Satz 6: from the year
+# after it a founder files monthly in the year of the start and the next. Internal: whether the
+# legislator extends the suspension beyond 2026 is [nicht verifiziert] (kb open point; the text read on
+# 2026-11-24 has no extension); re-read § 18 Abs. 2 UStG before each new year. The product only proposes
+# the period for the person's confirmation; the notice of the Finanzamt decides.
+[[eintrag]]
+schluessel = "neugruender_aussetzung_bis"
+wert = "2026"
+norm = "§ 18 Abs. 2 Satz 6 UStG: für die Besteuerungszeiträume 2021 bis 2026 abweichend von Satz 4"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+abgerufen_am = 2026-11-24
+

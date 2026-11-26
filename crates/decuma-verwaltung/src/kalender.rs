@@ -155,7 +155,9 @@ fn nicht_grund(sp: Sprache, id: &str) -> &'static str {
 pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
     let jan =
         NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
-    let w = werte(ctx, "pflichten", jan).await?;
+    let w = werte(ctx, "pflichten", jan)
+        .await?
+        .mit(werte(ctx, "transparenzregister", jan).await?);
     let a = angaben(ctx).await?;
     let ja = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
     let betrag = |k: &str| {
@@ -551,9 +553,13 @@ fn frist(
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
     let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
     // A year before the rule data has no such Fristen.
-    let Ok(w) = werte(ctx, "pflichten", jan).await else {
+    let (Ok(w), Ok(t)) = (
+        werte(ctx, "pflichten", jan).await,
+        werte(ctx, "transparenzregister", jan).await,
+    ) else {
         return Ok(vec![]);
     };
+    let w = w.mit(t);
     let k = kalender(ctx, jahr).await?;
     let mut out = vec![];
     for e in &k.eintraege {
