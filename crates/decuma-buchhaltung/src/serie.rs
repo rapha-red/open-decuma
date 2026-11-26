@@ -28,44 +28,62 @@ pub(crate) async fn takt_melden(ctx: &mut Ctx) -> Result<(), Error> {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Angebot {
+    #[serde(rename = "quote_id")]
     pub angebot_id: Uuid,
+    #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "customer")]
     pub kunde: String,
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
+    #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<NaiveDate>,
     pub netto: Betrag,
     pub steuersatz: Betrag,
     pub brutto: Betrag,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "pages")]
     pub seiten: Vec<String>,
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Option<Uuid>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AngebotEingabe {
-    /// Only for angebot.aendern.
+    /// Only for quote.update.
     #[serde(default)]
+    #[serde(rename = "quote_id")]
     pub angebot_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "customer_id")]
     pub kunde_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
     #[serde(default)]
     pub netto: Option<Betrag>,
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
     #[serde(default)]
+    #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
-    /// Files stored through POST /v1/dateien.
+    /// Files stored through POST /v1/files.
     #[serde(default)]
+    #[serde(rename = "pages")]
     pub seiten: Option<Vec<String>>,
 }
 
@@ -174,7 +192,7 @@ async fn angebot_speichern(ctx: &mut Ctx, e: AngebotEingabe) -> Result<Angebot, 
 pub struct AngebotAnlegen;
 
 impl Command for AngebotAnlegen {
-    const NAME: &'static str = "angebot.anlegen";
+    const NAME: &'static str = "quote.create";
     const DESCRIPTION: &'static str = "Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngebotEingabe;
@@ -188,7 +206,7 @@ impl Command for AngebotAnlegen {
 pub struct AngebotAendern;
 
 impl Command for AngebotAendern {
-    const NAME: &'static str = "angebot.aendern";
+    const NAME: &'static str = "quote.update";
     const DESCRIPTION: &'static str = "Change an Angebot (angebot_id and the fields sent).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngebotEingabe;
@@ -212,14 +230,16 @@ pub enum AngebotZustand {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StatusPayload {
+    #[serde(rename = "quote_id")]
     pub angebot_id: Uuid,
+    #[serde(rename = "state")]
     pub zustand: AngebotZustand,
 }
 
 pub struct AngebotStatus;
 
 impl Command for AngebotStatus {
-    const NAME: &'static str = "angebot.status_setzen";
+    const NAME: &'static str = "quote.set_status";
     const DESCRIPTION: &'static str = "Set an Angebot offen, angenommen or abgelehnt.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = StatusPayload;
@@ -238,13 +258,14 @@ impl Command for AngebotStatus {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AngebotId {
+    #[serde(rename = "quote_id")]
     pub angebot_id: Uuid,
 }
 
 pub struct InRechnungUmwandeln;
 
 impl Command for InRechnungUmwandeln {
-    const NAME: &'static str = "angebot.in_rechnung_umwandeln";
+    const NAME: &'static str = "quote.convert_to_invoice";
     const DESCRIPTION: &'static str = "Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngebotId;
@@ -294,7 +315,7 @@ impl Command for InRechnungUmwandeln {
 pub struct AngebotLesen;
 
 impl Command for AngebotLesen {
-    const NAME: &'static str = "angebot.lesen";
+    const NAME: &'static str = "quote.get";
     const DESCRIPTION: &'static str = "One Angebot with its state and the Rechnung made from it.";
     const KIND: Kind = Kind::Query;
     type Payload = AngebotId;
@@ -305,26 +326,26 @@ impl Command for AngebotLesen {
 }
 
 const ANGEBOTE: Spalten = Spalten {
-    text: &["nummer", "kunde"],
-    datum: Some("datum"),
-    kategorien: &["zustand"],
-    sortierbar: &["datum", "netto", "gueltig_bis"],
+    text: &["number", "customer"],
+    datum: Some("date"),
+    kategorien: &["state"],
+    sortierbar: &["date", "netto", "valid_until"],
     csv: Some(&[
-        "nummer",
-        "kunde",
-        "datum",
-        "gueltig_bis",
+        "number",
+        "customer",
+        "date",
+        "valid_until",
         "netto",
         "steuersatz",
         "brutto",
-        "zustand",
+        "state",
     ]),
 };
 
 pub struct AngebotListe;
 
 impl Command for AngebotListe {
-    const NAME: &'static str = "angebot.liste";
+    const NAME: &'static str = "quote.list";
     const DESCRIPTION: &'static str = "Angebote with search, filter by state, sorting and CSV.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -358,12 +379,14 @@ impl Intervall {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SerieEingabe {
-    /// Only for serie.aendern.
+    /// Only for recurring_invoice.update.
     #[serde(default)]
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Option<Uuid>,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "customer_id")]
     pub kunde_id: Option<Uuid>,
     #[serde(default)]
     pub positionen: Option<Vec<PositionEingabe>>,
@@ -372,6 +395,7 @@ pub struct SerieEingabe {
     #[serde(default)]
     pub erster_lauf: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "last_day")]
     pub letzter_tag: Option<NaiveDate>,
     #[serde(default)]
     pub text: Option<String>,
@@ -386,13 +410,17 @@ pub struct SerieEingabe {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "SerieLauf")]
 pub struct Lauf {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Option<Uuid>,
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct NaechsterLauf {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub netto: Option<Betrag>,
     pub brutto: Option<Betrag>,
@@ -400,21 +428,27 @@ pub struct NaechsterLauf {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Serie {
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Uuid,
     pub betrieb_id: Uuid,
+    #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "customer")]
     pub kunde: String,
     pub positionen: Vec<PositionEingabe>,
     pub intervall: Intervall,
     pub erster_lauf: NaiveDate,
+    #[serde(rename = "last_day")]
     pub letzter_tag: Option<NaiveDate>,
     pub text: Option<String>,
     pub zahlungsziel_tage: Option<i32>,
     pub ausstellen: bool,
     pub senden: bool,
+    #[serde(rename = "state")]
     pub zustand: String,
-    /// Why the series is paused when it is not the person: the reason of `automatik.pausieren`
+    /// Why the series is paused when it is not the person: the reason of `automation.pause`
     /// (`downgrade`); null when running or paused by a person.
+    #[serde(rename = "paused_by")]
     pub pausiert_durch: Option<String>,
     pub naechster_lauf: Option<NaechsterLauf>,
     pub naechste_termine: Vec<NaiveDate>,
@@ -602,7 +636,7 @@ async fn serie_speichern(ctx: &mut Ctx, e: SerieEingabe) -> Result<Serie, Error>
 pub struct SerieAnlegen;
 
 impl Command for SerieAnlegen {
-    const NAME: &'static str = "serie.anlegen";
+    const NAME: &'static str = "recurring_invoice.create";
     const DESCRIPTION: &'static str = "Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = SerieEingabe;
@@ -616,7 +650,7 @@ impl Command for SerieAnlegen {
 pub struct SerieAendern;
 
 impl Command for SerieAendern {
-    const NAME: &'static str = "serie.aendern";
+    const NAME: &'static str = "recurring_invoice.update";
     const DESCRIPTION: &'static str = "Change a series (serie_id and the fields sent); applies from the next run.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = SerieEingabe;
@@ -632,13 +666,14 @@ impl Command for SerieAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SerieId {
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Uuid,
 }
 
 pub struct SeriePausieren;
 
 impl Command for SeriePausieren {
-    const NAME: &'static str = "serie.pausieren";
+    const NAME: &'static str = "recurring_invoice.pause";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a series: it creates nothing until it is resumed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -658,7 +693,7 @@ impl Command for SeriePausieren {
 pub struct SerieFortsetzen;
 
 impl Command for SerieFortsetzen {
-    const NAME: &'static str = "serie.fortsetzen";
+    const NAME: &'static str = "recurring_invoice.resume";
     const DESCRIPTION: &'static str = "Resume a paused series; the runs missed while paused are not caught up.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = SerieId;
@@ -722,7 +757,7 @@ pub async fn pausierte(ctx: &mut Ctx, grund: Option<&str>) -> Result<Vec<Posten>
         .collect())
 }
 
-/// Runs again from today on, as `serie.fortsetzen`: what fell due meanwhile is not caught up.
+/// Runs again from today on, as `recurring_invoice.resume`: what fell due meanwhile is not caught up.
 pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
     let heute = ctx.heute();
     sqlx::query(
@@ -738,7 +773,7 @@ pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
 pub struct SerieLesen;
 
 impl Command for SerieLesen {
-    const NAME: &'static str = "serie.lesen";
+    const NAME: &'static str = "recurring_invoice.get";
     const DESCRIPTION: &'static str =
         "One series with its state, the next run with its amount, the next three dates and the runs so far.";
     const KIND: Kind = Kind::Query;
@@ -750,9 +785,9 @@ impl Command for SerieLesen {
 }
 
 const SERIEN: Spalten = Spalten {
-    text: &["kunde"],
+    text: &["customer"],
     datum: None,
-    kategorien: &["zustand", "intervall"],
+    kategorien: &["state", "intervall"],
     sortierbar: &["erster_lauf"],
     csv: None,
 };
@@ -760,7 +795,7 @@ const SERIEN: Spalten = Spalten {
 pub struct SerieListe;
 
 impl Command for SerieListe {
-    const NAME: &'static str = "serie.liste";
+    const NAME: &'static str = "recurring_invoice.list";
     const DESCRIPTION: &'static str = "The series of recurring Rechnungen.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -775,22 +810,28 @@ impl Command for SerieListe {
 #[schemars(rename = "SerieAusfuehrenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AusfuehrenPayload {
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Ausgefuehrt {
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "invoice_id")]
     pub rechnung_id: Option<Uuid>,
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
 }
 
 pub struct SerieAusfuehren;
 
 impl Command for SerieAusfuehren {
-    const NAME: &'static str = "serie.ausfuehren";
+    const NAME: &'static str = "recurring_invoice.execute";
     const DESCRIPTION: &'static str = "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AusfuehrenPayload;
@@ -870,7 +911,9 @@ impl Command for SerieAusfuehren {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct FaelligerLauf {
+    #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Uuid,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub ausstellen: bool,
     pub senden: bool,
@@ -881,6 +924,7 @@ pub struct FaelligerLauf {
 pub struct Faellig {
     pub laeufe: Vec<FaelligerLauf>,
     /// The due dates of recurring expenses (Fixkosten) without an expected expense yet.
+    #[serde(rename = "recurring_expense")]
     pub fixkosten: Vec<crate::fixkosten::FaelligerTermin>,
     pub mahnungen: Vec<Uuid>,
     pub mahnungen_senden: bool,
@@ -889,7 +933,7 @@ pub struct Faellig {
 pub struct EinnahmenFaellig;
 
 impl Command for EinnahmenFaellig {
-    const NAME: &'static str = "einnahmen.faellig";
+    const NAME: &'static str = "schedule.due";
     const DESCRIPTION: &'static str = "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;

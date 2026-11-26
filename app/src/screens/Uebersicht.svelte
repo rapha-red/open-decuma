@@ -17,7 +17,7 @@
   let error = $state<unknown>(null)
   $effect(() => {
     const p = abfrage()
-    query('bericht.uebersicht', p).then((x) => ((u = x), (kopf = { ...x.zeitraum, vergleich: x.vergleich ?? null })), (e) => (error = e))
+    query('report.overview', p).then((x) => ((u = x), (kopf = { ...x.zeitraum, vergleich: x.vergleich ?? null })), (e) => (error = e))
   })
   const phone = new MediaQuery('max-width: 760px')
   const q = $derived(route.query)

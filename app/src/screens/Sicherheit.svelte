@@ -32,13 +32,13 @@
   let ueberall = $state(false)
   const aktiv = $derived(!!app.account?.zweiter_faktor_aktiv)
 
-  const ladeSitzungen = () => liste<Schemas['SitzungInfo']>('sitzung.liste', { pro: 500 }).then((r) => (sitzungen = r.rows))
+  const ladeSitzungen = () => liste<Schemas['SitzungInfo']>('session.list', { pro: 500 }).then((r) => (sitzungen = r.rows))
   untrack(() => {
     if (!einrichtung) return ladeSitzungen()
     offen = 'einrichten'
     pw = start
     if (start)
-      command('account.zweiter_faktor.einrichten', { passwort: start }).then(
+      command('account.second_factor.set_up', { passwort: start }).then(
         (f) => ((faktor = f), (offen = 'scannen')),
         (e) => (error = e),
       )
@@ -73,7 +73,7 @@
   })
 
   const neueCodes = async () => {
-    codes = (await command('account.wiederherstellungscodes_erzeugen', { passwort: pw })).codes
+    codes = (await command('account.generate_recovery_codes', { passwort: pw })).codes
     offen = 'codes'
   }
 
@@ -90,7 +90,7 @@
   }
 
   async function beenden(s: Schemas['SitzungInfo']) {
-    await command('sitzung.beenden', { sitzung_id: s.sitzung_id })
+    await command('session.end', { sitzung_id: s.sitzung_id })
     if (s.diese) {
       abgemeldet()
       return go('/anmelden')
@@ -108,7 +108,7 @@
     <h3 id="pw-h">{t('feld.passwort')}</h3>
     {#if offen === 'passwort'}
       <form onsubmit={(e) => run(e, async () => {
-        await command('account.passwort_aendern', { passwort: pw, neues_passwort: neuesPw })
+        await command('account.update_password', { passwort: pw, neues_passwort: neuesPw })
         toast(t('passwort.geaendert'))
         offen = null
       })}>
@@ -147,11 +147,11 @@
     {#if offen === 'einrichten' || offen === 'neue_codes' || offen === 'aus'}
       <form onsubmit={(e) => run(e, async () => {
         if (offen === 'einrichten') {
-          faktor = await command('account.zweiter_faktor.einrichten', { passwort: pw })
+          faktor = await command('account.second_factor.set_up', { passwort: pw })
           offen = 'scannen'
         } else if (offen === 'neue_codes') await neueCodes()
         else {
-          await command('account.zweiter_faktor.ausschalten', { passwort: pw })
+          await command('account.second_factor.disable', { passwort: pw })
           if (app.account) app.account.zweiter_faktor_aktiv = false
           toast(t('faktor.aus.ok'))
           offen = null
@@ -173,7 +173,7 @@
         </div>
       </div>
       <form onsubmit={(e) => run(e, async () => {
-        await command('account.zweiter_faktor.bestaetigen', { code })
+        await command('account.second_factor.confirm', { code })
         if (app.account) app.account.zweiter_faktor_aktiv = true
         await neueCodes()
       })}>
@@ -213,7 +213,7 @@
   title={t('sitzungen.ueberall.frage')}
   action={t('sitzungen.ueberall')}
   onconfirm={async () => {
-    await command('sitzung.alle_beenden', {})
+    await command('session.end_all', {})
     abgemeldet()
     go('/anmelden')
   }}

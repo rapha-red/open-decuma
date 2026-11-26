@@ -33,12 +33,12 @@ test('Kassenbuch: Kasse hinzufügen, Geldtransit eintragen, Kassensturz mit Diff
 test('Rückfrage ohne Beleg: Anfangssaldo in deutscher Schreibweise, kein leeres Belegformular, beantwortet ohne Fehler', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Saldo Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  const k = await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Geschäftskonto', iban: `DE00${'7'.padStart(18, '0')}`, anfangssaldo: '22856.20', eroeffnet_am: '2026-09-15' }, { ...h, 'Accept-Language': 'de' })
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
+  const k = await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: `DE00${'7'.padStart(18, '0')}`, anfangssaldo: '22856.20', eroeffnet_am: '2026-09-15' }, { ...h, 'Accept-Language': 'de' })
   ok(k)
   const w = (k.body as { warnungen: { code: string; text: string }[] }).warnungen
   expect(w.find((x) => x.code === 'anfangssaldo_nicht_gebucht')?.text).toContain('22.856,20 €')
-  const l = await api(page.request, 'queries', 'eingang.liste', {}, h)
+  const l = await api(page.request, 'queries', 'inbox.list', {}, h)
   const v = (l.body as { zeilen: { vorgang_id: string; zustand: string }[] }).zeilen.find((z) => z.zustand === 'rueckfrage')!
   await page.goto(`/#/eingang/${v.vorgang_id}`)
   await expect(page.getByText('am 15.09.2026 ist nicht gebucht')).toBeVisible()

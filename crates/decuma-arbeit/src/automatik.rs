@@ -16,6 +16,7 @@ use serde_json::json;
 #[serde(deny_unknown_fields)]
 pub struct GrundPayload {
     /// Why: a short key such as `downgrade`.
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
@@ -25,11 +26,13 @@ pub struct GrundPayload {
 pub struct ListePayload {
     /// Only what this reason paused; all reasons when left out.
     #[serde(default)]
+    #[serde(rename = "reason")]
     pub grund: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Pausiert {
+    #[serde(rename = "reason")]
     pub grund: String,
     pub posten: Vec<Posten>,
 }
@@ -101,7 +104,7 @@ async fn pausierte(ctx: &mut Ctx, grund: Option<&str>) -> Result<Vec<Posten>, Er
 pub struct Pausieren;
 
 impl Command for Pausieren {
-    const NAME: &'static str = "automatik.pausieren";
+    const NAME: &'static str = "automation.pause";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.";
     type Payload = GrundPayload;
@@ -121,7 +124,7 @@ impl Command for Pausieren {
                     .collect()
             };
             ctx.emit(
-                "automatik.pausiert",
+                "automation.paused",
                 json!({ "grund": p.grund, "regeln": namen("regel"), "serien": namen("serie"),
                     "fixkosten": namen("fixkosten"), "mahnwesen": !namen("mahnwesen").is_empty() }),
             );
@@ -133,8 +136,8 @@ impl Command for Pausieren {
 pub struct Fortsetzen;
 
 impl Command for Fortsetzen {
-    const NAME: &'static str = "automatik.fortsetzen";
-    const DESCRIPTION: &'static str = "Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.";
+    const NAME: &'static str = "automation.resume";
+    const DESCRIPTION: &'static str = "Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.";
     type Payload = GrundPayload;
     type Output = Pausiert;
     async fn handle(p: GrundPayload, ctx: &mut Ctx) -> Result<Pausiert, Error> {
@@ -158,7 +161,7 @@ impl Command for Fortsetzen {
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "automatik.liste";
+    const NAME: &'static str = "automation.list";
     const DESCRIPTION: &'static str =
         "What is paused by a reason, with what would have run since (listed, not caught up).";
     const KIND: Kind = Kind::Query;

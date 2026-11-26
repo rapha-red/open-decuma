@@ -1,7 +1,7 @@
 <script lang="ts">
   import Glosse from '../lib/Glosse.svelte'
   // Ausgaben > Eingangsrechnungen: every incoming invoice with Lieferant, date, the check of the
-  // invoice requirements, whether it is paid and the amount (eingangsrechnung.liste). A row opens
+  // invoice requirements, whether it is paid and the amount (incoming_invoice.list). A row opens
   // its Vorgang as a sheet below the list. A Verbindlichkeit booked without Belegdaten is a row
   // too, marked, so the open rest of the list is the figure "Noch zu bezahlen" of the Übersicht.
   import { untrack } from 'svelte'
@@ -33,7 +33,7 @@
   const schliessen = $derived(zurueck('/ausgaben/eingangsrechnungen'))
 </script>
 
-<Table label={t('er.tab')} columns={cols} liste="eingangsrechnung.liste" csv="eingangsrechnungen.csv" {reload}>
+<Table label={t('er.tab')} columns={cols} liste="incoming_invoice.list" csv="eingangsrechnungen.csv" {reload}>
   {#snippet cell(z, c)}
     {#if c.key === 'lieferant'}{#if z.vorgang_id}<a href={offen(z.vorgang_id)}>{c.value(z)}</a>{:else}{c.value(z)}{/if}{#if z.rueckfrage_offen || z.wartet_auf_berichtigung}<br /><span class="status attn small"><Glosse text={z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')} /></span>{/if}
       {#if z.ohne_belegdaten}<br /><span class="status attn small" data-testid="er-ohne-belegdaten">{t('er.ohne_belegdaten')}</span>{#if z.vorgang_id}{' '}<a class="small" href={offen(z.vorgang_id)}>{t('er.belegdaten_ergaenzen')}</a>{/if}{/if}

@@ -12,8 +12,11 @@ use chrono::NaiveDate;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "ExportDatei")]
 pub struct Datei {
+    #[serde(rename = "file_name")]
     pub dateiname: String,
+    #[serde(rename = "media_type")]
     pub medientyp: String,
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 

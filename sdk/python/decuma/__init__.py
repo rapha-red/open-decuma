@@ -8,7 +8,7 @@ OpenAPI document (`sdk/generate.py`); this file is the hand-written core.
     from decuma import Decuma
     d = Decuma("http://127.0.0.1:8080")                  # a person: sign in, then pick the Mandant
     d.anmelden("erika.muster@example.com", "...")
-    d.mandant = d.mandant_liste()["zeilen"][0]["mandant_id"]
+    d.mandant = d.mandant_list()["rows"][0]["mandant_id"]
     d = Decuma.from_env()                                # a harness: DECUMA_URL and DECUMA_API_KEY
 
 Amounts arrive as decimal strings; send them as strings or `Decimal`, never as float. A Command's
@@ -91,9 +91,9 @@ class Decuma(Methods):
         return cls(os.environ.get("DECUMA_URL", "http://127.0.0.1:8080"), token=os.environ.get("DECUMA_API_KEY"), **kwargs)
 
     def anmelden(self, email: str, passwort: str, code: str | None = None) -> Decuma:
-        """Signs a person in (`sitzung.anmelden`) and keeps the session token; `code` is the second factor."""
-        payload = {"email": email, "passwort": passwort, **({"code": code} if code else {})}
-        self.token = self.sitzung_anmelden(payload)["token"]
+        """Signs a person in (`session.sign_in`) and keeps the session token; `code` is the second factor."""
+        payload = {"email": email, "password": passwort, **({"code": code} if code else {})}
+        self.token = self.session_sign_in(payload)["token"]
         return self
 
     def _send(
@@ -129,7 +129,7 @@ class Decuma(Methods):
     def _call(self, kind: str, name: str, payload: Any, headers: dict[str, str], begruendung: str | None = None) -> Any:
         body: dict[str, Any] = {"payload": payload if payload is not None else {}}
         if begruendung:
-            body["begruendung"] = begruendung
+            body["rationale"] = begruendung
         text = self._send("POST", f"/v1/{kind}/{name}", body, headers)
         return json.loads(text, parse_float=Decimal) if text else None
 
@@ -146,19 +146,19 @@ class Decuma(Methods):
 
     def zeilen(self, name: str, abfrage: Any = None) -> Iterator[Any]:
         """Every row of a list query, page after page (`abfrage` is the `Listenabfrage`; its `seite` is ignored)."""
-        abfrage = {"pro_seite": 500, **(abfrage or {})}
+        abfrage = {"per_page": 500, **(abfrage or {})}
         seite, gelesen = 1, 0
         while True:
             antwort = self.query(name, {**abfrage, "seite": seite})
-            yield from antwort["zeilen"]
-            gelesen += len(antwort["zeilen"])
-            if not antwort["zeilen"] or gelesen >= antwort["gesamt"]:
+            yield from antwort["rows"]
+            gelesen += len(antwort["rows"])
+            if not antwort["rows"] or gelesen >= antwort["total"]:
                 return
             seite += 1
 
     def hochladen(self, inhalt: bytes, medientyp: str) -> dict[str, Any]:
-        """Stores one file unchanged in the Belegablage; returns `hash` (SHA-256) for beleg.einliefern."""
-        return json.loads(self._send("POST", "/v1/dateien", headers={"Content-Type": medientyp}, data=inhalt))
+        """Stores one file unchanged in the Belegablage; returns `hash` (SHA-256) for beleg.deliver."""
+        return json.loads(self._send("POST", "/v1/files", headers={"Content-Type": medientyp}, data=inhalt))
 
     def hochladen_pfad(self, pfad: str | os.PathLike[str], medientyp: str | None = None) -> dict[str, Any]:
         """`hochladen` for a file on disk; the media type follows the extension unless given."""
@@ -170,7 +170,7 @@ class Decuma(Methods):
 
     def datei(self, ref: str) -> bytes:
         """A file of the instance (an export) by the reference a Command returned."""
-        return self._send("GET", f"/v1/dateien/{ref}")
+        return self._send("GET", f"/v1/files/{ref}")
 
 
 def webhook_pruefen(geheimnis: str, signatur: str, body: bytes, *, jetzt: float | None = None, toleranz: int = 300) -> dict[str, Any]:

@@ -253,7 +253,7 @@ pub struct DeadLetter {
 pub struct UnzustellbareEvents;
 
 impl Command for UnzustellbareEvents {
-    const NAME: &'static str = "events.unzustellbar";
+    const NAME: &'static str = "event.list_undeliverable";
     const DESCRIPTION: &'static str =
         "List the Events of the Mandant that a consumer gave up on after repeated failures.";
     const KIND: Kind = Kind::Query;

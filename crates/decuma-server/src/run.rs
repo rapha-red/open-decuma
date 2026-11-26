@@ -81,9 +81,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let pool = decuma_store::connect(&owner_database_url).await?;
             decuma_store::migrate_with(&pool, &build.migrator()).await?;
             println!("migrated");
-            if std::env::var("DECUMA_REGELWERK_ERSETZEN").is_ok_and(|v| v == "1") {
+            if std::env::var("DECUMA_RULE_DATA_REPLACE").is_ok_and(|v| v == "1") {
                 eprintln!(
-                    "WARNING: DECUMA_REGELWERK_ERSETZEN=1: built-in Regelwerk versions whose content changed are replaced \
+                    "WARNING: DECUMA_RULE_DATA_REPLACE=1: built-in Regelwerk versions whose content changed are replaced \
                      (pre-release upgrade, docs/self-hosting.md). Remove the setting after this run."
                 );
                 for v in decuma_regelwerk::ersetzen(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await? {
@@ -159,7 +159,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                     // Before "database": a reader that stops at that line must not break the pipe.
                     if let Some(key) = &api_key {
                         println!(
-                            "first call: curl -s -X POST http://{a}/v1/queries/journal.liste -H 'Authorization: Bearer {key}' -H 'Content-Type: application/json' -d '{{\"payload\": {{\"pro_seite\": 5}}}}'"
+                            "first call: curl -s -X POST http://{a}/v1/queries/journal.list -H 'Authorization: Bearer {key}' -H 'Content-Type: application/json' -d '{{\"payload\": {{\"pro_seite\": 5}}}}'"
                         );
                     }
                     println!("address http://{a}");
@@ -238,7 +238,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
         Builtin::Einrichtungslink { database_url, ablage } => {
             let befehl = "docker compose exec decuma decuma einrichtungslink";
             let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), befehl, async || {
-                let l = system_call(build, &database_url, &ablage, "installation.einrichtungscode_erzeugen", serde_json::json!({})).await?;
+                let l = system_call(build, &database_url, &ablage, "installation.generate_setup_code", serde_json::json!({})).await?;
                 Ok(format!(
                     "Einrichtungscode   {}   works once, until {}\nLink               {}\nOpen the link in your browser to create the first account. Anyone who has it can use it, once.\nTo make another: {befehl}",
                     l["code"].as_str().unwrap_or_default(),
@@ -256,7 +256,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
         } => {
             let befehl = format!("docker compose exec decuma decuma zugang-zuruecksetzen {email}");
             let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), &befehl, async || {
-                let l = system_call(build, &database_url, &ablage, "account.zugang_zuruecksetzen", serde_json::json!({ "email": email })).await?;
+                let l = system_call(build, &database_url, &ablage, "account.reset_access", serde_json::json!({ "email": email })).await?;
                 Ok(format!(
                     "Password reset for {email}   works once, until {}\nLink   {}\nOpen the link to set a new password; every session of the account ends. The second factor and the recovery codes stay as they are. Anyone who has the link can use it, once.",
                     bis(&l),
@@ -403,7 +403,7 @@ async fn system_call(
 
 /// The expiry of a one-time link in the installation's time zone.
 fn bis(l: &serde_json::Value) -> String {
-    let Some(t) = l["gueltig_bis"]
+    let Some(t) = l["valid_until"]
         .as_str()
         .and_then(|s| s.parse::<chrono::DateTime<chrono::Utc>>().ok())
     else {

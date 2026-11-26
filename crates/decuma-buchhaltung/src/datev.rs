@@ -165,6 +165,7 @@ pub struct Vorlauf {
     pub sachkontenlaenge: usize,
     pub von: NaiveDate,
     pub bis: NaiveDate,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub festschreibung: bool,
     pub waehrung: String,
@@ -178,7 +179,9 @@ pub struct Vorlauf {
 pub struct Zeile {
     /// Line number in the file (the header is line 1).
     pub nr: usize,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub soll: String,
     pub haben: String,
@@ -199,6 +202,7 @@ pub struct Zeile {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Stapel {
     pub vorlauf: Vorlauf,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
     /// UTF-8 (with a byte order mark) or Windows-1252.
     pub zeichensatz: String,
@@ -555,6 +559,7 @@ pub enum Betragsart {
 pub struct Behandlung {
     pub schluessel: String,
     pub satz: Betrag,
+    #[serde(rename = "amount")]
     pub betrag: Betragsart,
     #[serde(default)]
     pub ohne_vorsteuer: bool,
@@ -569,6 +574,7 @@ pub enum Eintrag {
     NachSatz(BTreeMap<String, Behandlung>),
     NachSachverhalt {
         satz: Betrag,
+        #[serde(rename = "amount")]
         betrag: Betragsart,
         ohne_vorsteuer: bool,
     },
@@ -739,7 +745,7 @@ pub struct Steuer {
 
 /// Why the tax of a line is not derived: a Rückfrage or a line to correct at the source.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "art", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Offen {
     /// The table has no row for the key, marks it a Rückfrage, or its field 43 or 119 is missing
     /// (then `bu` names the field: `94|43=`): the Mandant names the own Steuerschlüssel.
@@ -996,7 +1002,9 @@ pub fn verkehrszahlen(zeilen: &[Zeile]) -> BTreeMap<String, (Betrag, Betrag)> {
 pub struct Eroeffnung {
     pub buchungen: usize,
     pub salden: BTreeMap<String, Betrag>,
+    #[serde(rename = "total")]
     pub summe: Betrag,
+    #[serde(rename = "complete")]
     pub vollstaendig: bool,
 }
 
@@ -1083,6 +1091,7 @@ pub struct Datei {
     #[serde(skip)]
     #[schemars(skip)]
     pub bytes: Vec<u8>,
+    #[serde(rename = "rows")]
     pub zeilen: usize,
     /// Lines whose Buchungstext was cut to 60 characters.
     pub gekuerzt: Vec<String>,
@@ -1157,7 +1166,7 @@ pub fn schreiben(a: &Ausfuhr) -> Result<Vec<Datei>, Error> {
         )
         .de("Für den DATEV-Export fehlen Beraternummer und Mandantennummer; Decuma erfindet keine Nummer.")
         .next(
-            "Enter the Beraternummer and Mandantennummer the recipient of the file uses (betrieb.datev_setzen), then export again.",
+            "Enter the Beraternummer and Mandantennummer the recipient of the file uses (betrieb.set_datev), then export again.",
         )
         .next_de(
             "Trag die Berater- und Mandantennummer ein, die der Empfänger der Datei verwendet, und exportiere dann erneut.",

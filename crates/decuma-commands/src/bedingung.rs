@@ -36,7 +36,7 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Bedingung {
-    Alle { alle: Vec<Bedingung> },
+    Alle { #[serde(rename = "all")] alle: Vec<Bedingung> },
     Eines { eines: Vec<Bedingung> },
     Nicht { nicht: Box<Bedingung> },
     Vergleich { feld: String, op: Op, wert: Value },
@@ -45,8 +45,8 @@ pub enum Bedingung {
 fn invalid(en: String, de: String) -> Error {
     Error::new(Code::Validation, en)
         .de(de)
-        .next("Use a field and an operator that ereignis.typen lists for this event type.")
-        .next_de("Nimm ein Feld und einen Vergleich, die die Liste der Ereignistypen (ereignis.typen) für diesen Ereignistyp nennt.")
+        .next("Use a field and an operator that event.types lists for this event type.")
+        .next_de("Nimm ein Feld und einen Vergleich, die die Liste der Ereignistypen (event.types) für diesen Ereignistyp nennt.")
 }
 
 fn as_text(v: &Value) -> Option<String> {

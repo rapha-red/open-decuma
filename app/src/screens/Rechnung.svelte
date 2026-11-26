@@ -31,12 +31,12 @@
   let warnungen = $state<Warnung[]>(hinweis.warnungen)
   hinweis.warnungen = []
   const laden = () =>
-    query('rechnung.lesen', { rechnung_id: id }).then(
+    query('invoice.get', { rechnung_id: id }).then(
       (x) => (r = x),
       (e) => (error = e),
     )
   laden()
-  query('rechnungsangaben.lesen', {}).then(
+  query('invoice_details.get', {}).then(
     async (a) => ((angaben = a), (bildLogo = await logo(a.logo))),
     () => {},
   )
@@ -48,8 +48,8 @@
   async function herunterladen() {
     error = null
     try {
-      const a = await query('rechnung.ausgeben', { rechnung_id: id })
-      for (const d of a.dateien) speichern(await datei(`/v1/dateien/${d.hash}`), d.name)
+      const a = await query('invoice.files', { rechnung_id: id })
+      for (const d of a.dateien) speichern(await datei(`/v1/files/${d.hash}`), d.name)
     } catch (e) {
       error = e
     }
@@ -59,7 +59,7 @@
   async function xml() {
     error = null
     try {
-      const x = await query('rechnung.xml_kopie', { rechnung_id: id })
+      const x = await query('invoice.xml_copy', { rechnung_id: id })
       speichern(new Blob([x.inhalt], { type: x.medientyp }), x.name)
     } catch (e) {
       error = e
@@ -67,20 +67,20 @@
     }
   }
   async function berichtigen() {
-    const n = await command('rechnung.als_e_rechnung_berichtigen', { rechnung_id: id })
+    const n = await command('invoice.amend_as_e_invoice', { rechnung_id: id })
     toast(t('re.als_e_rechnung.angelegt'))
     go(`/einnahmen/rechnungen/${n.rechnung_id}`)
   }
   let senden = $state(false)
   async function sendenJetzt() {
-    const s = await command('rechnung.senden', { rechnung_id: id })
+    const s = await command('invoice.send', { rechnung_id: id })
     toast(t(s.zustand === 'nicht_zugestellt' ? 're.nicht_zugestellt' : 're.gesendet', { nr: r?.nummer ?? '' }))
     await laden()
   }
   let markieren = $state(false)
   const m = $state({ datum: heute(), weg: 'post' as (typeof WEGE)[number] })
   async function markierenJetzt() {
-    await command('rechnung.als_gesendet_markieren', { rechnung_id: id, datum: m.datum, weg: m.weg })
+    await command('invoice.mark_as_sent', { rechnung_id: id, datum: m.datum, weg: m.weg })
     toast(t('re.markiert'))
     await laden()
   }
@@ -116,7 +116,7 @@
     const p = { rechnung_id: id, grund: g.grund, datum: mitDatum ? g.datum : undefined, empfaenger_unternehmer: g.grund === 'steuer_zu_hoch' ? g.unternehmer : undefined, aufwandskonto: g.grund === 'unberechtigter_steuerausweis' ? g.aufwand : undefined }
     // A wrong tax and wrong details are corrected by a correcting document, the rest is reversed.
     const korrektur = ['angaben_falsch', 'steuer_zu_niedrig', 'steuer_zu_hoch'].includes(g.grund) || folgeArt === 'korrektur'
-    const n = korrektur ? await command('rechnung.korrigieren', p) : await command('rechnung.stornieren', p)
+    const n = korrektur ? await command('invoice.correct', p) : await command('invoice.storno', p)
     toast(t(korrektur ? 're.korrektur.angelegt' : 're.storno.angelegt'))
     go(`/einnahmen/rechnungen/${n.rechnung_id}`)
   }

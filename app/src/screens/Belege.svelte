@@ -45,7 +45,7 @@
   let reload = $state(0)
   // Open Belege, for the count on the tab (also while the other tab is shown).
   let ohne = $state<number | null>(null)
-  const zaehle = () => alle('belege.liste', { filter: { status: 'ohne_buchung' }, seite: 1, pro: 1 }).then((p) => (ohne = p.gefiltert), () => {})
+  const zaehle = () => alle('beleg.list', { filter: { status: 'ohne_buchung' }, seite: 1, pro: 1 }).then((p) => (ohne = p.gefiltert), () => {})
   // Newest first, as a person looks for the latest Beleg; the header sorts the other way.
   let sortiert = false
   $effect(() => {
@@ -64,7 +64,7 @@
   const schliessen = $derived(zurueck(`/belege/${tab}`))
 
   async function zip() {
-    const r = await command('belege.zip_exportieren', {})
+    const r = await command('beleg.export_zip', {})
     speichern(await datei(r.download_url), `decuma-belege-${heute()}.zip`)
   }
 
@@ -94,7 +94,7 @@
     <Table
       label={tab === 'alle' ? t('nav.belege') : t('belege.tab.ohne')}
       columns={cols}
-      liste="belege.liste"
+      liste="beleg.list"
       csv="belege.csv"
       fest={tab === 'ohne-buchung' ? { status: 'ohne_buchung' } : {}}
       exporte={[[t('belege.zip'), zip]]}

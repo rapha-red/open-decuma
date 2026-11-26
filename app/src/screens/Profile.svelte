@@ -12,7 +12,7 @@
 
   let profile = $state<Bankprofil[]>([])
   let error = $state<unknown>(null)
-  const laden = () => query('bankprofil.liste', {}).then((p) => (profile = p), (e) => (error = e))
+  const laden = () => query('bank_profile.list', {}).then((p) => (profile = p), (e) => (error = e))
   laden()
 
   const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
@@ -54,8 +54,8 @@
       vorzeichen: form.vz.art === 'kennzeichen' ? { art: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { art: 'im_betrag' },
     }
     try {
-      if (form.id) await command('bankprofil.aendern', { profil_id: form.id, name: form.name.trim(), profil })
-      else await command('bankprofil.anlegen', { name: form.name.trim(), profil })
+      if (form.id) await command('bank_profile.update', { profil_id: form.id, name: form.name.trim(), profil })
+      else await command('bank_profile.create', { name: form.name.trim(), profil })
       toast(t('toast.gespeichert'))
       form = null
       await laden()

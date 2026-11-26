@@ -85,10 +85,13 @@ pub struct Zeile {
 /// A Konto of a Kontenplan: of the Kontenrahmen or the Betrieb's own.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Konto {
+    #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub klasse: u8,
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
+    #[serde(rename = "kind")]
     pub art: String,
     pub posten: Option<String>,
     /// The key of the Gliederung position (§§ 266, 275 HGB); none outside every range.
@@ -108,6 +111,7 @@ pub struct Konto {
     pub nummer_geprueft: bool,
     /// The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
     /// gesellschafter, privateinlage.
+    #[serde(rename = "role")]
     pub rolle: Option<String>,
     /// The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
     /// Kategorien name.
@@ -146,7 +150,7 @@ impl Plan {
                     format!("the Kontenplan ({}) has no Konto for {en}", self.version.kennung),
                     format!("Dein Kontenplan ({}) hat kein Konto für {de}.", self.version.kennung),
                 )
-                .next("Book this by hand on the Konto you use for it (buchung.buchen).")
+                .next("Book this by hand on the Konto you use for it (buchung.post).")
                 .next_de("Buche das von Hand auf das Konto, das du dafür nutzt.")
             })
     }
@@ -172,7 +176,7 @@ impl Plan {
                         self.version.kennung
                     ),
                 )
-                .next("Book this by hand on the Konto you use for it (buchung.buchen).")
+                .next("Book this by hand on the Konto you use for it (buchung.post).")
                 .next_de("Buche das von Hand auf das Konto, das du dafür nutzt.")
             })
     }
@@ -531,7 +535,7 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
                 let tag = t.leistung.map_or(r, |l| l.max(r));
                 fehler
                     .next(format!(
-                        "Proposal: {r}, the invoice date; the Vorsteuer then counts on {tag}. Confirm it as rechnung_erhalten_am (several Belege at once: rechnungsbesitz.bestaetigen), or enter the day the invoice reached you, between {r} and {g}."
+                        "Proposal: {r}, the invoice date; the Vorsteuer then counts on {tag}. Confirm it as rechnung_erhalten_am (several Belege at once: invoice_receipt.confirm), or enter the day the invoice reached you, between {r} and {g}."
                     ))
                     .next_de(format!(
                         "Vorschlag: {}, das Belegdatum; die Vorsteuer zählt dann zum {}. Bestätige ihn als „Rechnung erhalten am“ (mehrere Belege auf einmal: Rechnungseingang bestätigen), oder trag den Tag ein, an dem die Rechnung bei dir einging, zwischen {} und {}.",
@@ -598,7 +602,7 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
         (
             format!("{key}: the tax on {netto} is {soll} ({p}%, § 12 UStG), not {typed}"),
             format!("„{bez}“: Die Steuer auf {netto_de} beträgt {soll_de} ({p} %, § 12 UStG), nicht {typed_de}."),
-            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice; that depends on your case and Decuma does not decide it, so book the difference by hand (buchung.buchen).",
+            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice; that depends on your case and Decuma does not decide it, so book the difference by hand (buchung.post).",
             "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung; das hängt von deinem Fall ab und Decuma entscheidet das nicht, also buche die Differenz von Hand.",
         )
     } else if selbst {
@@ -669,7 +673,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         };
         let ok = liste(&erlaubt_ku);
         return Err(validation(en, de)
-            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): that depends on your case and Decuma does not decide it; book it by hand (buchung.buchen)."))
+            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): that depends on your case and Decuma does not decide it; book it by hand (buchung.post)."))
             .next_de("Wähle eine Kategorie ohne Vorsteuer (für Einnahmen die Kategorie für Kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche es von Hand."));
     }
     if !st.kleinunternehmer && key == KLEINUNTERNEHMER {
@@ -813,9 +817,9 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
             format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt hier nicht."),
         )
         .next(if art == "personengesellschaft" {
-            "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."
+            "Book private movements on the Konten of the Gesellschafter (gesellschafter.create)."
         } else {
-            "That depends on your case. Decuma does not decide it. Book the private use or the payment by hand (buchung.buchen)."
+            "That depends on your case. Decuma does not decide it. Book the private use or the payment by hand (buchung.post)."
         })
         .next_de(if art == "personengesellschaft" {
             "Buche private Vorgänge auf den Konten des Gesellschafters."
@@ -861,7 +865,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
                 format!("Kostenstelle {k} does not exist or is archived"),
                 format!("Die Kostenstelle {k} gibt es nicht oder sie ist archiviert."),
             )
-            .next("Choose an active Kostenstelle (kostenstelle.liste).")
+            .next("Choose an active Kostenstelle (cost_center.list).")
             .next_de("Wähle eine aktive Kostenstelle."));
         }
     }
@@ -871,7 +875,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
                 format!("Konto {} is not in the Kontenplan", z.konto),
                 format!("Das Konto {} steht nicht im Kontenplan.", z.konto),
             )
-            .next("Choose a Konto from kontenplan.lesen, or add an own one with konto.anlegen.")
+            .next("Choose a Konto from chart_of_accounts.get, or add an own one with konto.create.")
             .next_de("Wähle ein Konto aus dem Kontenplan oder lege ein eigenes an."));
         }
         if z.betrag <= Betrag::ZERO || z.betrag.scale() > 2 {
@@ -987,7 +991,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     if neu.storno_von.is_none() && !offen.is_empty() {
         let keys = offen.into_iter().collect::<Vec<_>>().join(", ");
         ctx.warn(
-            "meldezeitraum_offen",
+            "filing_period_open",
             &format!("For {keys} Decuma does not determine the Voranmeldungszeitraum; the line carries no deciding day, and the Meldung of its period asks you to file that period by hand."),
             &format!("Für {keys} bestimmt Decuma den Voranmeldungszeitraum nicht; die Zeile trägt keinen maßgeblichen Tag, und die Meldung ihres Zeitraums bittet dich, diesen Zeitraum von Hand abzugeben."),
         );
@@ -1013,8 +1017,8 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     };
     if neu.storno_von.is_none() && neu.zeilen.iter().any(anlagekonto) && !neu.zeilen.iter().any(vortrag) {
         ctx.warn(
-            "anlage_ohne_eintrag",
-            "This Buchung goes to a Konto of the Anlagevermögen: create its entry in the Anlagenverzeichnis (anlage.anlegen, #/auswertungen/anlagen/neu).",
+            "asset_without_entry",
+            "This Buchung goes to a Konto of the Anlagevermögen: create its entry in the Anlagenverzeichnis (asset.create, #/auswertungen/anlagen/neu).",
             "Diese Buchung geht auf ein Konto des Anlagevermögens: Lege den Eintrag im Anlagenverzeichnis an (#/auswertungen/anlagen/neu).",
         );
     }
@@ -1080,13 +1084,13 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     let tage: Vec<NaiveDate> = neu.zeilen.iter().filter_map(|z| z.meldedatum).collect();
     for (meldung, ticket) in festgeschrieben(ctx, &tage).await? {
         ctx.warn(
-            "zeitraum_bereits_gemeldet",
+            "period_already_filed",
             &format!("The day that decides the Meldezeitraum lies in {meldung}, already filed with Transferticket {ticket}; the Meldung now needs a Berichtigung."),
             &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt mit Transferticket {ticket}; die Meldung braucht jetzt eine Berichtigung."),
         );
     }
     ctx.emit(
-        "buchung.gebucht",
+        "buchung.posted",
         serde_json::json!({ "buchung_id": id, "nummer": nummer }),
     );
     Ok((id, nummer))
@@ -1155,7 +1159,7 @@ pub fn ohne_rechnung_warnen(regel: &SchluesselRegel) -> bool {
 
 pub(crate) fn warnen_ohne_rechnung(ctx: &mut Ctx) {
     ctx.warn(
-        "ohne_rechnung",
+        "without_invoice",
         "There is no Rechnung for this Vorgang; the amount comes from the contract or an estimate. Add the Rechnung when it arrives.",
         "Zu diesem Vorgang liegt keine Rechnung vor; der Betrag stammt aus dem Vertrag oder ist geschätzt. Ergänze die Rechnung, sobald sie eingeht.",
     );
@@ -1241,6 +1245,7 @@ pub async fn neuer_beleg(
 #[serde(deny_unknown_fields)]
 pub struct EigenbelegEingabe {
     /// Why no document from outside exists.
+    #[serde(rename = "rationale")]
     pub begruendung: String,
     /// Who received the payment.
     pub empfaenger: String,
@@ -1263,6 +1268,7 @@ pub enum BetragIst {
 pub struct ZeileEingabe {
     pub konto: String,
     pub seite: Seite,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// A base line: the tax lines are derived from it.
     #[serde(default)]
@@ -1278,6 +1284,7 @@ pub struct ZeileEingabe {
     pub vorsteuer_abziehbar: Option<bool>,
     /// The Kostenstelle of the line (Reports 1).
     #[serde(default)]
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
 }
 
@@ -1286,8 +1293,10 @@ pub struct ZeileEingabe {
 pub struct ManuelleBuchung {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileEingabe>,
     /// The evidence: Belege of the Mandant.
     #[serde(default)]
@@ -1303,6 +1312,7 @@ pub struct ManuelleBuchung {
     #[serde(default)]
     pub rechnung_erhalten_am: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
 }
 
@@ -1310,6 +1320,7 @@ pub struct ManuelleBuchung {
 #[schemars(rename = "JournalGebucht")]
 pub struct Gebucht {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
 }
 
@@ -1486,7 +1497,7 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
 pub struct Buchen;
 
 impl Command for Buchen {
-    const NAME: &'static str = "buchung.buchen";
+    const NAME: &'static str = "buchung.post";
     const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1518,8 +1529,11 @@ pub struct BuchungId {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Storniert {
     pub storno_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
+    #[serde(rename = "case_state")]
     pub vorgang_zustand: Option<String>,
 }
 
@@ -1674,7 +1688,7 @@ async fn stornieren_mit(
 pub struct Stornieren;
 
 impl Command for Stornieren {
-    const NAME: &'static str = "buchung.stornieren";
+    const NAME: &'static str = "buchung.storno";
     const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\").";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1711,7 +1725,7 @@ pub struct Korrigiert {
 pub struct Korrigieren;
 
 impl Command for Korrigieren {
-    const NAME: &'static str = "buchung.korrigieren";
+    const NAME: &'static str = "buchung.correct";
     const DESCRIPTION: &'static str = "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1746,9 +1760,11 @@ pub struct Buchungszeile {
     pub konto: String,
     pub konto_bezeichnung: Option<String>,
     pub seite: Seite,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub steuerschluessel: Option<String>,
     pub steuerschluessel_version: Option<NaiveDate>,
+    #[serde(rename = "role")]
     pub rolle: Option<Rolle>,
     /// The day that decides the Meldezeitraum.
     pub meldedatum: Option<NaiveDate>,
@@ -1756,6 +1772,7 @@ pub struct Buchungszeile {
     pub bei_zahlung: bool,
     /// For a line posted at payment: the deciding day of the Rechnung under Soll.
     pub leistung_meldedatum: Option<NaiveDate>,
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
     /// The Buchung is a Generalumkehr (imported, insert-only mark): this line counts as a minus
     /// on the other side in every Verkehrszahl (`verkehr`). Shown only when set.
@@ -1779,6 +1796,7 @@ pub fn verkehr(seite: Seite, betrag: Betrag, generalumkehr: bool) -> (Betrag, Be
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct BelegKurz {
     pub beleg_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
     pub rechnungsnummer: Option<String>,
 }
@@ -1787,20 +1805,27 @@ pub struct BelegKurz {
 pub struct Buchung {
     pub buchung_id: Uuid,
     pub betrieb_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     /// buchung or storno.
+    #[serde(rename = "kind")]
     pub art: String,
     pub storno_von: Option<Uuid>,
     pub storniert_durch: Option<Uuid>,
     pub korrektur_von: Option<Uuid>,
     pub korrigiert_durch: Option<Uuid>,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Buchungszeile>,
     pub belege: Vec<BelegKurz>,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
     pub actor: Value,
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
     pub soll: Betrag,
     pub haben: Betrag,
@@ -1952,7 +1977,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "buchung.lesen";
+    const NAME: &'static str = "buchung.get";
     const DESCRIPTION: &'static str =
         "Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.";
     const KIND: Kind = Kind::Query;
@@ -1975,6 +2000,7 @@ pub struct JournalZeile {
     /// The Konten of its lines (the filter `konto` matches any of them).
     pub konto: Vec<String>,
     /// Amounts, Beleg numbers and Rechnungsnummern, for the text search.
+    #[serde(rename = "search_text")]
     pub suchtext: String,
 }
 
@@ -1989,21 +2015,21 @@ pub struct Journal {
 }
 
 const JOURNAL: Spalten = Spalten {
-    text: &["text", "suchtext"],
-    datum: Some("datum"),
-    kategorien: &["konto", "betrieb_id", "art"],
-    sortierbar: &["nummer", "datum"],
+    text: &["text", "search_text"],
+    datum: Some("date"),
+    kategorien: &["konto", "betrieb_id", "kind"],
+    sortierbar: &["number", "date"],
     csv: Some(&[
-        "nummer",
-        "datum",
+        "number",
+        "date",
         "text",
         "pos",
         "konto",
         "konto_bezeichnung",
         "seite",
-        "betrag",
+        "amount",
         "steuerschluessel",
-        "rolle",
+        "role",
         "meldedatum",
         "belege",
     ]),
@@ -2032,7 +2058,7 @@ struct CsvZeile {
 pub struct JournalListe;
 
 impl Command for JournalListe {
-    const NAME: &'static str = "journal.liste";
+    const NAME: &'static str = "journal.list";
     const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -2127,6 +2153,7 @@ pub struct KontenplanPayload {
 #[schemars(rename = "JournalKlasse")]
 pub struct Klasse {
     pub klasse: u8,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub saldo: Betrag,
     pub konten: Vec<Konto>,
@@ -2194,7 +2221,7 @@ async fn salden(
 pub struct KontenplanLesen;
 
 impl Command for KontenplanLesen {
-    const NAME: &'static str = "kontenplan.lesen";
+    const NAME: &'static str = "chart_of_accounts.get";
     const DESCRIPTION: &'static str =
         "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.";
     const KIND: Kind = Kind::Query;
@@ -2239,7 +2266,9 @@ pub struct BlattPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BlattZeile {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     pub gegenkonten: Vec<String>,
@@ -2254,6 +2283,7 @@ pub struct BlattZeile {
 pub struct Blatt {
     pub konto: Konto,
     pub anfangssaldo: Betrag,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<BlattZeile>,
     pub endsaldo: Betrag,
 }
@@ -2261,7 +2291,7 @@ pub struct Blatt {
 pub struct KontoBlatt;
 
 impl Command for KontoBlatt {
-    const NAME: &'static str = "konto.blatt";
+    const NAME: &'static str = "konto.ledger_sheet";
     const DESCRIPTION: &'static str =
         "The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.";
     const KIND: Kind = Kind::Query;
@@ -2339,9 +2369,12 @@ pub struct KontoNeu {
     pub betrieb_id: Option<Uuid>,
     /// Four digits, the first is the Kontenklasse; or a Personenkonto of five digits (Debitoren
     /// 10000-69999, aktiv; Kreditoren 70000-99999, passiv).
+    #[serde(rename = "number")]
     pub nummer: String,
     /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
 }
 
@@ -2362,7 +2395,7 @@ fn klassen_der_art(art: &str) -> Option<&'static [u8]> {
 pub struct KontoAnlegen;
 
 impl Command for KontoAnlegen {
-    const NAME: &'static str = "konto.anlegen";
+    const NAME: &'static str = "konto.create";
     const DESCRIPTION: &'static str = "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KontoNeu;
@@ -2446,8 +2479,8 @@ impl Command for KontoAnlegen {
                 format!("{} lies in no range of a position of the balance sheet or the profit and loss account", p.nummer),
                 format!("{} liegt in keinem Bereich eines Postens von Bilanz oder GuV.", p.nummer),
             )
-            .next("Choose a number in the range of the position the Konto belongs to (kontenplan.lesen shows the positions).")
-            .next_de("Wähle eine Nummer im Bereich des Postens, zu dem das Konto gehört (kontenplan.lesen zeigt die Posten)."));
+            .next("Choose a number in the range of the position the Konto belongs to (chart_of_accounts.get shows the positions).")
+            .next_de("Wähle eine Nummer im Bereich des Postens, zu dem das Konto gehört (chart_of_accounts.get zeigt die Posten)."));
         };
         let (position, position_bezeichnung) = (Some(pos.schluessel.clone()), Some(pos.bezeichnung.clone()));
         let position_gegenseite = pos.personenkonten_gegenseite.clone().filter(|_| person);

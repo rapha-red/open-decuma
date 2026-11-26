@@ -79,7 +79,7 @@
     error = null
     try {
       if (k) {
-        const info = await command('account.nutzung_setzen', { nutzung: k })
+        const info = await command('account.set_usage', { nutzung: k })
         if (app.account) app.account.nutzung = info.nutzung
       }
       a.nutzung = k
@@ -128,22 +128,22 @@
       if (a.art === 'privat' && a.zweite) personen.push({ vorname: a.vorname2.trim(), nachname: a.nachname2.trim() })
       const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
       // A business accepts the AV-Vertrag first: the server waits for it on the Mandant's Commands.
-      if (avv) await command('account.rechtstexte_annehmen', { texte: [{ art: 'avv', version: avv.version }] })
+      if (avv) await command('account.accept_legal_texts', { texte: [{ art: 'avv', version: avv.version }] })
       const r = await command(
-        'mandant.anlegen',
+        'mandant.create',
         { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
-      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
-      if (a.gewinn) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), gewinnermittlung: a.gewinn })
+      if (a.art === 'selbst') await command('betrieb.create', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
+      if (a.gewinn) await command('master_data.set_from', { gueltig_ab: heute(), gewinnermittlung: a.gewinn })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
-      if (a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
+      if (a.beginn) await command('master_data.set_from', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
       // The stated period holds for the calendar year; the backend dates it (D-274).
-      if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
-      if (a.unbekannt && !neu && a.steuer) await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, steuer_vorjahr: a.steuer })
-      if (a.vaz) await command('voranmeldungszeitraum.pruefen', {})
-      await command('account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
+      if (a.ust) await command('master_data.set_from', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
+      if (a.unbekannt && !neu && a.steuer) await command('master_data.set_from', { gueltig_ab: `${jahr}-01-01`, steuer_vorjahr: a.steuer })
+      if (a.vaz) await command('voranmeldungszeitraum.check', {})
+      await command('account.set_data', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
       wechseln(r.mandant_id)
       angelegt = true
@@ -161,7 +161,7 @@
     e.preventDefault()
     error = null
     try {
-      vorschlag = await query('voranmeldungszeitraum.vorschlag', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer })
+      vorschlag = await query('voranmeldungszeitraum.proposal', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer })
     } catch (err) {
       error = err
     }
@@ -304,7 +304,7 @@
           <label class="check"><input type="checkbox" bind:checked={avvOk} required /> <span>{t('rt.avv.check.1')}<a href={avv.link} target="_blank" rel="noopener">{t('rt.avv.check.link')}</a>{t('rt.avv.check.2')}</span></label>
         {/if}
         <Refusal {error} />
-        <button type="button" class="btn primary big" disabled={busy || (!!avv && !avvOk)} onclick={anlegen}>{t('mandant.anlegen')}</button>
+        <button type="button" class="btn primary big" disabled={busy || (!!avv && !avvOk)} onclick={anlegen}>{t('mandant.create')}</button>
       {/if}
       {#if index > 0}<p><button type="button" class="btn" onclick={() => zu(folge[index - 1])}>{t('aktion.zurueck')}</button></p>{/if}
     {/if}

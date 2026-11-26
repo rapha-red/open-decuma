@@ -32,10 +32,10 @@ const iban = (n: number) => `DE00${String(n).padStart(18, '0')}`
 async function mandant(page: Page, opts: { bank?: boolean; klein?: boolean } = {}) {
   const { mandant } = await konto(page, { mandant: 'Bank Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: !!opts.klein }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: !!opts.klein }, h))
   let bankkonto = ''
   if (opts.bank) {
-    const k = await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Geschäftskonto', iban: iban(1), anfangssaldo: '10000.00', eroeffnet_am: '2026-01-01' }, h)
+    const k = await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: iban(1), anfangssaldo: '10000.00', eroeffnet_am: '2026-01-01' }, h)
     ok(k)
     bankkonto = k.body.bankkonto_id
   }
@@ -50,7 +50,7 @@ async function rechnung(page: Page, h: H, nr: string, netto: string, aussteller:
 }
 const erfassen = async (page: Page, h: H, nr: string, netto: string, aussteller: string, kategorie: string, bezahlt: string) => {
   const e = await einliefern(page.request, h['Decuma-Mandant'], [pdf()], 'application/pdf')
-  return api(page.request, 'commands', 'buchung.erfassen', {
+  return api(page.request, 'commands', 'buchung.record', {
     beleg_id: e.beleg_id,
     vorgang_id: e.vorgang_id,
     bezahlt,
@@ -60,10 +60,10 @@ const erfassen = async (page: Page, h: H, nr: string, netto: string, aussteller:
 
 /** Bankumsätze through the API, continuing the balance held. Returns their ids. */
 async function liefern(page: Page, h: H, konto: string, zeilen: [string, string, string, string][]) {
-  const l = await api(page.request, 'queries', 'bankkonto.liste', {}, h)
+  const l = await api(page.request, 'queries', 'bank_account.list', {}, h)
   const start = Number(l.body.bankkonten.find((k: { bankkonto_id: string }) => k.bankkonto_id === konto).saldo.betrag)
   const ende = zeilen.reduce((s, z) => s + Number(z[1]), start)
-  const r = await api(page.request, 'commands', 'bankumsaetze.einliefern', {
+  const r = await api(page.request, 'commands', 'bank_transaction.deliver', {
     bankkonto_id: konto,
     anfangssaldo: { betrag: start.toFixed(2), datum: zeilen[0][0] },
     endsaldo: { betrag: ende.toFixed(2), datum: zeilen.at(-1)![0] },
@@ -73,7 +73,7 @@ async function liefern(page: Page, h: H, konto: string, zeilen: [string, string,
   return r.body.umsatz_ids as string[]
 }
 
-const posten = async (page: Page, h: H, id: string) => (await api(page.request, 'queries', 'offener_posten.lesen', { posten_id: id }, h)).body
+const posten = async (page: Page, h: H, id: string) => (await api(page.request, 'queries', 'open_item.get', { posten_id: id }, h)).body
 
 /** A CSV statement in the layout of the shipped example profile; the balance runs per row. */
 function csv(start: number, zeilen: [string, number, string, string][]) {
@@ -131,7 +131,7 @@ test('Der manuelle Weg allein: Rechnung "noch offen" ist ein Offener Posten, ein
 
   const p = await posten(page, h, id)
   expect(p.zustand).toBe('ausgeglichen')
-  expect((await api(page.request, 'queries', 'bankumsatz.liste', {}, h)).body.gesamt).toBe(0)
+  expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.gesamt).toBe(0)
   await page.goto('/#/auswertungen/offene-posten')
   await expect(page.getByRole('row').filter({ hasText: 'RE-2026-0001' })).toHaveCount(0)
 })
@@ -164,7 +164,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await expect(sheet.getByText('Nicht importiert. Nichts aus dieser Datei wurde übernommen.')).toBeVisible()
   await a11y(page)
   if (isMobile) await keinQuerscrollen(page)
-  expect((await api(page.request, 'queries', 'bankumsatz.liste', {}, h)).body.gesamt).toBe(0)
+  expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.gesamt).toBe(0)
 
   // the missing file first, then the same file is accepted
   await sheet.getByTestId('bankdatei').setInputFiles({ name: 'auszug-1.csv', mimeType: 'text/csv', buffer: fehlend })
@@ -189,7 +189,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await expect(sheet.getByTestId('zeilen-neu')).toHaveText('0')
   await expect(sheet.getByTestId('zeilen-bekannt')).toHaveText('1')
   await expect(ergebnis.locator('[data-code="zeilen_bekannt"]')).toBeVisible()
-  expect((await api(page.request, 'queries', 'bankumsatz.liste', {}, h)).body.gesamt).toBe(2)
+  expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.gesamt).toBe(2)
 
   await sheet.getByRole('link', { name: 'Zu den Zahlungen' }).click()
   await expect(page).toHaveURL(/#\/ausgaben\/zahlungen(\?sort=-buchungstag)?$/)
@@ -255,7 +255,7 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
   await expect(sheet).not.toContainText(/Skonto|Forderungsausfall|Anzahlung/)
   if (isMobile) await keinQuerscrollen(page)
   await sheet.getByRole('button', { name: 'Zuordnen', exact: true }).click()
-  await expect(sheet.locator('[data-code="betrag_weicht_ab"]')).toBeVisible()
+  await expect(sheet.locator('[data-code="amount_differs"]')).toBeVisible()
   const p4 = await posten(page, h, re4)
   expect([p4.zustand, p4.rest]).toEqual(['offen', '690.00'])
 
@@ -269,7 +269,7 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
   await expect(page.locator('.toast')).toContainText('Zuordnung gelöst')
   await expect(sheet.getByRole('checkbox', { name: /RE-2026-0011/ })).toBeVisible()
   expect((await posten(page, h, re1)).zustand).toBe('offen')
-  const j = (await api(page.request, 'queries', 'journal.liste', { pro_seite: 500 }, h)).body
+  const j = (await api(page.request, 'queries', 'journal.list', { pro_seite: 500 }, h)).body
   expect(j.zeilen.filter((b: { art: string }) => b.art === 'storno')).toHaveLength(1)
 
   // the list shows the states
@@ -305,7 +305,7 @@ test('Bank und Zuordnungsprofile: nur Datei-Import und API, ein Bankkonto anlege
   await a11y(page)
   await einst.getByRole('button', { name: 'Speichern' }).click()
   await expect(einst.getByRole('button', { name: 'Ändern Muster CSV' })).toBeVisible()
-  const profile = (await api(page.request, 'queries', 'bankprofil.liste', {}, h)).body
+  const profile = (await api(page.request, 'queries', 'bank_profile.list', {}, h)).body
   expect(profile.find((p: { name: string }) => p.name === 'Muster CSV').profil.spalten.betrag).toBe(9)
 })
 
@@ -360,7 +360,7 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
 test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
   const { h } = await mandant(page, { klein: true })
   // An older business: without a stated Beginn this turnover would ask for the date first.
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2020-01-01', taetigkeit_beginn: true }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2020-01-01', taetigkeit_beginn: true }, h))
   await kasse(page.request, h)
   const nah = await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
   ok(nah)
@@ -378,7 +378,7 @@ test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrag
   const gesperrt = await erfassen(page, h, 'RE-2026-0103', '100.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
   expect([gesperrt.status, gesperrt.body.code]).toEqual([409, 'conflict'])
 
-  const eingang = (await api(page.request, 'queries', 'eingang.liste', { filter: { zustand: ['rueckfrage'] } }, h)).body
+  const eingang = (await api(page.request, 'queries', 'inbox.list', { filter: { state: ['rueckfrage'] } }, h)).body
   await page.goto(`/#/eingang/${eingang.zeilen[0].vorgang_id}`)
   await a11y(page)
   await page.getByRole('button', { name: 'Grenze überschritten: ab diesem Umsatz gilt die Regelbesteuerung' }).click()
@@ -392,7 +392,7 @@ test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrag
 test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab und schreibt den Eigenbeleg', async ({ page }) => {
   const { h, bankkonto } = await mandant(page, { bank: true })
   const [u] = await liefern(page, h, bankkonto, [['2026-03-02', '-50.00', 'Musterbank', 'Kontoführung Februar']])
-  const a = (await api(page.request, 'queries', 'bankumsatz.lesen', { umsatz_id: u }, h)).body
+  const a = (await api(page.request, 'queries', 'bank_transaction.get', { umsatz_id: u }, h)).body
   // from the Vorgang in the Eingang to its Abgleich
   await page.goto(`/#/eingang/${a.vorgang_id}`)
   await page.getByRole('link', { name: 'Im Abgleich beantworten' }).click()
@@ -412,8 +412,8 @@ test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab un
   await sheet.getByLabel('Kategorie').selectOption('bankgebuehren')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gebucht.')
-  const nach = (await api(page.request, 'queries', 'bankumsatz.lesen', { umsatz_id: u }, h)).body
+  const nach = (await api(page.request, 'queries', 'bank_transaction.get', { umsatz_id: u }, h)).body
   expect(nach.zustand).toBe('zugeordnet')
-  const v = (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: a.vorgang_id }, h)).body
+  const v = (await api(page.request, 'queries', 'case.get', { vorgang_id: a.vorgang_id }, h)).body
   expect(v.belege.some((b: { eigenbeleg?: { nummer?: string } }) => b.eigenbeleg?.nummer?.startsWith('EB-'))).toBe(true)
 })

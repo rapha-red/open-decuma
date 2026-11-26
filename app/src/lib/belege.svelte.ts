@@ -1,5 +1,5 @@
 // Einlieferung of Belege from the scanning view: every page is stored through the file route,
-// then `beleg.einliefern` turns the pages of one Beleg into a Beleg and its Vorgang. Each Beleg
+// then `beleg.deliver` turns the pages of one Beleg into a Beleg and its Vorgang. Each Beleg
 // gets a result card; a refusal (type, size) stays on its card and nothing else is sent for it.
 import { command, hochladen, type Schemas, type Warnung } from './api'
 
@@ -27,7 +27,7 @@ export async function liefern(k: Karte, seiten: File[]) {
   try {
     const hashes: string[] = []
     for (const f of seiten) hashes.push((await hochladen(f)).hash)
-    const r = await command('beleg.einliefern', { seiten: hashes, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+    const r = await command('beleg.deliver', { seiten: hashes, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
     k.ergebnis = r
     k.warnungen = r.warnungen
     k.stand = 'erhalten'

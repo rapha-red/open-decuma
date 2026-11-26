@@ -29,7 +29,7 @@
     try {
       // both at once, so the screen never shows the release form of a Meldung already released
       const x = await meldungLesen(id)
-      blatt = x.zustand === 'freigegeben' ? await lesen<Eingabeblatt>('meldung.eingabeblatt', { meldung: id }) : null
+      blatt = x.zustand === 'freigegeben' ? await lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }) : null
       m = x
     } catch (e) {
       error = e
@@ -67,9 +67,9 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('meldung.freigeben', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}), ...(bank.length ? { ohne_bankumsaetze: bank.map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
+      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}), ...(bank.length ? { ohne_bankumsaetze: bank.map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
       warnungen = r.warnungen ?? []
-      await ausfuehren('meldung.uebermitteln', { meldung: id, weg: 'von_hand' })
+      await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
       geprueft = false
       await laden()
     } catch (e) {
@@ -87,7 +87,7 @@
     busy = true
     error = null
     try {
-      angefragt = (await command('freigabe.anfragen', { meldung: id })).angefragt_am
+      angefragt = (await command('release.request', { meldung: id })).angefragt_am
     } catch (e) {
       error = e
     } finally {
@@ -102,8 +102,8 @@
     busy = true
     error = null
     try {
-      if (m.freigabe?.uebermittlung?.zustand !== 'begonnen') await ausfuehren('meldung.uebermitteln', { meldung: id, weg: 'von_hand' })
-      await ausfuehren('meldung.als_uebermittelt_vermerken', { meldung: id, transferticket: ticket.trim() })
+      if (m.freigabe?.uebermittlung?.zustand !== 'begonnen') await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
+      await ausfuehren('filing.mark_as_transmitted', { meldung: id, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {
@@ -257,8 +257,8 @@
         <section class="release">
           <Refusal {error} />
           <p>{t('freigabe.anfragen.zeile')}</p>
-          {#if angefragt}<p class="note" role="status">{t('freigabe.angefragt', { datum: datum(angefragt, true) })}</p>
-          {:else}<div class="knopf"><button type="button" class="btn primary large" disabled={busy} onclick={anfragen}>{t('freigabe.anfragen')}</button></div>{/if}
+          {#if angefragt}<p class="note" role="status">{t('release.requested', { datum: datum(angefragt, true) })}</p>
+          {:else}<div class="knopf"><button type="button" class="btn primary large" disabled={busy} onclick={anfragen}>{t('release.request')}</button></div>{/if}
         </section>
         {:else}
         <section class="release">

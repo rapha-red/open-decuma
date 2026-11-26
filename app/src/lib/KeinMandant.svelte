@@ -17,4 +17,4 @@
   })
 </script>
 
-<div class="kein-mandant" bind:this={el}>{#if erster}<Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />{/if}</div>
+<div class="kein-mandant" bind:this={el}>{#if erster}<Naechster text={t('start.ohne_mandant')} action={t('mandant.create')} href="#/start" />{/if}</div>

@@ -54,7 +54,7 @@
   // "Nur lesen" in one step, with the undo that restores the switches.
   const nurLesen = (z: Z, an: boolean) =>
     tun(async () => {
-      await command('zugriff.nur_lesen', { zugriff_id: z.id, nur_lesen: an })
+      await command('access.set_read_only', { zugriff_id: z.id, nur_lesen: an })
       if (an) toast(t('team.nur_lesen.ok', { name: z.name || z.email }), () => nurLesen(z, false))
       else toast(t('toast.gespeichert'))
     })
@@ -74,19 +74,19 @@
   }
   const linkHolen = (z: Z) =>
     tun(async () => {
-      const r = await command('einladung.link', { einladung_id: z.id })
+      const r = await command('invitation.link', { einladung_id: z.id })
       link = { wer: z.email, link: r.link }
       kopieren(r.link)
     })
   const erneut = (z: Z) =>
     tun(async () => {
-      const r = await command('einladung.erneut_senden', { einladung_id: z.id })
+      const r = await command('invitation.send_again', { einladung_id: z.id })
       if (r.per_mail) toast(t('team.gesendet', { wer: z.email }))
       else link = { wer: z.email, link: r.link }
     })
   const zurueck = (z: Z) =>
     tun(async () => {
-      await command('einladung.zurueckziehen', { einladung_id: z.id })
+      await command('invitation.withdraw', { einladung_id: z.id })
       toast(t('team.zurueckgezogen', { wer: z.email }))
     })
 
@@ -115,7 +115,7 @@
     fehler = null
     try {
       const berater = art === 'berater'
-      const r = await command('zugriff.einladen', { email: email.trim(), rechte: { ...neuR, freigabe: !berater && neuR.freigabe }, art, beruf: berater && beruf ? beruf : undefined })
+      const r = await command('access.invite', { email: email.trim(), rechte: { ...neuR, freigabe: !berater && neuR.freigabe }, art, beruf: berater && beruf ? beruf : undefined })
       neu()
       if (r.per_mail) {
         toast(t('team.gesendet', { wer: email.trim() }))
@@ -137,14 +137,14 @@
     if (s[2] !== 'inhaber') return
     an = ''
     ihFehler = null
-    query('team.liste', {}).then((l) => (kandidaten = l.zeilen.filter((z) => z.art === 'teammitglied' && z.zustand === 'erteilt' && !z.nur_lesen)), (e) => (ihFehler = e))
+    query('team.list', {}).then((l) => (kandidaten = l.zeilen.filter((z) => z.art === 'teammitglied' && z.zustand === 'erteilt' && !z.nur_lesen)), (e) => (ihFehler = e))
   })
   const anName = $derived(kandidaten.find((z) => z.id === an))
   async function uebertragen() {
     busy = true
     ihFehler = null
     try {
-      await command('inhaberschaft.uebertragen', { zugriff_id: an })
+      await command('ownership.transfer', { zugriff_id: an })
       toast(t('ih.done', { name: anName!.name || anName!.email }))
       waehlen(app.mandant)
       neu()
@@ -165,28 +165,28 @@
     person = null
     warnungen = []
     detailFehler = null
-    if (id && id !== 'neu' && id !== 'inhaber') query('zugriff.lesen', { zugriff_id: id }).then((p) => (person = p), (e) => (detailFehler = e))
+    if (id && id !== 'neu' && id !== 'inhaber') query('access.get', { zugriff_id: id }).then((p) => (person = p), (e) => (detailFehler = e))
   })
   const eigen = $derived(!!person && person.email.trim().toLowerCase() === app.account?.email.trim().toLowerCase())
   async function setzen(r: Required<R>) {
     if (!person) return
     detailFehler = null
     try {
-      const x = await command('zugriff.rechte_setzen', { zugriff_id: person.zugriff_id, rechte: r })
+      const x = await command('access.set_permissions', { zugriff_id: person.zugriff_id, rechte: r })
       warnungen = x.warnungen ?? []
       person = { ...person, ...x }
       toast(t('toast.gespeichert'))
       neu()
     } catch (e) {
       detailFehler = e
-      person = await query('zugriff.lesen', { zugriff_id: person.zugriff_id }).catch(() => person)
+      person = await query('access.get', { zugriff_id: person.zugriff_id }).catch(() => person)
     }
   }
   async function detailNurLesen(an: boolean) {
     if (!person) return
     detailFehler = null
     try {
-      const x = await command('zugriff.nur_lesen', { zugriff_id: person.zugriff_id, nur_lesen: an })
+      const x = await command('access.set_read_only', { zugriff_id: person.zugriff_id, nur_lesen: an })
       person = { ...person, ...x }
       neu()
     } catch (e) {
@@ -202,7 +202,7 @@
     <div class="secret"><code data-testid="einladungslink">{link.link}</code><button type="button" class="btn" onclick={() => kopieren(link!.link)}>{t('aktion.kopieren')}</button><button type="button" class="btn" onclick={() => (link = null)}>{t('aktion.fertig')}</button></div>
   </div>
 {/if}
-<Table label={t('konto.tab.team')} columns={cols} liste="team.liste" {reload}>
+<Table label={t('konto.tab.team')} columns={cols} liste="team.list" {reload}>
   {#snippet cell(z, c)}
     {#if c.key === 'name' && person_(z)}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}{' '}<span class="quiet small">{z.email}</span>{/if}
     {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.art !== 'einladung'}{' '}<span class="quiet small">{z.email}</span>{/if}
@@ -325,7 +325,7 @@
   title={t('team.entziehen.frage', { name: entziehen?.name ?? '' })}
   action={t('team.entziehen')}
   onconfirm={async () => {
-    await command('zugriff.entziehen', { zugriff_id: entziehen!.id })
+    await command('access.revoke', { zugriff_id: entziehen!.id })
     toast(t('team.entzogen', { name: entziehen!.name }))
     neu()
     go(basis)

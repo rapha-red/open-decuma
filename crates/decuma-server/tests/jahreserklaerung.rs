@@ -74,10 +74,10 @@ impl I {
         let t = self.konto("inhaberin@example.org").await;
         let (s, r) = self
             .post(
-                "/v1/commands/mandant.anlegen",
+                "/v1/commands/mandant.create",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -85,34 +85,34 @@ impl I {
         self.ok(
             &t,
             &m,
-            "stammdaten.setzen",
+            "master_data.set",
             json!({ "steuernummer": "Muster-Steuernummer" }),
         )
         .await;
         self.ok(
             &t,
             &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
             .await;
         (t, m)
     }
     /// A confirmed Account with the second factor, signed in: its token.
     async fn konto(&self, email: &str) -> String {
         self.post(
-            "/v1/commands/account.registrieren",
+            "/v1/commands/account.register",
             None,
             None,
-            json!({ "email": email, "passwort": PASSWORT }),
+            json!({ "email": email, "password": PASSWORT }),
         )
         .await;
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         self.post(
-            "/v1/commands/account.email_bestaetigen",
+            "/v1/commands/account.confirm_email",
             None,
             None,
             json!({ "token": link.split("token=").nth(1).unwrap() }),
@@ -120,10 +120,10 @@ impl I {
         .await;
         let (_, r) = self
             .post(
-                "/v1/commands/sitzung.anmelden",
+                "/v1/commands/session.sign_in",
                 None,
                 None,
-                json!({ "email": email, "passwort": PASSWORT }),
+                json!({ "email": email, "password": PASSWORT }),
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
@@ -144,7 +144,7 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
     let (t, m) = i.gmbh().await;
 
     let (s, r) = i
-        .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2025 }))
+        .query(&t, &m, "umsatzsteuererklaerung.get", json!({ "year": 2025 }))
         .await;
     assert_eq!(s, 409, "{r}");
     assert!(
@@ -154,18 +154,18 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
     assert!(!r.to_string().contains("ab 2026"), "{r}");
 
     let (s, l) = i
-        .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2026 }))
+        .query(&t, &m, "umsatzsteuererklaerung.get", json!({ "year": 2026 }))
         .await;
     assert_eq!(s, 200, "{l}");
-    assert_eq!(l["zustand"], "entwurf");
+    assert_eq!(l["state"], "entwurf");
     assert_eq!(l["abstimmung"]["offen"].as_array().unwrap().len(), 12);
     assert_eq!(l["abschluss"], "0.00");
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "umsatzsteuererklaerung.freigeben",
-            json!({ "jahr": 2026, "hash": l["stand_hash"], "geprueft": true }),
+            "umsatzsteuererklaerung.release",
+            json!({ "year": 2026, "hash": l["stand_hash"], "checked": true }),
         )
         .await;
     assert_eq!(s, 409, "{r}");
@@ -175,14 +175,14 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         i.ok(
             &t,
             &m,
-            "meldung.extern_erfassen",
-            json!({ "meldung": format!("ustva-2026-{n:02}"), "uebermittelt_am": "2027-01-11",
+            "filing.record_external",
+            json!({ "meldung": format!("ustva-2026-{n:02}"), "transmitted_on": "2027-01-11",
                 "transferticket": format!("et-{n}"), "werte": { "83": "0.00" } }),
         )
         .await;
     }
     let (_, l) = i
-        .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2026 }))
+        .query(&t, &m, "umsatzsteuererklaerung.get", json!({ "year": 2026 }))
         .await;
     assert!(l["abstimmung"]["offen"].as_array().unwrap().is_empty(), "{l}");
     assert_eq!(l["vorauszahlungssoll"], "0.00");
@@ -190,13 +190,13 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .ok(
             &t,
             &m,
-            "umsatzsteuererklaerung.freigeben",
-            json!({ "jahr": 2026, "hash": l["stand_hash"], "geprueft": true }),
+            "umsatzsteuererklaerung.release",
+            json!({ "year": 2026, "hash": l["stand_hash"], "checked": true }),
         )
         .await;
     assert_eq!(r["meldung"], "ust-2026");
     let b = i
-        .ok(&t, &m, "umsatzsteuererklaerung.uebermitteln", json!({ "jahr": 2026 }))
+        .ok(&t, &m, "umsatzsteuererklaerung.transmit", json!({ "year": 2026 }))
         .await;
     let blatt: Vec<String> = b["eingabeblatt"]
         .as_array()
@@ -212,26 +212,26 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .ok(
             &t,
             &m,
-            "umsatzsteuererklaerung.als_uebermittelt_vermerken",
-            json!({ "jahr": 2026, "transferticket": "et-jahr" }),
+            "umsatzsteuererklaerung.mark_as_transmitted",
+            json!({ "year": 2026, "transferticket": "et-jahr" }),
         )
         .await;
     assert_eq!(v["abschluss"], "0.00");
     let (_, l) = i
-        .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2026 }))
+        .query(&t, &m, "umsatzsteuererklaerung.get", json!({ "year": 2026 }))
         .await;
-    assert_eq!(l["zustand"], "uebermittelt");
+    assert_eq!(l["state"], "uebermittelt");
 }
 
-/// The setting "adviser engaged" (stammdaten.ab_setzen, § 149 Abs. 3 AO) moves the Abgabefrist of
+/// The setting "adviser engaged" (master_data.set_from, § 149 Abs. 3 AO) moves the Abgabefrist of
 /// the yearly returns of its year: 31.07.2027 (a Saturday, so Monday 02.08.) becomes the end of
-/// February 2028; the Steuern > Einstellungen read is stammdaten.gueltig.
+/// February 2028; the Steuern > Einstellungen read is master_data.valid.
 #[tokio::test]
 async fn adviser_engaged_moves_the_abgabefrist() {
     let i = start("2027-03-01T09:00:00Z").await;
     let (t, m) = i.gmbh().await;
     async fn frist(i: &I, t: &str, m: &str, art: &str) -> Option<String> {
-        let (s, r) = i.query(t, m, &format!("{art}.lesen"), json!({ "jahr": 2026 })).await;
+        let (s, r) = i.query(t, m, &format!("{art}.lesen"), json!({ "year": 2026 })).await;
         assert_eq!(s, 200, "{r}");
         r["frist"].as_str().map(str::to_owned)
     }
@@ -241,19 +241,19 @@ async fn adviser_engaged_moves_the_abgabefrist() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2026-06-01", "berater_fuer_erklaerungen": true }),
+        "master_data.set_from",
+        json!({ "valid_from": "2026-06-01", "berater_fuer_erklaerungen": true }),
     )
     .await;
     for art in ["umsatzsteuererklaerung", "gewerbesteuererklaerung"] {
         assert_eq!(frist(&i, &t, &m, art).await.as_deref(), Some("2028-02-29"), "{art}");
     }
     let (_, g) = i
-        .query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-12-31" }))
+        .query(&t, &m, "master_data.valid", json!({ "date": "2026-12-31" }))
         .await;
     assert_eq!(g["berater_fuer_erklaerungen"], true, "{g}");
     let (_, g) = i
-        .query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-05-31" }))
+        .query(&t, &m, "master_data.valid", json!({ "date": "2026-05-31" }))
         .await;
     assert!(g["berater_fuer_erklaerungen"].is_null(), "{g}");
 }
@@ -265,15 +265,15 @@ async fn adviser_engaged_moves_the_abgabefrist() {
 async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
     let i = start("2027-03-01T09:00:00Z").await;
     let (t, m) = i.gmbh().await;
-    let (s, r) = i.query(&t, &m, "ertragsteuern.lesen", json!({ "jahr": 2026 })).await;
+    let (s, r) = i.query(&t, &m, "ertragsteuer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!(r["zustand"], "wartet_auf_jahresabschluss");
-    let angabe = |zeile: &str, art: &str, wert: Value| json!({ "meldungsart": art, "jahr": 2026, "zeile": zeile, "wert": wert, "grund": "Bescheid 2025" });
+    assert_eq!(r["state"], "wartet_auf_jahresabschluss");
+    let angabe = |zeile: &str, art: &str, wert: Value| json!({ "meldungsart": art, "year": 2026, "zeile": zeile, "wert": wert, "reason": "Bescheid 2025" });
     let (s, r) = i
         .cmd(
             &t,
             &m,
-            "meldung.angabe_setzen",
+            "filing.set_input",
             angabe("jahresueberschuss", "koerperschaftsteuererklaerung", json!("1.00")),
         )
         .await;
@@ -282,7 +282,7 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
         .cmd(
             &t,
             &m,
-            "meldung.angabe_setzen",
+            "filing.set_input",
             angabe("hebesatz", "gewerbesteuererklaerung", json!("150")),
         )
         .await;
@@ -291,14 +291,14 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
     i.ok(
         &t,
         &m,
-        "meldung.angabe_setzen",
+        "filing.set_input",
         angabe("verlustvortrag", "koerperschaftsteuererklaerung", json!("0.00")),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "meldung.angabe_setzen",
+        "filing.set_input",
         angabe(
             "verdeckte_gewinnausschuettung",
             "koerperschaftsteuererklaerung",
@@ -340,22 +340,22 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
         .post(
-            "/v1/commands/sitzung.anmelden",
+            "/v1/commands/session.sign_in",
             None,
             None,
-            json!({ "email": "erika.muster@example.com", "passwort": pw }),
+            json!({ "email": "erika.muster@example.com", "password": pw }),
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
-    let jahr = json!({ "jahr": 2026 });
+    let jahr = json!({ "year": 2026 });
 
     // Before the Aufstellung: waiting, and the Freigabe names the workbook.
     let (s, k) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
     assert_eq!(
-        (s, k["zustand"].as_str()),
+        (s, k["state"].as_str()),
         (200, Some("wartet_auf_jahresabschluss")),
         "{k}"
     );
@@ -363,8 +363,8 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         .cmd(
             &t,
             &m,
-            "koerperschaftsteuererklaerung.freigeben",
-            json!({ "jahr": 2026, "hash": k["stand_hash"], "geprueft": true }),
+            "koerperschaftsteuererklaerung.release",
+            json!({ "year": 2026, "hash": k["stand_hash"], "checked": true }),
         )
         .await;
     assert_eq!(s, 409, "{r}");
@@ -372,14 +372,14 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
 
     // Year-end 1: the open purchase, the asked amounts, the closing entries with the taxes last,
     // the two notes, aufstellen.
-    let a = i.query(&t, &m, "anlage.liste", jahr.clone()).await.1;
+    let a = i.query(&t, &m, "asset.list", jahr.clone()).await.1;
     for k in a["offene_kaeufe"].as_array().unwrap() {
         i.ok(
             &t,
             &m,
-            "anlage.anlegen",
-            json!({ "buchung_id": k["buchung_id"], "bezeichnung": "Server", "lieferung": "2026-07-01", "jahre": 3,
-                "herkunft": "eigene_schaetzung", "begruendung": "Einsatz im Betrieb drei Jahre" }),
+            "asset.create",
+            json!({ "buchung_id": k["buchung_id"], "name": "Server", "lieferung": "2026-07-01", "years": 3,
+                "origin": "eigene_schaetzung", "rationale": "Einsatz im Betrieb drei Jahre" }),
         )
         .await;
     }
@@ -392,12 +392,12 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         i.ok(
             &t,
             &m,
-            "abschluss.angabe",
-            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+            "closing.set_input",
+            json!({ "year": 2026, "schluessel": s, "wert": w }),
         )
         .await;
     }
-    i.ok(&t, &m, "abschlussbuchung.uebernehmen", jahr.clone()).await;
+    i.ok(&t, &m, "abschlussbuchung.adopt", jahr.clone()).await;
     for s in [
         "rueckstellung_abschlusskosten",
         "gewerbesteuer",
@@ -407,59 +407,59 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         i.ok(
             &t,
             &m,
-            "abschlussbuchung.uebernehmen",
-            json!({ "jahr": 2026, "schluessel": s }),
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": s }),
         )
         .await;
     }
-    i.ok(&t, &m, "jahresabschluss.aufstellen", jahr.clone()).await;
+    i.ok(&t, &m, "jahresabschluss.prepare", jahr.clone()).await;
 
     // A missing Angabe blocks the Freigabe with its question; setting it changes the hash.
     let (_, k) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
     {
-        let q = &k["rueckfragen"][0];
+        let q = &k["questions"][0];
         assert_eq!(q["schluessel"], "verlustvortrag", "{k}");
         let (s, r) = i
             .cmd(
                 &t,
                 &m,
-                "koerperschaftsteuererklaerung.freigeben",
-                json!({ "jahr": 2026, "hash": k["stand_hash"], "geprueft": true }),
+                "koerperschaftsteuererklaerung.release",
+                json!({ "year": 2026, "hash": k["stand_hash"], "checked": true }),
             )
             .await;
         assert_eq!(s, 409, "{r}");
-        assert!(r.to_string().contains(q["frage"].as_str().unwrap()), "{r}");
+        assert!(r.to_string().contains(q["question"].as_str().unwrap()), "{r}");
     }
     i.ok(
         &t,
         &m,
-        "meldung.angabe_setzen",
-        json!({ "meldungsart": "koerperschaftsteuererklaerung", "jahr": 2026, "zeile": "verlustvortrag", "wert": "0.00", "grund": "Neugründung 2026" }),
+        "filing.set_input",
+        json!({ "meldungsart": "koerperschaftsteuererklaerung", "year": 2026, "zeile": "verlustvortrag", "wert": "0.00", "reason": "Neugründung 2026" }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "meldung.angabe_setzen",
-        json!({ "meldungsart": "gewerbesteuererklaerung", "jahr": 2026, "zeile": "fehlbetrag", "wert": "0.00", "grund": "Neugründung 2026" }),
+        "filing.set_input",
+        json!({ "meldungsart": "gewerbesteuererklaerung", "year": 2026, "zeile": "fehlbetrag", "wert": "0.00", "reason": "Neugründung 2026" }),
     )
     .await;
     let (_, k2) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
     assert_ne!(k2["stand_hash"], k["stand_hash"]);
-    assert_eq!(k2["zustand"], "entwurf");
+    assert_eq!(k2["state"], "entwurf");
 
     // The schemes: tax = Steuerrückstellungen plus Vorauszahlungen of the Jahresabschluss.
-    let (s, e) = i.query(&t, &m, "ertragsteuern.lesen", jahr.clone()).await;
+    let (s, e) = i.query(&t, &m, "ertragsteuer.get", jahr.clone()).await;
     assert_eq!(s, 200, "{e}");
     let v = &e["vergleich_jahresabschluss"];
     assert_eq!(v[0], v[1], "tax of the returns against the tax expense booked: {e}");
     assert!(v[0].is_string() && v[0] != "0.00", "{e}");
     let zeilen = |x: &Value| -> String {
-        x["zeilen"]
+        x["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -467,12 +467,12 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
                 format!(
                     "{} {} {}\n",
                     z["schluessel"].as_str().unwrap(),
-                    z["herkunft"].as_str().unwrap(),
+                    z["origin"].as_str().unwrap(),
                     z["wert"]
                 )
             })
             .chain(
-                x["markierungen"]
+                x["markers"]
                     .as_array()
                     .unwrap()
                     .iter()
@@ -482,11 +482,11 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             + &format!("abschluss {}\n", x["abschluss"])
     };
     let (_, k) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
-    let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.lesen", jahr.clone()).await;
+    let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.get", jahr.clone()).await;
     assert!(
-        k["rueckfragen"].as_array().unwrap().is_empty() && g["rueckfragen"].as_array().unwrap().is_empty(),
+        k["questions"].as_array().unwrap().is_empty() && g["questions"].as_array().unwrap().is_empty(),
         "{k} {g}"
     );
     golden(
@@ -502,7 +502,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // (never an amount); a partner without beziehung is not.
     let partner = |name: &str, extra: Value| {
         let mut p =
-            json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" });
+            json!({ "roles": ["lieferant"], "name": name, "street": "Weg 1", "postal_code": "12345", "city": "Musterstadt" });
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
@@ -512,102 +512,102 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         ("Muster Fremdlieferant", json!({}), 1),
         ("Erika Muster", json!({ "beziehung": "gesellschafter" }), 2),
     ] {
-        let g = i.ok(&t, &m, "geschaeftspartner.anlegen", partner(name, extra)).await["geschaeftspartner_id"].clone();
+        let g = i.ok(&t, &m, "business_partner.create", partner(name, extra)).await["business_partner_id"].clone();
         i.ok(
             &t,
             &m,
-            "buchung.erfassen",
-            json!({ "geschaeftspartner_id": g, "bezahlt": "noch_offen", "text": format!("Leistung {nr}"),
-                "eigenbeleg": { "begruendung": "Beleg fehlt", "empfaenger": name, "zweck": "Leistung" },
-                "belegdaten": { "belegdatum": "2026-12-20", "zeilen": [
-                    { "kategorie": "buerobedarf", "brutto": "119.00", "steuersatz": "19", "steuerschluessel": "VST_KEINE" } ] } }),
+            "buchung.record",
+            json!({ "business_partner_id": g, "paid": "noch_offen", "text": format!("Leistung {nr}"),
+                "eigenbeleg": { "rationale": "Beleg fehlt", "empfaenger": name, "zweck": "Leistung" },
+                "belegdaten": { "belegdatum": "2026-12-20", "rows": [
+                    { "category": "buerobedarf", "brutto": "119.00", "steuersatz": "19", "steuerschluessel": "VST_KEINE" } ] } }),
         )
         .await;
     }
     let (_, k3) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
-    let vga = k3["markierungen"]
+    let vga = k3["markers"]
         .as_array()
         .unwrap()
         .iter()
         .find(|x| x["schluessel"] == "verdeckte_gewinnausschuettung")
         .unwrap_or_else(|| panic!("{k3}"));
-    let ausloeser = vga["ausloeser"].to_string();
+    let ausloeser = vga["trigger"].to_string();
     assert!(ausloeser.contains("Erika Muster, gesellschafter"), "{vga}");
     assert!(!ausloeser.contains("Fremdlieferant"), "{vga}");
     // The relation can be set back: the partner is no trigger any more.
-    let id = i.query(&t, &m, "geschaeftspartner.liste", json!({})).await.1["zeilen"]
+    let id = i.query(&t, &m, "business_partner.list", json!({})).await.1["rows"]
         .as_array()
         .unwrap()
         .iter()
         .find(|x| x["name"] == "Erika Muster")
-        .unwrap()["geschaeftspartner_id"]
+        .unwrap()["business_partner_id"]
         .clone();
     i.ok(
         &t,
         &m,
-        "geschaeftspartner.aendern",
-        json!({ "geschaeftspartner_id": id, "beziehung": "keine" }),
+        "business_partner.update",
+        json!({ "business_partner_id": id, "beziehung": "keine" }),
     )
     .await;
     let (_, k4) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
-    assert!(!k4["markierungen"].to_string().contains("Erika Muster"), "{k4}");
+    assert!(!k4["markers"].to_string().contains("Erika Muster"), "{k4}");
 
-    let f = json!({ "jahr": 2026, "hash": k2["stand_hash"], "geprueft": true, "markierungen_gesehen": true });
-    i.ok(&t, &m, "koerperschaftsteuererklaerung.freigeben", f.clone()).await;
+    let f = json!({ "year": 2026, "hash": k2["stand_hash"], "checked": true, "markierungen_gesehen": true });
+    i.ok(&t, &m, "koerperschaftsteuererklaerung.release", f.clone()).await;
     let b = i
-        .ok(&t, &m, "koerperschaftsteuererklaerung.uebermitteln", jahr.clone())
+        .ok(&t, &m, "koerperschaftsteuererklaerung.transmit", jahr.clone())
         .await;
-    assert!(b["warnungen"].to_string().contains("ohne_formularzeilen"), "{b}");
+    assert!(b["warnings"].to_string().contains("without_form_lines"), "{b}");
     assert!(!b["eingabeblatt"].as_array().unwrap().is_empty());
     let v = i
         .ok(
             &t,
             &m,
-            "koerperschaftsteuererklaerung.als_uebermittelt_vermerken",
-            json!({ "jahr": 2026, "transferticket": "et-kst" }),
+            "koerperschaftsteuererklaerung.mark_as_transmitted",
+            json!({ "year": 2026, "transferticket": "et-kst" }),
         )
         .await;
     assert!(
-        v["hinweis"].as_str().unwrap().contains("Bescheid") || v["abschluss"] == "0.00",
+        v["notice"].as_str().unwrap().contains("Bescheid") || v["abschluss"] == "0.00",
         "{v}"
     );
     let (_, k3) = i
-        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone())
         .await;
-    assert_eq!(k3["zustand"], "uebermittelt");
-    let (s, _) = i.cmd(&t, &m, "koerperschaftsteuererklaerung.freigeben", f).await;
+    assert_eq!(k3["state"], "uebermittelt");
+    let (s, _) = i.cmd(&t, &m, "koerperschaftsteuererklaerung.release", f).await;
     assert_eq!(s, 409, "locked after the transmission");
 
     // Gewerbesteuer: the two notices that follow.
-    let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.lesen", jahr.clone()).await;
+    let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.get", jahr.clone()).await;
     i.ok(
         &t,
         &m,
-        "gewerbesteuererklaerung.freigeben",
-        json!({ "jahr": 2026, "hash": g["stand_hash"], "geprueft": true, "markierungen_gesehen": true }),
+        "gewerbesteuererklaerung.release",
+        json!({ "year": 2026, "hash": g["stand_hash"], "checked": true, "markierungen_gesehen": true }),
     )
     .await;
-    i.ok(&t, &m, "gewerbesteuererklaerung.uebermitteln", jahr.clone()).await;
+    i.ok(&t, &m, "gewerbesteuererklaerung.transmit", jahr.clone()).await;
     let v = i
         .ok(
             &t,
             &m,
-            "gewerbesteuererklaerung.als_uebermittelt_vermerken",
-            json!({ "jahr": 2026, "transferticket": "et-gewst" }),
+            "gewerbesteuererklaerung.mark_as_transmitted",
+            json!({ "year": 2026, "transferticket": "et-gewst" }),
         )
         .await;
-    assert!(v["hinweis"].as_str().unwrap().contains("Gemeinde"), "{v}");
+    assert!(v["notice"].as_str().unwrap().contains("Gemeinde"), "{v}");
 
     // E-Bilanz: Bilanzsumme and Jahresergebnis equal the Jahresabschluss; one Rückfrage per year.
-    let (s, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
+    let (s, eb) = i.query(&t, &m, "ebilanz.get", jahr.clone()).await;
     assert_eq!(s, 200, "{eb}");
-    let ja = i.query(&t, &m, "jahresabschluss.lesen", jahr.clone()).await.1;
+    let ja = i.query(&t, &m, "jahresabschluss.get", jahr.clone()).await.1;
     let wert = |k: &str| {
-        eb["zeilen"]
+        eb["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -617,22 +617,22 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
     // A person reads the German label of the taxonomy, never its identifier (that stays in the file).
-    for z in eb["zeilen"].as_array().unwrap() {
-        let b = z["bezeichnung"].as_str().unwrap();
+    for z in eb["rows"].as_array().unwrap() {
+        let b = z["name"].as_str().unwrap();
         assert!(!b.contains('.') || b.contains(' '), "{z}");
     }
     let zeile = |k: &str| {
-        eb["zeilen"]
+        eb["rows"]
             .as_array()
             .unwrap()
             .iter()
             .find(|z| z["schluessel"] == k)
             .cloned()
     };
-    assert_eq!(zeile("bs.ass").unwrap()["bezeichnung"], "Bilanzsumme, Summe Aktiva");
+    assert_eq!(zeile("bs.ass").unwrap()["name"], "Bilanzsumme, Summe Aktiva");
     // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
     // figure of the previous year (first year in Decuma), the Kapitalanpassung.
-    let fragen: Vec<&str> = eb["rueckfragen"]
+    let fragen: Vec<&str> = eb["questions"]
         .as_array()
         .unwrap()
         .iter()
@@ -649,13 +649,13 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     );
     assert!(!eb["bericht"]["kontennachweis"].as_array().unwrap().is_empty());
     // A Mandant with a missing answer gets the question, not a file.
-    let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
+    let (s, r) = i.query(&t, &m, "ebilanz.file", jahr.clone()).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     // Named by the question, not by its key.
     let d = r["detail"].as_str().unwrap();
     assert!(d.contains("Kapitalanpassung") && !d.contains("kapitalanpassung"), "{r}");
     assert!(
-        r["next_step"].as_str().unwrap().contains("meldung.angabe_setzen"),
+        r["next_step"].as_str().unwrap().contains("filing.set_input"),
         "{r}"
     );
     for (zeile, wert, grund) in [
@@ -669,37 +669,37 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         i.ok(
             &t,
             &m,
-            "meldung.angabe_setzen",
-            json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": zeile, "wert": wert, "grund": grund }),
+            "filing.set_input",
+            json!({ "meldungsart": "ebilanz", "year": 2026, "zeile": zeile, "wert": wert, "reason": grund }),
         )
         .await;
     }
     i.ok(
         &t,
         &m,
-        "meldung.angabe_setzen",
-        json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": "steuerbilanz_abweichend", "wert": false, "grund": "Einheitsbilanz" }),
+        "filing.set_input",
+        json!({ "meldungsart": "ebilanz", "year": 2026, "zeile": "steuerbilanz_abweichend", "wert": false, "reason": "Einheitsbilanz" }),
     )
     .await;
-    let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
+    let (_, eb) = i.query(&t, &m, "ebilanz.get", jahr.clone()).await;
     i.ok(
         &t,
         &m,
-        "ebilanz.freigeben",
-        json!({ "jahr": 2026, "hash": eb["stand_hash"], "geprueft": true }),
+        "ebilanz.release",
+        json!({ "year": 2026, "hash": eb["stand_hash"], "checked": true }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "ebilanz.extern_erfassen",
-        json!({ "jahr": 2026, "uebermittelt_am": "2027-03-01", "transferticket": "et-ebilanz" }),
+        "ebilanz.record_external",
+        json!({ "year": 2026, "transmitted_on": "2027-03-01", "transferticket": "et-ebilanz" }),
     )
     .await;
-    let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
-    assert_eq!(eb["zustand"], "uebermittelt");
+    let (_, eb) = i.query(&t, &m, "ebilanz.get", jahr.clone()).await;
+    assert_eq!(eb["state"], "uebermittelt");
     // Without the master data the file is refused, naming what is missing; with them it is made.
-    let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
+    let (s, r) = i.query(&t, &m, "ebilanz.file", jahr.clone()).await;
     assert_eq!(s, 409, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("Steuernummer"), "{r}");
     // The way of the Bescheid of the official test Finanzamt in Nordrhein-Westfalen (the Land of the
@@ -707,12 +707,12 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (bescheid, nummer) = ("400/8150/8159", "5400081508159"); // leakguard: allow (amtliches Testfinanzamt)
     let r = i
         .http
-        .post(format!("{}/v1/commands/stammdaten.setzen", i.url))
+        .post(format!("{}/v1/commands/master_data.set", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .json(&json!({
-            "payload": { "steuernummer": bescheid, "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" },
-            "begruendung": "Steuernummer laut Bescheid für die E-Bilanz"
+            "payload": { "steuernummer": bescheid, "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt" },
+            "rationale": "Steuernummer laut Bescheid für die E-Bilanz"
         }))
         .send()
         .await
@@ -721,13 +721,13 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // The data file of a real Mandant: the Betriebsvermögensvergleich with the result of the year
     // as its first position and the previous year from the person, the Anlagenspiegel, and no
     // finding of the own pre-check; with the oracle also Arelle accepts it.
-    let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
+    let (s, r) = i.query(&t, &m, "ebilanz.file", jahr.clone()).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(
-        (r["dateiname"].as_str(), r["medientyp"].as_str()),
+        (r["file_name"].as_str(), r["media_type"].as_str()),
         (Some("ebilanz-2026.xml"), Some("application/xml"))
     );
-    let xml = r["inhalt"].as_str().unwrap();
+    let xml = r["content"].as_str().unwrap();
     assert!(
         xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),
         "{xml}"
@@ -774,23 +774,23 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // that Decuma cannot set up (its rule data starts 2026: a neutral conflict with the opening values as next step; 2028 is not loaded); a return
     // filed elsewhere is recorded with its values.
     let (s, r) = i
-        .query(&t, &m, "gewerbesteuererklaerung.lesen", json!({ "jahr": 2025 }))
+        .query(&t, &m, "gewerbesteuererklaerung.get", json!({ "year": 2025 }))
         .await;
     assert_eq!(
-        (s, r["zustand"].as_str()),
+        (s, r["state"].as_str()),
         (200, Some("wartet_auf_jahresabschluss")),
         "{r}"
     );
     for (jahr, text) in [(2025, "führt die Bücher ab 2026"), (2028, "nicht geladen")] {
-        let (s, r) = i.query(&t, &m, "jahresabschluss.lesen", json!({ "jahr": jahr })).await;
+        let (s, r) = i.query(&t, &m, "jahresabschluss.get", json!({ "year": jahr })).await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
         assert!(r["detail"].as_str().is_some_and(|m| m.contains(text)), "{jahr}: {r}");
     }
     i.ok(
         &t,
         &m,
-        "gewerbesteuererklaerung.extern_erfassen",
-        json!({ "jahr": 2025, "uebermittelt_am": "2026-07-15", "transferticket": "et-2025", "werte": { "gewerbesteuer": "0.00" } }),
+        "gewerbesteuererklaerung.record_external",
+        json!({ "year": 2025, "transmitted_on": "2026-07-15", "transferticket": "et-2025", "werte": { "gewerbesteuer": "0.00" } }),
     )
     .await;
 }
@@ -809,17 +809,17 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
         .post(
-            "/v1/commands/sitzung.anmelden",
+            "/v1/commands/session.sign_in",
             None,
             None,
-            json!({ "email": "mia.muster@example.com", "passwort": pw }),
+            json!({ "email": "mia.muster@example.com", "password": pw }),
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
-    let (s, e) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "{e}");
-    let zeilen: Vec<(u64, String)> = e["zeilen"]
+    let zeilen: Vec<(u64, String)> = e["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -846,33 +846,33 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     .collect();
     assert_eq!(zeilen, kb, "{e}");
     assert_eq!(e["bericht"]["umsatzsteuer_effekt"], "964.00");
-    let g = &e["bericht"]["aveuer"]["gruppen"]["bueroausstattung"];
+    let g = &e["bericht"]["aveuer"]["groups"]["bueroausstattung"];
     assert_eq!(
         (g["zugaenge"].as_str(), g["afa"].as_str(), g["buchwert_ende"].as_str()),
         (Some("1800.00"), Some("450.00"), Some("1350.00")),
         "{e}"
     );
-    assert!(e["rueckfragen"].as_array().unwrap().is_empty(), "{e}");
+    assert!(e["questions"].as_array().unwrap().is_empty(), "{e}");
     i.ok(
         &t,
         &m,
-        "euer.freigeben",
-        json!({ "jahr": 2026, "hash": e["stand_hash"], "geprueft": true }),
+        "euer.release",
+        json!({ "year": 2026, "hash": e["stand_hash"], "checked": true }),
     )
     .await;
-    let b = i.ok(&t, &m, "euer.uebermitteln", json!({ "jahr": 2026 })).await;
+    let b = i.ok(&t, &m, "euer.transmit", json!({ "year": 2026 })).await;
     assert_eq!(b["eingabeblatt"][1]["nr"], 15, "{b}");
     i.ok(
         &t,
         &m,
-        "euer.als_uebermittelt_vermerken",
-        json!({ "jahr": 2026, "transferticket": "et-euer" }),
+        "euer.mark_as_transmitted",
+        json!({ "year": 2026, "transferticket": "et-euer" }),
     )
     .await;
 
     // A GmbH keeps a balance sheet: no Einnahmenüberschussrechnung.
     let (tg, mg) = i.gmbh().await;
-    let (s, r) = i.query(&tg, &mg, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, r) = i.query(&tg, &mg, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
 }
 
@@ -887,10 +887,10 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
     let t = i.konto("freiberufler@example.org").await;
     let (s, r) = i
         .post(
-            "/v1/commands/mandant.anlegen",
+            "/v1/commands/mandant.create",
             Some(&t),
             None,
-            json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
         )
         .await;
     assert_eq!(s, 200, "{r}");
@@ -899,12 +899,12 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
         .ok(
             &t,
             &m,
-            "betrieb.anlegen",
-            json!({ "bezeichnung": "Muster Design", "person_id": r["personen"][0], "taetigkeitsart": "freiberuflich" }),
+            "betrieb.create",
+            json!({ "name": "Muster Design", "person_id": r["persons"][0], "taetigkeitsart": "freiberuflich" }),
         )
         .await["id"]
         .clone();
-    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     assert!(!r.to_string().contains("bilanziert"), "{r}");
     assert!(
@@ -914,7 +914,7 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
             .contains("Vorschlag Einnahmenüberschussrechnung"),
         "{r}"
     );
-    let e = i.query(&t, &m, "steuern.einstellungen", json!({})).await.1;
+    let e = i.query(&t, &m, "tax.settings", json!({})).await.1;
     assert_eq!(
         (&e["gewinnermittlung"], &e["gewinnermittlung_vorschlag"]),
         (&Value::Null, &json!("einnahmenueberschuss")),
@@ -923,26 +923,26 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2027-03-01", "gewinnermittlung": "einnahmenueberschuss" }),
+        "master_data.set_from",
+        json!({ "valid_from": "2027-03-01", "gewinnermittlung": "einnahmenueberschuss" }),
     )
     .await;
     assert_eq!(
-        i.query(&t, &m, "steuern.einstellungen", json!({})).await.1["gewinnermittlung"],
+        i.query(&t, &m, "tax.settings", json!({})).await.1["gewinnermittlung"],
         "einnahmenueberschuss"
     );
-    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 409, "2026 lies before Decuma: still asked {r}");
     i.ok(
         &t,
         &m,
-        "buchung.buchen",
-        json!({ "betrieb_id": b, "datum": "2026-06-01", "text": "Rechnung", "zeilen": [
-            { "konto": "1200", "seite": "soll", "betrag": "100.00" }, { "konto": "9000", "seite": "haben", "betrag": "100.00" }],
-            "eigenbeleg": { "begruendung": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
+        "buchung.post",
+        json!({ "betrieb_id": b, "date": "2026-06-01", "text": "Rechnung", "rows": [
+            { "konto": "1200", "seite": "soll", "amount": "100.00" }, { "konto": "9000", "seite": "haben", "amount": "100.00" }],
+            "eigenbeleg": { "rationale": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
     )
     .await;
-    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "2026 is kept in Decuma now: {r}");
 }
 
@@ -959,16 +959,16 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
         .post(
-            "/v1/commands/sitzung.anmelden",
+            "/v1/commands/session.sign_in",
             None,
             None,
-            json!({ "email": "mia.muster@example.com", "passwort": pw }),
+            json!({ "email": "mia.muster@example.com", "password": pw }),
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
     let warnt = |r: &Value| {
-        r["warnungen"]
+        r["warnings"]
             .as_array()
             .into_iter()
             .flatten()
@@ -978,7 +978,7 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
     // 30.000 Euro more revenue with 5.700 Euro Umsatzsteuer received: profit 87.114 Euro (line 98).
     let d: Value = i
         .http
-        .post(format!("{}/v1/dateien", i.url))
+        .post(format!("{}/v1/files", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .header("content-type", "application/pdf")
@@ -989,29 +989,29 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
         .json()
         .await
         .unwrap();
-    let bel = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let bel = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     i.ok(
         &t,
         &m,
-        "buchung.erfassen",
-        json!({ "beleg_id": bel["beleg_id"], "bezahlt": "bank", "belegdaten": {
+        "buchung.record",
+        json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "belegdaten": {
             "belegart": "rechnung", "aussteller": "Mia Muster", "belegdatum": "2026-11-30", "leistungsdatum": "2026-11-30",
-            "rechnungsnummer": "AR-141", "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "30000.00", "steuersatz": "19" }] } }),
+            "rechnungsnummer": "AR-141", "rows": [{ "category": "erloes_inland_19", "netto": "30000.00", "steuersatz": "19" }] } }),
     )
     .await;
-    let (s, e) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "{e}");
     assert!(warnt(&e).is_none(), "a Freiberuflerin: no warning {e}");
-    let ml = i.query(&t, &m, "mandant.lesen", json!({})).await.1;
+    let ml = i.query(&t, &m, "mandant.get", json!({})).await.1;
     let b = &ml["betriebe"][0];
     i.ok(
         &t,
         &m,
-        "betrieb.taetigkeit_setzen",
-        json!({ "betrieb_id": b["id"], "beginn": b["taetigkeit_beginn"], "ende": b["taetigkeit_ende"], "taetigkeitsart": "gewerbebetrieb" }),
+        "betrieb.set_activity",
+        json!({ "betrieb_id": b["id"], "start": b["taetigkeit_beginn"], "end": b["taetigkeit_ende"], "taetigkeitsart": "gewerbebetrieb" }),
     )
     .await;
-    let (s, e) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    let (s, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!(s, 200, "computed, not refused: {e}");
     let w = warnt(&e).unwrap_or_else(|| panic!("{e}"));
     let text = w["text"]
@@ -1027,16 +1027,16 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
     i.ok(
         &t,
         &m,
-        "betrieb.buchfuehrungspflicht_mitteilung_setzen",
+        "betrieb.set_buchfuehrungspflicht_notice",
         json!({ "betrieb_id": b["id"], "mitteilung_am": "2026-06-01" }),
     )
     .await;
     assert_eq!(
-        i.query(&t, &m, "mandant.lesen", json!({})).await.1["betriebe"][0]["buchfuehrungspflicht_mitteilung_am"],
+        i.query(&t, &m, "mandant.get", json!({})).await.1["betriebe"][0]["buchfuehrungspflicht_mitteilung_am"],
         "2026-06-01"
     );
-    assert_eq!(i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await.0, 200);
-    let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2027 })).await;
+    assert_eq!(i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await.0, 200);
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2027 })).await;
     assert_eq!(s, 403, "{r}");
     assert!(
         r["detail"]
@@ -1058,22 +1058,22 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
     let t = i.konto("zwei@example.org").await;
     let (_, r) = i
         .post(
-            "/v1/commands/mandant.anlegen",
+            "/v1/commands/mandant.create",
             Some(&t),
             None,
-            json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
         )
         .await;
     let m = r["mandant_id"].as_str().unwrap().to_string();
-    let person = r["personen"][0].clone();
+    let person = r["persons"][0].clone();
     let mut b = vec![];
     for (name, art) in [("Muster Design", "freiberuflich"), ("Muster Handel", "gewerbebetrieb")] {
         let r = i
             .ok(
                 &t,
                 &m,
-                "betrieb.anlegen",
-                json!({ "bezeichnung": name, "person_id": person, "taetigkeitsart": art }),
+                "betrieb.create",
+                json!({ "name": name, "person_id": person, "taetigkeitsart": art }),
             )
             .await;
         b.push(r["id"].as_str().unwrap().to_string());
@@ -1081,24 +1081,24 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
     i.ok(
         &t,
         &m,
-        "stammdaten.setzen",
+        "master_data.set",
         json!({ "steuernummer": "Muster-Steuernummer" }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
             "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" }),
     )
     .await;
-    i.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
         .await;
     for (betrieb, text, netto) in [(&b[0], "AR-D", "1000.00"), (&b[1], "AR-H", "500.00")] {
         let d: Value = i
             .http
-            .post(format!("{}/v1/dateien", i.url))
+            .post(format!("{}/v1/files", i.url))
             .bearer_auth(&t)
             .header("decuma-mandant", &m)
             .header("content-type", "application/pdf")
@@ -1113,24 +1113,24 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
             .ok(
                 &t,
                 &m,
-                "beleg.einliefern",
-                json!({ "seiten": [d["hash"]], "betrieb_id": betrieb }),
+                "beleg.deliver",
+                json!({ "pages": [d["hash"]], "betrieb_id": betrieb }),
             )
             .await;
         i.ok(
             &t,
             &m,
-            "buchung.erfassen",
-            json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": betrieb, "bezahlt": "bank", "belegdaten": {
+            "buchung.record",
+            json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": betrieb, "paid": "bank", "belegdaten": {
                 "belegart": "rechnung", "aussteller": text, "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-10",
                 "rechnungsnummer": text, "rechnung_erhalten_am": "2026-03-10",
-                "zeilen": [{ "kategorie": "erloes_inland_19", "netto": netto, "steuersatz": "19" }] } }),
+                "rows": [{ "category": "erloes_inland_19", "netto": netto, "steuersatz": "19" }] } }),
         )
         .await;
     }
     // Umsatzsteuer: the Unternehmer's, one Voranmeldung over both Betriebe.
     let (s, v) = i
-        .query(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
         .await;
     assert_eq!(s, 200, "{v}");
     let kz81 = v["kennzahlen"]
@@ -1142,7 +1142,7 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
     assert_eq!(kz81["gemeldet"], "1500", "{kz81}");
     // Einkommensteuer: one Einnahmenüberschussrechnung per Betrieb, from its own Journal.
     let zeile = |e: &Value, nr: u64| {
-        e["zeilen"]
+        e["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -1151,11 +1151,11 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
     };
     let mut euer = vec![];
     for p in [
-        json!({ "jahr": 2026 }),
-        json!({ "jahr": 2026, "betrieb_id": b[0] }),
-        json!({ "jahr": 2026, "betrieb_id": b[1] }),
+        json!({ "year": 2026 }),
+        json!({ "year": 2026, "betrieb_id": b[0] }),
+        json!({ "year": 2026, "betrieb_id": b[1] }),
     ] {
-        let (s, e) = i.query(&t, &m, "euer.lesen", p).await;
+        let (s, e) = i.query(&t, &m, "euer.get", p).await;
         assert_eq!(s, 200, "{e}");
         euer.push((e["meldung"].clone(), zeile(&e, 8), zeile(&e, 15)));
     }
@@ -1176,16 +1176,16 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
         .query(
             &t,
             &m,
-            "gewerbesteuererklaerung.lesen",
-            json!({ "jahr": 2026, "betrieb_id": b[1] }),
+            "gewerbesteuererklaerung.get",
+            json!({ "year": 2026, "betrieb_id": b[1] }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     // Belege and Journal filter by Betrieb.
-    for liste in ["belege.liste", "journal.liste"] {
+    for liste in ["beleg.list", "journal.list"] {
         let (s, l) = i
             .query(&t, &m, liste, json!({ "filter": { "betrieb_id": [b[1]] } }))
             .await;
-        assert_eq!((s, &l["gesamt"]), (200, &json!(1)), "{liste}: {l}");
+        assert_eq!((s, &l["total"]), (200, &json!(1)), "{liste}: {l}");
     }
 }

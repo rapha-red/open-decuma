@@ -4,17 +4,17 @@
 [[abweichung]]
 id = "vw-bescheid-004"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: the product has no retrieval of Bescheiddaten (flag eric); every Bescheid is recorded by hand or from its document (bescheid.erfassen), which is the complete way the case names."
+herleitung = "Not expressible without the database: the product has no retrieval of Bescheiddaten (flag eric); every Bescheid is recorded by hand or from its document (bescheid.record), which is the complete way the case names."
 
 [[abweichung]]
 id = "vw-bescheid-005"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: the joined determinations and the new Vorauszahlungen are returned by bescheid.lesen and put into steuerzahlungen.plan; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
+herleitung = "Not expressible without the database: the joined determinations and the new Vorauszahlungen are returned by bescheid.get and put into tax_payment.plan; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
 
 [[abweichung]]
 id = "vw-bescheid-006"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: einspruch.vorbereiten creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
+herleitung = "Not expressible without the database: einspruch.prepare creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
 
 [[abweichung]]
 id = "vw-stnr-004"

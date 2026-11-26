@@ -55,7 +55,9 @@ pub fn termine(r: &Regeln, stichtag: NaiveDate, klasse: Klasse, kapitalmarktorie
 /// The retention of one kind of record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Aufbewahrung {
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "years")]
     pub jahre: Option<i32>,
     /// End of the calendar year of the starting event.
     pub fristbeginn: NaiveDate,

@@ -19,10 +19,12 @@ pub struct Vortragszeile {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Saldenvortrag {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Vortragszeile>,
     pub summe_soll: Betrag,
     pub summe_haben: Betrag,
     /// The result of the year (positive: Jahresüberschuss).
+    #[serde(rename = "result")]
     pub ergebnis: Betrag,
 }
 

@@ -78,7 +78,7 @@
         () => null,
       )
     const abschluss = (j: number) =>
-      query('abschluss.arbeitsmappe', { jahr: j }).then(
+      query('closing.workbook', { jahr: j }).then(
         (am): JahrZeile => {
           const n = am.schritte.filter((x) => x.zustand === 'erledigt').length
           const z = am.naechster_schritt
@@ -92,7 +92,7 @@
   $effect(() => {
     if (tab !== 'fristen') return
     // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
-    Promise.all([jahr - 1, jahr].map((j) => query('fristen.liste', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
+    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
   })
   // Back from the sheet "extern abgegeben": the list shows the new state.
   $effect(() => {

@@ -48,7 +48,7 @@
     error = null
     schluessel = crypto.randomUUID()
     try {
-      const r = await command('geschaeftspartner.importieren', { inhalt: datei.inhalt, rolle, vorschau: true, zuordnung: Object.keys(zuordnung).length ? zuordnung : undefined, kundenart: art() })
+      const r = await command('business_partner.import', { inhalt: datei.inhalt, rolle, vorschau: true, zuordnung: Object.keys(zuordnung).length ? zuordnung : undefined, kundenart: art() })
       vorschau = r
       warnungen = r.warnungen ?? []
       zuordnung = Object.fromEntries(r.spalten.map((s) => [s.name, s.feld]))
@@ -60,7 +60,7 @@
     busy = true
     error = null
     try {
-      const r = await command('geschaeftspartner.importieren', { inhalt: datei!.inhalt, rolle, vorschau: false, zuordnung, kundenart: art() }, { idempotencyKey: schluessel })
+      const r = await command('business_partner.import', { inhalt: datei!.inhalt, rolle, vorschau: false, zuordnung, kundenart: art() }, { idempotencyKey: schluessel })
       toast(r.ergebnis)
       go(close)
     } catch (e) {

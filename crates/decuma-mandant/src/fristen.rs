@@ -74,8 +74,10 @@ pub struct ZeitraumInfo {
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Verschiebung {
     /// The day the end moved past.
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     /// sonnabend, sonntag or feiertag.
+    #[serde(rename = "reason")]
     pub grund: String,
     pub feiertag: Option<String>,
 }
@@ -107,12 +109,14 @@ pub enum Lage {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Frist {
     pub meldungsart: String,
+    #[serde(rename = "period")]
     pub zeitraum: ZeitraumInfo,
     pub dauerfristverlaengerung: bool,
     /// Last day for filing, after the shift.
     pub abgabe_bis: NaiveDate,
     /// Last day for payment, after the shift; none where the payment follows a Bescheid
     /// (Einkommensteuererklärung).
+    #[serde(rename = "payment_until")]
     pub zahlung_bis: Option<NaiveDate>,
     /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
     /// Säumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,
@@ -122,6 +126,7 @@ pub struct Frist {
     pub verschoben: Vec<Verschiebung>,
     pub feiertagspruefung: Feiertagspruefung,
     /// Tooltip of the mark: what was and was not checked, in the caller's language.
+    #[serde(rename = "notice")]
     pub hinweis: String,
     pub lage: Lage,
     /// Days from today to `abgabe_bis`, negative when passed.
@@ -556,7 +561,7 @@ pub fn lage_am(heute: NaiveDate, d: NaiveDate) -> Lage {
 
 /// Fristen of Meldungen whose rules live in a crate this one cannot depend on (the
 /// Einkommensteuererklärung of `decuma-privat`); the server registers the function and
-/// `fristen.liste` lists what it returns for the year.
+/// `frist.list` lists what it returns for the year.
 pub struct WeitereFristen(pub FristenFn);
 
 /// A granted Fristverlängerung: the Frist of (meldungsart, kennung) ends on `bis`, naming the Antrag.
@@ -624,6 +629,7 @@ pub async fn feste_frist(
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct SvTermine {
     /// Third-last Bankarbeitstag of the month: the contributions are due.
+    #[serde(rename = "due")]
     pub faellig: NaiveDate,
     /// The Beitragsnachweis must be there at the start (0:00) of the fifth-last Bankarbeitstag,
     /// that is by the end (24:00) of this calendar day.
@@ -794,7 +800,7 @@ async fn mit_daten(
 }
 
 /// The Frist of one Meldung of the Mandant in `ctx` (for the Meldung engine, e.g. the warning
-/// `frist_abgelaufen` with `folge`).
+/// `frist_expired` with `folge`).
 pub async fn frist_der_meldung(ctx: &mut Ctx, meldungsart: &str, zeitraum: Zeitraum) -> Result<Frist, Error> {
     let verlauf = Verlauf::laden(ctx).await?;
     let kalender = kalender(ctx).await?;
@@ -829,11 +835,13 @@ pub async fn frist_mit_land(
 pub struct ListePayload {
     /// Default: the year of today.
     #[serde(default)]
+    #[serde(rename = "year")]
     pub jahr: Option<i32>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct FristenListe {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub fristen: Vec<Frist>,
 }
@@ -855,7 +863,7 @@ async fn meldet_trotzdem(ctx: &mut Ctx, z: Zeitraum) -> Result<bool, Error> {
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "fristen.liste";
+    const NAME: &'static str = "frist.list";
     const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.";
     const KIND: Kind = Kind::Query;
     type Payload = ListePayload;

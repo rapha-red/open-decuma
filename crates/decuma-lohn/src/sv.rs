@@ -148,6 +148,7 @@ pub struct Zeile {
     pub satz: Decimal,
     pub bemessungsgrundlage: Decimal,
     pub gekappt: bool,
+    #[serde(rename = "employee")]
     pub arbeitnehmer: Decimal,
     pub arbeitgeber: Decimal,
 }
@@ -157,6 +158,7 @@ pub struct Zuschuss {
     pub krankenversicherung: Decimal,
     pub zusatzbeitrag: Decimal,
     pub pflegeversicherung: Decimal,
+    #[serde(rename = "total")]
     pub gesamt: Decimal,
     /// The member's own contribution (voluntarily insured).
     pub mitglied: Option<Mitglied>,
@@ -170,11 +172,13 @@ pub struct Mitglied {
     pub krankenversicherung: Decimal,
     pub zusatzbeitrag: Decimal,
     pub pflegeversicherung_mit_zuschlag: Decimal,
+    #[serde(rename = "total")]
     pub gesamt: Decimal,
 }
 
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Beitraege {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
     /// Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
     /// under pension insurance) and its tax-free part (§ 3 Nr. 62 Satz 3 EStG: at most half the

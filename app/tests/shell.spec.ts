@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, a11y, api, keinQuerscrollen } from './hilfe'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
 }
 
@@ -14,7 +14,7 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
   await expect(feld).toBeVisible()
-  // The test instance reads Belege (DECUMA_LESUNG=fake): no line about the hosted plans.
+  // The test instance reads Belege (DECUMA_READING=fake): no line about the hosted plans.
   await expect(page.getByTestId('cmd-quiet')).toHaveCount(0)
   await a11y(page)
   await keinQuerscrollen(page)
@@ -47,7 +47,7 @@ test('Startseite selbst gehostet ohne Leseport: die Zeile sagt, dass Fragen und 
 
 test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nächster Schritt und keine Entwarnung', async ({ page }) => {
   await muster(page)
-  await page.route('**/v1/queries/mandant.bereitschaft', async (r) => {
+  await page.route('**/v1/queries/mandant.readiness', async (r) => {
     await new Promise((ok) => setTimeout(ok, 1500))
     await r.continue()
   })

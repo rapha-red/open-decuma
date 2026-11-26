@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Forderungsausfall buchen" behind the confirmation dialog (#124): the day, the reason (the
   // events of Abschnitt 17.1 Abs. 12, 13 and 16 UStAE or the person's decision) and the required
-  // Begründung; forderung.ausbuchen writes off the rest and corrects the Umsatzsteuer.
+  // Begründung; receivable.write_off writes off the rest and corrects the Umsatzsteuer.
   import { command } from './api'
   import { t } from './i18n.svelte'
   import { toast } from './toast.svelte'
@@ -18,7 +18,7 @@
 
   async function buchen() {
     await command(
-      'forderung.ausbuchen',
+      'receivable.write_off',
       { posten_id: postenId, datum: f.datum, grund: f.grund, befugnis: f.grund === 'vorlaeufiger_verwalter' ? f.befugnis : undefined },
       { idempotencyKey: crypto.randomUUID(), begruendung: f.begruendung.trim() },
     )

@@ -38,29 +38,38 @@ pub struct Grund {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kandidat {
     /// posten, zahlung, umbuchung, rueckbuchung, fixkosten.
+    #[serde(rename = "kind")]
     pub art: String,
     pub posten_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
     pub umsatz_id: Option<Uuid>,
     /// An expected expense of a recurring expense (art fixkosten).
     pub lauf_id: Option<Uuid>,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
+    #[serde(rename = "reasons")]
     pub gruende: Vec<Grund>,
     pub passt: bool,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Zuordnung {
+    #[serde(rename = "assignment_id")]
     pub zuordnung_id: Uuid,
     #[serde(skip)]
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub eigene_buchung: bool,
+    #[serde(rename = "created_at")]
     pub angelegt_am: DateTime<Utc>,
+    #[serde(rename = "resolved_at")]
     pub geloest_am: Option<DateTime<Utc>>,
     pub storno_id: Option<Uuid>,
     pub posten: Vec<Uuid>,
@@ -666,9 +675,12 @@ pub struct Umsatzzeile {
     #[serde(flatten)]
     pub umsatz: Bankumsatz,
     /// offen, zugeordnet, rueckfrage.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "assigned")]
     pub zugeordnet: Betrag,
     pub passt: bool,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
 }
 
@@ -678,13 +690,14 @@ pub struct Umsatzliste {
     pub liste: Liste<Umsatzzeile>,
     pub summe_eingang: Betrag,
     pub summe_ausgang: Betrag,
+    #[serde(rename = "total_open")]
     pub summe_offen: Betrag,
 }
 
 pub struct BankumsatzListe;
 
 impl Command for BankumsatzListe {
-    const NAME: &'static str = "bankumsatz.liste";
+    const NAME: &'static str = "bank_transaction.list";
     const DESCRIPTION: &'static str = "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -728,6 +741,7 @@ impl Command for BankumsatzListe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KontoKurz {
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
     pub name: String,
     pub konto: String,
@@ -736,14 +750,21 @@ pub struct KontoKurz {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Abgleich {
     pub umsatz: Bankumsatz,
+    #[serde(rename = "bank_account")]
     pub bankkonto: KontoKurz,
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "assigned")]
     pub zugeordnet: Betrag,
     pub offen: Betrag,
     pub passt: bool,
+    #[serde(rename = "candidates")]
     pub kandidaten: Vec<Kandidat>,
+    #[serde(rename = "assignments")]
     pub zuordnungen: Vec<Zuordnung>,
+    #[serde(rename = "question")]
     pub rueckfrage: Option<Rueckfrage>,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     /// The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
     /// to it in the order of the bank (booking day, file, position in the file).
@@ -759,7 +780,7 @@ pub struct UmsatzId {
 pub struct BankumsatzLesen;
 
 impl Command for BankumsatzLesen {
-    const NAME: &'static str = "bankumsatz.lesen";
+    const NAME: &'static str = "bank_transaction.get";
     const DESCRIPTION: &'static str = "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.";
     const KIND: Kind = Kind::Query;
     type Payload = UmsatzId;
@@ -853,6 +874,7 @@ pub struct ZuordnenPayload {
     #[serde(default)]
     pub fixkosten_lauf_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "difference")]
     pub differenz: Option<Differenz>,
 }
 
@@ -899,7 +921,7 @@ fn voll_zugeordnet() -> Error {
         "this Bankumsatz is linked in full already",
         "Dieser Bankumsatz ist schon vollständig zugeordnet.",
     )
-    .next("Undo the link first (bankumsatz.loesen).")
+    .next("Undo the link first (bank_transaction.unassign).")
     .next_de("Zuordnung lösen")
 }
 
@@ -1012,7 +1034,7 @@ async fn an_posten(
                 "a refund in another year than the payment it returns is not booked by this product for a Kleinunternehmer",
                 "Eine Rückzahlung in einem anderen Jahr als die Zahlung, die sie zurückgibt, bucht dieses Produkt für einen Kleinunternehmer nicht.",
             )
-            .next("That depends on your case. Decuma does not decide it. Book the refund by hand (buchung.buchen), in the year whose Gesamtumsatz it reduces.")
+            .next("That depends on your case. Decuma does not decide it. Book the refund by hand (buchung.post), in the year whose Gesamtumsatz it reduces.")
             .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die Rückzahlung von Hand, in dem Jahr, dessen Gesamtumsatz sie mindert."));
         }
         vec![(p.clone(), -betrag)]
@@ -1130,12 +1152,12 @@ async fn an_posten(
             _ if !diff.is_zero() => {
                 let (en, de) = if diff > Betrag::ZERO {
                     // Up to the Kleindifferenz parameter the waiver of the rest is offered; it is
-                    // never booked by itself (posten.rest_erlassen).
+                    // never booked by itself (open_item.write_off_remainder).
                     let angebot = crate::ausfall::kleindifferenz_grenze(ctx, u.buchungstag).await?;
                     let (klein_en, klein_de) =
                         if posten.len() == 1 && crate::ausgaben::rest_erlassen_anbieten(diff, angebot) {
                             (
-                                ", or Rest erlassen (posten.rest_erlassen) when the rest is waived for good",
+                                ", or Rest erlassen (open_item.write_off_remainder) when the rest is waived for good",
                                 ", oder Rest erlassen, wenn auf den Rest endgültig verzichtet wird",
                             )
                         } else {
@@ -1162,7 +1184,7 @@ async fn an_posten(
                         ),
                     )
                 };
-                ctx.warn("betrag_weicht_ab", &en, &de);
+                ctx.warn("amount_differs", &en, &de);
             }
             _ => {}
         }
@@ -1259,7 +1281,7 @@ pub async fn an_buchung(ctx: &mut Ctx, umsatz_id: Uuid, buchung_id: Uuid) -> Res
             "a Bankumsatz is linked to this payment already",
             "Dieser Zahlung ist schon ein Bankumsatz zugeordnet.",
         )
-        .next("Undo that link first (bankumsatz.loesen).")
+        .next("Undo that link first (bank_transaction.unassign).")
         .next_de("Zuordnung lösen")
     })?;
     let (konto, _) = l.konto(u.bankkonto_id);
@@ -1345,7 +1367,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         }
         verknuepfen(ctx, &u, b, false).await?;
         ctx.warn(
-            "zahlung_bereits_erfasst",
+            "payment_already_recorded",
             &format!("The payment was recorded before (Buchung {}); the Bankumsatz is linked to it, nothing is booked again.", f.nummer),
             &format!("Die Zahlung war schon erfasst (Buchung {}); der Bankumsatz ist ihr zugeordnet, nichts wird doppelt gebucht.", f.nummer),
         );
@@ -1468,7 +1490,7 @@ async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: Strin
 pub struct Zuordnen;
 
 impl Command for Zuordnen {
-    const NAME: &'static str = "bankumsatz.zuordnen";
+    const NAME: &'static str = "bank_transaction.assign";
     const DESCRIPTION: &'static str = "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1483,6 +1505,7 @@ impl Command for Zuordnen {
 #[serde(deny_unknown_fields)]
 pub struct PassendePayload {
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
 }
 
@@ -1494,14 +1517,16 @@ pub struct UmsatzBuchung {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Passende {
+    #[serde(rename = "count")]
     pub anzahl: usize,
+    #[serde(rename = "assigned")]
     pub zugeordnet: Vec<UmsatzBuchung>,
 }
 
 pub struct PassendeZuordnen;
 
 impl Command for PassendeZuordnen {
-    const NAME: &'static str = "bankumsaetze.passende_zuordnen";
+    const NAME: &'static str = "bank_transaction.assign_matching";
     const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1566,7 +1591,7 @@ pub struct Geloest {
 pub struct Loesen;
 
 impl Command for Loesen {
-    const NAME: &'static str = "bankumsatz.loesen";
+    const NAME: &'static str = "bank_transaction.unassign";
     const DESCRIPTION: &'static str = "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1586,7 +1611,7 @@ impl Command for Loesen {
                 "this Bankumsatz is linked to nothing",
                 "Dieser Bankumsatz ist nichts zugeordnet.",
             )
-            .next("Link it first (bankumsatz.zuordnen).")
+            .next("Link it first (bank_transaction.assign).")
             .next_de("Ordne ihn zuerst zu."));
         }
         let mut storno_ids = Vec::new();
@@ -1633,8 +1658,10 @@ pub enum Antwort {
 #[serde(deny_unknown_fields)]
 pub struct KlaerenPayload {
     pub umsatz_id: Uuid,
+    #[serde(rename = "answer")]
     pub antwort: Antwort,
     #[serde(default)]
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
@@ -1646,6 +1673,7 @@ pub struct KlaerenPayload {
 #[schemars(rename = "AbgleichGeklaert")]
 pub struct Geklaert {
     pub umsatz_id: Uuid,
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     pub buchung_id: Option<Uuid>,
     pub beleg_id: Option<Uuid>,
@@ -1654,7 +1682,7 @@ pub struct Geklaert {
 pub struct Klaeren;
 
 impl Command for Klaeren {
-    const NAME: &'static str = "bankumsatz.klaeren";
+    const NAME: &'static str = "bank_transaction.clarify";
     const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1676,7 +1704,7 @@ impl Command for Klaeren {
                 "this Bankumsatz has no open Rückfrage",
                 "Dieser Bankumsatz hat keine offene Rückfrage.",
             )
-            .next("Link it with bankumsatz.zuordnen.")
+            .next("Link it with bank_transaction.assign.")
             .next_de("Ordne ihn einer Buchung oder einem offenen Posten zu.")
         })?;
         if !l.offen(&u) {
@@ -1712,7 +1740,7 @@ impl Command for Klaeren {
             Antwort::KeinBeleg => {
                 let kategorie = p.kategorie.clone().ok_or_else(|| {
                     validation("kein_beleg needs a kategorie", "Kein Beleg braucht eine Kategorie.")
-                        .next("Choose a Kategorie from kategorie.liste.")
+                        .next("Choose a Kategorie from category.list.")
                         .next_de("Wähle eine Kategorie aus der Liste.")
                 })?;
                 let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
@@ -1771,7 +1799,7 @@ impl Command for Klaeren {
                         "Decuma books private money only as a Privateinlage of a natürliche Person; for a company, private money in its account is a Forderung against the Gesellschafter or a verdeckte Gewinnausschüttung, depending on the case, and a Privatentnahme is not booked here",
                         "Privates Geld bucht Decuma nur als Privateinlage einer natürlichen Person; bei einer Gesellschaft ist privates Geld auf ihrem Konto je nach Fall eine Forderung gegen den Gesellschafter oder eine verdeckte Gewinnausschüttung, und eine Privatentnahme wird hier nicht gebucht.",
                     )
-                    .next("That depends on your case. Decuma does not decide it. Until you book it by hand (buchung.buchen), the Bankumsatz stays open.")
+                    .next("That depends on your case. Decuma does not decide it. Until you book it by hand (buchung.post), the Bankumsatz stays open.")
                     .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Bis du es von Hand buchst, bleibt der Bankumsatz offen."));
                 }
                 let einlage = zahlung::rollen_konto(ctx, u.buchungstag, "privateinlage").await?;

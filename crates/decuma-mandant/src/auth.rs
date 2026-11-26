@@ -52,7 +52,7 @@ fn key_refused() -> Error {
         "the API-Schlüssel is unknown, expired or revoked",
     )
     .de("Der API-Schlüssel ist unbekannt, abgelaufen oder widerrufen.")
-    .next("Create a new key (api_schluessel.anlegen) and use it.")
+    .next("Create a new key (api_key.create) and use it.")
     .next_de("neuen Schlüssel erstellen")
 }
 

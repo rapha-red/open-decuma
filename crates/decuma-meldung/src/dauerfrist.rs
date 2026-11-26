@@ -60,7 +60,7 @@ pub fn herabsetzung(gewuenscht: Option<Betrag>) -> Result<(), Error> {
             "a lower Sondervorauszahlung for one-time turnover depends on your case; the Finanzamt sets it",
         )
         .de("Eine niedrigere Sondervorauszahlung wegen einmaliger Umsätze hängt von deinem Fall ab; sie setzt das Finanzamt fest.")
-        .next("File the computed amount, or clarify the lowering with the Finanzamt and record the amount it sets with sondervorauszahlung.erfassen.")
+        .next("File the computed amount, or clarify the lowering with the Finanzamt and record the amount it sets with sondervorauszahlung.record.")
         .next_de("Den berechneten Betrag anmelden oder die Herabsetzung mit dem Finanzamt klären und den festgesetzten Betrag erfassen")),
     }
 }
@@ -110,6 +110,7 @@ pub struct Eingaben {
     pub erwartete_vorauszahlungen: Option<Betrag>,
     /// Months with an expected Vorauszahlung, when the activity began during a month.
     #[serde(default)]
+    #[serde(rename = "months")]
     pub monate: Option<u32>,
     /// A lower amount for one-time turnover of the previous year: refused, the Finanzamt decides.
     #[serde(default)]
@@ -124,6 +125,7 @@ pub struct Eingaben {
 #[schemars(rename = "DauerfristJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     #[serde(default)]
     pub eingaben: Eingaben,
@@ -132,10 +134,13 @@ pub struct JahrPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Dfv {
     pub meldung: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// monatlich (with Kennzahl 38) or vierteljaehrlich (the Antrag alone).
+    #[serde(rename = "kind")]
     pub art: String,
     /// First day of the first Voranmeldungszeitraum it applies to.
+    #[serde(rename = "valid_from")]
     pub gilt_ab: NaiveDate,
     /// Last day of the Antrag and of the payment: the unextended due day of that Voranmeldung
     /// (§ 48 Abs. 1 and 2 UStDV).
@@ -145,11 +150,13 @@ pub struct Dfv {
     pub laeuft_schon: bool,
     pub sondervorauszahlung: Option<Svz>,
     /// entwurf, freigegeben, uebermittelt or nicht_noetig.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub stand_hash: String,
     pub stand: Value,
     /// For an estimate: the explanation of the computation for the Finanzamt ("Sonstige Nachricht").
     pub erlaeuterung: Option<String>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
 }
 
@@ -429,7 +436,7 @@ fn schon_uebermittelt() -> Error {
     conflict(
         "this Meldung is transmitted and locked",
         "Diese Meldung ist übermittelt und gesperrt.",
-        "A different amount the Finanzamt sets is recorded with sondervorauszahlung.erfassen.",
+        "A different amount the Finanzamt sets is recorded with sondervorauszahlung.record.",
         "Einen vom Finanzamt festgesetzten Betrag erfassen",
     )
 }
@@ -437,7 +444,7 @@ fn schon_uebermittelt() -> Error {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "dauerfristverlaengerung.lesen";
+    const NAME: &'static str = "dauerfristverlaengerung.get";
     const DESCRIPTION: &'static str = "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -452,17 +459,20 @@ impl Command for Lesen {
 #[schemars(rename = "DauerfristFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     #[serde(default)]
     pub eingaben: Eingaben,
     /// `stand_hash` of the Meldung the person saw.
     pub hash: String,
     /// "Ich habe die Werte geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct DfvFreigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub hash: String,
@@ -471,7 +481,7 @@ pub struct DfvFreigegeben {
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "dauerfristverlaengerung.freigeben";
+    const NAME: &'static str = "dauerfristverlaengerung.release";
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
@@ -521,6 +531,7 @@ impl Command for Freigeben {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NurJahr {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -546,7 +557,7 @@ pub struct DfvBegonnen {
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
-    const NAME: &'static str = "dauerfristverlaengerung.uebermitteln";
+    const NAME: &'static str = "dauerfristverlaengerung.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = NurJahr;
@@ -599,13 +610,16 @@ impl Command for Uebermitteln {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct DfvVermerkt {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     /// The master data "Dauerfristverlängerung gilt" from this day.
+    #[serde(rename = "valid_from")]
     pub gilt_ab: NaiveDate,
     /// Kennzahl 38 stored for the deduction in Kennzahl 39 of December.
     pub sondervorauszahlung: Option<Betrag>,
     /// The day the Sondervorauszahlung is due: 10. Februar for an Antrag from the first period of
     /// the year (§ 48 Abs. 2 UStDV); none during the year, where it is due with the Antrag.
+    #[serde(rename = "payment_until")]
     pub zahlung_bis: Option<NaiveDate>,
     /// It is paid together with the Antrag (§ 48 Abs. 1 Satz 5 UStDV).
     pub zahlung_mit_dem_antrag: bool,
@@ -654,6 +668,7 @@ async fn wirkung(ctx: &mut Ctx, s: &Stand, am: NaiveDate, kz38: Option<Betrag>) 
 #[schemars(rename = "DauerfristVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub transferticket: String,
 }
@@ -661,7 +676,7 @@ pub struct VermerkenPayload {
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "dauerfristverlaengerung.als_uebermittelt_vermerken";
+    const NAME: &'static str = "dauerfristverlaengerung.mark_as_transmitted";
     const DESCRIPTION: &'static str = "Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = VermerkenPayload;
@@ -690,7 +705,9 @@ impl Command for Vermerken {
 #[schemars(rename = "DauerfristExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
     /// Kennzahl 38 as filed (full euros); a monthly filer only.
@@ -704,7 +721,7 @@ pub struct ExternPayload {
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
-    const NAME: &'static str = "dauerfristverlaengerung.extern_erfassen";
+    const NAME: &'static str = "dauerfristverlaengerung.record_external";
     const DESCRIPTION: &'static str = "Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
@@ -811,6 +828,7 @@ pub struct BeendenPayload {
     pub ab: NaiveDate,
     /// ruecknahme (by the Mandant, sent as "Sonstige Nachricht"), widerruf or ablehnung (by the
     /// Finanzamt, with its document).
+    #[serde(rename = "reason")]
     pub grund: String,
     #[serde(default)]
     pub beleg_id: Option<Uuid>,
@@ -828,7 +846,7 @@ pub struct Beendet {
 pub struct Beenden;
 
 impl Command for Beenden {
-    const NAME: &'static str = "dauerfristverlaengerung.beenden";
+    const NAME: &'static str = "dauerfristverlaengerung.end";
     const DESCRIPTION: &'static str = "Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = BeendenPayload;

@@ -1,7 +1,7 @@
 # Kleindifferenz (verdict 5b and its follow-up of the requirements session): a product parameter, no
 # statute or administrative instruction gives a limit (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md,
 # "Folgen für die Software", Kleindifferenzen). It decides only when the Abgleich OFFERS to waive the
-# rest of a Posten (posten.rest_erlassen); nothing is ever cleared by it. Read by
+# rest of a Posten (open_item.write_off_remainder); nothing is ever cleared by it. Read by
 # decuma-buchhaltung::ausfall::kleindifferenz_grenze. Reservation list of ADR 0031.
 art = "grenze"
 kennung = "kleindifferenz"

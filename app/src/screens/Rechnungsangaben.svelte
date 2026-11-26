@@ -25,7 +25,7 @@
 
   async function laden() {
     try {
-      a = await query('rechnungsangaben.lesen', {})
+      a = await query('invoice_details.get', {})
       abs = Object.fromEntries(FELDER.map((k) => [k, a!.absender[k] ?? '']))
       muster = a.muster
       naechste = String(a.naechste_nummer)
@@ -39,7 +39,7 @@
   async function setzeLogo(hash: string | null) {
     error = null
     try {
-      await command('rechnungsangaben.setzen', { logo: hash })
+      await command('invoice_details.set', { logo: hash })
       toast(t(hash ? 'ra.logo.gesetzt' : 'ra.logo.entfernt'))
       await laden()
     } catch (e) {
@@ -61,7 +61,7 @@
     error = null
     try {
       const nummer = Number(naechste)
-      await command('rechnungsangaben.setzen', {
+      await command('invoice_details.set', {
         absender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [k, v.trim() || null])),
         muster: muster !== a!.muster ? muster : undefined,
         naechste_nummer: nummer !== a!.naechste_nummer ? nummer : undefined,

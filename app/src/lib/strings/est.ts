@@ -342,7 +342,7 @@ export const EST = {
   'anl.r.satz': { de: 'Aus den Renten werden {betrag} besteuert.', en: '{betrag} of the pensions are taxed.' },
   'anl.keine': { de: 'nicht dabei', en: 'not included' },
   'anl.keine.lang': { de: 'Diese Anlage gehört nicht zu dieser Erklärung.', en: 'This Anlage is not part of this return.' },
-  'anl.liefern': { de: 'Mietobjekt, Rente und Gewinn eines Betriebs trägst du vorerst über die Schnittstelle ein (privat.stamm_setzen, angabe.setzen).', en: 'For now you enter a let property, a pension and the profit of a Betrieb through the API (privat.stamm_setzen, angabe.setzen).' },
+  'anl.liefern': { de: 'Mietobjekt, Rente und Gewinn eines Betriebs trägst du vorerst über die Schnittstelle ein (private.set_master_record, input.set).', en: 'For now you enter a let property, a pension and the profit of a Betrieb through the API (private.set_master_record, input.set).' },
   'anl.api': { de: 'Zur API-Beschreibung', en: 'To the API reference' },
   'anl.oeffnen': { de: 'Anlage {anlage} ansehen', en: 'View Anlage {anlage}' },
   'anl.zeilen': { de: 'Zeilen des Formulars', en: 'Lines of the form' },

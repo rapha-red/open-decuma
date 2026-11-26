@@ -180,6 +180,7 @@ fn trifft(z: &Zuordnung, s: &Saldo) -> bool {
 pub struct Nachweis {
     pub position: String,
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub saldo: Betrag,
 }

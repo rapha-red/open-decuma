@@ -20,7 +20,7 @@
   let profile = $state<Bankprofil[]>([])
   let error = $state<unknown>(null)
   const laden = () =>
-    Promise.all([query('bankkonto.liste', {}), query('bankprofil.liste', {})]).then(
+    Promise.all([query('bank_account.list', {}), query('bank_profile.list', {})]).then(
       ([k, p]) => ((konten = k.bankkonten), (wege = k.wege), (profile = p)),
       (e) => (error = e),
     )
@@ -42,10 +42,10 @@
       const saldo = dezimal(cent(form.anfangssaldo) ?? 0)
       const iban = form.iban.replace(/\s/g, '').toUpperCase()
       let r: { warnungen?: Warnung[] }
-      if (!form.id) r = await command('bankkonto.anlegen', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
+      if (!form.id) r = await command('bank_account.create', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am })
       else {
         const k = konten.find((x) => x.bankkonto_id === form!.id)!
-        r = await command('bankkonto.aendern', {
+        r = await command('bank_account.update', {
           bankkonto_id: k.bankkonto_id,
           name: form.name.trim() !== k.name ? form.name.trim() : undefined,
           iban: iban !== k.iban ? iban : undefined,
@@ -69,7 +69,7 @@
   let zu = $state(false)
   let am = $state(heute())
   async function schliessenBestaetigt() {
-    await command('bankkonto.schliessen', { bankkonto_id: schliessen!.bankkonto_id, geschlossen_am: am })
+    await command('bank_account.close', { bankkonto_id: schliessen!.bankkonto_id, geschlossen_am: am })
     toast(t('bank.geschlossen'))
     await laden()
   }
@@ -81,7 +81,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('bankimport.saldo_pruefen', { bankkonto_id: konto, einlieferung_id: id, endsaldo: dezimal(cent(endsaldo[id] ?? '') ?? 0) })
+      await command('bank_import.check_balance', { bankkonto_id: konto, einlieferung_id: id, endsaldo: dezimal(cent(endsaldo[id] ?? '') ?? 0) })
       toast(t('bank.geprueft'))
       await laden()
     } catch (err) {

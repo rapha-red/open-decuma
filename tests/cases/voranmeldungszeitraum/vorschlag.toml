@@ -1,5 +1,5 @@
 # The Voranmeldungszeitraum the rule proposes when the person does not know what the Finanzamt set
-# (voranmeldungszeitraum.vorschlag). One case per branch. kb: umsatzsteuer/wer-muss-eine-
+# (voranmeldungszeitraum.proposal). One case per branch. kb: umsatzsteuer/wer-muss-eine-
 # voranmeldung-abgeben.md "Folgen für die Software" step 5; umsatzsteuer/voranmeldungszeitraum-und-
 # fristen.md "Voranmeldungszeitraum, § 18 Abs. 2 UStG". Never an exemption.
 

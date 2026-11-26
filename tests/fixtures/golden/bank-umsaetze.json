@@ -1,11 +1,11 @@
 [
   {
-    "bankkonto_id": "<id>",
+    "bank_account_id": "<id>",
     "bankreferenz": "BANKREF-0001",
     "beleg_id": "<id>",
-    "betrag": "1000.00",
+    "amount": "1000.00",
     "buchungstag": "2026-01-15",
-    "einlieferung_id": "<id>",
+    "delivery_id": "<id>",
     "eintrag": null,
     "ende_zu_ende_referenz": null,
     "iban": "{IBAN_2}",
@@ -15,17 +15,17 @@
     "umsatz_id": "<id>",
     "valuta": "2026-01-15",
     "verwendungszweck": "Rechnung RE-2026-0001",
-    "vorgang_id": "<id>",
-    "zugeordnet": "0",
-    "zustand": "rueckfrage"
+    "case_id": "<id>",
+    "assigned": "0",
+    "state": "rueckfrage"
   },
   {
-    "bankkonto_id": "<id>",
+    "bank_account_id": "<id>",
     "bankreferenz": "BANKREF-0002",
     "beleg_id": "<id>",
-    "betrag": "-200.00",
+    "amount": "-200.00",
     "buchungstag": "2026-01-15",
-    "einlieferung_id": "<id>",
+    "delivery_id": "<id>",
     "eintrag": null,
     "ende_zu_ende_referenz": null,
     "iban": "{IBAN_3}",
@@ -35,8 +35,8 @@
     "umsatz_id": "<id>",
     "valuta": "2026-01-15",
     "verwendungszweck": "Abo Januar",
-    "vorgang_id": "<id>",
-    "zugeordnet": "0",
-    "zustand": "rueckfrage"
+    "case_id": "<id>",
+    "assigned": "0",
+    "state": "rueckfrage"
   }
 ]

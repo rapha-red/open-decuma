@@ -12,7 +12,7 @@
   let { konto, close }: { konto: string; close: string } = $props()
   let blatt = $state<Schemas['Blatt'] | null>(null)
   let error = $state<unknown>(null)
-  const laden = () => query('konto.blatt', { konto }).then((b) => (blatt = b), (e) => (error = e))
+  const laden = () => query('konto.ledger_sheet', { konto }).then((b) => (blatt = b), (e) => (error = e))
   laden()
 </script>
 

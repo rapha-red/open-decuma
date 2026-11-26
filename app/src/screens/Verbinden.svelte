@@ -19,7 +19,7 @@
   let klassen = $state<Schemas['Freigabeklasse'][]>([])
   // One business or household: no choice to make, and no "Mandant" (D-290).
   const mehrere = $derived(begriff() === 'mandant' || app.mandanten.length > 1)
-  query('oauth.anfrage', anfrage).then((i) => (info = i), (e) => (error = e))
+  query('oauth.request', anfrage).then((i) => (info = i), (e) => (error = e))
 
   async function verbinden(e: SubmitEvent) {
     e.preventDefault()
@@ -27,7 +27,7 @@
     error = null
     try {
       wechseln(mandant)
-      const r = await command('oauth.zustimmen', { anfrage, freigabeklassen: schreiben ? klassen : [] })
+      const r = await command('oauth.consent', { anfrage, freigabeklassen: schreiben ? klassen : [] })
       location.href = r.weiterleitung
     } catch (err) {
       error = err

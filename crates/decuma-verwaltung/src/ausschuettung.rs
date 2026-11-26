@@ -20,6 +20,7 @@ fn fall(en: &str, de: &str, next: &str, next_de: &str) -> Error {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rahmen {
     /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.
+    #[serde(rename = "available")]
     pub verfuegbar: Betrag,
     pub gedeckt: bool,
     pub eigenkapital_danach: Betrag,
@@ -205,10 +206,12 @@ pub fn ohne_abzug() -> Error {
 /// One Buchung of the distribution by the function of its Konten.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Buchung {
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub vorgang: String,
     pub soll: String,
     pub haben: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
@@ -267,6 +270,7 @@ pub struct Bescheinigungsdaten {
     pub ausstellbar_ab: NaiveDate,
     pub beschluss_vom: NaiveDate,
     pub zahlungstag: NaiveDate,
+    #[serde(rename = "period")]
     pub zeitraum: i32,
     pub kapitalertraege: Betrag,
     pub kapitalertragsteuer: Betrag,

@@ -36,7 +36,7 @@
     const f = frage
     gefunden = null
     if (f.length < 2) return
-    const warte = setTimeout(() => query('suche', { text: f, je_art: 2 }).then((x) => frage === f && (gefunden = x), () => {}), 250)
+    const warte = setTimeout(() => query('search', { text: f, je_art: 2 }).then((x) => frage === f && (gefunden = x), () => {}), 250)
     return () => clearTimeout(warte)
   })
 

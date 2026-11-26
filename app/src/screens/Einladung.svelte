@@ -35,7 +35,7 @@
   const mitBeruf = () => (berater ? { beruf: beruf ?? info?.beruf ?? undefined } : {})
 
   onMount(() => {
-    query('einladung.lesen', { token }).then(
+    query('invitation.get', { token }).then(
       (i) => ((info = i), queueMicrotask(() => heading?.focus())),
       () => (ungueltig = true),
     )
@@ -68,12 +68,12 @@
 
   async function annehmen() {
     try {
-      const r = await command('einladung.annehmen', { token, ...mitBeruf() })
+      const r = await command('invitation.accept', { token, ...mitBeruf() })
       await drin(r.mandant_id)
     } catch (e) {
       if (e instanceof Problem && e.code === 'not_authenticated') return go('/einladung/anmelden', { token })
       if (e instanceof Problem && e.code === 'not_allowed') {
-        andere = (await query('account.lesen', {}).catch(() => null))?.email ?? ''
+        andere = (await query('account.get', {}).catch(() => null))?.email ?? ''
         return
       }
       throw e
@@ -81,7 +81,7 @@
   }
 
   async function abmelden() {
-    await command('sitzung.abmelden', {}).catch(() => {})
+    await command('session.sign_out', {}).catch(() => {})
     abgemeldet()
     andere = null
     go('/einladung/anmelden', { token })
@@ -91,7 +91,7 @@
     e.preventDefault()
     return run(async () => {
       try {
-        await command('sitzung.anmelden', { email: info!.email, passwort, ...(mitCode ? { code } : {}) })
+        await command('session.sign_in', { email: info!.email, passwort, ...(mitCode ? { code } : {}) })
       } catch (p) {
         // `validation` on sign-in: the second factor is on and the code is missing.
         if (p instanceof Problem && p.code === 'validation' && !mitCode) return void (mitCode = true)
@@ -104,8 +104,8 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      const r = await command('einladung.registrieren', { token, passwort, anzeigename: anzeigename.trim() || undefined, rechtstexte_angenommen: agb, ...mitBeruf() })
-      await command('sitzung.anmelden', { email: info!.email, passwort })
+      const r = await command('invitation.register', { token, passwort, anzeigename: anzeigename.trim() || undefined, rechtstexte_angenommen: agb, ...mitBeruf() })
+      await command('session.sign_in', { email: info!.email, passwort })
       await drin(r.mandant_id)
     })
   }

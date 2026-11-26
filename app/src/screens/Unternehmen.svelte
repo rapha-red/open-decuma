@@ -31,14 +31,14 @@
   let fehler = $state<unknown>(null)
   function laden() {
     if (!app.mandant) return
-    Promise.all([query('stammdaten.gueltig', { datum: heute() }), bereitschaft()]).then(
+    Promise.all([query('master_data.valid', { datum: heute() }), bereitschaft()]).then(
       ([st, b]) => ((stand = st), (bereit = b)),
       (e) => (fehler = e),
     )
   }
   laden()
   let adresse = $state<string | null>(null)
-  const adresseLaden = () => app.mandant && query('email_empfang.lesen', {}).then((e) => (adresse = e.adresse ?? null), () => {})
+  const adresseLaden = () => app.mandant && query('email_inbound.get', {}).then((e) => (adresse = e.adresse ?? null), () => {})
   adresseLaden()
   const kopieren = async () => {
     await navigator.clipboard.writeText(adresse ?? '').catch(() => {})

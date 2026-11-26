@@ -29,8 +29,8 @@
           </div>
           <span class="num"><strong>{Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}</strong></span>
           <span class="actions">
-            {#if h.id && h.quelle !== 'regel'}<button type="button" class="btn" onclick={() => tun(() => command('hinweis.uebernehmen', { id: h.id! }))}>{t('es.h.ja')}</button>{/if}
-            <button type="button" class="btn" onclick={() => tun(() => command('hinweis.beiseite', { jahr: JAHR, ...ziel(h) }))}>{t('es.h.nein')}</button>
+            {#if h.id && h.quelle !== 'regel'}<button type="button" class="btn" onclick={() => tun(() => command('notice.adopt', { id: h.id! }))}>{t('es.h.ja')}</button>{/if}
+            <button type="button" class="btn" onclick={() => tun(() => command('notice.dismiss', { jahr: JAHR, ...ziel(h) }))}>{t('es.h.nein')}</button>
           </span>
         </li>
       {/each}
@@ -41,7 +41,7 @@
   {#if beiseite.length}
     <ul class="plain hw">
       {#each beiseite as h (h.id ?? h.code)}
-        <li><span class="quiet">{h.titel}</span><span class="status">{t('es.h.beiseite')}</span><button type="button" class="link-btn" onclick={() => tun(() => command('hinweis.beiseite', { jahr: JAHR, ...ziel(h), zurueck: true }))}>{t('es.h.wieder')}</button></li>
+        <li><span class="quiet">{h.titel}</span><span class="status">{t('es.h.beiseite')}</span><button type="button" class="link-btn" onclick={() => tun(() => command('notice.dismiss', { jahr: JAHR, ...ziel(h), zurueck: true }))}>{t('es.h.wieder')}</button></li>
       {/each}
     </ul>
   {/if}

@@ -19,7 +19,7 @@
   const basis = '#/einnahmen/rechnungen'
   const trail = $derived<[string, string][]>([[t('nav.einnahmen'), '#/einnahmen'], [t('ein.tab.rechnungen'), basis]])
   let kunden = $state<{ geschaeftspartner_id: string; name: string }[]>([])
-  alle<{ geschaeftspartner_id: string; name: string }>('geschaeftspartner.liste', { filter: { rolle: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
+  alle<{ geschaeftspartner_id: string; name: string }>('business_partner.list', { filter: { role: ['kunde'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   const cols = $derived<Col<Rechnungszeile>[]>([
     { key: 'nummer', label: t('re.nummer'), sort: true, value: (r) => r.nummer ?? t('re.ohne_nummer') },
     { key: 'kunde', label: t('re.kunde'), main: false, value: (r) => r.kunde + (r.art !== 'rechnung' ? ` · ${t(`re.art.${r.art}` as Key)}` : '') },
@@ -35,7 +35,7 @@
   })
 </script>
 
-<Table label={t('ein.tab.rechnungen')} columns={cols} liste="rechnung.liste" csv="rechnungen.csv" {reload}>
+<Table label={t('ein.tab.rechnungen')} columns={cols} liste="invoice.list" csv="rechnungen.csv" {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'nummer'}<a href={`${basis}/${r.rechnung_id}`}><strong>{c.value(r)}</strong></a>
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(r)}</span>
