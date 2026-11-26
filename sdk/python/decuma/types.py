@@ -2535,6 +2535,7 @@ class Erfassung(TypedDict):
     prepaid_period: NotRequired[PrepaidPeriod | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
     prepayments: NotRequired[list[str] | None]
+    refunded_on: NotRequired[str | None]
     text: NotRequired[str | None]
 
 
@@ -8015,12 +8016,16 @@ class ZeileErfassung(TypedDict):
     brutto: NotRequired[Decimal | str | None]
     category: NotRequired[str | None]
     cost_center_id: NotRequired[str | None]
+    foreign_vat: NotRequired[Decimal | str | None]
     leistungsdatum: NotRequired[str | None]
     mitbenutzung: NotRequired[MitbenutzungEingabe | None]
     netto: NotRequired[Decimal | str | None]
+    partly_deductible: NotRequired[bool]
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
+    trip_documented: NotRequired[bool]
+    vehicle: NotRequired[Vehicle | None]
     wirtschaftsgut: NotRequired[WirtschaftsgutEingabe | None]
 
 
@@ -8385,7 +8390,7 @@ Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag",
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
-Bezahlt = Literal["bank", "bar", "noch_offen", "privat_ausgelegt"]
+Bezahlt = Literal["bank", "bar", "noch_offen", "card", "credit_card", "privat_ausgelegt"]
 Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person", "keine"]
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
@@ -8454,6 +8459,7 @@ SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmel
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
+Vehicle = Literal["company", "owner", "other"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
 Vorzeichen = VorzeichenImBetrag | VorzeichenKennzeichen

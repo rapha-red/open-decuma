@@ -427,8 +427,10 @@ pub struct Abstimmung {
     pub differenzen: Vec<UstDifferenz>,
     /// The periods neither transmitted nor recorded as filed elsewhere.
     pub offen: Vec<String>,
-    /// Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of
-    /// the transmitted Voranmeldungen).
+    /// Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,
+    /// cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the
+    /// cents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, "Harte
+    /// Abstimmung"); a Voranmeldung that went out differently is in `differenzen`.
     pub paare: Vec<(String, rust_decimal::Decimal, rust_decimal::Decimal)>,
 }
 
@@ -2803,6 +2805,10 @@ pub enum Bezahlt {
     Bar,
     #[serde(rename = "noch_offen")]
     NochOffen,
+    #[serde(rename = "card")]
+    Card,
+    #[serde(rename = "credit_card")]
+    CreditCard,
     #[serde(rename = "privat_ausgelegt")]
     PrivatAusgelegt,
 }
@@ -4292,7 +4298,8 @@ pub struct Erfassung {
     pub eigenbeleg: Option<EigenbelegEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erstattet: Option<bool>,
-    /// Money back from the issuer: the Buchung has the opposite sign.
+    /// Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
+    /// the opposite sign.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erstattung: Option<bool>,
     /// Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to "Wird
@@ -4316,6 +4323,10 @@ pub struct Erfassung {
     /// asked (Rückfrage `anzahlung_zugehoerig`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayments: Option<Vec<uuid::Uuid>>,
+    /// With `erstattung`: the day the money went back, which decides the period of the change of
+    /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refunded_on: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
@@ -12376,6 +12387,17 @@ pub struct VazVorschlag {
     pub year: i32,
 }
 
+/// Whose vehicle a fuel or vehicle cost is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Vehicle {
+    #[serde(rename = "company")]
+    Company,
+    #[serde(rename = "owner")]
+    Owner,
+    #[serde(rename = "other")]
+    Other,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VeranlagungErgebnis {
     /// The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
@@ -13336,6 +13358,10 @@ pub struct ZeileErfassung {
     /// The Kostenstelle of the line (Reports 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_center_id: Option<uuid::Uuid>,
+    /// A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):
+    /// never Vorsteuer; the base of the line is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreign_vat: Option<rust_decimal::Decimal>,
     /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
     /// Leistungsdatum of the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13346,6 +13372,10 @@ pub struct ZeileErfassung {
     pub mitbenutzung: Option<MitbenutzungEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netto: Option<rust_decimal::Decimal>,
+    /// The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
+    /// deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partly_deductible: Option<bool>,
     /// As the invoice states it; computed per line to the cent when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
@@ -13355,6 +13385,13 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuerschluessel: Option<String>,
+    /// With `vehicle`: the business trip is documented (date, destination, occasion, km).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip_documented: Option<bool>,
+    /// Fuel or another running cost of a vehicle: whose vehicle it is (kb
+    /// umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vehicle: Option<Vehicle>,
     /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
     /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
     /// for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).

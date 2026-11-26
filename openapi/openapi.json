@@ -1328,7 +1328,7 @@
             "type": "array"
           },
           "paare": {
-            "description": "Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of\nthe transmitted Voranmeldungen).",
+            "description": "Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,\ncent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the\ncents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, \"Harte\nAbstimmung\"); a Voranmeldung that went out differently is in `differenzen`.",
             "items": {
               "maxItems": 3,
               "minItems": 3,
@@ -8363,6 +8363,16 @@
             "type": "string"
           },
           {
+            "const": "card",
+            "description": "With a card to the Bankkonto of the business (debit card, girocard): paid on the day of the\ncard payment, the Belegdatum, not on the booking day of the later bank movement (kb\nbuchfuehrung/belegfunktion-und-aufbewahrung.md, \"Tag der Leistung, wenn der Beleg keinen\nnennt\", rule 7). Booked like `bank`; the later bank movement confirms it and moves nothing.",
+            "type": "string"
+          },
+          {
+            "const": "credit_card",
+            "description": "With a credit card settled by a monthly statement: the day of payment is asked.",
+            "type": "string"
+          },
+          {
             "const": "privat_ausgelegt",
             "description": "Paid by the owner or a Gesellschafter from private money.",
             "type": "string"
@@ -12633,7 +12643,7 @@
           },
           "erstattung": {
             "default": false,
-            "description": "Money back from the issuer: the Buchung has the opposite sign.",
+            "description": "Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has\nthe opposite sign.",
             "type": "boolean"
           },
           "gesellschafter_id": {
@@ -12690,6 +12700,15 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "refunded_on": {
+            "default": null,
+            "description": "With `erstattung`: the day the money went back, which decides the period of the change of\nthe base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.",
+            "format": "date",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -36774,6 +36793,26 @@
         ],
         "type": "object"
       },
+      "Vehicle": {
+        "description": "Whose vehicle a fuel or vehicle cost is for.",
+        "oneOf": [
+          {
+            "const": "company",
+            "description": "A vehicle of the business.",
+            "type": "string"
+          },
+          {
+            "const": "owner",
+            "description": "The private vehicle of the Unternehmer (a natural person).",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "Someone else's vehicle (a managing director's or an employee's own car).",
+            "type": "string"
+          }
+        ]
+      },
       "VeranlagungErgebnis": {
         "properties": {
           "anlage_totals": {
@@ -39703,6 +39742,16 @@
               "null"
             ]
           },
+          "foreign_vat": {
+            "default": null,
+            "description": "A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):\nnever Vorsteuer; the base of the line is asked.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "leistungsdatum": {
             "default": null,
             "description": "A line performed on a day of its own (a Teilleistung of a Rechnung); default the\nLeistungsdatum of the Beleg.",
@@ -39733,6 +39782,11 @@
               "null"
             ]
           },
+          "partly_deductible": {
+            "default": false,
+            "description": "The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without\ndeduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.",
+            "type": "boolean"
+          },
           "steuer": {
             "default": null,
             "description": "As the invoice states it; computed per line to the cent when absent.",
@@ -39760,6 +39814,23 @@
               "string",
               "null"
             ]
+          },
+          "trip_documented": {
+            "default": false,
+            "description": "With `vehicle`: the business trip is documented (date, destination, occasion, km).",
+            "type": "boolean"
+          },
+          "vehicle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vehicle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fuel or another running cost of a vehicle: whose vehicle it is (kb\numsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, \"Tankstelle ohne Firmenwagen\")."
           },
           "wirtschaftsgut": {
             "anyOf": [
