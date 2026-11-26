@@ -633,7 +633,9 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // A Mandant with a missing answer gets the question, not a file.
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("kapitalanpassung"), "{r}");
+    // Named by the question, not by its key.
+    let d = r["detail"].as_str().unwrap();
+    assert!(d.contains("Kapitalanpassung") && !d.contains("kapitalanpassung"), "{r}");
     assert!(
         r["next_step"].as_str().unwrap().contains("meldung.angabe_setzen"),
         "{r}"

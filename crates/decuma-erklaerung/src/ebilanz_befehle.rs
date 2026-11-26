@@ -605,10 +605,11 @@ impl decuma_commands::Command for DateiLesen {
             return Err(n);
         }
         if !b.rueckfragen.is_empty() {
-            let k: Vec<&str> = b.rueckfragen.iter().map(|f| f.schluessel.as_str()).collect();
+            // Named by their question (in the caller's language), never by their key.
+            let k: Vec<&str> = b.rueckfragen.iter().map(|f| f.frage.as_str()).collect();
             return Err(conflict(
-                format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(", ")),
-                format!("Für die E-Bilanz {} sind noch Fragen offen: {}.", p.jahr, k.join(", ")),
+                format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(" ")),
+                format!("Für die E-Bilanz {} sind noch Fragen offen: {}", p.jahr, k.join(" ")),
                 "Answer the questions with meldung.angabe_setzen, then ask for the file again.",
                 "Die Fragen mit meldung.angabe_setzen beantworten, danach die Datei erneut anfordern",
             ));
