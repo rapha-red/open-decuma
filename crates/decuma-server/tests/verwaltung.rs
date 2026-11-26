@@ -1728,6 +1728,15 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         "{eb}"
     );
     assert_eq!(eb["datei"]["medientyp"], "application/pdf");
+    // A founded company has no Steuernummer yet (the helper's placeholder goes; the Commands cannot clear it).
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query("update mandant set steuernummer = null where mandant_id = $1::uuid")
+        .bind(&m)
+        .execute(&mut admin)
+        .await
+        .unwrap();
     let (s, e) = i
         .post(
             "/v1/queries/opening_balance_sheet.export_ebilanz",
