@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One month of an agent's work for a synthetic GmbH, over MCP only (proof of UI/API parity).
 
-Starts `decuma dev` (its own throwaway database, the reading fake, the clock in February 2026),
+Starts `decuma dev` (its own throwaway database, the reading fake, a clock moved through January 2026),
 lets a person do what only a person does (register, create the Mandant, the second factor, the
 API-Schlüssel, the Freigaberichtlinie), then works January 2026 as an agent through the MCP
 endpoint with that key: master data, Bankkonto and statement import, Beleg upload with reading,
@@ -98,6 +98,11 @@ class Agent:
         return out["result"]
 
 
+def clock(url, at):
+    """The month passes: the harness moves the clock of decuma dev (no agent call)."""
+    assert http(f"{url}/dev/clock", {"time": at}, method="PUT")[0] == 200
+
+
 def pdf(text):
     return f"%PDF-1.4\n% {text} (synthetic)\n%%EOF\n".encode()
 
@@ -106,9 +111,12 @@ def run(url):
     person = Person(url)
     # --- The person: what only a person does (ADR 0036, 0046, 0047). ---
     person("commands", "account.registrieren", {"email": "inhaberin@example.com", "passwort": "beispiel-passwort-2026", "anzeigename": "Ina Beispiel"})  # leakguard: allow (synthetic)
+    _, post = http(f"{url}/dev/post", method="GET")  # the mail sink of decuma dev
+    link = [p["link"] for p in post if p["an"] == "inhaberin@example.com"][-1]  # leakguard: allow (synthetic)
+    person("commands", "account.email_bestaetigen", {"token": link.split("token=")[1].split("&")[0]})
     person.token = person("commands", "sitzung.anmelden", {"email": "inhaberin@example.com", "passwort": "beispiel-passwort-2026"})["token"]  # leakguard: allow (synthetic)
     person.mandant = person("commands", "mandant.anlegen", {"anzeigename": "Beispiel Werkstatt GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh"})["mandant_id"]
-    secret = person("commands", "account.zweiter_faktor.einrichten", {"passwort": "beispiel-passwort-2026"})["secret"]  # leakguard: allow (synthetic)
+    secret = person("commands", "account.zweiter_faktor.einrichten", {"passwort": "beispiel-passwort-2026"})["geheimnis"]  # leakguard: allow (synthetic)
     person("commands", "account.zweiter_faktor.bestaetigen", {"code": totp(secret)})
     key = person("commands", "api_schluessel.anlegen", {"bezeichnung": "Agent Buchhaltung", "freigabeklassen": ["ledger_write", "external_communication", "filing"]})["token"]
     for klasse in ["ledger_write", "external_communication"]:
@@ -162,15 +170,18 @@ def run(url):
     assert a["zustand"] == "erledigt_ohne_buchung", a
 
     # An invoice to a customer, issued.
+    clock(url, "2026-01-12T09:00:00Z")
     agent.tool("rechnungsangaben.setzen", {"absender": {"strasse": "Beispielstraße 1", "plz": "12345", "ort": "Beispielstadt", "email": "rechnung@example.com", "ust_idnr": "DE000000000"}, "zahlungsziel_tage": 14}, "Rechnungsangaben der Gesellschaft", "invoice setup")  # leakguard: allow (synthetic)
     kunde = agent.tool("geschaeftspartner.anlegen", {"rollen": ["kunde"], "name": "Muster Kunde AG", "nummer": "K-001", "strasse": "Kundenweg 2", "plz": "54321", "ort": "Kundenstadt", "kundenart": "unternehmer", "email_rechnung": "buchhaltung@example.com"}, "Neuer Kunde", "invoice setup")["geschaeftspartner_id"]  # leakguard: allow (synthetic)
-    entwurf = agent.tool("rechnung.entwurf_anlegen", {"kunde_id": kunde, "leistungsdatum": "2026-01-12", "positionen": [{"text": "Reparatur", "menge": "10", "einheit": "Stunde", "preis_netto": "100.00", "kategorie": "erloes_inland_19", "steuersatz": "19"}]}, "Reparaturauftrag abgerechnet", "invoice")["rechnung_id"]
+    entwurf = agent.tool("rechnung.entwurf_anlegen", {"kunde_id": kunde, "leistungsdatum": "2026-01-12", "positionen": [{"bezeichnung": "Reparatur", "menge": "10", "einheit": "Stunde", "preis_netto": "100.00", "kategorie": "erloes_inland_19", "steuersatz": "19"}]}, "Reparaturauftrag abgerechnet", "invoice")["rechnung_id"]
     ausgestellt = agent.tool("rechnung.ausstellen", {"rechnung_id": entwurf, "rechnungsdatum": "2026-01-12"}, "Rechnung ausgestellt", "invoice issued")
     nummer = ausgestellt["nummer"]
 
     # The January statement: the customer pays the invoice, the Bürobedarf is paid.
+    clock(url, "2026-02-02T09:00:00Z")
     profil = agent.tool("bankprofil.anlegen", {"name": "Hausbank CSV", "profil": {
-        "trennzeichen": ";", "kodierung": "utf-8", "kopfzeilen": 1, "fusszeilen": 0, "datumsformat": "TT.MM.JJJJ",
+        "trennzeichen": ";", "kodierung": "utf-8", "kopfzeilen": 1, "fusszeilen": 0,
+        "ueberschriften": ["Buchungstag", "Name", "Verwendungszweck", "Betrag", "Saldo", "Bankreferenz"], "datumsformat": "TT.MM.JJJJ",
         "dezimaltrenner": ",", "tausendertrenner": ".",
         "spalten": {"buchungstag": 1, "name": 2, "verwendungszweck": 3, "betrag": 4, "saldo": 5, "bankreferenz": 6},
         "vorzeichen": {"art": "im_betrag"}}}, "Profil für den CSV-Export der Hausbank", "bank import")["profil_id"]
@@ -182,9 +193,13 @@ def run(url):
     z = agent.tool("bankumsaetze.passende_zuordnen", {"bankkonto_id": bank}, "Eindeutige Treffer zugeordnet", "payment matched")
     assert z["anzahl"] == 2, z
 
+    # The Journal is the witness: the Bürobedarf, the invoice and the two payments, nothing twice.
+    j = agent.tool("journal.liste", {"von": "2026-01-01", "bis": "2026-01-31"}, step="journal read")
+    assert j["gesamt"] == 4, j
+
     # The Voranmeldung of January: prepared, the Freigabe is the person's.
     m = agent.tool("meldung.lesen", {"meldung": "ustva-2026-01"}, step="Voranmeldung prepared")
-    agent.tool("meldung.freigeben", {"meldung": "ustva-2026-01", "hash": m["hash"], "werte": m.get("werte"), "geprueft": True}, "Freigabe", "Voranmeldung Freigabe", expect_error="needs_human")
+    agent.tool("meldung.freigeben", {"meldung": "ustva-2026-01", "hash": m["stand_hash"], "werte": m["stand"]["werte"], "geprueft": True}, "Freigabe", "Voranmeldung Freigabe", expect_error="needs_human")
     agent.tool("fristen.liste", {"jahr": 2026}, step="Fristen read")
     bwa = agent.tool("bericht.bwa", {"von": "2026-01-01", "bis": "2026-01-31"}, step="report read")
     assert bwa, bwa
@@ -193,7 +208,7 @@ def run(url):
 def main():
     env = {**os.environ, "DECUMA_LESUNG": "fake"}
     env.pop("DECUMA_MCP", None)  # decuma dev serves /mcp for an API-Schlüssel by default
-    proc = subprocess.Popen([BIN, "dev", "--clock", "2026-02-02T09:00:00Z"], stdout=subprocess.PIPE, text=True, env=env)
+    proc = subprocess.Popen([BIN, "dev", "--clock", "2026-01-08T09:00:00Z"], stdout=subprocess.PIPE, text=True, env=env)
     try:
         url = None
         for line in proc.stdout:
