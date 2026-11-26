@@ -1250,6 +1250,7 @@ class Belegzeile(TypedDict):
     beleg_id: str
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
+    betrieb_id: NotRequired[str | None]
     brutto: NotRequired[Decimal | str | None]
     buchung_ids: list[str]
     case_id: NotRequired[str | None]
@@ -3685,6 +3686,7 @@ class JahrMeldungExternErfasst(TypedDict):
 
 
 class JahrMeldungExternPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     transferticket: str
     transmitted_on: str
     werte: NotRequired[dict[str, str] | None]
@@ -3692,6 +3694,7 @@ class JahrMeldungExternPayload(TypedDict):
 
 
 class JahrMeldungFreigebenPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     checked: bool
     hash: str
     markierungen_gesehen: NotRequired[bool]
@@ -3705,6 +3708,7 @@ class JahrMeldungFreigegeben(TypedDict):
 
 
 class JahrMeldungJahrPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     year: int
 
 
@@ -3717,6 +3721,7 @@ class JahrMeldungMarkierung(TypedDict):
 
 
 class JahrMeldungVermerkenPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
     transferticket: str
     year: int
 
@@ -10350,7 +10355,7 @@ class Methods:
         return self.query("beleg.get", payload)
 
     def beleg_list(self, payload: Listenabfrage | None = None) -> ListeBelegzeile:
-        "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps."
+        "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb."
         return self.query("beleg.list", payload)
 
     def bescheid_comparison(self, payload: BescheideIdPayload) -> Vergleich:
@@ -10634,7 +10639,7 @@ class Methods:
         return self.query("jahresabschluss.get", payload)
 
     def journal_list(self, payload: Listenabfrage | None = None) -> Journal:
-        "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line."
+        "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line."
         return self.query("journal.list", payload)
 
     def kapitalertragsteuer_anmeldung_get(self, payload: ZuflussPayload) -> AusschuettungenAnmeldung:

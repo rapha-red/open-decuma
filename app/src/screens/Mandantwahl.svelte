@@ -29,7 +29,7 @@
 {#if app.betrieb && app.info}
   <div class="mandant">
     <select id={id + '-betrieb'} aria-label={t('bt.label')} value={app.betrieb} use:tip={t('bt.tip')} onchange={(e) => betriebWechseln(e.currentTarget.value)}>
-      {#each app.info.betriebe as b (b.id)}<option value={b.id}>{b.bezeichnung}</option>{/each}
+      {#each app.info.betriebe as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
     </select>
   </div>
 {/if}

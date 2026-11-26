@@ -1074,8 +1074,7 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
             "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" }),
     )
     .await;
-    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-        .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
     for (betrieb, text, netto) in [(&b[0], "AR-D", "1000.00"), (&b[1], "AR-H", "500.00")] {
         let d: Value = i
             .http
