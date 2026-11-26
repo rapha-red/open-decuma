@@ -302,6 +302,16 @@ impl Basis {
 
 /// Loads the Basis of a report: the period by the query or its default, the comparison, the lines.
 pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool) -> Result<Basis, Error> {
+    basis_mit(ctx, q, stichtag_vergleich, None).await
+}
+
+/// [`basis`] with the lines of one Buchung only (and its Storno), as the Eröffnungsbilanz reads it.
+pub async fn basis_mit(
+    ctx: &mut Ctx,
+    q: &Berichtsabfrage,
+    stichtag_vergleich: bool,
+    nur_buchung: Option<Uuid>,
+) -> Result<Basis, Error> {
     let betrieb = decuma_buchhaltung::betrieb(ctx, q.betrieb_id).await?;
     let heute = ctx.heute();
     let wj_monat = stammwert(ctx, "wirtschaftsjahr_beginn_monat", q.bis.unwrap_or(heute))
@@ -459,7 +469,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
          where b.betrieb_id = $1 and b.datum <= $2
-           and not ($7 and exists(select 1 from abschlussbuchung a where a.buchung_id = o.id))",
+           and not ($7 and exists(select 1 from abschlussbuchung a where a.buchung_id = o.id))
+           and ($8::uuid is null or o.id = $8)",
     )
     .bind(betrieb)
     .bind(bis)
@@ -468,6 +479,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
     .bind(&je_bank)
     .bind(&finanzamt)
     .bind(q.ohne_abschlussbuchungen)
+    .bind(nur_buchung)
     .fetch_all(ctx.db())
     .await?;
     let posten_seite = |konto: &str| match b.plan.konten.get(konto).and_then(|k| k.rolle.as_deref()) {
@@ -630,7 +642,7 @@ pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
 /// not follow from the mapping yet (kb jahresabschluss/gliederung-bilanz-und-guv.md, table "Was das
 /// Produkt zeigen kann"), and eG and eingetragener Verein have no rule here: refused, neutrally; the
 /// GuV and the other reports remain.
-async fn bilanz_fuer_rechtsform(ctx: &mut Ctx) -> Result<(), Error> {
+pub async fn bilanz_fuer_rechtsform(ctx: &mut Ctx) -> Result<(), Error> {
     match decuma_mandant::mandant::rechtsform(ctx).await? {
         Some(rf) if !rf.kapitalgesellschaft() => {
             Err(decuma_mandant::mandant::nicht_fuer(rf, "the Bilanz", "Die Bilanz")
@@ -1530,48 +1542,53 @@ impl Command for Bilanz {
         bilanz_fuer_rechtsform(ctx).await?;
         let b = basis(ctx, &q, true).await?;
         mit_bilanz(ctx, b.z.bis).await?;
-        let BilanzTeile {
-            aktiva,
-            mut passiva,
-            ergebnis,
-            ergebnis_v,
-            mut ohne,
-        } = bilanz(&b, q.form);
-        virtuell_benennen(ctx, &mut passiva);
-        {
-            let mut o = ohne.clone();
-            o.sort();
-            o.dedup();
-            ohne_position_pruefen(&b, &o)?;
-        }
-        let s = |k: &[Knoten]| -> (Betrag, Betrag) {
-            (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum())
-        };
-        let ((sa, sav), (sp, spv)) = (s(&aktiva), s(&passiva));
-        let mut rows = vec![];
-        baum_csv(&aktiva, 0, "aktiva", &mut rows);
-        rows.push(summe_csv("aktiva", tx(ctx, "Total Aktiva", "Summe Aktiva"), sa, sav));
-        baum_csv(&passiva, 0, "passiva", &mut rows);
-        rows.push(summe_csv("passiva", tx(ctx, "Total Passiva", "Summe Passiva"), sp, spv));
-        let csv = csv_text(BAUM_CSV, &rows);
-        let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
-        kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
-        ohne.sort();
-        ohne.dedup();
-        kopf.hinweise.extend(ohne_position(ctx, &ohne));
-        // A payment to or from the Finanzamt that no Meldung is assigned to is never placed in a
-        // year by its date; the report says so (the assignment is a Rückfrage of the payment).
-        let n = b
-            .zeilen
-            .iter()
-            .filter(|z| {
-                z.datum <= b.z.bis
-                    && z.posten.is_none()
-                    && b.konto(&z.konto).and_then(|k| k.seitenwechsel.as_deref()) == Some("saldiert_finanzamt")
-            })
-            .count();
-        if n > 0 {
-            kopf.hinweise.push(Hinweis {
+        bilanz_ausgabe(ctx, &b, &q).await
+    }
+}
+
+/// The Bilanz of a Basis as `bericht.bilanz` answers it (tree, totals, check, notes, CSV).
+pub async fn bilanz_ausgabe(ctx: &mut Ctx, b: &Basis, q: &Berichtsabfrage) -> Result<BilanzAusgabe, Error> {
+    let BilanzTeile {
+        aktiva,
+        mut passiva,
+        ergebnis,
+        ergebnis_v,
+        mut ohne,
+    } = bilanz(&b, q.form);
+    virtuell_benennen(ctx, &mut passiva);
+    {
+        let mut o = ohne.clone();
+        o.sort();
+        o.dedup();
+        ohne_position_pruefen(&b, &o)?;
+    }
+    let s =
+        |k: &[Knoten]| -> (Betrag, Betrag) { (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum()) };
+    let ((sa, sav), (sp, spv)) = (s(&aktiva), s(&passiva));
+    let mut rows = vec![];
+    baum_csv(&aktiva, 0, "aktiva", &mut rows);
+    rows.push(summe_csv("aktiva", tx(ctx, "Total Aktiva", "Summe Aktiva"), sa, sav));
+    baum_csv(&passiva, 0, "passiva", &mut rows);
+    rows.push(summe_csv("passiva", tx(ctx, "Total Passiva", "Summe Passiva"), sp, spv));
+    let csv = csv_text(BAUM_CSV, &rows);
+    let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+    kopf.hinweise.push(vor_abschluss(ctx, b.z.bis));
+    ohne.sort();
+    ohne.dedup();
+    kopf.hinweise.extend(ohne_position(ctx, &ohne));
+    // A payment to or from the Finanzamt that no Meldung is assigned to is never placed in a
+    // year by its date; the report says so (the assignment is a Rückfrage of the payment).
+    let n = b
+        .zeilen
+        .iter()
+        .filter(|z| {
+            z.datum <= b.z.bis
+                && z.posten.is_none()
+                && b.konto(&z.konto).and_then(|k| k.seitenwechsel.as_deref()) == Some("saldiert_finanzamt")
+        })
+        .count();
+    if n > 0 {
+        kopf.hinweise.push(Hinweis {
                 code: "steuerzahlung_ohne_meldung".into(),
                 text: tx(
                     ctx,
@@ -1582,14 +1599,14 @@ impl Command for Bilanz {
                 betrag: None,
                 datum: None,
             });
-        }
-        let ek: Betrag = passiva
-            .iter()
-            .filter(|n| n.position == "passiva.A")
-            .map(|n| n.wert)
-            .sum();
-        if ek < Betrag::ZERO {
-            kopf.hinweise.push(Hinweis {
+    }
+    let ek: Betrag = passiva
+        .iter()
+        .filter(|n| n.position == "passiva.A")
+        .map(|n| n.wert)
+        .sum();
+    if ek < Betrag::ZERO {
+        kopf.hinweise.push(Hinweis {
                 code: "fehlbetrag".into(),
                 text: tx(
                     ctx,
@@ -1600,28 +1617,27 @@ impl Command for Bilanz {
                 betrag: Some(-ek),
                 datum: None,
             });
-        }
-        let wj = b.wj_beginn(b.z.bis);
-        Ok(BilanzAusgabe {
-            kopf,
-            form: q.form,
-            stichtag: b.z.bis,
-            vergleich_stichtag: b.v.map(|v| v.bis),
-            aktiva,
-            passiva,
-            summe_aktiva: sa,
-            summe_passiva: sp,
-            summe_aktiva_vergleich: sav,
-            summe_passiva_vergleich: spv,
-            geprueft: sa == sp,
-            differenz: sa - sp,
-            ergebnis: Ergebnis {
-                wert: ergebnis,
-                vergleich: ergebnis_v,
-                guv: Zeitraum { von: wj, bis: b.z.bis },
-            },
-        })
     }
+    let wj = b.wj_beginn(b.z.bis);
+    Ok(BilanzAusgabe {
+        kopf,
+        form: q.form,
+        stichtag: b.z.bis,
+        vergleich_stichtag: b.v.map(|v| v.bis),
+        aktiva,
+        passiva,
+        summe_aktiva: sa,
+        summe_passiva: sp,
+        summe_aktiva_vergleich: sav,
+        summe_passiva_vergleich: spv,
+        geprueft: sa == sp,
+        differenz: sa - sp,
+        ergebnis: Ergebnis {
+            wert: ergebnis,
+            vergleich: ergebnis_v,
+            guv: Zeitraum { von: wj, bis: b.z.bis },
+        },
+    })
 }
 
 // ---------- BWA ----------

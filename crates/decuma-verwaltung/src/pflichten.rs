@@ -227,7 +227,7 @@ pub struct Gruendung {
 #[schemars(rename = "GruendungSchritt")]
 pub struct Schritt {
     /// Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,
-    /// voranmeldung, betriebsnummer.
+    /// voranmeldung, betriebsnummer, eroeffnungsbilanz.
     pub id: String,
     pub aufgabe: String,
     pub datum: Option<NaiveDate>,

@@ -144,6 +144,41 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
     if let Some(a) = schritte.iter_mut().find(|x| x.id == "anzeige") {
         a.erledigt_am = eingereicht;
     }
+    // The Eröffnungsbilanz (§ 242 Abs. 1 HGB, § 5b Abs. 1 Satz 4 EStG): no Frist, the statute names
+    // none (kb verwaltung/gruendung-steuerliche-erfassung.md); the hint says where it stands.
+    let gebucht: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b where b.erfassung ? 'eroeffnungsbilanz' and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id))",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    schritte.push(p::Schritt {
+        id: "eroeffnungsbilanz".into(),
+        aufgabe: sp
+            .pick(
+                "Draw up the Eröffnungsbilanz and transmit it as E-Bilanz",
+                "Eröffnungsbilanz aufstellen und als E-Bilanz übermitteln",
+            )
+            .into(),
+        datum: None,
+        spaetestens: None,
+        art: None,
+        erledigt_am: None,
+        hinweis: Some(
+            if gebucht {
+                sp.pick(
+                    "Booked: below you find the statement and the E-Bilanz file.",
+                    "Gebucht: Unten findest du die Aufstellung und die Datei der E-Bilanz.",
+                )
+            } else {
+                sp.pick(
+                    "Confirm the values: contributions paid and outstanding, founding costs. They become the first Buchung, and the E-Bilanz is made from it.",
+                    "Bestätige die Werte: eingezahlte und ausstehende Einlagen, Gründungskosten. Sie werden die erste Buchung, und daraus entsteht die E-Bilanz.",
+                )
+            }
+            .into(),
+        ),
+    });
     let vorschlag = match tage.beginn {
         Some(b) => Some(vaz_vorschlag(ctx, b, tage.voraussichtliche_steuer).await?),
         None => None,

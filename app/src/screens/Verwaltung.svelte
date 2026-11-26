@@ -8,14 +8,17 @@
   import { reiter } from '../lib/reiter'
   import { command, query, hochladen, type Schemas } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, setQuery } from '../lib/router.svelte'
+  import { seg, route, setQuery, href } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
   import { geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
+  import { flag } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Naechster from '../lib/Naechster.svelte'
+  import Baum, { type Knoten } from '../lib/Baum.svelte'
+  import { speichern } from '../lib/liste'
 
   type Bescheid = Schemas['Bescheid']
   type Plan = Schemas['Plan']
@@ -41,6 +44,7 @@
     if (teil === 'ausschuettung' && id) query('ausschuettung.beschluss_lesen', { id }).then((r) => (beschluss = r), (e) => (error = e))
     if (teil === 'ausschuettung') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
     if (teil === '' || teil === 'gruendung') query('gruendung.checkliste', {}).then((r) => (gruendung = r), (e) => (error = e))
+    if (teil === 'gruendung') query('opening_balance_sheet.get', { form: ebForm }).then((r) => (eb = r), () => (eb = null))
     if (teil === 'gruendung' && fb) query('einreichung.lesen', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
     if (teil === 'abschluss') {
       query('gesellschafter.stand', {}).then((r) => (stand = r), (e) => (error = e))
@@ -240,6 +244,26 @@
     if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
     tun(async () => (fb = await command('gruendung.fragebogen', p as never)), t('toast.gespeichert'))
   }
+
+  // ---------- Eröffnungsbilanz: the opening Buchung as a statement, as PDF and as E-Bilanz ----------
+  let eb = $state<Schemas['OpeningBalanceSheet'] | null>(null)
+  // D-300: "übermittelt für dich" only with a transmission way switched on; otherwise prepared and sent by the person.
+  const uebermittelt = $derived(flag('eric') || flag('auftrag'))
+  let ebForm = $state<'klein' | 'kleinst'>('klein')
+  let ebAuf = $state<Record<string, boolean>>({})
+  type K = Schemas['Knoten']
+  const ebBaum = (k: K): Knoten => ({ id: k.position, bezeichnung: k.bezeichnung, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(ebBaum), konten: k.konten })
+  const ebKonto = (k: string) => href(`/auswertungen/bilanz/${k}`, { zr: 'eigen', von: eb?.stichtag, bis: eb?.stichtag })
+  const ebPdf = () =>
+    tun(async () => {
+      const r = await query('opening_balance_sheet.get', { form: ebForm, format: 'pdf' })
+      if (r.datei) speichern(new Blob([Uint8Array.from(atob(r.datei.inhalt), (c) => c.charCodeAt(0))], { type: r.datei.medientyp }), r.datei.dateiname)
+    })
+  const ebXbrl = () =>
+    tun(async () => {
+      const d = await query('opening_balance_sheet.export_ebilanz', {})
+      speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
+    })
 
   // ---------- Dauerfristverlängerung ----------
   let dfv = $state<Dfv | null>(null)
@@ -529,7 +553,11 @@
           {/if}
         {/if}
         <h3 class="titel">{t('vw.g2.fb')}</h3>
-        <p class="quiet">{t('vw.g2.fb.lead')}</p>
+        {#if uebermittelt}
+          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead.eric')}</p>
+        {:else}
+          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead')} {t('vw.g2.fb.weg')} <a href="https://www.elster.de/eportal/formulare-leistungen/alleformulare/fsekapg" target="_blank" rel="noopener">{t('vw.g2.fb.elster')}</a></p>
+        {/if}
         <form class="inline-form" onsubmit={fragebogen}>
           <label class="field"><span>{t('vw.g2.fb.taetigkeit')}</span><input bind:value={fbf.taetigkeit} /></label>
           <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.g2.fb.umsatz1', { jahr: Number((g.tage.beginn ?? heute()).slice(0, 4)) })}</span><input inputmode="decimal" bind:value={fbf.umsatz_gruendungsjahr} /></label>
@@ -558,6 +586,24 @@
           {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('gruendung.abschliessen', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
+      {/if}
+      <h3 class="titel">{t('vw.eb')}</h3>
+      {#if eb}
+        {@const b = eb}
+        <p class="quiet" data-testid="eb-weg">{t(uebermittelt ? 'vw.eb.lead.eric' : 'vw.eb.lead', { tag: datum(b.stichtag) })}</p>
+        <div class="inline-form">
+          <label class="field"><span>{t('vw.eb.form')}</span><select bind:value={ebForm}><option value="klein">{t('vw.eb.form.klein')}</option><option value="kleinst">{t('vw.eb.form.kleinst')}</option></select></label>
+        </div>
+        <div class="eb-seiten" data-testid="eroeffnungsbilanz">
+          <div><Baum eng knoten={b.aktiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.aktiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_aktiva'), wert: b.summe_aktiva, vergleich: b.summe_aktiva_vergleich }} /></div>
+          <div><Baum eng knoten={b.passiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.passiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_passiva'), wert: b.summe_passiva, vergleich: b.summe_passiva_vergleich }} /></div>
+        </div>
+        <p class="actions left">
+          <button type="button" class="btn" disabled={busy} data-testid="eb-pdf" onclick={ebPdf}>{t('vw.eb.pdf')}</button>
+          <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
+        </p>
+      {:else}
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}</p>
       {/if}
     {/if}
   {:else if teil === 'post' && !id}
@@ -873,5 +919,15 @@
   }
   .kal .aus .strong {
     color: var(--ink-2);
+  }
+  .eb-seiten {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-4, 16px);
+  }
+  @media (max-width: 720px) {
+    .eb-seiten {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

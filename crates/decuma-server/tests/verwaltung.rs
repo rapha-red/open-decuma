@@ -1672,6 +1672,10 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     );
 
     // the Eröffnungsbilanz: balanced, with its Beleg, once
+    let (s, e) = i
+        .post("/v1/queries/opening_balance_sheet.get", Some(&t), Some(&m), json!({}))
+        .await;
+    assert_eq!((s, e["code"].as_str()), (404, Some("not_found")), "{e}");
     let beleg = i.beleg(&t, &m, "Gesellschaftsvertrag").await;
     let zeilen = |b: &str| json!([{ "konto": "1800", "seite": "soll", "betrag": b }, { "konto": "2900", "seite": "haben", "betrag": "25000.00" }]);
     let (s, e) = i
@@ -1701,6 +1705,44 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+
+    // The statement (§ 242 Abs. 1 HGB) and its E-Bilanz (§ 5b Abs. 1 Satz 4 EStG; kb
+    // jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz", ja-ebilanz-038): the opening
+    // Buchung on its day, downloadable as PDF; the file shows the same total.
+    let eb = i
+        .q(&t, &m, "opening_balance_sheet.get", json!({ "form": "kleinst", "format": "pdf" }))
+        .await;
+    assert_eq!(
+        (eb["stichtag"].as_str(), eb["summe_aktiva"].as_str(), eb["summe_passiva"].as_str(), eb["geprueft"].as_bool()),
+        (Some("2027-01-04"), Some("25000.00"), Some("25000.00"), Some(true)),
+        "{eb}"
+    );
+    assert_eq!(eb["datei"]["medientyp"], "application/pdf");
+    let (s, e) = i
+        .post("/v1/queries/opening_balance_sheet.export_ebilanz", Some(&t), Some(&m), json!({}))
+        .await;
+    assert_eq!(s, 409, "{e}");
+    assert!(e["detail"].as_str().unwrap().contains("Steuernummer"), "{e}");
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "steuernummer": "400/8150/8159", "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" }), // leakguard: allow (amtliches Testfinanzamt)
+    )
+    .await;
+    let f = i.q(&t, &m, "opening_balance_sheet.export_ebilanz", json!({})).await;
+    assert_eq!(f["dateiname"], "ebilanz-eroeffnungsbilanz-2027-01-04.xml");
+    let xml = f["inhalt"].as_str().unwrap();
+    for teil in [
+        "statementType.statementType.EB contextRef",
+        "reportElements.EB contextRef",
+        "<xbrli:startDate>2027-01-04</xbrli:startDate><xbrli:endDate>2027-01-04</xbrli:endDate>",
+        r#"fiscalYearEnd contextRef="D-AKTJAHR">2027-12-31<"#,
+        r#"<de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">25000.00<"#,
+    ] {
+        assert!(xml.contains(teil), "{teil}: {xml}");
+    }
+    assert!(!xml.contains("reportElements.GuV") && !xml.contains("BVV."), "{xml}");
     i.ende().await;
 }
 

@@ -331,6 +331,55 @@ async fn bvv_rechnen(
     }
 }
 
+/// The refusal of a run of the E-Bilanz that does not balance or maps no position.
+pub fn lauf_fehler(f: Fehler) -> Error {
+    match f {
+        Fehler::OhneZuordnung(k) => conflict(
+            format!(
+                "the Konten {} have a balance but no position of the taxonomy",
+                k.join(", ")
+            ),
+            format!(
+                "Die Konten {} haben einen Saldo, aber keine Position der Taxonomie.",
+                k.join(", ")
+            ),
+            "Konto zuordnen",
+            "Konto zuordnen",
+        ),
+        Fehler::AktivaPassiva { aktiva, passiva } => conflict(
+            format!("Aktiva {aktiva} and Passiva {passiva} differ; no E-Bilanz is made"),
+            format!(
+                "Summe Aktiva {} und Summe Passiva {} weichen ab; die E-Bilanz wird nicht erstellt.",
+                decuma_commands::Sprache::De.eur(aktiva),
+                decuma_commands::Sprache::De.eur(passiva)
+            ),
+            "Check the Jahresabschluss and the mapping of the Konten.",
+            "Jahresabschluss und Zuordnung der Konten prüfen",
+        ),
+        Fehler::Jahresergebnis { guv, bilanz } => conflict(
+            format!("the result of the GuV {guv} and of the Bilanz {bilanz} differ; no E-Bilanz is made"),
+            format!(
+                "Das Jahresergebnis der GuV ({}) und der Bilanzposten ({}) stimmen nicht überein; die E-Bilanz wird nicht erstellt.",
+                decuma_commands::Sprache::De.eur(guv),
+                decuma_commands::Sprache::De.eur(bilanz)
+            ),
+            "Check the Jahresabschluss and the mapping of the Konten.",
+            "Jahresabschluss und Zuordnung der Konten prüfen",
+        ),
+        Fehler::VortragNebenBilanzgewinn(v) => conflict(
+            format!(
+                "the Bilanz shows a Bilanzgewinn, but the Gewinn- or Verlustvortrag still carries {v}; no E-Bilanz is made"
+            ),
+            format!(
+                "Die Bilanz zeigt einen Bilanzgewinn, aber der Gewinn- oder Verlustvortrag hat noch einen Saldo von {}; die E-Bilanz wird nicht erstellt.",
+                decuma_commands::Sprache::De.eur(v)
+            ),
+            "Post the closing entry that rebooks the Vortrag (UG) in the Jahresabschluss.",
+            "Abschlussbuchung „Umbuchung des Gewinn- und Verlustvortrags“ im Jahresabschluss buchen",
+        ),
+    }
+}
+
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error> {
     let (von, bis) = (
         NaiveDate::from_ymd_opt(jahr, 1, 1).expect("date"),
@@ -360,43 +409,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
         plan.konten.get(k).map(|x| x.bezeichnung.clone())
     })
     .await?;
-    let lauf = eb::lauf(&sa, &rd.zuordnung, &rd.positionen, rd.vorzeichen).map_err(|f| match f {
-        Fehler::OhneZuordnung(k) => conflict(
-            format!("the Konten {} have a balance but no position of the taxonomy", k.join(", ")),
-            format!("Die Konten {} haben einen Saldo, aber keine Position der Taxonomie.", k.join(", ")),
-            "Konto zuordnen",
-            "Konto zuordnen",
-        ),
-        Fehler::AktivaPassiva { aktiva, passiva } => conflict(
-            format!("Aktiva {aktiva} and Passiva {passiva} differ; no E-Bilanz is made"),
-            format!(
-                "Summe Aktiva {} und Summe Passiva {} weichen ab; die E-Bilanz wird nicht erstellt.",
-                decuma_commands::Sprache::De.eur(aktiva),
-                decuma_commands::Sprache::De.eur(passiva)
-            ),
-            "Check the Jahresabschluss and the mapping of the Konten.",
-            "Jahresabschluss und Zuordnung der Konten prüfen",
-        ),
-        Fehler::Jahresergebnis { guv, bilanz } => conflict(
-            format!("the result of the GuV {guv} and of the Bilanz {bilanz} differ; no E-Bilanz is made"),
-            format!(
-                "Das Jahresergebnis der GuV ({}) und der Bilanzposten ({}) stimmen nicht überein; die E-Bilanz wird nicht erstellt.",
-                decuma_commands::Sprache::De.eur(guv),
-                decuma_commands::Sprache::De.eur(bilanz)
-            ),
-            "Check the Jahresabschluss and the mapping of the Konten.",
-            "Jahresabschluss und Zuordnung der Konten prüfen",
-        ),
-        Fehler::VortragNebenBilanzgewinn(v) => conflict(
-            format!("the Bilanz shows a Bilanzgewinn, but the Gewinn- or Verlustvortrag still carries {v}; no E-Bilanz is made"),
-            format!(
-                "Die Bilanz zeigt einen Bilanzgewinn, aber der Gewinn- oder Verlustvortrag hat noch einen Saldo von {}; die E-Bilanz wird nicht erstellt.",
-                decuma_commands::Sprache::De.eur(v)
-            ),
-            "Post the closing entry that rebooks the Vortrag (UG) in the Jahresabschluss.",
-            "Abschlussbuchung „Umbuchung des Gewinn- und Verlustvortrags“ im Jahresabschluss buchen",
-        ),
-    })?;
+    let lauf = eb::lauf(&sa, &rd.zuordnung, &rd.positionen, rd.vorzeichen).map_err(lauf_fehler)?;
     let b = |k: &str| {
         werte[k]
             .as_str()
@@ -594,6 +607,108 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     Ok(b)
 }
 
+/// The master data of the GCD module: name, address, legal form (GmbH or UG) and the Steuernummer
+/// in its 13-digit ELSTER form as of `tag`; a missing piece is refused with the next step.
+pub struct MandantDaten {
+    name: String,
+    strasse: String,
+    plz: String,
+    ort: String,
+    nummer: String,
+    rechtsform: &'static str,
+}
+
+impl MandantDaten {
+    pub fn stammdaten(&self) -> crate::ebilanz_xbrl::Stammdaten<'_> {
+        crate::ebilanz_xbrl::Stammdaten {
+            name: &self.name,
+            strasse: &self.strasse,
+            plz: &self.plz,
+            ort: &self.ort,
+            steuernummer: &self.nummer,
+            rechtsform: self.rechtsform,
+        }
+    }
+}
+
+/// `eroeffnung`: an Eröffnungsbilanz, which takes the 4-digit Bundesfinanzamtsnummer while the
+/// Steuernummer is not known yet (Leitfaden B.14.3.1.18; FAQ E-Bilanz 2026-01).
+pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> Result<MandantDaten, Error> {
+    type Mandant = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let (name, strasse, plz, ort, steuernummer, rechtsform): Mandant =
+        sqlx::query_as("select anzeigename, strasse, plz, ort, steuernummer, rechtsform from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+    let Some(rechtsform) = rechtsform.as_deref().and_then(|r| match r {
+        "gmbh" => Some("GMBH"),
+        "ug" => Some("UG"),
+        _ => None,
+    }) else {
+        return Err(conflict(
+            "the data file of the E-Bilanz is made for a GmbH or a UG",
+            "Die Datei der E-Bilanz erstellt Decuma für eine GmbH oder eine UG.",
+            "Hand in the E-Bilanz with another program and record it as filed elsewhere.",
+            "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
+        ));
+    };
+    // The Steuernummer in the ELSTER format from the Bescheid's way and the Land of the
+    // Finanzamt (kb foundation/steuernummer-elster-format.md); a missing piece is asked.
+    let stamm = |feld: &'static str| {
+        sqlx::query_scalar::<_, Value>(
+            "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+        )
+        .bind(feld)
+        .bind(ende)
+    };
+    let land: Option<Value> = stamm("finanzamt_land").fetch_optional(ctx.db()).await?;
+    let bufa: Option<Value> = stamm("bundesfinanzamtsnummer").fetch_optional(ctx.db()).await?;
+    let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", ende)
+        .await
+        .map_err(|_| Error::new(Code::Internal, "rule data verwaltung steuernummer"))?;
+    let bf4 = bufa
+        .as_ref()
+        .and_then(Value::as_str)
+        .filter(|b| {
+            eroeffnung
+                && steuernummer.as_deref().unwrap_or_default().trim().is_empty()
+                && b.len() == 4
+                && b.bytes().all(|c| c.is_ascii_digit())
+        })
+        .map(String::from);
+    let nummer = match decuma_mandant::steuernummer::elster(
+        steuernummer.as_deref().unwrap_or_default(),
+        land.as_ref().and_then(Value::as_str),
+        bufa.as_ref().and_then(Value::as_str),
+        &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
+    ) {
+        Ok(n) => n,
+        Err(_) if bf4.is_some() => bf4.unwrap_or_default(),
+        Err(f) => {
+            return Err(conflict(
+                format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),
+                f.text(),
+                "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (stammdaten.ab_setzen finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
+                "Stammdaten vervollständigen: Steuernummer wie auf dem Bescheid mit dem Bundesland des Finanzamts, bei einem Bescheid ohne Finanzamt die Bundesfinanzamtsnummer, oder die 13-stellige Steuernummer",
+            ));
+        }
+    };
+    Ok(MandantDaten {
+        name,
+        strasse: strasse.unwrap_or_default(),
+        plz: plz.unwrap_or_default(),
+        ort: ort.unwrap_or_default(),
+        nummer,
+        rechtsform,
+    })
+}
+
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "EbilanzDateiPayload")]
 #[serde(deny_unknown_fields)]
@@ -645,73 +760,14 @@ impl decuma_commands::Command for DateiLesen {
         let (Some(bvv), Some(anlagen)) = (&e.bvv, &e.anlagen) else {
             return Err(Error::new(Code::Internal, "E-Bilanz parts missing without a question"));
         };
-        type Mandant = (
-            String,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        );
-        let (name, strasse, plz, ort, steuernummer, rechtsform): Mandant =
-            sqlx::query_as("select anzeigename, strasse, plz, ort, steuernummer, rechtsform from mandant")
-                .fetch_one(ctx.db())
-                .await?;
-        let Some(rechtsform) = rechtsform.as_deref().and_then(|r| match r {
-            "gmbh" => Some("GMBH"),
-            "ug" => Some("UG"),
-            _ => None,
-        }) else {
-            return Err(conflict(
-                "the data file of the E-Bilanz is made for a GmbH or a UG",
-                "Die Datei der E-Bilanz erstellt Decuma für eine GmbH oder eine UG.",
-                "Hand in the E-Bilanz with another program and record it as filed elsewhere.",
-                "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
-            ));
-        };
         let (beginn, ende) = (
             NaiveDate::from_ymd_opt(p.jahr, 1, 1).expect("date"),
             NaiveDate::from_ymd_opt(p.jahr, 12, 31).expect("date"),
         );
-        // The Steuernummer in the ELSTER format from the Bescheid's way and the Land of the
-        // Finanzamt (kb foundation/steuernummer-elster-format.md); a missing piece is asked.
-        let stamm = |feld: &'static str| {
-            sqlx::query_scalar::<_, Value>(
-                "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
-            )
-            .bind(feld)
-            .bind(ende)
-        };
-        let land: Option<Value> = stamm("finanzamt_land").fetch_optional(ctx.db()).await?;
-        let bufa: Option<Value> = stamm("bundesfinanzamtsnummer").fetch_optional(ctx.db()).await?;
-        let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", ende)
-            .await
-            .map_err(|_| Error::new(Code::Internal, "rule data verwaltung steuernummer"))?;
-        let nummer = match decuma_mandant::steuernummer::elster(
-            steuernummer.as_deref().unwrap_or_default(),
-            land.as_ref().and_then(Value::as_str),
-            bufa.as_ref().and_then(Value::as_str),
-            &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
-        ) {
-            Ok(n) => n,
-            Err(f) => {
-                return Err(conflict(
-                    format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),
-                    f.text(),
-                    "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (stammdaten.ab_setzen finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
-                    "Stammdaten vervollständigen: Steuernummer wie auf dem Bescheid mit dem Bundesland des Finanzamts, bei einem Bescheid ohne Finanzamt die Bundesfinanzamtsnummer, oder die 13-stellige Steuernummer",
-                ));
-            }
-        };
+        let m = mandant_daten(ctx, ende, false).await?;
         let i = crate::ebilanz_xbrl::Instanz {
-            stammdaten: crate::ebilanz_xbrl::Stammdaten {
-                name: &name,
-                strasse: strasse.as_deref().unwrap_or_default(),
-                plz: plz.as_deref().unwrap_or_default(),
-                ort: ort.as_deref().unwrap_or_default(),
-                steuernummer: &nummer,
-                rechtsform,
-            },
+            art: crate::ebilanz_xbrl::Bilanzart::Jahresabschluss,
+            stammdaten: m.stammdaten(),
             beginn,
             ende,
             stichtag: ende,
