@@ -1644,8 +1644,8 @@ fn lstb_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
 fn stand(art: &str, beginn: &str, gruppe: &str, pgr: &str, befreiung: Option<&str>) -> decuma_lohn::befehle::Stand {
     let ziffer = |i: usize| gruppe.chars().nth(i) != Some('0');
     let toml = format!(
-        r#"art = "{art}"
-beginn = "{beginn}"
+        r#"kind = "{art}"
+start = "{beginn}"
 arbeitslohn = "{lohn}"
 elstam_abgerufen_am = "{beginn}"
 personengruppe = "{pgr}"
