@@ -887,6 +887,32 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("antrag.vorbereiten", "Application prepared", "Antrag vorbereitet"),
     ("gruendung.abschliessen", "Founding completed", "Gründung abgeschlossen"),
+    ("gruendung.fragebogen", "Fragebogen prepared", "Fragebogen vorbereitet"),
+    (
+        "eroeffnungsbilanz.buchen",
+        "Eröffnungsbilanz booked",
+        "Eröffnungsbilanz gebucht",
+    ),
+    (
+        "gesellschafter.erfassen",
+        "Gesellschafter recorded",
+        "Gesellschafter festgehalten",
+    ),
+    (
+        "steuerzahlung.empfaenger_setzen",
+        "Recipient of a tax recorded",
+        "Empfänger einer Steuer festgehalten",
+    ),
+    (
+        "androhung.erfassen",
+        "Androhung of an Ordnungsgeld recorded",
+        "Androhung eines Ordnungsgelds festgehalten",
+    ),
+    (
+        "geschaeftspartner.kuenstler_markieren",
+        "Künstler mark of a Geschäftspartner changed",
+        "Künstler-Markierung eines Geschäftspartners geändert",
+    ),
     (
         "gruendung.beginnen",
         "Founding days recorded",

@@ -106,10 +106,23 @@ pub fn ein_monat_nach(tag: NaiveDate, o: &Orte) -> NaiveDate {
 /// One line of the comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Zeile {
+    /// The key of the declared value (a line of the Meldung or of the typed values).
+    pub schluessel: String,
     pub bezeichnung: String,
     pub erklaert: Betrag,
     pub bescheid: Betrag,
     pub abweichung: Betrag,
+    /// The lines a difference follows from by the formulas of the Formulardefinition ("folgt aus
+    /// Zeile ..."); empty for an own difference or where no formula holds.
+    pub folgt_aus: Vec<String>,
+}
+
+/// A formula of a Formulardefinition: the line is the sum of `plus` less the sum of `minus`.
+#[derive(Clone, Debug)]
+pub struct Formel {
+    pub schluessel: String,
+    pub plus: Vec<String>,
+    pub minus: Vec<String>,
 }
 
 /// The lines of a Körperschaftsteuerbescheid compared with the declaration (the checklist of the
@@ -139,18 +152,66 @@ pub fn vergleich_alle(
     erklaert: &dyn Fn(&str) -> Option<Betrag>,
     bescheid: &dyn Fn(&str) -> Option<Betrag>,
 ) -> Vec<Zeile> {
-    KST_ZEILEN
+    let z: Vec<(String, String, String)> = KST_ZEILEN
+        .iter()
+        .map(|(l, b, e)| ((*l).into(), (*b).into(), (*e).into()))
+        .collect();
+    vergleich_zeilen(&z, erklaert, bescheid)
+}
+
+/// The comparison over the lines (label, key of the Bescheid, key of the declared value).
+pub fn vergleich_zeilen(
+    zeilen: &[(String, String, String)],
+    erklaert: &dyn Fn(&str) -> Option<Betrag>,
+    bescheid: &dyn Fn(&str) -> Option<Betrag>,
+) -> Vec<Zeile> {
+    zeilen
         .iter()
         .filter_map(|(label, b, e)| {
             let (x, y) = (erklaert(e)?, bescheid(b)?);
             Some(Zeile {
-                bezeichnung: (*label).into(),
+                schluessel: e.clone(),
+                bezeichnung: label.clone(),
                 erklaert: x,
                 bescheid: y,
                 abweichung: y - x,
+                folgt_aus: vec![],
             })
         })
         .collect()
+}
+
+/// Marks each difference that follows from others: a line with a formula whose inputs differ
+/// and whose Bescheid value equals the formula over the Bescheid values of its inputs (the
+/// declared value where the Bescheid has none) "folgt aus" those inputs; every other difference is
+/// an own one. Without formulas every difference stands on its own.
+pub fn markieren(zeilen: &mut [Zeile], formeln: &[Formel], bescheid: &dyn Fn(&str) -> Option<Betrag>) {
+    let erklaert: std::collections::BTreeMap<String, Betrag> =
+        zeilen.iter().map(|z| (z.schluessel.clone(), z.erklaert)).collect();
+    let abw: std::collections::BTreeMap<String, String> = zeilen
+        .iter()
+        .filter(|z| !z.abweichung.is_zero())
+        .map(|z| (z.schluessel.clone(), z.bezeichnung.clone()))
+        .collect();
+    let wert = |k: &str| bescheid(k).or_else(|| erklaert.get(k).copied());
+    for z in zeilen.iter_mut().filter(|z| !z.abweichung.is_zero()) {
+        let Some(f) = formeln.iter().find(|f| f.schluessel == z.schluessel) else {
+            continue;
+        };
+        let summe = |v: &[String]| v.iter().map(|k| wert(k)).sum::<Option<Betrag>>();
+        let (Some(p), Some(m)) = (summe(&f.plus), summe(&f.minus)) else {
+            continue;
+        };
+        let von: Vec<String> = f
+            .plus
+            .iter()
+            .chain(&f.minus)
+            .filter_map(|k| abw.get(k).cloned())
+            .collect();
+        if !von.is_empty() && p - m == z.bescheid {
+            z.folgt_aus = von;
+        }
+    }
 }
 
 /// The lines that differ.
@@ -178,4 +239,68 @@ pub fn empfehlung() -> Error {
     .next_de(
         "Vergleich und die drei Wege ansehen; den Einspruch mit eigener Begründung vorbereiten, wenn du ihn wählst",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #134 AC "Comparison": with a Formulardefinition that carries formulas (synthetic), one
+    /// deviating line and three dependent ones are one own difference and three that follow.
+    #[test]
+    fn eine_eigene_abweichung_und_drei_folgende() {
+        let erkl = |k: &str| match k {
+            "a" => Some(Betrag::from(1000)),
+            "b" => Some(Betrag::from(200)),
+            "summe" => Some(Betrag::from(1200)),
+            "steuer_minus" => Some(Betrag::from(100)),
+            "rest" => Some(Betrag::from(1100)),
+            "zahl" => Some(Betrag::from(1100)),
+            _ => None,
+        };
+        let bes = |k: &str| match k {
+            "a" => Some(Betrag::from(1500)),
+            "summe" => Some(Betrag::from(1700)),
+            "rest" => Some(Betrag::from(1600)),
+            "zahl" => Some(Betrag::from(1600)),
+            k => erkl(k),
+        };
+        let z: Vec<(String, String, String)> = ["a", "b", "summe", "steuer_minus", "rest", "zahl"]
+            .iter()
+            .map(|k| (format!("Zeile {k}"), k.to_string(), k.to_string()))
+            .collect();
+        let mut v = vergleich_zeilen(&z, &erkl, &bes);
+        let f = |s: &str, p: &[&str], m: &[&str]| Formel {
+            schluessel: s.into(),
+            plus: p.iter().map(|x| x.to_string()).collect(),
+            minus: m.iter().map(|x| x.to_string()).collect(),
+        };
+        markieren(
+            &mut v,
+            &[
+                f("summe", &["a", "b"], &[]),
+                f("rest", &["summe"], &["steuer_minus"]),
+                f("zahl", &["rest"], &[]),
+            ],
+            &bes,
+        );
+        let abw: Vec<(&str, Vec<String>)> = v
+            .iter()
+            .filter(|z| !z.abweichung.is_zero())
+            .map(|z| (z.schluessel.as_str(), z.folgt_aus.clone()))
+            .collect();
+        assert_eq!(
+            abw,
+            [
+                ("a", vec![]),
+                ("summe", vec!["Zeile a".to_string()]),
+                ("rest", vec!["Zeile summe".to_string()]),
+                ("zahl", vec!["Zeile rest".to_string()]),
+            ]
+        );
+        // without formulas every difference stands on its own
+        let mut w = vergleich_zeilen(&z, &erkl, &bes);
+        markieren(&mut w, &[], &bes);
+        assert!(w.iter().all(|z| z.folgt_aus.is_empty()));
+    }
 }

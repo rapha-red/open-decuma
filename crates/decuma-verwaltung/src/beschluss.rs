@@ -225,6 +225,9 @@ pub struct BeschliessenPayload {
     /// after the resolution (§ 44 Abs. 2 EStG).
     #[serde(default)]
     pub auszahlungstag: Option<NaiveDate>,
+    /// The payees with their shares; empty: the Gesellschafter of the master data on the day of the
+    /// resolution (gesellschafter.erfassen) with their Geschäftsanteile.
+    #[serde(default)]
     pub gesellschafter: Vec<Gesellschafter>,
     #[serde(default)]
     pub steuerliches_einlagekonto: Option<Betrag>,
@@ -377,7 +380,40 @@ impl Command for Beschliessen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BeschliessenPayload;
     type Output = Beschluss;
-    async fn handle(p: BeschliessenPayload, ctx: &mut Ctx) -> Result<Beschluss, Error> {
+    async fn handle(mut p: BeschliessenPayload, ctx: &mut Ctx) -> Result<Beschluss, Error> {
+        // The Gesellschafter of the master data; a split that deviates from their Geschäftsanteile is
+        // accepted with a warning (kb verwaltung/gewinnausschuettung-gmbh.md: § 29 Abs. 3 GmbHG, by the
+        // Geschäftsanteile unless the articles provide otherwise; that depends on the case).
+        let stamm = crate::anteile::stand(ctx, p.beschluss_am).await?;
+        let anteile: Vec<Gesellschafter> = stamm
+            .gesellschafter
+            .iter()
+            .map(|g| Gesellschafter {
+                name: g.angaben.name.clone(),
+                anteil_prozent: g.prozent,
+                kapitalgesellschaft: g.angaben.art == crate::anteile::Art::Kapitalgesellschaft,
+                kirchensteuermerkmal: g.angaben.kirchensteuermerkmal.clone(),
+            })
+            .collect();
+        if p.gesellschafter.is_empty() {
+            p.gesellschafter = anteile;
+        } else if !anteile.is_empty() {
+            let mut a: Vec<(String, Betrag)> = anteile.iter().map(|g| (g.name.clone(), g.anteil_prozent)).collect();
+            let mut b: Vec<(String, Betrag)> = p
+                .gesellschafter
+                .iter()
+                .map(|g| (g.name.clone(), g.anteil_prozent))
+                .collect();
+            a.sort();
+            b.sort();
+            if a != b {
+                ctx.warn(
+                    "verteilung_weicht_ab",
+                    "The split deviates from the Geschäftsanteile in the master data; by law it follows them unless the articles provide otherwise (§ 29 Abs. 3 GmbHG). That depends on your case.",
+                    "Die Verteilung weicht von den Geschäftsanteilen in den Stammdaten ab; nach dem Gesetz folgt sie ihnen, wenn der Gesellschaftsvertrag nichts anderes festsetzt (§ 29 Abs. 3 GmbHG). Das hängt von deinem Fall ab.",
+                );
+            }
+        }
         if p.gesellschafter.is_empty()
             || p.gesellschafter.iter().map(|g| g.anteil_prozent).sum::<Betrag>() != Betrag::from(100)
         {
@@ -540,5 +576,131 @@ impl Command for BeschlussLesen {
     type Output = Beschluss;
     async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<Beschluss, Error> {
         laden(ctx, p.id).await
+    }
+}
+
+// ---------- the Feststellungsbeschluss without a distribution ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FeststellungPayload {
+    pub geschaeftsjahr: i32,
+    /// The day of the resolution; default today.
+    #[serde(default)]
+    pub beschluss_am: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Feststellungsbeschluss {
+    pub geschaeftsjahr: i32,
+    pub bilanzsumme: Betrag,
+    pub jahresueberschuss: Betrag,
+    pub gewinnvortrag_danach: Betrag,
+    /// The Gesellschafter of the master data who resolve.
+    pub gesellschafter: Vec<String>,
+    /// The text to print and sign; record the day and the signed document with the Feststellung of
+    /// the Jahresabschluss.
+    pub text: String,
+    pub hinweis: String,
+}
+
+/// The template of kb verwaltung/offenlegung-feststellung-transparenzregister.md ("Anwendung"):
+/// the Jahresabschluss adopted with its figures and, without a distribution, the Jahresüberschuss
+/// carried forward; the variant for a sole Gesellschafter.
+pub fn feststellung_text(
+    firma: &str,
+    am: NaiveDate,
+    gesellschafter: &[String],
+    stichtag: NaiveDate,
+    bilanzsumme: Betrag,
+    jahresueberschuss: Betrag,
+) -> String {
+    let tag = |d: NaiveDate| Sprache::De.tag(d);
+    let kopf = match gesellschafter {
+        [g] => format!(
+            "Gesellschafterbeschluss der {firma} vom {}. Der alleinige Gesellschafter {g} beschließt unter Verzicht auf alle Formen und Fristen der Einberufung:",
+            tag(am)
+        ),
+        v => format!(
+            "Gesellschafterbeschluss der {firma} vom {}. Die Gesellschafter {} beschließen unter Verzicht auf alle Formen und Fristen der Einberufung:",
+            tag(am),
+            v.join(", ")
+        ),
+    };
+    format!(
+        "{kopf} 1. Der Jahresabschluss zum {} mit einer Bilanzsumme von {} und einem Jahresüberschuss von {} wird festgestellt. 2. Der Jahresüberschuss von {} wird auf neue Rechnung vorgetragen. Unterschrift.",
+        tag(stichtag),
+        euro(bilanzsumme),
+        euro(jahresueberschuss),
+        euro(jahresueberschuss)
+    )
+}
+
+pub struct FeststellungsbeschlussLesen;
+
+impl Command for FeststellungsbeschlussLesen {
+    const NAME: &'static str = "abschluss.feststellungsbeschluss";
+    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen.";
+    const KIND: Kind = Kind::Query;
+    type Payload = FeststellungPayload;
+    type Output = Feststellungsbeschluss;
+    async fn handle(p: FeststellungPayload, ctx: &mut Ctx) -> Result<Feststellungsbeschluss, Error> {
+        let r = rahmen(
+            ctx,
+            &RahmenPayload {
+                geschaeftsjahr: p.geschaeftsjahr,
+                betrag: None,
+                steuerliches_einlagekonto: None,
+            },
+        )
+        .await?;
+        if r.jahresueberschuss < Betrag::ZERO {
+            return Err(Error::new(
+                Code::Conflict,
+                "the year closes with a Jahresfehlbetrag; the template covers a Jahresüberschuss",
+            )
+            .de("Das Jahr schließt mit einem Jahresfehlbetrag; die Vorlage gilt für einen Jahresüberschuss.")
+            .next("Word the use of the result yourself; that depends on your case.")
+            .next_de("Die Ergebnisverwendung selbst formulieren; das hängt von deinem Fall ab"));
+        }
+        let am = p.beschluss_am.unwrap_or(ctx.heute());
+        let gesellschafter: Vec<String> = crate::anteile::stand(ctx, am)
+            .await?
+            .gesellschafter
+            .into_iter()
+            .map(|g| g.angaben.name)
+            .collect();
+        if gesellschafter.is_empty() {
+            return Err(validation(
+                "record the Gesellschafter first (gesellschafter.erfassen)",
+                "Erfasse zuerst die Gesellschafter.",
+            ));
+        }
+        let firma: String = sqlx::query_scalar("select anzeigename from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+        let text = feststellung_text(
+            &firma,
+            am,
+            &gesellschafter,
+            r.abschlussstichtag,
+            r.bilanzsumme,
+            r.jahresueberschuss,
+        );
+        Ok(Feststellungsbeschluss {
+            geschaeftsjahr: p.geschaeftsjahr,
+            bilanzsumme: r.bilanzsumme,
+            jahresueberschuss: r.jahresueberschuss,
+            gewinnvortrag_danach: r.gewinnvortrag - r.verlustvortrag + r.jahresueberschuss,
+            gesellschafter,
+            text,
+            hinweis: ctx
+                .sprache
+                .pick(
+                    "Sign it, upload it and record the Feststellung with its day in the Jahresabschluss.",
+                    "Unterschreiben, hochladen und die Feststellung mit Datum im Jahresabschluss festhalten",
+                )
+                .into(),
+        })
     }
 }

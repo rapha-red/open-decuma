@@ -338,6 +338,19 @@ pub fn einspruch_text(felder: &[(String, String)]) -> String {
     text
 }
 
+/// Writes a new content of an Einreichung not yet filed; a Freigabe of the earlier content lapses.
+pub(crate) async fn inhalt_setzen(ctx: &mut Ctx, id: Uuid, inhalt: &Inhalt) -> Result<(), Error> {
+    anlagen_pruefen(ctx, inhalt).await?;
+    schritt(
+        ctx,
+        id,
+        "inhalt",
+        serde_json::to_value(inhalt).map_err(internal)?,
+        &hash(inhalt),
+    )
+    .await
+}
+
 pub struct Aendern;
 
 impl Command for Aendern {
@@ -351,18 +364,10 @@ impl Command for Aendern {
             return Err(schon_eingereicht());
         }
         let mut inhalt = p.inhalt;
-        anlagen_pruefen(ctx, &inhalt).await?;
         if e.art == "einspruch" {
             inhalt.text = einspruch_text(&inhalt.felder);
         }
-        schritt(
-            ctx,
-            p.id,
-            "inhalt",
-            serde_json::to_value(&inhalt).map_err(internal)?,
-            &hash(&inhalt),
-        )
-        .await?;
+        inhalt_setzen(ctx, p.id, &inhalt).await?;
         laden(ctx, p.id).await
     }
 }

@@ -121,6 +121,21 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
                 true,
             ));
         }
+        // The details of the wirtschaftlich Berechtigten are checked once a year with the
+        // Feststellung (§ 20 Abs. 1 GwG); the yearly fee comes by Bescheid.
+        v.push(Eintrag {
+            hinweis: Some(format!(
+                "Mit der Feststellung prüfen, ob Name, Wohnort, Staatsangehörigkeiten und Beteiligung noch stimmen; Jahresgebühr laut Bescheid, {} Euro",
+                w.betrag("transparenzregister_gebuehr").to_string().replace('.', ",")
+            )),
+            ..e(
+                "transparenzregister",
+                "Transparenzregister prüfen".into(),
+                None,
+                if f.klein { ende("feststellung_monate_klein") } else { None },
+                true,
+            )
+        });
         v.push(e(
             "offenlegung",
             format!("Hinterlegung oder Offenlegung {vor}"),
@@ -189,49 +204,75 @@ pub struct Gruendung {
     pub eintragung: Option<NaiveDate>,
     pub beginn: Option<NaiveDate>,
     pub personal: bool,
+    /// The day the Gewerbeanzeige was made ("angezeigt am").
+    pub gewerbeanzeige: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "GruendungSchritt")]
 pub struct Schritt {
+    /// Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,
+    /// voranmeldung, betriebsnummer.
+    pub id: String,
     pub aufgabe: String,
     pub datum: Option<NaiveDate>,
     pub spaetestens: Option<NaiveDate>,
     pub art: Option<String>,
+    /// The day it was done, where recorded.
+    pub erledigt_am: Option<NaiveDate>,
+    /// One plain line: how it was done or what to do.
+    pub hinweis: Option<String>,
 }
 
 /// The checklist of a founding with its dates. The month for the notification and the Fragebogen
 /// runs from the earliest event (named as the method); the first Voranmeldung is the one of the
 /// month the activity began in, due on the tenth after it, moved by `verschieben`.
 pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> NaiveDate) -> Vec<Schritt> {
-    let s = |aufgabe: &str, datum, spaetestens, art: Option<&str>| Schritt {
+    let s = |id: &str, aufgabe: &str, datum, spaetestens, art: Option<&str>| Schritt {
+        id: id.into(),
         aufgabe: aufgabe.into(),
         datum,
         spaetestens,
         art: art.map(String::from),
+        erledigt_am: None,
+        hinweis: None,
     };
     let fruehestes = [g.beurkundung, g.eintragung, g.beginn].into_iter().flatten().min();
     let mut v = vec![
         s(
+            "elster",
             "ELSTER-Organisationskonto beantragen",
             g.beurkundung,
             None,
             Some("sofort"),
         ),
         s(
+            "anzeige",
             "Anzeige der Gründung und Fragebogen zur steuerlichen Erfassung, darin USt-IdNr. beantragen",
             None,
             fruehestes.map(|d| d + Months::new(w.ganz("gruendung_anzeige_monate"))),
             None,
         ),
         s(
+            "transparenzregister",
             "Mitteilung an das Transparenzregister",
             g.eintragung,
             None,
             Some("unverzüglich nach der Eintragung"),
         ),
-        s("Gewerbeanzeige", g.beginn, None, Some("gleichzeitig mit dem Beginn")),
+        Schritt {
+            erledigt_am: g.gewerbeanzeige,
+            hinweis: Some("Was die Gemeinde für die Anzeige braucht, erfragst du bei deiner Gemeinde.".into()),
+            ..s(
+                "gewerbeanzeige",
+                "Gewerbeanzeige",
+                g.beginn,
+                None,
+                Some("gleichzeitig mit dem Beginn"),
+            )
+        },
         s(
+            "unfallversicherung",
             "Anzeige an die Berufsgenossenschaft, falls die Gewerbeanzeige nicht bis dahin erstattet ist",
             None,
             g.beginn
@@ -239,9 +280,22 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
             None,
         ),
     ];
+    // § 192 Abs. 1 Satz 2 SGB VII: a Gewerbeanzeige within the week fulfils the notification.
+    let woche = g
+        .beginn
+        .map(|d| d + Days::new(w.ganz("unfallversicherung_tage").into()));
+    if let (Some(a), Some(bis)) = (g.gewerbeanzeige, woche)
+        && a <= bis
+        && let Some(u) = v.iter_mut().find(|x| x.id == "unfallversicherung")
+    {
+        u.erledigt_am = Some(a);
+        u.hinweis =
+            Some("Durch die Gewerbeanzeige in der Woche nach dem Beginn erfüllt (§ 192 Abs. 1 SGB VII).".into());
+    }
     if let Some(b) = g.beginn {
         let monat = NaiveDate::from_ymd_opt(b.year(), b.month(), 10).map(|d| d + Months::new(1));
         v.push(s(
+            "voranmeldung",
             &format!("erste Voranmeldung für {} {}", MONATE[b.month0() as usize], b.year()),
             None,
             monat.map(verschieben),
@@ -255,6 +309,9 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
 /// security (§ 18i SGB IV).
 pub fn betriebsnummer(erste_einstellung: Option<NaiveDate>) -> Option<Schritt> {
     erste_einstellung.map(|d| Schritt {
+        id: "betriebsnummer".into(),
+        erledigt_am: None,
+        hinweis: None,
         aufgabe: "Betriebsnummer bei der Bundesagentur für Arbeit beantragen".into(),
         datum: Some(d),
         spaetestens: None,
@@ -276,3 +333,34 @@ const MONATE: [&str; 12] = [
     "November",
     "Dezember",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// kb verwaltung/gruendung-steuerliche-erfassung.md, step 7 (§ 192 Abs. 1 SGB VII): a
+    /// Gewerbeanzeige within the week after the start fulfils the notification to the
+    /// Unfallversicherung; one a day later does not.
+    #[test]
+    fn gewerbeanzeige_in_der_woche_erfuellt_unfallversicherung() {
+        let w = Werte::aus(
+            &serde_json::json!([{ "schluessel": "unfallversicherung_tage", "wert": "7" },
+            { "schluessel": "gruendung_anzeige_monate", "wert": "1" }]),
+        );
+        let beginn = NaiveDate::from_ymd_opt(2027, 2, 1);
+        for (tag, erfuellt) in [(8, true), (9, false)] {
+            let g = Gruendung {
+                beurkundung: None,
+                eintragung: None,
+                beginn,
+                personal: false,
+                gewerbeanzeige: NaiveDate::from_ymd_opt(2027, 2, tag),
+            };
+            let c = checkliste(&w, &g, |d| d);
+            let u = c.iter().find(|s| s.id == "unfallversicherung").unwrap();
+            assert_eq!(u.erledigt_am.is_some(), erfuellt, "Gewerbeanzeige am {tag}.02.");
+            let a = c.iter().find(|s| s.id == "gewerbeanzeige").unwrap();
+            assert_eq!(a.erledigt_am, g.gewerbeanzeige);
+        }
+    }
+}

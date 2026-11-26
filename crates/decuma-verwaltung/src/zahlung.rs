@@ -54,6 +54,17 @@ impl Werte {
             .to_u32()
             .unwrap_or_else(|| panic!("rule data verwaltung: {k} is no whole number"))
     }
+    /// A text field of an entry other than `wert` (e.g. version).
+    pub fn feld(&self, k: &str, feld: &str) -> Option<String> {
+        self.eintrag(k).and_then(|e| e[feld].as_str()).map(String::from)
+    }
+    /// A list of texts of an entry (`feld`, e.g. abschnitte).
+    pub fn liste(&self, k: &str, feld: &str) -> Vec<String> {
+        self.eintrag(k)
+            .and_then(|e| e[feld].as_array())
+            .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+            .unwrap_or_default()
+    }
     pub fn tage(&self, k: &str) -> Vec<String> {
         self.eintrag(k)
             .and_then(|e| e["tage"].as_array())
