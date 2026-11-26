@@ -685,6 +685,10 @@ Commands:
           The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
   open_item.write_off_remainder
           Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs.
+  opening_balance_sheet.export_ebilanz
+          The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface.
+  opening_balance_sheet.get
+          The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.
   organkreis.answer
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein).
   ownership.transfer

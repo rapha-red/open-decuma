@@ -252,7 +252,7 @@
   let ebForm = $state<'klein' | 'kleinst'>('klein')
   let ebAuf = $state<Record<string, boolean>>({})
   type K = Schemas['Knoten']
-  const ebBaum = (k: K): Knoten => ({ id: k.position, bezeichnung: k.bezeichnung, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(ebBaum), konten: k.konten })
+  const ebBaum = (k: K): Knoten => ({ id: k.position, name: k.name, wert: k.wert, vergleich: k.vergleich, summe: k.total, kinder: k.kinder.map(ebBaum), konten: k.konten })
   const ebKonto = (k: string) => href(`/auswertungen/bilanz/${k}`, { zr: 'eigen', von: eb?.stichtag, bis: eb?.stichtag })
   // A refusal of the downloads shows beside their buttons, not at the top of the long screen.
   let ebError = $state<unknown>(null)
@@ -268,12 +268,12 @@
   const ebPdf = () =>
     ebTun(async () => {
       const r = await query('opening_balance_sheet.get', { form: ebForm, format: 'pdf' })
-      if (r.datei) speichern(new Blob([Uint8Array.from(atob(r.datei.inhalt), (c) => c.charCodeAt(0))], { type: r.datei.medientyp }), r.datei.dateiname)
+      if (r.file) speichern(new Blob([Uint8Array.from(atob(r.file.content), (c) => c.charCodeAt(0))], { type: r.file.media_type }), r.file.file_name)
     })
   const ebXbrl = () =>
     ebTun(async () => {
       const d = await query('opening_balance_sheet.export_ebilanz', {})
-      speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
+      speichern(new Blob([d.content], { type: d.media_type }), d.file_name)
     })
 
   // ---------- Dauerfristverlängerung ----------
@@ -313,8 +313,8 @@
         <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ein.referenz} required /></label>
         <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
       </form>
-    {:else if e.zustand === 'eingereicht'}
-      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.record_answer', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
+    {:else if e.state === 'eingereicht'}
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('submission.record_answer', { id: e.id, result: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
         <label class="field"><span>{t('vw.an.antwort')}</span><select bind:value={antw.ergebnis}><option value="bewilligt">{t('vw.an.bewilligt')}</option><option value="abgelehnt">{t('vw.an.abgelehnt')}</option></select></label>
         <label class="field"><span>{t('vw.an.am')}</span><input type="date" bind:value={antw.am} required /></label>
         {#if id === 'frist' && antw.ergebnis === 'bewilligt'}<label class="field"><span>{t('vw.an.gewaehrt')}</span><input type="date" bind:value={antw.gewaehrter_tag} required /></label>{/if}
@@ -597,6 +597,25 @@
           {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('formation.complete', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
+      {/if}
+      <h3 class="titel">{t('vw.eb')}</h3>
+      {#if eb}
+        {@const b = eb}
+        <p class="quiet" data-testid="eb-weg">{t(uebermittelt ? 'vw.eb.lead.eric' : 'vw.eb.lead', { tag: datum(b.stichtag) })}</p>
+        <div class="inline-form">
+          <label class="field"><span>{t('vw.eb.form')}</span><select bind:value={ebForm}><option value="klein">{t('vw.eb.form.klein')}</option><option value="kleinst">{t('vw.eb.form.kleinst')}</option></select></label>
+        </div>
+        <div class="eb-seiten" data-testid="eroeffnungsbilanz">
+          <div><Baum eng knoten={b.aktiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.aktiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_aktiva'), wert: b.summe_aktiva, vergleich: b.summe_aktiva_vergleich }} /></div>
+          <div><Baum eng knoten={b.passiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.passiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_passiva'), wert: b.summe_passiva, vergleich: b.summe_passiva_vergleich }} /></div>
+        </div>
+        <p class="actions left">
+          <button type="button" class="btn" disabled={busy} data-testid="eb-pdf" onclick={ebPdf}>{t('vw.eb.pdf')}</button>
+          <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
+        </p>
+        <Refusal error={ebError} id="eb-fehler" />
+      {:else}
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}</p>
       {/if}
     {/if}
   {:else if teil === 'post' && !id}

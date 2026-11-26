@@ -5692,7 +5692,7 @@ pub struct GruendungSchritt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erledigt_am: Option<chrono::NaiveDate>,
     /// Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,
-    /// voranmeldung, betriebsnummer.
+    /// voranmeldung, betriebsnummer, eroeffnungsbilanz.
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
@@ -8925,6 +8925,60 @@ pub enum Op {
     BeginntMit,
     #[serde(rename = "eines_von")]
     EinesVon,
+}
+
+/// The fields every report result carries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpeningBalanceSheet {
+    pub aktiva: Vec<Knoten>,
+    pub betrieb_id: uuid::Uuid,
+    /// The opening Buchung the statement shows.
+    pub buchung_id: uuid::Uuid,
+    /// Aktiva equal Passiva to the cent.
+    pub checked: bool,
+    /// With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csv: Option<String>,
+    pub difference: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<ExportDatei>,
+    pub form: Form,
+    pub kontenrahmen: KontenrahmenKurz,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letzte_buchung: Option<chrono::NaiveDate>,
+    pub notices: Vec<AuswertungHinweis>,
+    pub passiva: Vec<Knoten>,
+    pub period: AuswertungZeitraum,
+    pub result: AuswertungErgebnis,
+    pub stichtag: chrono::NaiveDate,
+    pub summe_aktiva: rust_decimal::Decimal,
+    pub summe_aktiva_vergleich: rust_decimal::Decimal,
+    pub summe_passiva: rust_decimal::Decimal,
+    pub summe_passiva_vergleich: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vergleich: Option<AuswertungZeitraum>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vergleich_stichtag: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct OpeningBalanceSheetPayload {
+    /// The Betrieb; default the only one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    /// The layout: klein (§ 266 Abs. 1 Satz 3 HGB) or kleinst (Satz 4); default klein.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
+    /// csv, xlsx or pdf adds the file of the statement as `datei`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<Format>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct OpeningEbilanzPayload {
+    /// The Betrieb; default the only one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14022,6 +14076,10 @@ pub type OpenItemGetPayload = PostenId;
 pub type OpenItemGetOutput = OffenerPosten;
 pub type OpenItemListPayload = Listenabfrage;
 pub type OpenItemListOutput = PostenListe;
+pub type OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload;
+pub type OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei;
+pub type OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload;
+pub type OpeningBalanceSheetGetOutput = OpeningBalanceSheet;
 pub type PayrollPaymentFilePayload = LohnZahlungsdateiPayload;
 pub type PayrollPaymentFileOutput = LohnZahlungsdatei;
 pub type PayrollPaymentsPayload = MonatPayload;
@@ -17029,6 +17087,20 @@ impl crate::Client {
     /// The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
     pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<PostenListe, crate::Error> {
         self.query("open_item.list", payload).await
+    }
+    /// The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.
+    pub async fn opening_balance_sheet_export_ebilanz(
+        &self,
+        payload: &OpeningEbilanzPayload,
+    ) -> Result<EbilanzDatei, crate::Error> {
+        self.query("opening_balance_sheet.export_ebilanz", payload).await
+    }
+    /// The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.
+    pub async fn opening_balance_sheet_get(
+        &self,
+        payload: &OpeningBalanceSheetPayload,
+    ) -> Result<OpeningBalanceSheet, crate::Error> {
+        self.query("opening_balance_sheet.get", payload).await
     }
     /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.
     pub async fn payroll_payment_file(

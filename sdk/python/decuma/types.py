@@ -5433,6 +5433,41 @@ class OhneBankumsatz(TypedDict):
     umsatz_id: str
 
 
+class OpeningBalanceSheet(TypedDict):
+    "The fields every report result carries."
+    aktiva: list[Knoten]
+    betrieb_id: str
+    buchung_id: str
+    checked: bool
+    csv: NotRequired[str | None]
+    difference: Decimal | str
+    file: NotRequired[ExportDatei | None]
+    form: Form
+    kontenrahmen: KontenrahmenKurz
+    letzte_buchung: NotRequired[str | None]
+    notices: list[AuswertungHinweis]
+    passiva: list[Knoten]
+    period: AuswertungZeitraum
+    result: AuswertungErgebnis
+    stichtag: str
+    summe_aktiva: Decimal | str
+    summe_aktiva_vergleich: Decimal | str
+    summe_passiva: Decimal | str
+    summe_passiva_vergleich: Decimal | str
+    vergleich: NotRequired[AuswertungZeitraum | None]
+    vergleich_stichtag: NotRequired[str | None]
+
+
+class OpeningBalanceSheetPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    form: NotRequired[Form]
+    format: NotRequired[Format]
+
+
+class OpeningEbilanzPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+
+
 class OrgankreisAntwort(TypedDict):
     ab: NotRequired[str | None]
     answer: str
@@ -8973,6 +9008,10 @@ OpenItemGetPayload = PostenId
 OpenItemGetOutput = OffenerPosten
 OpenItemListPayload = Listenabfrage
 OpenItemListOutput = PostenListe
+OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload
+OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei
+OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload
+OpeningBalanceSheetGetOutput = OpeningBalanceSheet
 PayrollPaymentFilePayload = LohnZahlungsdateiPayload
 PayrollPaymentFileOutput = LohnZahlungsdatei
 PayrollPaymentsPayload = MonatPayload
@@ -10744,6 +10783,14 @@ class Methods:
     def open_item_list(self, payload: Listenabfrage | None = None) -> PostenListe:
         "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows."
         return self.query("open_item.list", payload)
+
+    def opening_balance_sheet_export_ebilanz(self, payload: OpeningEbilanzPayload | None = None) -> EbilanzDatei:
+        "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data."
+        return self.query("opening_balance_sheet.export_ebilanz", payload)
+
+    def opening_balance_sheet_get(self, payload: OpeningBalanceSheetPayload | None = None) -> OpeningBalanceSheet:
+        "The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download."
+        return self.query("opening_balance_sheet.get", payload)
 
     def payroll_payment_file(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
         "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment."
