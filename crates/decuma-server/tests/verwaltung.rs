@@ -1770,7 +1770,8 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
         "a direct 50 percent; the company proposes nobody"
     );
     assert_eq!(
-        i.q(&t, &m, "gesellschafter.status", json!({ "am": "2027-06-09" })).await["gesellschafter"]
+        i.q(&t, &m, "gesellschafter.status", json!({ "am": "2027-06-09" }))
+            .await["gesellschafter"]
             .as_array()
             .unwrap()
             .len(),

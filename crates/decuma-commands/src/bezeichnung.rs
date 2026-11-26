@@ -854,7 +854,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("antrag.prepare", "Application prepared", "Antrag vorbereitet"),
     ("formation.complete", "Founding completed", "Gründung abgeschlossen"),
-    ("formation.prepare_fragebogen", "Fragebogen prepared", "Fragebogen vorbereitet"),
+    (
+        "formation.prepare_fragebogen",
+        "Fragebogen prepared",
+        "Fragebogen vorbereitet",
+    ),
     (
         "eroeffnungsbilanz.post",
         "Eröffnungsbilanz booked",
