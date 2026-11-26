@@ -23,7 +23,7 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
   expect(geheimnis).toMatch(/^dk\./)
   await a11y(page)
 
-  const ok = cli(geheimnis, 'mandant.lesen')
+  const ok = cli(geheimnis, 'mandant.get')
   expect(ok.status, ok.stderr).toBe(0)
   expect(ok.stdout).toContain('Muster GmbH')
 
@@ -39,7 +39,7 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
   await a11y(page)
   await dialog.getByRole('button', { name: 'Widerrufen' }).click()
   await expect(page.getByRole('table', { name: 'API-Schlüssel' })).toContainText('widerrufen')
-  const nein = cli(geheimnis, 'mandant.lesen')
+  const nein = cli(geheimnis, 'mandant.get')
   expect(nein.status).toBe(4)
 })
 
@@ -70,7 +70,7 @@ test('Account löschen bleibt ohne Unternehmen erreichbar: Konto > Du', async ({
   await frage.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
   await frage.getByRole('button', { name: 'Account löschen' }).click()
   await expect(page).toHaveURL(/#\/anmelden/)
-  expect((await api(page.request, 'commands', 'sitzung.anmelden', { email, passwort: PASSWORT })).status).not.toBe(200)
+  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).not.toBe(200)
 })
 
 test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant“ (D-290)', async ({ page }) => {
@@ -78,8 +78,8 @@ test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant
     const echt = await r.fetch()
     await r.fulfill({ response: echt, json: { ...(await echt.json()), mcp: 'oauth' } })
   })
-  await page.route('**/v1/queries/oauth.anfrage', (r) =>
-    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, angefragt: [], ablehnen: 'https://example.com/nein' } }),
+  await page.route('**/v1/queries/oauth.request', (r) =>
+    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, requested: [], ablehnen: 'https://example.com/nein' } }),
   )
   await konto(page, { mandant: 'Einzel Muster GmbH' })
   await page.goto('/#/konto/automatisierung/schnittstellen/cli')
@@ -103,8 +103,8 @@ test('Freigabeklassen: der Schlüssel und die Zustimmung einer App zeigen diesel
     await r.fulfill({ response: echt, json: { ...(await echt.json()), mcp: 'oauth' } })
   })
   // what an app asks for without a scope: every class it can get (the server's list without filing)
-  await page.route('**/v1/queries/oauth.anfrage', (r) =>
-    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, angefragt: ['ledger_write', 'money', 'external_communication', 'sammelkorrektur', 'einreichung'], ablehnen: 'https://example.com/nein' } }),
+  await page.route('**/v1/queries/oauth.request', (r) =>
+    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, requested: ['ledger_write', 'money', 'external_communication', 'bulk_correction', 'submission'], ablehnen: 'https://example.com/nein' } }),
   )
   await konto(page, { mandant: 'Klassen Muster GmbH' })
   const namen = async (feld: import('@playwright/test').Locator) => (await feld.locator('label.check:has(input[type=checkbox])').allInnerTexts()).map((x) => x.split('\n')[0].trim())

@@ -9,8 +9,8 @@
   import Refusal from '../lib/Refusal.svelte'
 
   const offen = $derived(app.account?.rechtstexte_offen ?? [])
-  const akz = $derived(offen.filter((x) => x.art !== 'datenschutz').map((x) => t(`rt.akk.${x.art}` as 'rt.akk.agb')).join(t('rt.und')))
-  const ds = $derived(offen.some((x) => x.art === 'datenschutz'))
+  const akz = $derived(offen.filter((x) => x.kind !== 'datenschutz').map((x) => t(`rt.akk.${x.kind}` as 'rt.akk.agb')).join(t('rt.und')))
+  const ds = $derived(offen.some((x) => x.kind === 'datenschutz'))
   const satz = $derived(akz && ds ? t('rt.check.beides', { a: akz }) : akz ? t('rt.check.akz', { a: akz }) : t('rt.check.ds'))
   let ok = $state(false)
   let busy = $state(false)
@@ -21,7 +21,7 @@
     busy = true
     error = null
     try {
-      await command('account.rechtstexte_annehmen', { texte: offen.map(({ art, version }) => ({ art, version })) })
+      await command('account.accept_legal_texts', { texts: offen.map(({ kind, version }) => ({ kind, version })) })
       await laden()
     } catch (err) {
       error = err
@@ -30,7 +30,7 @@
     }
   }
   async function abmelden() {
-    await command('sitzung.abmelden', {}).catch(() => {})
+    await command('session.sign_out', {}).catch(() => {})
     abgemeldet()
     go('/anmelden')
   }
@@ -40,9 +40,9 @@
   <h1>{t('rt.titel')}</h1>
   <p>{t('rt.line')}</p>
   <ul class="rows">
-    {#each offen as x (x.art)}
+    {#each offen as x (x.kind)}
       <li class="row">
-        <span class="row-label"><a href={x.link} target="_blank" rel="noopener">{t(`rt.${x.art}` as 'rt.agb')}</a>{#if x.art === 'avv'}<span class="quiet small"> · {t('rt.avv.tip')}</span>{/if}</span>
+        <span class="row-label"><a href={x.link} target="_blank" rel="noopener">{t(`rt.${x.kind}` as 'rt.agb')}</a>{#if x.kind === 'avv'}<span class="quiet small"> · {t('rt.avv.tip')}</span>{/if}</span>
         <span class="row-value">{t('rt.fassung', { v: x.version })}</span>
       </li>
     {/each}

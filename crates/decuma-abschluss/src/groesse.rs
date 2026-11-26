@@ -26,6 +26,7 @@ pub struct Merkmale {
     /// Of the twelve months before the Stichtag.
     pub umsatzerloese: Betrag,
     /// Yearly average (§ 267 Abs. 5 HGB).
+    #[serde(rename = "employee")]
     pub arbeitnehmer: Betrag,
 }
 

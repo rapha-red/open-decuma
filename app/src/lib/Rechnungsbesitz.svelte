@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Rechnungseingang bestätigen" (#141): Belege whose invoice date and Eingang in Decuma lie in
   // different months, each with the invoice date as the proposal and the period that results. The
-  // person ticks what is true and confirms once (`rechnungsbesitz.bestaetigen`); nothing is set
+  // person ticks what is true and confirms once (`invoice_receipt.confirm`); nothing is set
   // without that. Shown only when there is something to confirm.
   import { command, query, type Schemas } from './api'
   import { t, datum } from './i18n.svelte'
@@ -14,7 +14,7 @@
   const wahl = $state<Record<string, boolean>>({})
   let error = $state<unknown>(null)
   let busy = $state(false)
-  const laden = () => query('rechnungsbesitz.offen', {}).then((r) => (belege = r.belege), (e) => (error = e))
+  const laden = () => query('invoice_receipt.pending', {}).then((r) => (belege = r.belege), (e) => (error = e))
   $effect(() => {
     void reload
     laden()
@@ -24,10 +24,10 @@
     busy = true
     error = null
     try {
-      const r = await command('rechnungsbesitz.bestaetigen', {
-        belege: belege.filter((b) => wahl[b.beleg_id]).map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.vorschlag })),
+      const r = await command('invoice_receipt.confirm', {
+        belege: belege.filter((b) => wahl[b.beleg_id]).map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.proposal })),
       })
-      toast([t('besitz.bestaetigt'), ...r.belege.map((b) => b.naechster_schritt ?? '')].join(' ').trim())
+      toast([t('besitz.bestaetigt'), ...r.belege.map((b) => b.next_step ?? '')].join(' ').trim())
       await laden()
       geaendert?.()
     } catch (e) {
@@ -48,8 +48,8 @@
           <label class="check">
             <input type="checkbox" bind:checked={wahl[b.beleg_id]} />
             <span>
-              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {datum(b.vorschlag)} · {t('besitz.zeitraum')} {zeitraumName(b.zeitraum)}
-              {#if b.naechster_schritt}<br /><span class="quiet small">{b.naechster_schritt}</span>{/if}
+              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {datum(b.proposal)} · {t('besitz.zeitraum')} {zeitraumName(b.period)}
+              {#if b.next_step}<br /><span class="quiet small">{b.next_step}</span>{/if}
             </span>
           </label>
         </li>

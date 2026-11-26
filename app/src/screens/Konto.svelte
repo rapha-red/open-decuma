@@ -18,7 +18,7 @@
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
   let error = $state<unknown>(null)
-  const neu = () => app.mandant && query('mandant.lesen', {}).then((i) => (info = i), (e) => (error = e))
+  const neu = () => app.mandant && query('mandant.get', {}).then((i) => (info = i), (e) => (error = e))
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
   const extra = $derived(app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')))
@@ -42,7 +42,7 @@
 <section class="page">
   <div class="page-head">
     <h1>{t('konto.titel')}</h1>
-    <p class="quiet">{[app.mandant?.anzeigename, app.account?.anzeigename].filter(Boolean).join(' · ')}</p>
+    <p class="quiet">{[app.mandant?.display_name, app.account?.display_name].filter(Boolean).join(' · ')}</p>
   </div>
   <nav class="tabs gruppen" use:reiter aria-label={t('konto.titel')}>
     {#each tabs as [k, label, hint] (k)}

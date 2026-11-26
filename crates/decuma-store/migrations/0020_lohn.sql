@@ -79,7 +79,7 @@ create table lohnlauf (
 select decuma_mandant_table('lohnlauf');
 select decuma_insert_only('lohnlauf');
 
--- A run replaced by `lohnlauf.korrigieren`: the Storno Buchungen; the new run is an ordinary one.
+-- A run replaced by `payroll_run.correct`: the Storno Buchungen; the new run is an ordinary one.
 create table lohnlauf_korrektur (
   mandant_id uuid not null references mandant,
   lohnlauf_id uuid primary key references lohnlauf,

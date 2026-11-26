@@ -5,7 +5,7 @@
 [[abweichung]]
 id = "re-ausgang-009"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: the refusal of a position with tax on a Kleinunternehmer's Rechnung runs in rechnung.ausstellen (validation, next step \"Position ohne Steuer (Kleinunternehmer) anlegen\"), proved by crates/decuma-server/tests/books3.rs."
+herleitung = "Not expressible without the database: the refusal of a position with tax on a Kleinunternehmer's Rechnung runs in invoice.issue (validation, next step \"Position ohne Steuer (Kleinunternehmer) anlegen\"), proved by crates/decuma-server/tests/books3.rs."
 
 [[abweichung]]
 id = "re-ausgang-012"

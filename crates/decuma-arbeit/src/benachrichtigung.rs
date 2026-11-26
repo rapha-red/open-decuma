@@ -139,42 +139,42 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
 fn anlass(e: &Event) -> Option<Anlass> {
     let p = &e.payload;
     Some(match e.event_type.as_str() {
-        "rueckfrage.geoeffnet" => Anlass {
+        "question.opened" => Anlass {
             anlass: "rueckfrage_offen",
             schluessel: s(p, "rueckfrage_id"),
             daten: json!({}),
             link: Some(format!("#/eingang/{}", s(p, "vorgang_id"))),
             an: An::Alle,
         },
-        "freigabe.angefragt" => Anlass {
+        "release.requested" => Anlass {
             anlass: "freigabe_angefragt",
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "account_id")),
             daten: json!({ "meldung": s(p, "meldung"), "name": p.get("name") }),
             link: Some(format!("#/steuern/{}/freigabe", s(p, "meldung"))),
             an: An::Inhaber,
         },
-        "frist.erinnerung" => Anlass {
+        "frist.reminder" => Anlass {
             anlass: "frist_naht",
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "abgabe_bis")),
             daten: json!({ "meldung": s(p, "meldung"), "abgabe_bis": s(p, "abgabe_bis") }),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Einer(p.get("account_id")?.as_str()?.parse().ok()?),
         },
-        "meldung.bereit" => Anlass {
+        "filing.ready" => Anlass {
             anlass: "freigabe_bereit",
             schluessel: s(p, "meldung"),
             daten: json!({ "meldung": s(p, "meldung") }),
             link: Some(format!("#/steuern/{}/freigabe", s(p, "meldung"))),
             an: An::Freigabe,
         },
-        "webhook.pausiert" => Anlass {
+        "webhook.paused" => Anlass {
             anlass: "webhook_pausiert",
             schluessel: e.id.to_string(),
             daten: json!({ "url": s(p, "url") }),
             link: Some("#/konto/automatisierung/schnittstellen/webhooks".into()),
             an: An::Inhaber,
         },
-        "uebermittlung.ergebnis" if s(p, "ergebnis") == "angenommen" => Anlass {
+        "transmission.result" if s(p, "ergebnis") == "angenommen" => Anlass {
             anlass: "uebermittlung_bestaetigt",
             schluessel: s(p, "uebermittlung_id"),
             daten: json!({ "meldung": s(p, "meldung") }),
@@ -182,7 +182,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
             an: An::Freigabe,
         },
         // One message for a whole Rücknahme, not one per Storno.
-        "regel.zurueckgenommen" => Anlass {
+        "rule.rolled_back" => Anlass {
             anlass: "regel_zurueckgenommen",
             schluessel: s(p, "ruecknahme_id"),
             daten: json!({ "anzahl": p.get("anzahl").map(|a| a.to_string()).unwrap_or_default() }),
@@ -190,7 +190,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
             an: An::Alle,
         },
         // One message for the whole pause, listing what was paused (D-285).
-        "automatik.pausiert" => Anlass {
+        "automation.paused" => Anlass {
             anlass: "automatik_pausiert",
             schluessel: e.id.to_string(),
             daten: p.clone(),
@@ -401,19 +401,22 @@ impl Consumer for Benachrichtiger {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Benachrichtigung {
+    #[serde(rename = "notification_id")]
     pub benachrichtigung_id: Uuid,
     pub anlass: String,
     pub text: String,
     pub link: Option<String>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "read")]
     pub gelesen: bool,
 }
 
 const SPALTEN: Spalten = Spalten {
     text: &["text"],
-    datum: Some("erstellt_am"),
-    kategorien: &["anlass", "gelesen"],
-    sortierbar: &["erstellt_am"],
+    datum: Some("created_at"),
+    kategorien: &["anlass", "read"],
+    sortierbar: &["created_at"],
     csv: None,
 };
 
@@ -430,7 +433,7 @@ fn ich(ctx: &Ctx) -> Result<Uuid, Error> {
 pub struct BListe;
 
 impl Command for BListe {
-    const NAME: &'static str = "benachrichtigung.liste";
+    const NAME: &'static str = "notification.list";
     const DESCRIPTION: &'static str = "Your notifications in this Mandant (the notification centre behind the bell).";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -467,13 +470,14 @@ pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zaehler {
+    #[serde(rename = "unread")]
     pub ungelesen: i64,
 }
 
 pub struct BZaehler;
 
 impl Command for BZaehler {
-    const NAME: &'static str = "benachrichtigung.zaehler";
+    const NAME: &'static str = "notification.count";
     const DESCRIPTION: &'static str =
         "The number of your unread notifications in this Mandant (the count on the bell).";
     const KIND: Kind = Kind::Query;
@@ -503,13 +507,14 @@ pub struct GelesenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BenachrichtigungGelesen")]
 pub struct Gelesen {
+    #[serde(rename = "read")]
     pub gelesen: u64,
 }
 
 pub struct BGelesen;
 
 impl Command for BGelesen {
-    const NAME: &'static str = "benachrichtigung.gelesen";
+    const NAME: &'static str = "notification.mark_read";
     const DESCRIPTION: &'static str = "Mark your notifications read (the given ones, or all).";
     const FUER_TEAM: bool = true;
     type Payload = GelesenPayload;
@@ -569,7 +574,7 @@ async fn einstellungen(ctx: &mut Ctx) -> Result<Einstellungen, Error> {
 pub struct ELesen;
 
 impl Command for ELesen {
-    const NAME: &'static str = "benachrichtigung.einstellungen";
+    const NAME: &'static str = "notification.settings";
     const DESCRIPTION: &'static str =
         "Your notification preferences per occasion and channel, and the lead time of Fristen.";
     const KIND: Kind = Kind::Query;
@@ -594,7 +599,7 @@ pub struct SetzenPayload {
 pub struct ESetzen;
 
 impl Command for ESetzen {
-    const NAME: &'static str = "benachrichtigung.einstellungen_setzen";
+    const NAME: &'static str = "notification.set_settings";
     const DESCRIPTION: &'static str = "Change your notification preferences.";
     const SCOPE: Scope = Scope::Account;
     type Payload = SetzenPayload;
@@ -646,7 +651,7 @@ pub struct PushSchluessel {
 pub struct PSchluessel;
 
 impl Command for PSchluessel {
-    const NAME: &'static str = "push.schluessel";
+    const NAME: &'static str = "push.key";
     const DESCRIPTION: &'static str = "The VAPID public key the browser subscribes with.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
@@ -678,7 +683,7 @@ pub struct PushId {
 pub struct Abonnieren;
 
 impl Command for Abonnieren {
-    const NAME: &'static str = "push.abonnieren";
+    const NAME: &'static str = "push.subscribe";
     const DESCRIPTION: &'static str = "Register this browser's push subscription for your notifications.";
     const SCOPE: Scope = Scope::Account;
     const FLAG: Option<&'static str> = Some("web_push");
@@ -708,7 +713,7 @@ impl Command for Abonnieren {
 pub struct Abbestellen;
 
 impl Command for Abbestellen {
-    const NAME: &'static str = "push.abbestellen";
+    const NAME: &'static str = "push.unsubscribe";
     const DESCRIPTION: &'static str = "Remove a push subscription.";
     const SCOPE: Scope = Scope::Account;
     const FLAG: Option<&'static str> = Some("web_push");
@@ -747,8 +752,8 @@ fn a_zm_is_announced_as_a_zm() {
     assert_eq!(meldung_der_frist("einspruchsfrist", "x"), None);
 }
 
-/// The reminder Events that are due and not emitted yet: `frist.erinnerung` when a Frist lies
-/// within a person's lead time, `meldung.bereit` when a period ended and is not transmitted.
+/// The reminder Events that are due and not emitted yet: `frist.reminder` when a Frist lies
+/// within a person's lead time, `filing.ready` when a period ended and is not transmitted.
 async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
     let heute = ctx.heute();
     let mut fristen = vec![];
@@ -780,13 +785,13 @@ async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
         for (a, tage) in &vorlauf {
             if heute >= f.abgabe_bis - Duration::days(*tage) && heute <= f.abgabe_bis {
                 out.push((
-                    "frist.erinnerung",
+                    "frist.reminder",
                     json!({ "meldung": meldung, "abgabe_bis": f.abgabe_bis, "account_id": a }),
                 ));
             }
         }
         if heute > f.zeitraum.bis {
-            out.push(("meldung.bereit", json!({ "meldung": meldung })));
+            out.push(("filing.ready", json!({ "meldung": meldung })));
         }
     }
     let mut neu = vec![];
@@ -810,6 +815,7 @@ fn nur_system(ctx: &Ctx) -> Result<(), Error> {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BenachrichtigungFaellig")]
 pub struct Faellig {
+    #[serde(rename = "count")]
     pub anzahl: usize,
 }
 
@@ -817,7 +823,7 @@ pub struct Faellig {
 pub struct FristenFaellig;
 
 impl Command for FristenFaellig {
-    const NAME: &'static str = "benachrichtigung.fristen_faellig";
+    const NAME: &'static str = "notification.fristen_due";
     const DESCRIPTION: &'static str = "How many reminder Events of the Fristen are due (the job of the installation).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -834,7 +840,7 @@ impl Command for FristenFaellig {
 pub struct FristenPruefen;
 
 impl Command for FristenPruefen {
-    const NAME: &'static str = "benachrichtigung.fristen_pruefen";
+    const NAME: &'static str = "notification.check_fristen";
     const DESCRIPTION: &'static str = "Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).";
     type Payload = Leer;
     type Output = Faellig;
@@ -877,7 +883,7 @@ pub async fn fristen_lauf(exec: &Executor) -> Result<(), Error> {
             begruendung: Some("Fristen-Erinnerung".into()),
         };
         let due = exec.query(call(FristenFaellig::NAME)).await;
-        if !matches!(&due, Ok(v) if v["anzahl"].as_u64().unwrap_or(0) > 0) {
+        if !matches!(&due, Ok(v) if v["count"].as_u64().unwrap_or(0) > 0) {
             continue;
         }
         let r = exec

@@ -13,6 +13,9 @@
 
   let { close, trail }: { close: string; trail: [string, string][] } = $props()
   const FELDER = ['name', 'strasse', 'plz', 'ort', 'email', 'telefon', 'iban', 'bic', 'steuernummer', 'ust_idnr'] as const
+  /** The API name of a form field. */
+  const API: Record<string, keyof Rechnungsangaben['sender']> = { strasse: 'street', plz: 'postal_code', ort: 'city', telefon: 'phone' }
+  const api = (k: string) => API[k] ?? (k as keyof Rechnungsangaben['sender'])
   let a = $state<Rechnungsangaben | null>(null)
   let abs = $state<Record<string, string>>({})
   let muster = $state('')
@@ -25,10 +28,10 @@
 
   async function laden() {
     try {
-      a = await query('rechnungsangaben.lesen', {})
-      abs = Object.fromEntries(FELDER.map((k) => [k, a!.absender[k] ?? '']))
-      muster = a.muster
-      naechste = String(a.naechste_nummer)
+      a = await query('invoice_details.get', {})
+      abs = Object.fromEntries(FELDER.map((k) => [k, a!.sender[api(k)] ?? '']))
+      muster = a.sample
+      naechste = String(a.next_number)
       ziel = a.zahlungsziel_tage == null ? '' : String(a.zahlungsziel_tage)
       bild = await logo(a.logo)
     } catch (e) {
@@ -39,7 +42,7 @@
   async function setzeLogo(hash: string | null) {
     error = null
     try {
-      await command('rechnungsangaben.setzen', { logo: hash })
+      await command('invoice_details.set', { logo: hash })
       toast(t(hash ? 'ra.logo.gesetzt' : 'ra.logo.entfernt'))
       await laden()
     } catch (e) {
@@ -61,12 +64,12 @@
     error = null
     try {
       const nummer = Number(naechste)
-      await command('rechnungsangaben.setzen', {
-        absender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [k, v.trim() || null])),
-        muster: muster !== a!.muster ? muster : undefined,
-        naechste_nummer: nummer !== a!.naechste_nummer ? nummer : undefined,
+      await command('invoice_details.set', {
+        sender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [api(k), v.trim() || null])),
+        sample: muster !== a!.sample ? muster : undefined,
+        next_number: nummer !== a!.next_number ? nummer : undefined,
         zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),
-      } as never)
+      })
       toast(t('ra.gespeichert'))
       go(close)
     } catch (err) {
@@ -99,7 +102,7 @@
         <label class="field"><span>{t('ra.muster')}</span><input class="mono" bind:value={muster} autocomplete="off" /></label>
         <label class="field"><span>{t('ra.naechste')}</span><input type="number" min="1" bind:value={naechste} /></label>
       </div>
-      <p class="quiet small" data-testid="beispiel">{t('ra.beispiel', { nr: a.beispiel })}</p>
+      <p class="quiet small" data-testid="beispiel">{t('ra.beispiel', { nr: a.example })}</p>
       <label class="field"><span>{t('re.ziel')}</span><input type="number" min="0" bind:value={ziel} placeholder="14" /></label>
     </form>
   {/if}

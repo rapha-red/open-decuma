@@ -24,6 +24,7 @@ const MUSTER: MandantId = MandantId(Uuid::from_u128(0x0000_0000_0000_4000_8000_0
 #[serde(deny_unknown_fields)]
 struct BuchenPayload {
     /// Amount in euro, as a decimal string.
+    #[serde(rename = "amount")]
     betrag: decuma_core::Betrag,
     /// Booking text.
     text: String,
@@ -31,6 +32,7 @@ struct BuchenPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 struct Echo {
+    #[serde(rename = "amount")]
     betrag: decuma_core::Betrag,
     text: String,
 }
@@ -81,7 +83,7 @@ impl Command for Lesen {
     type Payload = Leer;
     type Output = Value;
     async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
-        Ok(json!({ "gelesen": true }))
+        Ok(json!({ "read": true }))
     }
 }
 
@@ -212,7 +214,7 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .as_object()
             .unwrap()
             .keys()
-            .filter(|p| !p.starts_with("/v1/dateien"))
+            .filter(|p| !p.starts_with("/v1/files"))
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();
@@ -311,7 +313,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
     let i = start(None, &[]).await;
     let r = registry(&[]);
     let regel = token(Actor::Regel { id: Uuid::from_u128(9) });
-    let payload = json!({ "betrag": "100.00", "text": "Miete" });
+    let payload = json!({ "amount": "100.00", "text": "Miete" });
 
     let (status, body) = post(
         &i.url,
@@ -329,7 +331,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
             "beispiel.buchen",
             "--url",
             &i.url,
-            "--betrag",
+            "--amount",
             "100.00",
             "--text",
             "Miete",
@@ -344,7 +346,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
     let res = decuma_mcp::handle(
         &r,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload, "begruendung": "Test" } } }),
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload, "rationale": "Test" } } }),
     )
     .await
     .unwrap();
@@ -368,7 +370,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
 #[tokio::test]
 async fn idempotency_key_over_rest_runs_once() {
     let i = start(None, &["beispiel"]).await;
-    let body = json!({ "payload": { "betrag": "100.00", "text": "Miete" }, "begruendung": "Monatsmiete" });
+    let body = json!({ "payload": { "amount": "100.00", "text": "Miete" }, "rationale": "Monatsmiete" });
     let a = post(
         &i.url,
         "/v1/commands/beispiel.buchen",
@@ -378,9 +380,9 @@ async fn idempotency_key_over_rest_runs_once() {
     )
     .await;
     let b = post(&i.url, "/v1/commands/beispiel.buchen", &human(), body, Some("k-1")).await;
-    assert_eq!(a, (200, json!({ "betrag": "100.00", "text": "Miete" })));
+    assert_eq!(a, (200, json!({ "amount": "100.00", "text": "Miete" })));
     assert_eq!(
-        (b.0, &b.1["betrag"], &b.1["warnungen"][0]["code"]),
+        (b.0, &b.1["amount"], &b.1["warnings"][0]["code"]),
         (200, &json!("100.00"), &json!("dublette")),
         "the first result, marked as a repeat: {b:?}"
     );
@@ -485,7 +487,7 @@ fn committed_openapi_document_is_current_and_valid() {
 async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     let i = start(None, &[]).await;
     let r = registry(&[]);
-    let hoch = json!({ "betrag": "5000.00", "text": "Server" });
+    let hoch = json!({ "amount": "5000.00", "text": "Server" });
     let (status, body) = post(
         &i.url,
         "/v1/commands/beispiel.buchen",
@@ -495,18 +497,18 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     )
     .await;
     assert_eq!(status, 200);
-    assert_eq!(body["warnungen"][0]["code"], "beispiel.hoher_betrag");
+    assert_eq!(body["warnings"][0]["code"], "beispiel.hoher_betrag");
     let client = Client::new(&i.url, Some(human()), None);
     let res = decuma_mcp::handle(
         &r,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch, "begruendung": "Test" } } }),
+        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch, "rationale": "Test" } } }),
     )
     .await
     .unwrap();
     assert_eq!(res["result"]["isError"], false);
     assert_eq!(
-        res["result"]["structuredContent"]["result"]["warnungen"][0]["code"],
+        res["result"]["structuredContent"]["result"]["warnings"][0]["code"],
         "beispiel.hoher_betrag"
     );
     let out = client
@@ -514,7 +516,7 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
         .await
         .unwrap();
     assert_eq!(
-        out["warnungen"].as_array().unwrap().len(),
+        out["warnings"].as_array().unwrap().len(),
         1,
         "the CLI's JSON output is this body"
     );
@@ -522,11 +524,11 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
         &i.url,
         "/v1/commands/beispiel.buchen",
         &human(),
-        json!({ "payload": { "betrag": "10.00", "text": "Stift" } }),
+        json!({ "payload": { "amount": "10.00", "text": "Stift" } }),
         None,
     )
     .await;
-    assert!(plain.get("warnungen").is_none());
+    assert!(plain.get("warnings").is_none());
     i.db.drop().await.unwrap();
 }
 
@@ -537,7 +539,7 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     let r = registry(&[]);
     let mut root = decuma_server::cli(&r);
     let help = root
-        .find_subcommand_mut("bankprofil.anlegen")
+        .find_subcommand_mut("bank_profile.create")
         .unwrap()
         .render_help()
         .to_string();
@@ -552,8 +554,8 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     let m = decuma_server::cli(&r)
         .try_get_matches_from([
             "decuma",
-            "stammdaten.ab_setzen",
-            "--gueltig-ab",
+            "master_data.set_from",
+            "--valid-from",
             "2026-01-01",
             "--kleinunternehmer=false",
             "--dauerfristverlaengerung",
@@ -562,7 +564,7 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     let (name, sub) = m.subcommand().unwrap();
     assert_eq!(
         decuma_cli::payload(&r, name, sub).unwrap(),
-        json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
     );
 }
 

@@ -14,9 +14,9 @@ export type Kennzahlwert = S['Kennzahlwert']
 export type Beitrag = S['Beitrag']
 export type Rundungsparameter = S['Rundungsparameter']
 /** The generated shape, with the few fields the OpenAPI document leaves open narrowed. */
-export type Meldung = Omit<S['Meldung'], 'stand' | 'zustand' | 'organkreis'> & { stand: { werte: Record<string, string> }; zustand: Zustand; organkreis: 'offen' | 'ja' | 'nein' | 'wechsel' }
-export type Meldungszeile = Omit<S['Meldungszeile'], 'zustand'> & { zustand: Zustand }
-export type Eingabeblatt = Omit<S['EingabeblattAusgabe'], 'zeitraum'> & { zeitraum: { von: string; bis: string; bezeichnung: string } }
+export type Meldung = Omit<S['Meldung'], 'stand' | 'state' | 'organkreis'> & { stand: { werte: Record<string, string> }; state: Zustand; organkreis: 'offen' | 'ja' | 'nein' | 'wechsel' }
+export type Meldungszeile = Omit<S['Meldungszeile'], 'state'> & { state: Zustand }
+export type Eingabeblatt = Omit<S['EingabeblattAusgabe'], 'period'> & { period: { von: string; bis: string; name: string } }
 export type Einstellungen = S['EinstellungenAusgabe']
 export type Formular = S['FormularAusgabe']
 
@@ -24,17 +24,17 @@ export type Formular = S['FormularAusgabe']
 export const lesen = <T>(name: QueryName, payload: unknown) => query(name, payload as never) as Promise<T>
 export const ausfuehren = command
 
-export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
-export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
+export const meldungLesen = (meldung: string) => lesen<Meldung>('filing.get', { meldung })
+export const meldungListe = () => lesen<{ rows: Meldungszeile[]; next_step: Schritt | null }>('filing.list', { per_page: 500 })
 
 /** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`; none for a Frist without a Meldung (an Einspruchsfrist). */
 export function meldungVon(f: Frist): string | undefined {
-  if (f.meldungsart === 'einkommensteuer') return 'est-' + f.zeitraum.kennung
-  if (f.meldungsart === 'zusammenfassende_meldung') return 'zm-' + f.zeitraum.kennung
-  if (f.meldungsart === 'umsatzsteuer_voranmeldung') return 'ustva-' + f.zeitraum.kennung
+  if (f.meldungsart === 'einkommensteuer') return 'est-' + f.period.kennung
+  if (f.meldungsart === 'zusammenfassende_meldung') return 'zm-' + f.period.kennung
+  if (f.meldungsart === 'umsatzsteuer_voranmeldung') return 'ustva-' + f.period.kennung
 }
 /** A key unique among the Fristen of every kind. */
-export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.zeitraum.kennung}-${f.abgabe_bis}`
+export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.period.kennung}-${f.abgabe_bis}`
 
 /** The page of a Frist of the Verwaltung; none for a Meldung. */
 export const fristZiel = (f: Frist) =>
@@ -48,7 +48,7 @@ export const fristZiel = (f: Frist) =>
 
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet; any other kind names itself. */
 export function fristTitel(f: Frist) {
-  const k = f.zeitraum.kennung
+  const k = f.period.kennung
   if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: k })
   if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: k })
   if (f.meldungsart === 'einspruchsfrist') return t('frist.titel.einspruch', { bescheid: k })
@@ -67,10 +67,10 @@ export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z ==
 
 /** How the Meldung of a Frist reads in a list of Fristen: its real state once the day has passed
  *  (erledigt when transmitted, überfällig while not), else the state of the Meldung. */
-export function fristStand(f: Frist, z: { zustand: Zustand; aktion: { code: string } } | undefined) {
+export function fristStand(f: Frist, z: { state: Zustand; action: { code: string } } | undefined) {
   if (f.lage === 'erledigt') return { text: t('frist.erledigt'), klasse: '' }
-  if (f.lage === 'abgelaufen' && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt') return { text: t('frist.ueberfaellig.kurz'), klasse: 'attn' }
-  return { text: zustandText(z?.zustand, z?.aktion.code), klasse: zustandKlasse(z?.zustand, z?.aktion.code) }
+  if (f.lage === 'abgelaufen' && z?.state !== 'uebermittelt' && z?.state !== 'entfaellt') return { text: t('frist.ueberfaellig.kurz'), klasse: 'attn' }
+  return { text: zustandText(z?.state, z?.action.code), klasse: zustandKlasse(z?.state, z?.action.code) }
 }
 
 /** The step is the Freigabe and this person may not give it: no button leads there. */
@@ -79,8 +79,8 @@ export const freigabeFremd = (s: Schritt | null | undefined) => (s?.code === 'fr
 export const aktion = (s: Schritt | null | undefined) => (s && s.href && !freigabeFremd(s) ? t(`schritt.${s.code}` as Key) : '')
 
 /** A plain label of a Kennzahl (the key the Formulardefinition names), else the official wording. */
-export function labelVon(k: { label: string; bezeichnung: string }) {
-  return hat(k.label) ? t(k.label as Key) : k.bezeichnung
+export function labelVon(k: { label: string; name: string }) {
+  return hat(k.label) ? t(k.label as Key) : k.name
 }
 
 /** A rounding parameter in words: "Bemessungsgrundlage in vollen Euro: kaufmännisch gerundet". */
@@ -90,4 +90,4 @@ export function rundung(r: Rundungsparameter) {
 }
 
 export type Zm = S['Zusammenfassende']
-export const zmLesen = (meldung: string) => query('zusammenfassende_meldung.lesen', { meldung })
+export const zmLesen = (meldung: string) => query('zusammenfassende_meldung.get', { meldung })

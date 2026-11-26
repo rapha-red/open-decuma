@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Jahresende of payroll: the Lohnsteuerbescheinigung per person (lohnsteuerbescheinigung.lesen) as
+  // Jahresende of payroll: the Lohnsteuerbescheinigung per person (lohnsteuerbescheinigung.get) as
   // values by the numbers of the official Muster with "Kopieren", and the yearly reports for the
-  // SV-Meldeportal (sv_meldung.liste, Jahresmeldung). Decuma prepares; the person enters and sends.
+  // SV-Meldeportal (sv_meldung.list, Jahresmeldung). Decuma prepares; the person enters and sends.
   import { query, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
@@ -22,9 +22,9 @@
   let error = $state<unknown>(null)
   async function laden() {
     try {
-      const [a, s] = await Promise.all([query('arbeitnehmer.liste', {}), query('sv_meldung.liste', { jahr })])
-      personen = a.arbeitnehmer
-      sv = s.meldungen.filter((m) => m.art === 'jahresmeldung')
+      const [a, s] = await Promise.all([query('employee.list', {}), query('sv_meldung.list', { year: jahr })])
+      personen = a.employee
+      sv = s.meldungen.filter((m) => m.kind === 'jahresmeldung')
     } catch (e) {
       error = e
     }
@@ -38,7 +38,7 @@
     lsb = null
     lsbFehler = null
     if (a)
-      query('lohnsteuerbescheinigung.lesen', { arbeitnehmer_id: a, jahr }).then(
+      query('lohnsteuerbescheinigung.get', { employee_id: a, year: jahr }).then(
         (r) => (lsb = r),
         (e) => (lsbFehler = e),
       )
@@ -66,8 +66,8 @@
   <h2 class="list-head">{t('lohn.j.lsb', { jahr })}</h2>
   <p class="small quiet">{t('lohn.j.lsb.zeile')}</p>
   <ul class="rows">
-    {#each personen as p (p.arbeitnehmer_id)}
-      <li><a href={href(`/lohn/jahr/lsb-${p.arbeitnehmer_id}`, { jahr: route.query.jahr })}>{p.name}</a> <span class="status">{t('lohn.wer.decuma')}</span></li>
+    {#each personen as p (p.employee_id)}
+      <li><a href={href(`/lohn/jahr/lsb-${p.employee_id}`, { jahr: route.query.jahr })}>{p.name}</a> <span class="status">{t('lohn.wer.decuma')}</span></li>
     {/each}
   </ul>
 </section>
@@ -78,7 +78,7 @@
     <ul class="rows">
       {#each sv as m (m.schluessel)}
         <li>
-          <a href={href(`/lohn/jahr/sv-${m.schluessel}`, { jahr: route.query.jahr })}>{m.titel}</a>
+          <a href={href(`/lohn/jahr/sv-${m.schluessel}`, { jahr: route.query.jahr })}>{m.title}</a>
           <span class="status {m.vermerk ? 'an' : 'attn'}">{m.vermerk ? t('lohn.sv.am', { datum: datum(m.vermerk.am) }) : m.frist ? t('lohn.sv.frist', { datum: datum(m.frist) }) : ''}</span>
         </li>
       {/each}
@@ -102,20 +102,20 @@
         {#if lsb.steuernummer}<div><dt>{t('lb.stnr')}</dt><dd class="mono">{lsb.steuernummer}</dd></div>{/if}
       </dl>
       <ol class="blatt" data-testid="lsb">
-        {#each lsb.zeilen as z (z.nr)}
+        {#each lsb.rows as z (z.nr)}
           <li>
             <span class="mono quiet">{z.nr}</span>
-            <span>{z.bezeichnung}{#each z.bestandteile as [n, b] (n)}<br /><span class="small quiet">{n}: {geld(b)}</span>{/each}</span>
-            {#if z.betrag !== null && z.betrag !== undefined}
-              <span class="num">{geld(z.betrag)}</span>
-              <button type="button" class="btn kopieren" onclick={() => kopieren(de(z.betrag!))} aria-label={t('hand.kopieren.wert', { wert: z.nr })}>{t('hand.kopieren')}</button>
+            <span>{z.name}{#each z.bestandteile as [n, b] (n)}<br /><span class="small quiet">{n}: {geld(b)}</span>{/each}</span>
+            {#if z.amount !== null && z.amount !== undefined}
+              <span class="num">{geld(z.amount)}</span>
+              <button type="button" class="btn kopieren" onclick={() => kopieren(de(z.amount!))} aria-label={t('hand.kopieren.wert', { wert: z.nr })}>{t('hand.kopieren')}</button>
             {:else}
               <span class="small quiet">{t('lohn.sv.selbst.lsb')}</span><span></span>
             {/if}
           </li>
         {/each}
       </ol>
-      {#if lsb.rueckfrage}<p class="note">{lsb.rueckfrage}</p>{/if}
+      {#if lsb.question}<p class="note">{lsb.question}</p>{/if}
       <p class="small quiet">{t('lohn.j.lsb.hand')}</p>
     {/if}
   </Sheet>

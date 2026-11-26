@@ -23,10 +23,10 @@ export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 // A payload whose fields are all optional may be left out.
 type Args<P, O> = {} extends P ? [payload?: P, opts?: O] : [payload: P, opts?: O]
 
-export type Warnung = { code: string; text: string }
-export type CommandOptions = { idempotencyKey?: string; begruendung?: string }
-/** One delivery to a webhook, as `webhookPruefen` returns it; `typ` stays a string so an Event type of a newer instance arrives. */
-export type Event = { id: string; typ: string; at: string; daten: Record<string, unknown> }
+export type Warning = { code: string; text: string }
+export type CommandOptions = { idempotencyKey?: string; rationale?: string }
+/** One delivery to a webhook, as `verifyWebhook` returns it; `type` stays a string so an Event type of a newer instance arrives. */
+export type Event = { id: string; type: string; at: string; data: Record<string, unknown> }
 
 /** A refusal of the instance (RFC 9457 problem details) with its stable code; nothing was executed. */
 export class Problem extends Error {
@@ -49,7 +49,7 @@ export class Problem extends Error {
   }
 }
 
-/** The media types the Belegablage takes, by file extension (`hochladenPfad`). */
+/** The media types the Belegablage takes, by file extension (`uploadPath`). */
 const MEDIENTYPEN: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.jpg': 'image/jpeg',
@@ -67,27 +67,27 @@ export class Decuma {
   /** The Mandant a session acts on (`Decuma-Mandant`); an API-Schlüssel is bound to its own. */
   mandant?: string
   /** `de` or `en`: the language of `detail`, `next_step` and warnings. */
-  sprache?: string
+  language?: string
   /** Milliseconds until a call is given up. */
   timeout: number
 
-  constructor(url: string, opts: { token?: string; mandant?: string; sprache?: string; timeout?: number } = {}) {
+  constructor(url: string, opts: { token?: string; mandant?: string; language?: string; timeout?: number } = {}) {
     this.url = url.replace(/\/+$/, '')
     this.token = opts.token
     this.mandant = opts.mandant
-    this.sprache = opts.sprache
+    this.language = opts.language
     this.timeout = opts.timeout ?? 30_000
   }
 
   /** `DECUMA_URL` (default http://127.0.0.1:8080) and `DECUMA_API_KEY`, as the CLI reads them. */
-  static fromEnv(opts: { mandant?: string; sprache?: string } = {}): Decuma {
+  static fromEnv(opts: { mandant?: string; language?: string } = {}): Decuma {
     const env = globalThis.process?.env ?? {}
     return new Decuma(env.DECUMA_URL ?? 'http://127.0.0.1:8080', { token: env.DECUMA_API_KEY, ...opts })
   }
 
-  /** Signs a person in (`sitzung.anmelden`) and keeps the session token; `code` is the second factor. */
-  async anmelden(email: string, passwort: string, code?: string): Promise<this> {
-    this.token = (await this.command('sitzung.anmelden', { email, passwort, ...(code ? { code } : {}) })).token
+  /** Signs a person in (`session.sign_in`) and keeps the session token; `code` is the second factor. */
+  async signIn(email: string, password: string, code?: string): Promise<this> {
+    this.token = (await this.command('session.sign_in', { email, password, ...(code ? { code } : {}) })).token
     return this
   }
 
@@ -95,7 +95,7 @@ export class Decuma {
     const h: Record<string, string> = { ...extra }
     if (this.token) h['Authorization'] = `Bearer ${this.token}`
     if (this.mandant) h['Decuma-Mandant'] = this.mandant
-    if (this.sprache) h['Accept-Language'] = this.sprache
+    if (this.language) h['Accept-Language'] = this.language
     const raw = body instanceof Blob
     if (body !== undefined && !raw) h['Content-Type'] = 'application/json'
     const res = await fetch(this.url + path, {
@@ -120,16 +120,16 @@ export class Decuma {
   private async call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: CommandOptions = {}) {
     const extra: Record<string, string> = opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}
     const body: Record<string, unknown> = { payload: payload ?? {} }
-    if (opts.begruendung) body.begruendung = opts.begruendung
+    if (opts.rationale) body.rationale = opts.rationale
     const text = await (await this.send('POST', `/v1/${kind}/${name}`, body, extra)).text()
     return text ? JSON.parse(text) : null
   }
 
-  /** A Command by name; the result carries `warnungen` when there are any. */
+  /** A Command by name; the result carries `warnings` when there are any. */
   command<N extends CommandName>(
     name: N,
     ...[payload, opts]: Args<Payload<CmdOp<N>>, CommandOptions>
-  ): Promise<Result<CmdOp<N>> & { warnungen?: Warnung[] }> {
+  ): Promise<Result<CmdOp<N>> & { warnings?: Warning[] }> {
     return this.call('commands', name, payload, opts)
   }
 
@@ -137,59 +137,59 @@ export class Decuma {
     return this.call('queries', name, payload)
   }
 
-  /** Every row of a list query, page after page (`abfrage` is the `Listenabfrage`; its `seite` is ignored). */
-  async *zeilen<N extends QueryName>(
+  /** Every row of a list query, page after page (`params` is the `Listenabfrage`; its `page` is ignored). */
+  async *rows<N extends QueryName>(
     name: N,
-    abfrage: Record<string, unknown> = {},
-  ): AsyncGenerator<Result<QryOp<N>> extends { zeilen: (infer R)[] } ? R : never> {
+    params: Record<string, unknown> = {},
+  ): AsyncGenerator<Result<QryOp<N>> extends { rows: (infer R)[] } ? R : never> {
     let gelesen = 0
     for (let seite = 1; ; seite++) {
-      const a = (await this.call('queries', name, { pro_seite: 500, ...abfrage, seite })) as { zeilen: never[]; gesamt: number }
-      yield* a.zeilen
-      gelesen += a.zeilen.length
-      if (a.zeilen.length === 0 || gelesen >= a.gesamt) return
+      const a = (await this.call('queries', name, { per_page: 500, ...params, page: seite })) as { rows: never[]; total: number }
+      yield* a.rows
+      gelesen += a.rows.length
+      if (a.rows.length === 0 || gelesen >= a.total) return
     }
   }
 
-  /** Stores one file unchanged in the Belegablage (bytes: `new Blob([bytes])`); returns `hash` (SHA-256) for beleg.einliefern. */
-  async hochladen(inhalt: Blob, medientyp: string): Promise<{ hash: string; groesse: number; medientyp: string }> {
-    return (await this.send('POST', '/v1/dateien', inhalt, { 'Content-Type': medientyp })).json()
+  /** Stores one file unchanged in the Belegablage (bytes: `new Blob([bytes])`); returns `hash` (SHA-256) for beleg.deliver. */
+  async upload(content: Blob, mediaType: string): Promise<{ hash: string; size: number; mediaType: string }> {
+    return (await this.send('POST', '/v1/files', content, { 'Content-Type': mediaType })).json()
   }
 
-  /** `hochladen` for a file on disk (Node); the media type follows the extension unless given. */
-  async hochladenPfad(pfad: string, medientyp?: string) {
+  /** `upload` for a file on disk (Node); the media type follows the extension unless given. */
+  async uploadPath(path: string, mediaType?: string) {
     const { readFile } = await import('node:fs/promises')
-    const typ = medientyp ?? MEDIENTYPEN[pfad.slice(pfad.lastIndexOf('.')).toLowerCase()]
-    if (!typ) throw new Error(`${pfad}: no media type known; pass medientyp`)
-    return this.hochladen(new Blob([await readFile(pfad)]), typ)
+    const typ = mediaType ?? MEDIENTYPEN[path.slice(path.lastIndexOf('.')).toLowerCase()]
+    if (!typ) throw new Error(`${path}: no media type known; pass mediaType`)
+    return this.upload(new Blob([await readFile(path)]), typ)
   }
 
   /** A file of the instance (an export) by the reference a Command returned. */
-  async datei(ref: string): Promise<Blob> {
-    return (await this.send('GET', `/v1/dateien/${ref}`)).blob()
+  async file(ref: string): Promise<Blob> {
+    return (await this.send('GET', `/v1/files/${ref}`)).blob()
   }
 }
 
 /**
- * Checks one webhook delivery and returns its Event (Web Crypto: Node and browsers). `signatur` is the
+ * Checks one webhook delivery and returns its Event (Web Crypto: Node and browsers). `signature` is the
  * header `Decuma-Signatur` (`t=<unix seconds>,v1=<hex HMAC-SHA256>`), `body` the raw bytes as received.
- * A wrong signature or a delivery older than `toleranz` seconds (replay) rejects.
+ * A wrong signature or a delivery older than `tolerance` seconds (replay) rejects.
  */
-export async function webhookPruefen(
-  geheimnis: string,
-  signatur: string,
+export async function verifyWebhook(
+  secret: string,
+  signature: string,
   body: string | Uint8Array,
-  opts: { jetzt?: number; toleranz?: number } = {},
+  opts: { now?: number; tolerance?: number } = {},
 ): Promise<Event> {
-  const teile = Object.fromEntries(signatur.split(',').map((p) => p.split('=', 2) as [string, string]))
+  const teile = Object.fromEntries(signature.split(',').map((p) => p.split('=', 2) as [string, string]))
   const t = Number(teile.t)
   const hex = teile.v1 ?? ''
   if (!Number.isInteger(t) || !/^([0-9a-f]{2})+$/i.test(hex)) throw new Error('signature header unreadable')
   const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body
   const daten = new Uint8Array([...new TextEncoder().encode(`${t}.`), ...bytes])
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(geheimnis), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
   const erwartet = Uint8Array.from(hex.match(/../g)!, (h) => parseInt(h, 16))
   if (!(await crypto.subtle.verify('HMAC', key, erwartet, daten))) throw new Error('signature mismatch')
-  if (Math.abs((opts.jetzt ?? Date.now() / 1000) - t) > (opts.toleranz ?? 300)) throw new Error('delivery outside the time tolerance')
+  if (Math.abs((opts.now ?? Date.now() / 1000) - t) > (opts.tolerance ?? 300)) throw new Error('delivery outside the time tolerance')
   return JSON.parse(new TextDecoder().decode(bytes))
 }

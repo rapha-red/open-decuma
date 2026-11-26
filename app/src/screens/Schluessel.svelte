@@ -19,10 +19,10 @@
   type K = Schemas['Info'] & { status: 'aktiv' | 'widerrufen' | 'abgelaufen' }
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
   const cols: Col<K>[] = [
-    { key: 'bezeichnung', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.bezeichnung} (${t('schluessel.app')})` : k.bezeichnung) },
-    { key: 'freigabeklassen', label: t('schluessel.darf'), tip: t('term.freigabeklasse.tip'), value: (k) => k.freigabeklassen.map((f) => t(`klasse.${f}` as Key)).join(', ') || t('schluessel.nur_lesen') },
-    { key: 'erstellt_am', label: t('schluessel.erstellt'), sort: true, date: true, value: (k) => datum(k.erstellt_am) },
-    { key: 'gueltig_bis', label: t('schluessel.gueltig_bis'), sort: true, value: (k) => (k.gueltig_bis ? datum(k.gueltig_bis) : t('schluessel.unbegrenzt')) },
+    { key: 'name', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.name} (${t('schluessel.app')})` : k.name) },
+    { key: 'freigabeklassen', label: t('schluessel.darf'), tip: t('term.freigabeklasse.tip'), value: (k) => k.approval_classes.map((f) => t(`klasse.${f}` as Key)).join(', ') || t('schluessel.nur_lesen') },
+    { key: 'created_at', label: t('schluessel.erstellt'), sort: true, date: true, value: (k) => datum(k.created_at) },
+    { key: 'valid_until', label: t('schluessel.gueltig_bis'), sort: true, value: (k) => (k.valid_until ? datum(k.valid_until) : t('schluessel.unbegrenzt')) },
     { key: 'status', label: t('schluessel.status'), options: ['aktiv', 'widerrufen', 'abgelaufen'].map((s) => [s, t(`schluessel.status.${s}` as Key)]), value: (k) => t(`schluessel.status.${k.status}` as Key) },
   ]
 
@@ -54,7 +54,7 @@
     busy = true
     error = null
     try {
-      const r = await command('api_schluessel.anlegen', { bezeichnung: name.trim(), freigabeklassen: klassen, gueltig_bis: bis ? new Date(bis + 'T23:59:59').toISOString() : null })
+      const r = await command('api_key.create', { name: name.trim(), approval_classes: klassen, valid_until: bis ? new Date(bis + 'T23:59:59').toISOString() : null })
       geheim = r.token
       reload++
     } catch (err) {
@@ -76,10 +76,10 @@
   <Empty title={t('schluessel.leer.titel')} text={t('schluessel.leer.text')}><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a></Empty>
 {/if}
 <div class:hidden={anzahl === 0}>
-  <Table label={t('schluessel.titel')} columns={cols} liste="api_schluessel.liste" {reload} onpage={(p) => (anzahl = p.gesamt)}>
+  <Table label={t('schluessel.titel')} columns={cols} liste="api_key.list" {reload} onpage={(p) => (anzahl = p.gesamt)}>
     {#snippet actions(k)}
       {#if k.status === 'aktiv'}
-        <button type="button" class="btn" onclick={() => ((widerruf = k), (frage = true))}>{t('schluessel.widerrufen')}<span class="sr"> {k.bezeichnung}</span></button>
+        <button type="button" class="btn" onclick={() => ((widerruf = k), (frage = true))}>{t('schluessel.widerrufen')}<span class="sr"> {k.name}</span></button>
       {/if}
     {/snippet}
   </Table>
@@ -112,10 +112,10 @@
 
 <Confirm
   bind:open={frage}
-  title={t('schluessel.widerrufen.frage', { name: widerruf?.bezeichnung ?? '' })}
+  title={t('schluessel.widerrufen.frage', { name: widerruf?.name ?? '' })}
   action={t('schluessel.widerrufen')}
   onconfirm={async () => {
-    await command('api_schluessel.widerrufen', { id: widerruf!.id })
+    await command('api_key.revoke', { id: widerruf!.id })
     reload++
     toast(t('schluessel.widerrufen.ok'))
   }}

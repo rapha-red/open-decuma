@@ -1,8 +1,8 @@
 <script lang="ts">
   // Konto > Unternehmen > Daten > Umstieg von anderer Software (prototype route
   // #/konto/unternehmen/umstieg/<schritt>, round v10c): seven steps, each a route with "Zurück" and
-  // its one action. Every step is a Command (umstieg.*); the analysis is the query umstieg.analyse,
-  // and applying needs a person (umstieg.anwenden, needs_human for programs).
+  // its one action. Every step is a Command (umstieg.*); the analysis is the query migration.analysis,
+  // and applying needs a person (migration.apply, needs_human for programs).
   import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { geld } from '../lib/buch'
@@ -36,23 +36,23 @@
   const w = $state({ quelle: 'datev' as (typeof QUELLEN)[number], art: 'laufendes_jahr' as 'jahresbeginn' | 'laufendes_jahr', monat: Math.max(1, Number(heute().slice(5, 7)) - 1) })
 
   async function laden() {
-    const l = (await query('umstieg.liste', {})) as Schemas['UmstiegKurz'][]
-    id = l.find((u) => u.zustand !== 'zurueckgenommen')?.umstieg_id ?? null
-    a = id ? await query('umstieg.analyse', { umstieg_id: id }) : null
+    const l = (await query('migration.list', {})) as Schemas['UmstiegKurz'][]
+    id = l.find((u) => u.state !== 'zurueckgenommen')?.umstieg_id ?? null
+    a = id ? await query('migration.analysis', { umstieg_id: id }) : null
     // One answer form per Rückfrage, prepared here: the template only reads it.
-    for (const q of a?.rueckfragen ?? []) antwort[q.art + q.schluessel] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '' }
+    for (const q of a?.questions ?? []) antwort[q.kind + q.schluessel] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '' }
   }
   $effect(() => {
     laden().catch((e) => (error = e))
-    query('steuerschluessel.gueltig', { datum: heute() }).then((r) => (schluessel = (r as unknown as { eintraege: { schluessel: string; bezeichnung: string }[] }).eintraege), () => {})
+    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.eintraege), () => {})
   })
 
-  async function tun(f: () => Promise<{ warnungen?: Warnung[] } | unknown>, ok?: string) {
+  async function tun(f: () => Promise<{ warnings?: Warnung[] } | unknown>, ok?: string) {
     busy = true
     error = null
     try {
-      const r = (await f()) as { warnungen?: Warnung[] }
-      warnungen = r?.warnungen ?? []
+      const r = (await f()) as { warnings?: Warnung[] }
+      warnungen = r?.warnings ?? []
       await laden()
       if (ok) toast(ok)
       return true
@@ -68,7 +68,7 @@
   const beginn = $derived(w.art === 'jahresbeginn' ? `${jahr}-01-01` : `${jahr}-${String(w.monat + 1).padStart(2, '0')}-01`)
   async function anlegen() {
     if (id) return zu('hochladen')
-    if (await tun(() => command('umstieg.anlegen', { art: w.art, beginn }))) zu('hochladen')
+    if (await tun(() => command('migration.create', { kind: w.art, start: beginn }))) zu('hochladen')
   }
 
   // ---- 3: upload ----
@@ -91,24 +91,24 @@
       let last: unknown = {}
       for (const f of files) {
         const kopf = new TextDecoder('windows-1252').decode((await f.slice(0, 8).arrayBuffer()) as ArrayBuffer)
-        if (/^(﻿|ï»¿)?"?(EXTF|DTVF)/.test(kopf)) last = await command('umstieg.datei_hinzufuegen', { umstieg_id: id!, name: f.name, inhalt: await b64(f) })
-        else last = await command('umstieg.salden_setzen', { umstieg_id: id!, art: 'stichtag', salden: salden(await f.text()) as never })
+        if (/^(﻿|ï»¿)?"?(EXTF|DTVF)/.test(kopf)) last = await command('migration.add_file', { umstieg_id: id!, name: f.name, content: await b64(f) })
+        else last = await command('migration.set_balances', { umstieg_id: id!, kind: 'stichtag', salden: salden(await f.text()) as never })
       }
       return last
     })
   }
-  async function beantworten(q: Analyse['rueckfragen'][number]) {
-    const x = antwort[q.art + q.schluessel]
-    if (q.art === 'bu') await tun(() => command('umstieg.zuordnen', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null } as never))
-    else if (q.art === 'konto_steuer') await tun(() => command('umstieg.zuordnen', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null } as never))
-    else if (q.art === 'konto') await tun(() => command('umstieg.konto_festlegen', { umstieg_id: id!, konto: q.schluessel, art: x.art, bezeichnung: x.bez }))
-    else await tun(() => command('umstieg.zeile_beantworten', { umstieg_id: id!, datei: q.datei!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? x.steuer.replace(',', '.') : null } as never))
+  async function beantworten(q: Analyse['questions'][number]) {
+    const x = antwort[q.kind + q.schluessel]
+    if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null }))
+    else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null }))
+    else if (q.kind === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.schluessel, kind: x.art, name: x.bez }))
+    else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? x.steuer.replace(',', '.') : null }))
   }
-  const fertigGeladen = $derived(!!a && a.dateien.length > 0 && a.rueckfragen.length === 0 && a.probleme.length === 0)
+  const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
 
   // ---- 4: balances ----
   const grund = $state<Record<string, string>>({})
-  const abw = $derived(a?.salden.filter((z) => z.zustand !== 'gleich') ?? [])
+  const abw = $derived(a?.salden.filter((z) => z.state !== 'gleich') ?? [])
   const offen = $derived(a?.offene_differenzen ?? 0)
 
   // ---- 5: Meldungen ----
@@ -123,10 +123,10 @@
         .map(([k, v]) => [k, v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v]),
     )
   async function melden(meldung: string, art: 'extern_abgegeben' | 'nicht_abgegeben') {
-    const p = art === 'nicht_abgegeben' ? { umstieg_id: id!, meldung, antwort: art } : { umstieg_id: id!, meldung, antwort: art, uebermittelt_am: ext.am, transferticket: ext.ticket, werte: werte(ext.werte) }
-    if (await tun(() => command('umstieg.meldung_beantworten', p))) erfassen = ''
+    const p = art === 'nicht_abgegeben' ? { umstieg_id: id!, meldung, answer: art } : { umstieg_id: id!, meldung, answer: art, transmitted_on: ext.am, transferticket: ext.ticket, werte: werte(ext.werte) }
+    if (await tun(() => command('migration.answer_filing', p))) erfassen = ''
   }
-  const fehlt = $derived(a?.meldungen.filter((m) => !m.antwort).length ?? 0)
+  const fehlt = $derived(a?.meldungen.filter((m) => !m.answer).length ?? 0)
   const zeitraum = (m: string) => {
     const [, y, x] = m.split('-')
     return x.startsWith('Q') ? `${x}/${y}` : `${monat(Number(x))} ${y}`
@@ -135,15 +135,15 @@
   // ---- 6: apply ----
   let frage = $state(false)
   let zurueckFrage = $state(false)
-  const angewendet = $derived(a?.zustand === 'angewendet')
+  const angewendet = $derived(a?.state === 'angewendet')
   async function anwenden() {
-    const r = await command('umstieg.anwenden', { umstieg_id: id!, analyse_hash: a!.analyse_hash })
-    warnungen = r.warnungen ?? []
+    const r = await command('migration.apply', { umstieg_id: id!, analyse_hash: a!.analyse_hash })
+    warnungen = r.warnings ?? []
     await laden()
     toast(t('um.f.done'))
   }
   async function zuruecknehmen() {
-    await command('umstieg.zuruecknehmen', { umstieg_id: id! })
+    await command('migration.roll_back', { umstieg_id: id! })
     await laden()
     toast(t('um.f.undone'))
   }
@@ -206,29 +206,29 @@
         <ul class="quiet"><li>{t('um.c.d.stapel')}</li><li>{t('um.c.d.susa')}</li></ul>
         <label class="btn primary">{t('um.c.waehlen')}<input class="sr" type="file" multiple accept=".csv,.txt" onchange={dateien} disabled={busy || angewendet} /></label>
       </div>
-      {#if a.dateien.length}
+      {#if a.files.length}
         <p class="state">{t('um.c.ok')}</p>
         <dl class="kv">
-          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.dateien as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link" onclick={() => tun(() => command('umstieg.datei_entfernen', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
-          <div><dt>{t('um.c.zeitraum')}</dt><dd>{datum(a.dateien[0].von)} – {datum(a.dateien[a.dateien.length - 1].bis)}</dd></div>
+          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.files as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link" onclick={() => tun(() => command('migration.remove_file', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
+          <div><dt>{t('um.c.zeitraum')}</dt><dd>{datum(a.files[0].von)} – {datum(a.files[a.files.length - 1].bis)}</dd></div>
           <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
           <div><dt>{t('um.c.kontenrahmen')}</dt><dd>{a.kontenrahmen}</dd></div>
           {#if a.neue_konten.length}<div><dt>{t('um.c.neue')}</dt><dd>{a.neue_konten.join(', ')}</dd></div>{/if}
           <div><dt>{t('um.c.susa')}</dt><dd>{a.salden.length ? t('um.c.susa.ok', { n: a.salden.filter((z) => z.alt !== null).length }) : t('um.c.susa.fehlt')}</dd></div>
         </dl>
       {/if}
-      {#if a.rueckfragen.length}
+      {#if a.questions.length}
         <h3>{t('um.c.fragen')}</h3>
         <p class="quiet">{t('um.c.fragen.line')}</p>
         <ul class="rows">
-          {#each a.rueckfragen as q (q.art + q.schluessel + (q.zeile ?? ''))}
-            {@const x = antwort[q.art + q.schluessel]}
+          {#each a.questions as q (q.kind + q.schluessel + (q.zeile ?? ''))}
+            {@const x = antwort[q.kind + q.schluessel]}
             <li>
-              <span>{q.datei ? t('um.c.zeile', { datei: q.datei, zeile: q.zeile ?? '' }) + ': ' : ''}{q.text}</span>
+              <span>{q.file ? t('um.c.zeile', { datei: q.file, zeile: q.zeile ?? '' }) + ': ' : ''}{q.text}</span>
               <span class="antwort">
-                {#if q.art === 'bu' || q.art === 'konto_steuer'}
+                {#if q.kind === 'bu' || q.kind === 'konto_steuer'}
                   <select aria-label={t('um.c.schluessel')} bind:value={x.k}><option value="">{t('um.c.ohne')}</option>{#each schluessel as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}</select>
-                {:else if q.art === 'konto'}
+                {:else if q.kind === 'konto'}
                   <select aria-label={t('um.c.art')} bind:value={x.art}>{#each ARTEN as k (k)}<option value={k}>{t(`um.ka.${k}` as Key)}</option>{/each}</select>
                   <input class="input" aria-label={t('um.c.bezeichnung')} placeholder={t('um.c.bezeichnung')} bind:value={x.bez} />
                 {:else}
@@ -241,9 +241,9 @@
           {/each}
         </ul>
       {/if}
-      {#if a.probleme.length}
+      {#if a.problems.length}
         <h3>{t('um.c.probleme')}</h3>
-        <ul class="rows">{#each a.probleme as p, n (n)}<li><span>{p.zeile ? t('um.c.zeile', { datei: p.datei, zeile: p.zeile }) + ': ' : ''}{p.text}</span><span class="quiet">{p.naechster_schritt}</span></li>{/each}</ul>
+        <ul class="rows">{#each a.problems as p, n (n)}<li><span>{p.zeile ? t('um.c.zeile', { datei: p.file, zeile: p.zeile }) + ': ' : ''}{p.text}</span><span class="quiet">{p.next_step}</span></li>{/each}</ul>
       {/if}
       <div class="fuss"><button class="btn" onclick={() => zu('zeitpunkt')}>{t('um.zurueck')}</button><button class="btn primary" disabled={!fertigGeladen} onclick={() => zu('salden')}>{t('um.weiter')}</button></div>
     </section>
@@ -254,17 +254,17 @@
       <div class="tbl" role="table" aria-label={t('um.d.h')}>
         <div class="tr th" role="row"><span role="columnheader">{t('um.d.konto')}</span><span role="columnheader" class="num">{t('um.d.alt')}</span><span role="columnheader" class="num">{t('um.d.neu')}</span><span role="columnheader" class="num">{t('um.d.diff')}</span><span role="columnheader">{t('um.d.stand')}</span></div>
         {#each a.salden as z (z.konto)}
-          <div class="tr" class:abw={z.zustand !== 'gleich'} role="row">
-            <span role="cell"><span class="mono">{z.konto}</span> {z.bezeichnung ?? ''}</span>
+          <div class="tr" class:abw={z.state !== 'gleich'} role="row">
+            <span role="cell"><span class="mono">{z.konto}</span> {z.name ?? ''}</span>
             <span role="cell" class="num" data-label={t('um.d.alt')}>{z.alt === null ? '–' : geld(z.alt)}</span>
             <span role="cell" class="num" data-label={t('um.d.neu')}>{geld(z.neu)}</span>
-            <span role="cell" class="num" data-label={t('um.d.diff')}>{z.zustand === 'gleich' ? '–' : geld(z.differenz)}</span>
+            <span role="cell" class="num" data-label={t('um.d.diff')}>{z.state === 'gleich' ? '–' : geld(z.difference)}</span>
             <span role="cell">
-              {#if z.zustand === 'gleich'}<span class="state">{t('um.d.stimmt')}</span>
-              {:else if z.zustand === 'akzeptiert'}<span class="state">{t('um.d.akzeptiert')}: {z.begruendung}</span>
+              {#if z.state === 'gleich'}<span class="state">{t('um.d.stimmt')}</span>
+              {:else if z.state === 'akzeptiert'}<span class="state">{t('um.d.akzeptiert')}: {z.rationale}</span>
               {:else}
                 <span class="state attn">{t('um.d.weicht')}</span>
-                <span class="grund"><input class="input" aria-label={t('um.d.grund', { konto: z.konto })} placeholder={t('um.d.grund.ph')} bind:value={grund[z.konto]} /><button class="btn" disabled={busy || !grund[z.konto]?.trim()} onclick={() => tun(() => command('umstieg.differenz_akzeptieren', { umstieg_id: id!, konto: z.konto, begruendung: grund[z.konto].trim() }))}>{t('um.d.akzeptieren')}</button></span>
+                <span class="grund"><input class="input" aria-label={t('um.d.grund', { konto: z.konto })} placeholder={t('um.d.grund.ph')} bind:value={grund[z.konto]} /><button class="btn" disabled={busy || !grund[z.konto]?.trim()} onclick={() => tun(() => command('migration.accept_difference', { umstieg_id: id!, konto: z.konto, rationale: grund[z.konto].trim() }))}>{t('um.d.akzeptieren')}</button></span>
               {/if}
             </span>
           </div>
@@ -288,8 +288,8 @@
               <span role="cell" class="num">{geld(m.umsatzsteuer)}</span>
               <span role="cell" class="num">{geld(m.vorsteuer)}</span>
               <span role="cell">
-                {#if m.antwort}
-                  <span class="state">{t(m.antwort === 'nicht_abgegeben' ? 'um.e.nicht' : m.antwort === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern')}</span>
+                {#if m.answer}
+                  <span class="state">{t(m.answer === 'nicht_abgegeben' ? 'um.e.nicht' : m.answer === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern')}</span>
                 {:else if erfassen === m.meldung}
                   <span class="extern">
                     <label class="field"><span>{t('um.e.am')}</span><input type="date" bind:value={ext.am} /></label>
@@ -314,22 +314,22 @@
     <section>
       <h3>{t(angewendet ? 'um.f.h.done' : 'um.f.h')}</h3>
       <dl class="kv">
-        <div><dt>{t('um.f.stichtag')}</dt><dd>{t(a.art === 'jahresbeginn' ? 'um.b.beginn' : 'um.b.laufend')}, {datum(a.stichtag)}</dd></div>
+        <div><dt>{t('um.f.stichtag')}</dt><dd>{t(a.kind === 'jahresbeginn' ? 'um.b.beginn' : 'um.b.laufend')}, {datum(a.stichtag)}</dd></div>
         <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
         <div><dt>{t('um.f.abw')}</dt><dd>{abw.length ? t('um.f.abw.v', { n: abw.length, m: abw.length - offen }) : t('um.d.gleich')}</dd></div>
-        <div><dt>{t('um.f.meldungen')}</dt><dd>{a.meldungen.map((m) => `${zeitraum(m.meldung)}: ${m.antwort ? t(m.antwort === 'nicht_abgegeben' ? 'um.e.nicht' : m.antwort === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern') : '–'}`).join(' · ') || '–'}</dd></div>
+        <div><dt>{t('um.f.meldungen')}</dt><dd>{a.meldungen.map((m) => `${zeitraum(m.meldung)}: ${m.answer ? t(m.answer === 'nicht_abgegeben' ? 'um.e.nicht' : m.answer === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern') : '–'}`).join(' · ') || '–'}</dd></div>
       </dl>
       {#if angewendet}
         <p class="note ok"><strong>{t('um.f.ergebnis', { n: a.buchungen })}</strong></p>
         <p class="quiet">{t('um.f.undo.line1')} <button class="link" onclick={() => (zurueckFrage = true)}>{t('um.f.undo')}</button></p>
-      {:else if !a.bereit}
-        <p class="note attn">{t('um.f.fehlt')} {#if a.rueckfragen.length || a.probleme.length}<a href={`#${BASIS}/hochladen`}>{t('um.s.hochladen')}</a>{/if} {#if offen || !a.salden.length}<a href={`#${BASIS}/salden`}>{t('um.s.salden')}</a>{/if} {#if fehlt}<a href={`#${BASIS}/meldungen`}>{t('um.s.meldungen')}</a>{/if}</p>
+      {:else if !a.ready}
+        <p class="note attn">{t('um.f.fehlt')} {#if a.questions.length || a.problems.length}<a href={`#${BASIS}/hochladen`}>{t('um.s.hochladen')}</a>{/if} {#if offen || !a.salden.length}<a href={`#${BASIS}/salden`}>{t('um.s.salden')}</a>{/if} {#if fehlt}<a href={`#${BASIS}/meldungen`}>{t('um.s.meldungen')}</a>{/if}</p>
       {:else}
         <p class="note">{t('um.f.line')}</p>
       {/if}
       <p class="quiet">{t('um.f.api')}</p>
       <div class="fuss"><button class="btn" onclick={() => zu('meldungen')}>{t('um.zurueck')}</button>
-        {#if angewendet}<button class="btn primary" onclick={() => zu('nacharbeit')}>{t('um.f.weiter')}</button>{:else}<button class="btn primary" disabled={!a.bereit} onclick={() => (frage = true)}>{t('um.f.do')}</button>{/if}
+        {#if angewendet}<button class="btn primary" onclick={() => zu('nacharbeit')}>{t('um.f.weiter')}</button>{:else}<button class="btn primary" disabled={!a.ready} onclick={() => (frage = true)}>{t('um.f.do')}</button>{/if}
       </div>
     </section>
     <Confirm bind:open={frage} title={t('um.f.q')} action={t('um.f.do')} onconfirm={anwenden}><p>{t('um.f.q.line', { n: a.buchungen, date: datum(a.stichtag) })}</p></Confirm>
@@ -339,14 +339,14 @@
       <h3>{t('um.g.h')}</h3>
       <p class="quiet">{t('um.g.line')}</p>
       <ul class="rows checkliste">
-        {#each a.checkliste as p (p.punkt)}
+        {#each a.checklist as p (p.punkt)}
           <li>
             <span><strong>{t(`um.g.${p.punkt}` as Key)}</strong></span>
-            <span class="state">{t(p.zustand === 'erledigt' ? 'um.g.erledigt' : p.zustand === 'spaeter' ? 'um.g.spaeter' : 'um.g.offen')}</span>
+            <span class="state">{t(p.state === 'erledigt' ? 'um.g.erledigt' : p.state === 'spaeter' ? 'um.g.spaeter' : 'um.g.offen')}</span>
             <span class="antwort">
               <a class="btn" href={p.link}>{t('um.g.oeffnen')}</a>
-              {#if p.zustand !== 'erledigt'}<button class="btn" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'erledigt' }))}>{t('um.g.erledigt.do')}</button>{/if}
-              {#if p.zustand === 'offen'}<button class="btn" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'spaeter' }))}>{t('um.g.spaeter')}</button>{/if}
+              {#if p.state !== 'erledigt'}<button class="btn" disabled={busy} onclick={() => tun(() => command('migration.set_checklist', { umstieg_id: id!, punkt: p.punkt, state: 'erledigt' }))}>{t('um.g.erledigt.do')}</button>{/if}
+              {#if p.state === 'offen'}<button class="btn" disabled={busy} onclick={() => tun(() => command('migration.set_checklist', { umstieg_id: id!, punkt: p.punkt, state: 'spaeter' }))}>{t('um.g.spaeter')}</button>{/if}
             </span>
           </li>
         {/each}

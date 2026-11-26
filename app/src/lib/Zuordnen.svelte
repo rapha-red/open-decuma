@@ -15,13 +15,13 @@
   $effect(() => {
     if (!open) return
     const q = suche
-    liste<Bu>('journal.liste', { q: q || undefined, filter: { art: 'buchung' }, sort: '-nummer', seite: 1, pro: 25 }).then(
+    liste<Bu>('journal.list', { q: q || undefined, filter: { kind: 'buchung' }, sort: '-number', seite: 1, pro: 25 }).then(
       (p) => (treffer = p.rows.filter((b) => !b.storniert_durch)),
       () => (treffer = []),
     )
   })
   async function zuordnen() {
-    await command('beleg.zuordnen', { beleg_id: belegId, buchung_id: gewaehlt })
+    await command('beleg.assign', { beleg_id: belegId, buchung_id: gewaehlt })
     ondone()
   }
 </script>
@@ -33,7 +33,7 @@
     {#each treffer as b (b.buchung_id)}
       <label class="option" class:on={gewaehlt === b.buchung_id}>
         <input type="radio" name="zuordnen" value={b.buchung_id} bind:group={gewaehlt} />
-        <span><span class="option-label">{t('buchung.nummer', { n: b.nummer })} · {b.text}</span><span class="quiet">{datum(b.datum)} · {geld(b.soll)}</span></span>
+        <span><span class="option-label">{t('buchung.nummer', { n: b.number })} · {b.text}</span><span class="quiet">{datum(b.date)} · {geld(b.soll)}</span></span>
       </label>
     {:else}
       <p class="quiet">{t('zuordnen.keine')}</p>

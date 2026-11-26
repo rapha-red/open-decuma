@@ -76,6 +76,7 @@ pub struct Berichtsabfrage {
     #[serde(default)]
     pub form: Form,
     #[serde(default)]
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
     #[serde(default)]
     pub format: Format,
@@ -98,16 +99,20 @@ pub struct Hinweis {
     pub code: String,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "count")]
     pub anzahl: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct KontenrahmenKurz {
     pub kennung: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
 }
 
@@ -115,14 +120,17 @@ pub struct KontenrahmenKurz {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kopf {
     pub betrieb_id: Uuid,
+    #[serde(rename = "period")]
     pub zeitraum: Zeitraum,
     pub vergleich: Option<Zeitraum>,
     pub kontenrahmen: KontenrahmenKurz,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<Hinweis>,
     pub letzte_buchung: Option<NaiveDate>,
     /// With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).
     pub csv: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "file")]
     pub datei: Option<decuma_commands::export::Datei>,
 }
 
@@ -390,7 +398,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
         if !da {
             return Err(Error::new(Code::NotFound, "no such Kostenstelle")
                 .de("Diese Kostenstelle gibt es nicht.")
-                .next("List the Kostenstellen first (kostenstelle.liste).")
+                .next("List the Kostenstellen first (cost_center.list).")
                 .next_de("Lies zuerst die Kostenstellen."));
         }
     }
@@ -646,6 +654,7 @@ async fn bilanz_fuer_rechtsform(ctx: &mut Ctx) -> Result<(), Error> {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct KontoWert {
     pub konto: Option<String>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: Betrag,
     pub vergleich: Betrag,
@@ -657,11 +666,14 @@ pub struct KontoWert {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Knoten {
     pub position: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub norm: String,
+    #[serde(rename = "level")]
     pub ebene: u8,
     pub wert: Betrag,
     pub vergleich: Betrag,
+    #[serde(rename = "total")]
     pub summe: bool,
     pub kinder: Vec<Knoten>,
     pub konten: Vec<KontoWert>,
@@ -783,6 +795,7 @@ const BAUM_CSV: &[&str] = &["seite", "position", "bezeichnung", "konto", "wert",
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SusaZeile {
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub position: Option<String>,
     pub anfangswert: Betrag,
@@ -803,7 +816,9 @@ pub struct SusaSumme {
 pub struct SusaAusgabe {
     #[serde(flatten)]
     pub kopf: Kopf,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<SusaZeile>,
+    #[serde(rename = "total")]
     pub summe: SusaSumme,
     /// Soll minus Haben of the Erfolgskonten of earlier Wirtschaftsjahre that no Buchung carried
     /// forward (no SuSa row); with it the opening values add up to zero.
@@ -859,7 +874,7 @@ pub fn susa(b: &Basis) -> (Vec<SusaZeile>, SusaSumme, Betrag) {
 pub struct Susa;
 
 impl Command for Susa {
-    const NAME: &'static str = "bericht.susa";
+    const NAME: &'static str = "report.trial_balance";
     const DESCRIPTION: &'static str =
         "Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.";
     const KIND: Kind = Kind::Query;
@@ -936,6 +951,7 @@ pub struct GuvAusgabe {
     pub kopf: Kopf,
     pub form: Form,
     pub knoten: Vec<Knoten>,
+    #[serde(rename = "result")]
     pub ergebnis: Betrag,
     pub ergebnis_vergleich: Betrag,
     /// Booked Erfolgskonten without a position (also in `hinweise`).
@@ -1031,7 +1047,7 @@ pub fn guv_baum(b: &Basis, form: Form) -> (Vec<Knoten>, Betrag, Betrag, Vec<Kont
 pub struct Guv;
 
 impl Command for Guv {
-    const NAME: &'static str = "bericht.guv";
+    const NAME: &'static str = "report.profit_and_loss";
     const DESCRIPTION: &'static str = "Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison.";
     const KIND: Kind = Kind::Query;
     type Payload = Berichtsabfrage;
@@ -1086,7 +1102,7 @@ impl Command for Guv {
 pub struct Ergebnis {
     pub wert: Betrag,
     pub vergleich: Betrag,
-    /// The GuV of the range that makes the result of the year: the link to bericht.guv.
+    /// The GuV of the range that makes the result of the year: the link to report.profit_and_loss.
     pub guv: Zeitraum,
 }
 
@@ -1104,8 +1120,11 @@ pub struct BilanzAusgabe {
     pub summe_aktiva_vergleich: Betrag,
     pub summe_passiva_vergleich: Betrag,
     /// Aktiva equal Passiva to the cent.
+    #[serde(rename = "checked")]
     pub geprueft: bool,
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
+    #[serde(rename = "result")]
     pub ergebnis: Ergebnis,
 }
 
@@ -1390,10 +1409,10 @@ pub fn ohne_position_pruefen(b: &Basis, ohne: &[String]) -> Result<(), Error> {
     let (next, next_de) = if wege.is_empty() {
         (
             format!(
-                "Rebook them by Storno and a new Buchung on a Konto with a position (kontenplan.lesen shows the positions): {liste}."
+                "Rebook them by Storno and a new Buchung on a Konto with a position (chart_of_accounts.get shows the positions): {liste}."
             ),
             format!(
-                "Buche sie per Storno und neuer Buchung auf ein Konto mit Posten um (kontenplan.lesen zeigt die Posten): {liste}."
+                "Buche sie per Storno und neuer Buchung auf ein Konto mit Posten um (chart_of_accounts.get zeigt die Posten): {liste}."
             ),
         )
     } else {
@@ -1521,7 +1540,7 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
 pub struct Bilanz;
 
 impl Command for Bilanz {
-    const NAME: &'static str = "bericht.bilanz";
+    const NAME: &'static str = "report.balance_sheet";
     const DESCRIPTION: &'static str = "Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva.";
     const KIND: Kind = Kind::Query;
     type Payload = Berichtsabfrage;
@@ -1644,7 +1663,9 @@ pub struct BwaRegel {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BwaZeile {
     pub zeile: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "kind")]
     pub art: String,
     pub wert: Betrag,
     pub kumuliert: Betrag,
@@ -1659,8 +1680,10 @@ pub struct BwaAusgabe {
     #[serde(flatten)]
     pub kopf: Kopf,
     pub schema: KontenrahmenKurz,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<BwaZeile>,
     /// The last row.
+    #[serde(rename = "result")]
     pub ergebnis: Betrag,
     /// The result of the GuV of the same period: equal to `ergebnis` to the cent.
     pub ergebnis_guv: Betrag,
@@ -1771,7 +1794,7 @@ pub fn bwa(b: &Basis, schema: &[BwaRegel]) -> (Vec<BwaZeile>, Betrag, Betrag) {
 pub struct Bwa;
 
 impl Command for Bwa {
-    const NAME: &'static str = "bericht.bwa";
+    const NAME: &'static str = "report.bwa";
     const DESCRIPTION: &'static str = "The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten.";
     const KIND: Kind = Kind::Query;
     type Payload = Berichtsabfrage;
@@ -1813,13 +1836,18 @@ impl Command for Bwa {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KostenstellenZeile {
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "archived")]
     pub archiviert: bool,
     /// Signed as they enter the result: revenue positive, cost negative.
     pub ertrag: Betrag,
     pub aufwand: Betrag,
+    #[serde(rename = "result")]
     pub ergebnis: Betrag,
     pub ergebnis_vergleich: Betrag,
     pub konten: Vec<KontoWert>,
@@ -1829,13 +1857,14 @@ pub struct KostenstellenZeile {
 pub struct KostenstellenAusgabe {
     #[serde(flatten)]
     pub kopf: Kopf,
+    #[serde(rename = "cost_centers")]
     pub kostenstellen: Vec<KostenstellenZeile>,
 }
 
 pub struct Kostenstellen;
 
 impl Command for Kostenstellen {
-    const NAME: &'static str = "bericht.kostenstellen";
+    const NAME: &'static str = "report.cost_centers";
     const DESCRIPTION: &'static str =
         "Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.";
     const KIND: Kind = Kind::Query;
@@ -1934,13 +1963,16 @@ impl Command for Kostenstellen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bestandskonto {
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     pub saldo: Betrag,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bestand {
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub konten: Vec<Bestandskonto>,
 }
@@ -1959,8 +1991,11 @@ pub struct Woche {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zahlungsposten {
     /// forderung, verbindlichkeit or meldung.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub text: String,
     pub posten_id: Option<Uuid>,
@@ -1971,6 +2006,7 @@ pub struct Zahlungsposten {
 pub struct LiquiditaetAusgabe {
     #[serde(flatten)]
     pub kopf: Kopf,
+    #[serde(rename = "today")]
     pub heute: NaiveDate,
     pub letzte_bankdaten: Option<NaiveDate>,
     pub bestand: Bestand,
@@ -2005,7 +2041,7 @@ fn liquide(b: &Basis, tag: NaiveDate) -> Betrag {
 pub struct Liquiditaet;
 
 impl Command for Liquiditaet {
-    const NAME: &'static str = "bericht.liquiditaet";
+    const NAME: &'static str = "report.liquidity";
     const DESCRIPTION: &'static str = "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.";
     const KIND: Kind = Kind::Query;
     type Payload = Berichtsabfrage;
@@ -2058,7 +2094,7 @@ impl Command for Liquiditaet {
         for seite in 1.. {
             let l = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
                 serde_json::from_value(serde_json::json!({
-                    "bis": heute, "filter": {"zustand": ["offen"]}, "pro_seite": 500, "seite": seite
+                    "bis": heute, "filter": {"state": ["offen"]}, "per_page": 500, "page": seite
                 }))
                 .map_err(internal)?,
                 ctx,
@@ -2072,9 +2108,9 @@ impl Command for Liquiditaet {
         }
         for p in offen.into_iter().filter(|p| eigene.contains(&p.buchung_id)) {
             let v = serde_json::to_value(&p).map_err(internal)?;
-            let art = v["art"].as_str().unwrap_or_default().to_string();
-            let rest: Betrag = serde_json::from_value(v["rest"].clone()).map_err(internal)?;
-            let datum: NaiveDate = serde_json::from_value(v["datum"].clone()).map_err(internal)?;
+            let art = v["kind"].as_str().unwrap_or_default().to_string();
+            let rest: Betrag = serde_json::from_value(v["remainder"].clone()).map_err(internal)?;
+            let datum: NaiveDate = serde_json::from_value(v["date"].clone()).map_err(internal)?;
             posten.push(Zahlungsposten {
                 art,
                 datum: datum.max(start),
@@ -2193,6 +2229,7 @@ pub struct Kennzahl {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Kennzahlen {
     pub umsatz: Kennzahl,
+    #[serde(rename = "result")]
     pub ergebnis: Kennzahl,
     pub liquiditaet: Kennzahl,
     pub offene_forderungen: Kennzahl,
@@ -2201,9 +2238,11 @@ pub struct Kennzahlen {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AuswertungMonat")]
 pub struct Monat {
+    #[serde(rename = "month")]
     pub monat: String,
     pub ertrag: Betrag,
     pub aufwand: Betrag,
+    #[serde(rename = "result")]
     pub ergebnis: Betrag,
     pub liquiditaet: Betrag,
 }
@@ -2211,7 +2250,9 @@ pub struct Monat {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Groesste {
     pub konto: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     pub wert: Betrag,
 }
@@ -2229,6 +2270,7 @@ pub struct UmsatzsteuerZeitraum {
     pub von: NaiveDate,
     pub bis: NaiveDate,
     pub zahllast: Betrag,
+    #[serde(rename = "state")]
     pub zustand: String,
     /// The running Voranmeldungszeitraum: "Stand heute".
     pub stand_heute: bool,
@@ -2239,6 +2281,7 @@ pub struct UebersichtAusgabe {
     #[serde(flatten)]
     pub kopf: Kopf,
     pub kennzahlen: Kennzahlen,
+    #[serde(rename = "months")]
     pub monate: Vec<Monat>,
     pub groesste_ertraege: Vec<Groesste>,
     pub groesste_aufwendungen: Vec<Groesste>,
@@ -2248,7 +2291,7 @@ pub struct UebersichtAusgabe {
 
 pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
     <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
-        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"zustand": ["offen", "guthaben"]}}))
+        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"state": ["offen", "guthaben"]}}))
             .map_err(internal)?,
         ctx,
     )
@@ -2266,7 +2309,7 @@ fn kennzahl(wert: Betrag, vergleich: Betrag) -> Kennzahl {
 pub struct Uebersicht;
 
 impl Command for Uebersicht {
-    const NAME: &'static str = "bericht.uebersicht";
+    const NAME: &'static str = "report.overview";
     const DESCRIPTION: &'static str = "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.";
     const KIND: Kind = Kind::Query;
     type Payload = Berichtsabfrage;

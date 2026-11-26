@@ -17,7 +17,7 @@
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { kategorie: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, kostenstelle_id: z.kostenstelle || undefined }
+    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, cost_center_id: z.kostenstelle || undefined }
   }
 </script>
 
@@ -88,8 +88,8 @@
   const summe = (k: 'netto' | 'steuer' | 'brutto') => zeilen.reduce((a, z) => a + (cent(z[k]) ?? 0), 0)
   const kat = (k: string) => liste.find((x) => x.schluessel === k)
   // The Kostenstelle of a line is offered once one exists (active ones only).
-  let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
-  query('kostenstelle.liste', { filter: { zustand: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
+  let kostenstellen = $state<{ cost_center_id: string; number: string; name: string }[]>([])
+  query('cost_center.list', { filter: { state: ['aktiv'] }, per_page: 100 }).then((r) => (kostenstellen = r.rows as typeof kostenstellen), () => {})
 </script>
 
 {#each zeilen as z, i (i)}
@@ -133,7 +133,7 @@
         <span>{t('kst')}</span>
         <select bind:value={z.kostenstelle}>
           <option value="">{t('kst.ohne')}</option>
-          {#each kostenstellen as k (k.kostenstelle_id)}<option value={k.kostenstelle_id}>{k.nummer} {k.bezeichnung}</option>{/each}
+          {#each kostenstellen as k (k.cost_center_id)}<option value={k.cost_center_id}>{k.number} {k.name}</option>{/each}
         </select>
       </label>
     {/if}

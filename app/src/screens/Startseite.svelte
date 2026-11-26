@@ -31,12 +31,12 @@
   let schrittDa = $state(false)
   let fristenDa = $state(false)
   if (app.mandant)
-    Promise.all([query('mandant.lesen', {}), bereitschaft()]).then(
+    Promise.all([query('mandant.get', {}), bereitschaft()]).then(
       ([i, b]) => ((info = i), (bereit = b), (schrittDa = true)),
       (e) => ((error = e), (schrittDa = true)),
     )
   if (app.mandant && !privat()) bestaetigungenLaden().catch(() => {})
-  const erste = $derived(bereit.find((b) => !b.bereit) ?? bereit[0])
+  const erste = $derived(bereit.find((b) => !b.ready) ?? bereit[0])
 
   // The three most urgent Fristen with the state of their Meldung, and the most urgent Meldung as the
   // "Nächster Schritt". Overdue ones first (several overdue ones as one row that leads to the
@@ -46,14 +46,14 @@
   let meldungSchritt = $state<Schritt | null>(null)
   if (app.mandant && !privat()) {
     const j = Number(heute().slice(0, 4))
-    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('fristen.liste', { jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
+    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('frist.list', { year: jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
       ([l, ...fs]) => {
-        const zeilen = l.zeilen
-        meldungSchritt = l.naechster_schritt && !['keiner', 'zahlen', 'erstattung'].includes(l.naechster_schritt.code) && !freigabeFremd(l.naechster_schritt) ? l.naechster_schritt : null
+        const zeilen = l.rows
+        meldungSchritt = l.next_step && !['keiner', 'zahlen', 'erstattung'].includes(l.next_step.code) && !freigabeFremd(l.next_step) ? l.next_step : null
         const offen = fs
           .flat()
           .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
-          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
+          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.state !== 'uebermittelt' && z?.state !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
           .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
         ueberfaellig = offen.filter(({ f }) => f.lage === 'abgelaufen')
         const kommend = offen.filter(({ f }) => f.lage !== 'abgelaufen')
@@ -66,7 +66,7 @@
   const tag = (iso: string) => new Intl.DateTimeFormat(lang() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso + 'T00:00:00'))
   const offen = $derived(offenGesamt())
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
-  const name = $derived(app.account?.anzeigename?.split(' ')[0])
+  const name = $derived(app.account?.display_name?.split(' ')[0])
 </script>
 
 <section class="page start">
@@ -95,11 +95,11 @@
       <KeinMandant />
     {:else if !schrittDa || !fristenDa}
       <p class="quiet laedt" role="status" data-testid="start-laedt">{t('start.laedt')}</p>
-    {:else if info && erste?.naechster_schritt}
-      {#if erste.fehlend.length}
-        <Naechster text={erste.naechster_schritt} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erste.fehlend[0].feld, gruppe(info))}`} attn />
+    {:else if info && erste?.next_step}
+      {#if erste.missing.length}
+        <Naechster text={erste.next_step} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erste.missing[0].feld, gruppe(info))}`} attn />
       {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
-      {:else}<Naechster text={erste.naechster_schritt} />{/if}
+      {:else}<Naechster text={erste.next_step} />{/if}
     {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
     {/if}
     {#if app.mandant && !privat()}
@@ -125,9 +125,9 @@
             {/if}
             {#each fristen as { f, z } (fristKey(f))}
               <li class="row frist" data-testid="start-frist">
-                <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>
+                <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>
                 {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}" data-testid="start-frist-stand">{st.text}</span>{:else}<span></span>{/if}
-                <span class="row-value"><strong>{tag(f.abgabe_bis)}</strong>{#if z?.betrag != null && Number(z.betrag) !== 0}<span class="quiet">&nbsp;·&nbsp;{geld(z.betrag)}</span>{/if}</span>
+                <span class="row-value"><strong>{tag(f.abgabe_bis)}</strong>{#if z?.amount != null && Number(z.amount) !== 0}<span class="quiet">&nbsp;·&nbsp;{geld(z.amount)}</span>{/if}</span>
               </li>
             {/each}
           </ul>

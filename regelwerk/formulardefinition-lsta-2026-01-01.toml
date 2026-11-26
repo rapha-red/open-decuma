@@ -11,7 +11,7 @@
 # - zeitraum: the code of the Anmeldungszeitraum in the head of the form (`monat`: "26" and the
 #   month, `vierteljahr`: "26 41" to "26 44", `jahr`: "26 19").
 # - nicht_unterstuetzt: a Kennzahl of the form the product leaves empty, with `zeile`,
-#   `bezeichnung` and the reason; listed by `lohnsteuer_anmeldung.lesen` as the generated list of
+#   `bezeichnung` and the reason; listed by `lohnsteuer_anmeldung.get` as the generated list of
 #   unsupported cases. Line 34 (Kennzahl 29) has no number: it is not in the text layer of the form.
 art = "formulardefinition"
 kennung = "lsta"

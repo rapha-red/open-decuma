@@ -403,7 +403,7 @@ impl Entscheiden for EntscheidungFake {
 }
 
 /// One Hinweis a provider derived from reading a Beleg: a title, the norm, and the proposed
-/// Angabe (`{art, bezug?, werte}` as `angabe.setzen` takes it). Its effect in euro is never the
+/// Angabe (`{art, bezug?, werte}` as `input.set` takes it). Its effect in euro is never the
 /// provider's: the engine computes it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HinweisVorschlag {

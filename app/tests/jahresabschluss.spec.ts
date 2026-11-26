@@ -24,10 +24,10 @@ const test = basis.extend<object, { instanz: string }>({
 
 async function muster(page: Page) {
   await page.clock.setFixedTime(new Date(UHR))
-  const r = await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
-  const m = await api(page.request, 'queries', 'mandant.liste')
-  return m.body.zeilen[0].mandant_id as string
+  const m = await api(page.request, 'queries', 'mandant.list')
+  return m.body.rows[0].mandant_id as string
 }
 
 test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuchungen, aufstellen, feststellen, offenlegen, festschreiben, Berichtigung', async ({ page }) => {
@@ -49,7 +49,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await neu.getByRole('button', { name: 'Eintrag anlegen' }).click()
   await expect(page).toHaveURL(/#\/auswertungen\/anlagen\/[0-9a-f-]{36}/)
   const blatt = page.getByRole('dialog')
-  await expect(blatt.locator('[data-code="nutzungsdauer_weicht_ab"]')).toBeVisible()
+  await expect(blatt.locator('[data-code="useful_life_differs"]')).toBeVisible()
 
   // The useful life changes with a reason; the plan of the first year follows (3.000 / 4 x 6/12).
   await blatt.getByRole('button', { name: 'Nutzungsdauer ändern' }).click()
@@ -68,7 +68,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await expect(blatt.getByRole('button', { name: 'Abgang erfassen' })).toBeDisabled()
   await zeit.getByLabel(/nach Monaten, mit dem Monat des Abgangs/).check()
   await blatt.getByRole('button', { name: 'Abgang erfassen' }).click()
-  await expect(blatt.locator('[data-code="abgang_von_hand_buchen"]')).toBeVisible()
+  await expect(blatt.locator('[data-code="post_disposal_manually"]')).toBeVisible()
   await a11y(page)
   await blatt.getByRole('button', { name: 'Schließen' }).click()
 
@@ -136,7 +136,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await expect(page.getByText('festgeschrieben', { exact: true })).toBeVisible()
   await keinQuerscrollen(page)
   await a11y(page)
-  const b = await api(page.request, 'commands', 'buchung.buchen', { datum: '2026-12-20', text: 'Muster', zeilen: [{ konto: '6310', seite: 'soll', betrag: '1.00' }, { konto: '1800', seite: 'haben', betrag: '1.00' }], eigenbeleg: { begruendung: 'Test', empfaenger: 'Muster', zweck: 'Muster' } }, h)
+  const b = await api(page.request, 'commands', 'buchung.post', { date: '2026-12-20', text: 'Muster', rows: [{ konto: '6310', seite: 'soll', amount: '1.00' }, { konto: '1800', seite: 'haben', amount: '1.00' }], eigenbeleg: { rationale: 'Test', empfaenger: 'Muster', zweck: 'Muster' } }, h)
   expect(b.status).toBe(409)
   expect(b.body.next_step).toContain('Berichtigung')
 

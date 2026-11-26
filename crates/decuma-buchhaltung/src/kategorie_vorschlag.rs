@@ -158,7 +158,7 @@ fn nur_installation(ctx: &Ctx) -> Result<(), Error> {
     .de("Das Entscheidungsmodul fragt nur die Installation selbst an."))
 }
 
-/// The usage a provider reported, as the Event `entscheidung.verbrauch` in this transaction (for
+/// The usage a provider reported, as the Event `decision.usage` in this transaction (for
 /// metering by an embedding product): `bezug` names the Beleg or the Bankumsatz.
 fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_ports::Verbrauch>) {
     if let Some(v) = v {
@@ -166,7 +166,7 @@ fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_po
         if let (Some(p), Some(b)) = (p.as_object_mut(), bezug.as_object()) {
             p.extend(b.clone());
         }
-        ctx.emit("entscheidung.verbrauch", p);
+        ctx.emit("decision.usage", p);
     }
 }
 
@@ -262,6 +262,7 @@ pub fn vorschlag_grund(herkunft: &[Herkunft], s: Sprache) -> Option<String> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VorgangPayload {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
 }
 
@@ -284,10 +285,13 @@ pub enum Ergebnis {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KategorieVorschlagEntschieden")]
 pub struct Entschieden {
+    #[serde(rename = "result")]
     pub ergebnis: Ergebnis,
     /// The first of `rueckfrage_ids` (kept for older clients).
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
     /// Every Rückfrage the decision opened or annotated (one per uncertain line of a Beleg).
+    #[serde(rename = "question_ids")]
     pub rueckfrage_ids: Vec<Uuid>,
 }
 
@@ -295,7 +299,7 @@ pub struct Entschieden {
 pub struct KategorieVorschlagen;
 
 impl Command for KategorieVorschlagen {
-    const NAME: &'static str = "vorgang.kategorie_vorschlagen";
+    const NAME: &'static str = "case.propose_category";
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).";
     type Payload = VorgangPayload;
     type Output = Entschieden;
@@ -486,11 +490,11 @@ pub struct UmsatzPayload {
 }
 
 /// The consumer of the outbox issues it for each debit whose Rückfrage `bankumsatz_ohne_beleg` is
-/// open and not yet asked about, after the Regeln had their turn on `bankumsaetze.eingegangen`.
+/// open and not yet asked about, after the Regeln had their turn on `bank_transaction.received`.
 pub struct BankumsatzKategorieVorschlagen;
 
 impl Command for BankumsatzKategorieVorschlagen {
-    const NAME: &'static str = "bankumsatz.kategorie_vorschlagen";
+    const NAME: &'static str = "bank_transaction.propose_category";
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).";
     type Payload = UmsatzPayload;
     type Output = Entschieden;

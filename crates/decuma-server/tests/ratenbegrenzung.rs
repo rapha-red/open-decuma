@@ -72,10 +72,10 @@ impl S {
 async fn every_class_is_limited_in_the_hosted_edition() {
     let s = start(&[("DECUMA_EDITION", "gehostet")]).await;
     let faelle: [(&str, u32, Option<&str>); 8] = [
-        ("sitzung.anmelden", 10, None),
-        ("account.registrieren", 5, None),
-        ("account.passwort_vergessen", 5, None),
-        ("zugriff.einladen", 10, Some("ds.a.b.c")),
+        ("session.sign_in", 10, None),
+        ("account.register", 5, None),
+        ("account.forgot_password", 5, None),
+        ("access.invite", 10, Some("ds.a.b.c")),
         ("kontakt.senden", 5, Some("ds.a.b.c")),
         ("rechnung.abrufen", 600, Some("dk.m.k.geheim")),
         // The remote MCP endpoint per token (an app's access token too), the OAuth pages a
@@ -118,16 +118,13 @@ async fn every_class_is_limited_in_the_hosted_edition() {
 #[tokio::test]
 async fn the_open_edition_is_unlimited_by_default() {
     let s = start(&[]).await;
-    for name in ["sitzung.anmelden", "account.registrieren", "account.passwort_vergessen"] {
+    for name in ["session.sign_in", "account.register", "account.forgot_password"] {
         for _ in 0..50 {
             assert_eq!(s.call(name, "198.51.100.1", None).await.0, 200, "{name}");
         }
     }
     for _ in 0..700 {
-        assert_eq!(
-            s.call("beleg.lesen", "198.51.100.1", Some("dk.m.k.geheim")).await.0,
-            200
-        );
+        assert_eq!(s.call("beleg.get", "198.51.100.1", Some("dk.m.k.geheim")).await.0, 200);
     }
 }
 
@@ -136,19 +133,19 @@ async fn the_open_edition_is_unlimited_by_default() {
 #[tokio::test]
 async fn limits_come_from_configuration() {
     let s = start(&[
-        ("DECUMA_RATE_ANMELDUNG", "2/15"),
+        ("DECUMA_RATE_SIGN_IN", "2/15"),
         ("DECUMA_EDITION", "gehostet"),
         ("DECUMA_RATE_RESET", "off"),
     ])
     .await;
-    assert_eq!(s.call("sitzung.anmelden", "198.51.100.1", None).await.0, 200); // just under
-    assert_eq!(s.call("sitzung.anmelden", "198.51.100.1", None).await.0, 200); // at
+    assert_eq!(s.call("session.sign_in", "198.51.100.1", None).await.0, 200); // just under
+    assert_eq!(s.call("session.sign_in", "198.51.100.1", None).await.0, 200); // at
     s.clock.set(s.clock.now() + chrono::Duration::minutes(5));
-    let (status, body, retry) = s.call("sitzung.anmelden", "198.51.100.1", None).await; // over
+    let (status, body, retry) = s.call("session.sign_in", "198.51.100.1", None).await; // over
     assert_eq!((status, retry.as_deref()), (429, Some("600")));
     assert_eq!(body["next_step"], "Versuch es in 10 Minuten noch einmal.");
     for _ in 0..50 {
-        assert_eq!(s.call("account.passwort_vergessen", "198.51.100.1", None).await.0, 200);
+        assert_eq!(s.call("account.forgot_password", "198.51.100.1", None).await.0, 200);
     }
     assert!(Limits::aus(|k| (k == "DECUMA_RATE_API").then(|| "viele".to_string())).is_err());
 }
@@ -159,25 +156,25 @@ async fn limits_come_from_configuration() {
 async fn a_stranger_cannot_lock_anyone_out() {
     let s = start(&[("DECUMA_EDITION", "gehostet")]).await;
     for _ in 0..10 {
-        s.call("sitzung.anmelden", "203.0.113.9", None).await;
+        s.call("session.sign_in", "203.0.113.9", None).await;
     }
-    assert_eq!(s.call("sitzung.anmelden", "203.0.113.9", None).await.0, 429);
+    assert_eq!(s.call("session.sign_in", "203.0.113.9", None).await.0, 429);
     // The Account is signed in from its own address: the sign-in count never names the e-mail.
-    assert_eq!(s.call("sitzung.anmelden", "198.51.100.1", None).await.0, 200);
+    assert_eq!(s.call("session.sign_in", "198.51.100.1", None).await.0, 200);
     // Two Mandanten, two keys, two counters; a made-up token with the same ids has its own.
     for _ in 0..600 {
-        s.call("beleg.lesen", "198.51.100.1", Some("dk.m1.k1.geheim")).await;
+        s.call("beleg.get", "198.51.100.1", Some("dk.m1.k1.geheim")).await;
     }
     assert_eq!(
-        s.call("beleg.lesen", "198.51.100.1", Some("dk.m1.k1.geheim")).await.0,
+        s.call("beleg.get", "198.51.100.1", Some("dk.m1.k1.geheim")).await.0,
         429
     );
     assert_eq!(
-        s.call("beleg.lesen", "198.51.100.1", Some("dk.m2.k2.anders")).await.0,
+        s.call("beleg.get", "198.51.100.1", Some("dk.m2.k2.anders")).await.0,
         200
     );
     assert_eq!(
-        s.call("beleg.lesen", "203.0.113.9", Some("dk.m1.k1.erfunden")).await.0,
+        s.call("beleg.get", "203.0.113.9", Some("dk.m1.k1.erfunden")).await.0,
         200
     );
 }

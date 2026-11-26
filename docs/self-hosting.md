@@ -35,7 +35,7 @@ Then it asks four questions; Enter takes the default in brackets:
 | SMTP | `skip` | `skip`, or the host, port, encryption, user and sender address. |
 | Belege by e-mail | `skip` | `skip`, or the domain that receives them (its MX record points to this machine) and the port on this machine (default 25). |
 
-It writes `.env` (readable only by you; lines you add are kept), generates the database passwords and the key for stored secrets (`DECUMA_GEHEIMNIS_SCHLUESSEL`), builds the image (the first build compiles from source and takes 10 to 30 minutes), starts PostgreSQL and the server, waits until the server answers, and ends with the one-time link that creates the first account:
+It writes `.env` (readable only by you; lines you add are kept), generates the database passwords and the key for stored secrets (`DECUMA_SECRET_KEY`), builds the image (the first build compiles from source and takes 10 to 30 minutes), starts PostgreSQL and the server, waits until the server answers, and ends with the one-time link that creates the first account:
 
 ```
 To create the first account, open this one-time link in your browser. Anyone who has it can use it, once:
@@ -46,7 +46,7 @@ To create the first account, open this one-time link in your browser. Anyone who
 The link is printed only when the output is a terminal; in a log it would let whoever reads it create the account. Otherwise, and whenever you need a new one (it works 10 minutes and once):
 
 ```sh
-docker compose exec decuma decuma einrichtungslink
+docker compose exec decuma decuma setup-link
 ```
 
 The page behind the link creates the first account (e-mail and password; no confirmation mail, the link proves you have the server), offers the second factor and continues with your first Mandant. The second factor can wait; Decuma asks for it before a Freigabe, a password change, a new API-Schlüssel or a deletion.
@@ -82,11 +82,11 @@ Moving an existing Ablage: stop (`docker compose stop decuma`), copy the volume'
 
 ### Belege by e-mail
 
-The receiver is off until `DECUMA_EMAIL_EMPFANG` is set. The server runs as an unprivileged user, so it listens on 2525 inside the container; `deploy/compose.email.yaml` publishes it on port 25 of this machine (`DECUMA_EMAIL_PORT`, `DECUMA_EMAIL_BIND`). The setup writes these lines when you give a domain; by hand:
+The receiver is off until `DECUMA_EMAIL_INBOUND` is set. The server runs as an unprivileged user, so it listens on 2525 inside the container; `deploy/compose.email.yaml` publishes it on port 25 of this machine (`DECUMA_EMAIL_PORT`, `DECUMA_EMAIL_BIND`). The setup writes these lines when you give a domain; by hand:
 
 ```sh
 COMPOSE_FILE=compose.yaml:deploy/compose.email.yaml
-DECUMA_EMAIL_EMPFANG=0.0.0.0:2525
+DECUMA_EMAIL_INBOUND=0.0.0.0:2525
 DECUMA_EMAIL_DOMAIN=belege.example.com
 ```
 
@@ -103,14 +103,14 @@ The image carries the same `decuma` binary as the CLI and the MCP server. They t
 **Order of steps for an agent.** Agent work is never done under the person's session: the Command-Log would show the person as the actor. Instead the person, signed in to the app:
 
 1. sets up the second factor (Konto > Du > Sicherheit); a new API-Schlüssel needs it,
-2. creates an API-Schlüssel for the Mandant with the Freigabeklassen the agent needs (Konto > Automatisierung > Schnittstellen, or `api_schluessel.anlegen`; a key without any only reads); the token is shown once,
+2. creates an API-Schlüssel for the Mandant with the Freigabeklassen the agent needs (Konto > Automatisierung > Schnittstellen, or `api_key.create`; a key without any only reads); the token is shown once,
 3. hands the token to the agent as `DECUMA_API_KEY`. Every write of the agent is logged with the key as actor; the Freigabe of a Meldung stays with the person.
 
 **In the container**, from the install's folder:
 
 ```sh
-docker compose exec -e DECUMA_API_KEY decuma decuma mandant.lesen
-docker compose exec -T -e DECUMA_API_KEY decuma decuma stammdaten.ab_setzen --payload-file /dev/stdin < payload.json
+docker compose exec -e DECUMA_API_KEY decuma decuma mandant.get
+docker compose exec -T -e DECUMA_API_KEY decuma decuma master_data.set_from --payload-file /dev/stdin < payload.json
 ```
 
 `-e DECUMA_API_KEY` passes the variable of your shell. `decuma login` does not work in the container (its user has no home directory to keep a session in); use the key. A file of the host is not visible in the container: pipe it (`--payload-file /dev/stdin`) or use the host binary.
@@ -120,9 +120,9 @@ docker compose exec -T -e DECUMA_API_KEY decuma decuma stammdaten.ab_setzen --pa
 ```sh
 docker compose cp decuma:/usr/local/bin/decuma ./decuma
 export DECUMA_URL=http://127.0.0.1:8080 DECUMA_API_KEY=<token>
-./decuma mandant.lesen
-./decuma datei.ablegen --medientyp application/pdf --inhalt @rechnung.pdf    # upload by path
-./decuma datei-laden <hash> --ziel kopie.pdf                                  # download to a path
+./decuma mandant.get
+./decuma file.store --media-type application/pdf --content @rechnung.pdf    # upload by path
+./decuma download <hash> --to kopie.pdf                                  # download to a path
 ./decuma mcp                                                                  # MCP on stdin/stdout
 ```
 
@@ -145,7 +145,7 @@ Whichever way: every Command needs a `begruendung` and is logged with the key or
 
 ### Who may register
 
-New persons join through an invitation from the Inhaber of a Mandant (Konto > Team); registration is closed (`DECUMA_REGISTRIERUNG=geschlossen`, the default of the open build). With `DECUMA_REGISTRIERUNG=offen` in `.env` anyone who reaches the instance can register; without SMTP such an account counts as confirmed at once, since no mail could confirm it.
+New persons join through an invitation from the Inhaber of a Mandant (Konto > Team); registration is closed (`DECUMA_REGISTRATION=geschlossen`, the default of the open build). With `DECUMA_REGISTRATION=offen` in `.env` anyone who reaches the instance can register; without SMTP such an account counts as confirmed at once, since no mail could confirm it.
 
 ### Without SMTP
 
@@ -153,7 +153,7 @@ New persons join through an invitation from the Inhaber of a Mandant (Konto > Te
 - A forgotten password: the person enters the e-mail address and one of the recovery codes of the second factor, or the operator makes a one-time reset link (printed only to a terminal; the second factor and the recovery codes stay):
 
 ```sh
-docker compose exec decuma decuma zugang-zuruecksetzen erika@example.com
+docker compose exec decuma decuma reset-access erika@example.com
 ```
 
 ## By hand with Docker Compose
@@ -170,10 +170,10 @@ DECUMA_PUBLIC_URL=https://decuma.example.com
 EOF2
 docker compose up -d --build
 curl -fsS http://127.0.0.1:8080/health
-docker compose exec decuma decuma einrichtungslink
+docker compose exec decuma decuma setup-link
 ```
 
-Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_BIND` and `DECUMA_PORT` change address and port); point the reverse proxy there. `DECUMA_PUBLIC_URL` must be https unless it is an address of this machine or the home network: `serve` refuses plain http on a public address. Optional variables (`DECUMA_ZEITZONE`, `DECUMA_ABLAGE`, `AWS_*`, `DECUMA_SMTP_*`, `DECUMA_EMAIL_*`, `DECUMA_REGISTRIERUNG`, `DECUMA_FLAGS`, `DECUMA_LINK_*`, `DECUMA_BUILD_JOBS`) are passed to the server only when `.env` sets them.
+Passwords must not contain a single quote. The roles are created when the database volume is new; changing a password later is `alter role ... password ...` in `psql`. The server listens on `127.0.0.1:8080` (`DECUMA_BIND` and `DECUMA_PORT` change address and port); point the reverse proxy there. `DECUMA_PUBLIC_URL` must be https unless it is an address of this machine or the home network: `serve` refuses plain http on a public address. Optional variables (`DECUMA_TIME_ZONE`, `DECUMA_STORAGE`, `AWS_*`, `DECUMA_SMTP_*`, `DECUMA_EMAIL_*`, `DECUMA_REGISTRATION`, `DECUMA_FLAGS`, `DECUMA_LINK_*`, `DECUMA_BUILD_JOBS`) are passed to the server only when `.env` sets them.
 
 ## Without Docker
 
@@ -196,10 +196,10 @@ Then, on every install and upgrade:
 
 ```sh
 DECUMA_OWNER_DATABASE_URL=postgres://decuma_owner:...@localhost/decuma decuma migrate
-DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_ABLAGE=file:/var/lib/decuma/ablage decuma serve
+DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_STORAGE=file:/var/lib/decuma/ablage decuma serve
 ```
 
-`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. The first account: `decuma einrichtungslink` with the same `DECUMA_DATABASE_URL` and `DECUMA_ABLAGE` as `serve`.
+`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
 
 ## Configuration
 
@@ -208,29 +208,29 @@ Everything comes from the environment.
 | Variable | Used by | Meaning |
 |---|---|---|
 | `DECUMA_OWNER_DATABASE_URL` | `migrate` | Connection as `decuma_owner` |
-| `DECUMA_REGELWERK_ERSETZEN` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see Upgrade) |
+| `DECUMA_RULE_DATA_REPLACE` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see Upgrade) |
 | `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app` |
-| `DECUMA_ABLAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
+| `DECUMA_STORAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST` | `serve` | S3 settings, only with `s3://` (path-style requests unless the last is `true`) |
 | `DECUMA_LISTEN` | `serve` | Address and port, default `127.0.0.1:8080` |
 | `DECUMA_PUBLIC_URL` | `serve`, `einrichtungslink`, `zugang-zuruecksetzen` | Address users reach, used in links; default the listen address. Plain http only on this machine or the home network; then the session cookie is not `Secure` |
-| `DECUMA_REGISTRIERUNG` | `serve`, `dev` | `geschlossen` (default of `serve` in the open build: new persons by invitation, the first account by Einrichtungslink) or `offen` (default of `dev`) |
+| `DECUMA_REGISTRATION` | `serve`, `dev` | `geschlossen` (default of `serve` in the open build: new persons by invitation, the first account by Einrichtungslink) or `offen` (default of `dev`) |
 | `DECUMA_SMTP_HOST`, `DECUMA_SMTP_PORT`, `DECUMA_SMTP_ENCRYPTION` (`starttls` default, `tls`, `none`), `DECUMA_SMTP_USER`, `DECUMA_SMTP_PASSWORD`, `DECUMA_SMTP_FROM` | `serve` | Outgoing mail; `DECUMA_SMTP_FROM` is required with a host. Without a host, links go to the log and the app says what to do instead (see "Without SMTP") |
-| `DECUMA_GEHEIMNIS_SCHLUESSEL` | `serve` | 32 random bytes, base64url (`openssl rand -base64 32 \| tr '+/' '-_'`): the key the instance encrypts stored secrets with (webhook signing secrets, invitation links kept without SMTP). Without it, creating a webhook is refused with a FIX message, and "Link kopieren" is not offered. Keep it in the password manager: secrets stored with it cannot be read without it. The Mandant export leaves these secrets out |
-| `DECUMA_WEBHOOK_ERLAUBTE_NETZE` | `serve` | Comma-separated CIDR of internal networks a webhook may reach (default none: only public addresses) |
-| `DECUMA_EMAIL_EMPFANG`, `DECUMA_EMAIL_DOMAIN`, `DECUMA_EMAIL_MAX_MB`, `DECUMA_EMAIL_AUTHSERV_ID` | `serve` | The receiver for Belege by e-mail: listen address (such as `0.0.0.0:25`), the receiving domain (an MX record points to this host), size limit (default 30). Off when unset. With a relay in front that checks SPF, DKIM and DMARC, its authserv-id: only then a mail counts as authenticated and a Regel may book its Belege alone |
+| `DECUMA_SECRET_KEY` | `serve` | 32 random bytes, base64url (`openssl rand -base64 32 \| tr '+/' '-_'`): the key the instance encrypts stored secrets with (webhook signing secrets, invitation links kept without SMTP). Without it, creating a webhook is refused with a FIX message, and "Link kopieren" is not offered. Keep it in the password manager: secrets stored with it cannot be read without it. The Mandant export leaves these secrets out |
+| `DECUMA_WEBHOOK_ALLOWED_NETWORKS` | `serve` | Comma-separated CIDR of internal networks a webhook may reach (default none: only public addresses) |
+| `DECUMA_EMAIL_INBOUND`, `DECUMA_EMAIL_DOMAIN`, `DECUMA_EMAIL_MAX_MB`, `DECUMA_EMAIL_AUTHSERV_ID` | `serve` | The receiver for Belege by e-mail: listen address (such as `0.0.0.0:25`), the receiving domain (an MX record points to this host), size limit (default 30). Off when unset. With a relay in front that checks SPF, DKIM and DMARC, its authserv-id: only then a mail counts as authenticated and a Regel may book its Belege alone |
 | `DECUMA_VAPID_PRIVATE_KEY`, `DECUMA_VAPID_SUBJECT` | `serve` with the flag `web_push` | Web push through the browser vendor's push service: base64url of a P-256 PKCS#8 key and `mailto:` of the operator |
 | `DECUMA_TEAM_MAX` | `serve` | Ceiling of persons per Mandant (unset: none) |
 | `DECUMA_EDITION` | `serve` | `selbst` (default) or `gehostet`: the hosted edition names its operator as "uns" in refusals |
-| `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
-| `DECUMA_RATE_ANMELDUNG`, `_REGISTRIERUNG`, `_RESET`, `_MAIL`, `_KONTAKT`, `_API`, `_OAUTH` | `serve`, `dev` | Rate limit per path class as `N/MINUTES` (like `10/15`) or `off`. Unset: no limit in this edition; with `DECUMA_EDITION=gehostet` the defaults are 10/15, 5/60, 5/60, 10/60, 5/60, 600/1, 20/15. `_API` also counts the remote MCP endpoint `/mcp`; `_OAUTH` counts `/oauth/authorize` and `/oauth/register` (not `/oauth/token`). Counters are per source address (first hop of `X-Forwarded-For`, else the peer), for `_MAIL`, `_KONTAKT` and `_API` per session, API-Schlüssel or app token. Refusal: `not_allowed`, HTTP 429, `Retry-After`. Counters live in the process |
+| `DECUMA_CONFIRMATION_MINUTES`, `DECUMA_RESET_MINUTES` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
+| `DECUMA_RATE_SIGN_IN`, `_REGISTRIERUNG`, `_RESET`, `_MAIL`, `_KONTAKT`, `_API`, `_OAUTH` | `serve`, `dev` | Rate limit per path class as `N/MINUTES` (like `10/15`) or `off`. Unset: no limit in this edition; with `DECUMA_EDITION=gehostet` the defaults are 10/15, 5/60, 5/60, 10/60, 5/60, 600/1, 20/15. `_API` also counts the remote MCP endpoint `/mcp`; `_OAUTH` counts `/oauth/authorize` and `/oauth/register` (not `/oauth/token`). Counters are per source address (first hop of `X-Forwarded-For`, else the peer), for `_MAIL`, `_KONTAKT` and `_API` per session, API-Schlüssel or app token. Refusal: `not_allowed`, HTTP 429, `Retry-After`. Counters live in the process |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
-| `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
+| `DECUMA_TIME_ZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
 | `DECUMA_FORMULARNAME_TAGE` | `serve` | Days after which a form name of the catalogue (Anträge, Fragebogen) is shown with the warning `formularname_alt`, default `365` |
-| `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_SEITEN` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
+| `DECUMA_BELEG_TYPES`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_PAGES` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
-| `DECUMA_LESUNG`, `DECUMA_ENTSCHEIDUNG` | `serve` | Model steps, off by default (ADR 0045): `http` reads Belege (`DECUMA_LESUNG`) or answers decision questions (`DECUMA_ENTSCHEIDUNG`) through an OpenAI-compatible chat-completions endpoint of your choice. Each then needs `<VAR>_URL` (base address; the server posts to `<URL>/chat/completions`), `<VAR>_MODEL`, `<VAR>_THRESHOLD` (0 to 1: a field read below it is marked "bitte prüfen", a decision below it becomes a Rückfrage) and optionally `<VAR>_API_KEY` and `<VAR>_EXTRA_FIELDS` (a JSON object added to every request body, such as a data-policy field your endpoint accepts). Belege and their content go to that endpoint. Without it a Beleg is stored unread and entered by hand |
+| `DECUMA_READING`, `DECUMA_DECISION` | `serve` | Model steps, off by default (ADR 0045): `http` reads Belege (`DECUMA_READING`) or answers decision questions (`DECUMA_DECISION`) through an OpenAI-compatible chat-completions endpoint of your choice. Each then needs `<VAR>_URL` (base address; the server posts to `<URL>/chat/completions`), `<VAR>_MODEL`, `<VAR>_THRESHOLD` (0 to 1: a field read below it is marked "bitte prüfen", a decision below it becomes a Rückfrage) and optionally `<VAR>_API_KEY` and `<VAR>_EXTRA_FIELDS` (a JSON object added to every request body, such as a data-policy field your endpoint accepts). Belege and their content go to that endpoint. Without it a Beleg is stored unread and entered by hand |
 
 ## Backups
 
@@ -248,7 +248,7 @@ Restore into a new installation whose roles and empty database exist: `pg_restor
 
 ## Filing without ERiC
 
-The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`meldung.uebermitteln` with `weg: "von_hand"`, then `meldung.als_uebermittelt_vermerken`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
+The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`filing.transmit` with `weg: "von_hand"`, then `filing.mark_as_transmitted`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
 
 ## TLS
 
@@ -264,7 +264,7 @@ decuma.example.com {
 
 Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup.
 
-An installation from before the first release may stop at start with "the Regelwerk version ... is already loaded with other content": rule data of 2026 were corrected in place before the release. If no Meldung was released (Freigabe) since that version was loaded, replace it once: back up, set `DECUMA_REGELWERK_ERSETZEN=1` for the migrate step (Docker: `DECUMA_REGELWERK_ERSETZEN=1 docker compose up -d`; without Docker: `DECUMA_REGELWERK_ERSETZEN=1 decuma migrate`), and read its warnings, one line per replaced version. Then remove the setting. If a Freigabe was given since, `migrate` refuses and changes nothing: restore the backup and stay on the release that loaded the version until a correction ships as a new version (ADR 0016).
+An installation from before the first release may stop at start with "the Regelwerk version ... is already loaded with other content": rule data of 2026 were corrected in place before the release. If no Meldung was released (Freigabe) since that version was loaded, replace it once: back up, set `DECUMA_RULE_DATA_REPLACE=1` for the migrate step (Docker: `DECUMA_RULE_DATA_REPLACE=1 docker compose up -d`; without Docker: `DECUMA_RULE_DATA_REPLACE=1 decuma migrate`), and read its warnings, one line per replaced version. Then remove the setting. If a Freigabe was given since, `migrate` refuses and changes nothing: restore the backup and stay on the release that loaded the version until a correction ships as a new version (ADR 0016).
 
 ## Verification
 

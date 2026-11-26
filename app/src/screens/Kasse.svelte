@@ -24,8 +24,8 @@
   const firma = $derived(app.info?.mandantenart === 'juristische_person')
   async function laden() {
     try {
-      kassen = await query('kasse.liste', {})
-      buch = kassen[0] ? await query('kassenbuch.lesen', { kasse_id: kassen[0].kasse_id }) : null
+      kassen = await query('cash_box.list', {})
+      buch = kassen[0] ? await query('cash_book.get', { kasse_id: kassen[0].kasse_id }) : null
     } catch (e) {
       error = e
     }
@@ -38,7 +38,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('kasse.anlegen', { name: neu.name.trim(), anfangsbestand: dezimal(cent(neu.anfang) ?? 0), eroeffnet_am: neu.am })
+      await command('cash_box.create', { name: neu.name.trim(), anfangsbestand: dezimal(cent(neu.anfang) ?? 0), eroeffnet_am: neu.am })
       await laden()
     } catch (err) {
       error = err
@@ -59,8 +59,8 @@
       const betrag = dezimal(cent(e.betrag) ?? 0)
       const text = e.text.trim() || t(`kb.a.${e.art}` as Key)
       // The Eigenbeleg of a private movement or a transfer without a slip: who, what for, why no document.
-      const eigenbeleg = { begruendung: t('kb.eigen.begruendung'), empfaenger: e.art === 'geldtransit' ? t('kb.eigen.bank') : app.mandant?.anzeigename ?? '', zweck: text }
-      await command('kassenbuch.eintragen', { kasse_id: buch.kasse.kasse_id, art: e.art, datum: e.datum, betrag, text, zur_bank: e.art === 'geldtransit' ? e.zurBank : undefined, eigenbeleg })
+      const eigenbeleg = { rationale: t('kb.eigen.begruendung'), empfaenger: e.art === 'geldtransit' ? t('kb.eigen.bank') : app.mandant?.display_name ?? '', zweck: text }
+      await command('cash_book.enter', { kasse_id: buch.kasse.kasse_id, kind: e.art, date: e.datum, amount: betrag, text, zur_bank: e.art === 'geldtransit' ? e.zurBank : undefined, eigenbeleg })
       toast(t('toast.gespeichert'))
       e.betrag = ''
       e.text = ''
@@ -75,7 +75,7 @@
   let storno = $state<Schemas['Kassenbuch']['eintraege'][number] | null>(null)
   let stornoFrage = $state(false)
   async function stornieren() {
-    await command('kassenbuch.stornieren', { eintrag_id: storno!.eintrag_id })
+    await command('cash_book.storno', { eintrag_id: storno!.eintrag_id })
     toast(t('kb.storno.done'))
     await laden()
   }
@@ -88,7 +88,7 @@
   async function sturzPruefen(buchen: boolean) {
     sturzFehler = null
     try {
-      sturz = await command('kassensturz.erfassen', { kasse_id: buch!.kasse.kasse_id, datum: k.datum, gezaehlt: dezimal(cent(k.gezaehlt) ?? 0), buchen })
+      sturz = await command('cash_count.record', { kasse_id: buch!.kasse.kasse_id, date: k.datum, gezaehlt: dezimal(cent(k.gezaehlt) ?? 0), buchen })
       if (buchen) {
         toast(t('kb.ks.done'))
         await laden()
@@ -127,13 +127,13 @@
         <tbody>
           {#each [...buch.eintraege].reverse() as x (x.eintrag_id)}
             <tr class:storniert={storniert(x.eintrag_id)} data-testid="kassenbuch-eintrag">
-              <td class="mono">{x.nummer}</td>
-              <td>{datum(x.datum)}{#if x.spaet}<br /><span class="attn small" use:tip={t('kb.nachgetragen.tip')}>{t('kb.nachgetragen')}</span>{/if}</td>
-              <td class="erfasst">{datum(x.erfasst_am, true)}</td>
-              <td>{t(`kb.a.${x.art}` as Key)} · {x.text}{#if x.beleg_id}{' · '}<a href={`#/belege/alle/${x.beleg_id}`}>{t('kb.beleg')}</a>{/if}{#if storniert(x.eintrag_id)}{' · '}<span class="quiet">{t('kb.storniert')}</span>{/if}{#if !x.storno_von && !storniert(x.eintrag_id)}<span class="storno-eng"><br /><button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.nummer}</span></button></span>{/if}</td>
-              <td class="betrag">{geld(x.betrag)}</td>
+              <td class="mono">{x.number}</td>
+              <td>{datum(x.date)}{#if x.spaet}<br /><span class="attn small" use:tip={t('kb.nachgetragen.tip')}>{t('kb.nachgetragen')}</span>{/if}</td>
+              <td class="erfasst">{datum(x.recorded_at, true)}</td>
+              <td>{t(`kb.a.${x.kind}` as Key)} · {x.text}{#if x.beleg_id}{' · '}<a href={`#/belege/alle/${x.beleg_id}`}>{t('kb.beleg')}</a>{/if}{#if storniert(x.eintrag_id)}{' · '}<span class="quiet">{t('kb.storniert')}</span>{/if}{#if !x.storno_von && !storniert(x.eintrag_id)}<span class="storno-eng"><br /><button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.number}</span></button></span>{/if}</td>
+              <td class="betrag">{geld(x.amount)}</td>
               <td class="betrag">{geld(x.bestand)}</td>
-              <td class="storno-spalte">{#if !x.storno_von && !storniert(x.eintrag_id)}<button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.nummer}</span></button>{/if}</td>
+              <td class="storno-spalte">{#if !x.storno_von && !storniert(x.eintrag_id)}<button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.number}</span></button>{/if}</td>
             </tr>
           {:else}
             <tr><td colspan="7" class="quiet">{t('kb.keine')}</td></tr>
@@ -172,21 +172,21 @@
       <dl class="kv">
         <div><dt>{t('kb.ks.soll')}</dt><dd class="betrag">{geld(sturz.sollbestand)}</dd></div>
         <div><dt>{t('kb.ks.gezaehlt')}</dt><dd class="betrag">{geld(sturz.gezaehlt)}</dd></div>
-        <div><dt>{t('kb.ks.diff')}</dt><dd class="betrag" data-testid="differenz">{geld(sturz.differenz)}</dd></div>
+        <div><dt>{t('kb.ks.diff')}</dt><dd class="betrag" data-testid="differenz">{geld(sturz.difference)}</dd></div>
       </dl>
-      {@const d = Number(sturz.differenz)}
-      <p>{d === 0 ? t('kb.ks.stimmt') : t(d < 0 ? 'kb.ks.vorschlag.fehl' : 'kb.ks.vorschlag.mehr', { betrag: geld(String(sturz.differenz).replace('-', '')), datum: datum(k.datum) })}</p>
+      {@const d = Number(sturz.difference)}
+      <p>{d === 0 ? t('kb.ks.stimmt') : t(d < 0 ? 'kb.ks.vorschlag.fehl' : 'kb.ks.vorschlag.mehr', { betrag: geld(String(sturz.difference).replace('-', '')), datum: datum(k.datum) })}</p>
     {/if}
     <Refusal error={sturzFehler} />
     {#snippet foot()}
       <a class="btn" href="#/ausgaben/kasse">{t('aktion.abbrechen')}</a>
-      {#if sturz && Number(sturz.differenz) !== 0}<button type="button" class="btn primary" onclick={() => sturzPruefen(true)}>{t('kb.ks.eintragen')}</button>
+      {#if sturz && Number(sturz.difference) !== 0}<button type="button" class="btn primary" onclick={() => sturzPruefen(true)}>{t('kb.ks.eintragen')}</button>
       {:else}<button type="button" class="btn primary" disabled={!k.gezaehlt} onclick={() => sturzPruefen(false)}>{t('kb.ks.vergleichen')}</button>{/if}
     {/snippet}
   </Sheet>
 {/if}
 
-<Confirm bind:open={stornoFrage} title={t('kb.storno.frage', { nr: storno?.nummer ?? '' })} action={t('kb.storno')} onconfirm={stornieren}>
+<Confirm bind:open={stornoFrage} title={t('kb.storno.frage', { nr: storno?.number ?? '' })} action={t('kb.storno')} onconfirm={stornieren}>
   <p>{t('kb.storno.folge')}</p>
 </Confirm>
 

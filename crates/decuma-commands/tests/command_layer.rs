@@ -19,17 +19,21 @@ const SECRET: &str = "Geheim-4711-Muster";
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Buchen {
+    #[serde(rename = "amount")]
     betrag: Betrag,
     text: String,
     #[serde(default)]
     scheitern: bool,
     #[serde(default)]
+    #[serde(rename = "secret")]
     geheimnis: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 struct Gebucht {
+    #[serde(rename = "number")]
     nummer: i64,
+    #[serde(rename = "secret")]
     geheimnis: Option<String>,
 }
 
@@ -39,7 +43,7 @@ impl Command for BeispielBuchen {
     const DESCRIPTION: &'static str = "Sample ledger write.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
-    const SECRET: &'static [&'static str] = &["geheimnis"];
+    const SECRET: &'static [&'static str] = &["secret"];
     type Payload = Buchen;
     type Output = Gebucht;
     async fn handle(p: Buchen, ctx: &mut Ctx) -> Result<Gebucht, Error> {
@@ -52,7 +56,7 @@ impl Command for BeispielBuchen {
         .bind(&p.text)
         .fetch_one(ctx.db())
         .await?;
-        ctx.emit("beispiel.gebucht", json!({ "nummer": nummer }));
+        ctx.emit("beispiel.gebucht", json!({ "number": nummer }));
         if p.scheitern {
             return Err(Error::new(Code::Conflict, "handler failed on purpose"));
         }
@@ -208,7 +212,7 @@ fn buchen(mandant: MandantId, betrag: &str) -> Call {
         human(),
         Target::Mandant(mandant),
         "beispiel.buchen",
-        json!({ "betrag": betrag, "text": "Büromaterial" }),
+        json!({ "amount": betrag, "text": "Büromaterial" }),
     )
 }
 
@@ -225,9 +229,9 @@ async fn verify(h: &H, target: Target) -> Value {
             human(),
             target,
             if matches!(target, Target::Mandant(_)) {
-                "verlauf.pruefen"
+                "history.check"
             } else {
-                "account.verlauf.pruefen"
+                "account.history.check"
             },
             json!({}),
         ))
@@ -244,14 +248,14 @@ async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
     c.idempotency_key = Some("k1".into());
     let first = h.exec.execute(c.clone()).await.unwrap();
     let mut second = h.exec.execute(c.clone()).await.unwrap();
-    let w = second.as_object_mut().unwrap().remove("warnungen").unwrap();
+    let w = second.as_object_mut().unwrap().remove("warnings").unwrap();
     assert_eq!(
         (first, w[0]["code"].as_str()),
         (second, Some("dublette")),
         "the first result, marked"
     );
     assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
-    c.payload = json!({ "betrag": "200.00", "text": "Büromaterial" });
+    c.payload = json!({ "amount": "200.00", "text": "Büromaterial" });
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::IdempotencyConflict);
     assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
     h.db.drop().await.unwrap();
@@ -306,7 +310,7 @@ async fn regel_refused_by_the_policy_needs_a_human_and_leaves_its_attempt() {
         .fetch_one(&mut h.admin)
         .await
         .unwrap();
-    assert_eq!(p, json!({ "betrag": "100.00", "text": "Büromaterial" }));
+    assert_eq!(p, json!({ "amount": "100.00", "text": "Büromaterial" }));
     h.db.drop().await.unwrap();
 }
 
@@ -314,9 +318,9 @@ async fn regel_refused_by_the_policy_needs_a_human_and_leaves_its_attempt() {
 async fn secret_field_is_in_no_log_no_attempt_and_no_server_log() {
     let mut h = setup(Arc::new(HumansOnly)).await;
     let mut c = buchen(A, "100.00");
-    c.payload["geheimnis"] = json!(SECRET);
+    c.payload["secret"] = json!(SECRET);
     let out = h.exec.execute(c.clone()).await.unwrap();
-    assert_eq!(out["geheimnis"], SECRET, "the caller gets the result itself");
+    assert_eq!(out["secret"], SECRET, "the caller gets the result itself");
     c.payload["scheitern"] = json!(true);
     h.exec.execute(c).await.unwrap_err();
     let stored: String = sqlx::query_scalar(
@@ -543,7 +547,7 @@ async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
     }
     let dead = h
         .exec
-        .query(call(human(), Target::Mandant(A), "events.unzustellbar", json!({})))
+        .query(call(human(), Target::Mandant(A), "event.list_undeliverable", json!({})))
         .await
         .unwrap();
     let dead = dead.as_array().unwrap();
@@ -565,7 +569,7 @@ async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
     let a = Target::Mandant(A);
     let katalog = h
         .exec
-        .query(call(agent.clone(), a, "zugang.werkzeuge", json!({})))
+        .query(call(agent.clone(), a, "access.tools", json!({})))
         .await
         .unwrap();
     let werkzeug = katalog
@@ -576,14 +580,14 @@ async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
         .unwrap();
     assert_eq!(
         (
-            &werkzeug["freigabeklasse"],
-            &werkzeug["nur_mensch"],
-            &werkzeug["begruendung_pflicht"]
+            &werkzeug["approval_class"],
+            &werkzeug["human_only"],
+            &werkzeug["rationale_required"]
         ),
         (&json!("ledger_write"), &json!(false), &json!(true))
     );
     assert!(
-        werkzeug["payload_schema"]["properties"]["betrag"].is_object(),
+        werkzeug["payload_schema"]["properties"]["amount"].is_object(),
         "{werkzeug}"
     );
     assert!(
@@ -594,20 +598,20 @@ async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
         call(
             actor,
             a,
-            "befehl.pruefen",
-            json!({ "befehl": "beispiel.buchen", "payload": payload, "begruendung": "Test" }),
+            "command.check",
+            json!({ "command": "beispiel.buchen", "payload": payload, "rationale": "Test" }),
         )
     };
-    let gut = json!({ "betrag": "100.00", "text": "Büromaterial" });
+    let gut = json!({ "amount": "100.00", "text": "Büromaterial" });
     let cases = [
         (human(), gut.clone(), "ausfuehrbar", None),
         (agent.clone(), gut.clone(), "braucht_menschen", Some("needs_human")),
-        (human(), json!({ "betrag": "x" }), "abgelehnt", Some("validation")),
+        (human(), json!({ "amount": "x" }), "abgelehnt", Some("validation")),
     ];
     for (actor, payload, ergebnis, code) in cases {
         let r = h.exec.query(pruefen(actor.clone(), payload.clone())).await.unwrap();
         assert_eq!(
-            (r["ergebnis"].as_str(), r["code"].as_str()),
+            (r["result"].as_str(), r["code"].as_str()),
             (Some(ergebnis), code),
             "{actor:?} {payload}: {r}"
         );

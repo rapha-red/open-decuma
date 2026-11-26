@@ -10,7 +10,7 @@ Client SDKs for the Decuma API, generated from the OpenAPI document (`../openapi
 
 How to build a harness with them (credentials, tools and dry run, errors, idempotency, paging, files, webhooks): `../docs/sdk.md`.
 
-Each SDK has the version of the OpenAPI document. A Command or query is called by name (`command("buchung.buchen", payload)`) or, in Python and Rust, through its generated method (`buchung_buchen(payload)`); a refusal arrives as `Problem` with the stable `code` of ADR 0018.
+Each SDK has the version of the OpenAPI document. A Command or query is called by name (`command("buchung.post", payload)`) or, in Python and Rust, through its generated method (`buchung_post(payload)`); a refusal arrives as `Problem` with the stable `code` of ADR 0018.
 
 ## Regenerate
 

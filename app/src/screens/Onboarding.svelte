@@ -13,18 +13,18 @@
   import Icon from '../lib/Icon.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
-  type Nutzung = NonNullable<NonNullable<typeof app.account>['nutzung']>
+  type Nutzung = NonNullable<NonNullable<typeof app.account>['usage']>
   type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'gewinn' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
   // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
   let rahmen = $state('skr04')
   const a = $state({
-    nutzung: (app.account?.nutzung ?? null) as Nutzung | null,
-    art: (app.account?.nutzung === 'haushalt' ? 'privat' : null) as Art | null,
+    nutzung: (app.account?.usage ?? null) as Nutzung | null,
+    art: (app.account?.usage === 'haushalt' ? 'privat' : null) as Art | null,
     form: null as Rechtsform | null,
     taetigkeit: null as 'gewerbebetrieb' | 'freiberuflich' | null,
-    vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
-    nachname: app.account?.anzeigename?.split(' ').slice(1).join(' ') ?? '',
+    vorname: app.account?.display_name?.split(' ')[0] ?? '',
+    nachname: app.account?.display_name?.split(' ').slice(1).join(' ') ?? '',
     zweite: false,
     vorname2: '',
     nachname2: '',
@@ -38,11 +38,11 @@
     unbekannt: false,
     steuer: '',
   })
-  let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; grund: string } | null>(null)
+  let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; reason: string } | null>(null)
   const jahr = Number(heute().slice(0, 4))
   const neu = $derived(!!a.beginn && Number(a.beginn.slice(0, 4)) === jahr)
   // The question comes once, before the first Mandant (D-290); the answer is an Account setting.
-  const fragtNutzung = app.mandanten.length === 0 && !app.account?.nutzung
+  const fragtNutzung = app.mandanten.length === 0 && !app.account?.usage
   let schritt = $state<Schritt>(fragtNutzung ? 'nutzung' : a.nutzung === 'haushalt' ? 'person' : 'art')
   let angelegt = $state(false)
   let error = $state<unknown>(null)
@@ -79,8 +79,8 @@
     error = null
     try {
       if (k) {
-        const info = await command('account.nutzung_setzen', { nutzung: k })
-        if (app.account) app.account.nutzung = info.nutzung
+        const info = await command('account.set_usage', { usage: k })
+        if (app.account) app.account.usage = info.usage
       }
       a.nutzung = k
       a.art = k === 'haushalt' ? 'privat' : null
@@ -114,8 +114,8 @@
 
   // The AV-Vertrag the installation asks of a business, unless this version is accepted already (R1-04).
   const avv = $derived.by(() => {
-    const x = (app.links.rechtstexte ?? []).find((r) => r.art === 'avv')
-    return x && a.art !== 'privat' && !app.account?.rechtstexte.some((r) => r.art === 'avv' && r.version === x.version) ? x : null
+    const x = (app.links.rechtstexte ?? []).find((r) => r.kind === 'avv')
+    return x && a.art !== 'privat' && !app.account?.rechtstexte.some((r) => r.kind === 'avv' && r.version === x.version) ? x : null
   })
   let avvOk = $state(false)
 
@@ -124,26 +124,26 @@
     error = null
     try {
       const natuerlich = a.art === 'selbst' || a.art === 'privat'
-      const personen = natuerlich ? [{ vorname: a.vorname.trim(), nachname: a.nachname.trim() }] : []
-      if (a.art === 'privat' && a.zweite) personen.push({ vorname: a.vorname2.trim(), nachname: a.nachname2.trim() })
-      const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
+      const personen = natuerlich ? [{ first_name: a.vorname.trim(), last_name: a.nachname.trim() }] : []
+      if (a.art === 'privat' && a.zweite) personen.push({ first_name: a.vorname2.trim(), last_name: a.nachname2.trim() })
+      const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.first_name} ${p.last_name}`).join(' und ') : a.name.trim()
       // A business accepts the AV-Vertrag first: the server waits for it on the Mandant's Commands.
-      if (avv) await command('account.rechtstexte_annehmen', { texte: [{ art: 'avv', version: avv.version }] })
+      if (avv) await command('account.accept_legal_texts', { texts: [{ kind: 'avv', version: avv.version }] })
       const r = await command(
-        'mandant.anlegen',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
+        'mandant.create',
+        { display_name: anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, persons: personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen, haushalt: natuerlich ? a.art === 'privat' : undefined },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
-      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
-      if (a.gewinn) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), gewinnermittlung: a.gewinn })
+      if (a.art === 'selbst') await command('betrieb.create', { name: a.name.trim(), person_id: r.persons[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
+      if (a.gewinn) await command('master_data.set_from', { valid_from: heute(), gewinnermittlung: a.gewinn })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
-      if (a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
+      if (a.beginn) await command('master_data.set_from', { valid_from: a.beginn, taetigkeit_beginn: true })
       // The stated period holds for the calendar year; the backend dates it (D-274).
-      if (a.ust) await command('stammdaten.ab_setzen', { gueltig_ab: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
-      if (a.unbekannt && !neu && a.steuer) await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, steuer_vorjahr: a.steuer })
-      if (a.vaz) await command('voranmeldungszeitraum.pruefen', {})
-      await command('account.daten_setzen', { anzeigename: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
+      if (a.ust) await command('master_data.set_from', { valid_from: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
+      if (a.unbekannt && !neu && a.steuer) await command('master_data.set_from', { valid_from: `${jahr}-01-01`, steuer_vorjahr: a.steuer })
+      if (a.vaz) await command('voranmeldungszeitraum.check', {})
+      await command('account.set_data', { display_name: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
       wechseln(r.mandant_id)
       angelegt = true
@@ -161,7 +161,7 @@
     e.preventDefault()
     error = null
     try {
-      vorschlag = await query('voranmeldungszeitraum.vorschlag', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer })
+      vorschlag = await query('voranmeldungszeitraum.proposal', { taetigkeit_beginn: a.beginn || undefined, steuer: a.steuer })
     } catch (err) {
       error = err
     }
@@ -291,7 +291,7 @@
         </form>
         {#if vorschlag}
           <p role="status"><strong>{t('ob.vorschlag.ergebnis', { wert: t(`wert.vaz.${vorschlag.voranmeldungszeitraum}` as Key) })}</strong></p>
-          <p>{vorschlag.grund}</p>
+          <p>{vorschlag.reason}</p>
           <button type="button" class="btn primary" onclick={() => ((a.vaz = vorschlag!.voranmeldungszeitraum), weiter())}>{t('ob.vorschlag.uebernehmen')}</button>
         {/if}
       {:else if schritt === 'fertig'}
@@ -304,7 +304,7 @@
           <label class="check"><input type="checkbox" bind:checked={avvOk} required /> <span>{t('rt.avv.check.1')}<a href={avv.link} target="_blank" rel="noopener">{t('rt.avv.check.link')}</a>{t('rt.avv.check.2')}</span></label>
         {/if}
         <Refusal {error} />
-        <button type="button" class="btn primary big" disabled={busy || (!!avv && !avvOk)} onclick={anlegen}>{t('mandant.anlegen')}</button>
+        <button type="button" class="btn primary big" disabled={busy || (!!avv && !avvOk)} onclick={anlegen}>{t('mandant.create')}</button>
       {/if}
       {#if index > 0}<p><button type="button" class="btn" onclick={() => zu(folge[index - 1])}>{t('aktion.zurueck')}</button></p>{/if}
     {/if}

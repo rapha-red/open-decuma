@@ -30,13 +30,13 @@ const BELEG: &[(&str, Feldtyp)] = &[
 
 pub const TYPEN: &[Typ] = &[
     Typ {
-        typ: "vorgang.bereit",
+        typ: "case.ready",
         beschreibung: "ein Beleg gelesen wurde",
         beschreibung_en: "a Beleg was read",
         felder: BELEG,
     },
     Typ {
-        typ: "lesung.verbrauch",
+        typ: "reading.usage",
         beschreibung: "ein Lesedienst Verbrauch gemeldet hat",
         beschreibung_en: "a reading provider reported usage",
         felder: &[
@@ -47,7 +47,7 @@ pub const TYPEN: &[Typ] = &[
         ],
     },
     Typ {
-        typ: "entscheidung.verbrauch",
+        typ: "decision.usage",
         beschreibung: "ein Entscheidungsdienst Verbrauch gemeldet hat",
         beschreibung_en: "a decision provider reported usage",
         // beleg_id for a Beleg, umsatz_id for a Bankumsatz without Beleg.
@@ -60,67 +60,67 @@ pub const TYPEN: &[Typ] = &[
         ],
     },
     Typ {
-        typ: "rueckfrage.geoeffnet",
+        typ: "question.opened",
         beschreibung: "eine Rückfrage offen ist",
         beschreibung_en: "a Rückfrage is open",
         felder: &[("rueckfrage_id", Id), ("vorgang_id", Id), ("art", Text)],
     },
     Typ {
-        typ: "buchung.gebucht",
+        typ: "buchung.posted",
         beschreibung: "eine Buchung gebucht wurde",
         beschreibung_en: "a Buchung was booked",
         felder: &[("buchung_id", Id), ("nummer", Text)],
     },
     Typ {
-        typ: "posten.rest_offen",
+        typ: "open_item.remainder_open",
         beschreibung: "nach einer Zahlung bleibt von einer eigenen Forderung ein Rest bis zur Kleindifferenz",
         beschreibung_en: "after a payment an own Forderung keeps a rest within the Kleindifferenz",
         felder: &[("posten_id", Id), ("rest", Betrag), ("datum", Datum), ("art", Text)],
     },
     Typ {
-        typ: "bankumsaetze.eingegangen",
+        typ: "bank_transaction.received",
         beschreibung: "Bankumsätze eingegangen sind",
         beschreibung_en: "bank transactions arrived",
         felder: &[("bankkonto_id", Id), ("anzahl", Text)],
     },
     Typ {
-        typ: "uebermittlung.ergebnis",
+        typ: "transmission.result",
         beschreibung: "eine Übermittlung ein Ergebnis hat",
         beschreibung_en: "a transmission has a result",
         felder: &[("meldung", Text), ("ergebnis", Text), ("transferticket", Text)],
     },
     Typ {
-        typ: "freigabe.angefragt",
+        typ: "release.requested",
         beschreibung: "eine Freigabe angefragt wurde",
         beschreibung_en: "a Freigabe was requested",
         felder: &[("meldung", Text), ("account_id", Id), ("name", Text)],
     },
     Typ {
-        typ: "frist.erinnerung",
+        typ: "frist.reminder",
         beschreibung: "eine Frist naht",
         beschreibung_en: "a Frist is near",
         felder: &[("meldung", Text), ("abgabe_bis", Datum), ("account_id", Id)],
     },
     Typ {
-        typ: "meldung.bereit",
+        typ: "filing.ready",
         beschreibung: "eine Meldung zur Freigabe bereit ist",
         beschreibung_en: "a Meldung is ready for the Freigabe",
         felder: &[("meldung", Text)],
     },
     Typ {
-        typ: "webhook.pausiert",
+        typ: "webhook.paused",
         beschreibung: "ein Webhook pausiert wurde",
         beschreibung_en: "a webhook was paused",
         felder: &[("webhook_id", Id), ("url", Text)],
     },
     Typ {
-        typ: "regel.pausiert",
+        typ: "rule.paused",
         beschreibung: "eine Regel pausiert wurde",
         beschreibung_en: "a Regel was paused",
         felder: &[("regel_id", Id), ("name", Text), ("grund", Text)],
     },
     Typ {
-        typ: "regel.zurueckgenommen",
+        typ: "rule.rolled_back",
         beschreibung: "eine Regel zurückgenommen wurde",
         beschreibung_en: "a Regel was taken back",
         felder: &[
@@ -131,19 +131,19 @@ pub const TYPEN: &[Typ] = &[
         ],
     },
     Typ {
-        typ: "webhook.nachricht",
+        typ: "webhook.message",
         beschreibung: "eine Webhook-Aktion gesendet hat",
         beschreibung_en: "a webhook action has sent",
         felder: &[("webhook_id", Id)],
     },
     Typ {
-        typ: "mandant.angelegt",
+        typ: "mandant.created",
         beschreibung: "der Mandant angelegt wurde",
         beschreibung_en: "the Mandant was created",
         felder: &[],
     },
     Typ {
-        typ: "stammdaten.geaendert",
+        typ: "master_data.changed",
         beschreibung: "Stammdaten geändert wurden",
         beschreibung_en: "master data changed",
         felder: &[],
@@ -242,12 +242,15 @@ pub struct Feld {
     pub name: String,
     /// The field in words, in the language of the request.
     pub label: String,
+    #[serde(rename = "type")]
     pub typ: Feldtyp,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct TypInfo {
+    #[serde(rename = "type")]
     pub typ: String,
+    #[serde(rename = "description")]
     pub beschreibung: String,
     pub felder: Vec<Feld>,
 }
@@ -257,7 +260,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Typen;
 
 impl Command for Typen {
-    const NAME: &'static str = "ereignis.typen";
+    const NAME: &'static str = "event.types";
     const DESCRIPTION: &'static str =
         "The event types of the outbox with their fields: what a Regel or a webhook can react to.";
     const KIND: Kind = Kind::Query;
@@ -290,6 +293,7 @@ impl Command for Typen {
 pub struct Ereigniszeile {
     pub event_id: Uuid,
     pub seq: i64,
+    #[serde(rename = "type")]
     pub typ: String,
     pub at: DateTime<Utc>,
     /// Over the webhook deliveries: zugestellt, fehlgeschlagen, offen, ohne_webhook.
@@ -297,9 +301,9 @@ pub struct Ereigniszeile {
 }
 
 const SPALTEN: Spalten = Spalten {
-    text: &["typ"],
+    text: &["type"],
     datum: Some("at"),
-    kategorien: &["typ", "status"],
+    kategorien: &["type", "status"],
     sortierbar: &["seq", "at"],
     csv: None,
 };
@@ -307,7 +311,7 @@ const SPALTEN: Spalten = Spalten {
 pub struct EreignisListe;
 
 impl Command for EreignisListe {
-    const NAME: &'static str = "ereignis.liste";
+    const NAME: &'static str = "event.list";
     const DESCRIPTION: &'static str = "The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -337,23 +341,23 @@ impl Command for EreignisListe {
     }
 }
 
-/// The `daten` of an Event as a webhook receives it: the payload, or for `webhook.nachricht` the
+/// The `daten` of an Event as a webhook receives it: the payload, or for `webhook.message` the
 /// message the Regel composed.
 pub fn daten(typ: &str, payload: &Value) -> Value {
-    if typ == "webhook.nachricht" {
-        payload.get("daten").cloned().unwrap_or(Value::Null)
+    if typ == "webhook.message" {
+        payload.get("data").cloned().unwrap_or(Value::Null)
     } else {
         payload.clone()
     }
 }
 
-/// Refuses an Event type that `ereignis.typen` does not list.
+/// Refuses an Event type that `event.types` does not list.
 pub fn typen_pruefen(typen: &[String]) -> Result<(), Error> {
     match typen.iter().find(|t| typ(t).is_none()) {
         Some(t) => Err(Error::new(Code::Validation, format!("unknown event type {t:?}"))
             .de(format!("Unbekannter Ereignistyp {t:?}."))
-            .next("Use the types of ereignis.typen.")
-            .next_de("Nimm die Typen aus der Liste der Ereignistypen (ereignis.typen).")),
+            .next("Use the types of event.types.")
+            .next_de("Nimm die Typen aus der Liste der Ereignistypen (event.types).")),
         None => Ok(()),
     }
 }
@@ -365,11 +369,13 @@ pub struct HolenPayload {
     /// The `cursor` of the previous answer; absent or 0 starts at the first Event of the Mandant.
     #[serde(default)]
     pub nach: i64,
-    /// Only these types (`ereignis.typen`); absent or empty: every type.
+    /// Only these types (`event.types`); absent or empty: every type.
     #[serde(default)]
+    #[serde(rename = "types")]
     pub typen: Vec<String>,
     /// At most this many Events per answer, 1 to 500 (default 100).
     #[serde(default)]
+    #[serde(rename = "count")]
     pub anzahl: Option<i64>,
 }
 
@@ -377,8 +383,10 @@ pub struct HolenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Ereignis {
     pub id: Uuid,
+    #[serde(rename = "type")]
     pub typ: String,
     pub at: DateTime<Utc>,
+    #[serde(rename = "data")]
     pub daten: Value,
 }
 
@@ -386,18 +394,20 @@ pub struct Ereignis {
 #[schemars(rename = "EreignisHolenOutput")]
 pub struct Abgerufen {
     /// Oldest first.
+    #[serde(rename = "events")]
     pub ereignisse: Vec<Ereignis>,
     /// Pass it as `nach` to the next call; it moves past every Event read, also past those of
     /// other types, and stays as given when there was nothing new.
     pub cursor: i64,
     /// More Events are waiting: call again at once instead of waiting.
+    #[serde(rename = "more")]
     pub mehr: bool,
 }
 
 pub struct Holen;
 
 impl Command for Holen {
-    const NAME: &'static str = "ereignis.holen";
+    const NAME: &'static str = "event.poll";
     const DESCRIPTION: &'static str = "The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.";
     const KIND: Kind = Kind::Query;
     type Payload = HolenPayload;

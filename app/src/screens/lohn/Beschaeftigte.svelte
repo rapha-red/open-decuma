@@ -25,8 +25,8 @@
   let geladen = $state(false)
   async function laden() {
     try {
-      const [a, k] = await Promise.all([query('arbeitnehmer.liste', {}), query('krankenkasse.liste', {})])
-      liste = a.arbeitnehmer
+      const [a, k] = await Promise.all([query('employee.list', {}), query('krankenkasse.list', {})])
+      liste = a.employee
       kassen = k.krankenkassen
     } catch (e) {
       error = e
@@ -35,13 +35,13 @@
     }
   }
   laden()
-  const person = $derived(liste.find((a) => a.arbeitnehmer_id === id))
+  const person = $derived(liste.find((a) => a.employee_id === id))
   const kasse = (k?: string | null) => kassen.find((x) => x.krankenkasse_id === k)?.name ?? ''
   const zahl = (s: string) => s.trim().replace(/\./g, '').replace(',', '.')
 
   // ---- Person anlegen ----
   const leer = () => ({
-    art: 'angestellte' as Schemas['Stand']['art'],
+    art: 'angestellte' as Schemas['Stand']['kind'],
     name: '',
     beginn: heute(),
     arbeitslohn: '',
@@ -74,12 +74,12 @@
     fehler = null
     const gf = f.art === 'geschaeftsfuehrer'
     try {
-      const r = await command('arbeitnehmer.anlegen', {
+      const r = await command('employee.create', {
         name: f.name.trim(),
-        gueltig_ab: f.beginn,
+        valid_from: f.beginn,
         stand: {
-          art: f.art,
-          beginn: f.beginn,
+          kind: f.art,
+          start: f.beginn,
           arbeitslohn: zahl(f.arbeitslohn),
           elstam_abgerufen_am: f.elstam,
           lohnsteuer: {
@@ -97,16 +97,16 @@
             ...(gf ? { beschaeftigter: f.beschaeftigter === 'ja' } : {}),
           },
           krankenkasse_id: f.kv === 'pflicht' && f.art !== 'minijob' ? f.kasse || null : null,
-          status_herkunft: gf ? f.herkunft || null : null,
+          status_origin: gf ? f.herkunft || null : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
           iban: f.iban.trim() || null,
         },
       })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t('lohn.p.angelegt'))
       f = leer()
       await laden()
-      go(ZU + '/' + r.arbeitnehmer_id)
+      go(ZU + '/' + r.employee_id)
     } catch (x) {
       fehler = x
     } finally {
@@ -125,7 +125,7 @@
     const ab = new Date(ende + 'T00:00:00Z')
     ab.setUTCDate(ab.getUTCDate() + 1)
     try {
-      await command('arbeitnehmer.aendern', { arbeitnehmer_id: person.arbeitnehmer_id, gueltig_ab: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), ende } })
+      await command('employee.update', { employee_id: person.employee_id, valid_from: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), end: ende } })
       toast(t('lohn.p.austritt.ok', { datum: datum(ende) }))
       await laden()
     } catch (x) {
@@ -136,14 +136,14 @@
   }
 
   // ---- Krankenkasse ----
-  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', iban: '', lastschriftmandat: false, knappschaft: false, gueltig_ab: `${heute().slice(0, 4)}-01-01` })
+  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', iban: '', lastschriftmandat: false, knappschaft: false, valid_from: `${heute().slice(0, 4)}-01-01` })
   let kk = $state(kkLeer())
   let kkFehler = $state<unknown>(null)
   async function kasseAnlegen(e: SubmitEvent) {
     e.preventDefault()
     kkFehler = null
     try {
-      await command('krankenkasse.anlegen', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
+      await command('krankenkasse.create', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
       toast(t('lohn.kk.angelegt'))
       kk = kkLeer()
       await laden()
@@ -171,14 +171,14 @@
           </tr>
         </thead>
         <tbody>
-          {#each liste as a (a.arbeitnehmer_id)}
+          {#each liste as a (a.employee_id)}
             {@const s = aktuell(a)}
             <tr>
-              <td class="first"><a href={'#' + ZU + '/' + a.arbeitnehmer_id}>{a.name}</a> <span class="mono quiet">{a.personalnummer}</span></td>
-              <td>{t(`lohn.art.${s.art}` as Key)}{#if s.ende}{' · '}{t('lohn.p.bis', { datum: datum(s.ende) })}{/if}</td>
-              <td>{s.art === 'minijob' ? '–' : s.lohnsteuer.steuerklasse}</td>
-              <td>{s.art === 'minijob' ? t('lohn.minijobzentrale') : kasse(s.krankenkasse_id) || t(`lohn.kv.${s.sv.krankenversicherung}` as Key)}</td>
-              <td>{datum(s.beginn)}</td>
+              <td class="first"><a href={'#' + ZU + '/' + a.employee_id}>{a.name}</a> <span class="mono quiet">{a.personalnummer}</span></td>
+              <td>{t(`lohn.art.${s.kind}` as Key)}{#if s.end}{' · '}{t('lohn.p.bis', { datum: datum(s.end) })}{/if}</td>
+              <td>{s.kind === 'minijob' ? '–' : s.lohnsteuer.steuerklasse}</td>
+              <td>{s.kind === 'minijob' ? t('lohn.minijobzentrale') : kasse(s.krankenkasse_id) || t(`lohn.kv.${s.sv.krankenversicherung}` as Key)}</td>
+              <td>{datum(s.start)}</td>
               <td class="num amount">{geld(s.arbeitslohn)}</td>
             </tr>
           {/each}
@@ -196,7 +196,7 @@
     {#if kassen.length}
       <ul class="rows">
         {#each kassen as k (k.krankenkasse_id)}
-          <li class="row static kk"><span>{k.name} <span class="mono quiet">{k.betriebsnummer}</span></span><span class="small quiet">{t('lohn.kk.saetze', { zb: prozent(k.zusatzbeitragssatz), u1: prozent(k.umlagesatz_u1), u2: prozent(k.umlagesatz_u2), datum: datum(k.gueltig_ab) })} · {k.lastschriftmandat ? t('lohn.kk.weg.lastschrift') : k.knappschaft ? 'Minijob-Zentrale' : k.iban || t('lohn.kk.weg.ohne')}</span></li>
+          <li class="row static kk"><span>{k.name} <span class="mono quiet">{k.betriebsnummer}</span></span><span class="small quiet">{t('lohn.kk.saetze', { zb: prozent(k.zusatzbeitragssatz), u1: prozent(k.umlagesatz_u1), u2: prozent(k.umlagesatz_u2), datum: datum(k.valid_from) })} · {k.lastschriftmandat ? t('lohn.kk.weg.lastschrift') : k.knappschaft ? 'Minijob-Zentrale' : k.iban || t('lohn.kk.weg.ohne')}</span></li>
         {/each}
       </ul>
     {/if}
@@ -213,7 +213,7 @@
         <label class="field"><span>{t('lohn.kk.iban')}</span><input bind:value={kk.iban} autocomplete="off" class="mono" disabled={kk.lastschriftmandat || kk.knappschaft} /></label>
         <label class="check"><input type="checkbox" bind:checked={kk.lastschriftmandat} /> <span>{t('lohn.kk.lastschrift')}</span></label>
         <label class="check"><input type="checkbox" bind:checked={kk.knappschaft} /> <span>{t('lohn.kk.knappschaft')}</span></label>
-        <label class="field"><span>{t('lohn.gueltig_ab')}</span><input type="date" bind:value={kk.gueltig_ab} required /></label>
+        <label class="field"><span>{t('lohn.gueltig_ab')}</span><input type="date" bind:value={kk.valid_from} required /></label>
         <p><button class="btn">{t('lohn.kk.anlegen')}</button></p>
       </form>
     </details>
@@ -287,15 +287,15 @@
     <section>
       <h3 class="label">{t('lohn.g.beschaeftigung')}</h3>
       <dl class="kv">
-        <div><dt>{t('lohn.p.art')}</dt><dd>{t(`lohn.art.${s.art}` as Key)}</dd></div>
-        <div><dt>{t('lohn.p.beginn')}</dt><dd>{datum(s.beginn)}</dd></div>
-        {#if s.ende}<div><dt>{t('lohn.p.ende')}</dt><dd data-testid="austritt">{datum(s.ende)}</dd></div>{/if}
+        <div><dt>{t('lohn.p.art')}</dt><dd>{t(`lohn.art.${s.kind}` as Key)}</dd></div>
+        <div><dt>{t('lohn.p.beginn')}</dt><dd>{datum(s.start)}</dd></div>
+        {#if s.end}<div><dt>{t('lohn.p.ende')}</dt><dd data-testid="austritt">{datum(s.end)}</dd></div>{/if}
         <div><dt>{t('lohn.p.arbeitslohn.monat')}</dt><dd>{geld(s.arbeitslohn)}</dd></div>
         {#if s.iban}<div><dt>{t('lohn.p.iban')}</dt><dd class="mono">{s.iban}</dd></div>{/if}
-        {#if s.status_herkunft}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_herkunft}` as Key)}</dd></div>{/if}
+        {#if s.status_origin}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_origin}` as Key)}</dd></div>{/if}
       </dl>
     </section>
-    {#if s.art !== 'minijob'}
+    {#if s.kind !== 'minijob'}
       <section>
         <h3 class="label">{t('lohn.g.elstam')}</h3>
         <dl class="kv">
@@ -309,7 +309,7 @@
     <section>
       <h3 class="label">{t('lohn.g.sv')}</h3>
       <dl class="kv">
-        {#if s.art === 'minijob'}
+        {#if s.kind === 'minijob'}
           <div><dt>{t('lohn.p.kasse')}</dt><dd>{t('lohn.minijobzentrale')}</dd></div>
           <div><dt>{t('lohn.p.befreit')}</dt><dd>{t(s.von_rv_befreit ? 'lohn.ja' : 'lohn.nein')}</dd></div>
         {:else}
@@ -324,10 +324,10 @@
     {#if person.staende.length > 1}
       <section>
         <h3 class="label">{t('lohn.p.staende')}</h3>
-        <ul class="plain small">{#each person.staende as st (st.gueltig_ab + JSON.stringify(st.stand))}<li>{t('lohn.p.stand_ab', { datum: datum(st.gueltig_ab) })}{#if st.stand.ende}{' · '}{t('lohn.p.bis', { datum: datum(st.stand.ende) })}{/if}</li>{/each}</ul>
+        <ul class="plain small">{#each person.staende as st (st.valid_from + JSON.stringify(st.stand))}<li>{t('lohn.p.stand_ab', { datum: datum(st.valid_from) })}{#if st.stand.end}{' · '}{t('lohn.p.bis', { datum: datum(st.stand.end) })}{/if}</li>{/each}</ul>
       </section>
     {/if}
-    {#if !s.ende}
+    {#if !s.end}
       <section>
         <h3 class="label">{t('lohn.p.austritt')}</h3>
         <form class="austritt" onsubmit={austreten}>
@@ -338,7 +338,7 @@
       </section>
     {/if}
     <Refusal error={fehler} />
-    {#snippet foot()}<a class="btn" href={`#/lohn/abrechnungen/konto-${person.arbeitnehmer_id}`}>{t('lohn.konto')}</a>{/snippet}
+    {#snippet foot()}<a class="btn" href={`#/lohn/abrechnungen/konto-${person.employee_id}`}>{t('lohn.konto')}</a>{/snippet}
   </Sheet>
 {/if}
 

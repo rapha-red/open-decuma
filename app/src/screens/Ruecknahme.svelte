@@ -18,16 +18,16 @@
     vorschau,
     close,
     fertig,
-  }: { regel: QueryResult<'regel.lesen'>; vorschau: QueryResult<'regel.ruecknahme_vorschau'>; close: string; fertig: () => void } = $props()
+  }: { regel: QueryResult<'rule.get'>; vorschau: QueryResult<'rule.rollback_preview'>; close: string; fertig: () => void } = $props()
   // Transmitted periods are included one by one; the preview is fetched again for the selection.
   let fest = $state<string[]>([])
-  let neu = $state<QueryResult<'regel.ruecknahme_vorschau'> | null>(null)
+  let neu = $state<QueryResult<'rule.rollback_preview'> | null>(null)
   const v = $derived(neu ?? vorschau)
   async function einbeziehen(meldung: string, an: boolean) {
     fest = an ? [...fest, meldung] : fest.filter((m) => m !== meldung)
     error = null
     try {
-      neu = await query('regel.ruecknahme_vorschau', { regel_id: regel.regel_id, auswahl: { festgeschrieben: fest } })
+      neu = await query('rule.rollback_preview', { rule_id: regel.rule_id, selection: { festgeschrieben: fest } })
     } catch (err) {
       error = err
     }
@@ -35,9 +35,9 @@
   let grund = $state('')
   let error = $state<unknown>(null)
   let busy = $state(false)
-  const n = (a: string) => v.nicht_ruecknehmbar.filter((x) => x.art === a).length
+  const n = (a: string) => v.nicht_ruecknehmbar.filter((x) => x.kind === a).length
   // Sent by this Regel: Rechnungen (issued by a series or sent) and Mahnungen, as the prototype counts them.
-  const verschickt = (p: string) => v.nicht_ruecknehmbar.filter((x) => x.art !== 'stammdaten' && x.command.startsWith(p)).length
+  const verschickt = (p: string) => v.nicht_ruecknehmbar.filter((x) => x.kind !== 'stammdaten' && x.command.startsWith(p)).length
   /** The change of the Zahllast of a period when its Buchungen are reversed: Vorsteuer back, Umsatzsteuer off. */
   function zahllast(z: { umsatzsteuer: string | number; vorsteuer: string | number }) {
     const d = Math.round((Number(z.vorsteuer) - Number(z.umsatzsteuer)) * 100) / 100
@@ -49,8 +49,8 @@
     busy = true
     error = null
     try {
-      const r = await command('regel.zuruecknehmen', { regel_id: regel.regel_id, vorschau_hash: v.vorschau_hash, begruendung: grund.trim(), auswahl: { ...(v.teile > 1 ? { teil: v.teil } : {}), ...(fest.length ? { festgeschrieben: fest } : {}) } })
-      toast(t('rn.done', { n: r.anzahl }))
+      const r = await command('rule.roll_back', { rule_id: regel.rule_id, preview_hash: v.preview_hash, rationale: grund.trim(), selection: { ...(v.teile > 1 ? { teil: v.teil } : {}), ...(fest.length ? { festgeschrieben: fest } : {}) } })
+      toast(t('rn.done', { n: r.count }))
       fertig()
       go(close)
     } catch (err) {
@@ -63,27 +63,27 @@
 
 <Sheet title={t('rn.do')} sub={v.satz} {close} trail={[[t('konto.titel'), '#/konto'], [t('konto.tab.automatisierung'), '#/konto/automatisierung'], [regel.name, close]]}>
   <form id="rn-form" class="stack" onsubmit={los}>
-    {#if v.aktiv}<p class="note">{t('rn.aktiv')}</p>{/if}
+    {#if v.active}<p class="note">{t('rn.aktiv')}</p>{/if}
     <section>
-      <p class="hero">{t(v.anzahl === 1 ? 'rn.n.1' : 'rn.n', { n: v.anzahl })}</p>
-      <p>{v.anzahl ? t('rn.summe', { betrag: geld(v.brutto) }) : t('rn.leer')}</p>
+      <p class="hero">{t(v.count === 1 ? 'rn.n.1' : 'rn.n', { n: v.count })}</p>
+      <p>{v.count ? t('rn.summe', { betrag: geld(v.brutto) }) : t('rn.leer')}</p>
       {#if v.teile > 1}<p class="quiet">{t('rn.teil', { k: v.teil, n: v.teile })}</p>{/if}
     </section>
-    {#if v.zeitraeume.length}
+    {#if v.periods.length}
       <section aria-labelledby="rn-z">
         <h3 id="rn-z" class="label">{t('rn.zeitraeume')}</h3>
         <ul class="zeilen">
-          {#each v.zeitraeume as z (z.meldung)}
+          {#each v.periods as z (z.meldung)}
             <li class="zr">
-              <span class="strong">{z.bezeichnung}</span><span class="quiet">{t(fest.includes(z.meldung) ? 'rn.z.uebermittelt.ein' : (`rn.z.${z.zustand}` as Key))}</span><span class="quiet num voll">{t(z.anzahl === 1 ? 'rn.z.n.1' : 'rn.z.n', { n: z.anzahl })} · {zahllast(z)}</span>
-              {#if z.zustand === 'uebermittelt' || fest.includes(z.meldung)}
+              <span class="strong">{z.name}</span><span class="quiet">{t(fest.includes(z.meldung) ? 'rn.z.uebermittelt.ein' : (`rn.z.${z.state}` as Key))}</span><span class="quiet num voll">{t(z.count === 1 ? 'rn.z.n.1' : 'rn.z.n', { n: z.count })} · {zahllast(z)}</span>
+              {#if z.state === 'uebermittelt' || fest.includes(z.meldung)}
                 <label class="ein"><input type="checkbox" checked={fest.includes(z.meldung)} onchange={(e) => einbeziehen(z.meldung, e.currentTarget.checked)} /> {t('rn.z.einbeziehen')}</label>
-              {#if fest.includes(z.meldung)}<span class="ein strong">{t('rn.z.folge', { zeitraum: z.bezeichnung.replace(/^Voranmeldung /, '') })}</span>{/if}
+              {#if fest.includes(z.meldung)}<span class="ein strong">{t('rn.z.folge', { zeitraum: z.name.replace(/^Voranmeldung /, '') })}</span>{/if}
               {/if}
             </li>
           {/each}
         </ul>
-        {#if v.zeitraeume.some((z) => z.zustand === 'uebermittelt') || fest.length}<p class="quiet">{t('rn.z.einbeziehen.l')}</p>{/if}
+        {#if v.periods.some((z) => z.state === 'uebermittelt') || fest.length}<p class="quiet">{t('rn.z.einbeziehen.l')}</p>{/if}
       </section>
     {/if}
     <section aria-labelledby="rn-s">
@@ -91,8 +91,8 @@
       {#if v.uebersprungen.length}
         <p class="quiet">{t('rn.skip.line')}</p>
         <ul class="zeilen">
-          {#each v.uebersprungen as g (g.grund)}
-            <li><span><span class="strong">{t(`rn.g.${g.grund}` as Key)}</span><br /><span class="quiet">{g.naechster_schritt}</span></span><span class="num">{g.anzahl}</span><span class="num">{geld(g.brutto)}</span></li>
+          {#each v.uebersprungen as g (g.reason)}
+            <li><span><span class="strong">{t(`rn.g.${g.reason}` as Key)}</span><br /><span class="quiet">{g.next_step}</span></span><span class="num">{g.count}</span><span class="num">{geld(g.brutto)}</span></li>
           {/each}
         </ul>
       {:else}
@@ -104,7 +104,7 @@
       <p>{t('rn.liste.line')}</p>
       <p class="quiet">{t('rn.liste.n', { r: verschickt('rechnung.') + verschickt('serie.'), m: verschickt('mahnung.') })}{#if n('stammdaten')}{' · '}{t('rn.liste.stammdaten', { s: n('stammdaten') })}{/if}</p>
     </section>
-    <Warnungen warnungen={v.warnungen.filter((w) => w.code !== 'uebersprungen')} />
+    <Warnungen warnungen={v.warnings.filter((w) => w.code !== 'uebersprungen')} />
     <div class="field">
       <label for="rn-grund">{t('rn.grund')}</label>
       <textarea id="rn-grund" rows="2" bind:value={grund} placeholder={t('rn.grund.ph')} required></textarea>
@@ -114,7 +114,7 @@
   </form>
   {#snippet foot()}
     <a class="btn" href={close}>{t('aktion.abbrechen')}</a>
-    <button class="btn primary" form="rn-form" disabled={busy || v.aktiv || !v.anzahl || !grund.trim()}>{t(v.anzahl === 1 ? 'rn.confirm.1' : 'rn.confirm', { n: v.anzahl })}</button>
+    <button class="btn primary" form="rn-form" disabled={busy || v.active || !v.count || !grund.trim()}>{t(v.count === 1 ? 'rn.confirm.1' : 'rn.confirm', { n: v.count })}</button>
   {/snippet}
 </Sheet>
 

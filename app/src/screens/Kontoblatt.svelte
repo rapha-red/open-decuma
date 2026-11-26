@@ -12,11 +12,11 @@
   let { konto, close }: { konto: string; close: string } = $props()
   let blatt = $state<Schemas['Blatt'] | null>(null)
   let error = $state<unknown>(null)
-  const laden = () => query('konto.blatt', { konto }).then((b) => (blatt = b), (e) => (error = e))
+  const laden = () => query('konto.ledger_sheet', { konto }).then((b) => (blatt = b), (e) => (error = e))
   laden()
 </script>
 
-<Sheet title={blatt ? `${app.profi ? konto + ' ' : ''}${blatt.konto.bezeichnung}` : konto} sub={t('kontoblatt.sub')} {close} trail={[[t('auswertungen.kontenplan'), close]]} wide>
+<Sheet title={blatt ? `${app.profi ? konto + ' ' : ''}${blatt.konto.name}` : konto} sub={t('kontoblatt.sub')} {close} trail={[[t('auswertungen.kontenplan'), close]]} wide>
   <Refusal {error} />
   {#if blatt}
     <table class="zeilen" aria-label={t('kontoblatt.label')}>
@@ -32,10 +32,10 @@
       </thead>
       <tbody>
         <tr class="unterzeile"><td colspan="5">{t('kontoblatt.anfang')}</td><td class="betrag">{geld(blatt.anfangssaldo)}</td></tr>
-        {#each blatt.zeilen as z, i (i)}
+        {#each blatt.rows as z, i (i)}
           <tr>
-            <td class="mono">{z.nummer}</td>
-            <td>{datum(z.datum)}</td>
+            <td class="mono">{z.number}</td>
+            <td>{datum(z.date)}</td>
             <td><a href={dorthin(`/auswertungen/journal/${z.buchung_id}`)}>{z.text}</a></td>
             <td class="betrag">{z.soll ? geld(z.soll) : ''}</td>
             <td class="betrag">{z.haben ? geld(z.haben) : ''}</td>

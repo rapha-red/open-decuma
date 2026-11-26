@@ -38,7 +38,7 @@ async function zweite(browser: Browser, baseURL: string) {
   return { p, close: () => ctx.close() }
 }
 
-const seedMandant = async (r: APIRequestContext) => (await api(r, 'queries', 'mandant.liste', { pro_seite: 50 })).body.zeilen.find((m: { anzeigename: string }) => /Muster GmbH/.test(m.anzeigename)).mandant_id as string
+const seedMandant = async (r: APIRequestContext) => (await api(r, 'queries', 'mandant.list', { per_page: 50 })).body.rows.find((m: { display_name: string }) => /Muster GmbH/.test(m.display_name)).mandant_id as string
 
 test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt, Nur lesen mit Rückgängig, Zugriff entziehen, ohne Verwalten kein API-Schlüssel', async ({ page, browser, baseURL }) => {
   const { mandant } = await konto(page, { mandant: 'Team Muster GmbH' })
@@ -85,18 +85,18 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   // Without "Verwalten": Konto keeps the tab Du only, and an administration Command is refused.
   await b.p.goto('/#/konto/automatisierung')
   await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Du'])
-  const r = await api(b.p.request, 'commands', 'regel.anlegen', { regel: { name: 'x', art: 'automatisierung', ausloeser: 'buchung.gebucht', bedingung: null, aktion: { command: 'webhook.senden', payload: {} } } }, h)
+  const r = await api(b.p.request, 'commands', 'rule.create', { rule: { name: 'x', kind: 'automatisierung', trigger: 'buchung.posted', condition: null, action: { command: 'webhook.send', payload: {} } } }, h)
   expect(r.status).toBe(403)
   expect(r.body.code).toBe('not_allowed')
   expect(r.body.next_step).toMatch(/Inhaber/)
   // An API-Schlüssel needs Verwalten too (a key ending with the Zugriff: cargo test work1).
   await faktorAn(b.p.request)
-  const schluessel = await api(b.p.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: 'Toni', freigabeklassen: [] }, h)
+  const schluessel = await api(b.p.request, 'commands', 'api_key.create', { name: 'Toni', approval_classes: [] }, h)
   expect(schluessel.status).toBe(403)
-  ok(await api(b.p.request, 'commands', 'geschaeftspartner.anlegen', { rollen: ['lieferant'], name: 'Muster Lieferant GmbH', strasse: 'Weg 1', plz: '12345', ort: 'Musterstadt' }, h))
+  ok(await api(b.p.request, 'commands', 'business_partner.create', { roles: ['lieferant'], name: 'Muster Lieferant GmbH', street: 'Weg 1', postal_code: '12345', city: 'Musterstadt' }, h))
 
   // "Nur lesen" applies on the next request; "Rückgängig" restores the switches.
-  const buchen = () => api(b.p.request, 'commands', 'buchung.stornieren', { buchung_id: zufall() }, h)
+  const buchen = () => api(b.p.request, 'commands', 'buchung.storno', { buchung_id: zufall() }, h)
   expect((await buchen()).body.code).not.toBe('not_allowed')
   await page.reload()
   const mitglied = page.getByRole('row', { name: /Toni Muster/ })
@@ -117,7 +117,7 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   await detail.getByRole('button', { name: 'Zugriff entziehen' }).click()
   await page.getByRole('dialog', { name: 'Zugriff von Toni Muster entziehen?' }).getByRole('button', { name: 'Zugriff entziehen' }).click()
   await expect(page.locator('.toast')).toContainText('Zugriff von Toni Muster entzogen.')
-  const danach = await api(b.p.request, 'queries', 'mandant.lesen', {}, h)
+  const danach = await api(b.p.request, 'queries', 'mandant.get', {}, h)
   expect(danach.status).toBe(404)
   await b.close()
 })
@@ -130,15 +130,15 @@ test('Einladung: ungültiger Link, zurückgezogen, angemeldet mit einer anderen 
   await expect(b.p.getByRole('heading', { name: 'Dieser Link ist ungültig' })).toBeVisible()
 
   const weg = neueAdresse()
-  const e1 = await api(page.request, 'commands', 'zugriff.einladen', { email: weg }, h)
+  const e1 = await api(page.request, 'commands', 'access.invite', { email: weg }, h)
   ok(e1)
-  ok(await api(page.request, 'commands', 'einladung.zurueckziehen', { einladung_id: e1.body.einladung_id }, h))
+  ok(await api(page.request, 'commands', 'invitation.withdraw', { invitation_id: e1.body.invitation_id }, h))
   await b.p.goto('/' + new URL(e1.body.link).hash)
   await expect(b.p.getByRole('heading', { name: 'Diese Einladung wurde zurückgezogen' })).toBeVisible()
   await a11y(b.p)
 
   // Signed in as someone else: the invitation names both addresses and offers to switch.
-  const e2 = await api(page.request, 'commands', 'zugriff.einladen', { email: neueAdresse() }, h)
+  const e2 = await api(page.request, 'commands', 'access.invite', { email: neueAdresse() }, h)
   ok(e2)
   await konto(b.p)
   await b.p.goto('/' + new URL(e2.body.link).hash)
@@ -164,8 +164,8 @@ test('Freigabe: ein Teammitglied ohne das Recht fragt an, der Inhaber wird einma
   await anmelden(b.p, ERIKA, SEED_PW)
   await expect(b.p).toHaveURL(/#\/startseite$/)
   const h = { 'Decuma-Mandant': await seedMandant(b.p.request) }
-  const n = (await api(b.p.request, 'queries', 'benachrichtigung.liste', { filter: { anlass: ['freigabe_angefragt'] } }, h)).body
-  expect(n.zeilen.filter((x: { link: string }) => x.link?.includes('ustva-2026-06'))).toHaveLength(1)
+  const n = (await api(b.p.request, 'queries', 'notification.list', { filter: { anlass: ['freigabe_angefragt'] } }, h)).body
+  expect(n.rows.filter((x: { link: string }) => x.link?.includes('ustva-2026-06'))).toHaveLength(1)
   // The bell and the notification centre show it.
   await b.p.goto('/#/benachrichtigungen')
   await expect(b.p.getByRole('heading', { name: 'Benachrichtigungen' })).toBeVisible()
@@ -186,7 +186,7 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   const sheet = page.getByRole('dialog', { name: 'Regel erstellen' })
   await sheet.getByLabel('Name').fill('Energie buchen')
   await sheet.getByLabel('Art', { exact: true }).selectOption('kontierungsregel')
-  await sheet.getByLabel('Ereignis').selectOption('vorgang.bereit')
+  await sheet.getByLabel('Ereignis').selectOption('case.ready')
   await sheet.getByRole('button', { name: 'Bedingung hinzufügen' }).click()
   await sheet.getByLabel('Feld').selectOption('aussteller')
   await sheet.getByLabel('Vergleich').selectOption('enthaelt')
@@ -197,27 +197,27 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   await expect(page).toHaveURL(/#\/konto\/automatisierung\/regeln\/[0-9a-f-]{36}$/)
   const id = page.url().split('/').at(-1)!
   // The sentence comes in the language of the request (the app sends de).
-  const regel = (await api(page.request, 'queries', 'regel.lesen', { regel_id: id }, { ...h, 'Accept-Language': 'de' })).body
+  const regel = (await api(page.request, 'queries', 'rule.get', { rule_id: id }, { ...h, 'Accept-Language': 'de' })).body
   const detail = page.getByRole('dialog', { name: 'Energie buchen' })
   await expect(detail.getByTestId('satz')).toHaveText(regel.satz)
   expect(regel.satz).toContain('Muster Energie')
   // Command and payload only behind "Experte" (D-262).
   await detail.getByText('Experte: Befehl und Eingaben').click()
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
-  expect(json).toEqual({ name: regel.name, art: regel.art, ausloeser: regel.ausloeser, bedingung: regel.bedingung, aktion: regel.aktion })
+  expect(json).toEqual({ name: regel.name, kind: regel.kind, trigger: regel.trigger, condition: regel.condition, action: regel.action })
   // One created through the API reads the same in the list.
-  const viaApi = await api(page.request, 'commands', 'regel.anlegen', { regel: json }, { ...h, 'Accept-Language': 'de' })
+  const viaApi = await api(page.request, 'commands', 'rule.create', { rule: json }, { ...h, 'Accept-Language': 'de' })
   ok(viaApi)
   expect(viaApi.body.satz).toBe(regel.satz)
 
   await detail.getByRole('switch', { name: 'pausiert' }).check()
-  await expect(detail.locator('[data-code="regel_ungetestet"]')).toBeVisible()
+  await expect(detail.locator('[data-code="rule_untested"]')).toBeVisible()
   await detail.getByRole('switch', { name: 'an' }).uncheck()
   await detail.getByRole('button', { name: 'Gegen die letzten 90 Tage testen' }).click()
   await expect(detail.getByTestId('treffer')).toContainText('Hätte nie gegriffen')
   await detail.getByRole('switch', { name: 'pausiert' }).check()
   await expect(detail.getByRole('switch', { name: 'an' })).toBeChecked()
-  await expect(detail.locator('[data-code="regel_ungetestet"]')).toHaveCount(0)
+  await expect(detail.locator('[data-code="rule_untested"]')).toHaveCount(0)
   await a11y(page)
   await keinQuerscrollen(page)
 })
@@ -226,21 +226,21 @@ test('Probelauf gegen den Seed: die Anzahl der Fälle, die Datenbank bleibt glei
   await anmelden(page, ERIKA, SEED_PW)
   await expect(page).toHaveURL(/#\/startseite$/)
   const h = { 'Decuma-Mandant': await seedMandant(page.request) }
-  const regeln = (await api(page.request, 'queries', 'regel.liste', {}, { ...h, 'Accept-Language': 'de' })).body.zeilen
+  const regeln = (await api(page.request, 'queries', 'rule.list', {}, { ...h, 'Accept-Language': 'de' })).body.rows
   const r = regeln.find((x: { name: string }) => x.name === 'Kontierung Telefon Muster AG')
-  const zaehlen = async () => [(await api(page.request, 'queries', 'journal.liste', {}, h)).body.alle, (await api(page.request, 'queries', 'eingang.liste', {}, h)).body.alle, (await api(page.request, 'queries', 'regel.verlauf', { regel_id: r.regel_id }, h)).body.length]
+  const zaehlen = async () => [(await api(page.request, 'queries', 'journal.list', {}, h)).body.all, (await api(page.request, 'queries', 'inbox.list', {}, h)).body.all, (await api(page.request, 'queries', 'rule.history', { rule_id: r.rule_id }, h)).body.length]
   const vorher = await zaehlen()
-  const soll = (await api(page.request, 'queries', 'regel.testen', { regel: { name: r.name, art: r.art, ausloeser: r.ausloeser, bedingung: r.bedingung, aktion: r.aktion } }, h)).body
+  const soll = (await api(page.request, 'queries', 'rule.test', { rule: { name: r.name, kind: r.kind, trigger: r.trigger, condition: r.condition, action: r.action } }, h)).body
 
   await page.goto('/#/konto/automatisierung')
   await page.getByRole('link', { name: r.satz }).click()
   const detail = page.getByRole('dialog', { name: 'Kontierung Telefon Muster AG' })
   await detail.getByRole('button', { name: 'Gegen die letzten 90 Tage testen' }).click()
-  await expect(detail.getByTestId('treffer')).toContainText(`Hätte ${soll.treffer}-mal gegriffen`)
-  expect(soll.treffer).toBe(3)
+  await expect(detail.getByTestId('treffer')).toContainText(`Hätte ${soll.hits}-mal gegriffen`)
+  expect(soll.hits).toBe(3)
   expect(await zaehlen()).toEqual(vorher)
   // What it did: exactly the Commands of the Command-Log for it, each Buchung opens on its own.
-  const taten = (await api(page.request, 'queries', 'regel.verlauf', { regel_id: r.regel_id }, h)).body
+  const taten = (await api(page.request, 'queries', 'rule.history', { rule_id: r.rule_id }, h)).body
   await expect(detail.getByRole('region', { name: 'Was die Regel getan hat' }).locator('li')).toHaveCount(taten.length)
   await expect(detail.getByRole('link', { name: 'Buchung öffnen' })).toHaveCount(taten.filter((x: { objekt: { buchung_id?: string } }) => x.objekt.buchung_id).length)
   await expect(detail).not.toContainText('Alle rückgängig')
@@ -251,8 +251,8 @@ test('Probelauf gegen den Seed: die Anzahl der Fälle, die Datenbank bleibt glei
 test('Immer so behandeln: die Kontierungsregel bucht den zweiten gleichen Beleg, der Vorgang nennt die Regel', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Kontierung Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  const k = (await api(page.request, 'queries', 'kategorie.liste', { datum: TAG, richtung: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: Record<string, string> }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
+  const k = (await api(page.request, 'queries', 'category.list', { date: TAG, direction: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: Record<string, string> }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
   const satz = Object.keys(k.steuerschluessel).find((s) => Number(s) === 19)!
   const felder = {
     aussteller: { wert: 'Strom Muster AG', zustand: 'gelesen' },
@@ -265,7 +265,7 @@ test('Immer so behandeln: die Kontierungsregel bucht den zweiten gleichen Beleg,
   await lesung(page.request, a, felder)
   await lesung(page.request, b, { ...felder, rechnungsnummer: { wert: 'RE-2', zustand: 'gelesen' } })
   const erst = await einliefern(page.request, mandant!, [a])
-  await page.goto(`/#/eingang/${erst.vorgang_id}`)
+  await page.goto(`/#/eingang/${erst.case_id}`)
   const sheet = page.getByRole('dialog')
   await sheet.getByRole('button', { name: 'Passt, buchen' }).click()
   const immer = sheet.getByTestId('immer-so')
@@ -275,10 +275,10 @@ test('Immer so behandeln: die Kontierungsregel bucht den zweiten gleichen Beleg,
   await expect(sheet.getByRole('status').filter({ hasText: 'Kontierungsregel angelegt' })).toBeVisible()
 
   const zweit = await einliefern(page.request, mandant!, [b])
-  await expect.poll(async () => (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: zweit.vorgang_id }, h)).body.zustand, { timeout: 20_000 }).toBe('gebucht')
-  const v = (await api(page.request, 'queries', 'vorgang.lesen', { vorgang_id: zweit.vorgang_id }, h)).body
-  expect(v.gebucht_von.kind).toBe('regel')
-  await page.goto(`/#/eingang/${zweit.vorgang_id}`)
+  await expect.poll(async () => (await api(page.request, 'queries', 'case.get', { case_id: zweit.case_id }, h)).body.state, { timeout: 20_000 }).toBe('gebucht')
+  const v = (await api(page.request, 'queries', 'case.get', { case_id: zweit.case_id }, h)).body
+  expect(v.posted_by.kind).toBe('regel')
+  await page.goto(`/#/eingang/${zweit.case_id}`)
   await expect(page.getByRole('dialog').getByRole('link', { name: 'Strom Muster AG' })).toBeVisible()
   await expect(page.getByRole('dialog')).toContainText('Gebucht durch Regel')
   await keinQuerscrollen(page)
@@ -292,13 +292,13 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   await sheet.getByLabel('Buchung, Regel', { exact: true }).selectOption('darf_allein')
   await sheet.getByLabel('Buchung, Regel: bis Betrag').fill('100,00')
   await sheet.getByLabel('Buchung, Regel: bis Betrag').blur()
-  const zelle = async () => (await api(page.request, 'queries', 'freigaberichtlinie.tabelle', {}, h)).body.zeilen[0].zellen.regel
-  await expect.poll(async () => Number((await zelle()).bis_betrag)).toBe(100)
+  const zelle = async () => (await api(page.request, 'queries', 'approval_policy.table', {}, h)).body.rows[0].cells.regel
+  await expect.poll(async () => Number((await zelle()).until_amount)).toBe(100)
   expect((await zelle()).entscheidung).toBe('darf_allein')
   const fest = sheet.getByRole('row', { name: /Übermittlung/ })
   await expect(fest).toContainText('nur ein Mensch')
   await expect(fest.getByRole('combobox')).toHaveCount(0)
-  expect((await api(page.request, 'commands', 'freigaberichtlinie.zelle_setzen', { freigabeklasse: 'filing', spalte: 'regel', entscheidung: 'darf_allein' }, h)).body.code).toBe('validation')
+  expect((await api(page.request, 'commands', 'approval_policy.set_cell', { approval_class: 'filing', column: 'regel', entscheidung: 'darf_allein' }, h)).body.code).toBe('validation')
   await a11y(page)
   await keinQuerscrollen(page)
 })
@@ -308,7 +308,7 @@ test('Schnittstellen: Webhook anlegen zeigt das Geheimnis einmal, eine interne A
   await page.goto('/#/konto/automatisierung/schnittstellen/webhooks/neu')
   const sheet = page.getByRole('dialog', { name: 'Webhook anlegen' })
   await sheet.getByLabel('Adresse (https)').fill('https://10.0.0.1/hook')
-  await sheet.getByRole('checkbox', { name: /buchung\.gebucht/ }).check()
+  await sheet.getByRole('checkbox', { name: /buchung\.posted/ }).check()
   await sheet.getByRole('button', { name: 'Anlegen' }).click()
   await expect(sheet.locator('.refusal')).toHaveAttribute('data-code', 'validation')
   await sheet.getByLabel('Adresse (https)').fill('https://1.1.1.1/hook')
@@ -366,7 +366,7 @@ test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter d
   await sheet.getByLabel(/Erinnern, wenn eine Frist/).fill('10')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gespeichert.')
-  const e = (await api(page.request, 'queries', 'benachrichtigung.einstellungen', {})).body
+  const e = (await api(page.request, 'queries', 'notification.settings', {})).body
   expect(e.frist_vorlauf_tage).toBe(10)
   expect(e.anlaesse.find((a: { anlass: string }) => a.anlass === 'rueckfrage_offen').email).toBe(false)
   await page.goto('/#/benachrichtigungen')

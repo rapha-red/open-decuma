@@ -77,9 +77,9 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
             let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
-                properties["begruendung"] =
+                properties["rationale"] =
                     json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the Verlauf." });
-                required = json!(["payload", "begruendung"]);
+                required = json!(["payload", "rationale"]);
             }
             json!({
                 "name": tool_name(e.name),
@@ -87,20 +87,20 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
                 "description": e.description,
                 "inputSchema": { "type": "object", "properties": properties, "required": required },
                 "annotations": { "readOnlyHint": e.kind == Kind::Query },
-                "_meta": { "freigabeklasse": e.freigabeklasse, "nur_mensch": e.human_inhaber_only },
+                "_meta": { "approval_class": e.freigabeklasse, "human_only": e.human_inhaber_only },
             })
         })
         .collect()
 }
 
 async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
-    match ruf.rufen(Kind::Query, "zugang.befehle", json!({}), None).await {
+    match ruf.rufen(Kind::Query, "access.commands", json!({}), None).await {
         Ok(v) => Ok(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Err(p) => Err(format!("{}: {}", p.code, p.detail)),
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a begruendung, stored in the Verlauf. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a rationale, stored in the Verlauf. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
 
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
@@ -209,16 +209,16 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     let args = &params["arguments"];
     if let Some(fremd) = args
         .as_object()
-        .and_then(|a| a.keys().find(|k| *k != "payload" && *k != "begruendung"))
+        .and_then(|a| a.keys().find(|k| *k != "payload" && *k != "rationale"))
     {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("unknown argument {fremd} of {}: the arguments are payload and begruendung", entry.name),
+            "detail": format!("unknown argument {fremd} of {}: the arguments are payload and rationale", entry.name),
             "next_step": format!("Put the fields of {} under payload, as the tool's input schema shows.", entry.name)
         }));
     }
     let payload = args.get("payload").cloned().unwrap_or(json!({}));
-    let begruendung = args["begruendung"]
+    let begruendung = args["rationale"]
         .as_str()
         .map(str::trim)
         .filter(|b| !b.is_empty())
@@ -227,8 +227,8 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     if entry.kind == Kind::Command && begruendung.is_none() {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("{} needs a begruendung", entry.name),
-            "next_step": "Say in begruendung why you issue this Command; it is stored in the Verlauf."
+            "detail": format!("{} needs a rationale", entry.name),
+            "next_step": "Say in rationale why you issue this Command; it is stored in the Verlauf."
         }));
     }
     match ruf.rufen(entry.kind, entry.name, payload, begruendung).await {

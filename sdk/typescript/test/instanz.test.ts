@@ -6,51 +6,51 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Decuma, Problem, webhookPruefen } from '../src/index.ts'
+import { Decuma, Problem, verifyWebhook } from '../src/index.ts'
 
 const url = process.env.DECUMA_URL
 if (!url) throw new Error('DECUMA_URL of an instance started with decuma dev --seed muster-gmbh')
 
 test('sign in, read, and a refusal as Problem', async () => {
   const d = new Decuma(url)
-  await assert.rejects(d.query('mandant.liste', {}), (e: unknown) => e instanceof Problem && e.code === 'not_authenticated' && e.status === 401)
-  const s = await d.command('sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // leakguard: allow (password of the synthetic seed)
+  await assert.rejects(d.query('mandant.list', {}), (e: unknown) => e instanceof Problem && e.code === 'not_authenticated' && e.status === 401)
+  const s = await d.command('session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // leakguard: allow (password of the synthetic seed)
   d.token = s.token
-  const muster = (await d.query('mandant.liste', {})).zeilen.find((m) => m.anzeigename === 'Muster GmbH')
+  const muster = (await d.query('mandant.list', {})).rows.find((m) => m.display_name === 'Muster GmbH')
   assert.ok(muster)
   d.mandant = muster.mandant_id
-  const journal = await d.query('journal.liste', {})
-  assert.ok(journal.gesamt > 0)
+  const journal = await d.query('journal.list', {})
+  assert.ok(journal.total > 0)
   assert.equal(journal.soll, journal.haben)
 })
 
 test('paging, a file by its path', async () => {
-  const d = await new Decuma(url).anmelden('erika.muster@example.com', 'muster-passwort-2026') // leakguard: allow (password of the synthetic seed)
-  d.mandant = (await d.query('mandant.liste', {})).zeilen[0].mandant_id
+  const d = await new Decuma(url).signIn('erika.muster@example.com', 'muster-passwort-2026') // leakguard: allow (password of the synthetic seed)
+  d.mandant = (await d.query('mandant.list', {})).rows[0].mandant_id
   // Small pages give every row once, in the order of one big page.
-  const alle = await d.query('journal.liste', { pro_seite: 500 })
+  const alle = await d.query('journal.list', { per_page: 500 })
   const nummern: number[] = []
-  for await (const b of d.zeilen('journal.liste', { pro_seite: 7 })) nummern.push(b.nummer)
-  assert.deepEqual(nummern, alle.zeilen.map((b) => b.nummer))
-  assert.equal(nummern.length, alle.gesamt)
+  for await (const b of d.rows('journal.list', { per_page: 7 })) nummern.push(b.number)
+  assert.deepEqual(nummern, alle.rows.map((b) => b.number))
+  assert.equal(nummern.length, alle.total)
   // A file by its path: stored unchanged, the media type from the extension.
-  const pfad = join(mkdtempSync(join(tmpdir(), 'decuma-')), 'beleg.pdf')
-  writeFileSync(pfad, '%PDF-1.4\nsynthetic\n')
-  const { hash } = await d.hochladenPfad(pfad)
-  assert.equal(await (await d.datei(hash)).text(), '%PDF-1.4\nsynthetic\n')
-  await assert.rejects(d.hochladenPfad(join(tmpdir(), 'beleg.xyz')), /no media type/)
+  const path = join(mkdtempSync(join(tmpdir(), 'decuma-')), 'beleg.pdf')
+  writeFileSync(path, '%PDF-1.4\nsynthetic\n')
+  const { hash } = await d.uploadPath(path)
+  assert.equal(await (await d.file(hash)).text(), '%PDF-1.4\nsynthetic\n')
+  await assert.rejects(d.uploadPath(join(tmpdir(), 'beleg.xyz')), /no media type/)
 })
 
-test('webhookPruefen', async () => {
+test('verifyWebhook', async () => {
   // t=1700000000 and the HMAC-SHA256 of "<t>.<body>" under the secret, computed with openssl.
-  const body = '{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","typ":"lesung.verbrauch","at":"2026-01-20T10:00:00Z","daten":{"seiten":3}}'
-  const kopf = 't=1700000000,v1=d3dce255bccbe67fb18c15621146ae58d854d91b4a822c6f9c7fd843819e2037'
-  const e = await webhookPruefen('whsec_test', kopf, body, { jetzt: 1700000100 })
-  assert.deepEqual([e.typ, e.daten], ['lesung.verbrauch', { seiten: 3 }])
-  await assert.rejects(webhookPruefen('whsec_anders', kopf, body, { jetzt: 1700000100 }), /mismatch/)
-  await assert.rejects(webhookPruefen('whsec_test', kopf, body + ' ', { jetzt: 1700000100 }), /mismatch/)
-  await assert.rejects(webhookPruefen('whsec_test', kopf, body, { jetzt: 1700000301 }), /tolerance/)
-  await assert.rejects(webhookPruefen('whsec_test', 'v1=00', body, { jetzt: 1700000100 }), /unreadable/)
+  const body = '{"id":"6f1c2f0e-3f0a-4a5e-9d56-0a1a2b3c4d5e","type":"reading.usage","at":"2026-01-20T10:00:00Z","data":{"pages":3}}'
+  const kopf = 't=1700000000,v1=2fb4e2122e83d6415456e33189b9f9cb80f798f3b97bab6c5f718e80bb1c035a'
+  const e = await verifyWebhook('whsec_test', kopf, body, { now: 1700000100 })
+  assert.deepEqual([e.type, e.data], ['reading.usage', { pages: 3 }])
+  await assert.rejects(verifyWebhook('whsec_anders', kopf, body, { now: 1700000100 }), /mismatch/)
+  await assert.rejects(verifyWebhook('whsec_test', kopf, body + ' ', { now: 1700000100 }), /mismatch/)
+  await assert.rejects(verifyWebhook('whsec_test', kopf, body, { now: 1700000301 }), /tolerance/)
+  await assert.rejects(verifyWebhook('whsec_test', 'v1=00', body, { now: 1700000100 }), /unreadable/)
 })
 
 test('the agent example runs and asserts its own outcomes', () => {

@@ -29,7 +29,7 @@
     try {
       // both at once, so the screen never shows the release form of a Meldung already released
       const x = await meldungLesen(id)
-      blatt = x.zustand === 'freigegeben' ? await lesen<Eingabeblatt>('meldung.eingabeblatt', { meldung: id }) : null
+      blatt = x.state === 'freigegeben' ? await lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }) : null
       m = x
     } catch (e) {
       error = e
@@ -44,7 +44,7 @@
   /** Unresolved Bankumsätze of the period (#141): a warning under Soll; under Ist each incoming one needs a reason. */
   const bank = $derived(m?.offene_bankumsaetze ?? [])
   let gruende = $state<Record<string, string>>({})
-  const entfaellt = $derived(m?.zustand === 'entfaellt' || m?.organkreis === 'ja')
+  const entfaellt = $derived(m?.state === 'entfaellt' || m?.organkreis === 'ja')
   /** What keeps the button disabled: a reason of the instance first, then the two checkboxes. */
   const fehlt = $derived.by((): { text: string; href?: string } | null => {
     if (!m) return null
@@ -57,9 +57,9 @@
   })
   const hash = $derived(m ? m.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
   /** What goes out: every field with a value; the sums of the form stay on the Meldung. */
-  const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && k.art !== 'summe' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
-  const zeigen = (k: Meldung['ergebnis']) => (k.art === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
-  const fehlgeschlagen = $derived(m?.pruefungen.filter((p) => !p.ok) ?? [])
+  const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && k.kind !== 'summe' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
+  const zeigen = (k: Meldung['result']) => (k.kind === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
+  const fehlgeschlagen = $derived(m?.checks.filter((p) => !p.ok) ?? [])
   const zurMeldung = `#/steuern/${id}`
 
   async function freigeben() {
@@ -67,9 +67,9 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('meldung.freigeben', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}), ...(bank.length ? { ohne_bankumsaetze: bank.map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
-      warnungen = r.warnungen ?? []
-      await ausfuehren('meldung.uebermitteln', { meldung: id, weg: 'von_hand' })
+      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.map((b) => ({ umsatz_id: b.umsatz_id, reason: gruende[b.umsatz_id] })) } : {}) })
+      warnungen = r.warnings ?? []
+      await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
       geprueft = false
       await laden()
     } catch (e) {
@@ -87,7 +87,7 @@
     busy = true
     error = null
     try {
-      angefragt = (await command('freigabe.anfragen', { meldung: id })).angefragt_am
+      angefragt = (await command('release.request', { meldung: id })).requested_at
     } catch (e) {
       error = e
     } finally {
@@ -102,8 +102,8 @@
     busy = true
     error = null
     try {
-      if (m.freigabe?.uebermittlung?.zustand !== 'begonnen') await ausfuehren('meldung.uebermitteln', { meldung: id, weg: 'von_hand' })
-      await ausfuehren('meldung.als_uebermittelt_vermerken', { meldung: id, transferticket: ticket.trim() })
+      if (m.release?.uebermittlung?.state !== 'begonnen') await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
+      await ausfuehren('filing.mark_as_transmitted', { meldung: id, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {
@@ -113,38 +113,38 @@
       busy = false
     }
   }
-  const letzte = $derived(m?.versionen.at(-1))
+  const letzte = $derived(m?.versions.at(-1))
 </script>
 
 <div class="frame">
   <header class="top">
-    <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [m?.bezeichnung ?? id, zurMeldung]]} current={t('fr.titel')} />
+    <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [m?.name ?? id, zurMeldung]]} current={t('fr.titel')} />
   </header>
 
   {#if !m}
     <main class="col"><Refusal {error} /></main>
-  {:else if m.zustand === 'uebermittelt' && letzte}
+  {:else if m.state === 'uebermittelt' && letzte}
     <main class="col">
       <div class="ok" aria-hidden="true"><svg viewBox="0 0 48 48" width="44" height="44"><circle cx="24" cy="24" r="22" /><path d="M14 25l7 7 14-15" /></svg></div>
       <h1>{t('fertig.titel')}</h1>
       <dl class="facts">
         <div class="fact"><dt><span class="term" use:tip={t('hand.ticket.tip')}>{t('fertig.ticket')}</span></dt><dd class="mono" data-testid="transferticket">{letzte.transferticket}</dd></div>
-        <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.uebermittelt_am, letzte.uebermittelt_am.length > 10)}</dd></div>
+        <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.transmitted_on, letzte.transmitted_on.length > 10)}</dd></div>
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(`meldung.weg.${letzte.weg}` as Key)}</dd></div>
-        <div class="fact"><dt>{t(Number(m.ergebnis.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</dt><dd><strong>{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</strong>{#if m.frist && Number(m.ergebnis.gemeldet) > 0}&nbsp;· {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}{/if}</dd></div>
+        <div class="fact"><dt>{t(Number(m.result.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</dt><dd><strong>{geld(String(m.result.gemeldet).replace('-', ''))}</strong>{#if m.frist && Number(m.result.gemeldet) > 0}&nbsp;· {t('frist.zahlbar', { datum: datum(m.frist.payment_until) })}{/if}</dd></div>
       </dl>
-      <Naechster text={m.naechster_schritt.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
+      <Naechster text={m.next_step.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
       <p class="note">{t('fertig.nachher')}</p>
     </main>
-  {:else if m.zustand === 'freigegeben' && blatt}
+  {:else if m.state === 'freigegeben' && blatt}
     <main class="col">
       <div class="head">
         <h1>{t('hand.titel')}</h1>
-        <p class="status attn"><span use:tip={t('zustand.freigegeben.tip')}>{t('hand.stand', { datum: datum(m.freigabe?.am ?? '') })}</span></p>
+        <p class="status attn"><span use:tip={t('zustand.freigegeben.tip')}>{t('hand.stand', { datum: datum(m.release?.am ?? '') })}</span></p>
       </div>
       {#each warnungen as w}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
       <Naechster text={t('hand.naechster')} attn />
-      {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         <Blatt {blatt} />
@@ -161,12 +161,12 @@
   {:else}
     <main class="col">
       <div class="head">
-        <h1>{t(entfaellt ? 'organ.entfaellt' : m.versionen.length ? 'fr.titel.again' : 'fr.titel')}</h1>
-        <p class="quiet">{m.bezeichnung}{#if m.frist}{' · '}{t('frist.faellig', { datum: datum(m.frist.abgabe_bis) })}{/if}</p>
+        <h1>{t(entfaellt ? 'organ.entfaellt' : m.versions.length ? 'fr.titel.again' : 'fr.titel')}</h1>
+        <p class="quiet">{m.name}{#if m.frist}{' · '}{t('frist.faellig', { datum: datum(m.frist.abgabe_bis) })}{/if}</p>
       </div>
       <Organkreis {m} neu={laden} />
-      {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
-      {#if m.frist?.folge}<p class="note attn">{(Number(m.ergebnis.gemeldet) <= 0 && m.frist.folge_ohne_zahllast) || m.frist.folge}</p>{/if}
+      {#if m.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if m.frist?.folge}<p class="note attn">{(Number(m.result.gemeldet) <= 0 && m.frist.folge_ohne_zahllast) || m.frist.folge}</p>{/if}
 
       <section>
         <h2 class="label">
@@ -176,13 +176,13 @@
         <ul class="vals">
           {#each werte as k (k.schluessel)}
             <li>
-              <span>{labelVon(k)} {#if k.kennzahl}<span class="mono quiet">Kz {k.kennzahl}</span>{/if}{#if Number(k.differenz) !== 0}<span class="quiet klein"> · {t('fr.differenz', { betrag: geld(k.differenz) })}</span>{/if}</span>
+              <span>{labelVon(k)} {#if k.kennzahl}<span class="mono quiet">Kz {k.kennzahl}</span>{/if}{#if Number(k.difference) !== 0}<span class="quiet klein"> · {t('fr.differenz', { betrag: geld(k.difference) })}</span>{/if}</span>
               <span class="num">{zeigen(k)}</span>
             </li>
           {/each}
           <li class="sum">
-            <span>{t(Number(m.ergebnis.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} <span class="mono quiet">Kz 83</span></span>
-            <span class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</span></span>
+            <span>{t(Number(m.result.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} <span class="mono quiet">Kz 83</span></span>
+            <span class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.result.gemeldet).replace('-', ''))}</span></span>
           </li>
         </ul>
       </section>
@@ -194,29 +194,29 @@
         {#if fehlgeschlagen.length}
           <ul class="plain">{#each fehlgeschlagen as p (p.code + p.kennzahl)}<li class="status attn">{p.text}</li>{/each}</ul>
         {:else}
-          <p class="status an">{t('fr.pruefungen.ok', { n: m.pruefungen.length })}</p>
+          <p class="status an">{t('fr.pruefungen.ok', { n: m.checks.length })}</p>
         {/if}
       </section>
 
       <section>
         <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('meldung.regeln')}</span></h2>
         <ul class="plain regeln">
-          {#each m.regeln as r}
-            <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+          {#each m.rules as r}
+            <li><span>{t(`meldung.regel.${r.kind}` as Key)} {r.kennung}, {datum(r.valid_from)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
           {#each m.formular.rundung as r}
             <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
         </ul>
-        {#each m.hinweise.filter((h) => h.code.startsWith('rundung_') && h.code.endsWith('_vorsteuer')) as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
+        {#each m.notices.filter((h) => h.code.startsWith('rundung_') && h.code.endsWith('_vorsteuer')) as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       </section>
 
       {#if offen.length && !entfaellt}
         <section class="note attn">
           <p><strong>{t('meldung.offen', { n: offen.length })}</strong></p>
           <ul class="plain">
-            {#each offen as v (v.vorgang_id)}
-              <li>{v.belegdatum ? t('meldung.offen.vorgang', { datum: datum(v.belegdatum) }) : t('meldung.offen.ohne_datum')}{#if v.wirkung}<span class="quiet"> · {t('meldung.offen.wirkung', { betrag: geld(v.wirkung.zahllast) })}</span>{/if} <a href={`#/eingang/${v.vorgang_id}`}>{t('fr.offen.klaeren')}</a></li>
+            {#each offen as v (v.case_id)}
+              <li>{v.belegdatum ? t('meldung.offen.vorgang', { datum: datum(v.belegdatum) }) : t('meldung.offen.ohne_datum')}{#if v.wirkung}<span class="quiet"> · {t('meldung.offen.wirkung', { betrag: geld(v.wirkung.zahllast) })}</span>{/if} <a href={`#/eingang/${v.case_id}`}>{t('fr.offen.klaeren')}</a></li>
             {/each}
           </ul>
           <label class="check"><input type="checkbox" bind:checked={ohne} /> <span>{t('fr.offen.ohne')}</span></label>
@@ -253,12 +253,12 @@
         <section class="release">
           <p>{t('pv.nur_mandant')} <a href={`#/steuern/${id}/pruefvermerk`}>{t('pv.festhalten')}</a></p>
         </section>
-        {:else if app.meiner?.art === 'teammitglied' && !app.meiner.freigabe_erlaubt}
+        {:else if app.meiner?.kind === 'teammitglied' && !app.meiner.freigabe_erlaubt}
         <section class="release">
           <Refusal {error} />
           <p>{t('freigabe.anfragen.zeile')}</p>
-          {#if angefragt}<p class="note" role="status">{t('freigabe.angefragt', { datum: datum(angefragt, true) })}</p>
-          {:else}<div class="knopf"><button type="button" class="btn primary large" disabled={busy} onclick={anfragen}>{t('freigabe.anfragen')}</button></div>{/if}
+          {#if angefragt}<p class="note" role="status">{t('release.requested', { datum: datum(angefragt, true) })}</p>
+          {:else}<div class="knopf"><button type="button" class="btn primary large" disabled={busy} onclick={anfragen}>{t('release.request')}</button></div>{/if}
         </section>
         {:else}
         <section class="release">

@@ -19,7 +19,7 @@
   let klassen = $state<Schemas['Freigabeklasse'][]>([])
   // One business or household: no choice to make, and no "Mandant" (D-290).
   const mehrere = $derived(begriff() === 'mandant' || app.mandanten.length > 1)
-  query('oauth.anfrage', anfrage).then((i) => (info = i), (e) => (error = e))
+  query('oauth.request', anfrage).then((i) => (info = i), (e) => (error = e))
 
   async function verbinden(e: SubmitEvent) {
     e.preventDefault()
@@ -27,7 +27,7 @@
     error = null
     try {
       wechseln(mandant)
-      const r = await command('oauth.zustimmen', { anfrage, freigabeklassen: schreiben ? klassen : [] })
+      const r = await command('oauth.consent', { anfrage, approval_classes: schreiben ? klassen : [] })
       location.href = r.weiterleitung
     } catch (err) {
       error = err
@@ -49,19 +49,19 @@
         <div class="field">
           <label for="v-mandant">{t('verbinden.mandant')}</label>
           <select id="v-mandant" bind:value={mandant} required>
-            {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.anzeigename}</option>{/each}
+            {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.display_name}</option>{/each}
           </select>
         </div>
       {:else}
-        <div class="field"><span class="label">{t('verbinden.mandant')}</span><p data-testid="v-mandant">{app.mandanten[0]?.anzeigename}</p></div>
+        <div class="field"><span class="label">{t('verbinden.mandant')}</span><p data-testid="v-mandant">{app.mandanten[0]?.display_name}</p></div>
       {/if}
       <fieldset>
         <legend>{t('verbinden.rechte')}</legend>
         <label class="check"><input type="radio" name="v-art" value={false} bind:group={schreiben} />{t('verbinden.lesen')}</label>
-        {#if info.angefragt.length}
+        {#if info.requested.length}
           <label class="check"><input type="radio" name="v-art" value={true} bind:group={schreiben} />{t('verbinden.schreiben')}</label>
           {#if schreiben}
-            <Freigabeklassen bind:gewaehlt={klassen} angeboten={info.angefragt} nie={{ filing: t('klasse.filing.nie_app') }} />
+            <Freigabeklassen bind:gewaehlt={klassen} angeboten={info.requested} nie={{ filing: t('klasse.filing.nie_app') }} />
           {/if}
         {/if}
       </fieldset>

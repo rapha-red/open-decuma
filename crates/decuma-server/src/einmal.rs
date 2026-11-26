@@ -84,7 +84,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_one_time_link_is_made_and_printed_only_for_a_terminal() {
-        let befehl = "docker compose exec decuma decuma einrichtungslink";
+        let befehl = "docker compose exec decuma decuma setup-link";
         let aus = nur_ins_terminal(false, befehl, async || -> anyhow::Result<String> {
             panic!("no link is made without a terminal")
         })

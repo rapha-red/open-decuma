@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && useradd --system --uid 10001 decuma && mkdir -p /var/lib/decuma/ablage && chown decuma /var/lib/decuma/ablage
 COPY --from=build /src/target/release/decuma /usr/local/bin/decuma
 USER decuma
-ENV DECUMA_LISTEN=0.0.0.0:8080 DECUMA_ABLAGE=file:/var/lib/decuma/ablage
+ENV DECUMA_LISTEN=0.0.0.0:8080 DECUMA_STORAGE=file:/var/lib/decuma/ablage
 EXPOSE 8080
 ENTRYPOINT ["decuma"]
 CMD ["serve"]

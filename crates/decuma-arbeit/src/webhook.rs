@@ -25,7 +25,7 @@ pub const PAUSE_NACH: i32 = 3;
 pub type Aufloeser = Arc<dyn Fn(String, u16) -> BoxFuture<'static, Result<Vec<SocketAddr>, String>> + Send + Sync>;
 
 /// How targets are resolved and which internal networks a self-hoster allows
-/// (`DECUMA_WEBHOOK_ERLAUBTE_NETZE`, comma-separated CIDR). A service of the installation, so
+/// (`DECUMA_WEBHOOK_ALLOWED_NETWORKS`, comma-separated CIDR). A service of the installation, so
 /// tests resolve names without the network.
 #[derive(Clone)]
 pub struct Netz {
@@ -52,7 +52,7 @@ impl Default for Netz {
 
 impl Netz {
     pub fn from_env() -> Result<Self, String> {
-        let netze = std::env::var("DECUMA_WEBHOOK_ERLAUBTE_NETZE").unwrap_or_default();
+        let netze = std::env::var("DECUMA_WEBHOOK_ALLOWED_NETWORKS").unwrap_or_default();
         Ok(Self {
             erlaubt: netze_lesen(&netze)?,
             ..Self::default()
@@ -68,7 +68,7 @@ pub fn netze_lesen(s: &str) -> Result<Vec<(IpAddr, u8)>, String> {
             let (ip, len) = x.split_once('/').unwrap_or((x, ""));
             let ip: IpAddr = ip
                 .parse()
-                .map_err(|_| format!("DECUMA_WEBHOOK_ERLAUBTE_NETZE: {x:?} is no CIDR"))?;
+                .map_err(|_| format!("DECUMA_WEBHOOK_ALLOWED_NETWORKS: {x:?} is no CIDR"))?;
             let max = if ip.is_ipv4() { 32 } else { 128 };
             let len = if len.is_empty() {
                 max
@@ -76,7 +76,7 @@ pub fn netze_lesen(s: &str) -> Result<Vec<(IpAddr, u8)>, String> {
                 len.parse()
                     .ok()
                     .filter(|l| *l <= max)
-                    .ok_or(format!("DECUMA_WEBHOOK_ERLAUBTE_NETZE: {x:?} is no CIDR"))?
+                    .ok_or(format!("DECUMA_WEBHOOK_ALLOWED_NETWORKS: {x:?} is no CIDR"))?
             };
             Ok((ip, len))
         })
@@ -213,11 +213,16 @@ fn geheimnis() -> String {
 pub struct Webhook {
     pub webhook_id: Uuid,
     pub url: String,
+    #[serde(rename = "events")]
     pub ereignisse: Vec<String>,
+    #[serde(rename = "description")]
     pub beschreibung: Option<String>,
+    #[serde(rename = "active")]
     pub aktiv: bool,
     /// null, von_hand or fehler.
+    #[serde(rename = "paused_reason")]
     pub pausiert_grund: Option<String>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
     pub fehlschlaege_in_folge: i32,
 }
@@ -277,8 +282,10 @@ fn typen_pruefen(e: &[String]) -> Result<(), Error> {
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
     pub url: String,
+    #[serde(rename = "events")]
     pub ereignisse: Vec<String>,
     #[serde(default)]
+    #[serde(rename = "description")]
     pub beschreibung: Option<String>,
 }
 
@@ -286,16 +293,17 @@ pub struct AnlegenPayload {
 pub struct Geheimnis {
     pub webhook_id: Uuid,
     /// The signing secret, shown once.
+    #[serde(rename = "secret")]
     pub geheimnis: String,
 }
 
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "webhook.anlegen";
+    const NAME: &'static str = "webhook.create";
     const DESCRIPTION: &'static str =
         "Subscribe a URL to event types; every delivery is signed with the secret shown once.";
-    const SECRET: &'static [&'static str] = &["geheimnis"];
+    const SECRET: &'static [&'static str] = &["secret"];
     type Payload = AnlegenPayload;
     type Output = Geheimnis;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Geheimnis, Error> {
@@ -333,15 +341,17 @@ pub struct AendernPayload {
     #[serde(default)]
     pub url: Option<String>,
     #[serde(default)]
+    #[serde(rename = "events")]
     pub ereignisse: Option<Vec<String>>,
     #[serde(default)]
+    #[serde(rename = "description")]
     pub beschreibung: Option<String>,
 }
 
 pub struct Aendern;
 
 impl Command for Aendern {
-    const NAME: &'static str = "webhook.aendern";
+    const NAME: &'static str = "webhook.update";
     const DESCRIPTION: &'static str = "Change the URL, the event types or the description of a webhook.";
     type Payload = AendernPayload;
     type Output = Webhook;
@@ -372,9 +382,9 @@ pub struct WebhookId {
 pub struct Rotieren;
 
 impl Command for Rotieren {
-    const NAME: &'static str = "webhook.geheimnis_rotieren";
+    const NAME: &'static str = "webhook.rotate_secret";
     const DESCRIPTION: &'static str = "Replace the signing secret of a webhook; the new one is shown once.";
-    const SECRET: &'static [&'static str] = &["geheimnis"];
+    const SECRET: &'static [&'static str] = &["secret"];
     type Payload = WebhookId;
     type Output = Geheimnis;
     async fn handle(p: WebhookId, ctx: &mut Ctx) -> Result<Geheimnis, Error> {
@@ -395,13 +405,14 @@ pub struct PausierenPayload {
     pub webhook_id: Uuid,
     /// Set by the delivery (the installation) after repeated failures.
     #[serde(default)]
+    #[serde(rename = "error")]
     pub fehler: bool,
 }
 
 pub struct Pausieren;
 
 impl Command for Pausieren {
-    const NAME: &'static str = "webhook.pausieren";
+    const NAME: &'static str = "webhook.pause";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a webhook: nothing is delivered to it until it is switched on.";
     type Payload = PausierenPayload;
@@ -415,7 +426,7 @@ impl Command for Pausieren {
             .execute(ctx.db())
             .await?;
         if fehler {
-            ctx.emit("webhook.pausiert", json!({ "webhook_id": p.webhook_id, "url": w.url }));
+            ctx.emit("webhook.paused", json!({ "webhook_id": p.webhook_id, "url": w.url }));
         }
         lesen(ctx, p.webhook_id).await
     }
@@ -424,7 +435,7 @@ impl Command for Pausieren {
 pub struct Aktivieren;
 
 impl Command for Aktivieren {
-    const NAME: &'static str = "webhook.aktivieren";
+    const NAME: &'static str = "webhook.activate";
     const DESCRIPTION: &'static str = "Switch a paused webhook on again.";
     type Payload = WebhookId;
     type Output = Webhook;
@@ -442,7 +453,7 @@ impl Command for Aktivieren {
 pub struct Loeschen;
 
 impl Command for Loeschen {
-    const NAME: &'static str = "webhook.loeschen";
+    const NAME: &'static str = "webhook.delete";
     const DESCRIPTION: &'static str = "Remove a webhook; its deliveries stay recorded.";
     type Payload = WebhookId;
     type Output = WebhookId;
@@ -462,7 +473,7 @@ pub use decuma_commands::chain::Leer;
 pub struct WebhookListe;
 
 impl Command for WebhookListe {
-    const NAME: &'static str = "webhook.liste";
+    const NAME: &'static str = "webhook.list";
     const DESCRIPTION: &'static str = "The webhooks of the Mandant (without secrets).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -480,25 +491,31 @@ impl Command for WebhookListe {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "WebhookZustellung")]
 pub struct Zustellung {
+    #[serde(rename = "dispatch_id")]
     pub zustellung_id: Uuid,
     pub webhook_id: Uuid,
     pub event_id: Uuid,
+    #[serde(rename = "event_type")]
     pub ereignis_typ: String,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
     /// offen, zugestellt or fehlgeschlagen.
     pub status: String,
     pub http_code: Option<i32>,
+    #[serde(rename = "duration_ms")]
     pub dauer_ms: Option<i64>,
+    #[serde(rename = "attempts")]
     pub versuche: i32,
     pub letzter_versuch_am: Option<DateTime<Utc>>,
+    #[serde(rename = "error")]
     pub fehler: Option<String>,
 }
 
 const Z_SPALTEN: Spalten = Spalten {
-    text: &["ereignis_typ"],
-    datum: Some("erstellt_am"),
-    kategorien: &["status", "ereignis_typ", "webhook_id"],
-    sortierbar: &["erstellt_am"],
+    text: &["event_type"],
+    datum: Some("created_at"),
+    kategorien: &["status", "event_type", "webhook_id"],
+    sortierbar: &["created_at"],
     csv: None,
 };
 
@@ -519,7 +536,7 @@ type ZRow = (
 pub struct Zustellungen;
 
 impl Command for Zustellungen {
-    const NAME: &'static str = "webhook.zustellungen";
+    const NAME: &'static str = "webhook.deliveries";
     const DESCRIPTION: &'static str =
         "The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.";
     const KIND: Kind = Kind::Query;
@@ -571,6 +588,7 @@ impl Command for Zustellungen {
 pub struct SendenPayload {
     pub webhook_id: Uuid,
     /// The body's `daten`.
+    #[serde(rename = "data")]
     pub daten: Value,
 }
 
@@ -578,16 +596,16 @@ pub struct SendenPayload {
 pub struct Senden;
 
 impl Command for Senden {
-    const NAME: &'static str = "webhook.senden";
-    const DESCRIPTION: &'static str = "Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht.";
+    const NAME: &'static str = "webhook.send";
+    const DESCRIPTION: &'static str = "Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.message.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::ExternalCommunication);
     type Payload = SendenPayload;
     type Output = WebhookId;
     async fn handle(p: SendenPayload, ctx: &mut Ctx) -> Result<WebhookId, Error> {
         lesen(ctx, p.webhook_id).await?;
         ctx.emit(
-            "webhook.nachricht",
-            json!({ "webhook_id": p.webhook_id, "daten": p.daten }),
+            "webhook.message",
+            json!({ "webhook_id": p.webhook_id, "data": p.daten }),
         );
         Ok(WebhookId {
             webhook_id: p.webhook_id,
@@ -611,7 +629,7 @@ impl Zusteller {
         daten: &Value,
     ) -> (Option<i32>, i64, Result<(), String>) {
         let body =
-            serde_json::to_vec(&json!({ "id": event.id, "typ": event.event_type, "at": event.at, "daten": daten }))
+            serde_json::to_vec(&json!({ "id": event.id, "type": event.event_type, "at": event.at, "data": daten }))
                 .expect("serialises");
         let (u, addr) = match ziel(&self.netz, url).await {
             Ok(x) => x,
@@ -636,7 +654,7 @@ impl Zusteller {
             .header("content-type", "application/json")
             .header("decuma-event", &event.event_type)
             .header("decuma-event-id", event.id.to_string())
-            .header("decuma-signatur", signatur(geheimnis, t, &body))
+            .header("decuma-signature", signatur(geheimnis, t, &body))
             .body(body)
             .send()
             .await;
@@ -666,7 +684,7 @@ impl Zusteller {
         };
         let pool = &self.exec.pool;
         let mut tx = decuma_commands::begin(pool, event.target).await?;
-        let gezielt = (event.event_type == "webhook.nachricht")
+        let gezielt = (event.event_type == "webhook.message")
             .then(|| {
                 event
                     .payload
@@ -683,7 +701,7 @@ impl Zusteller {
         .bind(gezielt)
         .fetch_all(&mut *tx)
         .await?;
-        if event.event_type == "webhook.nachricht" && gezielt.is_none() {
+        if event.event_type == "webhook.message" && gezielt.is_none() {
             return Ok(());
         }
         let tresor = self.exec.services.get::<decuma_commands::tresor::Tresor>()?;
@@ -767,8 +785,8 @@ impl Zusteller {
                         address: None,
                         sprache: Sprache::De,
                         target: event.target,
-                        name: "webhook.pausieren".into(),
-                        payload: json!({ "webhook_id": id, "fehler": true }),
+                        name: "webhook.pause".into(),
+                        payload: json!({ "webhook_id": id, "error": true }),
                         idempotency_key: None,
                         begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
                     })

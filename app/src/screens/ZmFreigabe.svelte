@@ -24,7 +24,7 @@
   async function laden() {
     try {
       const x = await zmLesen(meldung)
-      blatt = x.zustand === 'freigegeben' || druck ? await query('zusammenfassende_meldung.eingabeblatt', { meldung: x.meldung }).catch(() => null) : null
+      blatt = x.state === 'freigegeben' || druck ? await query('zusammenfassende_meldung.input_sheet', { meldung: x.meldung }).catch(() => null) : null
       z = x
     } catch (e) {
       error = e
@@ -41,9 +41,9 @@
     busy = true
     error = null
     try {
-      const r = await command('zusammenfassende_meldung.freigeben', { meldung: z.meldung, hash: z.stand_hash, geprueft: true })
-      warnungen = r.warnungen ?? []
-      await command('zusammenfassende_meldung.uebermitteln', { meldung: z.meldung })
+      const r = await command('zusammenfassende_meldung.release', { meldung: z.meldung, hash: z.stand_hash, checked: true })
+      warnungen = r.warnings ?? []
+      await command('zusammenfassende_meldung.transmit', { meldung: z.meldung })
       await laden()
     } catch (x) {
       error = x
@@ -59,7 +59,7 @@
     busy = true
     error = null
     try {
-      await command('zusammenfassende_meldung.als_uebermittelt_vermerken', { meldung: z.meldung, transferticket: ticket.trim() })
+      await command('zusammenfassende_meldung.mark_as_transmitted', { meldung: z.meldung, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {
@@ -76,49 +76,49 @@
       /* no clipboard: the value stays readable */
     }
   }
-  const letzte = $derived(z?.uebermittelt.at(-1) ?? null)
-  const zeilen = $derived(z ? (z.version > 1 ? z.meldezeilen : z.zeilen.map((l) => ({ ust_idnr: l.ust_idnr, art: l.art, betrag: l.betrag }))) : [])
+  const letzte = $derived(z?.transmitted.at(-1) ?? null)
+  const zeilen = $derived(z ? (z.version > 1 ? z.meldezeilen : z.rows.map((l) => ({ ust_idnr: l.ust_idnr, kind: l.kind, amount: l.amount }))) : [])
 </script>
 
 {#snippet eingabeblatt(b: Schemas['ZmEingabeblatt'])}
   <dl class="facts">
     <div class="fact"><dt>{t('zm.ust_idnr')}</dt><dd class="mono">{b.ust_idnr ?? ''}</dd></div>
-    <div class="fact"><dt>{t('hand.zeitraum')}</dt><dd class="mono">{b.zeitraum}</dd></div>
+    <div class="fact"><dt>{t('hand.zeitraum')}</dt><dd class="mono">{b.period}</dd></div>
   </dl>
   <ol class="blatt" data-testid="eingabeblatt">
-    {#each b.zeilen as l, i (i)}
+    {#each b.rows as l, i (i)}
       <li>
         <span class="mono">{l.ust_idnr}</span>
-        <span>{t(`zm.art.${l.art}` as Key)} <span class="mono quiet">{l.art}</span></span>
-        <span class="num mono">{l.betrag}</span>
-        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(`${l.ust_idnr};${l.betrag};${l.art}`)} aria-label={t('hand.kopieren.wert', { wert: l.ust_idnr })}>{t('hand.kopieren')}</button>{/if}
+        <span>{t(`zm.art.${l.kind}` as Key)} <span class="mono quiet">{l.kind}</span></span>
+        <span class="num mono">{l.amount}</span>
+        {#if !druck}<button type="button" class="btn" onclick={() => kopieren(`${l.ust_idnr};${l.amount};${l.kind}`)} aria-label={t('hand.kopieren.wert', { wert: l.ust_idnr })}>{t('hand.kopieren')}</button>{/if}
       </li>
     {/each}
   </ol>
 {/snippet}
 
 <div class="frame">
-  {#if !druck}<header class="top"><Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen'], [z?.bezeichnung ?? meldung, zurueck]]} current={t('fr.titel')} /></header>{/if}
+  {#if !druck}<header class="top"><Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen'], [z?.name ?? meldung, zurueck]]} current={t('fr.titel')} /></header>{/if}
   <main class="col">
     <Refusal {error} />
     {#if druck && blatt}
-      <h1>{z?.bezeichnung}</h1>
+      <h1>{z?.name}</h1>
       {@render eingabeblatt(blatt)}
-    {:else if z && z.zustand === 'uebermittelt'}
+    {:else if z && z.state === 'uebermittelt'}
       <h1>{t('fertig.titel')}</h1>
       <dl class="facts">
         {#if letzte}
           <div class="fact"><dt>{t('fertig.ticket')}</dt><dd class="mono" data-testid="transferticket">{letzte.transferticket}</dd></div>
-          <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{letzte.uebermittelt_am ? datum(letzte.uebermittelt_am) : ''}</dd></div>
+          <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{letzte.transmitted_on ? datum(letzte.transmitted_on) : ''}</dd></div>
         {/if}
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t('fr.weg.von_hand')}</dd></div>
       </dl>
-      <Naechster text={z.naechster_schritt.text} action={t('zm.zurueck')} href={zurueck} />
-    {:else if z && z.zustand === 'freigegeben' && blatt}
+      <Naechster text={z.next_step.text} action={t('zm.zurueck')} href={zurueck} />
+    {:else if z && z.state === 'freigegeben' && blatt}
       <h1>{t('hand.titel')}</h1>
       <Warnungen {warnungen} />
       <Naechster text={t('hand.naechster')} attn />
-      {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${z.meldung}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         {@render eingabeblatt(blatt)}
@@ -129,15 +129,15 @@
       </form>
     {:else if z}
       <div class="head">
-        <h1>{t(z.zustand === 'berichtigung_noetig' ? 'fr.titel.again' : 'fr.titel')}</h1>
-        <p class="quiet">{z.bezeichnung}</p>
+        <h1>{t(z.state === 'berichtigung_noetig' ? 'fr.titel.again' : 'fr.titel')}</h1>
+        <p class="quiet">{z.name}</p>
       </div>
-      {#if z.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if z.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>
         <h2 class="label"><span>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         <ul class="vals">
-          {#each zeilen as l (l.ust_idnr + l.art)}<li><span><span class="mono">{l.ust_idnr}</span> · {t(`zm.art.${l.art}` as Key)}</span><span class="num">{geld(l.betrag)}</span></li>{/each}
-          <li class="summe"><span>{t('zm.sum')}</span><span class="num">{geld(z.summe)}</span></li>
+          {#each zeilen as l (l.ust_idnr + l.kind)}<li><span><span class="mono">{l.ust_idnr}</span> · {t(`zm.art.${l.kind}` as Key)}</span><span class="num">{geld(l.amount)}</span></li>{/each}
+          <li class="summe"><span>{t('zm.sum')}</span><span class="num">{geld(z.total)}</span></li>
         </ul>
       </section>
       <fieldset class="wege">

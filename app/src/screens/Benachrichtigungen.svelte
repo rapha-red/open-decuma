@@ -15,21 +15,21 @@
   let liste = $state<Schemas['Benachrichtigung'][] | null>(null)
   let error = $state<unknown>(null)
   const laden = () =>
-    query('benachrichtigung.liste', { sortierung: '-erstellt_am', pro_seite: 100 }).then(
-      (r) => (liste = r.zeilen),
+    query('notification.list', { sorting: '-created_at', per_page: 100 }).then(
+      (r) => (liste = r.rows),
       (e) => (error = e),
     )
   laden()
   const stand = pushStand()
 
   async function oeffnen(n: Schemas['Benachrichtigung']) {
-    if (!n.gelesen) await command('benachrichtigung.gelesen', { ids: [n.benachrichtigung_id] }).catch(() => {})
+    if (!n.read) await command('notification.mark_read', { ids: [n.notification_id] }).catch(() => {})
     glocke()
     if (n.link) go(n.link)
     else laden()
   }
   async function alleGelesen() {
-    await command('benachrichtigung.gelesen', {}).catch((e) => (error = e))
+    await command('notification.mark_read', {}).catch((e) => (error = e))
     glocke()
     laden()
   }
@@ -46,15 +46,15 @@
     <Empty title={t('nt.leer.titel')} text={t('nt.leer.text')} />
   {:else if liste}
     <ul class="rows meldungen">
-      {#each liste as n (n.benachrichtigung_id)}
-        <li class:ungelesen={!n.gelesen} data-testid="benachrichtigung">
-          <span class="status" class:attn={!n.gelesen} use:tip={t(`nt.anlass.${n.anlass}.tip` as Key)}>{t(`nt.anlass.${n.anlass}` as Key)}</span>
-          <span class="was"><button type="button" class="link-btn" onclick={() => oeffnen(n)}>{n.text}</button><span class="quiet wann"><span class="sep">&nbsp;·&nbsp;</span>{datum(n.erstellt_am, true)}</span>{#if !n.gelesen}<span class="sr"> ({t('nt.ungelesen')})</span>{/if}</span>
+      {#each liste as n (n.notification_id)}
+        <li class:ungelesen={!n.read} data-testid="benachrichtigung">
+          <span class="status" class:attn={!n.read} use:tip={t(`nt.anlass.${n.anlass}.tip` as Key)}>{t(`nt.anlass.${n.anlass}` as Key)}</span>
+          <span class="was"><button type="button" class="link-btn" onclick={() => oeffnen(n)}>{n.text}</button><span class="quiet wann"><span class="sep">&nbsp;·&nbsp;</span>{datum(n.created_at, true)}</span>{#if !n.read}<span class="sr"> ({t('nt.ungelesen')})</span>{/if}</span>
           <button type="button" class="btn" onclick={() => oeffnen(n)}>{t('nt.oeffnen')}<span class="sr"> {n.text}</span></button>
         </li>
       {/each}
     </ul>
-    {#if liste.some((n) => !n.gelesen)}<p><button type="button" class="btn" onclick={alleGelesen}>{t('nt.alle_gelesen')}</button></p>{/if}
+    {#if liste.some((n) => !n.read)}<p><button type="button" class="btn" onclick={alleGelesen}>{t('nt.alle_gelesen')}</button></p>{/if}
   {/if}
   {#if stand !== 'erlaubt'}
     <p class="quiet">{t(`pu.hinweis.${stand}` as Key)} <a href="#/konto/du/benachrichtigungen">{t('nt.einstellungen')}</a></p>

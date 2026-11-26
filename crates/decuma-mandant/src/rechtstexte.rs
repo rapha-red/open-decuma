@@ -41,6 +41,7 @@ impl Art {
 /// A text to accept as the installation configures it.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Rechtstext {
+    #[serde(rename = "kind")]
     pub art: Art,
     pub version: String,
     pub link: String,
@@ -75,8 +76,10 @@ pub fn aus_umgebung(var: impl Fn(&str) -> Option<String>) -> Result<Vec<Rechtste
 /// The versions the Account has accepted, newest per text.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Annahme {
+    #[serde(rename = "kind")]
     pub art: Art,
     pub version: String,
+    #[serde(rename = "accepted_at")]
     pub angenommen_am: DateTime<Utc>,
 }
 
@@ -235,7 +238,7 @@ pub fn offen_fehler(texte: &[Rechtstext]) -> Error {
         format!("accept the current version of the legal texts first: {}", namen.join(", ")),
     )
     .de("Bitte bestätige zuerst die aktuelle Fassung der Nutzungsbedingungen, der Datenschutzerklärung oder des AV-Vertrags.")
-    .next("Read account.lesen (rechtstexte_offen) and accept with account.rechtstexte_annehmen.")
+    .next("Read account.get (rechtstexte_offen) and accept with account.accept_legal_texts.")
     .next_de("Lies die Texte und nimm sie an; danach geht es weiter.")
 }
 
@@ -243,8 +246,9 @@ pub fn offen_fehler(texte: &[Rechtstext]) -> Error {
 #[schemars(rename = "RechtstexteGelesen")]
 #[serde(deny_unknown_fields)]
 pub struct Gelesen {
+    #[serde(rename = "kind")]
     pub art: Art,
-    /// The version the person read (from `account.lesen` `rechtstexte_offen`).
+    /// The version the person read (from `account.get` `rechtstexte_offen`).
     pub version: String,
 }
 
@@ -252,6 +256,7 @@ pub struct Gelesen {
 #[schemars(rename = "RechtstexteAnnehmenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnnehmenPayload {
+    #[serde(rename = "texts")]
     pub texte: Vec<Gelesen>,
 }
 
@@ -265,7 +270,7 @@ pub struct Angenommen {
 pub struct Annehmen;
 
 impl Command for Annehmen {
-    const NAME: &'static str = "account.rechtstexte_annehmen";
+    const NAME: &'static str = "account.accept_legal_texts";
     const DESCRIPTION: &'static str = "Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
@@ -289,7 +294,7 @@ impl Command for Annehmen {
                     format!("{} is now at version {}", g.art.as_str(), t.version),
                 )
                 .de("Inzwischen gibt es eine neuere Fassung.")
-                .next("Read account.lesen again and accept the current version.")
+                .next("Read account.get again and accept the current version.")
                 .next_de("Lade die Seite neu und lies die aktuelle Fassung."));
             }
             texte.push(t.clone());

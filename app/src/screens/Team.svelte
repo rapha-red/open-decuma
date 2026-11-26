@@ -24,17 +24,17 @@
   const s = $derived(seg())
   const ich = (z: Z) => z.email.trim().toLowerCase() === app.account?.email.trim().toLowerCase()
   /** The Inhaber's row and a member's own row stay with the Inhaber. */
-  const person_ = (z: Z) => z.art === 'teammitglied' || z.art === 'berater'
-  const darf = (z: Z) => person_(z) && z.zustand === 'erteilt' && !ich(z)
+  const person_ = (z: Z) => z.kind === 'teammitglied' || z.kind === 'berater'
+  const darf = (z: Z) => person_(z) && z.state === 'erteilt' && !ich(z)
   const BERUFE = ['steuerberater', 'wirtschaftspruefer', 'rechtsanwalt', 'buchhalter'] as const
   const artText = (z: Z) =>
-    t(`team.art.${z.art}` as Key) + (z.art === 'einladung' && z.beruf ? ` · ${t('team.art.berater')}` : '') + (z.beruf ? `, ${t(`beruf.${z.beruf}` as Key)}` : '')
+    t(`team.art.${z.kind}` as Key) + (z.kind === 'einladung' && z.beruf ? ` · ${t('team.art.berater')}` : '') + (z.beruf ? `, ${t(`beruf.${z.beruf}` as Key)}` : '')
 
   const cols: Col<Z>[] = [
     { key: 'name', label: t('team.person'), sort: true, value: (z) => z.name || z.email },
-    { key: 'art', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
-    { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.art === 'einladung' ? t(z.zustand === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.zustand === 'widerrufen' ? t('team.widerrufen') : z.rechte_text.charAt(0).toUpperCase() + z.rechte_text.slice(1)) },
-    { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.art === 'einladung' ? t('team.bis', { datum: datum(z.laeuft_ab_am) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
+    { key: 'kind', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
+    { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.kind === 'einladung' ? t(z.state === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.state === 'widerrufen' ? t('team.widerrufen') : z.permissions_text.charAt(0).toUpperCase() + z.permissions_text.slice(1)) },
+    { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.kind === 'einladung' ? t('team.bis', { datum: datum(z.laeuft_ab_am) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
   ]
 
   let reload = $state(0)
@@ -54,7 +54,7 @@
   // "Nur lesen" in one step, with the undo that restores the switches.
   const nurLesen = (z: Z, an: boolean) =>
     tun(async () => {
-      await command('zugriff.nur_lesen', { zugriff_id: z.id, nur_lesen: an })
+      await command('access.set_read_only', { access_id: z.id, nur_lesen: an })
       if (an) toast(t('team.nur_lesen.ok', { name: z.name || z.email }), () => nurLesen(z, false))
       else toast(t('toast.gespeichert'))
     })
@@ -74,24 +74,24 @@
   }
   const linkHolen = (z: Z) =>
     tun(async () => {
-      const r = await command('einladung.link', { einladung_id: z.id })
+      const r = await command('invitation.link', { invitation_id: z.id })
       link = { wer: z.email, link: r.link }
       kopieren(r.link)
     })
   const erneut = (z: Z) =>
     tun(async () => {
-      const r = await command('einladung.erneut_senden', { einladung_id: z.id })
+      const r = await command('invitation.send_again', { invitation_id: z.id })
       if (r.per_mail) toast(t('team.gesendet', { wer: z.email }))
       else link = { wer: z.email, link: r.link }
     })
   const zurueck = (z: Z) =>
     tun(async () => {
-      await command('einladung.zurueckziehen', { einladung_id: z.id })
+      await command('invitation.withdraw', { invitation_id: z.id })
       toast(t('team.zurueckgezogen', { wer: z.email }))
     })
 
   // Zugriff erteilen
-  const start = (): Required<R> => ({ verwalten: true, freigabe: false, lohn: false })
+  const start = (): Required<R> => ({ verwalten: true, release: false, lohn: false })
   let email = $state('')
   let art = $state<'teammitglied' | 'berater'>('teammitglied')
   // no default: the person states the profession (D-282), none is preselected
@@ -115,7 +115,7 @@
     fehler = null
     try {
       const berater = art === 'berater'
-      const r = await command('zugriff.einladen', { email: email.trim(), rechte: { ...neuR, freigabe: !berater && neuR.freigabe }, art, beruf: berater && beruf ? beruf : undefined })
+      const r = await command('access.invite', { email: email.trim(), permissions: { ...neuR, release: !berater && neuR.release }, kind: art, beruf: berater && beruf ? beruf : undefined })
       neu()
       if (r.per_mail) {
         toast(t('team.gesendet', { wer: email.trim() }))
@@ -137,14 +137,14 @@
     if (s[2] !== 'inhaber') return
     an = ''
     ihFehler = null
-    query('team.liste', {}).then((l) => (kandidaten = l.zeilen.filter((z) => z.art === 'teammitglied' && z.zustand === 'erteilt' && !z.nur_lesen)), (e) => (ihFehler = e))
+    query('team.list', {}).then((l) => (kandidaten = l.rows.filter((z) => z.kind === 'teammitglied' && z.state === 'erteilt' && !z.nur_lesen)), (e) => (ihFehler = e))
   })
   const anName = $derived(kandidaten.find((z) => z.id === an))
   async function uebertragen() {
     busy = true
     ihFehler = null
     try {
-      await command('inhaberschaft.uebertragen', { zugriff_id: an })
+      await command('ownership.transfer', { access_id: an })
       toast(t('ih.done', { name: anName!.name || anName!.email }))
       waehlen(app.mandant)
       neu()
@@ -165,28 +165,28 @@
     person = null
     warnungen = []
     detailFehler = null
-    if (id && id !== 'neu' && id !== 'inhaber') query('zugriff.lesen', { zugriff_id: id }).then((p) => (person = p), (e) => (detailFehler = e))
+    if (id && id !== 'neu' && id !== 'inhaber') query('access.get', { access_id: id }).then((p) => (person = p), (e) => (detailFehler = e))
   })
   const eigen = $derived(!!person && person.email.trim().toLowerCase() === app.account?.email.trim().toLowerCase())
   async function setzen(r: Required<R>) {
     if (!person) return
     detailFehler = null
     try {
-      const x = await command('zugriff.rechte_setzen', { zugriff_id: person.zugriff_id, rechte: r })
-      warnungen = x.warnungen ?? []
+      const x = await command('access.set_permissions', { access_id: person.access_id, permissions: r })
+      warnungen = x.warnings ?? []
       person = { ...person, ...x }
       toast(t('toast.gespeichert'))
       neu()
     } catch (e) {
       detailFehler = e
-      person = await query('zugriff.lesen', { zugriff_id: person.zugriff_id }).catch(() => person)
+      person = await query('access.get', { access_id: person.access_id }).catch(() => person)
     }
   }
   async function detailNurLesen(an: boolean) {
     if (!person) return
     detailFehler = null
     try {
-      const x = await command('zugriff.nur_lesen', { zugriff_id: person.zugriff_id, nur_lesen: an })
+      const x = await command('access.set_read_only', { access_id: person.access_id, nur_lesen: an })
       person = { ...person, ...x }
       neu()
     } catch (e) {
@@ -202,17 +202,17 @@
     <div class="secret"><code data-testid="einladungslink">{link.link}</code><button type="button" class="btn" onclick={() => kopieren(link!.link)}>{t('aktion.kopieren')}</button><button type="button" class="btn" onclick={() => (link = null)}>{t('aktion.fertig')}</button></div>
   </div>
 {/if}
-<Table label={t('konto.tab.team')} columns={cols} liste="team.liste" {reload}>
+<Table label={t('konto.tab.team')} columns={cols} liste="team.list" {reload}>
   {#snippet cell(z, c)}
     {#if c.key === 'name' && person_(z)}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}{' '}<span class="quiet small">{z.email}</span>{/if}
-    {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.art !== 'einladung'}{' '}<span class="quiet small">{z.email}</span>{/if}
+    {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.kind !== 'einladung'}{' '}<span class="quiet small">{z.email}</span>{/if}
     {:else}<Glosse text={c.value(z)} />{/if}
   {/snippet}
   {#snippet actions(z)}
     <span class="actions left">
-      {#if z.art === 'einladung' && z.zustand !== 'zurueckgezogen'}
+      {#if z.kind === 'einladung' && z.state !== 'zurueckgezogen'}
         <!-- Without SMTP a pending invitation is passed on by its link only; "Erneut senden" renews an expired one. -->
-        {#if z.zustand === 'offen' && app.links.zustellung !== 'smtp'}<button type="button" class="link-btn" onclick={() => linkHolen(z)}>{t('team.link')}<span class="sr"> {z.email}</span></button>
+        {#if z.state === 'offen' && app.links.dispatch !== 'smtp'}<button type="button" class="link-btn" onclick={() => linkHolen(z)}>{t('team.link')}<span class="sr"> {z.email}</span></button>
         {:else}<button type="button" class="link-btn" onclick={() => erneut(z)}>{t('team.erneut')}<span class="sr"> {z.email}</span></button>{/if}
         <button type="button" class="link-btn" onclick={() => zurueck(z)}>{t('team.zurueckziehen')}<span class="sr"> {z.email}</span></button>
       {:else if darf(z)}
@@ -227,7 +227,7 @@
   {/snippet}
 </Table>
 <p class="actions left"><a class="btn primary" href={`${basis}/neu`}>{t('team.erteilen')}</a><span class="quiet">{t('team.erteilen.zeile')}</span></p>
-{#if app.meiner?.art === 'inhaber'}<p><a class="quiet" href={`${basis}/inhaber`}>{t('ih.title')}</a></p>{/if}
+{#if app.meiner?.kind === 'inhaber'}<p><a class="quiet" href={`${basis}/inhaber`}>{t('ih.title')}</a></p>{/if}
 
 {#if s[2] === 'neu'}
   <Sheet title={erteilt ? t('team.link.titel') : t('team.erteilen')} close={basis} {trail}>
@@ -268,7 +268,7 @@
         <label for="ih-an">{t('ih.an')}</label>
         <select id="ih-an" bind:value={an}><option value="" disabled>{t('ih.waehlen')}</option>{#each kandidaten as z (z.id)}<option value={z.id}>{z.name || z.email}</option>{/each}</select>
       </div>
-      {#if anName}<p>{t('ih.folge', { name: anName.name || anName.email, mandant: app.mandant?.anzeigename ?? '' })}</p>{/if}
+      {#if anName}<p>{t('ih.folge', { name: anName.name || anName.email, mandant: app.mandant?.display_name ?? '' })}</p>{/if}
     {:else}
       <p>{t('ih.niemand')}</p>
     {/if}
@@ -279,7 +279,7 @@
     {/snippet}
   </Sheet>
 {:else if s[2]}
-  <Sheet title={person?.name || person?.email || t('konto.tab.team')} sub={person ? t(`team.art.${person.art}`) : undefined} close={basis} {trail}>
+  <Sheet title={person?.name || person?.email || t('konto.tab.team')} sub={person ? t(`team.art.${person.kind}`) : undefined} close={basis} {trail}>
     <Refusal error={detailFehler} />
     {#if person}
       <dl class="kv">
@@ -289,22 +289,22 @@
         <div><dt>{t('team.seit')}</dt><dd>{datum(person.erteilt_am)}</dd></div>
       </dl>
       <h3 use:tip={t('team.rechte.aendern.tip')}>{t('team.rechte')}</h3>
-      {#if person.zustand === 'widerrufen'}
+      {#if person.state === 'widerrufen'}
         <p>{t('team.widerrufen')}</p>
       {:else if eigen}
         <p class="quiet">{t('team.inhaber_fest')}</p>
       {:else if person.nur_lesen}
         <p>{t('team.ist_nur_lesen')} <button type="button" class="link-btn" onclick={() => detailNurLesen(false)}>{t('team.rechte_geben')}</button></p>
       {:else}
-        {#key person.rechte}<Rechte rechte={{ verwalten: !!person.rechte.verwalten, freigabe: !!person.rechte.freigabe, lohn: !!person.rechte.lohn }} freigabeFest={!inhaber()} berater={person.art === 'berater'} onchange={setzen} />{/key}
+        {#key person.permissions}<Rechte rechte={{ verwalten: !!person.permissions.verwalten, release: !!person.permissions.release, lohn: !!person.permissions.lohn }} freigabeFest={!inhaber()} berater={person.kind === 'berater'} onchange={setzen} />{/key}
         <p class="quiet">{t('team.sofort')}</p>
       {/if}
       <Warnungen {warnungen} />
       <h3>{t('team.verlauf')}</h3>
-      {#if person.verlauf.length}
+      {#if person.history.length}
         <ul class="rows taten">
-          {#each person.verlauf as e (e.seq)}
-            <li class="row static"><span class="row-label">{datum(e.at, true)}</span><span class="row-value">{e.satz}{#if e.begruendung}{' · '}{e.begruendung}{/if}</span></li>
+          {#each person.history as e (e.seq)}
+            <li class="row static"><span class="row-label">{datum(e.at, true)}</span><span class="row-value">{e.satz}{#if e.rationale}{' · '}{e.rationale}{/if}</span></li>
           {/each}
         </ul>
       {:else}
@@ -312,9 +312,9 @@
       {/if}
     {/if}
     {#snippet foot()}
-      {#if person && person.zustand === 'erteilt' && !eigen}
+      {#if person && person.state === 'erteilt' && !eigen}
         <span class="quiet">{t('team.entziehen.folge')}</span>
-        <button type="button" class="btn" onclick={() => ((entziehen = { id: person!.zugriff_id, name: person!.name || person!.email }), (frage = true))}>{t('team.entziehen')}</button>
+        <button type="button" class="btn" onclick={() => ((entziehen = { id: person!.access_id, name: person!.name || person!.email }), (frage = true))}>{t('team.entziehen')}</button>
       {:else}<a class="btn" href={basis}>{t('aktion.fertig')}</a>{/if}
     {/snippet}
   </Sheet>
@@ -325,7 +325,7 @@
   title={t('team.entziehen.frage', { name: entziehen?.name ?? '' })}
   action={t('team.entziehen')}
   onconfirm={async () => {
-    await command('zugriff.entziehen', { zugriff_id: entziehen!.id })
+    await command('access.revoke', { access_id: entziehen!.id })
     toast(t('team.entzogen', { name: entziehen!.name }))
     neu()
     go(basis)

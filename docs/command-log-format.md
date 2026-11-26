@@ -28,4 +28,4 @@ Amounts are strings (`"100.00"`), never JSON numbers with a fraction. The idempo
 
 ## Verification
 
-Walk the entries in order of `seq`. The first entry whose `seq` is not the previous plus one is a **gap**; whose `prev` is not the hash of the previous entry is a **previous** fault; whose recomputed hash differs from the stored one is a **content** fault. The query `verlauf.pruefen` (and `account.verlauf.pruefen` for an Account) reports the first fault with its sequence number.
+Walk the entries in order of `seq`. The first entry whose `seq` is not the previous plus one is a **gap**; whose `prev` is not the hash of the previous entry is a **previous** fault; whose recomputed hash differs from the stored one is a **content** fault. The query `history.check` (and `account.history.check` for an Account) reports the first fault with its sequence number.

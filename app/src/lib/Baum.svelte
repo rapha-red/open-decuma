@@ -1,7 +1,7 @@
 <script lang="ts" module>
   /** A position of a report tree as the instance returns it (Bilanz, GuV, BWA, Kostenstellen). */
-  export type KontoWert = { konto?: string | null; bezeichnung: string; wert: string | number; vergleich: string | number; virtuell?: string | null }
-  export type Knoten = { id: string; bezeichnung: string; wert: string | number; vergleich: string | number; summe?: boolean; kinder: Knoten[]; konten: KontoWert[]; davon?: KontoWert | null }
+  export type KontoWert = { konto?: string | null; name: string; wert: string | number; vergleich: string | number; virtuell?: string | null }
+  export type Knoten = { id: string; name: string; wert: string | number; vergleich: string | number; summe?: boolean; kinder: Knoten[]; konten: KontoWert[]; davon?: KontoWert | null }
   export const ids = (list: Knoten[]): string[] => list.flatMap((k) => [k.id, ...ids(k.kinder)])
 </script>
 
@@ -56,27 +56,27 @@
   {@const ziel = k.virtuell ? virtHref?.(k.virtuell) : k.konto ? kontoHref(k.konto, pos) : undefined}
   {#if ziel}
     <a class="tr konto" role="row" href={ziel} style="--d: {tiefe}">
-      <span role="cell" class="first">{#if app.profi && k.konto}<span class="mono">{k.konto}</span> {/if}{k.bezeichnung}</span>
+      <span role="cell" class="first">{#if app.profi && k.konto}<span class="mono">{k.konto}</span> {/if}{k.name}</span>
       {@render werte(k.wert, k.vergleich)}
     </a>
   {:else}
-    <div class="tr konto" role="row" style="--d: {tiefe}"><span role="cell" class="first">{k.bezeichnung}</span>{@render werte(k.wert, k.vergleich)}</div>
+    <div class="tr konto" role="row" style="--d: {tiefe}"><span role="cell" class="first">{k.name}</span>{@render werte(k.wert, k.vergleich)}</div>
   {/if}
 {/snippet}
 
 {#snippet zweig(k: Knoten, tiefe: number)}
   {#if k.summe}
-    <div class="tr sum" role="row" style="--d: {tiefe}"><span role="cell" class="first">{k.bezeichnung}</span>{@render werte(k.wert, k.vergleich)}</div>
+    <div class="tr sum" role="row" style="--d: {tiefe}"><span role="cell" class="first">{k.name}</span>{@render werte(k.wert, k.vergleich)}</div>
   {:else}
     <div class="tr pos" class:top={tiefe === 0} role="row" style="--d: {tiefe}">
       <span role="cell" class="first">
         {#if kann(k)}
-          <button type="button" class="tog" aria-expanded={offen(k)} aria-label={t('au.toggle', { was: k.bezeichnung })} onclick={() => (auf[k.id] = !offen(k))}><Icon name={offen(k) ? 'down' : 'right'} size={14} /></button>
-        {:else}<span class="tog"></span>{/if}<span>{k.bezeichnung.replaceAll('/', '/​')}</span>
+          <button type="button" class="tog" aria-expanded={offen(k)} aria-label={t('au.toggle', { was: k.name })} onclick={() => (auf[k.id] = !offen(k))}><Icon name={offen(k) ? 'down' : 'right'} size={14} /></button>
+        {:else}<span class="tog"></span>{/if}<span>{k.name.replaceAll('/', '/​')}</span>
       </span>
       {@render werte(k.wert, k.vergleich)}
     </div>
-    {#if k.davon}<div class="tr konto davon" role="row" style="--d: {tiefe + 1}"><span role="cell" class="first">{k.davon.bezeichnung}</span>{@render werte(k.davon.wert, k.davon.vergleich)}</div>{/if}
+    {#if k.davon}<div class="tr konto davon" role="row" style="--d: {tiefe + 1}"><span role="cell" class="first">{k.davon.name}</span>{@render werte(k.davon.wert, k.davon.vergleich)}</div>{/if}
     {#if offen(k)}
       {#each k.kinder as c (c.id)}{@render zweig(c, tiefe + 1)}{/each}
       {#each k.konten as x, i (i)}{@render konto(x, k, tiefe + 1)}{/each}

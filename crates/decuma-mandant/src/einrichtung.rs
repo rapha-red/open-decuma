@@ -13,7 +13,7 @@ use crate::account::normalise_email;
 use crate::email::{Art, Einstellungen, Links};
 use crate::sha256;
 
-/// Who may register with `account.registrieren`. Invitations (`einladung.registrieren`) and an
+/// Who may register with `account.register`. Invitations (`invitation.register`) and an
 /// Einrichtungscode work under both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -23,13 +23,13 @@ pub enum Registrierung {
 }
 
 impl Registrierung {
-    /// `DECUMA_REGISTRIERUNG` (`offen` or `geschlossen`), else the default of the build.
+    /// `DECUMA_REGISTRATION` (`offen` or `geschlossen`), else the default of the build.
     pub fn from_env(default: Self) -> Result<Self, String> {
-        match std::env::var("DECUMA_REGISTRIERUNG").unwrap_or_default().trim() {
+        match std::env::var("DECUMA_REGISTRATION").unwrap_or_default().trim() {
             "" => Ok(default),
             "offen" => Ok(Self::Offen),
             "geschlossen" => Ok(Self::Geschlossen),
-            other => Err(format!("DECUMA_REGISTRIERUNG={other:?}: use offen or geschlossen")),
+            other => Err(format!("DECUMA_REGISTRATION={other:?}: use offen or geschlossen")),
         }
     }
 }
@@ -68,8 +68,8 @@ pub async fn eingerichtet(ctx: &mut Ctx) -> Result<bool, Error> {
 fn code_ungueltig() -> Error {
     Error::new(Code::Conflict, "the Einrichtungscode is wrong, used or expired")
         .de("Der Einrichtungscode stimmt nicht, wurde schon benutzt oder ist abgelaufen.")
-        .next("Make a new link on the server: docker compose exec decuma decuma einrichtungslink")
-        .next_de("Mach auf dem Server einen neuen Link: docker compose exec decuma decuma einrichtungslink")
+        .next("Make a new link on the server: docker compose exec decuma decuma setup-link")
+        .next_de("Mach auf dem Server einen neuen Link: docker compose exec decuma decuma setup-link")
 }
 
 async fn gesperrt(ctx: &mut Ctx) -> Result<(), Error> {
@@ -116,10 +116,10 @@ async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
     Err(code_ungueltig())
 }
 
-/// The registration policy, checked by `account.registrieren` and nothing else. Returns whether
+/// The registration policy, checked by `account.register` and nothing else. Returns whether
 /// the address counts as confirmed (an Einrichtungscode reached the operator, not the address,
 /// but the operator vouches for the first Account). Registration through an invitation
-/// (`einladung.registrieren`) does not come here, so it works while registration is closed.
+/// (`invitation.register`) does not come here, so it works while registration is closed.
 pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>) -> Result<bool, Error> {
     if let Some(code) = einrichtungscode {
         code_einloesen(ctx, code).await?;
@@ -143,8 +143,8 @@ pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>
             "this installation has no Account yet; the first one needs an Einrichtungslink",
         )
         .de("Diese Installation hat noch kein Konto; das erste braucht einen Einrichtungslink.")
-        .next("Make the link on the server: docker compose exec decuma decuma einrichtungslink")
-        .next_de("Mach den Link auf dem Server: docker compose exec decuma decuma einrichtungslink")
+        .next("Make the link on the server: docker compose exec decuma decuma setup-link")
+        .next_de("Mach den Link auf dem Server: docker compose exec decuma decuma setup-link")
     })
 }
 
@@ -169,15 +169,16 @@ pub struct Einmallink {
     pub link: String,
     /// The code inside the link, in groups of four (Einrichtungscode only).
     pub code: Option<String>,
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: DateTime<Utc>,
 }
 
-/// `decuma einrichtungslink`: a one-time code to create an Account while registration is closed.
+/// `decuma setup-link`: a one-time code to create an Account while registration is closed.
 pub struct CodeErzeugen;
 
 impl Command for CodeErzeugen {
-    const NAME: &'static str = "installation.einrichtungscode_erzeugen";
-    const DESCRIPTION: &'static str = "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).";
+    const NAME: &'static str = "installation.generate_setup_code";
+    const DESCRIPTION: &'static str = "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma setup-link on the server).";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["link", "code"];
     type Payload = Leer;
@@ -211,6 +212,7 @@ pub struct CodePayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct CodeStand {
     /// offen, abgelaufen, benutzt or unbekannt (a mistyped or made-up code; counts as a wrong one).
+    #[serde(rename = "state")]
     pub zustand: String,
 }
 
@@ -218,7 +220,7 @@ pub struct CodeStand {
 pub struct CodeLesen;
 
 impl Command for CodeLesen {
-    const NAME: &'static str = "installation.einrichtungscode_lesen";
+    const NAME: &'static str = "installation.get_setup_code";
     const DESCRIPTION: &'static str = "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
@@ -255,13 +257,13 @@ pub struct EmailPayload {
     pub email: String,
 }
 
-/// `decuma zugang-zuruecksetzen`: the password reset link of an Account, for the operator's
+/// `decuma reset-access`: the password reset link of an Account, for the operator's
 /// terminal instead of the mail. The second factor and the recovery codes stay.
 pub struct ZugangZuruecksetzen;
 
 impl Command for ZugangZuruecksetzen {
-    const NAME: &'static str = "account.zugang_zuruecksetzen";
-    const DESCRIPTION: &'static str = "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).";
+    const NAME: &'static str = "account.reset_access";
+    const DESCRIPTION: &'static str = "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma reset-access on the server).";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["link"];
     type Payload = EmailPayload;
@@ -312,6 +314,7 @@ pub enum Zustellung {
 pub struct Installation {
     #[serde(flatten)]
     pub links: Links,
+    #[serde(rename = "dispatch")]
     pub zustellung: Zustellung,
     pub registrierung: Registrierung,
     /// Whether any Account exists; false means the first one needs an Einrichtungslink.

@@ -101,13 +101,17 @@ impl Definition {
 #[schemars(rename = "ZmPosten")]
 pub struct Posten {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
     /// The deciding day of the Meldezeitraum.
     pub meldedatum: NaiveDate,
     /// L, S or D.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// As on the Rechnung, else the Geschäftspartner of the Buchung; none: a Rückfrage.
     pub ust_idnr: Option<String>,
@@ -266,10 +270,13 @@ pub fn mit_posten<'a>(perioden: &'a [Periode], posten: &[Posten]) -> Vec<&'a Per
 pub struct Zeile {
     pub ust_idnr: String,
     /// L, S or D.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub exakt: Betrag,
     /// In full euros, as reported; may be negative or zero (Abschnitt 18a.4 UStAE).
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// Every USt-IdNr. of the line holds a valid confirmation (§ 18e UStG).
     pub bestaetigt: bool,
@@ -403,7 +410,7 @@ async fn posten_von(ctx: &mut Ctx, def: &Definition, von: NaiveDate, bis: NaiveD
     let rows: Vec<Row> = sqlx::query_as(
         "select b.id, b.erstellt_am,
                 coalesce(nullif(trim(r.kunde->>'ust_idnr'), ''), nullif(trim(g.ust_idnr), '')),
-                g.ustid_pruefung->>'ergebnis', g.ustid_pruefung->>'ust_idnr'
+                g.ustid_pruefung->>'result', g.ustid_pruefung->>'ust_idnr'
            from buchung b
            left join lateral (select x.kunde, x.kunde_id from rechnung x where x.buchung_id in (b.id, b.storno_von)
                                order by x.buchung_id = b.id desc limit 1) r on true
@@ -475,7 +482,9 @@ pub struct Abgleich {
     pub voranmeldung: String,
     pub kennzahl: String,
     /// L, S or D.
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Option<String>,
     pub berechnet: Option<String>,
     /// The Buchungen recorded after that Voranmeldung was transmitted.
@@ -523,7 +532,7 @@ fn keine_meldung(meldung: &str) -> Error {
         format!("{meldung} is not a Zusammenfassende Meldung of this Mandant: a Meldezeitraum without reportable turnover has none"),
         "Für diesen Zeitraum gibt es keine Zusammenfassende Meldung: ohne meldepflichtigen Umsatz ist keine abzugeben.",
     )
-    .next("List the Meldungen (meldung.liste).")
+    .next("List the Meldungen (filing.list).")
     .next_de("Öffne die Meldungen unter Steuern > Meldungen.")
 }
 
@@ -860,7 +869,7 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
 fn warnen(ctx: &mut Ctx, s: &Stand) {
     for z in s.zeilen.iter().filter(|z| !z.bestaetigt) {
         ctx.warn(
-            "ustidnr_nicht_bestaetigt",
+            "ust_idnr_not_confirmed",
             &format!(
                 "USt-IdNr. {} is not confirmed. {}",
                 z.ust_idnr,
@@ -875,7 +884,7 @@ fn warnen(ctx: &mut Ctx, s: &Stand) {
     }
     if s.p.monatlich_wegen_grenze {
         ctx.warn(
-            "schwelle_ueberschritten",
+            "threshold_exceeded",
             "The Warenlieferungen and Dreiecksgeschäfte exceeded 50,000 euros in a quarter: the Zusammenfassende Meldung is monthly (§ 18a Abs. 1 Satz 2 and 3 UStG); services are reported with the last month of the quarter.",
             "Die Warenlieferungen und Dreiecksgeschäfte lagen in einem Quartal über 50.000 Euro: Die Zusammenfassende Meldung ist monatlich abzugeben (§ 18a Abs. 1 Satz 2 und 3 UStG); sonstige Leistungen stehen in der Meldung des letzten Quartalsmonats.",
         );
@@ -895,10 +904,12 @@ pub struct ZmPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ZmFreigabe")]
 pub struct FreigabeInfo {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub version: i32,
     pub hash: String,
     /// gueltig, verbraucht, verfallen.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub am: DateTime<Utc>,
 }
@@ -910,6 +921,7 @@ pub struct Gesendet {
     /// von_hand or extern.
     pub weg: String,
     pub transferticket: Option<String>,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
 }
 
@@ -917,25 +929,32 @@ pub struct Gesendet {
 #[schemars(rename = "ZmMeldezeile")]
 pub struct Meldezeile {
     pub ust_idnr: String,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "amount")]
     pub betrag: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zusammenfassende {
     pub meldung: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// `2026-Q4`, `2026-05`.
+    #[serde(rename = "period")]
     pub zeitraum: String,
     pub von: NaiveDate,
     pub bis: NaiveDate,
     /// 1, then one more per Berichtigung.
     pub version: i32,
     /// entwurf, freigegeben, uebermittelt, berichtigung_noetig.
+    #[serde(rename = "state")]
     pub zustand: String,
     /// One line per USt-IdNr. and kind, each with its Buchungen.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
     /// The sum of the reported amounts; no payment follows.
+    #[serde(rename = "total")]
     pub summe: Betrag,
     /// Turnovers without a USt-IdNr. of the Kunde: a Rückfrage that blocks the Freigabe.
     pub ohne_ustid: Vec<Posten>,
@@ -949,9 +968,12 @@ pub struct Zusammenfassende {
     /// A Berichtigung: the day the change showed and the last day to correct.
     pub erkannt_am: Option<NaiveDate>,
     pub berichtigung_bis: Option<NaiveDate>,
+    #[serde(rename = "release")]
     pub freigabe: Option<FreigabeInfo>,
     pub freigabe_fehlt: Option<Schritt>,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<Gesendet>,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
 }
 
@@ -1013,7 +1035,7 @@ fn ausgeben(s: Stand, sp: Sprache) -> Zusammenfassende {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "zusammenfassende_meldung.lesen";
+    const NAME: &'static str = "zusammenfassende_meldung.get";
     const DESCRIPTION: &'static str = "The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr. of the Kunde and kind (Lieferung, sonstige Leistung, Dreiecksgeschäft) with the Buchungen behind it, computed from the Buchungen that feed Kennzahl 41, 21 and 42 of the Voranmeldung; the check against the transmitted Voranmeldungen of the quarter, the Frist, the Meldungsstand and its hash, the Freigabe, and after an Übermittlung the lines of a Berichtigung.";
     const KIND: Kind = Kind::Query;
     type Payload = ZmPayload;
@@ -1033,12 +1055,14 @@ pub struct FreigebenPayload {
     /// `stand_hash` of the Meldung the person saw.
     pub hash: String,
     /// "Ich habe die Zeilen geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ZmFreigegeben")]
 pub struct Freigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub version: i32,
@@ -1057,7 +1081,7 @@ fn schon_uebermittelt() -> Error {
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "zusammenfassende_meldung.freigeben";
+    const NAME: &'static str = "zusammenfassende_meldung.release";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. Refused while a turnover has no USt-IdNr. of the Kunde or the lines differ from a transmitted Voranmeldung of the quarter.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -1100,7 +1124,7 @@ impl Command for Freigeben {
             && f.lage != Lage::Offen
         {
             let folge = f.folge.clone().unwrap_or_default();
-            ctx.warn("frist_abgelaufen", &folge, &folge);
+            ctx.warn("frist_expired", &folge, &folge);
         }
         warnen(ctx, &s);
         Ok(Freigegeben {
@@ -1117,14 +1141,18 @@ pub struct ZmEingabeblatt {
     pub meldung: String,
     pub version: i32,
     pub hash: String,
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     /// A line changed since the Freigabe: the sheet is outdated.
+    #[serde(rename = "outdated")]
     pub veraltet: bool,
     /// Head of the form.
     pub ust_idnr: Option<String>,
+    #[serde(rename = "period")]
     pub zeitraum: String,
     pub berichtigung: bool,
     /// One row per USt-IdNr. and kind as released, to type or copy into the portal.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Meldezeile>,
 }
 
@@ -1146,7 +1174,7 @@ fn blatt(s: &Stand, f: &angaben::Freigabe) -> ZmEingabeblatt {
 pub struct Eingabeblatt;
 
 impl Command for Eingabeblatt {
-    const NAME: &'static str = "zusammenfassende_meldung.eingabeblatt";
+    const NAME: &'static str = "zusammenfassende_meldung.input_sheet";
     const DESCRIPTION: &'static str = "The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER.";
     const KIND: Kind = Kind::Query;
     type Payload = ZmPayload;
@@ -1168,7 +1196,7 @@ pub struct Begonnen {
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
-    const NAME: &'static str = "zusammenfassende_meldung.uebermitteln";
+    const NAME: &'static str = "zusammenfassende_meldung.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ZmPayload;
@@ -1218,13 +1246,14 @@ pub struct Vermerkt {
     pub uebermittlung_id: Uuid,
     pub version: i32,
     pub transferticket: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
 }
 
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "zusammenfassende_meldung.als_uebermittelt_vermerken";
+    const NAME: &'static str = "zusammenfassende_meldung.mark_as_transmitted";
     const DESCRIPTION: &'static str = "Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked. Refused when a line changed since the Freigabe.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = VermerkenPayload;
@@ -1259,8 +1288,10 @@ impl Command for Vermerken {
 pub struct ExternZeile {
     pub ust_idnr: String,
     /// L, S or D.
+    #[serde(rename = "kind")]
     pub art: String,
     /// Full euros, as transmitted.
+    #[serde(rename = "amount")]
     pub betrag: i64,
 }
 
@@ -1269,9 +1300,11 @@ pub struct ExternZeile {
 #[schemars(rename = "ZmExternPayload")]
 pub struct ExternPayload {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
     /// Every line as transmitted.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<ExternZeile>,
 }
 
@@ -1279,7 +1312,9 @@ pub struct ExternPayload {
 #[schemars(rename = "ZmAbweichung")]
 pub struct Abweichung {
     pub ust_idnr: String,
+    #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Option<String>,
     pub berechnet: Option<String>,
 }
@@ -1291,13 +1326,14 @@ pub struct Extern {
     pub version: i32,
     pub uebermittlung_id: Uuid,
     /// The lines whose transmitted amount differs from the computed one.
+    #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
 }
 
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
-    const NAME: &'static str = "zusammenfassende_meldung.extern_erfassen";
+    const NAME: &'static str = "zusammenfassende_meldung.record_external";
     const DESCRIPTION: &'static str = "Records a Zusammenfassende Meldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted lines. The lines are a record and never used as computed values; a difference returns the warning extern_weicht_ab.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
@@ -1373,7 +1409,7 @@ impl Command for ExternErfassen {
                 .collect::<Vec<_>>()
                 .join(", ");
             ctx.warn(
-                "extern_weicht_ab",
+                "external_differs",
                 &format!("The transmitted lines differ from the Buchungen: {n}; check whether a Berichtigung is due."),
                 &format!(
                     "Die übermittelten Zeilen weichen von den Buchungen ab: {n}. Prüfe, ob eine Berichtigung nötig ist."
@@ -1395,12 +1431,14 @@ impl Command for ExternErfassen {
 #[schemars(rename = "UploadDatei")]
 pub struct UploadDatei {
     pub name: String,
+    #[serde(rename = "content")]
     pub inhalt: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Upload {
     /// More than one when the Meldung has more lines than one file takes (warning `datei_aufgeteilt`).
+    #[serde(rename = "files")]
     pub dateien: Vec<UploadDatei>,
 }
 
@@ -1426,7 +1464,7 @@ pub fn upload(datei: Option<&Datei>, freigegeben: bool) -> Result<Upload, Error>
 pub struct DateiLesen;
 
 impl Command for DateiLesen {
-    const NAME: &'static str = "zusammenfassende_meldung.datei";
+    const NAME: &'static str = "zusammenfassende_meldung.file";
     const DESCRIPTION: &'static str = "The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines. Refused for a Meldung that is not released and for a form year without a confirmed layout.";
     const KIND: Kind = Kind::Query;
     type Payload = ZmPayload;
@@ -1461,7 +1499,7 @@ async fn namen(ctx: &mut Ctx, jahr_nr: i32) -> Result<Vec<String>, Error> {
         .collect())
 }
 
-/// The Fristen of the Zusammenfassende Meldungen of a year that are due (fristen.liste).
+/// The Fristen of the Zusammenfassende Meldungen of a year that are due (frist.list).
 pub async fn fristen(ctx: &mut Ctx, jahr_nr: i32) -> Result<Vec<Frist>, Error> {
     let mut out = Vec::new();
     for m in namen(ctx, jahr_nr).await? {
@@ -1474,7 +1512,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr_nr: i32) -> Result<Vec<Frist>, Error> {
     Ok(out)
 }
 
-/// The rows of the Zusammenfassende Meldungen for `meldung.liste`, from `von_jahr` to the year of
+/// The rows of the Zusammenfassende Meldungen for `filing.list`, from `von_jahr` to the year of
 /// today; a Meldezeitraum that has not begun is left out.
 pub(crate) async fn liste(ctx: &mut Ctx, von_jahr: i32) -> Result<Vec<crate::befehle::Meldungszeile>, Error> {
     let heute = ctx.heute();

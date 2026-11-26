@@ -16,18 +16,18 @@
   const SPALTEN = ['teammitglied', 'regel', 'agent', 'api_schluessel'] as const
   let tabelle = $state<Schemas['Tabelle'] | null>(null)
   let error = $state<unknown>(null)
-  query('freigaberichtlinie.tabelle', {}).then((x) => (tabelle = x), (e) => (error = e))
+  query('approval_policy.table', {}).then((x) => (tabelle = x), (e) => (error = e))
 
   const zeige = (b: string | number | null | undefined) => (b == null ? '' : eingabe(cent(String(b))))
   async function setzen(klasse: Schemas['Freigabeklasse'], spalte: (typeof SPALTEN)[number], entscheidung: Schemas['Entscheidung'], bis: string) {
     error = null
     try {
-      tabelle = await command('freigaberichtlinie.zelle_setzen', { freigabeklasse: klasse, spalte, entscheidung, bis_betrag: entscheidung === 'darf_allein' && cent(bis) !== null ? dezimal(cent(bis)!) : null })
+      tabelle = await command('approval_policy.set_cell', { approval_class: klasse, column: spalte, entscheidung, until_amount: entscheidung === 'darf_allein' && cent(bis) !== null ? dezimal(cent(bis)!) : null })
       toast(t('toast.gespeichert'))
       geaendert()
     } catch (e) {
       error = e
-      tabelle = await query('freigaberichtlinie.tabelle', {}).catch(() => tabelle)
+      tabelle = await query('approval_policy.table', {}).catch(() => tabelle)
     }
   }
 </script>
@@ -40,26 +40,26 @@
         <tr><th scope="col" use:tip={t('term.freigabeklasse.tip')}>{t('fp.klasse')}</th>{#each SPALTEN as sp (sp)}<th scope="col" use:tip={t(`fp.spalte.${sp}.tip` as Key)}>{t(`fp.spalte.${sp}` as Key)}</th>{/each}</tr>
       </thead>
       <tbody>
-        {#each tabelle.zeilen as z (z.freigabeklasse)}
-          <tr data-klasse={z.freigabeklasse}>
-            <th scope="row"><span use:tip={t(`klasse.${z.freigabeklasse}.tip` as Key)}>{t(`fp.zeile.${z.freigabeklasse}` as Key)}</span></th>
-            {#if z.freigabeklasse === 'filing'}
+        {#each tabelle.rows as z (z.approval_class)}
+          <tr data-klasse={z.approval_class}>
+            <th scope="row"><span use:tip={t(`klasse.${z.approval_class}.tip` as Key)}>{t(`fp.zeile.${z.approval_class}` as Key)}</span></th>
+            {#if z.approval_class === 'filing'}
               <td colspan="4"><strong use:tip={t('fp.mensch.tip')}>{t('fp.mensch')}</strong> <span class="quiet">{t('fp.mensch.zeile')}</span></td>
             {:else}
               {#each SPALTEN as sp (sp)}
-                {@const c = z.zellen[sp]}
-                {@const label = `${t(`fp.zeile.${z.freigabeklasse}` as Key)}, ${t(`fp.spalte.${sp}` as Key)}`}
+                {@const c = z.cells[sp]}
+                {@const label = `${t(`fp.zeile.${z.approval_class}` as Key)}, ${t(`fp.spalte.${sp}` as Key)}`}
                 <td>
                   {#if c?.fest && c.text}
                   <span class="quiet">{c.text}</span>
                   {:else}
-                  <select aria-label={label} value={c?.entscheidung ?? 'fragt_nach'} disabled={c?.fest} onchange={(e) => setzen(z.freigabeklasse, sp, e.currentTarget.value as Schemas['Entscheidung'], zeige(c?.bis_betrag))}>
+                  <select aria-label={label} value={c?.entscheidung ?? 'fragt_nach'} disabled={c?.fest} onchange={(e) => setzen(z.approval_class, sp, e.currentTarget.value as Schemas['Entscheidung'], zeige(c?.until_amount))}>
                     <option value="darf_allein">{t('fp.darf_allein')}</option>
                     <option value="fragt_nach">{t('fp.fragt_nach')}</option>
                   </select>
                   {/if}
-                  {#if c?.entscheidung === 'darf_allein' && (z.freigabeklasse === 'ledger_write' || z.freigabeklasse === 'money')}
-                    <label class="field inline small"><span>{t('fp.bis')}</span><input inputmode="decimal" aria-label={`${label}: ${t('fp.bis')}`} value={zeige(c.bis_betrag)} placeholder={t('fp.ohne_grenze')} onchange={(e) => setzen(z.freigabeklasse, sp, 'darf_allein', e.currentTarget.value)} /></label>
+                  {#if c?.entscheidung === 'darf_allein' && (z.approval_class === 'ledger_write' || z.approval_class === 'money')}
+                    <label class="field inline small"><span>{t('fp.bis')}</span><input inputmode="decimal" aria-label={`${label}: ${t('fp.bis')}`} value={zeige(c.until_amount)} placeholder={t('fp.ohne_grenze')} onchange={(e) => setzen(z.approval_class, sp, 'darf_allein', e.currentTarget.value)} /></label>
                   {/if}
                 </td>
               {/each}

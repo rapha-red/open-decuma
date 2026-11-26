@@ -14,7 +14,7 @@
     if (open) (grund = ''), (notiz = '')
   })
   async function erledigen() {
-    await command('vorgang.ohne_buchung_erledigen', { vorgang_id: vorgangId, grund: (grund || undefined) as never, notiz: notiz.trim() || undefined })
+    await command('case.resolve_without_buchung', { case_id: vorgangId, reason: (grund || undefined) as never, note: notiz.trim() || undefined })
     ondone()
   }
 </script>

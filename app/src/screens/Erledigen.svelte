@@ -18,14 +18,14 @@
   let zeilen = $state<Z[] | null>(null)
   let fragen = $state<Record<string, Vorgang>>({})
   let error = $state<unknown>(null)
-  const schritt = (z: Z) => (typeof z.naechster_schritt === 'string' ? z.naechster_schritt : (z.naechster_schritt as { code: string }).code)
+  const schritt = (z: Z) => (typeof z.next_step === 'string' ? z.next_step : (z.next_step as { code: string }).code)
 
   async function laden() {
     try {
-      const r = await query('eingang.liste', { filter: { zustand: ['rueckfrage', 'vorgeschlagen', 'gelesen', 'neu'] }, sortierung: '-erstellt_am', pro_seite: 100 })
-      zeilen = [...r.zeilen].sort((a, b) => Number(b.rueckfrage_offen) - Number(a.rueckfrage_offen) || Number(b.zustand === 'vorgeschlagen') - Number(a.zustand === 'vorgeschlagen'))
-      const offen = zeilen.filter((z) => z.rueckfrage_offen)
-      fragen = Object.fromEntries(await Promise.all(offen.map(async (z) => [z.vorgang_id, await query('vorgang.lesen', { vorgang_id: z.vorgang_id })])))
+      const r = await query('inbox.list', { filter: { state: ['rueckfrage', 'vorgeschlagen', 'gelesen', 'neu'] }, sorting: '-created_at', per_page: 100 })
+      zeilen = [...r.rows].sort((a, b) => Number(b.question_open) - Number(a.question_open) || Number(b.state === 'vorgeschlagen') - Number(a.state === 'vorgeschlagen'))
+      const offen = zeilen.filter((z) => z.question_open)
+      fragen = Object.fromEntries(await Promise.all(offen.map(async (z) => [z.case_id, await query('case.get', { case_id: z.case_id })])))
     } catch (e) {
       error = e
     }
@@ -39,7 +39,7 @@
   async function entscheiden(g: Gruppe, ja: boolean) {
     error = null
     try {
-      for (const b of g.liste) await command(ja ? 'bestaetigung.annehmen' : 'bestaetigung.ablehnen', { bestaetigung_id: b.bestaetigung_id })
+      for (const b of g.liste) await command(ja ? 'confirmation.accept' : 'confirmation.reject', { bestaetigung_id: b.bestaetigung_id })
       toast(t(ja ? 'bestaetigung.angenommen' : 'bestaetigung.abgelehnt'))
     } catch (e) {
       error = e
@@ -51,11 +51,11 @@
   async function antworten(rueckfrageId: string, code: string) {
     error = null
     try {
-      const r = await command('rueckfrage.beantworten', { rueckfrage_id: rueckfrageId, antwort: code })
+      const r = await command('question.answer', { question_id: rueckfrageId, answer: code })
       zaehlen()
       if (r.buchung_id)
         toast(t('toast.gebucht'), async () => {
-          await command('buchung.stornieren', { buchung_id: r.buchung_id! }, { begruendung: t('rueckgaengig.begruendung') }).catch((e) => (error = e))
+          await command('buchung.storno', { buchung_id: r.buchung_id! }, { begruendung: t('rueckgaengig.begruendung') }).catch((e) => (error = e))
           zaehlen()
           laden()
         })
@@ -74,20 +74,20 @@
 {:else if !zeilen.length && !regeln.length}
   <Empty title={t('erledigen.leer.titel')} text={t('erledigen.leer.text')}><a class="btn" href="#/startseite/scannen">{t('eingang.hochladen')}</a></Empty>
 {:else}
-  {@const oben = zeilen.find((z) => z.rueckfrage_offen)?.vorgang_id}
+  {@const oben = zeilen.find((z) => z.question_open)?.case_id}
   <h2 class="list-head"><span use:tip={t('erl.titel.tip')}>{t('erl.titel')}</span> · {offenGesamt()}</h2>
   <ul class="rows queue">
-    {#each zeilen.filter((z) => z.rueckfrage_offen) as z (z.vorgang_id)}
-      {@const frage = fragen[z.vorgang_id]?.rueckfragen.find((r) => r.zustand === 'offen')}
+    {#each zeilen.filter((z) => z.question_open) as z (z.case_id)}
+      {@const frage = fragen[z.case_id]?.questions.find((r) => r.state === 'offen')}
       <li class="antworten" data-testid="erledigen-zeile">
         <span class="status attn"><Term k="term.rueckfrage" /></span>
-        <span class="was"><a href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{z.zeile}</a>{#if frage}<span class="quiet"><span class="sep">&nbsp;·&nbsp;</span>{frage.frage}</span>{/if}</span>
-        <span class="num">{z.betrag != null ? geld(z.betrag) : '–'}</span>
+        <span class="was"><a href={href(`/startseite/erledigen/${z.case_id}`)}>{z.zeile}</a>{#if frage}<span class="quiet"><span class="sep">&nbsp;·&nbsp;</span>{frage.question}</span>{/if}</span>
+        <span class="num">{z.amount != null ? geld(z.amount) : '–'}</span>
         <span class="aktion">
           {#if frage}
-            {#each frage.antworten as a, i (a.code)}<button type="button" class="btn" class:primary={z.vorgang_id === oben && i === 0} onclick={() => antworten(frage.rueckfrage_id, a.code)}>{a.text}</button>{/each}
+            {#each frage.antworten as a, i (a.code)}<button type="button" class="btn" class:primary={z.case_id === oben && i === 0} onclick={() => antworten(frage.question_id, a.code)}>{a.text}</button>{/each}
           {:else}
-            <a class="btn" href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{t('schritt.beantworten')}<span class="sr"> {z.zeile}</span></a>
+            <a class="btn" href={href(`/startseite/erledigen/${z.case_id}`)}>{t('schritt.beantworten')}<span class="sr"> {z.zeile}</span></a>
           {/if}
         </span>
       </li>
@@ -98,17 +98,17 @@
         <span class="was"><a href={`#/konto/automatisierung/regeln/${g.regel_id}`}>{g.satz}</a>{#if g.liste.length > 1}<span class="quiet"><span class="sep">&nbsp;·&nbsp;</span>{t('erl.n_mal', { n: g.liste.length })}</span>{/if}</span>
         <span class="num">–</span>
         <span class="aktion">
-          <button type="button" class="btn" onclick={() => entscheiden(g, true)}>{g.liste.length > 1 ? t('erl.alle_annehmen', { n: g.liste.length }) : t('bestaetigung.annehmen')}</button>
-          <button type="button" class="btn" onclick={() => entscheiden(g, false)}>{g.liste.length > 1 ? t('erl.alle_ablehnen', { n: g.liste.length }) : t('bestaetigung.ablehnen')}</button>
+          <button type="button" class="btn" onclick={() => entscheiden(g, true)}>{g.liste.length > 1 ? t('erl.alle_annehmen', { n: g.liste.length }) : t('confirmation.accept')}</button>
+          <button type="button" class="btn" onclick={() => entscheiden(g, false)}>{g.liste.length > 1 ? t('erl.alle_ablehnen', { n: g.liste.length }) : t('confirmation.reject')}</button>
         </span>
       </li>
     {/each}
-    {#each zeilen.filter((z) => !z.rueckfrage_offen) as z (z.vorgang_id)}
+    {#each zeilen.filter((z) => !z.question_open) as z (z.case_id)}
       <li data-testid="erledigen-zeile">
-        <span class="status" class:an={z.zustand === 'vorgeschlagen'}>{#if z.zustand === 'vorgeschlagen'}<Term k="term.vorschlag" />{:else}{t(`zustand.${z.zustand}` as Key)}{/if}</span>
-        <span class="was"><a href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{z.zeile}</a></span>
-        <span class="num">{z.betrag != null ? geld(z.betrag) : '–'}</span>
-        <span class="aktion"><a class="btn" href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{t(`schritt.${schritt(z)}` as Key)}<span class="sr"> {z.zeile}</span></a></span>
+        <span class="status" class:an={z.state === 'vorgeschlagen'}>{#if z.state === 'vorgeschlagen'}<Term k="term.vorschlag" />{:else}{t(`zustand.${z.state}` as Key)}{/if}</span>
+        <span class="was"><a href={href(`/startseite/erledigen/${z.case_id}`)}>{z.zeile}</a></span>
+        <span class="num">{z.amount != null ? geld(z.amount) : '–'}</span>
+        <span class="aktion"><a class="btn" href={href(`/startseite/erledigen/${z.case_id}`)}>{t(`schritt.${schritt(z)}` as Key)}<span class="sr"> {z.zeile}</span></a></span>
       </li>
     {/each}
   </ul>

@@ -15,17 +15,20 @@ pub const CODES: usize = 8;
 pub struct AccountInfo {
     pub account_id: AccountId,
     pub email: String,
+    #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
     /// de or en; null: not chosen, the browser decides.
+    #[serde(rename = "language")]
     pub sprache: Option<Sprache>,
     /// What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app
     /// speaks of "dein Unternehmen". It decides the wording only (D-290), never what exists.
+    #[serde(rename = "usage")]
     pub nutzung: Option<Nutzung>,
     pub email_bestaetigt: bool,
     pub zweiter_faktor_aktiv: bool,
     /// The legal texts accepted, newest version of each, with the time.
     pub rechtstexte: Vec<crate::rechtstexte::Annahme>,
-    /// The texts whose current version waits for acceptance (`account.rechtstexte_annehmen`);
+    /// The texts whose current version waits for acceptance (`account.accept_legal_texts`);
     /// until then Commands on a Mandant are refused.
     pub rechtstexte_offen: Vec<crate::rechtstexte::Rechtstext>,
 }
@@ -68,7 +71,7 @@ async fn lesen(ctx: &mut Ctx) -> Result<AccountInfo, Error> {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "account.lesen";
+    const NAME: &'static str = "account.get";
     const DESCRIPTION: &'static str =
         "Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.";
     const KIND: Kind = Kind::Query;
@@ -84,16 +87,18 @@ impl Command for Lesen {
 #[serde(deny_unknown_fields)]
 pub struct DatenPayload {
     #[serde(default)]
+    #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
     /// de or en.
     #[serde(default)]
+    #[serde(rename = "language")]
     pub sprache: Option<Sprache>,
 }
 
 pub struct DatenSetzen;
 
 impl Command for DatenSetzen {
-    const NAME: &'static str = "account.daten_setzen";
+    const NAME: &'static str = "account.set_data";
     const DESCRIPTION: &'static str = "Set your name or your language; fields left out stay.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
@@ -141,13 +146,14 @@ impl Nutzung {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NutzungPayload {
+    #[serde(rename = "usage")]
     pub nutzung: Nutzung,
 }
 
 pub struct NutzungSetzen;
 
 impl Command for NutzungSetzen {
-    const NAME: &'static str = "account.nutzung_setzen";
+    const NAME: &'static str = "account.set_usage";
     const DESCRIPTION: &'static str = "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
@@ -173,13 +179,13 @@ pub struct Codes {
 pub struct CodesErzeugen;
 
 impl Command for CodesErzeugen {
-    const NAME: &'static str = "account.wiederherstellungscodes_erzeugen";
+    const NAME: &'static str = "account.generate_recovery_codes";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort", "codes"];
+    const SECRET: &'static [&'static str] = &["password", "codes"];
     type Payload = NurPasswort;
     type Output = Codes;
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<Codes, Error> {
@@ -192,7 +198,7 @@ impl Command for CodesErzeugen {
         if !aktiv {
             return Err(Error::new(Code::Conflict, "the second factor is off")
                 .de("Der zweite Faktor ist aus.")
-                .next("Switch the second factor on first (account.zweiter_faktor.einrichten).")
+                .next("Switch the second factor on first (account.second_factor.set_up).")
                 .next_de("Schalte zuerst den zweiten Faktor ein."));
         }
         sqlx::query("delete from wiederherstellungscode where account_id = $1")
@@ -219,13 +225,13 @@ impl Command for CodesErzeugen {
 pub struct FaktorAusschalten;
 
 impl Command for FaktorAusschalten {
-    const NAME: &'static str = "account.zweiter_faktor.ausschalten";
+    const NAME: &'static str = "account.second_factor.disable";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Switch the second factor off and remove the recovery codes. Needs your password.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort"];
+    const SECRET: &'static [&'static str] = &["password"];
     type Payload = NurPasswort;
     type Output = Ok_;
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<Ok_, Error> {
@@ -246,13 +252,14 @@ impl Command for FaktorAusschalten {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AlleBeendet {
     /// Sessions ended, this one included.
+    #[serde(rename = "ended")]
     pub beendet: u64,
 }
 
 pub struct AlleBeenden;
 
 impl Command for AlleBeenden {
-    const NAME: &'static str = "sitzung.alle_beenden";
+    const NAME: &'static str = "session.end_all";
     const DESCRIPTION: &'static str = "Sign out everywhere: end every session of your Account, this one included.";
     const SCOPE: Scope = Scope::Account;
     type Payload = Leer;

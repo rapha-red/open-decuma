@@ -8,11 +8,11 @@ import { heute } from './mandant'
 /** "Sieht Lohn" (D-267): the Inhaber always, a team member or Berater only with the switch; nobody
  * where the installation does not offer payroll (`installation.links` nicht_angeboten). */
 export const siehtLohn = () =>
-  !app.links.nicht_angeboten?.includes('lohn') && (!app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.lohn)
+  !app.links.nicht_angeboten?.includes('lohn') && (!app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.lohn)
 
 export type Arbeitnehmer = Schemas['ArbeitnehmerZeile']
 export type Stand = Schemas['Stand']
-export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.lesen'>
+export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.get'>
 
 /** The newest state of an Arbeitnehmer. */
 export const aktuell = (a: Arbeitnehmer) => a.staende[a.staende.length - 1].stand

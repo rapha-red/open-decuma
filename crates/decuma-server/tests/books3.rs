@@ -51,7 +51,7 @@ async fn start(zeit: &str) -> I {
 }
 
 fn codes(r: &Value) -> Vec<String> {
-    r["warnungen"]
+    r["warnings"]
         .as_array()
         .into_iter()
         .flatten()
@@ -99,10 +99,10 @@ impl I {
             .map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap());
         let (_, r) = self
             .post(
-                "/v1/commands/sitzung.anmelden",
+                "/v1/commands/session.sign_in",
                 None,
                 None,
-                json!({ "email": email, "passwort": PASSWORT, "code": code }),
+                json!({ "email": email, "password": PASSWORT, "code": code }),
             )
             .await;
         r["token"].as_str().unwrap().to_string()
@@ -113,7 +113,7 @@ impl I {
     async fn datei(&self, t: &str, m: &str, hash: &str) -> Vec<u8> {
         let r = self
             .http
-            .get(format!("{}/v1/dateien/{hash}", self.url))
+            .get(format!("{}/v1/files/{hash}", self.url))
             .bearer_auth(t)
             .header("decuma-mandant", m)
             .send()
@@ -125,10 +125,10 @@ impl I {
     /// A GmbH with Steuernummer and sender address; `ku`: Kleinunternehmer.
     async fn mandant(&self, email: &str, ku: bool) -> (String, String) {
         self.post(
-            "/v1/commands/account.registrieren",
+            "/v1/commands/account.register",
             None,
             None,
-            json!({ "email": email, "passwort": PASSWORT }),
+            json!({ "email": email, "password": PASSWORT }),
         )
         .await;
         let link = self
@@ -141,7 +141,7 @@ impl I {
             .clone()
             .unwrap();
         self.post(
-            "/v1/commands/account.email_bestaetigen",
+            "/v1/commands/account.confirm_email",
             None,
             None,
             json!({ "token": link.split("token=").nth(1).unwrap() }),
@@ -149,10 +149,10 @@ impl I {
         .await;
         let (_, r) = self
             .post(
-                "/v1/commands/sitzung.anmelden",
+                "/v1/commands/session.sign_in",
                 None,
                 None,
-                json!({ "email": email, "passwort": PASSWORT }),
+                json!({ "email": email, "password": PASSWORT }),
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
@@ -162,10 +162,10 @@ impl I {
         self.geheimnisse.lock().unwrap().insert(email.into(), g);
         let (s, r) = self
             .post(
-                "/v1/commands/mandant.anlegen",
+                "/v1/commands/mandant.create",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -173,33 +173,33 @@ impl I {
         self.ok(
             &t,
             &m,
-            "stammdaten.setzen",
+            "master_data.set",
             json!({ "steuernummer": "Muster-Steuernummer", "ust_idnr": format!("DE{}", "0".repeat(9)) }),
         )
         .await;
         self.ok(
             &t,
             &m,
-            "stammdaten.ab_setzen",
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
         )
         .await;
         self.ok(
             &t,
             &m,
-            "rechnungsangaben.setzen",
-            json!({ "absender": { "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt", "email": "rechnung@example.com" } }),
+            "invoice_details.set",
+            json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com" } }),
         )
         .await;
         (t, m)
     }
     async fn kunde(&self, t: &str, m: &str, extra: Value) -> String {
-        let mut p = json!({ "rollen": ["kunde"], "name": "Beispiel AG", "strasse": "Beispielweg 2", "plz": "54321",
-            "ort": "Beispielstadt", "kundenart": "unternehmer", "email_rechnung": "buchhaltung@example.com" });
+        let mut p = json!({ "roles": ["kunde"], "name": "Beispiel AG", "street": "Beispielweg 2", "postal_code": "54321",
+            "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com" });
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
-        self.ok(t, m, "geschaeftspartner.anlegen", p).await["geschaeftspartner_id"]
+        self.ok(t, m, "business_partner.create", p).await["business_partner_id"]
             .as_str()
             .unwrap()
             .into()
@@ -208,8 +208,8 @@ impl I {
         self.ok(
             t,
             m,
-            "produkt.anlegen",
-            json!({ "name": "Beratung", "einheit": "Stunde", "preis_netto": preis, "kategorie": "erloes_inland_19", "steuersatz": "19" }),
+            "product.create",
+            json!({ "name": "Beratung", "einheit": "Stunde", "preis_netto": preis, "category": "erloes_inland_19", "steuersatz": "19" }),
         )
         .await["produkt_id"]
             .as_str()
@@ -222,18 +222,18 @@ impl I {
             .ok(
                 t,
                 m,
-                "rechnung.entwurf_anlegen",
-                json!({ "kunde_id": kunde, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": produkt, "menge": menge }] }),
+                "invoice.create_draft",
+                json!({ "customer_id": kunde, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": produkt, "menge": menge }] }),
             )
             .await;
-        self.ok(t, m, "rechnung.ausstellen", json!({ "rechnung_id": e["rechnung_id"] }))
+        self.ok(t, m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
             .await
     }
     /// A Beleg delivered as a one-page file.
     async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
         let d: Value = self
             .http
-            .post(format!("{}/v1/dateien", self.url))
+            .post(format!("{}/v1/files", self.url))
             .bearer_auth(t)
             .header("decuma-mandant", m)
             .header("content-type", "application/pdf")
@@ -244,8 +244,7 @@ impl I {
             .json()
             .await
             .unwrap();
-        self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
-            .await
+        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -263,13 +262,13 @@ async fn a_rechnung_from_kunde_to_bezahlt() {
     let k = i.kunde(&t, &m, json!({})).await;
     let p = i.produkt(&t, &m, "100.00").await;
     let r = i.rechnung(&t, &m, &k, &p, "10").await;
-    assert_eq!(r["nummer"], "RE-2026-0001");
-    assert_eq!(r["summen"]["brutto"], "1190.00");
-    assert_eq!(r["zustand"], "ausgestellt");
+    assert_eq!(r["number"], "RE-2026-0001");
+    assert_eq!(r["totals"]["brutto"], "1190.00");
+    assert_eq!(r["state"], "ausgestellt");
     let s = i
-        .ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+        .ok(&t, &m, "invoice.send", json!({ "invoice_id": r["invoice_id"] }))
         .await;
-    assert_eq!(s["zustand"], "gesendet");
+    assert_eq!(s["state"], "gesendet");
     let mail = i
         .post_eingang()
         .into_iter()
@@ -279,24 +278,24 @@ async fn a_rechnung_from_kunde_to_bezahlt() {
     assert_eq!(mail.antwort_an.as_deref(), Some("rechnung@example.com"));
     assert_eq!(mail.anhaenge[0].name, "RE-2026-0001.pdf");
     let b = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
         .await;
     assert_eq!(b["soll"], "1190.00");
     let op = i
-        .q(&t, &m, "offener_posten.lesen", json!({ "posten_id": r["posten_id"] }))
+        .q(&t, &m, "open_item.get", json!({ "posten_id": r["posten_id"] }))
         .await;
-    assert_eq!(op["rest"], "1190.00");
+    assert_eq!(op["remainder"], "1190.00");
     i.ok(
         &t,
         &m,
-        "zahlung.erfassen",
-        json!({ "posten": [{ "posten_id": r["posten_id"] }], "datum": "2026-03-02", "weg": "bank" }),
+        "payment.record",
+        json!({ "posten": [{ "posten_id": r["posten_id"] }], "date": "2026-03-02", "weg": "bank" }),
     )
     .await;
     let r = i
-        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
-    assert_eq!(r["zustand"], "bezahlt");
+    assert_eq!(r["state"], "bezahlt");
     i.ende().await;
 }
 
@@ -307,21 +306,16 @@ async fn a_rechnung_from_kunde_to_bezahlt() {
 async fn rest_and_cli_render_the_same_bytes() {
     let i = start("2026-03-02T09:00:00Z").await;
     let entwurf = |k: &str| {
-        json!({ "kunde_id": k, "leistungsdatum": "2026-03-02", "text": "# Danke\n- Beratung im März\nZahlbar per **Überweisung**.",
-            "positionen": [{ "bezeichnung": "Beratung", "menge": "2", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] })
+        json!({ "customer_id": k, "leistungsdatum": "2026-03-02", "text": "# Danke\n- Beratung im März\nZahlbar per **Überweisung**.",
+            "positionen": [{ "name": "Beratung", "menge": "2", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] })
     };
     let (t, m) = i.mandant("rest@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
-    let e = i.ok(&t, &m, "rechnung.entwurf_anlegen", entwurf(&k)).await;
+    let e = i.ok(&t, &m, "invoice.create_draft", entwurf(&k)).await;
     let r = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
-    let rest = i.datei(&t, &m, r["dateien"][0]["hash"].as_str().unwrap()).await;
+    let rest = i.datei(&t, &m, r["files"][0]["hash"].as_str().unwrap()).await;
 
     let (t2, m2) = i.mandant("cli@example.com", false).await;
     let k2 = i.kunde(&t2, &m2, json!({})).await;
@@ -329,8 +323,8 @@ async fn rest_and_cli_render_the_same_bytes() {
         .ok(
             &t2,
             &m2,
-            "api_schluessel.anlegen",
-            json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }),
+            "api_key.create",
+            json!({ "name": "Skript", "approval_classes": ["ledger_write"] }),
         )
         .await["token"]
         .as_str()
@@ -351,13 +345,13 @@ async fn rest_and_cli_render_the_same_bytes() {
         );
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
-    let e2 = cli(&["rechnung.entwurf_anlegen", "--payload", &entwurf(&k2).to_string()]);
+    let e2 = cli(&["invoice.create_draft", "--payload", &entwurf(&k2).to_string()]);
     let r2 = cli(&[
-        "rechnung.ausstellen",
+        "invoice.issue",
         "--payload",
-        &json!({ "rechnung_id": e2["rechnung_id"] }).to_string(),
+        &json!({ "invoice_id": e2["invoice_id"] }).to_string(),
     ]);
-    let ueber_cli = i.datei(&t2, &m2, r2["dateien"][0]["hash"].as_str().unwrap()).await;
+    let ueber_cli = i.datei(&t2, &m2, r2["files"][0]["hash"].as_str().unwrap()).await;
     assert!(rest == ueber_cli, "the same fields give the same bytes");
     // The golden is the SHA-256 of the PDF: leakguard keeps document files out of the repository.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -388,13 +382,13 @@ async fn parallel_issuing_is_gapless() {
             .ok(
                 &t,
                 &m,
-                "rechnung.entwurf_anlegen",
-                json!({ "kunde_id": k, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }),
+                "invoice.create_draft",
+                json!({ "customer_id": k, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }),
             )
             .await;
-        ids.push(e["rechnung_id"].as_str().unwrap().to_string());
+        ids.push(e["invoice_id"].as_str().unwrap().to_string());
     }
-    i.ok(&t, &m, "rechnung.entwurf_loeschen", json!({ "rechnung_id": ids[100] }))
+    i.ok(&t, &m, "invoice.delete_draft", json!({ "invoice_id": ids[100] }))
         .await;
     let mut set = tokio::task::JoinSet::new();
     // 100 issuings race for the number, but no more than the pool serves at once: the rest would wait
@@ -406,10 +400,10 @@ async fn parallel_issuing_is_gapless() {
         set.spawn(async move {
             let _platz = frei.acquire().await.unwrap();
             let r = http
-                .post(format!("{url}/v1/commands/rechnung.ausstellen"))
+                .post(format!("{url}/v1/commands/invoice.issue"))
                 .bearer_auth(t)
                 .header("decuma-mandant", m)
-                .json(&json!({ "payload": { "rechnung_id": id } }))
+                .json(&json!({ "payload": { "invoice_id": id } }))
                 .send()
                 .await
                 .unwrap();
@@ -421,7 +415,7 @@ async fn parallel_issuing_is_gapless() {
         .iter()
         .map(|(s, r)| {
             assert_eq!(*s, 200, "{r}");
-            r["nummer"].as_str().unwrap().to_string()
+            r["number"].as_str().unwrap().to_string()
         })
         .collect();
     nummern.sort();
@@ -443,46 +437,36 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
         .cmd(
             &t,
             &m,
-            "rechnung.entwurf_aendern",
-            json!({ "rechnung_id": r["rechnung_id"], "kunde_id": k, "positionen": [{ "produkt_id": p, "menge": "2" }] }),
+            "invoice.update_draft",
+            json!({ "invoice_id": r["invoice_id"], "customer_id": k, "positionen": [{ "produkt_id": p, "menge": "2" }] }),
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")));
     assert_eq!(e["next_step"], "Stornorechnung oder Korrekturrechnung erstellen");
     // kb storno-und-14c.md: the reason is required and decides the period.
     let (s, _) = i
-        .cmd(
-            &t,
-            &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r["rechnung_id"] }),
-        )
+        .cmd(&t, &m, "invoice.storno", json!({ "invoice_id": r["invoice_id"] }))
         .await;
     assert_eq!(s, 422, "no Storno without a reason");
     let st = i
         .ok(
             &t,
             &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r["rechnung_id"], "grund": "entgelt_geaendert", "datum": "2026-04-10" }),
+            "invoice.storno",
+            json!({ "invoice_id": r["invoice_id"], "reason": "entgelt_geaendert", "date": "2026-04-10" }),
         )
         .await;
-    assert_eq!(st["summen"]["brutto"], "-119.00");
+    assert_eq!(st["totals"]["brutto"], "-119.00");
     let st = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": st["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": st["invoice_id"] }))
         .await;
-    assert_eq!(st["nummer"], "RE-2026-0002");
+    assert_eq!(st["number"], "RE-2026-0002");
     // Fall a: the reversal decides on the day of the change, not in the original's March.
     let b = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": st["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": st["buchung_id"] }))
         .await;
     assert!(
-        b["zeilen"]
+        b["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -491,21 +475,16 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
         "{b}"
     );
     let o = i
-        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
     assert_eq!(
-        (o["nummer"].as_str(), o["zustand"].as_str()),
+        (o["number"].as_str(), o["state"].as_str()),
         (Some("RE-2026-0001"), Some("storniert"))
     );
     let ops = i
-        .q(
-            &t,
-            &m,
-            "offene_posten.liste",
-            json!({ "filter": { "zustand": ["offen"] } }),
-        )
+        .q(&t, &m, "open_item.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
-    assert_eq!(ops["gesamt"], 0, "{ops}");
+    assert_eq!(ops["total"], 0, "{ops}");
     i.ende().await;
 }
 
@@ -517,26 +496,19 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
 async fn mandatory_content_per_kind() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("pflicht@example.com", false).await;
-    let ohne = i
-        .kunde(&t, &m, json!({ "name": "Ohne Adresse", "strasse": null }))
-        .await;
+    let ohne = i.kunde(&t, &m, json!({ "name": "Ohne Adresse", "street": null })).await;
     let p = i.produkt(&t, &m, "100.00").await;
     let e = i
         .ok(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": ohne, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": ohne, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }),
         )
         .await;
-    assert_eq!(e["fehlend"][0]["feld"], "kunde.strasse");
+    assert_eq!(e["missing"][0]["feld"], "kunde.strasse");
     let (s, f) = i
-        .cmd(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(s, 422);
     assert!(f["detail"].as_str().unwrap().contains("Straße des Kunden"), "{f}");
@@ -549,12 +521,9 @@ async fn mandatory_content_per_kind() {
         )
         .await;
     let r = i.rechnung(&t, &m, &eu, &p, "1").await;
-    assert_eq!(r["positionen"][0]["kategorie"], "erloes_eu_unternehmer");
-    assert_eq!(r["summen"]["brutto"], "100.00");
-    assert_eq!(
-        r["hinweise"][0]["text"],
-        "Steuerschuldnerschaft des Leistungsempfängers"
-    );
+    assert_eq!(r["positionen"][0]["category"], "erloes_eu_unternehmer");
+    assert_eq!(r["totals"]["brutto"], "100.00");
+    assert_eq!(r["notices"][0]["text"], "Steuerschuldnerschaft des Leistungsempfängers");
     let dritt = i
         .kunde(
             &t,
@@ -563,7 +532,7 @@ async fn mandatory_content_per_kind() {
         )
         .await;
     let r = i.rechnung(&t, &m, &dritt, &p, "1").await;
-    assert_eq!(r["positionen"][0]["kategorie"], "erloes_drittland_unternehmer");
+    assert_eq!(r["positionen"][0]["category"], "erloes_drittland_unternehmer");
     let privat_eu = i
         .kunde(
             &t,
@@ -575,8 +544,8 @@ async fn mandatory_content_per_kind() {
         .cmd(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": privat_eu, "positionen": [{ "produkt_id": p }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": privat_eu, "positionen": [{ "produkt_id": p }] }),
         )
         .await;
     assert_eq!(s, 422, "a consumer abroad needs the Kategorie chosen");
@@ -585,15 +554,15 @@ async fn mandatory_content_per_kind() {
     let k = i.kunde(&t, &m, json!({})).await;
     let p = i.produkt(&t, &m, "100.00").await;
     let r = i.rechnung(&t, &m, &k, &p, "2").await;
-    assert_eq!(r["summen"]["steuer"], json!([]));
-    assert_eq!(r["summen"]["brutto"], "200.00");
-    assert_eq!(r["hinweise"][0]["text"], "Steuerfrei nach § 19 UStG (Kleinunternehmer)");
+    assert_eq!(r["totals"]["steuer"], json!([]));
+    assert_eq!(r["totals"]["brutto"], "200.00");
+    assert_eq!(r["notices"][0]["text"], "Steuerfrei nach § 19 UStG (Kleinunternehmer)");
     let (s, f) = i
         .cmd(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": k, "positionen": [{ "bezeichnung": "X", "einheit": "Stück", "preis_netto": "1.00", "kategorie": "erloes_inland_19", "steuersatz": "19" }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": k, "positionen": [{ "name": "X", "einheit": "Stück", "preis_netto": "1.00", "category": "erloes_inland_19", "steuersatz": "19" }] }),
         )
         .await;
     assert_eq!(
@@ -615,40 +584,38 @@ async fn own_numbers_are_unique_and_gaps_warn() {
     let mut n = 0;
     let mut lade = |nr: &str, quelle: Option<&str>| {
         n += 1;
-        let mut p = json!({ "kunde_id": k, "nummer": nr, "rechnungsdatum": "2026-03-02", "leistungsdatum": "2026-03-01",
+        let mut p = json!({ "customer_id": k, "number": nr, "rechnungsdatum": "2026-03-02", "leistungsdatum": "2026-03-01",
             "netto": format!("{n}00.00"), "steuersatz": "19" });
         if let Some(q) = quelle {
             p["quelle"] = json!(q);
         }
         p
     };
-    let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0001", None)).await;
+    let r = i.ok(&t, &m, "invoice.deliver", lade("ALT-0001", None)).await;
     assert_eq!(
-        (r["nummer"].as_str(), r["eigene_nummer"].as_bool()),
+        (r["number"].as_str(), r["eigene_nummer"].as_bool()),
         (Some("ALT-0001"), Some(true))
     );
     assert!(codes(&r).is_empty(), "{r}");
-    let (s, f) = i.cmd(&t, &m, "rechnung.einliefern", lade("ALT-0001", None)).await;
+    let (s, f) = i.cmd(&t, &m, "invoice.deliver", lade("ALT-0001", None)).await;
     assert_eq!((s, f["code"].as_str()), (409, Some("conflict")), "{f}");
-    let r = i.ok(&t, &m, "rechnung.einliefern", lade("ALT-0004", None)).await;
-    assert_eq!(codes(&r), ["luecke_in_der_nummernfolge"]);
+    let r = i.ok(&t, &m, "invoice.deliver", lade("ALT-0004", None)).await;
+    assert_eq!(codes(&r), ["gap_in_number_sequence"]);
     assert!(
-        r["warnungen"][0]["text"]
+        r["warnings"][0]["text"]
             .as_str()
             .unwrap()
             .contains("ALT-0002, ALT-0003")
     );
-    let (s, _) = i
-        .cmd(&t, &m, "rechnung.einliefern", lade("ALT-0001", Some("Shop")))
-        .await;
+    let (s, _) = i.cmd(&t, &m, "invoice.deliver", lade("ALT-0001", Some("Shop"))).await;
     assert_eq!(s, 409, "another source, the same number");
-    let l = i.q(&t, &m, "rechnung.liste", json!({})).await;
-    assert_eq!(l["gesamt"], 2);
+    let l = i.q(&t, &m, "invoice.list", json!({})).await;
+    assert_eq!(l["total"], 2);
     // A repeated idempotency key with another payload.
     let (p1, p2) = (lade("S-1", Some("Shop")), lade("S-2", Some("Shop")));
     let send = |p: Value| {
         i.http
-            .post(format!("{}/v1/commands/rechnung.einliefern", i.url))
+            .post(format!("{}/v1/commands/invoice.deliver", i.url))
             .bearer_auth(&t)
             .header("decuma-mandant", &m)
             .header("idempotency-key", "shop-1")
@@ -666,7 +633,7 @@ async fn own_numbers_are_unique_and_gaps_warn() {
 async fn csv_import_preview_and_result() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("csv@example.com", false).await;
-    i.kunde(&t, &m, json!({ "name": "Beispiel AG", "ort": "Altstadt" }))
+    i.kunde(&t, &m, json!({ "name": "Beispiel AG", "city": "Altstadt" }))
         .await;
     let csv = "Firma;PLZ;Ort;E-Mail;Bemerkung\nBeispiel AG;11111;Neustadt;neu@example.com;x\nMuster KG;12345;Musterstadt;kg@example.com;y\n";
     let inhalt = base64::engine::general_purpose::STANDARD.encode(csv);
@@ -674,45 +641,48 @@ async fn csv_import_preview_and_result() {
         .ok(
             &t,
             &m,
-            "geschaeftspartner.importieren",
-            json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": true }),
+            "business_partner.import",
+            json!({ "content": inhalt, "role": "kunde", "preview": true }),
         )
         .await;
-    let felder: Vec<&str> = v["spalten"]
+    let felder: Vec<&str> = v["columns"]
         .as_array()
         .unwrap()
         .iter()
         .map(|s| s["feld"].as_str().unwrap())
         .collect();
-    assert_eq!(felder, ["name", "plz", "ort", "email_rechnung", "nicht_uebernehmen"]);
+    assert_eq!(
+        felder,
+        ["name", "postal_code", "city", "email_invoice", "nicht_uebernehmen"]
+    );
     // No silent default: a Kunde row without kundenart is an error unless the import states it.
     let ohne = i
         .ok(
             &t,
             &m,
-            "geschaeftspartner.importieren",
-            json!({ "inhalt": inhalt, "rolle": "kunde", "vorschau": true }),
+            "business_partner.import",
+            json!({ "content": inhalt, "role": "kunde", "preview": true }),
         )
         .await;
-    assert_eq!(ohne["zeilen"][1]["status"], "fehler");
+    assert_eq!(ohne["rows"][1]["status"], "fehler");
     let v = i
         .ok(
             &t,
             &m,
-            "geschaeftspartner.importieren",
-            json!({ "inhalt": inhalt, "rolle": "kunde", "kundenart": "unternehmer", "vorschau": true }),
+            "business_partner.import",
+            json!({ "content": inhalt, "role": "kunde", "kundenart": "unternehmer", "preview": true }),
         )
         .await;
-    let st: Vec<&str> = v["zeilen"]
+    let st: Vec<&str> = v["rows"]
         .as_array()
         .unwrap()
         .iter()
         .map(|z| z["status"].as_str().unwrap())
         .collect();
     assert_eq!(st, ["schon_vorhanden", "neu"]);
-    assert_eq!(v["ergebnis"], "1 neu, 1 schon vorhanden, 0 mit Fehler.");
+    assert_eq!(v["result"], "1 neu, 1 schon vorhanden, 0 mit Fehler.");
     assert_eq!(
-        i.q(&t, &m, "geschaeftspartner.liste", json!({})).await["gesamt"],
+        i.q(&t, &m, "business_partner.list", json!({})).await["total"],
         1,
         "the preview writes nothing"
     );
@@ -720,24 +690,19 @@ async fn csv_import_preview_and_result() {
         .ok(
             &t,
             &m,
-            "geschaeftspartner.importieren",
-            json!({ "inhalt": inhalt, "rolle": "kunde", "kundenart": "unternehmer", "vorschau": false }),
+            "business_partner.import",
+            json!({ "content": inhalt, "role": "kunde", "kundenart": "unternehmer", "preview": false }),
         )
         .await;
-    assert_eq!(
-        (r["neu"].as_u64(), r["ergebnis"].clone()),
-        (Some(1), v["ergebnis"].clone())
-    );
-    assert_eq!(codes(&r), ["kunde_schon_vorhanden"]);
-    let l = i
-        .q(&t, &m, "geschaeftspartner.liste", json!({ "sortierung": "name" }))
-        .await;
-    assert_eq!(l["zeilen"][0]["ort"], "Altstadt", "the existing record stays unchanged");
-    assert_eq!(l["zeilen"][1]["name"], "Muster KG");
+    assert_eq!((r["neu"].as_u64(), r["result"].clone()), (Some(1), v["result"].clone()));
+    assert_eq!(codes(&r), ["customer_already_existing"]);
+    let l = i.q(&t, &m, "business_partner.list", json!({ "sorting": "name" })).await;
+    assert_eq!(l["rows"][0]["city"], "Altstadt", "the existing record stays unchanged");
+    assert_eq!(l["rows"][1]["name"], "Muster KG");
     i.ende().await;
 }
 
-/// rechnung.senden by an API-Schlüssel under the shipped Freigaberichtlinie is needs_human and
+/// invoice.send by an API-Schlüssel under the shipped Freigaberichtlinie is needs_human and
 /// nothing reaches the sink; a person sends it. A rejected message leaves it nicht_zugestellt, and
 /// a clock past the due date does not make it overdue.
 #[tokio::test(flavor = "multi_thread")]
@@ -751,8 +716,8 @@ async fn sending_needs_a_person_and_a_rejection_is_not_delivered() {
         .ok(
             &t,
             &m,
-            "api_schluessel.anlegen",
-            json!({ "bezeichnung": "Agent", "freigabeklassen": ["external_communication"] }),
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["external_communication"] }),
         )
         .await["token"]
         .as_str()
@@ -760,10 +725,10 @@ async fn sending_needs_a_person_and_a_rejection_is_not_delivered() {
         .to_string();
     let vorher = i.post_eingang().len();
     let (s, e) = i
-        .cmd(&key, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+        .cmd(&key, &m, "invoice.send", json!({ "invoice_id": r["invoice_id"] }))
         .await;
     assert_eq!((s, e["code"].as_str()), (403, Some("needs_human")));
-    let id = r["rechnung_id"].as_str().unwrap();
+    let id = r["invoice_id"].as_str().unwrap();
     assert!(
         e["next_step"]
             .as_str()
@@ -772,11 +737,11 @@ async fn sending_needs_a_person_and_a_rejection_is_not_delivered() {
         "{e}"
     );
     assert_eq!(i.post_eingang().len(), vorher, "nothing was sent");
-    i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": id })).await;
+    i.ok(&t, &m, "invoice.send", json!({ "invoice_id": id })).await;
     assert_eq!(i.post_eingang().len(), vorher + 1);
 
     let k2 = i
-        .kunde(&t, &m, json!({ "name": "Weg AG", "email_rechnung": "weg@example.com" }))
+        .kunde(&t, &m, json!({ "name": "Weg AG", "email_invoice": "weg@example.com" }))
         .await;
     let r2 = i.rechnung(&t, &m, &k2, &p, "1").await;
     i.app
@@ -786,19 +751,19 @@ async fn sending_needs_a_person_and_a_rejection_is_not_delivered() {
         .unwrap()
         .abweisen("weg@example.com");
     let s = i
-        .ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r2["rechnung_id"] }))
+        .ok(&t, &m, "invoice.send", json!({ "invoice_id": r2["invoice_id"] }))
         .await;
-    assert_eq!(s["zustand"], "nicht_zugestellt");
-    assert_eq!(s["zustellung"]["zustand"], "zurueckgewiesen");
+    assert_eq!(s["state"], "nicht_zugestellt");
+    assert_eq!(s["dispatch"]["state"], "zurueckgewiesen");
     let t = i.uhr("2026-05-01T09:00:00Z", "senden@example.com").await;
     let l = i
-        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r2["rechnung_id"] }))
+        .q(&t, &m, "invoice.get", json!({ "invoice_id": r2["invoice_id"] }))
         .await;
-    assert_eq!(l["zustand"], "nicht_zugestellt");
-    let l = i.q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": id })).await;
-    assert_eq!(l["zustand"], "ueberfaellig", "the delivered one is overdue");
-    let ml = i.q(&t, &m, "mahnung.liste", json!({})).await;
-    assert_eq!(ml["gesamt"], 1, "only the delivered one reaches the Mahnwesen");
+    assert_eq!(l["state"], "nicht_zugestellt");
+    let l = i.q(&t, &m, "invoice.get", json!({ "invoice_id": id })).await;
+    assert_eq!(l["state"], "ueberfaellig", "the delivered one is overdue");
+    let ml = i.q(&t, &m, "dunning_notice.list", json!({})).await;
+    assert_eq!(ml["total"], 1, "only the delivered one reaches the Mahnwesen");
     i.ende().await;
 }
 
@@ -814,8 +779,8 @@ async fn series_runs_by_the_clock() {
         .ok(
             &t,
             &m,
-            "serie.anlegen",
-            json!({ "kunde_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat", "erster_lauf": "2026-03-01" }),
+            "recurring_invoice.create",
+            json!({ "customer_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat", "erster_lauf": "2026-03-01" }),
         )
         .await;
     assert_eq!(s["naechste_termine"], json!(["2026-03-01", "2026-04-01", "2026-05-01"]));
@@ -824,22 +789,17 @@ async fn series_runs_by_the_clock() {
     i.ok(
         &t,
         &m,
-        "produkt.aendern",
+        "product.update",
         json!({ "produkt_id": p, "preis_netto": "60.00" }),
     )
     .await;
     let t = i.uhr("2026-05-01T09:00:00Z", "serie@example.com").await;
     decuma_server::takt(&i.app).await;
     let l = i
-        .q(
-            &t,
-            &m,
-            "rechnung.liste",
-            json!({ "filter": { "zustand": ["entwurf"] } }),
-        )
+        .q(&t, &m, "invoice.list", json!({ "filter": { "state": ["entwurf"] } }))
         .await;
-    assert_eq!(l["gesamt"], 3, "{l}");
-    let mut betraege: Vec<&str> = l["zeilen"]
+    assert_eq!(l["total"], 3, "{l}");
+    let mut betraege: Vec<&str> = l["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -847,21 +807,21 @@ async fn series_runs_by_the_clock() {
         .collect();
     betraege.sort();
     assert_eq!(betraege, ["50.00", "60.00", "60.00"]);
-    i.ok(&t, &m, "serie.pausieren", json!({ "serie_id": s["serie_id"] }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "recurring_invoice.pause",
+        json!({ "recurring_invoice_id": s["recurring_invoice_id"] }),
+    )
+    .await;
     let t = i.uhr("2026-07-01T09:00:00Z", "serie@example.com").await;
     decuma_server::takt(&i.app).await;
     let l = i
-        .q(
-            &t,
-            &m,
-            "rechnung.liste",
-            json!({ "filter": { "zustand": ["entwurf"] } }),
-        )
+        .q(&t, &m, "invoice.list", json!({ "filter": { "state": ["entwurf"] } }))
         .await;
-    assert_eq!(l["gesamt"], 3, "a paused series creates none");
+    assert_eq!(l["total"], 3, "a paused series creates none");
     let log: i64 = sqlx::query_scalar(
-        "select count(*) from command_log where command = 'serie.ausfuehren' and actor->>'name' like 'serie:%'",
+        "select count(*) from command_log where command = 'recurring_invoice.execute' and actor->>'name' like 'serie:%'",
     )
     .fetch_one(
         &mut <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
@@ -885,100 +845,104 @@ async fn mahnungen_walk_through_the_levels() {
     i.ok(
         &t,
         &m,
-        "mahnwesen.einstellen",
+        "dunning.configure",
         json!({ "stufen": [
-            { "tage": 7, "betreff": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." },
-            { "tage": 21, "betreff": "Mahnung {nummer}", "text": "Bitte {summe} EUR zahlen.", "gebuehr": "5.00" }],
+            { "tage": 7, "subject": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." },
+            { "tage": 21, "subject": "Mahnung {nummer}", "text": "Bitte {summe} EUR zahlen.", "gebuehr": "5.00" }],
           "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": false }),
     )
     .await;
     let k = i.kunde(&t, &m, json!({})).await;
     let p = i.produkt(&t, &m, "100.00").await;
     let r = i.rechnung(&t, &m, &k, &p, "10").await;
-    let id = r["rechnung_id"].as_str().unwrap().to_string();
-    i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": id })).await;
+    let id = r["invoice_id"].as_str().unwrap().to_string();
+    i.ok(&t, &m, "invoice.send", json!({ "invoice_id": id })).await;
     let t = i.uhr("2026-03-17T09:00:00Z", "mahnung@example.com").await;
-    let (s, e) = i.cmd(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
+    let (s, e) = i
+        .cmd(&t, &m, "dunning_notice.create", json!({ "invoice_id": id }))
+        .await;
     assert_eq!(s, 409, "level 1 falls due on 23.03.: {e}");
     let t = i.uhr("2026-03-24T09:00:00Z", "mahnung@example.com").await;
-    let m1 = i.ok(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
-    assert_eq!(codes(&m1), ["bankdaten_alt"]);
-    assert_eq!((m1["stufe"].as_i64(), m1["offen"].as_str()), (Some(1), Some("1190.00")));
+    let m1 = i.ok(&t, &m, "dunning_notice.create", json!({ "invoice_id": id })).await;
+    assert_eq!(codes(&m1), ["bank_details_old"]);
+    assert_eq!((m1["level"].as_i64(), m1["offen"].as_str()), (Some(1), Some("1190.00")));
     let (s, e) = i
-        .cmd(&t, &m, "mahnung.senden", json!({ "mahnung_id": m1["mahnung_id"] }))
+        .cmd(&t, &m, "dunning_notice.send", json!({ "mahnung_id": m1["mahnung_id"] }))
         .await;
     assert_eq!(s, 409, "old bank data asks once more: {e}");
     let m1 = i
         .ok(
             &t,
             &m,
-            "mahnung.senden",
+            "dunning_notice.send",
             json!({ "mahnung_id": m1["mahnung_id"], "bankdaten_alt_bestaetigt": true }),
         )
         .await;
-    assert_eq!(m1["zustand"], "gesendet");
+    assert_eq!(m1["state"], "gesendet");
     i.ok(
         &t,
         &m,
-        "kasse.anlegen",
+        "cash_box.create",
         json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "zahlung.erfassen",
-        json!({ "posten": [{ "posten_id": r["posten_id"], "betrag": "190.00" }], "datum": "2026-03-24", "weg": "bar" }),
+        "payment.record",
+        json!({ "posten": [{ "posten_id": r["posten_id"], "amount": "190.00" }], "date": "2026-03-24", "weg": "bar" }),
     )
     .await;
-    let (s, e) = i.cmd(&t, &m, "mahnfall.aussetzen", json!({ "rechnung_id": id })).await;
+    let (s, e) = i.cmd(&t, &m, "dunning_case.suspend", json!({ "invoice_id": id })).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")));
     // An unlinked credit with the remainder holds the next level.
     let konto = i
         .ok(
             &t,
             &m,
-            "bankkonto.anlegen",
+            "bank_account.create",
             json!({ "name": "Konto", "iban": format!("DE{}{:018}", "00", 1), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
         )
-        .await["bankkonto_id"]
+        .await["bank_account_id"]
         .clone();
     i.ok(
         &t,
         &m,
-        "bankumsaetze.einliefern",
-        json!({ "bankkonto_id": konto, "anfangssaldo": { "betrag": "0.00", "datum": "2026-04-01" },
-            "endsaldo": { "betrag": "1000.00", "datum": "2026-04-01" },
-            "umsaetze": [{ "buchungstag": "2026-04-01", "betrag": "1000.00", "name": "Jemand", "verwendungszweck": "Zahlung" }] }),
+        "bank_transaction.deliver",
+        json!({ "bank_account_id": konto, "anfangssaldo": { "amount": "0.00", "date": "2026-04-01" },
+            "endsaldo": { "amount": "1000.00", "date": "2026-04-01" },
+            "umsaetze": [{ "buchungstag": "2026-04-01", "amount": "1000.00", "name": "Jemand", "verwendungszweck": "Zahlung" }] }),
     )
     .await;
     let t = i.uhr("2026-04-07T09:00:00Z", "mahnung@example.com").await;
-    let (s, e) = i.cmd(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
+    let (s, e) = i
+        .cmd(&t, &m, "dunning_notice.create", json!({ "invoice_id": id }))
+        .await;
     assert_eq!(
         (s, e["next_step"].as_str()),
         (409, Some("Rückfrage zur Zahlung beantworten"))
     );
-    let f = i.q(&t, &m, "mahnfall.lesen", json!({ "rechnung_id": id })).await;
-    let rf = f["rueckfrage"]["rueckfrage_id"].clone();
+    let f = i.q(&t, &m, "dunning_case.get", json!({ "invoice_id": id })).await;
+    let rf = f["question"]["question_id"].clone();
     assert!(rf.is_string(), "the Rückfrage stays: {f}");
     i.ok(
         &t,
         &m,
-        "rueckfrage.beantworten",
-        json!({ "rueckfrage_id": rf, "antwort": "gehoert_nicht_dazu" }),
+        "question.answer",
+        json!({ "question_id": rf, "answer": "gehoert_nicht_dazu" }),
     )
     .await;
-    let m2 = i.ok(&t, &m, "mahnung.erstellen", json!({ "rechnung_id": id })).await;
-    assert_eq!((m2["stufe"].as_i64(), m2["offen"].as_str()), (Some(2), Some("1000.00")));
-    assert_eq!(m2["summe"], "1005.00");
+    let m2 = i.ok(&t, &m, "dunning_notice.create", json!({ "invoice_id": id })).await;
+    assert_eq!((m2["level"].as_i64(), m2["offen"].as_str()), (Some(2), Some("1000.00")));
+    assert_eq!(m2["total"], "1005.00");
     assert!(codes(&m2).is_empty(), "the bank data is newer than the due date: {m2}");
     let m2 = i
-        .ok(&t, &m, "mahnung.senden", json!({ "mahnung_id": m2["mahnung_id"] }))
+        .ok(&t, &m, "dunning_notice.send", json!({ "mahnung_id": m2["mahnung_id"] }))
         .await;
-    assert_eq!(m2["zustand"], "gesendet");
-    let f = i.q(&t, &m, "mahnfall.lesen", json!({ "rechnung_id": id })).await;
+    assert_eq!(m2["state"], "gesendet");
+    let f = i.q(&t, &m, "dunning_case.get", json!({ "invoice_id": id })).await;
     assert_eq!(
-        (f["zustand"].as_str(), f["mahnungen"].as_array().unwrap().len()),
+        (f["state"].as_str(), f["mahnungen"].as_array().unwrap().len()),
         (Some("alle_stufen_gesendet"), 2)
     );
     i.ende().await;
@@ -994,43 +958,33 @@ async fn an_accepted_angebot_becomes_a_rechnung() {
         .ok(
             &t,
             &m,
-            "angebot.anlegen",
-            json!({ "kunde_id": k, "nummer": "AN-1", "datum": "2026-03-01", "netto": "1000.00", "steuersatz": "19" }),
+            "quote.create",
+            json!({ "customer_id": k, "number": "AN-1", "date": "2026-03-01", "netto": "1000.00", "steuersatz": "19" }),
         )
         .await;
     assert_eq!(
-        (a["zustand"].as_str(), a["brutto"].as_str()),
+        (a["state"].as_str(), a["brutto"].as_str()),
         (Some("offen"), Some("1190.00"))
     );
     let (s, _) = i
-        .cmd(
-            &t,
-            &m,
-            "angebot.in_rechnung_umwandeln",
-            json!({ "angebot_id": a["angebot_id"] }),
-        )
+        .cmd(&t, &m, "quote.convert_to_invoice", json!({ "quote_id": a["quote_id"] }))
         .await;
     assert_eq!(s, 409, "only an accepted Angebot");
     i.ok(
         &t,
         &m,
-        "angebot.status_setzen",
-        json!({ "angebot_id": a["angebot_id"], "zustand": "angenommen" }),
+        "quote.set_status",
+        json!({ "quote_id": a["quote_id"], "state": "angenommen" }),
     )
     .await;
     let r = i
-        .ok(
-            &t,
-            &m,
-            "angebot.in_rechnung_umwandeln",
-            json!({ "angebot_id": a["angebot_id"] }),
-        )
+        .ok(&t, &m, "quote.convert_to_invoice", json!({ "quote_id": a["quote_id"] }))
         .await;
     assert_eq!(
-        (r["angebot_id"].clone(), r["zustand"].as_str()),
-        (a["angebot_id"].clone(), Some("entwurf"))
+        (r["quote_id"].clone(), r["state"].as_str()),
+        (a["quote_id"].clone(), Some("entwurf"))
     );
-    assert_eq!(r["summen"]["brutto"], "1190.00");
+    assert_eq!(r["totals"]["brutto"], "1190.00");
     i.ende().await;
 }
 
@@ -1042,21 +996,21 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let (_, r) = i
         .post(
-            "/v1/commands/sitzung.anmelden",
+            "/v1/commands/session.sign_in",
             None,
             None,
-            json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" }),
+            json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026" }),
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
-    let ml = i.post("/v1/queries/mandant.liste", Some(&t), None, json!({})).await.1;
-    let m = ml["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
-    let l = i.q(&t, &m, "rechnung.liste", json!({})).await;
-    let mut zustaende: Vec<&str> = l["zeilen"]
+    let ml = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await.1;
+    let m = ml["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let l = i.q(&t, &m, "invoice.list", json!({})).await;
+    let mut zustaende: Vec<&str> = l["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| z["zustand"].as_str().unwrap())
+        .map(|z| z["state"].as_str().unwrap())
         .collect();
     zustaende.sort();
     zustaende.dedup();
@@ -1064,10 +1018,10 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
         assert!(zustaende.contains(&z), "{z} in {zustaende:?}");
     }
     // Default order: the Entwürfe first, then the newest Rechnung.
-    let zeilen = l["zeilen"].as_array().unwrap();
-    let ersten = zeilen.iter().take_while(|z| z["zustand"] == "entwurf").count();
+    let zeilen = l["rows"].as_array().unwrap();
+    let ersten = zeilen.iter().take_while(|z| z["state"] == "entwurf").count();
     assert!(
-        ersten > 0 && zeilen[ersten..].iter().all(|z| z["zustand"] != "entwurf"),
+        ersten > 0 && zeilen[ersten..].iter().all(|z| z["state"] != "entwurf"),
         "{l}"
     );
     let tage: Vec<&str> = zeilen[ersten..]
@@ -1075,14 +1029,12 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
         .map(|z| z["rechnungsdatum"].as_str().unwrap_or(""))
         .collect();
     assert!(tage.windows(2).all(|w| w[0] >= w[1]), "{tage:?}");
-    let mahn = i
-        .q(&t, &m, "mahnung.liste", json!({ "sortierung": "faellig_am" }))
-        .await;
-    let mut stufen: Vec<&str> = mahn["zeilen"]
+    let mahn = i.q(&t, &m, "dunning_notice.list", json!({ "sorting": "due_on" })).await;
+    let mut stufen: Vec<&str> = mahn["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|z| z["stufe"].as_str().unwrap())
+        .map(|z| z["level"].as_str().unwrap())
         .collect();
     stufen.sort();
     assert!(
@@ -1121,14 +1073,14 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
 async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     let i = start("2026-04-02T09:00:00Z").await;
     let (t, m) = i.mandant("erechnung@example.com", false).await;
-    let k = i.kunde(&t, &m, json!({ "nummer": "KD-1" })).await;
+    let k = i.kunde(&t, &m, json!({ "number": "KD-1" })).await;
     let p = i.produkt(&t, &m, "1000.00").await;
     let r = i.rechnung(&t, &m, &k, &p, "1").await;
     assert_eq!(
-        (r["format"].as_str(), r["dateien"][0]["art"].as_str()),
+        (r["format"].as_str(), r["files"][0]["kind"].as_str()),
         (Some("zugferd"), Some("zugferd"))
     );
-    let pdf = i.datei(&t, &m, r["dateien"][0]["hash"].as_str().unwrap()).await;
+    let pdf = i.datei(&t, &m, r["files"][0]["hash"].as_str().unwrap()).await;
     assert!(pdf.windows(12).any(|w| w == b"factur-x.xml"), "the XML is embedded");
     // UI check train 8 #2: the Entwurf of a Storno of a ZUGFeRD Rechnung names the original
     // (BG-3) from it, so nothing is missing and it can be issued (kb e-rechnung 4.4).
@@ -1136,13 +1088,13 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .ok(
             &t,
             &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r["rechnung_id"], "grund": "entgelt_geaendert", "datum": "2026-04-01" }),
+            "invoice.storno",
+            json!({ "invoice_id": r["invoice_id"], "reason": "entgelt_geaendert", "date": "2026-04-01" }),
         )
         .await;
     assert_eq!(st["format"], "zugferd", "{st}");
     assert!(
-        !st["fehlend"]
+        !st["missing"]
             .as_array()
             .unwrap()
             .iter()
@@ -1152,8 +1104,8 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     i.ok(
         &t,
         &m,
-        "rechnung.entwurf_loeschen",
-        json!({ "rechnung_id": st["rechnung_id"] }),
+        "invoice.delete_draft",
+        json!({ "invoice_id": st["invoice_id"] }),
     )
     .await;
 
@@ -1169,13 +1121,13 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .ok(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": amt, "leistungsdatum": "2026-03-20", "positionen": [{ "produkt_id": p }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": amt, "leistungsdatum": "2026-03-20", "positionen": [{ "produkt_id": p }] }),
         )
         .await;
     assert_eq!(e["format"], "xrechnung");
     assert!(
-        e["fehlend"]
+        e["missing"]
             .as_array()
             .unwrap()
             .iter()
@@ -1185,24 +1137,19 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     i.ok(
         &t,
         &m,
-        "rechnungsangaben.setzen",
-        json!({ "absender": { "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt", "email": "rechnung@example.com",
-            "telefon": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
+        "invoice_details.set",
+        json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com",
+            "phone": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
     )
     .await;
     let x = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
-    let xml = x["dateien"]
+    let xml = x["files"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|d| d["art"] == "xrechnung")
+        .find(|d| d["kind"] == "xrechnung")
         .unwrap();
     let xml = i.datei(&t, &m, xml["hash"].as_str().unwrap()).await;
     assert!(
@@ -1216,23 +1163,18 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .ok(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": k, "teilleistungen": true, "leistungszeitraum": { "von": "2026-01-01", "bis": "2026-03-31" },
+            "invoice.create_draft",
+            json!({ "customer_id": k, "teilleistungen": true, "leistungszeitraum": { "von": "2026-01-01", "bis": "2026-03-31" },
                 "positionen": [{ "produkt_id": p, "menge": "3", "einheit": "Monat" }] }),
         )
         .await;
     let tl = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     let b = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": tl["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": tl["buchung_id"] }))
         .await;
-    let mut tage: Vec<&str> = b["zeilen"]
+    let mut tage: Vec<&str> = b["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -1247,24 +1189,19 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .ok(
             &t,
             &m,
-            "rechnung.korrigieren",
-            json!({ "rechnung_id": r["rechnung_id"], "grund": "angaben_falsch" }),
+            "invoice.correct",
+            json!({ "invoice_id": r["invoice_id"], "reason": "angaben_falsch" }),
         )
         .await;
-    assert_eq!(be["art"], "berichtigung");
+    assert_eq!(be["kind"], "berichtigung");
     let be = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": be["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": be["invoice_id"] }))
         .await;
     assert!(be["buchung_id"].is_null(), "{be}");
     let o = i
-        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
-    assert_ne!(o["zustand"], "storniert");
+    assert_ne!(o["state"], "storniert");
     assert_eq!(o["offen"], "1190.00");
 
     // USt-IdNr.: the query and its record are kept (dev fake), one row per query.
@@ -1280,12 +1217,12 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .ok(
             &t,
             &m,
-            "ustidnr.pruefen",
-            json!({ "ust_idnr": FR, "geschaeftspartner_id": eu }),
+            "ust_idnr.check",
+            json!({ "ust_idnr": FR, "business_partner_id": eu }),
         )
         .await;
     assert_eq!(
-        (g["ergebnis"].as_str(), g["art"].as_str()),
+        (g["result"].as_str(), g["kind"].as_str()),
         (Some("bestaetigt"), Some("qualifiziert")),
         "{g}"
     );
@@ -1330,8 +1267,8 @@ async fn tax_shown_too_high_or_without_right() {
         .cmd(
             &t,
             &m,
-            "rechnung.korrigieren",
-            json!({ "rechnung_id": r1["rechnung_id"], "grund": "steuer_zu_hoch" }),
+            "invoice.correct",
+            json!({ "invoice_id": r1["invoice_id"], "reason": "steuer_zu_hoch" }),
         )
         .await;
     assert_eq!(s, 422, "the Folgefragen are required: {e}");
@@ -1339,24 +1276,17 @@ async fn tax_shown_too_high_or_without_right() {
         .ok(
             &t,
             &m,
-            "rechnung.korrigieren",
-            json!({ "rechnung_id": r1["rechnung_id"], "grund": "steuer_zu_hoch",
-            "empfaenger_unternehmer": true, "datum": "2026-04-02" }),
+            "invoice.correct",
+            json!({ "invoice_id": r1["invoice_id"], "reason": "steuer_zu_hoch",
+            "empfaenger_unternehmer": true, "date": "2026-04-02" }),
         )
         .await;
-    i.ok(&t, &m, "rechnung.entwurf_aendern", json!({ "rechnung_id": ko["rechnung_id"], "kunde_id": k, "leistungsdatum": "2026-03-02",
-        "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "kategorie": "erloes_inland_7", "steuersatz": "7" }] }))
+    i.ok(&t, &m, "invoice.update_draft", json!({ "invoice_id": ko["invoice_id"], "customer_id": k, "leistungsdatum": "2026-03-02",
+        "positionen": [{ "name": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "category": "erloes_inland_7", "steuersatz": "7" }] }))
         .await;
-    i.ok(
-        &t,
-        &m,
-        "rechnung.ausstellen",
-        json!({ "rechnung_id": ko["rechnung_id"] }),
-    )
-    .await;
-    let maerz = i
-        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+    i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": ko["invoice_id"] }))
         .await;
+    let maerz = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     let w = werte(&maerz);
     assert_eq!(
         (&w["86"], &w["z14.steuer"], &w["69"], &w["83"], w.get("81")),
@@ -1369,9 +1299,7 @@ async fn tax_shown_too_high_or_without_right() {
         ),
         "{maerz}"
     );
-    let april = i
-        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
-        .await;
+    let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     let w = werte(&april);
     assert_eq!(
         (&w["86"], &w["z14.steuer"], &w["69"], &w["83"]),
@@ -1379,7 +1307,7 @@ async fn tax_shown_too_high_or_without_right() {
         "{april}"
     );
     assert!(
-        april["pruefungen"].as_array().unwrap().iter().all(|p| p["ok"] == true),
+        april["checks"].as_array().unwrap().iter().all(|p| p["ok"] == true),
         "computed, not gated: {april}"
     );
     assert_eq!(
@@ -1394,9 +1322,9 @@ async fn tax_shown_too_high_or_without_right() {
         .cmd(
             &t,
             &m,
-            "rechnung.zustimmung_14c_erfassen",
-            json!({ "rechnung_id": r2["rechnung_id"],
-            "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.00" }),
+            "invoice.record_consent_14c",
+            json!({ "invoice_id": r2["invoice_id"],
+            "mitgeteilt_am": "2026-03-20", "period_day": "2026-05-01", "amount": "190.00" }),
         )
         .await;
     assert_eq!(s, 409, "only after the Storno");
@@ -1404,8 +1332,8 @@ async fn tax_shown_too_high_or_without_right() {
         .cmd(
             &t,
             &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis" }),
+            "invoice.storno",
+            json!({ "invoice_id": r2["invoice_id"], "reason": "unberechtigter_steuerausweis" }),
         )
         .await;
     assert_eq!(s, 422, "the expense Konto is asked: {e}");
@@ -1413,8 +1341,8 @@ async fn tax_shown_too_high_or_without_right() {
         .cmd(
             &t,
             &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis", "aufwandskonto": "4400" }),
+            "invoice.storno",
+            json!({ "invoice_id": r2["invoice_id"], "reason": "unberechtigter_steuerausweis", "aufwandskonto": "4400" }),
         )
         .await;
     assert_eq!(s, 422, "never a revenue Konto");
@@ -1422,21 +1350,13 @@ async fn tax_shown_too_high_or_without_right() {
         .ok(
             &t,
             &m,
-            "rechnung.stornieren",
-            json!({ "rechnung_id": r2["rechnung_id"], "grund": "unberechtigter_steuerausweis", "aufwandskonto": "7650" }),
+            "invoice.storno",
+            json!({ "invoice_id": r2["invoice_id"], "reason": "unberechtigter_steuerausweis", "aufwandskonto": "7650" }),
         )
         .await;
-    i.ok(
-        &t,
-        &m,
-        "rechnung.ausstellen",
-        json!({ "rechnung_id": st["rechnung_id"] }),
-    )
-    .await;
-    let w = werte(
-        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
-            .await,
-    );
+    i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": st["invoice_id"] }))
+        .await;
+    let w = werte(&i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await);
     assert_eq!(
         (&w["69"], &w["83"], w.get("81")),
         (&json!("302.15"), &json!("380.00"), None),
@@ -1450,24 +1370,21 @@ async fn tax_shown_too_high_or_without_right() {
         .cmd(
             &t,
             &m,
-            "rechnung.zustimmung_14c_erfassen",
-            json!({ "rechnung_id": r2["rechnung_id"],
-            "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.01" }),
+            "invoice.record_consent_14c",
+            json!({ "invoice_id": r2["invoice_id"],
+            "mitgeteilt_am": "2026-03-20", "period_day": "2026-05-01", "amount": "190.01" }),
         )
         .await;
     assert_eq!(s, 422, "never more than the tax shown");
     i.ok(
         &t,
         &m,
-        "rechnung.zustimmung_14c_erfassen",
-        json!({ "rechnung_id": r2["rechnung_id"],
-        "mitgeteilt_am": "2026-03-20", "zeitraum_tag": "2026-05-01", "betrag": "190.00" }),
+        "invoice.record_consent_14c",
+        json!({ "invoice_id": r2["invoice_id"],
+        "mitgeteilt_am": "2026-03-20", "period_day": "2026-05-01", "amount": "190.00" }),
     )
     .await;
-    let w = werte(
-        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
-            .await,
-    );
+    let w = werte(&i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-05" })).await);
     assert_eq!((&w["69"], &w["83"]), (&json!("-190.00"), &json!("-190.00")), "{w}");
     assert_eq!(
         saldo("3851").fetch_one(&mut db).await.unwrap().unwrap_or_default(),
@@ -1492,18 +1409,13 @@ async fn pdf_for_2027_needs_the_recorded_turnover() {
         .ok(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": k, "leistungsdatum": "2027-03-01",
-                "positionen": [{ "bezeichnung": "Beratung", "menge": "4", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": k, "leistungsdatum": "2027-03-01",
+                "positionen": [{ "name": "Beratung", "menge": "4", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] }),
         )
         .await;
     let (s, f) = i
-        .cmd(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(
         (s, f["next_step"].as_str()),
@@ -1516,17 +1428,12 @@ async fn pdf_for_2027_needs_the_recorded_turnover() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2027-01-01", "gesamtumsatz_vorjahr": "500000.00" }),
+        "master_data.set_from",
+        json!({ "valid_from": "2027-01-01", "gesamtumsatz_vorjahr": "500000.00" }),
     )
     .await;
     let r = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(r["format"], "pdf", "{r}");
     i.ende().await;
@@ -1540,12 +1447,12 @@ async fn mahnwesen_ausschalten_stops_the_automatic_drafts_and_keeps_the_levels()
     i.ok(
         &t,
         &m,
-        "mahnwesen.einstellen",
-        json!({ "stufen": [{ "tage": 7, "betreff": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
+        "dunning.configure",
+        json!({ "stufen": [{ "tage": 7, "subject": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
           "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": true }),
     )
     .await;
-    let r = i.ok(&t, &m, "mahnwesen.ausschalten", json!({})).await;
+    let r = i.ok(&t, &m, "dunning.disable", json!({})).await;
     assert_eq!(
         (
             r["automatisch_erstellen"].as_bool(),
@@ -1570,24 +1477,16 @@ async fn issuing_is_not_sending() {
         .ok(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": k, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p, "menge": "1" }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": k, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p, "menge": "1" }] }),
         )
         .await;
-    assert!(e["nummer"].is_null(), "an Entwurf has no number: {e}");
+    assert!(e["number"].is_null(), "an Entwurf has no number: {e}");
     let r = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
-    assert_eq!(r["nummer"], "RE-2026-0001");
-    let w = i
-        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
-        .await["stand"]["werte"]
-        .clone();
+    assert_eq!(r["number"], "RE-2026-0001");
+    let w = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await["stand"]["werte"].clone();
     assert_eq!(
         w["81"],
         json!("100"),
@@ -1596,22 +1495,22 @@ async fn issuing_is_not_sending() {
     // Unsent and long past the due date: not overdue, no Mahnung.
     let t = i.uhr("2026-06-01T09:00:00Z", "r8@example.com").await;
     let l = i
-        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
-    assert_eq!(l["zustand"], "ausgestellt");
-    assert_eq!(i.q(&t, &m, "mahnung.liste", json!({})).await["gesamt"], 0);
+    assert_eq!(l["state"], "ausgestellt");
+    assert_eq!(i.q(&t, &m, "dunning_notice.list", json!({})).await["total"], 0);
     for _ in 0..2 {
         let s = i
-            .ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+            .ok(&t, &m, "invoice.send", json!({ "invoice_id": r["invoice_id"] }))
             .await;
-        assert_eq!(s["nummer"].as_str().unwrap_or("RE-2026-0001"), "RE-2026-0001");
+        assert_eq!(s["number"].as_str().unwrap_or("RE-2026-0001"), "RE-2026-0001");
     }
     let l = i
-        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": r["rechnung_id"] }))
+        .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
-    assert_eq!(l["nummer"], "RE-2026-0001", "sending twice gives no second number");
-    let n = i.q(&t, &m, "rechnung.liste", json!({})).await;
-    assert_eq!(n["gesamt"], 1);
+    assert_eq!(l["number"], "RE-2026-0001", "sending twice gives no second number");
+    let n = i.q(&t, &m, "invoice.list", json!({})).await;
+    assert_eq!(n["total"], 1);
     i.ende().await;
 }
 
@@ -1630,35 +1529,36 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
     i.ok(
         &t,
         &m,
-        "mahnwesen.einstellen",
-        json!({ "stufen": [{ "tage": 7, "betreff": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
+        "dunning.configure",
+        json!({ "stufen": [{ "tage": 7, "subject": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
           "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": true }),
     )
     .await;
     let r = i.rechnung(&t, &m, &k, &p, "1").await;
-    i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+    i.ok(&t, &m, "invoice.send", json!({ "invoice_id": r["invoice_id"] }))
         .await;
     // Two Regeln, one of them paused by hand; two series, one of them paused by hand; a Fixkosten series.
     let regel = |name: &str| {
-        json!({ "regel": { "name": name, "art": "kontierungsregel", "ausloeser": "vorgang.bereit",
-            "aktion": { "command": "buchung.erfassen", "payload": { "beleg_id": "{{beleg_id}}", "belegdaten": { "belegdatum": "2026-04-01" } } } } })
+        json!({ "rule": { "name": name, "kind": "kontierungsregel", "trigger": "case.ready",
+            "action": { "command": "buchung.record", "payload": { "beleg_id": "{{beleg_id}}", "belegdaten": { "belegdatum": "2026-04-01" } } } } })
     };
-    let a = i.ok(&t, &m, "regel.anlegen", regel("Aktiv")).await["regel_id"].clone();
-    let b = i.ok(&t, &m, "regel.anlegen", regel("Von Hand")).await["regel_id"].clone();
+    let a = i.ok(&t, &m, "rule.create", regel("Aktiv")).await["rule_id"].clone();
+    let b = i.ok(&t, &m, "rule.create", regel("Von Hand")).await["rule_id"].clone();
     for x in [&a, &b] {
-        i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": x })).await;
+        i.ok(&t, &m, "rule.activate", json!({ "rule_id": x })).await;
     }
-    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": b })).await;
-    let neue_serie = json!({ "kunde_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat", "erster_lauf": "2026-04-01" });
-    let s1 = i.ok(&t, &m, "serie.anlegen", neue_serie.clone()).await["serie_id"].clone();
-    let s2 = i.ok(&t, &m, "serie.anlegen", neue_serie).await["serie_id"].clone();
-    i.ok(&t, &m, "serie.pausieren", json!({ "serie_id": s2 })).await;
+    i.ok(&t, &m, "rule.pause", json!({ "rule_id": b })).await;
+    let neue_serie = json!({ "customer_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat", "erster_lauf": "2026-04-01" });
+    let s1 = i.ok(&t, &m, "recurring_invoice.create", neue_serie.clone()).await["recurring_invoice_id"].clone();
+    let s2 = i.ok(&t, &m, "recurring_invoice.create", neue_serie).await["recurring_invoice_id"].clone();
+    i.ok(&t, &m, "recurring_invoice.pause", json!({ "recurring_invoice_id": s2 }))
+        .await;
     let l = i
         .ok(
             &t,
             &m,
-            "geschaeftspartner.anlegen",
-            json!({ "rollen": ["lieferant"], "name": "Muster Leasing GmbH", "strasse": "Leasingweg 1", "plz": "12345", "ort": "Musterstadt" }),
+            "business_partner.create",
+            json!({ "roles": ["lieferant"], "name": "Muster Leasing GmbH", "street": "Leasingweg 1", "postal_code": "12345", "city": "Musterstadt" }),
         )
         .await;
     let vertrag = i.beleg(&t, &m, "Leasingvertrag V-0001").await;
@@ -1666,8 +1566,8 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
         .ok(
             &t,
             &m,
-            "fixkosten.anlegen",
-            json!({ "lieferant_id": l["geschaeftspartner_id"], "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00",
+            "recurring_expense.create",
+            json!({ "supplier_id": l["business_partner_id"], "category": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00",
                 "steuer": "190.00", "steuersatz": "19",
                 "angaben": { "aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L",
                     "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt",
@@ -1675,55 +1575,57 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
                 "zeitraum_je_rate": false, "intervall": "monat", "erster_termin": "2026-04-01",
                 "vertrag_beleg_id": vertrag["beleg_id"], "vertragsdatum": "2026-02-10" }),
         )
-        .await["fixkosten_id"]
+        .await["recurring_expense_id"]
         .clone();
 
     // The pause: the four kinds, each marked; nothing of the person's is touched.
-    let p1 = i
-        .ok(&t, &m, "automatik.pausieren", json!({ "grund": "downgrade" }))
-        .await;
+    let p1 = i.ok(&t, &m, "automation.pause", json!({ "reason": "downgrade" })).await;
     let mut arten: Vec<&str> = p1["posten"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|x| x["art"].as_str().unwrap())
+        .map(|x| x["kind"].as_str().unwrap())
         .collect();
     arten.sort();
     assert_eq!(arten, ["fixkosten", "mahnwesen", "regel", "serie"], "{p1}");
     let (ra, rb) = (
-        i.q(&t, &m, "regel.lesen", json!({ "regel_id": a })).await,
-        i.q(&t, &m, "regel.lesen", json!({ "regel_id": b })).await,
+        i.q(&t, &m, "rule.get", json!({ "rule_id": a })).await,
+        i.q(&t, &m, "rule.get", json!({ "rule_id": b })).await,
     );
     assert_eq!(
-        (ra["aktiv"].as_bool(), ra["pausiert_durch"].as_str()),
+        (ra["active"].as_bool(), ra["paused_by"].as_str()),
         (Some(false), Some("downgrade")),
         "{ra}"
     );
     assert_eq!(
-        (rb["pausiert_grund"].as_str(), rb["pausiert_durch"].as_str()),
+        (rb["paused_reason"].as_str(), rb["paused_by"].as_str()),
         (Some("von_hand"), None),
         "{rb}"
     );
     let (x1, x2) = (
-        i.q(&t, &m, "serie.lesen", json!({ "serie_id": s1 })).await,
-        i.q(&t, &m, "serie.lesen", json!({ "serie_id": s2 })).await,
+        i.q(&t, &m, "recurring_invoice.get", json!({ "recurring_invoice_id": s1 }))
+            .await,
+        i.q(&t, &m, "recurring_invoice.get", json!({ "recurring_invoice_id": s2 }))
+            .await,
     );
     assert_eq!(
-        (x1["zustand"].as_str(), x1["pausiert_durch"].as_str()),
+        (x1["state"].as_str(), x1["paused_by"].as_str()),
         (Some("pausiert"), Some("downgrade"))
     );
     assert_eq!(
-        (x2["zustand"].as_str(), x2["pausiert_durch"].as_str()),
+        (x2["state"].as_str(), x2["paused_by"].as_str()),
         (Some("pausiert"), None)
     );
-    let fx = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": f })).await;
+    let fx = i
+        .q(&t, &m, "recurring_expense.get", json!({ "recurring_expense_id": f }))
+        .await;
     assert_eq!(
-        (fx["zustand"].as_str(), fx["pausiert_durch"].as_str()),
+        (fx["state"].as_str(), fx["paused_by"].as_str()),
         (Some("pausiert"), Some("downgrade"))
     );
-    let mw = i.q(&t, &m, "mahnwesen.einstellungen", json!({})).await;
+    let mw = i.q(&t, &m, "dunning.settings", json!({})).await;
     assert_eq!(
-        (mw["automatisch_erstellen"].as_bool(), mw["pausiert_durch"].as_str()),
+        (mw["automatisch_erstellen"].as_bool(), mw["paused_by"].as_str()),
         (Some(true), Some("downgrade")),
         "the settings stay: {mw}"
     );
@@ -1740,12 +1642,10 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
                 .unwrap()
         }
     };
-    assert_eq!(events("automatik.pausiert").await, 1, "one Event, one notice");
-    let p2 = i
-        .ok(&t, &m, "automatik.pausieren", json!({ "grund": "downgrade" }))
-        .await;
+    assert_eq!(events("automation.paused").await, 1, "one Event, one notice");
+    let p2 = i.ok(&t, &m, "automation.pause", json!({ "reason": "downgrade" })).await;
     assert_eq!(p2["posten"], json!([]), "nothing left to pause");
-    assert_eq!(events("automatik.pausiert").await, 1, "no second notice");
+    assert_eq!(events("automation.paused").await, 1, "no second notice");
 
     // Time passes: nothing fires, and what would have run is listed.
     let t = i.uhr("2026-06-15T09:00:00Z", email).await;
@@ -1767,19 +1667,19 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
         )
     };
     assert_eq!(laeufe().await, (0, 0, 0), "paused: nothing fires");
-    let liste = i.q(&t, &m, "automatik.liste", json!({ "grund": "downgrade" })).await;
+    let liste = i.q(&t, &m, "automation.list", json!({ "reason": "downgrade" })).await;
     let tage = |art: &str| -> Vec<String> {
         liste
             .as_array()
             .unwrap()
             .iter()
-            .filter(|x| x["art"] == art)
+            .filter(|x| x["kind"] == art)
             .flat_map(|x| {
                 x["ausgelassen"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|a| a["datum"].as_str().unwrap().to_string())
+                    .map(|a| a["date"].as_str().unwrap().to_string())
             })
             .collect()
     };
@@ -1789,27 +1689,27 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
 
     // The resume: exactly what the reason paused, nothing caught up.
     let r = i
-        .ok(&t, &m, "automatik.fortsetzen", json!({ "grund": "downgrade" }))
+        .ok(&t, &m, "automation.resume", json!({ "reason": "downgrade" }))
         .await;
     assert_eq!(r["posten"].as_array().unwrap().len(), 4, "{r}");
     let (ra, rb) = (
-        i.q(&t, &m, "regel.lesen", json!({ "regel_id": a })).await,
-        i.q(&t, &m, "regel.lesen", json!({ "regel_id": b })).await,
+        i.q(&t, &m, "rule.get", json!({ "rule_id": a })).await,
+        i.q(&t, &m, "rule.get", json!({ "rule_id": b })).await,
     );
     assert_eq!(
-        (ra["aktiv"].as_bool(), ra["pausiert_durch"].as_str()),
+        (ra["active"].as_bool(), ra["paused_by"].as_str()),
         (Some(true), None),
         "{ra}"
     );
-    assert_eq!(rb["aktiv"], false, "paused by the person before: stays paused");
-    let sl = |id: &Value| i.q(&t, &m, "serie.lesen", json!({ "serie_id": id }));
-    assert_eq!(sl(&s1).await["zustand"], "aktiv");
+    assert_eq!(rb["active"], false, "paused by the person before: stays paused");
+    let sl = |id: &Value| i.q(&t, &m, "recurring_invoice.get", json!({ "recurring_invoice_id": id }));
+    assert_eq!(sl(&s1).await["state"], "aktiv");
     assert_eq!(
-        sl(&s2).await["zustand"],
+        sl(&s2).await["state"],
         "pausiert",
         "paused by the person before: stays paused"
     );
-    assert!(i.q(&t, &m, "mahnwesen.einstellungen", json!({})).await["pausiert_durch"].is_null());
+    assert!(i.q(&t, &m, "dunning.settings", json!({})).await["paused_by"].is_null());
     decuma_server::takt(&i.app).await;
     assert_eq!(laeufe().await, (0, 0, 0), "nothing is caught up");
     // The next due date after the resume runs once.
@@ -1820,7 +1720,9 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
         (1, 1, 0),
         "the 1 July run only; level 1 of 23 March is not caught up"
     );
-    let x = i.q(&t, &m, "serie.lesen", json!({ "serie_id": s1 })).await;
+    let x = i
+        .q(&t, &m, "recurring_invoice.get", json!({ "recurring_invoice_id": s1 }))
+        .await;
     assert_eq!(x["laeufe"].as_array().unwrap().len(), 1, "{x}");
     i.ende().await;
 }
@@ -1835,37 +1737,32 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
     let email = "xmlkopie@example.com";
     let i = start("2026-12-20T09:00:00Z").await;
     let (t, m) = i.mandant(email, false).await;
-    let k = i.kunde(&t, &m, json!({ "e_rechnung": "pdf", "nummer": "KD-7" })).await;
+    let k = i.kunde(&t, &m, json!({ "e_rechnung": "pdf", "number": "KD-7" })).await;
     let e = i
         .ok(
             &t,
             &m,
-            "rechnung.entwurf_anlegen",
-            json!({ "kunde_id": k, "leistungsdatum": "2026-12-15",
-                "positionen": [{ "bezeichnung": "Beratung", "menge": "20", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] }),
+            "invoice.create_draft",
+            json!({ "customer_id": k, "leistungsdatum": "2026-12-15",
+                "positionen": [{ "name": "Beratung", "menge": "20", "einheit": "Stunde", "preis_netto": "100.00", "steuersatz": "19" }] }),
         )
         .await;
     let r = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": e["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(r["format"], "pdf", "{r}");
-    let id = json!({ "rechnung_id": r["rechnung_id"] });
-    let nr = r["nummer"].as_str().unwrap().to_string();
+    let id = json!({ "invoice_id": r["invoice_id"] });
+    let nr = r["number"].as_str().unwrap().to_string();
     i.ok(
         &t,
         &m,
-        "rechnungsangaben.setzen",
-        json!({ "absender": { "strasse": "Beispielallee 9", "plz": "12345", "ort": "Musterstadt", "email": "rechnung@example.com",
-            "telefon": "+49 30 0000000", "iban": format!("DE{}{:018}", "00", 7) } }),
+        "invoice_details.set",
+        json!({ "sender": { "street": "Beispielallee 9", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com",
+            "phone": "+49 30 0000000", "iban": format!("DE{}{:018}", "00", 7) } }),
     )
     .await;
-    let x = i.q(&t, &m, "rechnung.xml_kopie", id.clone()).await;
-    let xml = x["inhalt"].as_str().unwrap();
+    let x = i.q(&t, &m, "invoice.xml_copy", id.clone()).await;
+    let xml = x["content"].as_str().unwrap();
     for s in [
         format!("<cbc:ID>{nr}</cbc:ID>"),
         "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>".into(),
@@ -1877,7 +1774,7 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
         !xml.contains("Beispielallee 9"),
         "today's address is not the issued one"
     );
-    let (s, f) = i.cmd(&t, &m, "rechnung.als_e_rechnung_berichtigen", id.clone()).await;
+    let (s, f) = i.cmd(&t, &m, "invoice.amend_as_e_invoice", id.clone()).await;
     assert_eq!(
         (s, f["next_step"].as_str()),
         (409, Some("XML-Kopie herunterladen")),
@@ -1887,39 +1784,34 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
     // In 2027 the PDF goes out after the transition of § 27 Abs. 38 Nr. 1 UStG: a Berichtigung.
     let t = i.uhr("2027-01-05T09:00:00Z", email).await;
     let (s, f) = i
-        .post("/v1/queries/rechnung.xml_kopie", Some(&t), Some(&m), id.clone())
+        .post("/v1/queries/invoice.xml_copy", Some(&t), Some(&m), id.clone())
         .await;
     assert_eq!(
         (s, f["next_step"].as_str()),
         (409, Some("Als E-Rechnung berichtigen und den Entwurf ausstellen")),
         "{f}"
     );
-    let b = i.ok(&t, &m, "rechnung.als_e_rechnung_berichtigen", id).await;
+    let b = i.ok(&t, &m, "invoice.amend_as_e_invoice", id).await;
     assert_eq!(
-        (b["art"].as_str(), b["format"].as_str(), b["korrektur_von"].as_str()),
-        (Some("berichtigung"), Some("xrechnung"), r["rechnung_id"].as_str()),
+        (b["kind"].as_str(), b["format"].as_str(), b["korrektur_von"].as_str()),
+        (Some("berichtigung"), Some("xrechnung"), r["invoice_id"].as_str()),
         "{b}"
     );
     // The draft names the original by number and date, as its preview shows.
     assert_eq!(
-        (b["bezug"]["nummer"].as_str(), b["bezug"]["rechnungsdatum"].as_str()),
+        (b["bezug"]["number"].as_str(), b["bezug"]["rechnungsdatum"].as_str()),
         (Some(nr.as_str()), Some("2026-12-20")),
         "{b}"
     );
     let a = i
-        .ok(
-            &t,
-            &m,
-            "rechnung.ausstellen",
-            json!({ "rechnung_id": b["rechnung_id"] }),
-        )
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": b["invoice_id"] }))
         .await;
     assert!(a["buchung_id"].is_null(), "no Buchung: {a}");
-    let datei = a["dateien"]
+    let datei = a["files"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|d| d["art"] == "xrechnung")
+        .find(|d| d["kind"] == "xrechnung")
         .unwrap_or_else(|| panic!("{a}"));
     let xml = String::from_utf8(i.datei(&t, &m, datei["hash"].as_str().unwrap()).await).unwrap();
     assert!(xml.contains("<cbc:InvoiceTypeCode>384</cbc:InvoiceTypeCode>"), "{xml}");

@@ -55,6 +55,7 @@ impl Command for Verwalten {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Datei {
+    #[serde(rename = "content")]
     inhalt: String,
 }
 
@@ -193,26 +194,26 @@ impl I {
     }
     /// Registers and signs in; returns (account id, session token).
     async fn account(&self, email: &str) -> (String, String) {
-        self.account_mit(email, json!({ "email": email, "passwort": PASSWORT }))
+        self.account_mit(email, json!({ "email": email, "password": PASSWORT }))
             .await
     }
     /// Registers with this payload, confirms the address, signs in.
     async fn account_mit(&self, email: &str, registrierung: Value) -> (String, String) {
-        let (s, r) = self.cmd("account.registrieren", None, None, registrierung).await;
+        let (s, r) = self.cmd("account.register", None, None, registrierung).await;
         assert_eq!(s, 200, "{r}");
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         let token = link.split("token=").nth(1).unwrap();
         let (s, r) = self
-            .cmd("account.email_bestaetigen", None, None, json!({ "token": token }))
+            .cmd("account.confirm_email", None, None, json!({ "token": token }))
             .await;
         assert_eq!(s, 200, "{r}");
         let (s, r) = self
             .cmd(
-                "sitzung.anmelden",
+                "session.sign_in",
                 None,
                 None,
-                json!({ "email": email, "passwort": PASSWORT }),
+                json!({ "email": email, "password": PASSWORT }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -222,14 +223,14 @@ impl I {
         )
     }
     async fn mandant(&self, token: &str, payload: Value) -> String {
-        let (s, r) = self.cmd("mandant.anlegen", Some(token), None, payload).await;
+        let (s, r) = self.cmd("mandant.create", Some(token), None, payload).await;
         assert_eq!(s, 200, "{r}");
         r["mandant_id"].as_str().unwrap().into()
     }
     async fn gmbh(&self, token: &str, name: &str) -> String {
         self.mandant(
             token,
-            json!({ "anzeigename": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            json!({ "display_name": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
         )
         .await
     }
@@ -240,10 +241,10 @@ impl I {
         }
         let (s, r) = self
             .cmd(
-                "api_schluessel.anlegen",
+                "api_key.create",
                 Some(token),
                 Some(mandant),
-                json!({ "bezeichnung": "Skript", "freigabeklassen": klassen, "gueltig_bis": bis }),
+                json!({ "name": "Skript", "approval_classes": klassen, "valid_until": bis }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -267,10 +268,10 @@ async fn rest_path_from_registration_to_a_key_query_leaves_no_secret_anywhere() 
     for weak in ["kurz-1", "langesPasswortOhne1"] {
         let (s, r) = i
             .cmd(
-                "account.registrieren",
+                "account.register",
                 None,
                 None,
-                json!({ "email": "inhaber@example.com", "passwort": weak }),
+                json!({ "email": "inhaber@example.com", "password": weak }),
             )
             .await;
         assert_eq!((s, r["code"].as_str()), (422, Some("validation")));
@@ -280,7 +281,7 @@ async fn rest_path_from_registration_to_a_key_query_leaves_no_secret_anywhere() 
     let m = i.gmbh(&session, "Muster GmbH").await;
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&session),
             Some(&m),
             json!({ "finanzamt": "Finanzamt Musterstadt" }),
@@ -288,14 +289,14 @@ async fn rest_path_from_registration_to_a_key_query_leaves_no_secret_anywhere() 
         .await;
     assert_eq!(s, 200, "{r}");
     let (_, key) = i.key(&session, &m, json!(["ledger_write"]), None).await;
-    let (s, r) = i.query("mandant.lesen", Some(&key), None, json!({})).await;
+    let (s, r) = i.query("mandant.get", Some(&key), None, json!({})).await;
     assert_eq!((s, r["finanzamt"].as_str()), (200, Some("Finanzamt Musterstadt")));
     // A failed sign-in and a refused key call also pass through the logs.
     i.cmd(
-        "sitzung.anmelden",
+        "session.sign_in",
         None,
         None,
-        json!({ "email": "inhaber@example.com", "passwort": "falsch-falsch-falsch" }),
+        json!({ "email": "inhaber@example.com", "password": "falsch-falsch-falsch" }),
     )
     .await;
     i.cmd("beispiel.zahlen", Some(&key), None, json!({})).await;
@@ -309,7 +310,7 @@ async fn rest_path_from_registration_to_a_key_query_leaves_no_secret_anywhere() 
     .await
     .unwrap();
     let log = String::from_utf8_lossy(&server_log().lock().unwrap()).to_string();
-    assert!(stored.contains("[secret]") && log.contains("sitzung.anmelden"));
+    assert!(stored.contains("[secret]") && log.contains("session.sign_in"));
     for secret in [PASSWORT, secret_of(&session), secret_of(&key), "falsch-falsch-falsch"] {
         assert!(!stored.contains(secret), "a secret is in the database logs");
         assert!(!log.contains(secret), "a secret is in the server log");
@@ -357,10 +358,10 @@ async fn cli_path_from_registration_to_a_key_query() {
     let json = |s: String| serde_json::from_str::<Value>(&s).unwrap();
     run(
         &[
-            "account.registrieren",
+            "account.register",
             "--email",
             "cli@example.com",
-            "--passwort",
+            "--password",
             PASSWORT,
             "--output",
             "json",
@@ -376,8 +377,8 @@ async fn cli_path_from_registration_to_a_key_query() {
     // Unconfirmed: refused with the next step, in German under a German LANG.
     let refused = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
         .args([
-            "mandant.anlegen",
-            "--anzeigename",
+            "mandant.create",
+            "--display-name",
             "Beispiel UG",
             "--mandantenart",
             "juristische_person",
@@ -411,7 +412,7 @@ async fn cli_path_from_registration_to_a_key_query() {
     );
     run(
         &[
-            "account.email_bestaetigen",
+            "account.confirm_email",
             "--token",
             link.split("token=").nth(1).unwrap(),
             "--output",
@@ -427,8 +428,8 @@ async fn cli_path_from_registration_to_a_key_query() {
     );
     let m = json(run(
         &[
-            "mandant.anlegen",
-            "--anzeigename",
+            "mandant.create",
+            "--display-name",
             "Beispiel UG",
             "--mandantenart",
             "juristische_person",
@@ -445,7 +446,7 @@ async fn cli_path_from_registration_to_a_key_query() {
         .to_string();
     run(
         &[
-            "stammdaten.setzen",
+            "master_data.set",
             "--mandant",
             &m,
             "--finanzamt",
@@ -460,8 +461,8 @@ async fn cli_path_from_registration_to_a_key_query() {
     // the code at the instance time (it stands still under `decuma dev`).
     let f = json(run(
         &[
-            "account.zweiter_faktor.einrichten",
-            "--passwort",
+            "account.second_factor.set_up",
+            "--password",
             PASSWORT,
             "--output",
             "json",
@@ -476,26 +477,20 @@ async fn cli_path_from_registration_to_a_key_query() {
         .await
         .unwrap();
     let jetzt = health["time"].as_str().unwrap().parse().unwrap();
-    let code = decuma_mandant::totp_code(f["geheimnis"].as_str().unwrap(), jetzt).unwrap();
+    let code = decuma_mandant::totp_code(f["secret"].as_str().unwrap(), jetzt).unwrap();
     run(
-        &[
-            "account.zweiter_faktor.bestaetigen",
-            "--code",
-            &code,
-            "--output",
-            "json",
-        ],
+        &["account.second_factor.confirm", "--code", &code, "--output", "json"],
         None,
         None,
     );
     let key = json(run(
         &[
-            "api_schluessel.anlegen",
+            "api_key.create",
             "--mandant",
             &m,
-            "--bezeichnung",
+            "--name",
             "Agent",
-            "--freigabeklassen",
+            "--approval-classes",
             r#"["ledger_write"]"#,
             "--output",
             "json",
@@ -506,7 +501,7 @@ async fn cli_path_from_registration_to_a_key_query() {
         .as_str()
         .unwrap()
         .to_string();
-    let read = json(run(&["mandant.lesen", "--output", "json"], None, Some(&key)));
+    let read = json(run(&["mandant.get", "--output", "json"], None, Some(&key)));
     assert_eq!(read["finanzamt"], "Finanzamt Beispielstadt");
     run(&["logout"], None, None);
     assert!(!home.join("decuma/session").exists());
@@ -522,25 +517,25 @@ async fn cli_path_from_registration_to_a_key_query() {
 async fn session_is_refused_after_sign_out_and_after_expiry() {
     let i = start().await;
     let (_, a) = i.account("sitzung@example.com").await;
-    assert_eq!(i.query("mandant.liste", Some(&a), None, json!({})).await.0, 200);
-    assert_eq!(i.cmd("sitzung.abmelden", Some(&a), None, json!({})).await.0, 200);
-    let (s, r) = i.query("mandant.liste", Some(&a), None, json!({})).await;
+    assert_eq!(i.query("mandant.list", Some(&a), None, json!({})).await.0, 200);
+    assert_eq!(i.cmd("session.sign_out", Some(&a), None, json!({})).await.0, 200);
+    let (s, r) = i.query("mandant.list", Some(&a), None, json!({})).await;
     assert_eq!((s, r["code"].as_str()), (401, Some("not_authenticated")));
 
     let (s, r) = i
         .cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
-            json!({ "email": "sitzung@example.com", "passwort": PASSWORT }),
+            json!({ "email": "sitzung@example.com", "password": PASSWORT }),
         )
         .await;
     assert_eq!(s, 200);
     let b = r["token"].as_str().unwrap().to_string();
-    assert_eq!(i.query("mandant.liste", Some(&b), None, json!({})).await.0, 200);
+    assert_eq!(i.query("mandant.list", Some(&b), None, json!({})).await.0, 200);
     i.clock
         .set(i.clock.now() + decuma_mandant::account::SITZUNG_DAUER + chrono::Duration::seconds(1));
-    assert_eq!(i.query("mandant.liste", Some(&b), None, json!({})).await.0, 401);
+    assert_eq!(i.query("mandant.list", Some(&b), None, json!({})).await.0, 401);
     i.db.drop().await.unwrap();
 }
 
@@ -551,20 +546,20 @@ async fn failed_sign_ins_are_throttled_per_account() {
     for _ in 0..decuma_mandant::account::FEHLER_PRO_ACCOUNT {
         let (s, _) = i
             .cmd(
-                "sitzung.anmelden",
+                "session.sign_in",
                 None,
                 None,
-                json!({ "email": "drossel@example.com", "passwort": "nicht-das-passwort" }),
+                json!({ "email": "drossel@example.com", "password": "nicht-das-passwort" }),
             )
             .await;
         assert_eq!(s, 401);
     }
     let (s, r) = i
         .cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
-            json!({ "email": "drossel@example.com", "passwort": PASSWORT }),
+            json!({ "email": "drossel@example.com", "password": PASSWORT }),
         )
         .await;
     assert_eq!(
@@ -576,10 +571,10 @@ async fn failed_sign_ins_are_throttled_per_account() {
         .set(i.clock.now() + decuma_mandant::account::FEHLER_FENSTER + chrono::Duration::seconds(1));
     assert_eq!(
         i.cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
-            json!({ "email": "drossel@example.com", "passwort": PASSWORT })
+            json!({ "email": "drossel@example.com", "password": PASSWORT })
         )
         .await
         .0,
@@ -596,69 +591,69 @@ async fn mandant_invariants_hold() {
     let gbr = i
         .mandant(
             &t,
-            json!({ "anzeigename": "Muster GbR", "mandantenart": "personengesellschaft", "rechtsform": "gbr" }),
+            json!({ "display_name": "Muster GbR", "mandantenart": "personengesellschaft", "rechtsform": "gbr" }),
         )
         .await;
     for m in [&gmbh, &gbr] {
         let (s, r) = i
             .cmd(
-                "betrieb.anlegen",
+                "betrieb.create",
                 Some(&t),
                 Some(m),
-                json!({ "bezeichnung": "Zweiter", "person_id": Uuid::new_v4(), "taetigkeitsart": "gewerbebetrieb" }),
+                json!({ "name": "Zweiter", "person_id": Uuid::new_v4(), "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")));
-        let (_, info) = i.query("mandant.lesen", Some(&t), Some(m), json!({})).await;
+        let (_, info) = i.query("mandant.get", Some(&t), Some(m), json!({})).await;
         assert_eq!(info["betriebe"].as_array().unwrap().len(), 1);
     }
     let (s, _) = i
-        .cmd("mandant.anlegen", Some(&t), None, json!({ "anzeigename": "Drei", "mandantenart": "natuerliche_person",
-            "personen": [{"vorname": "A", "nachname": "Muster"}, {"vorname": "B", "nachname": "Muster"}, {"vorname": "C", "nachname": "Muster"}] }))
+        .cmd("mandant.create", Some(&t), None, json!({ "display_name": "Drei", "mandantenart": "natuerliche_person",
+            "persons": [{"first_name": "A", "last_name": "Muster"}, {"first_name": "B", "last_name": "Muster"}, {"first_name": "C", "last_name": "Muster"}] }))
         .await;
     assert_eq!(s, 422);
     let np = i
-        .mandant(&t, json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{"vorname": "Erika", "nachname": "Muster"}] }))
+        .mandant(&t, json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{"first_name": "Erika", "last_name": "Muster"}] }))
         .await;
     let (s, p2) = i
         .cmd(
-            "person.anlegen",
+            "person.create",
             Some(&t),
             Some(&np),
-            json!({ "vorname": "Max", "nachname": "Muster" }),
+            json!({ "first_name": "Max", "last_name": "Muster" }),
         )
         .await;
     assert_eq!(s, 200);
     let (s, _) = i
         .cmd(
-            "person.anlegen",
+            "person.create",
             Some(&t),
             Some(&np),
-            json!({ "vorname": "Dritte", "nachname": "Muster" }),
+            json!({ "first_name": "Dritte", "last_name": "Muster" }),
         )
         .await;
     assert_eq!(s, 409);
     let (s, _) = i
         .cmd(
-            "betrieb.anlegen",
+            "betrieb.create",
             Some(&t),
             Some(&np),
-            json!({ "bezeichnung": "Praxis", "person_id": Uuid::new_v4(), "taetigkeitsart": "gewerbebetrieb" }),
+            json!({ "name": "Praxis", "person_id": Uuid::new_v4(), "taetigkeitsart": "gewerbebetrieb" }),
         )
         .await;
     assert_eq!(s, 422, "a Betrieb without a Person of the Mandant");
     let (s, _) = i
         .cmd(
-            "betrieb.anlegen",
+            "betrieb.create",
             Some(&t),
             Some(&np),
-            json!({ "bezeichnung": "Praxis", "person_id": p2["id"], "taetigkeitsart": "gewerbebetrieb" }),
+            json!({ "name": "Praxis", "person_id": p2["id"], "taetigkeitsart": "gewerbebetrieb" }),
         )
         .await;
     assert_eq!(s, 200);
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&t),
             Some(&gmbh),
             json!({ "mandantenart": "natuerliche_person" }),
@@ -681,19 +676,19 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
     let (_, t) = i.account("rechtsform@example.com").await;
     let (s, r) = i
         .cmd(
-            "mandant.anlegen",
+            "mandant.create",
             Some(&t),
             None,
-            json!({ "anzeigename": "Muster", "mandantenart": "juristische_person" }),
+            json!({ "display_name": "Muster", "mandantenart": "juristische_person" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "no Rechtsform: {r}");
     let (s, r) = i
         .cmd(
-            "mandant.anlegen",
+            "mandant.create",
             Some(&t),
             None,
-            json!({ "anzeigename": "Muster", "mandantenart": "juristische_person", "rechtsform": "kg" }),
+            json!({ "display_name": "Muster", "mandantenart": "juristische_person", "rechtsform": "kg" }),
         )
         .await;
     assert_eq!(
@@ -705,10 +700,10 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
     let setzen = |rf: &str, grund: Option<&str>| {
         let mut body = json!({ "payload": { "rechtsform": rf } });
         if let Some(g) = grund {
-            body["begruendung"] = json!(g);
+            body["rationale"] = json!(g);
         }
         i.http
-            .post(format!("{}/v1/commands/rechtsform.setzen", i.url))
+            .post(format!("{}/v1/commands/legal_form.set", i.url))
             .bearer_auth(&t)
             .header("decuma-mandant", &m)
             .json(&body)
@@ -735,28 +730,28 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
             .status(),
         200
     );
-    let (_, info) = i.query("mandant.lesen", Some(&t), Some(&m), json!({})).await;
+    let (_, info) = i.query("mandant.get", Some(&t), Some(&m), json!({})).await;
     assert_eq!(
         (info["rechtsform"].as_str(), info["gemeldet"].as_bool()),
         (Some("gmbh"), Some(true))
     );
-    let (_, v) = i.query("verlauf.liste", Some(&t), Some(&m), json!({})).await;
-    let e = v["zeilen"]
+    let (_, v) = i.query("history.list", Some(&t), Some(&m), json!({})).await;
+    let e = v["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|e| e["command"] == "rechtsform.setzen")
+        .find(|e| e["command"] == "legal_form.set")
         .unwrap();
-    assert_eq!(e["begruendung"], "Umwandlung, eingetragen am 2026-02-27", "{e}");
+    assert_eq!(e["rationale"], "Umwandlung, eingetragen am 2026-02-27", "{e}");
     // I-26 for name, Steuernummer and USt-IdNr.: after the first Meldung only with a reason,
     // and the old value stays in the record.
     let stamm = |payload: Value, grund: Option<&str>| {
         let mut body = json!({ "payload": payload });
         if let Some(g) = grund {
-            body["begruendung"] = json!(g);
+            body["rationale"] = json!(g);
         }
         i.http
-            .post(format!("{}/v1/commands/stammdaten.setzen", i.url))
+            .post(format!("{}/v1/commands/master_data.set", i.url))
             .bearer_auth(&t)
             .header("decuma-mandant", &m)
             .json(&body)
@@ -773,20 +768,18 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
             .status(),
         200
     );
-    let r: Value = stamm(json!({ "anzeigename": "Muster Neu GmbH" }), Some("Umfirmierung"))
+    let r: Value = stamm(json!({ "display_name": "Muster Neu GmbH" }), Some("Umfirmierung"))
         .await
         .unwrap()
         .json()
         .await
         .unwrap();
-    assert_eq!(r["vorher"]["anzeigename"], "Muster GmbH", "{r}");
-    let (_, v) = i.query("verlauf.liste", Some(&t), Some(&m), json!({})).await;
-    let seq = v["zeilen"][0]["seq"].clone();
-    let (_, d) = i
-        .query("verlauf.lesen", Some(&t), Some(&m), json!({ "seq": seq }))
-        .await;
+    assert_eq!(r["vorher"]["display_name"], "Muster GmbH", "{r}");
+    let (_, v) = i.query("history.list", Some(&t), Some(&m), json!({})).await;
+    let seq = v["rows"][0]["seq"].clone();
+    let (_, d) = i.query("history.get", Some(&t), Some(&m), json!({ "seq": seq })).await;
     assert_eq!(
-        (d["begruendung"].as_str(), d["aenderung"][0]["alt"].as_str()),
+        (d["rationale"].as_str(), d["change"][0]["alt"].as_str()),
         (Some("Umfirmierung"), Some("Muster GmbH")),
         "{d}"
     );
@@ -794,7 +787,7 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
 }
 
 /// D-154: GmbH, UG, GbR and PartG can be chosen; the other Rechtsformen of the list are refused
-/// neutrally at creation and in rechtsform.setzen.
+/// neutrally at creation and in legal_form.set.
 #[tokio::test]
 async fn only_gmbh_ug_gbr_and_partg_can_be_chosen() {
     let i = start().await;
@@ -809,17 +802,17 @@ async fn only_gmbh_ug_gbr_and_partg_can_be_chosen() {
     for rf in ["gmbh", "ug", "gbr", "partg"] {
         i.mandant(
             &t,
-            json!({ "anzeigename": "Muster", "mandantenart": art(rf), "rechtsform": rf }),
+            json!({ "display_name": "Muster", "mandantenart": art(rf), "rechtsform": rf }),
         )
         .await;
     }
     for rf in ["partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"] {
         let (s, r) = i
             .cmd(
-                "mandant.anlegen",
+                "mandant.create",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster", "mandantenart": art(rf), "rechtsform": rf }),
+                json!({ "display_name": "Muster", "mandantenart": art(rf), "rechtsform": rf }),
             )
             .await;
         assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{rf}: {r}");
@@ -827,7 +820,7 @@ async fn only_gmbh_ug_gbr_and_partg_can_be_chosen() {
     }
     let m = i.gmbh(&t, "Muster GmbH").await;
     let (s, r) = i
-        .cmd("rechtsform.setzen", Some(&t), Some(&m), json!({ "rechtsform": "ag" }))
+        .cmd("legal_form.set", Some(&t), Some(&m), json!({ "rechtsform": "ag" }))
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     i.db.drop().await.unwrap();
@@ -841,10 +834,10 @@ async fn besteuerungsart_keeps_the_earlier_value_before_the_change() {
     for (ab, art) in [("2026-01-01", "ist"), ("2027-01-01", "soll")] {
         assert_eq!(
             i.cmd(
-                "stammdaten.ab_setzen",
+                "master_data.set_from",
                 Some(&t),
                 Some(&m),
-                json!({ "gueltig_ab": ab, "besteuerungsart": art })
+                json!({ "valid_from": ab, "besteuerungsart": art })
             )
             .await
             .0,
@@ -853,7 +846,7 @@ async fn besteuerungsart_keeps_the_earlier_value_before_the_change() {
     }
     for (tag, art) in [("2026-12-31", "ist"), ("2027-01-01", "soll"), ("2027-06-30", "soll")] {
         let (_, r) = i
-            .query("stammdaten.gueltig", Some(&t), Some(&m), json!({ "datum": tag }))
+            .query("master_data.valid", Some(&t), Some(&m), json!({ "date": tag }))
             .await;
         assert_eq!(r["besteuerungsart"], art, "{tag}");
     }
@@ -867,26 +860,26 @@ async fn mandant_of_another_account_looks_like_one_that_does_not_exist() {
     let (_, b) = i.account("b@example.com").await;
     let ma = i.gmbh(&a, "A GmbH").await;
     i.gmbh(&b, "B GmbH").await;
-    let (_, list) = i.query("mandant.liste", Some(&b), None, json!({})).await;
-    let names: Vec<&str> = list["zeilen"]
+    let (_, list) = i.query("mandant.list", Some(&b), None, json!({})).await;
+    let names: Vec<&str> = list["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|m| m["anzeigename"].as_str().unwrap())
+        .map(|m| m["display_name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["B GmbH"]);
-    let foreign = i.query("mandant.lesen", Some(&b), Some(&ma), json!({})).await;
+    let foreign = i.query("mandant.get", Some(&b), Some(&ma), json!({})).await;
     let missing = i
-        .query("mandant.lesen", Some(&b), Some(&Uuid::new_v4().to_string()), json!({}))
+        .query("mandant.get", Some(&b), Some(&Uuid::new_v4().to_string()), json!({}))
         .await;
     assert_eq!(foreign.0, 404);
     assert_eq!(foreign, missing);
     let foreign = i
-        .cmd("stammdaten.setzen", Some(&b), Some(&ma), json!({ "finanzamt": "X" }))
+        .cmd("master_data.set", Some(&b), Some(&ma), json!({ "finanzamt": "X" }))
         .await;
     let missing = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&b),
             Some(&Uuid::new_v4().to_string()),
             json!({ "finanzamt": "X" }),
@@ -919,11 +912,11 @@ async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocat
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert!(
-        names.contains(&"beispiel_zahlen") && names.contains(&"mandant_lesen"),
+        names.contains(&"beispiel_zahlen") && names.contains(&"mandant_get"),
         "{names:?}"
     );
     assert!(
-        !names.contains(&"beispiel_buchen") && !names.contains(&"api_schluessel_anlegen"),
+        !names.contains(&"beispiel_buchen") && !names.contains(&"api_key_create"),
         "{names:?}"
     );
 
@@ -934,9 +927,7 @@ async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocat
     assert_eq!(i.cmd("beispiel.buchen", Some(&kurz), None, json!({})).await.0, 200);
     assert_eq!(i.cmd("beispiel.buchen", Some(&widerruf), None, json!({})).await.0, 200);
     assert_eq!(
-        i.cmd("api_schluessel.widerrufen", Some(&t), Some(&m), json!({ "id": id }))
-            .await
-            .0,
+        i.cmd("api_key.revoke", Some(&t), Some(&m), json!({ "id": id })).await.0,
         200
     );
     assert_eq!(i.cmd("beispiel.buchen", Some(&widerruf), None, json!({})).await.0, 401);
@@ -957,7 +948,7 @@ async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocat
 }
 
 /// Least privilege (ADR 0047): an API-Schlüssel without Freigabeklassen only reads, and its tools
-/// (MCP tools/list, zugang.werkzeuge) are the queries; a key with classes keeps the Commands of its
+/// (MCP tools/list, access.tools) are the queries; a key with classes keeps the Commands of its
 /// classes and the Commands without a class.
 #[tokio::test]
 async fn an_api_schluessel_without_freigabeklassen_only_reads() {
@@ -973,9 +964,9 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
         let next = r["next_step"].as_str().unwrap();
         assert!(next.contains("API-Schlüssel") && !next.contains("money"), "{r}");
     }
-    assert_eq!(i.query("mandant.lesen", Some(&lesen), None, json!({})).await.0, 200);
+    assert_eq!(i.query("mandant.get", Some(&lesen), None, json!({})).await.0, 200);
     // Exports are reading: the export of the Mandant runs and its download works with the key.
-    let (s, r) = i.cmd("mandant.exportieren", Some(&lesen), None, json!({})).await;
+    let (s, r) = i.cmd("mandant.export", Some(&lesen), None, json!({})).await;
     assert_eq!(s, 200, "{r}");
     let zip = i
         .http
@@ -1007,7 +998,7 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
         }
     };
     let nur_lesen = tools(&lesen).await;
-    assert!(nur_lesen.contains(&"mandant_lesen".to_string()), "{nur_lesen:?}");
+    assert!(nur_lesen.contains(&"mandant_get".to_string()), "{nur_lesen:?}");
     // Its Commands are the exports (NUR_LESEND) only.
     let befehle: Vec<&String> = nur_lesen
         .iter()
@@ -1018,14 +1009,14 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
         })
         .collect();
     assert!(befehle.is_empty(), "{befehle:?}");
-    assert!(nur_lesen.contains(&"mandant_exportieren".to_string()), "{nur_lesen:?}");
-    let (s, w) = i.query("zugang.werkzeuge", Some(&lesen), None, json!({})).await;
+    assert!(nur_lesen.contains(&"mandant_export".to_string()), "{nur_lesen:?}");
+    let (s, w) = i.query("access.tools", Some(&lesen), None, json!({})).await;
     assert_eq!(s, 200, "{w}");
     assert!(
         w.as_array()
             .unwrap()
             .iter()
-            .all(|t| t["art"] == "query" || t["name"].as_str().unwrap().contains("export")),
+            .all(|t| t["kind"] == "query" || t["name"].as_str().unwrap().contains("export")),
         "{w}"
     );
     let mit = tools(&geld).await;
@@ -1053,8 +1044,8 @@ async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
         "ledger_write",
         "money",
         "external_communication",
-        "sammelkorrektur",
-        "einreichung"
+        "bulk_correction",
+        "submission"
     ]);
     let (mit, _) = i.key(&t, &m, alle, None).await;
     let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, mid).await.unwrap();
@@ -1093,7 +1084,7 @@ async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
     i.db.drop().await.unwrap();
 }
 
-/// Review of ADR 0047 ("the dry run befehl.pruefen answers alike"): for a key without
+/// Review of ADR 0047 ("the dry run command.check answers alike"): for a key without
 /// Freigabeklassen the dry run refuses with the code executing gives (not_allowed), not as if the
 /// Command did not exist.
 #[tokio::test]
@@ -1106,15 +1097,15 @@ async fn dry_run_refuses_a_read_only_key_with_the_code_of_executing() {
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let (s, p) = i
         .query(
-            "befehl.pruefen",
+            "command.check",
             Some(&lesen),
             None,
-            json!({ "befehl": "beispiel.verwalten", "payload": {} }),
+            json!({ "command": "beispiel.verwalten", "payload": {} }),
         )
         .await;
     assert_eq!(s, 200, "{p}");
     assert_eq!(
-        (p["ergebnis"].as_str(), p["code"].as_str()),
+        (p["result"].as_str(), p["code"].as_str()),
         (Some("abgelehnt"), Some("not_allowed")),
         "{p}"
     );
@@ -1162,17 +1153,12 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
             for entscheidung in ["allow", "ask"] {
                 // One generated policy: this row for the Actor kind and for the specific Actor.
                 let mut regeln =
-                    vec![json!({ "actor_kind": actor.kind(), "freigabeklasse": klasse, "entscheidung": entscheidung })];
+                    vec![json!({ "actor_kind": actor.kind(), "approval_class": klasse, "entscheidung": entscheidung })];
                 if let Actor::ApiSchluessel { id } | Actor::Regel { id } | Actor::Agent { id } = actor {
-                    regeln.push(json!({ "actor_kind": actor.kind(), "actor_id": id, "freigabeklasse": klasse, "entscheidung": entscheidung }));
+                    regeln.push(json!({ "actor_kind": actor.kind(), "actor_id": id, "approval_class": klasse, "entscheidung": entscheidung }));
                 }
                 let (s, r) = i
-                    .cmd(
-                        "freigaberichtlinie.setzen",
-                        Some(&t),
-                        Some(&m),
-                        json!({ "regeln": regeln }),
-                    )
+                    .cmd("approval_policy.set", Some(&t), Some(&m), json!({ "rules": regeln }))
                     .await;
                 assert_eq!(s, 200, "{r}");
                 let e = exec(&i, actor.clone(), mid, "beispiel.freigeben").await.unwrap_err();
@@ -1237,10 +1223,10 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
     let bleibt = i.gmbh(&t, "Bleibt GmbH").await;
     for m in [&weg, &bleibt] {
         i.cmd(
-            "stammdaten.ab_setzen",
+            "master_data.set_from",
             Some(&t),
             Some(m),
-            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll" }),
+            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll" }),
         )
         .await;
     }
@@ -1258,7 +1244,7 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
                 "beispiel.beleg_ablegen",
                 Some(&t),
                 Some(m),
-                json!({ "inhalt": "Quittung 100,00 EUR" }),
+                json!({ "content": "Quittung 100,00 EUR" }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -1266,7 +1252,7 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
     let objekte = |m: &str| std::fs::read_dir(i.ablage_dir.join(m)).map(|d| d.count()).unwrap_or(0);
     assert_eq!((objekte(&weg), objekte(&bleibt)), (1, 1));
     let (s, r) = i
-        .cmd("mandant.loeschen", Some(&key), None, json!({ "passwort": PASSWORT }))
+        .cmd("mandant.delete", Some(&key), None, json!({ "password": PASSWORT }))
         .await;
     assert_eq!(
         (s, r["code"].as_str()),
@@ -1275,10 +1261,10 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
     );
     let (s, r) = i
         .cmd(
-            "mandant.loeschen",
+            "mandant.delete",
             Some(&t),
             Some(&weg),
-            json!({ "passwort": "nicht-das-passwort" }),
+            json!({ "password": "nicht-das-passwort" }),
         )
         .await;
     assert_eq!(
@@ -1287,12 +1273,7 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
         "without the re-confirmed password"
     );
     let (s, r) = i
-        .cmd(
-            "mandant.loeschen",
-            Some(&t),
-            Some(&weg),
-            json!({ "passwort": PASSWORT }),
-        )
+        .cmd("mandant.delete", Some(&t), Some(&weg), json!({ "password": PASSWORT }))
         .await;
     assert_eq!(s, 200, "{r}");
 
@@ -1317,16 +1298,16 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
         (0, 1),
         "the objects of the deleted Mandant are gone"
     );
-    let (_, v) = i.query("verlauf.pruefen", Some(&t), Some(&bleibt), json!({})).await;
+    let (_, v) = i.query("history.check", Some(&t), Some(&bleibt), json!({})).await;
     assert_eq!(v, json!({ "entries": 3, "fault": null }));
-    let (_, list) = i.query("mandant.liste", Some(&t), None, json!({})).await;
-    assert_eq!(list["zeilen"].as_array().unwrap().len(), 1);
-    let (_, v) = i.query("account.verlauf.pruefen", Some(&t), None, json!({})).await;
+    let (_, list) = i.query("mandant.list", Some(&t), None, json!({})).await;
+    assert_eq!(list["rows"].as_array().unwrap().len(), 1);
+    let (_, v) = i.query("account.history.check", Some(&t), None, json!({})).await;
     assert_eq!(v["fault"], Value::Null);
 
     // Deleting the Account takes the remaining Mandant with it.
     assert_eq!(
-        i.cmd("account.loeschen", Some(&t), None, json!({ "passwort": PASSWORT }))
+        i.cmd("account.delete", Some(&t), None, json!({ "password": PASSWORT }))
             .await
             .0,
         200
@@ -1370,10 +1351,10 @@ fn token_of(n: &decuma_ports::Nachricht) -> String {
 #[tokio::test]
 async fn refusals_and_warnings_come_in_the_callers_language() {
     let i = start().await;
-    let falsch = json!({ "email": "niemand@example.com", "passwort": "falsch-falsch-falsch" });
+    let falsch = json!({ "email": "niemand@example.com", "password": "falsch-falsch-falsch" });
     let (s, _, de) = raw(
         &i,
-        "/v1/commands/sitzung.anmelden",
+        "/v1/commands/session.sign_in",
         &[("accept-language", "de-DE,de;q=0.9")],
         falsch.clone(),
     )
@@ -1382,15 +1363,9 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         (s, de["detail"].as_str()),
         (401, Some("E-Mail oder Passwort stimmt nicht."))
     );
-    let (_, _, en) = raw(
-        &i,
-        "/v1/commands/sitzung.anmelden",
-        &[("accept-language", "en")],
-        falsch,
-    )
-    .await;
+    let (_, _, en) = raw(&i, "/v1/commands/session.sign_in", &[("accept-language", "en")], falsch).await;
     assert_eq!(en["detail"], "e-mail or password wrong");
-    assert!(en["next_step"].as_str().unwrap().contains("passwort_vergessen"));
+    assert!(en["next_step"].as_str().unwrap().contains("forgot_password"));
     // The password rule names what is missing.
     for (weak, missing) in [
         ("Kurz-Passwo", "weniger als 12 Zeichen"),
@@ -1398,9 +1373,9 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
     ] {
         let (s, _, r) = raw(
             &i,
-            "/v1/commands/account.registrieren",
+            "/v1/commands/account.register",
             &[("accept-language", "de")],
-            json!({ "email": "neu@example.com", "passwort": weak }),
+            json!({ "email": "neu@example.com", "password": weak }),
         )
         .await;
         assert_eq!(s, 422);
@@ -1408,26 +1383,26 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
     }
     // An unconfirmed address may not create a Mandant; the next step leads to a new link.
     i.cmd(
-        "account.registrieren",
+        "account.register",
         None,
         None,
-        json!({ "email": "offen@example.com", "passwort": PASSWORT }),
+        json!({ "email": "offen@example.com", "password": PASSWORT }),
     )
     .await;
     let (_, r) = i
         .cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
-            json!({ "email": "offen@example.com", "passwort": PASSWORT }),
+            json!({ "email": "offen@example.com", "password": PASSWORT }),
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
-    let anlegen = json!({ "anzeigename": "Offen GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" });
+    let anlegen = json!({ "display_name": "Offen GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" });
     let bearer = format!("Bearer {t}");
     let (s, _, r) = raw(
         &i,
-        "/v1/commands/mandant.anlegen",
+        "/v1/commands/mandant.create",
         &[("authorization", &bearer), ("accept-language", "de")],
         anlegen.clone(),
     )
@@ -1436,43 +1411,38 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
     assert_eq!(r["next_step"], "E-Mail-Adresse bestätigen; Link erneut senden");
     // Without Accept-Language the Account's stored language applies.
     let (s, _) = i
-        .cmd("account.daten_setzen", Some(&t), None, json!({ "sprache": "de" }))
+        .cmd("account.set_data", Some(&t), None, json!({ "language": "de" }))
         .await;
     assert_eq!(s, 200);
     // D-290: what the person uses Decuma for is an Account setting; unanswered reads as null.
-    let (_, r) = i.query("account.lesen", Some(&t), None, json!({})).await;
-    assert!(r["nutzung"].is_null(), "{r}");
+    let (_, r) = i.query("account.get", Some(&t), None, json!({})).await;
+    assert!(r["usage"].is_null(), "{r}");
     let (s, r) = i
-        .cmd(
-            "account.nutzung_setzen",
-            Some(&t),
-            None,
-            json!({ "nutzung": "haushalt" }),
-        )
+        .cmd("account.set_usage", Some(&t), None, json!({ "usage": "haushalt" }))
         .await;
-    assert_eq!((s, r["nutzung"].as_str()), (200, Some("haushalt")));
+    assert_eq!((s, r["usage"].as_str()), (200, Some("haushalt")));
     let (s, _) = i
-        .cmd("account.nutzung_setzen", Some(&t), None, json!({ "nutzung": "alles" }))
+        .cmd("account.set_usage", Some(&t), None, json!({ "usage": "alles" }))
         .await;
     assert_eq!(s, 422);
-    let (_, r) = i.cmd("mandant.anlegen", Some(&t), None, anlegen).await;
+    let (_, r) = i.cmd("mandant.create", Some(&t), None, anlegen).await;
     assert_eq!(r["detail"], "Bestätige zuerst deine E-Mail-Adresse, dann legst du los.");
 
     // gilt_ab_in_der_vergangenheit: only when a value that exists is changed from a past date.
     let (_, t) = i.account("inhaber@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
-    let ab = |datum: &str, vz: &str| json!({ "gueltig_ab": datum, "voranmeldungszeitraum": vz });
+    let ab = |datum: &str, vz: &str| json!({ "valid_from": datum, "voranmeldungszeitraum": vz });
     let (_, r) = i
-        .cmd("stammdaten.ab_setzen", Some(&t), Some(&m), ab("2026-01-01", "quartal"))
+        .cmd("master_data.set_from", Some(&t), Some(&m), ab("2026-01-01", "quartal"))
         .await;
-    assert!(r.get("warnungen").is_none(), "the first value warns of nothing: {r}");
+    assert!(r.get("warnings").is_none(), "the first value warns of nothing: {r}");
     let (_, r) = i
-        .cmd("stammdaten.ab_setzen", Some(&t), Some(&m), ab("2026-04-01", "monat"))
+        .cmd("master_data.set_from", Some(&t), Some(&m), ab("2026-04-01", "monat"))
         .await;
-    assert!(r.get("warnungen").is_none(), "a later date warns of nothing: {r}");
+    assert!(r.get("warnings").is_none(), "a later date warns of nothing: {r}");
     let (_, _, r) = raw(
         &i,
-        "/v1/commands/stammdaten.ab_setzen",
+        "/v1/commands/master_data.set_from",
         &[
             ("authorization", &format!("Bearer {t}")),
             ("decuma-mandant", &m),
@@ -1481,19 +1451,19 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         ab("2026-02-01", "monat"),
     )
     .await;
-    assert_eq!(r["warnungen"][0]["code"], "gilt_ab_in_der_vergangenheit", "{r}");
+    assert_eq!(r["warnings"][0]["code"], "valid_from_in_past", "{r}");
     assert!(
-        r["warnungen"][0]["text"]
+        r["warnings"][0]["text"]
             .as_str()
             .unwrap()
             .starts_with("Die Änderung gilt ab")
     );
-    let (_, v) = i.query("stammdaten.verlauf", Some(&t), Some(&m), json!({})).await;
+    let (_, v) = i.query("master_data.history", Some(&t), Some(&m), json!({})).await;
     let dates: Vec<&str> = v
         .as_array()
         .unwrap()
         .iter()
-        .map(|e| e["gueltig_ab"].as_str().unwrap())
+        .map(|e| e["valid_from"].as_str().unwrap())
         .collect();
     assert_eq!(
         dates,
@@ -1509,7 +1479,7 @@ async fn confirmation_and_reset_links_work_once_answer_alike_and_expire() {
     let (_, t) = i.account("inhaber@example.com").await;
     assert_eq!(post(&i).len(), 1, "registration sent the confirmation");
     // Known and unknown addresses get the same answer; only the known one gets mail.
-    for kind in ["account.email_bestaetigung_anfordern", "account.passwort_vergessen"] {
+    for kind in ["account.request_email_confirmation", "account.forgot_password"] {
         let known = i.cmd(kind, None, None, json!({ "email": "inhaber@example.com" })).await;
         let unknown = i
             .cmd(kind, None, None, json!({ "email": "unbekannt@example.com" }))
@@ -1527,16 +1497,14 @@ async fn confirmation_and_reset_links_work_once_answer_alike_and_expire() {
     assert_eq!(reset.an, "inhaber@example.com");
     assert!(reset.link.as_ref().unwrap().contains("/#/anmelden/passwort/neu?token="));
     let neu = "Neues-Passwort-0815";
-    let einloesen = json!({ "token": token_of(reset), "neues_passwort": neu });
-    let (s, r) = i
-        .cmd("account.passwort_zuruecksetzen", None, None, einloesen.clone())
-        .await;
+    let einloesen = json!({ "token": token_of(reset), "new_password": neu });
+    let (s, r) = i.cmd("account.reset_password", None, None, einloesen.clone()).await;
     assert_eq!(s, 200, "{r}");
-    let (s, _) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    let (s, _) = i.query("account.get", Some(&t), None, json!({})).await;
     assert_eq!(s, 401, "the reset ended every session");
     let (s, _, r) = raw(
         &i,
-        "/v1/commands/account.passwort_zuruecksetzen",
+        "/v1/commands/account.reset_password",
         &[("accept-language", "de")],
         einloesen,
     )
@@ -1545,33 +1513,33 @@ async fn confirmation_and_reset_links_work_once_answer_alike_and_expire() {
     assert_eq!(r["next_step"], "neuen Link anfordern");
     let (s, _) = i
         .cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
-            json!({ "email": "inhaber@example.com", "passwort": neu }),
+            json!({ "email": "inhaber@example.com", "password": neu }),
         )
         .await;
     assert_eq!(s, 200);
 
     // A confirmation link expires after 24 hours by the instance clock.
     i.cmd(
-        "account.registrieren",
+        "account.register",
         None,
         None,
-        json!({ "email": "spaet@example.com", "passwort": PASSWORT }),
+        json!({ "email": "spaet@example.com", "password": PASSWORT }),
     )
     .await;
     let link = token_of(post(&i).last().unwrap());
     i.clock.set(i.clock.now() + chrono::Duration::hours(25));
     let (s, _) = i
-        .cmd("account.email_bestaetigen", None, None, json!({ "token": link }))
+        .cmd("account.confirm_email", None, None, json!({ "token": link }))
         .await;
     assert_eq!(s, 409, "expired");
     // Requests are throttled per Account without a different answer.
     for _ in 0..7 {
         let r = i
             .cmd(
-                "account.email_bestaetigung_anfordern",
+                "account.request_email_confirmation",
                 None,
                 None,
                 json!({ "email": "spaet@example.com" }),
@@ -1583,7 +1551,7 @@ async fn confirmation_and_reset_links_work_once_answer_alike_and_expire() {
     assert_eq!(n, 1 + decuma_mandant::email::ANFRAGEN_PRO_STUNDE as usize);
     let (s, _) = i
         .cmd(
-            "account.email_bestaetigen",
+            "account.confirm_email",
             None,
             None,
             json!({ "token": token_of(post(&i).last().unwrap()) }),
@@ -1606,17 +1574,17 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     let (_, t) = i.account("inhaber@example.com").await;
     let (_, r) = i
         .cmd(
-            "account.zweiter_faktor.einrichten",
+            "account.second_factor.set_up",
             Some(&t),
             None,
-            json!({ "passwort": PASSWORT }),
+            json!({ "password": PASSWORT }),
         )
         .await;
-    let geheimnis = r["geheimnis"].as_str().unwrap().to_string();
+    let geheimnis = r["secret"].as_str().unwrap().to_string();
     let code = |at| decuma_mandant::totp_code(&geheimnis, at).unwrap();
     let (s, _) = i
         .cmd(
-            "account.zweiter_faktor.bestaetigen",
+            "account.second_factor.confirm",
             Some(&t),
             None,
             json!({ "code": code(i.clock.now()) }),
@@ -1625,10 +1593,10 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     assert_eq!(s, 200);
     let (s, r) = i
         .cmd(
-            "account.wiederherstellungscodes_erzeugen",
+            "account.generate_recovery_codes",
             Some(&t),
             None,
-            json!({ "passwort": "falsch-falsch-1" }),
+            json!({ "password": "falsch-falsch-1" }),
         )
         .await;
     assert_eq!(
@@ -1638,29 +1606,29 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     );
     let (_, r) = i
         .cmd(
-            "account.wiederherstellungscodes_erzeugen",
+            "account.generate_recovery_codes",
             Some(&t),
             None,
-            json!({ "passwort": PASSWORT }),
+            json!({ "password": PASSWORT }),
         )
         .await;
     let codes: Vec<String> = serde_json::from_value(r["codes"].clone()).unwrap();
     assert_eq!(codes.len(), 8);
-    let anmelden = |code: Option<String>| json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "code": code });
-    let (s, r) = i.cmd("sitzung.anmelden", None, None, anmelden(None)).await;
+    let anmelden = |code: Option<String>| json!({ "email": "inhaber@example.com", "password": PASSWORT, "code": code });
+    let (s, r) = i.cmd("session.sign_in", None, None, anmelden(None)).await;
     assert_eq!(
         (s, r["code"].as_str()),
         (422, Some("validation")),
         "the code is asked for"
     );
     assert_eq!(
-        i.cmd("sitzung.anmelden", None, None, anmelden(Some("000000".into())))
+        i.cmd("session.sign_in", None, None, anmelden(Some("000000".into())))
             .await
             .0,
         401
     );
     assert_eq!(
-        i.cmd("sitzung.anmelden", None, None, anmelden(Some(code(i.clock.now()))))
+        i.cmd("session.sign_in", None, None, anmelden(Some(code(i.clock.now()))))
             .await
             .0,
         200
@@ -1668,7 +1636,7 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     // A dev instance (clock frozen in March 2026) also takes the code of the real time.
     assert_eq!(
         i.cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
             anmelden(Some(code(decuma_server::SystemClock.now())))
@@ -1678,12 +1646,12 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
         200
     );
     let (s, r) = i
-        .cmd("sitzung.anmelden", None, None, anmelden(Some(codes[0].to_uppercase())))
+        .cmd("session.sign_in", None, None, anmelden(Some(codes[0].to_uppercase())))
         .await;
     assert_eq!(s, 200, "a recovery code works: {r}");
     let zweite = r["token"].as_str().unwrap().to_string();
     assert_eq!(
-        i.cmd("sitzung.anmelden", None, None, anmelden(Some(codes[0].clone())))
+        i.cmd("session.sign_in", None, None, anmelden(Some(codes[0].clone())))
             .await
             .0,
         401,
@@ -1691,43 +1659,43 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     );
     // New codes invalidate the old ones.
     i.cmd(
-        "account.wiederherstellungscodes_erzeugen",
+        "account.generate_recovery_codes",
         Some(&t),
         None,
-        json!({ "passwort": PASSWORT }),
+        json!({ "password": PASSWORT }),
     )
     .await;
     assert_eq!(
-        i.cmd("sitzung.anmelden", None, None, anmelden(Some(codes[1].clone())))
+        i.cmd("session.sign_in", None, None, anmelden(Some(codes[1].clone())))
             .await
             .0,
         401
     );
-    let (_, r) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    let (_, r) = i.query("account.get", Some(&t), None, json!({})).await;
     assert_eq!(
         (
             &r["email"],
             &r["email_bestaetigt"],
             &r["zweiter_faktor_aktiv"],
-            &r["sprache"]
+            &r["language"]
         ),
         (&json!("inhaber@example.com"), &json!(true), &json!(true), &Value::Null)
     );
     let (s, _) = i
         .cmd(
-            "account.zweiter_faktor.ausschalten",
+            "account.second_factor.disable",
             Some(&t),
             None,
-            json!({ "passwort": PASSWORT }),
+            json!({ "password": PASSWORT }),
         )
         .await;
     assert_eq!(s, 200);
-    assert_eq!(i.cmd("sitzung.anmelden", None, None, anmelden(None)).await.0, 200);
+    assert_eq!(i.cmd("session.sign_in", None, None, anmelden(None)).await.0, 200);
     // Überall abmelden: every session, this one too.
-    let (s, r) = i.cmd("sitzung.alle_beenden", Some(&t), None, json!({})).await;
-    assert_eq!((s, r["beendet"].as_u64().unwrap() >= 3), (200, true));
+    let (s, r) = i.cmd("session.end_all", Some(&t), None, json!({})).await;
+    assert_eq!((s, r["ended"].as_u64().unwrap() >= 3), (200, true));
     for token in [&t, &zweite] {
-        assert_eq!(i.query("account.lesen", Some(token), None, json!({})).await.0, 401);
+        assert_eq!(i.query("account.get", Some(token), None, json!({})).await.0, 401);
     }
     i.db.drop().await.unwrap();
 }
@@ -1740,7 +1708,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         (s, r),
         (
             200,
-            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
+            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
         )
     );
     // The hosted edition says so; the app then shows no command of a self-hosted installation.
@@ -1752,9 +1720,9 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     let web = ("x-decuma-client", "web");
     let (s, h, body) = raw(
         &i,
-        "/v1/commands/sitzung.anmelden",
+        "/v1/commands/session.sign_in",
         &[web],
-        json!({ "email": "inhaber@example.com", "passwort": PASSWORT }),
+        json!({ "email": "inhaber@example.com", "password": PASSWORT }),
     )
     .await;
     assert_eq!(s, 200);
@@ -1764,14 +1732,14 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         assert!(set.contains(attr), "{set}");
     }
     let cookie = set.split(';').next().unwrap().to_string();
-    let lesen = "/v1/queries/account.lesen";
+    let lesen = "/v1/queries/account.get";
     assert_eq!(raw(&i, lesen, &[web, ("cookie", &cookie)], json!({})).await.0, 200);
     // A person in the app without a chosen Mandant reads the next step in plain words, never
     // the header an API caller needs; a refusal of an invalid payload neither names the schema.
     let de = ("accept-language", "de");
     for (path, payload) in [
-        ("/v1/queries/mandant.lesen", json!({})),
-        ("/v1/commands/sitzung.anmelden", json!({ "falsch": 1 })),
+        ("/v1/queries/mandant.get", json!({})),
+        ("/v1/commands/session.sign_in", json!({ "falsch": 1 })),
     ] {
         let (s, _, p) = raw(&i, path, &[web, de, ("cookie", &cookie)], payload).await;
         assert_eq!(s, 422, "{p}");
@@ -1780,7 +1748,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     }
     let (_, _, p) = raw(
         &i,
-        "/v1/queries/mandant.lesen",
+        "/v1/queries/mandant.get",
         &[web, de, ("cookie", &cookie)],
         json!({}),
     )
@@ -1793,7 +1761,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     );
     let (s, h, _) = raw(
         &i,
-        "/v1/commands/sitzung.abmelden",
+        "/v1/commands/session.sign_out",
         &[web, ("cookie", &cookie)],
         json!({}),
     )
@@ -1807,9 +1775,9 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     // A public Command still works with the cookie of an ended session.
     let (s, _, _) = raw(
         &i,
-        "/v1/commands/sitzung.anmelden",
+        "/v1/commands/session.sign_in",
         &[web, ("cookie", &cookie)],
-        json!({ "email": "inhaber@example.com", "passwort": PASSWORT }),
+        json!({ "email": "inhaber@example.com", "password": PASSWORT }),
     )
     .await;
     assert_eq!(s, 200);
@@ -1824,7 +1792,7 @@ async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() 
     let bereit = || async {
         let (s, _, r) = raw(
             &i,
-            "/v1/queries/mandant.bereitschaft",
+            "/v1/queries/mandant.readiness",
             &[
                 ("authorization", &format!("Bearer {t}")),
                 ("decuma-mandant", &m),
@@ -1837,23 +1805,23 @@ async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() 
         r[0].clone()
     };
     let r = bereit().await;
-    let felder: Vec<&str> = r["fehlend"]
+    let felder: Vec<&str> = r["missing"]
         .as_array()
         .unwrap()
         .iter()
         .map(|f| f["feld"].as_str().unwrap())
         .collect();
     assert_eq!(
-        (r["meldung"].as_str(), r["bereit"].as_bool(), felder),
+        (r["meldung"].as_str(), r["ready"].as_bool(), felder),
         (
             Some("umsatzsteuer_voranmeldung"),
             Some(false),
             vec!["steuernummer", "finanzamt", "besteuerungsart", "voranmeldungszeitraum"]
         )
     );
-    assert_eq!(r["naechster_schritt"], "Trag die Steuernummer ein.");
+    assert_eq!(r["next_step"], "Trag die Steuernummer ein.");
     i.cmd(
-        "stammdaten.setzen",
+        "master_data.set",
         Some(&t),
         Some(&m),
         json!({ "steuernummer": "Muster-Steuernummer", "finanzamt": "Finanzamt Musterstadt" }),
@@ -1861,29 +1829,26 @@ async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() 
     .await;
     // A value from a later date does not count today.
     i.cmd(
-        "stammdaten.ab_setzen",
+        "master_data.set_from",
         Some(&t),
         Some(&m),
-        json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+        json!({ "valid_from": "2027-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
     )
     .await;
-    assert_eq!(bereit().await["naechster_schritt"], "Wähle die Besteuerungsart.");
+    assert_eq!(bereit().await["next_step"], "Wähle die Besteuerungsart.");
     i.cmd(
-        "stammdaten.ab_setzen",
+        "master_data.set_from",
         Some(&t),
         Some(&m),
-        json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "quartal" }),
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "quartal" }),
     )
     .await;
     let r = bereit().await;
     assert_eq!(
-        (r["bereit"].as_bool(), r["fehlend"].as_array().unwrap().len()),
+        (r["ready"].as_bool(), r["missing"].as_array().unwrap().len()),
         (Some(true), 0)
     );
-    assert_eq!(
-        r["naechster_schritt"],
-        "Für die Umsatzsteuer-Voranmeldung fehlt nichts."
-    );
+    assert_eq!(r["next_step"], "Für die Umsatzsteuer-Voranmeldung fehlt nichts.");
     i.db.drop().await.unwrap();
 }
 
@@ -1895,24 +1860,23 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
     i.gmbh(&t, "Beta UG").await;
     i.mandant(
         &t,
-        json!({ "anzeigename": "Gamma Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+        json!({ "display_name": "Gamma Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
     )
     .await;
-    let q =
-        json!({ "filter": { "mandantenart": ["juristische_person"] }, "sortierung": "-anzeigename", "pro_seite": 1 });
-    let (s, r) = i.query("mandant.liste", Some(&t), None, q).await;
+    let q = json!({ "filter": { "mandantenart": ["juristische_person"] }, "sorting": "-display_name", "per_page": 1 });
+    let (s, r) = i.query("mandant.list", Some(&t), None, q).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(
         (
-            r["gesamt"].as_u64(),
-            r["alle"].as_u64(),
-            r["zeilen"][0]["anzeigename"].as_str()
+            r["total"].as_u64(),
+            r["all"].as_u64(),
+            r["rows"][0]["display_name"].as_str()
         ),
         (Some(2), Some(3), Some("Beta UG"))
     );
     let (_, r) = i
         .query(
-            "mandant.liste",
+            "mandant.list",
             Some(&t),
             None,
             json!({ "text": "gmbh", "format": "csv" }),
@@ -1920,27 +1884,27 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
         .await;
     let csv = r["csv"].as_str().unwrap();
     assert_eq!(csv.lines().count(), 2, "header and exactly the filtered row: {csv}");
-    assert!(csv.starts_with("mandant_id,anzeigename,mandantenart,erstellt_am\r\n") && csv.contains(&m));
+    assert!(csv.starts_with("mandant_id,display_name,mandantenart,created_at\r\n") && csv.contains(&m));
     // Technical lists take the same parameters but have no export.
     let (_, r) = i
-        .query("sitzung.liste", Some(&t), None, json!({ "sortierung": "-erstellt_am" }))
+        .query("session.list", Some(&t), None, json!({ "sorting": "-created_at" }))
         .await;
-    assert_eq!(r["zeilen"][0]["diese"], true);
+    assert_eq!(r["rows"][0]["diese"], true);
     let (s, _) = i
-        .query("sitzung.liste", Some(&t), None, json!({ "format": "csv" }))
+        .query("session.list", Some(&t), None, json!({ "format": "csv" }))
         .await;
     assert_eq!(s, 422);
     let (s, r) = i
         .query(
-            "api_schluessel.liste",
+            "api_key.list",
             Some(&t),
             Some(&m),
             json!({ "filter": { "status": ["aktiv"] } }),
         )
         .await;
-    assert_eq!((s, r["gesamt"].as_u64()), (200, Some(0)));
+    assert_eq!((s, r["total"].as_u64()), (200, Some(0)));
     let (s, _) = i
-        .query("api_schluessel.liste", Some(&t), Some(&m), json!({ "format": "csv" }))
+        .query("api_key.list", Some(&t), Some(&m), json!({ "format": "csv" }))
         .await;
     assert_eq!(s, 422);
     i.db.drop().await.unwrap();
@@ -1950,20 +1914,20 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
 async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_files_alone() {
     let i = start().await;
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
-    let anmelden = json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026" });
-    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden.clone()).await;
+    let anmelden = json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026" });
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden.clone()).await;
     let t = r["token"].as_str().unwrap().to_string();
     let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
         .await
         .unwrap();
-    let (_, l) = i.query("mandant.liste", Some(&t), None, json!({})).await;
-    let m = l["zeilen"][0]["mandant_id"].as_str().unwrap().to_string();
+    let (_, l) = i.query("mandant.list", Some(&t), None, json!({})).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
     let (s, _) = i
         .cmd(
             "beispiel.beleg_ablegen",
             Some(&t),
             Some(&m),
-            json!({ "inhalt": "Quittung 1" }),
+            json!({ "content": "Quittung 1" }),
         )
         .await;
     assert_eq!(s, 200);
@@ -1985,7 +1949,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
 
     // 23:30 UTC is already the next day in Berlin, the day that counts for kein_export below.
     i.clock.set("2026-03-02T23:30:00Z".parse().unwrap());
-    let (s, r) = i.cmd("mandant.exportieren", Some(&t), Some(&m), json!({})).await;
+    let (s, r) = i.cmd("mandant.export", Some(&t), Some(&m), json!({})).await;
     assert_eq!(s, 200, "{r}");
     // A second instance over the same database serves the reference: nothing is kept in memory.
     let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
@@ -2011,7 +1975,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     };
     let mut anmelden = anmelden;
     anmelden["code"] = json!(decuma_mandant::totp_code(&geheimnis, i.clock.now()));
-    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
     assert_eq!(
         laden(r["token"].as_str().unwrap().into()).await.0,
         404,
@@ -2074,7 +2038,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     // The reference expires; the export is an entry in the Command-Log.
     i.clock.set(i.clock.now() + chrono::Duration::minutes(11));
     assert_eq!(laden(t.clone()).await.0, 404);
-    let n: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'mandant.exportieren'")
+    let n: i64 = sqlx::query_scalar("select count(*) from command_log where command = 'mandant.export'")
         .fetch_one(&mut admin)
         .await
         .unwrap();
@@ -2094,61 +2058,61 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     let zweite = i.gmbh(&t, "Zweite GmbH").await;
     let (_, r) = i
         .cmd(
-            "mandant.loeschen",
+            "mandant.delete",
             Some(&t),
             Some(&zweite),
-            json!({ "passwort": "muster-passwort-2026" }),
+            json!({ "password": "muster-passwort-2026" }),
         )
         .await;
-    assert_eq!(r["warnungen"][0]["code"], "kein_export", "{r}");
-    assert!(r["warnungen"][0]["text"].as_str().unwrap().contains("Zweite GmbH"));
+    assert_eq!(r["warnings"][0]["code"], "no_export", "{r}");
+    assert!(r["warnings"][0]["text"].as_str().unwrap().contains("Zweite GmbH"));
     let (s, r) = i
         .cmd(
-            "mandant.loeschen",
+            "mandant.delete",
             Some(&t),
             Some(&m),
-            json!({ "passwort": "falsch-falsch-1" }),
+            json!({ "password": "falsch-falsch-1" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "a wrong password");
     let (s, r) = i
         .cmd(
-            "mandant.loeschen",
+            "mandant.delete",
             Some(&t),
             Some(&m),
-            json!({ "passwort": "muster-passwort-2026" }),
+            json!({ "password": "muster-passwort-2026" }),
         )
         .await;
     assert_eq!(s, 200);
-    assert!(r.get("warnungen").is_none(), "an export of today exists: {r}");
-    let (_, l) = i.query("mandant.liste", Some(&t), None, json!({})).await;
+    assert!(r.get("warnings").is_none(), "an export of today exists: {r}");
+    let (_, l) = i.query("mandant.list", Some(&t), None, json!({})).await;
     assert_eq!(
-        l["gesamt"], 0,
+        l["total"], 0,
         "the last Mandant is gone, the Account leads to the onboarding"
     );
-    assert_eq!(i.query("account.lesen", Some(&t), None, json!({})).await.0, 200);
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
 
     // Deleting the Account ends the session in the browser too.
     let web = ("x-decuma-client", "web");
     let (_, h, _) = raw(
         &i,
-        "/v1/commands/sitzung.anmelden",
+        "/v1/commands/session.sign_in",
         &[web],
-        json!({ "email": "erika.muster@example.com", "passwort": "muster-passwort-2026", "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()) }),
+        json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026", "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()) }),
     )
     .await;
     let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
     let (s, h, _) = raw(
         &i,
-        "/v1/commands/account.loeschen",
+        "/v1/commands/account.delete",
         &[web, ("cookie", &cookie)],
-        json!({ "passwort": "muster-passwort-2026" }),
+        json!({ "password": "muster-passwort-2026" }),
     )
     .await;
     assert_eq!(s, 200);
     assert!(h["set-cookie"].to_str().unwrap().contains("Max-Age=0"));
     assert_eq!(
-        raw(&i, "/v1/queries/account.lesen", &[web, ("cookie", &cookie)], json!({}))
+        raw(&i, "/v1/queries/account.get", &[web, ("cookie", &cookie)], json!({}))
             .await
             .0,
         401
@@ -2198,29 +2162,28 @@ async fn dates_are_days_of_the_installation_and_flip_at_local_midnight() {
     let (_, t) = i.account("inhaber@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
     i.cmd(
-        "stammdaten.setzen",
+        "master_data.set",
         Some(&t),
         Some(&m),
         json!({ "steuernummer": "Muster-Steuernummer", "finanzamt": "Finanzamt Musterstadt" }),
     )
     .await;
-    let ab = |datum: &str, feld: &str, wert: &str| json!({ "gueltig_ab": datum, feld: wert });
+    let ab = |datum: &str, feld: &str, wert: &str| json!({ "valid_from": datum, feld: wert });
     i.cmd(
-        "stammdaten.ab_setzen",
+        "master_data.set_from",
         Some(&t),
         Some(&m),
         ab("2026-01-01", "besteuerungsart", "soll"),
     )
     .await;
     i.cmd(
-        "stammdaten.ab_setzen",
+        "master_data.set_from",
         Some(&t),
         Some(&m),
         ab("2026-04-01", "voranmeldungszeitraum", "monat"),
     )
     .await;
-    let bereit =
-        || async { i.query("mandant.bereitschaft", Some(&t), Some(&m), json!({})).await.1[0]["bereit"].clone() };
+    let bereit = || async { i.query("mandant.readiness", Some(&t), Some(&m), json!({})).await.1[0]["ready"].clone() };
     assert_eq!(
         bereit().await,
         false,
@@ -2228,13 +2191,13 @@ async fn dates_are_days_of_the_installation_and_flip_at_local_midnight() {
     );
     let (_, r) = i
         .cmd(
-            "stammdaten.ab_setzen",
+            "master_data.set_from",
             Some(&t),
             Some(&m),
             ab("2026-03-31", "besteuerungsart", "ist"),
         )
         .await;
-    assert!(r.get("warnungen").is_none(), "31 March is today, not the past: {r}");
+    assert!(r.get("warnings").is_none(), "31 March is today, not the past: {r}");
     i.clock.set(nach);
     assert_eq!(
         bereit().await,
@@ -2243,14 +2206,14 @@ async fn dates_are_days_of_the_installation_and_flip_at_local_midnight() {
     );
     let (_, r) = i
         .cmd(
-            "stammdaten.ab_setzen",
+            "master_data.set_from",
             Some(&t),
             Some(&m),
             ab("2026-03-31", "voranmeldungszeitraum", "quartal"),
         )
         .await;
     assert_eq!(
-        r["warnungen"][0]["code"], "gilt_ab_in_der_vergangenheit",
+        r["warnings"][0]["code"], "valid_from_in_past",
         "31 March is yesterday now: {r}"
     );
     i.db.drop().await.unwrap();
@@ -2279,33 +2242,28 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
         (info["registrierung"].as_str(), info["eingerichtet"].as_bool()),
         (Some("geschlossen"), Some(false))
     );
-    assert_eq!(info["zustellung"], "dev_post");
+    assert_eq!(info["dispatch"], "dev_post");
     let reg =
-        |email: &str, code: Option<&str>| json!({ "email": email, "passwort": PASSWORT, "einrichtungscode": code });
+        |email: &str, code: Option<&str>| json!({ "email": email, "password": PASSWORT, "einrichtungscode": code });
     // The first account without a code is refused and says how to get the link.
     let (s, _, r) = raw(
         &i,
-        "/v1/commands/account.registrieren",
+        "/v1/commands/account.register",
         &[("accept-language", "de")],
         reg("erika@example.com", None),
     )
     .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    assert!(
-        r["next_step"].as_str().unwrap().contains("decuma einrichtungslink"),
-        "{r}"
-    );
+    assert!(r["next_step"].as_str().unwrap().contains("decuma setup-link"), "{r}");
     // Nobody but the installation makes a code.
-    let (s, _) = i
-        .cmd("installation.einrichtungscode_erzeugen", None, None, json!({}))
-        .await;
+    let (s, _) = i.cmd("installation.generate_setup_code", None, None, json!({})).await;
     assert_eq!(s, 401);
-    let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
+    let l = als_server(&i, "installation.generate_setup_code", json!({}))
         .await
         .unwrap();
     let code = l["code"].as_str().unwrap().to_string();
-    let stand = |c: &str| i.query("installation.einrichtungscode_lesen", None, None, json!({ "code": c }));
-    assert_eq!(stand(&code).await.1["zustand"], "offen");
+    let stand = |c: &str| i.query("installation.get_setup_code", None, None, json!({ "code": c }));
+    assert_eq!(stand(&code).await.1["state"], "offen");
     assert!(
         l["link"]
             .as_str()
@@ -2315,32 +2273,22 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     // Typed in lower case with spaces: one use.
     let getippt = code.to_lowercase().replace('-', " ");
     let (s, r) = i
-        .cmd(
-            "account.registrieren",
-            None,
-            None,
-            reg("erika@example.com", Some(&getippt)),
-        )
+        .cmd("account.register", None, None, reg("erika@example.com", Some(&getippt)))
         .await;
     assert_eq!(s, 200, "{r}");
     let (s, r) = i
-        .cmd(
-            "account.registrieren",
-            None,
-            None,
-            reg("zweite@example.com", Some(&code)),
-        )
+        .cmd("account.register", None, None, reg("zweite@example.com", Some(&code)))
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "single use");
-    assert_eq!(stand(&code).await.1["zustand"], "benutzt");
+    assert_eq!(stand(&code).await.1["state"], "benutzt");
     // The account counts as confirmed: no mail, and it creates a Mandant at once.
     assert!(post(&i).is_empty());
     let (s, r) = i
         .cmd(
-            "sitzung.anmelden",
+            "session.sign_in",
             None,
             None,
-            json!({ "email": "erika@example.com", "passwort": PASSWORT }),
+            json!({ "email": "erika@example.com", "password": PASSWORT }),
         )
         .await;
     assert_eq!(s, 200, "{r}");
@@ -2348,7 +2296,7 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     // With an Account, closed registration points to an invitation.
     let (s, _, r) = raw(
         &i,
-        "/v1/commands/account.registrieren",
+        "/v1/commands/account.register",
         &[("accept-language", "de")],
         reg("fremd@example.com", None),
     )
@@ -2359,20 +2307,20 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
         "Bitte den Inhaber eines Mandanten hier um eine Einladung."
     );
     // A code expires after 10 minutes.
-    let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
+    let l = als_server(&i, "installation.generate_setup_code", json!({}))
         .await
         .unwrap();
     i.clock.set(i.clock.now() + chrono::Duration::minutes(11));
     let (s, _) = i
         .cmd(
-            "account.registrieren",
+            "account.register",
             None,
             None,
             reg("spaet@example.com", l["code"].as_str()),
         )
         .await;
     assert_eq!(s, 409, "expired");
-    assert_eq!(stand(l["code"].as_str().unwrap()).await.1["zustand"], "abgelaufen");
+    assert_eq!(stand(l["code"].as_str().unwrap()).await.1["state"], "abgelaufen");
     // Only the hash is stored, and the Command-Log holds no code or link.
     let mut admin = i.admin().await;
     let stored: String = sqlx::query_scalar(
@@ -2383,14 +2331,14 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     .unwrap();
     assert!(!stored.contains(&code.replace('-', "")) && !stored.contains(&code));
     // Five wrong codes lock even a right one for five minutes.
-    let l = als_server(&i, "installation.einrichtungscode_erzeugen", json!({}))
+    let l = als_server(&i, "installation.generate_setup_code", json!({}))
         .await
         .unwrap();
-    assert_eq!(stand("AAAA-BBBB-CCCC").await.1["zustand"], "unbekannt");
+    assert_eq!(stand("AAAA-BBBB-CCCC").await.1["state"], "unbekannt");
     for _ in 0..3 {
         let (s, _) = i
             .cmd(
-                "account.registrieren",
+                "account.register",
                 None,
                 None,
                 reg("rate@example.com", Some("AAAA-BBBB-CCCC")),
@@ -2400,7 +2348,7 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     }
     let (s, r) = i
         .cmd(
-            "account.registrieren",
+            "account.register",
             None,
             None,
             reg("rate@example.com", l["code"].as_str()),
@@ -2416,7 +2364,7 @@ async fn the_operator_gets_a_reset_link_on_the_server_and_the_second_factor_stay
     i.account("vergessen@example.com").await;
     let (s, _) = i
         .cmd(
-            "account.zugang_zuruecksetzen",
+            "account.reset_access",
             None,
             None,
             json!({ "email": "vergessen@example.com" }),
@@ -2424,31 +2372,23 @@ async fn the_operator_gets_a_reset_link_on_the_server_and_the_second_factor_stay
         .await;
     assert_eq!(s, 401, "not over REST");
     let before = post(&i).len();
-    let l = als_server(
-        &i,
-        "account.zugang_zuruecksetzen",
-        json!({ "email": "Vergessen@example.com" }),
-    )
-    .await
-    .unwrap();
+    let l = als_server(&i, "account.reset_access", json!({ "email": "Vergessen@example.com" }))
+        .await
+        .unwrap();
     assert_eq!(post(&i).len(), before, "returned, not mailed");
     let token = l["link"].as_str().unwrap().split("token=").nth(1).unwrap();
     let (s, r) = i
         .cmd(
-            "account.passwort_zuruecksetzen",
+            "account.reset_password",
             None,
             None,
-            json!({ "token": token, "neues_passwort": "Neues-Passwort-0815" }),
+            json!({ "token": token, "new_password": "Neues-Passwort-0815" }),
         )
         .await;
     assert_eq!(s, 200, "{r}");
-    let e = als_server(
-        &i,
-        "account.zugang_zuruecksetzen",
-        json!({ "email": "unbekannt@example.com" }),
-    )
-    .await
-    .unwrap_err();
+    let e = als_server(&i, "account.reset_access", json!({ "email": "unbekannt@example.com" }))
+        .await
+        .unwrap_err();
     assert_eq!(e.code, Code::NotFound);
     i.db.drop().await.unwrap();
 }
@@ -2458,27 +2398,27 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
     let i = start().await;
     let (_, t) = i.account("ohne-faktor@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
-    let pw = json!({ "passwort": PASSWORT });
+    let pw = json!({ "password": PASSWORT });
     let faelle: [(&str, Option<&str>, Value); 6] = [
         (
-            "meldung.freigeben",
+            "filing.release",
             Some(&m),
-            json!({ "meldung": "ustva-2026-01", "hash": "00", "werte": {}, "geprueft": true }),
+            json!({ "meldung": "ustva-2026-01", "hash": "00", "werte": {}, "checked": true }),
         ),
         (
-            "account.passwort_aendern",
+            "account.update_password",
             None,
-            json!({ "passwort": PASSWORT, "neues_passwort": "Neues-Passwort-0815" }),
+            json!({ "password": PASSWORT, "new_password": "Neues-Passwort-0815" }),
         ),
         (
-            "api_schluessel.anlegen",
+            "api_key.create",
             Some(&m),
-            json!({ "bezeichnung": "Skript", "freigabeklassen": [] }),
+            json!({ "name": "Skript", "approval_classes": [] }),
         ),
-        ("mandant.loeschen", Some(&m), pw.clone()),
-        ("account.loeschen", None, pw.clone()),
+        ("mandant.delete", Some(&m), pw.clone()),
+        ("account.delete", None, pw.clone()),
         (
-            "est.freigeben",
+            "est.release",
             Some(&m),
             json!({ "meldung": "est-2025", "hash": "00", "offene_punkte_gelesen": true }),
         ),
@@ -2494,19 +2434,17 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
             r["next_step"]
                 .as_str()
                 .unwrap()
-                .contains("account.zweiter_faktor.einrichten")
+                .contains("account.second_factor.set_up")
         );
     }
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
         .await
         .unwrap();
     let (s, r) = i
-        .cmd("account.passwort_aendern", Some(&t), None, faelle[1].2.clone())
+        .cmd("account.update_password", Some(&t), None, faelle[1].2.clone())
         .await;
     assert_eq!(s, 200, "{r}");
-    let (s, r) = i
-        .cmd("api_schluessel.anlegen", Some(&t), Some(&m), faelle[2].2.clone())
-        .await;
+    let (s, r) = i.cmd("api_key.create", Some(&t), Some(&m), faelle[2].2.clone()).await;
     assert_eq!(s, 200, "{r}");
     i.db.drop().await.unwrap();
 }
@@ -2519,31 +2457,26 @@ async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenti
     let (_, t) = i.account("faktor@example.com").await;
     let (_, f) = i
         .cmd(
-            "account.zweiter_faktor.einrichten",
+            "account.second_factor.set_up",
             Some(&t),
             None,
-            json!({ "passwort": PASSWORT }),
+            json!({ "password": PASSWORT }),
         )
         .await;
-    let geheimnis = f["geheimnis"].as_str().unwrap().to_string();
+    let geheimnis = f["secret"].as_str().unwrap().to_string();
     let code = decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap();
     assert_eq!(
-        i.cmd(
-            "account.zweiter_faktor.bestaetigen",
-            Some(&t),
-            None,
-            json!({ "code": code })
-        )
-        .await
-        .0,
+        i.cmd("account.second_factor.confirm", Some(&t), None, json!({ "code": code }))
+            .await
+            .0,
         200
     );
     let (s, r) = i
         .cmd(
-            "account.zweiter_faktor.einrichten",
+            "account.second_factor.set_up",
             Some(&t),
             None,
-            json!({ "passwort": PASSWORT }),
+            json!({ "password": PASSWORT }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -2551,12 +2484,12 @@ async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenti
         r["next_step"]
             .as_str()
             .unwrap()
-            .contains("account.zweiter_faktor.ausschalten"),
+            .contains("account.second_factor.disable"),
         "{r}"
     );
-    let ohne_code = json!({ "email": "faktor@example.com", "passwort": PASSWORT });
+    let ohne_code = json!({ "email": "faktor@example.com", "password": PASSWORT });
     assert_eq!(
-        i.cmd("sitzung.anmelden", None, None, ohne_code).await.0,
+        i.cmd("session.sign_in", None, None, ohne_code).await.0,
         422,
         "the factor is still on"
     );
@@ -2569,22 +2502,22 @@ async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenti
 async fn a_session_from_before_the_second_factor_cannot_pass_a_marked_command() {
     let i = start().await;
     let (_, t) = i.account("vorher@example.com").await;
-    let anmelden = json!({ "email": "vorher@example.com", "passwort": PASSWORT });
-    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
+    let anmelden = json!({ "email": "vorher@example.com", "password": PASSWORT });
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
     let vorher = r["token"].as_str().unwrap().to_string();
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
         .await
         .unwrap();
-    let neu = json!({ "passwort": PASSWORT, "neues_passwort": "Anderes-Passwort-0815" });
+    let neu = json!({ "password": PASSWORT, "new_password": "Anderes-Passwort-0815" });
     assert_eq!(
-        i.cmd("account.passwort_aendern", Some(&vorher), None, neu.clone())
+        i.cmd("account.update_password", Some(&vorher), None, neu.clone())
             .await
             .0,
         401,
         "the session from before is ended"
     );
     assert_eq!(
-        i.query("account.lesen", Some(&t), None, json!({})).await.0,
+        i.query("account.get", Some(&t), None, json!({})).await.0,
         200,
         "the session that switched it on stays"
     );
@@ -2598,10 +2531,10 @@ async fn recovery_codes_need_the_second_factor() {
     let (_, t) = i.account("codes@example.com").await;
     let (s, r) = i
         .cmd(
-            "account.wiederherstellungscodes_erzeugen",
+            "account.generate_recovery_codes",
             Some(&t),
             None,
-            json!({ "passwort": PASSWORT }),
+            json!({ "password": PASSWORT }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
@@ -2614,28 +2547,28 @@ async fn recovery_codes_need_the_second_factor() {
 #[test]
 fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
     const MARKIERT: &[&str] = &[
-        "account.loeschen",
-        "account.passwort_aendern",
-        "account.wiederherstellungscodes_erzeugen",
-        "account.zweiter_faktor.ausschalten",
-        "api_schluessel.anlegen",
-        "dauerfristverlaengerung.freigeben",
-        "ebilanz.freigeben",
-        "est.freigeben",
-        "euer.freigeben",
-        "gewerbesteuererklaerung.freigeben",
-        "inhaberschaft.uebertragen",
-        "kapitalertragsteuer_anmeldung.freigeben",
-        "koerperschaftsteuererklaerung.freigeben",
-        "lohnsteuer_anmeldung.freigeben",
-        "mandant.loeschen",
-        "meldung.freigeben",
-        "oauth.zustimmen",
-        "umsatzsteuererklaerung.freigeben",
-        "zusammenfassende_meldung.freigeben",
+        "account.delete",
+        "account.generate_recovery_codes",
+        "account.second_factor.disable",
+        "account.update_password",
+        "api_key.create",
+        "dauerfristverlaengerung.release",
+        "ebilanz.release",
+        "est.release",
+        "euer.release",
+        "filing.release",
+        "gewerbesteuererklaerung.release",
+        "kapitalertragsteuer_anmeldung.release",
+        "koerperschaftsteuererklaerung.release",
+        "lohnsteuer_anmeldung.release",
+        "mandant.delete",
+        "oauth.consent",
+        "ownership.transfer",
+        "umsatzsteuererklaerung.release",
+        "zusammenfassende_meldung.release",
     ];
     // ponytail: matched by name fragment; a planned Command named otherwise needs adding here.
-    const GEPLANT: &[&str] = &["email_aendern", "email_wechseln", "uebertragen", "inhaber_wechseln"];
+    const GEPLANT: &[&str] = &["change_email", "update_email", "ownership.transfer", "change_owner"];
     let entries = decuma_server::entries();
     let mut markiert: Vec<&str> = entries.iter().filter(|e| e.zweiter_faktor).map(|e| e.name).collect();
     markiert.sort();
@@ -2682,21 +2615,21 @@ async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version(
     let mut i = start().await;
     i.url = mit_texten(&i.app, texte("1")).await;
     let reg =
-        |flag: bool| json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "rechtstexte_angenommen": flag });
-    let (s, r) = i.cmd("account.registrieren", None, None, reg(false)).await;
+        |flag: bool| json!({ "email": "inhaber@example.com", "password": PASSWORT, "rechtstexte_angenommen": flag });
+    let (s, r) = i.cmd("account.register", None, None, reg(false)).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let (s, r) = i.query("installation.links", None, None, json!({})).await;
     assert_eq!((s, r["rechtstexte"].as_array().map(Vec::len)), (200, Some(3)), "{r}");
     let (_, t) = i.account_mit("inhaber@example.com", reg(true)).await;
-    let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    let (_, a) = i.query("account.get", Some(&t), None, json!({})).await;
     let arten: Vec<(&str, &str)> = a["rechtstexte"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|x| (x["art"].as_str().unwrap(), x["version"].as_str().unwrap()))
+        .map(|x| (x["kind"].as_str().unwrap(), x["version"].as_str().unwrap()))
         .collect();
     assert_eq!(arten, [("agb", "1"), ("datenschutz", "2026-11")], "{a}");
-    assert_eq!(a["rechtstexte"][0]["angenommen_am"], "2026-03-02T09:00:00Z");
+    assert_eq!(a["rechtstexte"][0]["accepted_at"], "2026-03-02T09:00:00Z");
     assert_eq!(
         a["rechtstexte_offen"],
         json!([]),
@@ -2705,12 +2638,12 @@ async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version(
     let m = i
         .mandant(
             &t,
-            json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
         )
         .await;
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&t),
             Some(&m),
             json!({ "finanzamt": "Musterstadt" }),
@@ -2720,31 +2653,27 @@ async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version(
 
     // A new version of the terms.
     i.url = mit_texten(&i.app, texte("2")).await;
-    let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    let (_, a) = i.query("account.get", Some(&t), None, json!({})).await;
     assert_eq!(a["rechtstexte_offen"][0]["version"], "2", "{a}");
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&t),
             Some(&m),
             json!({ "finanzamt": "Musterstadt" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    let (s, r) = i.cmd("mandant.exportieren", Some(&t), Some(&m), json!({})).await;
+    let (s, r) = i.cmd("mandant.export", Some(&t), Some(&m), json!({})).await;
     assert_eq!(s, 200, "export stays open: {r}");
-    let annehmen = |v: &str| json!({ "texte": [{ "art": "agb", "version": v }] });
-    let (s, r) = i
-        .cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("1"))
-        .await;
+    let annehmen = |v: &str| json!({ "texts": [{ "kind": "agb", "version": v }] });
+    let (s, r) = i.cmd("account.accept_legal_texts", Some(&t), None, annehmen("1")).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    let (s, r) = i
-        .cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("2"))
-        .await;
+    let (s, r) = i.cmd("account.accept_legal_texts", Some(&t), None, annehmen("2")).await;
     assert_eq!(s, 200, "{r}");
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&t),
             Some(&m),
             json!({ "finanzamt": "Musterstadt" }),
@@ -2759,14 +2688,14 @@ async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version(
 async fn data_processing_agreement_is_asked_of_the_inhaber_of_a_business() {
     let mut i = start().await;
     i.url = mit_texten(&i.app, texte("1")).await;
-    let reg = json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "rechtstexte_angenommen": true });
+    let reg = json!({ "email": "inhaber@example.com", "password": PASSWORT, "rechtstexte_angenommen": true });
     let (_, t) = i.account_mit("inhaber@example.com", reg).await;
     let m = i.gmbh(&t, "Muster GmbH").await;
-    let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
-    assert_eq!(a["rechtstexte_offen"][0]["art"], "avv", "{a}");
+    let (_, a) = i.query("account.get", Some(&t), None, json!({})).await;
+    assert_eq!(a["rechtstexte_offen"][0]["kind"], "avv", "{a}");
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&t),
             Some(&m),
             json!({ "finanzamt": "Musterstadt" }),
@@ -2775,16 +2704,16 @@ async fn data_processing_agreement_is_asked_of_the_inhaber_of_a_business() {
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let (s, r) = i
         .cmd(
-            "account.rechtstexte_annehmen",
+            "account.accept_legal_texts",
             Some(&t),
             None,
-            json!({ "texte": [{ "art": "avv", "version": "1" }] }),
+            json!({ "texts": [{ "kind": "avv", "version": "1" }] }),
         )
         .await;
     assert_eq!(s, 200, "{r}");
     let (s, r) = i
         .cmd(
-            "stammdaten.setzen",
+            "master_data.set",
             Some(&t),
             Some(&m),
             json!({ "finanzamt": "Musterstadt" }),

@@ -27,7 +27,7 @@ async function uhr(page: Page, email: string, zeit: string, ziel: string) {
   await page.goto('about:blank')
   expect((await page.request.put('/dev/clock', { data: { time: zeit } })).status()).toBe(200)
   await page.clock.setFixedTime(new Date(zeit))
-  ok(await api(page.request, 'commands', 'sitzung.anmelden', { email, passwort: PASSWORT }))
+  ok(await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT }))
   await page.goto(ziel)
 }
 
@@ -36,10 +36,10 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
   await page.clock.setFixedTime(new Date(START))
   const { email, mandant } = await konto(page, { mandant: 'Fixkosten Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: 'Muster-Steuernummer' }, h))
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'geschaeftspartner.anlegen', { rollen: ['lieferant'], name: 'Muster Leasing GmbH', strasse: 'Leasingweg 1', plz: '12345', ort: 'Musterstadt' }, h))
-  const bank = await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Konto', iban: `DE00${'1'.padStart(18, '0')}`, anfangssaldo: '5000.00', eroeffnet_am: '2026-01-01' }, h)
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
+  ok(await api(page.request, 'commands', 'business_partner.create', { roles: ['lieferant'], name: 'Muster Leasing GmbH', street: 'Leasingweg 1', postal_code: '12345', city: 'Musterstadt' }, h))
+  const bank = await api(page.request, 'commands', 'bank_account.create', { name: 'Konto', iban: `DE00${'1'.padStart(18, '0')}`, anfangssaldo: '5000.00', eroeffnet_am: '2026-01-01' }, h)
   ok(bank)
 
   await page.goto('/#/ausgaben/wiederkehrend')
@@ -71,37 +71,37 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
   await uhr(page, email, '2026-05-01T09:00:00Z', '/#/ausgaben/wiederkehrend')
   await page.request.post('/dev/takt')
   await page.reload()
-  const fix = (await api(page.request, 'queries', 'fixkosten.liste', {}, h)).body.zeilen[0]
-  expect(fix.laeufe.map((l: { zustand: string }) => l.zustand)).toEqual(['erwartet', 'erwartet', 'erwartet'])
-  const journal = async () => (await api(page.request, 'queries', 'journal.liste', {}, h)).body.gesamt
+  const fix = (await api(page.request, 'queries', 'recurring_expense.list', {}, h)).body.rows[0]
+  expect(fix.laeufe.map((l: { state: string }) => l.state)).toEqual(['erwartet', 'erwartet', 'erwartet'])
+  const journal = async () => (await api(page.request, 'queries', 'journal.list', {}, h)).body.total
   expect(await journal()).toBe(0)
   await expect(zeile.getByRole('cell').nth(4)).toHaveText('3')
 
-  ok(await api(page.request, 'commands', 'bankumsaetze.einliefern', {
-    bankkonto_id: bank.body.bankkonto_id,
-    anfangssaldo: { betrag: '5000.00', datum: '2026-03-02' },
-    endsaldo: { betrag: '3810.00', datum: '2026-03-02' },
-    umsaetze: [{ buchungstag: '2026-03-02', betrag: '-1190.00', name: 'Muster Leasing GmbH', verwendungszweck: 'Dauerauftrag V-0001' }],
+  ok(await api(page.request, 'commands', 'bank_transaction.deliver', {
+    bank_account_id: bank.body.bank_account_id,
+    anfangssaldo: { amount: '5000.00', date: '2026-03-02' },
+    endsaldo: { amount: '3810.00', date: '2026-03-02' },
+    umsaetze: [{ buchungstag: '2026-03-02', amount: '-1190.00', name: 'Muster Leasing GmbH', verwendungszweck: 'Dauerauftrag V-0001' }],
   }, h))
   await page.reload()
   await expect(zeile.getByRole('cell').nth(4)).toHaveText('2')
   expect(await journal()).toBe(1)
-  ok(await api(page.request, 'commands', 'bankumsaetze.passende_zuordnen', {}, h))
+  ok(await api(page.request, 'commands', 'bank_transaction.assign_matching', {}, h))
   expect(await journal()).toBe(1)
   await a11y(page)
   if (isMobile) await keinQuerscrollen(page)
 
   // Another amount: nothing is linked; the Rückfrage of the Vorgang offers three answers.
-  ok(await api(page.request, 'commands', 'bankumsaetze.einliefern', {
-    bankkonto_id: bank.body.bankkonto_id,
-    anfangssaldo: { betrag: '3810.00', datum: '2026-04-02' },
-    endsaldo: { betrag: '2501.00', datum: '2026-04-02' },
-    umsaetze: [{ buchungstag: '2026-04-02', betrag: '-1309.00', name: 'Muster Leasing GmbH', verwendungszweck: 'V-0001 April' }],
+  ok(await api(page.request, 'commands', 'bank_transaction.deliver', {
+    bank_account_id: bank.body.bank_account_id,
+    anfangssaldo: { amount: '3810.00', date: '2026-04-02' },
+    endsaldo: { amount: '2501.00', date: '2026-04-02' },
+    umsaetze: [{ buchungstag: '2026-04-02', amount: '-1309.00', name: 'Muster Leasing GmbH', verwendungszweck: 'V-0001 April' }],
   }, h))
   expect(await journal()).toBe(1)
-  const eingang = (await api(page.request, 'queries', 'eingang.liste', {}, h)).body.zeilen as { vorgang_id: string; zeile?: string; frage?: string }[]
+  const eingang = (await api(page.request, 'queries', 'inbox.list', {}, h)).body.rows as { case_id: string; zeile?: string; question?: string }[]
   const v = eingang.find((z) => JSON.stringify(z).includes('1309'))!
-  await page.goto(`/#/eingang/${v.vorgang_id}`)
+  await page.goto(`/#/eingang/${v.case_id}`)
   const frage = page.getByRole('group', { name: 'Nächster Schritt' })
   await expect(frage).toContainText('weicht vom Vertrag ab')
   await expect(frage.getByRole('button', { name: 'Gehört nicht zur Serie' })).toBeVisible()

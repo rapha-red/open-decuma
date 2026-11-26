@@ -15,8 +15,8 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
         Freigabeklasse::Filing => "filing",
         Freigabeklasse::Money => "money",
         Freigabeklasse::ExternalCommunication => "external_communication",
-        Freigabeklasse::Sammelkorrektur => "sammelkorrektur",
-        Freigabeklasse::Einreichung => "einreichung",
+        Freigabeklasse::Sammelkorrektur => "bulk_correction",
+        Freigabeklasse::Einreichung => "submission",
     }
 }
 
@@ -24,10 +24,13 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
 #[schemars(rename = "SchluesselAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// What the key may do on its own; queries of the Mandant are always allowed.
+    #[serde(rename = "approval_classes")]
     pub freigabeklassen: Vec<Freigabeklasse>,
     #[serde(default)]
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<DateTime<Utc>>,
 }
 
@@ -68,7 +71,7 @@ async fn mitglied_rechte(ctx: &mut Ctx, account: Uuid) -> Result<Option<crate::r
 }
 
 impl Command for Anlegen {
-    const NAME: &'static str = "api_schluessel.anlegen";
+    const NAME: &'static str = "api_key.create";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.";
@@ -148,10 +151,14 @@ pub use decuma_commands::chain::Leer;
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Info {
     pub id: Uuid,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "approval_classes")]
     pub freigabeklassen: Vec<String>,
+    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<DateTime<Utc>>,
     pub widerrufen_am: Option<DateTime<Utc>>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
     /// aktiv, widerrufen or abgelaufen.
     pub status: String,
@@ -160,10 +167,10 @@ pub struct Info {
 }
 
 const SPALTEN: Spalten = Spalten {
-    text: &["bezeichnung"],
-    datum: Some("erstellt_am"),
+    text: &["name"],
+    datum: Some("created_at"),
     kategorien: &["status"],
-    sortierbar: &["bezeichnung", "erstellt_am", "gueltig_bis"],
+    sortierbar: &["name", "created_at", "valid_until"],
     csv: None,
 };
 
@@ -180,7 +187,7 @@ type Row = (
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "api_schluessel.liste";
+    const NAME: &'static str = "api_key.list";
     const DESCRIPTION: &'static str =
         "List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.";
     const KIND: Kind = Kind::Query;
@@ -247,7 +254,7 @@ pub struct IdPayload {
 pub struct Widerrufen;
 
 impl Command for Widerrufen {
-    const NAME: &'static str = "api_schluessel.widerrufen";
+    const NAME: &'static str = "api_key.revoke";
     const DESCRIPTION: &'static str =
         "Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).";
     const FUER_TEAM: bool = true;

@@ -17,7 +17,7 @@
   let error = $state<unknown>(null)
   $effect(() => {
     const p = abfrage()
-    query('bericht.uebersicht', p).then((x) => ((u = x), (kopf = { ...x.zeitraum, vergleich: x.vergleich ?? null })), (e) => (error = e))
+    query('report.overview', p).then((x) => ((u = x), (kopf = { ...x.period, vergleich: x.vergleich ?? null })), (e) => (error = e))
   })
   const phone = new MediaQuery('max-width: 760px')
   const q = $derived(route.query)
@@ -31,21 +31,21 @@
     u
       ? ([
           ['umsatz', u.kennzahlen.umsatz, href(`${B}/guv`, q)],
-          ['ergebnis', u.kennzahlen.ergebnis, href(`${B}/guv`, q)],
+          ['ergebnis', u.kennzahlen.result, href(`${B}/guv`, q)],
           ['liq', u.kennzahlen.liquiditaet, href(`${B}/liquiditaet`, q)],
-          ['ford', u.kennzahlen.offene_forderungen, href(`${B}/offene-posten`, { stichtag: u.zeitraum.bis, 'f.art': 'forderung' })],
+          ['ford', u.kennzahlen.offene_forderungen, href(`${B}/offene-posten`, { stichtag: u.period.bis, 'f.kind': 'forderung' })],
         ] as const)
       : [],
   )
   const delta = (k: Schemas['AuswertungKennzahl']) => (n(k.vergleich) ? `${n(k.veraenderung) >= 0 ? '+' : '−'}${Math.abs(Math.round((n(k.veraenderung) / Math.abs(n(k.vergleich))) * 1000) / 10).toLocaleString(document.documentElement.lang)} %` : `${n(k.veraenderung) > 0 ? '+' : ''}${geld(k.veraenderung)}`)
 
-  const mon = $derived(u?.monate ?? [])
+  const mon = $derived(u?.months ?? [])
   const maxM = $derived(Math.max(1, ...mon.map((m) => Math.max(n(m.ertrag), -n(m.aufwand)))))
   const maxL = $derived(Math.max(1, ...mon.map((m) => Math.abs(n(m.liquiditaet)))))
-  const inZ = (ym: string) => !!u && ym + '-01' >= u.zeitraum.von.slice(0, 8) + '01' && ym <= u.zeitraum.bis.slice(0, 7)
+  const inZ = (ym: string) => !!u && ym + '-01' >= u.period.von.slice(0, 8) + '01' && ym <= u.period.bis.slice(0, 7)
   const aufw = $derived(u?.groesste_aufwendungen ?? [])
   const maxA = $derived(Math.max(1, ...aufw.map((a) => Math.abs(n(a.wert)))))
-  type Klasse = { klasse: string; anzahl: number; summe: string }
+  type Klasse = { klasse: string; count: number; total: string }
   const alter = $derived((u?.offene_posten.altersklassen ?? []) as Klasse[])
   const ust = $derived(u?.umsatzsteuer ?? [])
   const maxU = $derived(Math.max(1, ...ust.map((x) => Math.abs(n(x.zahllast)))))
@@ -53,15 +53,15 @@
 
   /** The month a pointer or the keyboard is on: its values stand in the line below the chart. */
   let sel = $state<{ c: 'm' | 'l'; i: number } | null>(null)
-  const mText = (m: Schemas['AuswertungMonat']) => t('ch.monat.t', { month: langMonat(m.monat), a: geld(m.ertrag), b: geld(String(m.aufwand).replace(/^-/, '')), c: geld(m.ergebnis) })
-  const lText = (m: Schemas['AuswertungMonat']) => t('ch.liq.t', { month: langMonat(m.monat), a: geld(m.liquiditaet) })
+  const mText = (m: Schemas['AuswertungMonat']) => t('ch.monat.t', { month: langMonat(m.month), a: geld(m.ertrag), b: geld(String(m.aufwand).replace(/^-/, '')), c: geld(m.result) })
+  const lText = (m: Schemas['AuswertungMonat']) => t('ch.liq.t', { month: langMonat(m.month), a: geld(m.liquiditaet) })
 </script>
 
 <Refusal {error} />
 {#if !u && !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
 {#if u}
-  {#if !mon.some((m) => inZ(m.monat) && (n(m.ertrag) || n(m.aufwand)))}<p class="note hinweise" data-testid="uebersicht-leer">{t('ch.leer.zeitraum')}</p>{/if}
-  {#if u.hinweise.length}<p class="note hinweise">{u.hinweise.map((h) => h.text).join(' ')}</p>{/if}
+  {#if !mon.some((m) => inZ(m.month) && (n(m.ertrag) || n(m.aufwand)))}<p class="note hinweise" data-testid="uebersicht-leer">{t('ch.leer.zeitraum')}</p>{/if}
+  {#if u.notices.length}<p class="note hinweise">{u.notices.map((h) => h.text).join(' ')}</p>{/if}
   <div class="keys">
     {#each zahlen as [id, k, ziel] (id)}
       <a class="key" href={ziel} data-testid={'kz-' + id}>
@@ -80,26 +80,26 @@
       </figcaption>
       {#if phone.current}
         <ul class="hrows">
-          {#each mon as m (m.monat)}
-            <li><a class:in={inZ(m.monat)} href={monatHref(m.monat)}>
-              <span class="lab">{kurzMonat(m.monat)}</span>
+          {#each mon as m (m.month)}
+            <li><a class:in={inZ(m.month)} href={monatHref(m.month)}>
+              <span class="lab">{kurzMonat(m.month)}</span>
               <span class="two"><i class="hb e" style:width={w(n(m.ertrag), maxM)}></i><i class="hb a" style:width={w(n(m.aufwand), maxM)}></i></span>
-              <span class="num">{geld(m.ergebnis)}</span>
+              <span class="num">{geld(m.result)}</span>
             </a></li>
           {/each}
         </ul>
       {:else}
         <div class="plot" style:--n={mon.length}>
           <svg class="line" viewBox="0 0 {mon.length * 100} 100" preserveAspectRatio="none" aria-hidden="true">
-            <polyline points={mon.map((m, i) => `${i * 100 + 50},${100 - (Math.max(0, n(m.ergebnis)) / maxM) * 100}`).join(' ')} />
+            <polyline points={mon.map((m, i) => `${i * 100 + 50},${100 - (Math.max(0, n(m.result)) / maxM) * 100}`).join(' ')} />
           </svg>
-          {#each mon as m, i (m.monat)}
-            <a class="col" class:in={inZ(m.monat)} href={monatHref(m.monat)} onpointerenter={() => (sel = { c: 'm', i })} onfocus={() => (sel = { c: 'm', i })} aria-label={mText(m)}>
+          {#each mon as m, i (m.month)}
+            <a class="col" class:in={inZ(m.month)} href={monatHref(m.month)} onpointerenter={() => (sel = { c: 'm', i })} onfocus={() => (sel = { c: 'm', i })} aria-label={mText(m)}>
               <i class="vb e" style:height={w(n(m.ertrag), maxM)}></i><i class="vb a" style:height={w(n(m.aufwand), maxM)}></i>
             </a>
           {/each}
         </div>
-        <div class="axis small" style:--n={mon.length}>{#each mon as m (m.monat)}<span>{kurzMonat(m.monat)}</span>{/each}</div>
+        <div class="axis small" style:--n={mon.length}>{#each mon as m (m.month)}<span>{kurzMonat(m.month)}</span>{/each}</div>
         <p class="small read" aria-live="polite">{sel?.c === 'm' && mon[sel.i] ? mText(mon[sel.i]) : t('ch.hinweis')}</p>
       {/if}
     </figure>
@@ -108,17 +108,17 @@
       <figcaption><span class="label">{t('ch.liq.title')}</span></figcaption>
       {#if phone.current}
         <ul class="hrows">
-          {#each mon as m (m.monat)}
-            <li><a class:in={inZ(m.monat)} href={href(`${B}/liquiditaet`)}><span class="lab">{kurzMonat(m.monat)}</span><span class="two"><i class="hb e" style:width={w(n(m.liquiditaet), maxL)}></i></span><span class="num">{geld(m.liquiditaet)}</span></a></li>
+          {#each mon as m (m.month)}
+            <li><a class:in={inZ(m.month)} href={href(`${B}/liquiditaet`)}><span class="lab">{kurzMonat(m.month)}</span><span class="two"><i class="hb e" style:width={w(n(m.liquiditaet), maxL)}></i></span><span class="num">{geld(m.liquiditaet)}</span></a></li>
           {/each}
         </ul>
       {:else}
         <div class="plot one" style:--n={mon.length}>
-          {#each mon as m, i (m.monat)}
-            <a class="col" class:in={inZ(m.monat)} href={href(`${B}/liquiditaet`)} onpointerenter={() => (sel = { c: 'l', i })} onfocus={() => (sel = { c: 'l', i })} aria-label={lText(m)}><i class="vb e" style:height={w(n(m.liquiditaet), maxL)}></i></a>
+          {#each mon as m, i (m.month)}
+            <a class="col" class:in={inZ(m.month)} href={href(`${B}/liquiditaet`)} onpointerenter={() => (sel = { c: 'l', i })} onfocus={() => (sel = { c: 'l', i })} aria-label={lText(m)}><i class="vb e" style:height={w(n(m.liquiditaet), maxL)}></i></a>
           {/each}
         </div>
-        <div class="axis small" style:--n={mon.length}>{#each mon as m (m.monat)}<span>{kurzMonat(m.monat)}</span>{/each}</div>
+        <div class="axis small" style:--n={mon.length}>{#each mon as m (m.month)}<span>{kurzMonat(m.month)}</span>{/each}</div>
         <p class="small read" aria-live="polite">{sel?.c === 'l' && mon[sel.i] ? lText(mon[sel.i]) : mon.length ? lText(mon.at(-1)!) : ''}</p>
       {/if}
     </figure>
@@ -128,18 +128,18 @@
       <ul class="hrows">
         {#each aufw as a (a.konto)}
           <li><a href={href(`${B}/uebersicht/${a.konto}`, q)}>
-            <span class="lab long">{a.kategorie ?? a.bezeichnung}</span><span class="two"><i class="hb e" style:width={w(n(a.wert), maxA)}></i></span><span class="num">{geld(String(a.wert).replace(/^-/, ''))}</span>
+            <span class="lab long">{a.category ?? a.name}</span><span class="two"><i class="hb e" style:width={w(n(a.wert), maxA)}></i></span><span class="num">{geld(String(a.wert).replace(/^-/, ''))}</span>
           </a></li>
         {:else}<li class="quiet small">{t('ch.leer')}</li>{/each}
       </ul>
     </figure>
 
     <figure class="chart">
-      <figcaption><span class="label">{t('ch.op')} · {datum(u.zeitraum.bis)}</span></figcaption>
+      <figcaption><span class="label">{t('ch.op')} · {datum(u.period.bis)}</span></figcaption>
       <ul class="hrows">
         {#each alter as a (a.klasse)}
-          <li><a href={href(`${B}/offene-posten`, { stichtag: u.zeitraum.bis, 'f.altersklasse': a.klasse })}>
-            <span class="lab long">{t(`op.alter.${a.klasse}` as Key)}</span><span class="two"><i class="hb e" style:width={w(n(a.summe), Math.max(1, ...alter.map((x) => n(x.summe))))}></i></span><span class="num">{geld(a.summe)}</span>
+          <li><a href={href(`${B}/offene-posten`, { stichtag: u.period.bis, 'f.altersklasse': a.klasse })}>
+            <span class="lab long">{t(`op.alter.${a.klasse}` as Key)}</span><span class="two"><i class="hb e" style:width={w(n(a.total), Math.max(1, ...alter.map((x) => n(x.total))))}></i></span><span class="num">{geld(a.total)}</span>
           </a></li>
         {/each}
       </ul>

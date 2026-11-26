@@ -13,15 +13,15 @@
   import { FORMEN, type Rechtsform } from '../lib/mandant'
 
   let { neu }: { neu: boolean } = $props()
-  type M = Schemas['MandantKurz'] & { erstellt_am?: string }
+  type M = Schemas['MandantKurz'] & { created_at?: string }
   const zurueck = '#/konto/unternehmen'
   const trail: [string, string][] = [[t('konto.titel'), zurueck]]
   const arten: Schemas['Mandantenart'][] = ['juristische_person', 'personengesellschaft', 'natuerliche_person']
   const artLabel = (a: string) => t(`art.${a}` as Key)
   const cols: Col<M>[] = [
-    { key: 'anzeigename', label: t('feld.anzeigename'), sort: true, value: (m) => m.anzeigename },
+    { key: 'display_name', label: t('feld.anzeigename'), sort: true, value: (m) => m.display_name },
     { key: 'mandantenart', label: t('feld.mandantenart'), tip: t('feld.mandantenart.tip'), sort: true, options: arten.map((a) => [a, artLabel(a)]), value: (m) => artLabel(m.mandantenart) },
-    { key: 'erstellt_am', label: t('mandanten.angelegt'), sort: true, date: true, value: (m) => datum(m.erstellt_am) },
+    { key: 'created_at', label: t('mandanten.angelegt'), sort: true, date: true, value: (m) => datum(m.created_at) },
   ]
 
   let name = $state('')
@@ -41,8 +41,8 @@
     try {
       const natuerlich = art === 'natuerliche_person'
       const r = await command(
-        'mandant.anlegen',
-        { anzeigename: name.trim(), mandantenart: art, rechtsform: natuerlich || !form ? undefined : form, personen: natuerlich ? [{ vorname: vorname.trim(), nachname: nachname.trim() }] : [], kontenrahmen: natuerlich ? undefined : rahmen },
+        'mandant.create',
+        { display_name: name.trim(), mandantenart: art, rechtsform: natuerlich || !form ? undefined : form, persons: natuerlich ? [{ first_name: vorname.trim(), last_name: nachname.trim() }] : [], kontenrahmen: natuerlich ? undefined : rahmen },
         { idempotencyKey: key },
       )
       await laden()
@@ -85,15 +85,15 @@
     </form>
     {#snippet foot()}
       <a class="btn" href="#/konto/unternehmen/mandanten">{t('aktion.abbrechen')}</a>
-      <button class="btn primary" form="mandant-neu" disabled={busy}>{t('mandant.anlegen')}</button>
+      <button class="btn primary" form="mandant-neu" disabled={busy}>{t('mandant.create')}</button>
     {/snippet}
   </Sheet>
 {:else}
   <Sheet title={t('mandanten.titel')} close={zurueck} {trail}>
-    <Table label={t('mandanten.titel')} columns={cols} liste="mandant.liste" csv="mandanten.csv">
+    <Table label={t('mandanten.titel')} columns={cols} liste="mandant.list" csv="mandanten.csv">
       {#snippet actions(m)}
         {#if m.mandant_id === app.mandant?.mandant_id}<span class="quiet">{t('mandanten.aktiv')}</span>
-        {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.anzeigename}</span></button>{/if}
+        {:else}<button type="button" class="btn" onclick={() => (wechseln(m.mandant_id), go('/konto/unternehmen'))}>{t('mandanten.oeffnen')}<span class="sr"> {m.display_name}</span></button>{/if}
       {/snippet}
     </Table>
     {#snippet foot()}

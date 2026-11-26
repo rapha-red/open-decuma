@@ -406,12 +406,12 @@ questions() {
       ;;
     *) fail "--zugang is lokal, heimnetz or domain, not $ZUGANG." ;;
   esac
-  was=$(env_value DECUMA_ZEITZONE)
+  was=$(env_value DECUMA_TIME_ZONE)
   ask ZEITZONE "Zeitzone (the days the law means)?" "${was:-Europe/Berlin}"
-  case "$(env_value DECUMA_ABLAGE)" in s3://*) was=s3 ;; *) was=ordner ;; esac
+  case "$(env_value DECUMA_STORAGE)" in s3://*) was=s3 ;; *) was=ordner ;; esac
   ask ABLAGE "Belegablage: ordner (a Docker volume here) or s3?" "$was"
   if [ "$ABLAGE" = s3 ]; then
-    was=$(env_value DECUMA_ABLAGE)
+    was=$(env_value DECUMA_STORAGE)
     ask S3_BUCKET "S3 bucket?" "${was#s3://}"
     was=$(env_value AWS_ENDPOINT_URL)
     ask S3_ENDPOINT "S3 endpoint URL?" "${was:-https://s3.eu-central-1.amazonaws.com}"
@@ -461,12 +461,12 @@ ENV
     [ -n "$(env_value "$name")" ] || set_env "$name" "$(secret)"
   done
   # The key the instance encrypts stored secrets with (webhook secrets, invitation links to copy).
-  [ -n "$(env_value DECUMA_GEHEIMNIS_SCHLUESSEL)" ] ||
-    set_env DECUMA_GEHEIMNIS_SCHLUESSEL "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
+  [ -n "$(env_value DECUMA_SECRET_KEY)" ] ||
+    set_env DECUMA_SECRET_KEY "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
   set_env DECUMA_PUBLIC_URL "$PUBLIC_URL"
   set_env DECUMA_BIND "$BIND"
   set_env DECUMA_PORT "$PORT"
-  set_env DECUMA_ZEITZONE "$ZEITZONE"
+  set_env DECUMA_TIME_ZONE "$ZEITZONE"
   set_env COMPOSE_PROJECT_NAME "$PROJECT"
   write_email
   # A machine with less than 8 GB builds with two compile jobs, so the build does not run out of memory.
@@ -474,13 +474,13 @@ ENV
     set_env DECUMA_BUILD_JOBS 2
   fi
   if [ "$ABLAGE" = s3 ]; then
-    set_env DECUMA_ABLAGE "s3://$S3_BUCKET"
+    set_env DECUMA_STORAGE "s3://$S3_BUCKET"
     set_env AWS_ENDPOINT_URL "$S3_ENDPOINT"
     set_env AWS_REGION "$S3_REGION"
     set_env AWS_ACCESS_KEY_ID "$S3_KEY"
     set_env AWS_SECRET_ACCESS_KEY "$AWS_SECRET_ACCESS_KEY"
   else
-    for name in DECUMA_ABLAGE AWS_ENDPOINT_URL AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do unset_env "$name"; done
+    for name in DECUMA_STORAGE AWS_ENDPOINT_URL AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do unset_env "$name"; done
   fi
   if [ "$SMTP" = skip ]; then
     for name in DECUMA_SMTP_HOST DECUMA_SMTP_PORT DECUMA_SMTP_ENCRYPTION DECUMA_SMTP_USER DECUMA_SMTP_PASSWORD DECUMA_SMTP_FROM; do
@@ -503,12 +503,12 @@ ENV
 
 write_email() {
   if [ "$EMAIL" = skip ]; then
-    for name in DECUMA_EMAIL_DOMAIN DECUMA_EMAIL_EMPFANG DECUMA_EMAIL_PORT; do unset_env "$name"; done
+    for name in DECUMA_EMAIL_DOMAIN DECUMA_EMAIL_INBOUND DECUMA_EMAIL_PORT; do unset_env "$name"; done
     [ "$(env_value COMPOSE_FILE)" != compose.yaml:deploy/compose.email.yaml ] || unset_env COMPOSE_FILE
   else
     set_env DECUMA_EMAIL_DOMAIN "$EMAIL"
     # Inside the container the unprivileged server listens on 2525; deploy/compose.email.yaml publishes it.
-    set_env DECUMA_EMAIL_EMPFANG 0.0.0.0:2525
+    set_env DECUMA_EMAIL_INBOUND 0.0.0.0:2525
     set_env DECUMA_EMAIL_PORT "$EMAIL_PORT"
     set_env COMPOSE_FILE compose.yaml:deploy/compose.email.yaml
   fi
@@ -553,14 +553,14 @@ finish() {
     say "  }"
   fi
   say ""
-  link_command="docker compose exec decuma decuma einrichtungslink"
+  link_command="docker compose exec decuma decuma setup-link"
   if eingerichtet; then
-    say "This install has accounts already. A forgotten password, without SMTP: docker compose exec decuma decuma zugang-zuruecksetzen <e-mail>"
+    say "This install has accounts already. A forgotten password, without SMTP: docker compose exec decuma decuma reset-access <e-mail>"
   elif [ -t 1 ] && tty_available; then
     # Only to a terminal: in a log, the link would let whoever reads it create the first account.
     say "To create the first account, open this one-time link in your browser. Anyone who has it can use it, once:"
     # Not piped: the command checks that its own output is a terminal.
-    compose exec decuma decuma einrichtungslink || say "The link could not be made (the reason is above). Make one with: $link_command"
+    compose exec decuma decuma setup-link || say "The link could not be made (the reason is above). Make one with: $link_command"
   else
     say "To create the first account, make a one-time link in this folder, in a terminal, and open it in your browser:"
     say "  $link_command"
