@@ -86,7 +86,7 @@ pub struct MitbenutzungEingabe {
 pub struct WirtschaftsgutEingabe {
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
     pub selbstaendig_nutzbar: bool,
-    /// The kind of the asset (anlage.arten): it decides Konto, balance sheet item and Abschreibung;
+    /// The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
     /// asked when the asset is activated.
     #[serde(default)]
     #[serde(rename = "kind")]
@@ -1326,7 +1326,7 @@ pub(crate) async fn erfassen(
         .await?;
         ctx.warn(
             "wertabgabe_geplant",
-            &format!("The private use is an unentgeltliche Wertabgabe of {} per month from {} for {} months (wertabgabe.buchen books each month).", w.je_monat(), w.erster_monat.format("%Y-%m"), w.monate),
+            &format!("The private use is an unentgeltliche Wertabgabe of {} per month from {} for {} months (wertabgabe.post books each month).", w.je_monat(), w.erster_monat.format("%Y-%m"), w.monate),
             &format!("Die private Nutzung ist eine unentgeltliche Wertabgabe von {} je Monat ab {} für {} Monate; sie wird je Monat gebucht.", DE.eur(w.je_monat()), DE.monat(w.erster_monat), w.monate),
         );
     }

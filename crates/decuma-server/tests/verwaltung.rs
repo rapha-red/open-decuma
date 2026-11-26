@@ -3004,7 +3004,7 @@ async fn ausloeser_aus_den_buechern() {
         .q(
             &t,
             &m,
-            "geschaeftspartner.kuenstler_lesen",
+            "business_partner.get_kuenstler",
             json!({ "business_partner_id": &ids[1] }),
         )
         .await;

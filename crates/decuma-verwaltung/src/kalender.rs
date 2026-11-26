@@ -574,7 +574,7 @@ pub struct PartnerPayload {
 pub struct KuenstlerLesen;
 
 impl Command for KuenstlerLesen {
-    const NAME: &'static str = "geschaeftspartner.kuenstler_lesen";
+    const NAME: &'static str = "business_partner.get_kuenstler";
     const DESCRIPTION: &'static str = "Whether a Geschäftspartner is marked as Künstler or Publizist for the Künstlersozialabgabe, and its legal form when given.";
     const KIND: Kind = Kind::Query;
     type Payload = PartnerPayload;

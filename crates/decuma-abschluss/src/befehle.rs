@@ -563,7 +563,7 @@ pub struct AnlageNeu {
     /// Computerhardware and Software with one year: the whole amount in the first year.
     #[serde(default)]
     pub voll_im_ersten_jahr: bool,
-    /// The kind of the rule data abschluss anlagearten (anlage.arten); else the kind of the Konto
+    /// The kind of the rule data abschluss anlagearten (asset.kinds); else the kind of the Konto
     /// of the purchase where only one kind has it.
     #[serde(default)]
     #[serde(rename = "kind")]
@@ -1276,7 +1276,7 @@ pub struct Anlagearten {
 pub struct AnlageArten;
 
 impl Command for AnlageArten {
-    const NAME: &'static str = "anlage.arten";
+    const NAME: &'static str = "asset.kinds";
     const DESCRIPTION: &'static str = "The kinds of an asset a capture or an entry of the Anlagenverzeichnis names: Konto, Konto of the Abschreibung, how it is written off, the proposed useful life with its origin.";
     const KIND: Kind = Kind::Query;
     type Payload = ArtenPayload;
@@ -1323,7 +1323,7 @@ pub struct FertigstellenPayload {
 pub struct AnlageFertigstellen;
 
 impl Command for AnlageFertigstellen {
-    const NAME: &'static str = "anlage.fertigstellen";
+    const NAME: &'static str = "asset.complete";
     const DESCRIPTION: &'static str = "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FertigstellenPayload;

@@ -114,7 +114,7 @@
     sheetError = null
     try {
       const ohne = arten.find((k) => k.schluessel === feArt)?.jahre == null
-      await command('anlage.fertigstellen', { anlage_id: a.anlage_id, datum: feDatum, art: feArt, ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}) })
+      await command('asset.complete', { anlage_id: a.anlage_id, datum: feDatum, art: feArt, ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}) })
       toast(t('av6.fertig.done'))
       neu++
     } catch (err) {
@@ -158,13 +158,13 @@
       () => (vorschlaege = []),
     )
   })
-  type Art = QueryResult<'anlage.arten'>['arten'][number]
+  type Art = QueryResult<'asset.kinds'>['arten'][number]
   let arten = $state<Art[]>([])
   /** The kinds decide which fields the sheet asks: nothing of them before they are loaded. */
   let artenGeladen = $state(false)
   $effect(() => {
     if (s[2] === 'neu' || a)
-      query('anlage.arten', {}).then(
+      query('asset.kinds', {}).then(
         (r) => ((arten = r.arten), (artenGeladen = true)),
         () => ((arten = []), (artenGeladen = true)),
       )

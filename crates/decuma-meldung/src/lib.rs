@@ -483,7 +483,7 @@ pub(crate) async fn berechnen(
             ok: false,
             text: tx(
                 ctx.sprache,
-                format!("The unentgeltliche Wertabgabe of {was} for {m} is not booked yet; book it first (wertabgabe.buchen)."),
+                format!("The unentgeltliche Wertabgabe of {was} for {m} is not booked yet; book it first (wertabgabe.post)."),
                 format!("Die unentgeltliche Wertabgabe für {was} im {} ist noch nicht gebucht; buche sie zuerst.", Sprache::De.monat(*m)),
             ),
         });

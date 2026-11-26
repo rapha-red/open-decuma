@@ -83,7 +83,7 @@ pub struct Leer {}
 pub struct WertabgabeListe;
 
 impl Command for WertabgabeListe {
-    const NAME: &'static str = "wertabgabe.liste";
+    const NAME: &'static str = "wertabgabe.list";
     const DESCRIPTION: &'static str = "The unentgeltliche Wertabgaben of objects used privately: cost, private share, months, the amount per month and the months booked.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -127,7 +127,7 @@ pub fn monatsende(m: NaiveDate) -> NaiveDate {
 pub struct WertabgabeBuchen;
 
 impl Command for WertabgabeBuchen {
-    const NAME: &'static str = "wertabgabe.buchen";
+    const NAME: &'static str = "wertabgabe.post";
     const DESCRIPTION: &'static str = "Book the unentgeltliche Wertabgabe of every month that has ended up to bis (default today) and is not booked: one Buchung per month on its last day, with the calculation as Eigenbeleg.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Buchen;

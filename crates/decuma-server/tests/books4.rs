@@ -2707,7 +2707,7 @@ async fn books6_anlagearten_im_bau_und_teil() {
         .await;
     assert!(ib["years"].is_null(), "{ib}");
     let f = i
-        .ok(&t, &m, "anlage.fertigstellen", json!({ "anlage_id": ib["anlage_id"], "date": "2026-10-10", "kind": "maschine", "years": 13, "origin": "tabelle", "rationale": "AfA-Tabelle AV 5.23" }))
+        .ok(&t, &m, "asset.complete", json!({ "anlage_id": ib["anlage_id"], "date": "2026-10-10", "kind": "maschine", "years": 13, "origin": "tabelle", "rationale": "AfA-Tabelle AV 5.23" }))
         .await;
     assert_eq!(
         (f["konto"].as_str(), f["years"].as_i64()),
@@ -2792,7 +2792,7 @@ async fn books6_wertabgabe_je_monat() {
             .any(|p| p["code"] == "wertabgabe_offen" && p["ok"] == false),
         "{april}"
     );
-    let g = i.ok(&t, &m, "wertabgabe.buchen", json!({})).await;
+    let g = i.ok(&t, &m, "wertabgabe.post", json!({})).await;
     assert_eq!(g["posted"].as_array().unwrap().len(), 1, "{g}");
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "81").await["gemeldet"], json!("6"));
     let april = i

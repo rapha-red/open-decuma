@@ -60,7 +60,7 @@
     query('business_partner.get', { business_partner_id: id! }).then(
       (r) => {
         if (gesucht !== id) return
-        if (rolle === 'lieferant') query('geschaeftspartner.kuenstler_lesen', { geschaeftspartner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.art ?? 'natuerliche_person' }), () => {})
+        if (rolle === 'lieferant') query('business_partner.get_kuenstler', { geschaeftspartner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.art ?? 'natuerliche_person' }), () => {})
         p = r as typeof p
         f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.kundenart ?? 'unternehmer' }
       },

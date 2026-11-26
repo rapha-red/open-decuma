@@ -98,8 +98,8 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Abgang der Anlage erfasst",
     ),
     ("asset.create", "Asset added", "Anlage angelegt"),
-    ("anlage.fertigstellen", "Asset completed", "Anlage fertiggestellt"),
-    ("wertabgabe.buchen", "Wertabgabe booked", "Wertabgabe gebucht"),
+    ("asset.complete", "Asset completed", "Anlage fertiggestellt"),
+    ("wertabgabe.post", "Wertabgabe booked", "Wertabgabe gebucht"),
     (
         "asset.update_useful_life",
         "Useful life changed",
