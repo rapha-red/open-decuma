@@ -63,3 +63,57 @@ sv = { krankenversicherung = "pflicht", rentenversicherung = true, arbeitslosenv
 [fall.erwartet_ablehnung]
 code = "validation"
 enthaelt = "kinderlos"
+
+# The Zuschuss of the employer to a berufsständische Versorgungseinrichtung (§ 172a SGB VI) is paid
+# out with the net pay (§ 1 Abs. 2 Nr. 5 and 7 EBV: Auszahlungsbetrag = Nettoentgelt plus the
+# Arbeitgeberanteil to the Versorgungseinrichtung) and is a cost of the employer; the run left it out
+# of the payout, the total cost and the Buchungen (audit of lohn-a). kb case sv-022: 5,000 euro,
+# contribution 930, Zuschuss 465 tax-free, Lohnsteuer 782.41 (Fall B), employee shares 622.50.
+[[fall]]
+id = "lohn.monat.zuschuss_versorgungseinrichtung"
+titel = "Angestellte im Versorgungswerk, Zuschuss in Auszahlung und Buchungen"
+klasse = "Mitglied einer berufsständischen Versorgungseinrichtung im Lohnlauf"
+quelle_kb = "lohn/sozialversicherung-beitraege.md#Mitglieder berufsständischer Versorgungseinrichtungen"
+norm = "§ 172a SGB VI; § 3 Nr. 62 EStG; § 1 Abs. 2 Nr. 5 und 7 EBV"
+norm_url = "https://www.gesetze-im-internet.de/sgb_6/__172a.html"
+[fall.gegeben]
+art = "monat"
+land = "NW"
+[[fall.gegeben.personen]]
+nr = 1
+art = "angestellte"
+arbeitslohn = "5000.00"
+lohnsteuer = { steuerklasse = 1 }
+sv = { krankenversicherung = "pflicht", rentenversicherung = false, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, berufsstaendisch = true, beitrag_versorgungseinrichtung = "930.00" }
+einzugsstelle = "Beispiel-Kasse"
+umlagen = { u1_pflichtig = true, satz_u1 = "2.00", satz_u2 = "0.50" }
+[fall.erwartet]
+lohnsteuer = "782.41"
+nettolohn = "3595.09"
+auszahlung = "4060.09"
+gesamtkosten = "6190.00"
+verbindlichkeiten_lohn_gehalt = "4060.09"
+gesetzliche_soziale_aufwendungen = "1190.00"
+
+# Only the Zuschuss up to half the contribution is tax-free (§ 3 Nr. 62 Satz 3 EStG); the excess
+# would be taxable pay, which the run does not compute: refused, the contribution is asked.
+[[fall]]
+id = "lohn.monat.zuschuss_versorgungseinrichtung_steuerpflichtig_abgelehnt"
+titel = "Zuschuss über der Hälfte des Beitrags an das Versorgungswerk"
+klasse = "steuerpflichtiger Teil des Zuschusses zur berufsständischen Versorgung"
+quelle_kb = "lohn/sozialversicherung-beitraege.md#Mitglieder berufsständischer Versorgungseinrichtungen"
+norm = "§ 3 Nr. 62 Satz 2 Buchst. c und Satz 3 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__3.html"
+[fall.gegeben]
+art = "monat"
+land = "NW"
+[[fall.gegeben.personen]]
+nr = 1
+art = "angestellte"
+arbeitslohn = "5000.00"
+lohnsteuer = { steuerklasse = 1 }
+sv = { krankenversicherung = "pflicht", rentenversicherung = false, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, berufsstaendisch = true, beitrag_versorgungseinrichtung = "600.00" }
+einzugsstelle = "Beispiel-Kasse"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "Versorgungseinrichtung"

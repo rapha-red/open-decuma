@@ -1026,7 +1026,46 @@ pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, Strin
                 .clone()
                 .try_into()
                 .map_err(|x| format!("{x}"))?;
-            Some(monat::abrechnen(w, s(g, "land").ok_or("land")?, &personen).map(|m| m.abrechnungen[0].lohnsteuer))
+            let e = f.erwartet.as_ref();
+            return match monat::abrechnen(w, s(g, "land").ok_or("land")?, &personen) {
+                Err(x) => crate::ablehnung_pruefen(f, &x).map(|_| crate::Gedeckt::new()),
+                Ok(_) if f.erwartet_ablehnung.is_some() => Err("computed, expected a refusal".into()),
+                Ok(m) => {
+                    let (e, a, mut diff) = (e.ok_or("erwartet")?, &m.abrechnungen[0], vec![]);
+                    let buchung = |fu, soll| {
+                        m.buchungen
+                            .iter()
+                            .filter(|z| z.funktion == fu && z.soll == soll)
+                            .map(|z| z.betrag)
+                            .sum::<Decimal>()
+                    };
+                    for (k, ist) in [
+                        ("lohnsteuer", a.lohnsteuer),
+                        ("nettolohn", a.nettolohn),
+                        ("auszahlung", a.auszahlung),
+                        ("gesamtkosten", a.gesamtkosten),
+                        (
+                            "verbindlichkeiten_lohn_gehalt",
+                            buchung(monat::Funktion::VerbindlichkeitenLohnGehalt, false),
+                        ),
+                        (
+                            "gesetzliche_soziale_aufwendungen",
+                            buchung(monat::Funktion::GesetzlicheSozialeAufwendungen, true),
+                        ),
+                    ] {
+                        vergleich(&mut diff, e, k, ist);
+                    }
+                    let saldo: Decimal = m
+                        .buchungen
+                        .iter()
+                        .map(|z| if z.soll { z.betrag } else { -z.betrag })
+                        .sum();
+                    if !saldo.is_zero() {
+                        diff.push(format!("Buchungen do not balance: {saldo}"));
+                    }
+                    ergebnis(diff).map(|_| crate::Gedeckt::new())
+                }
+            };
         }
         Some("lohnsteuer") => {
             let m: Merkmale = g

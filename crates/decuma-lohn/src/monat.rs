@@ -119,7 +119,11 @@ pub struct Abrechnung {
     pub arbeitnehmeranteil: Decimal,
     pub arbeitgeberanteil: Decimal,
     pub umlagen: Decimal,
+    /// Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge.
     pub nettolohn: Decimal,
+    /// Auszahlungsbetrag (§ 1 Abs. 2 Nr. 7 EBV): the Nettoentgelt plus the employer's Zuschuss to a
+    /// berufsständische Versorgungseinrichtung (Nr. 5); owed to the person.
+    pub auszahlung: Decimal,
     pub gesamtkosten: Decimal,
     /// Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale).
     pub minijob: Option<crate::minijob::MinijobErgebnis>,
@@ -249,6 +253,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
                 arbeitgeberanteil: m.krankenversicherung_pauschal + m.rentenversicherung_arbeitgeber,
                 umlagen: m.umlage_u1 + m.umlage_u2 + m.insolvenzgeldumlage,
                 nettolohn: m.auszahlung,
+                auszahlung: m.auszahlung,
                 gesamtkosten: m.gesamtkosten,
                 minijob: Some(m),
                 uebergangsbereich: None,
@@ -352,6 +357,23 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         let an = b.summe_arbeitnehmer();
         let ag = b.summe_arbeitgeber_beitraege();
         let um = b.summe_umlagen();
+        // § 172a SGB VI: the Zuschuss to the berufsständische Versorgungseinrichtung is paid with
+        // the net pay (§ 1 Abs. 2 Nr. 5, 7 EBV). Tax-free only up to half the contribution (§ 3
+        // Nr. 62 Satz 3 EStG); a taxable rest would change the Lohnsteuer and is not settled yet.
+        let versorgung = match b.zuschuss_versorgung {
+            Some((z, frei)) if frei < z => {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("Person {}: the employer's Zuschuss of {z} euro to the berufsständische Versorgungseinrichtung exceeds half the monthly contribution; a taxable part is not settled yet.", p.nr),
+                )
+                .de(format!("Person {}: Der Zuschuss von {z} Euro zur berufsständischen Versorgungseinrichtung ist höher als die Hälfte des Monatsbeitrags; ein steuerpflichtiger Teil wird noch nicht abgerechnet.", p.nr))
+                .next("Enter the monthly contribution to the Versorgungseinrichtung (beitrag_versorgungseinrichtung), or settle this person outside the product for now.")
+                .next_de("Monatsbeitrag an die Versorgungseinrichtung eintragen oder diese Person vorerst außerhalb des Produkts abrechnen"));
+            }
+            Some((z, _)) => z,
+            None => Decimal::ZERO,
+        };
+        let netto = p.arbeitslohn - lst - solz - kist - an;
         abrechnungen.push(Abrechnung {
             nr: p.nr,
             brutto: p.arbeitslohn,
@@ -364,8 +386,9 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             arbeitnehmeranteil: an,
             arbeitgeberanteil: ag,
             umlagen: um,
-            nettolohn: p.arbeitslohn - lst - solz - kist - an,
-            gesamtkosten: p.arbeitslohn + ag + um,
+            nettolohn: netto,
+            auszahlung: netto + versorgung,
+            gesamtkosten: p.arbeitslohn + ag + um + versorgung,
             beitraege: b,
             minijob: None,
             uebergangsbereich,
@@ -490,6 +513,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         summe_r(|a| a.nettolohn),
         "Nettolöhne",
     );
+    let versorgung = summe_r(|a| a.auszahlung - a.nettolohn);
     let ag = summe_r(|a| a.arbeitgeberanteil + a.umlagen);
     z(
         2,
@@ -505,6 +529,20 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         ag,
         "Arbeitgeberanteile und Umlagen",
     );
+    // kb lohn/lohnkonten-skr03-skr04.md names no Konto of its own for the Zuschuss (§ 172a SGB VI):
+    // posted with the employer's shares under soziale Abgaben, owed to the person with the net pay.
+    for (soll, f) in [
+        (true, Funktion::GesetzlicheSozialeAufwendungen),
+        (false, Funktion::VerbindlichkeitenLohnGehalt),
+    ] {
+        z(
+            2,
+            soll,
+            f,
+            versorgung,
+            "Zuschuss berufsständische Versorgungseinrichtung",
+        );
+    }
     buchungen.extend(minijob_zeilen);
     Ok(Monat {
         abrechnungen,

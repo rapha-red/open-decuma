@@ -22,7 +22,7 @@
   let stand = $state<Schemas['LohnEinstellungen'] | null>(null)
   let error = $state<unknown>(null)
   let fehler = $state<unknown>(null)
-  const f = $state({ gueltig_ab: heute(), land: '', u1: false, zeitraum: '', finanzamt: '', steuernummer: '', iban: '', bnr: '', minijob: false })
+  const f = $state({ gueltig_ab: heute(), land: '', u1: false, zeitraum: '', finanzamt: '', steuernummer: '', iban: '', bnr: '', minijob: false, sofort: '', uv: '', schaetzung: '' })
   // The reports for the SV-Meldeportal of this year, the yearly ones under Jahresende.
   const jahr = +heute().slice(0, 4)
   let sv = $state<Schemas['SvMeldung'][]>([])
@@ -61,6 +61,9 @@
         iban: e?.finanzamt_iban ?? '',
         bnr: e?.betriebsnummer ?? '',
         minijob: e?.minijob_lastschriftmandat ?? false,
+        sofort: e?.sofortmeldung_branch == null ? '' : e.sofortmeldung_branch ? 'ja' : 'nein',
+        uv: e?.uv_unternehmensnummer ?? '',
+        schaetzung: e?.contribution_estimate ?? '',
       })
       zeilen = (await query('lohnsteuer_anmeldung.liste', {})).zeilen
       await svLaden()
@@ -85,6 +88,9 @@
           finanzamt_iban: f.iban.trim() || null,
           betriebsnummer: f.bnr.trim() || null,
           minijob_lastschriftmandat: f.minijob,
+          sofortmeldung_branch: f.sofort ? f.sofort === 'ja' : null,
+          uv_unternehmensnummer: f.uv.trim() || null,
+          contribution_estimate: (f.schaetzung || null) as Schemas['ContributionEstimateProcedure'] | null,
         },
       })
       toast(t('lohn.e.gespeichert'))
@@ -173,6 +179,12 @@
     <label class="check"><input type="checkbox" bind:checked={f.u1} /> <span>{t('lohn.e.u1')}</span></label>
     <label class="field"><span>{t('lohn.e.bnr')}</span><input class="mono" bind:value={f.bnr} inputmode="numeric" maxlength="8" autocomplete="off" /></label>
     <label class="check"><input type="checkbox" bind:checked={f.minijob} /> <span>{t('lohn.e.minijob_lastschrift')}</span></label>
+    <label class="field"><span>{t('lohn.e.uv')}</span><input class="mono" bind:value={f.uv} autocomplete="off" data-testid="uv-nr" /></label>
+    <p class="small quiet">{t('lohn.e.uv.zeile')}</p>
+    <label class="field"><span>{t('lohn.e.sofort')}</span><select bind:value={f.sofort} data-testid="sofort"><option value="">{t('lohn.e.sofort.offen')}</option><option value="ja">{t('lohn.e.sofort.ja')}</option><option value="nein">{t('lohn.e.sofort.nein')}</option></select></label>
+    <p class="small quiet">{t('lohn.e.sofort.zeile')}</p>
+    <label class="field"><span>{t('lohn.e.schaetzung')}</span><select bind:value={f.schaetzung} data-testid="schaetzung"><option value="">{t('lohn.e.schaetzung.keine')}</option>{#each ['expected_amount', 'previous_month'] as const as v (v)}<option value={v}>{t(`lohn.e.schaetzung.${v}`)}</option>{/each}</select></label>
+    <p class="small quiet">{t('lohn.e.schaetzung.zeile')}</p>
     <fieldset class="bst">
       <legend class="label">{t('lb.titel')}</legend>
       <p class="small">{t('lohn.e.eine')}</p>

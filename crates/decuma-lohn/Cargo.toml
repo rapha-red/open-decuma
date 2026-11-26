@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", features = ["serde"] }
+decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
@@ -20,5 +21,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 
 [dev-dependencies]
+toml = "1.2.2"
 sha2 = "0.11.1"
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }

@@ -416,7 +416,7 @@ async fn ablehnungen() {
             "art": "geschaeftsfuehrer", "beginn": "2026-03-16", "arbeitslohn": "4000.00",
             "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-03-16",
             "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
-            "status_herkunft": "bescheid" } }),
+            "status_herkunft": "bescheid", "statusfeststellung": { "date": "2026-02-01", "beschaeftigter": false } } }),
     )
     .await;
     let (s, r) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-03" })).await;
@@ -545,6 +545,353 @@ async fn minijob_lauf() {
         (kz("86"), kz("42"), kz("83")),
         (json!("1"), json!("0"), json!("0")),
         "{la}"
+    );
+    i.ende().await;
+}
+
+/// A new state of a person with the master data the documents need (§ 1 EBV, § 4 LStDV).
+async fn stammdaten_ergaenzen(i: &I, t: &str, m: &str, id: &str, geburt: &str) {
+    let (_, l) = i.q(t, m, "arbeitnehmer.liste", json!({})).await;
+    let mut s = l["arbeitnehmer"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["arbeitnehmer_id"] == id)
+        .unwrap()["staende"][0]["stand"]
+        .clone();
+    s["postal_address"] = json!("Musterweg 2, 12345 Musterstadt");
+    s["geburtsdatum"] = json!(geburt);
+    s["versicherungsnummer"] = json!("12 010190 M 001"); // leakguard: allow
+    s["identifikationsnummer"] = json!("01234567890"); // leakguard: allow
+    i.ok(
+        t,
+        m,
+        "arbeitnehmer.aendern",
+        json!({ "arbeitnehmer_id": id, "gueltig_ab": "2026-01-02", "stand": s }),
+    )
+    .await;
+}
+
+async fn herunterladen(i: &I, t: &str, m: &str, hash: &str) -> Vec<u8> {
+    let r = i
+        .http
+        .get(format!("{}/v1/dateien/{hash}", i.url))
+        .bearer_auth(t)
+        .header("decuma-mandant", m)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    r.bytes().await.unwrap().to_vec()
+}
+
+/// #133 blocks 2 and 5: the keys on the person sheet; every item of § 1 EBV that applies is in the
+/// stored Entgeltbescheinigung and filled, every item that does not apply is absent (kb
+/// lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, "Entgeltbescheinigung"); the PDF is the same
+/// file on every download; the Lohnkonto carries its retention; the database refuses to delete
+/// what a run stored; a correction keeps the old documents, marked as replaced.
+#[tokio::test]
+async fn dokumente_und_schluessel() {
+    let i = start("2026-02-10T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (gf, anna) = muster(&i, &t, &m).await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" }),
+    )
+    .await;
+    stammdaten_ergaenzen(&i, &t, &m, &anna, "1990-01-01").await;
+    stammdaten_ergaenzen(&i, &t, &m, &gf, "1970-01-01").await;
+
+    // Keys: derived, shown; none for a Geschäftsführer without SV duty.
+    let (_, l) = i.q(&t, &m, "arbeitnehmer.liste", json!({})).await;
+    let keys = |id: &str| {
+        l["arbeitnehmer"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["arbeitnehmer_id"] == id)
+            .unwrap()["staende"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["keys"]
+            .clone()
+    };
+    assert_eq!(
+        keys(&anna),
+        json!({ "beitragsgruppe": "1-1-1-1", "person_group": "101", "person_group_proposal": true })
+    );
+    assert_eq!(keys(&gf), Value::Null);
+
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "lohnlauf.abrechnen",
+            json!({ "monat": "2026-01", "lohnzahlung": "2026-01-30" }),
+        )
+        .await;
+    assert!(
+        !codes(&r).contains(&"entgeltbescheinigung_unvollstaendig".into()),
+        "{r}"
+    );
+
+    // § 1 EBV item by item: (provision, applies to Anna, applies to the Geschäftsführer).
+    let liste = [
+        ("§ 1 Abs. 1 Nr. 1 EBV", true, true),
+        ("§ 1 Abs. 1 Nr. 2 EBV", true, true),
+        ("§ 1 Abs. 1 Nr. 3 EBV", true, false),
+        ("§ 1 Abs. 1 Nr. 4 EBV", true, true),
+        ("§ 1 Abs. 1 Nr. 5 EBV", false, false),
+        ("§ 1 Abs. 1 Nr. 6 EBV", true, true),
+        ("§ 1 Abs. 1 Nr. 7 EBV", true, true),
+        ("§ 1 Abs. 1 Nr. 8 EBV", true, false),
+        ("§ 1 Abs. 1 Nr. 9 EBV", true, false),
+        ("§ 1 Abs. 1 Nr. 10 EBV", false, false),
+        ("§ 1 Abs. 1 Nr. 11 EBV", false, false),
+        ("§ 1 Abs. 2 Nr. 1 EBV", true, true),
+        ("§ 1 Abs. 2 Nr. 2 EBV", true, true),
+        ("§ 1 Abs. 2 Nr. 3 EBV", true, true),
+        ("§ 1 Abs. 2 Nr. 4 EBV", true, true),
+        ("§ 1 Abs. 2 Nr. 5 EBV", false, false),
+        ("§ 1 Abs. 2 Nr. 6 EBV", false, false),
+        ("§ 1 Abs. 2 Nr. 7 EBV", true, true),
+    ];
+    let mut hashes = vec![];
+    for (id, anna_) in [(&anna, true), (&gf, false)] {
+        let (s, eb) = i
+            .q(
+                &t,
+                &m,
+                "entgeltbescheinigung.get",
+                json!({ "arbeitnehmer_id": id, "monat": "2026-01" }),
+            )
+            .await;
+        assert_eq!(s, 200, "{eb}");
+        let items = eb["items"].as_array().unwrap();
+        for (nr, a, g) in liste {
+            let da: Vec<&Value> = items.iter().filter(|x| x["provision"] == nr).collect();
+            assert_eq!(!da.is_empty(), if anna_ { a } else { g }, "{nr} {eb}");
+            assert!(da.iter().all(|x| !x["value"].as_str().unwrap().is_empty()), "{nr} {eb}");
+        }
+        let wert = |label: &str| items.iter().find(|x| x["label"] == label).unwrap()["value"].clone();
+        if anna_ {
+            // The amounts of the kb example (lohn/beispiel-muster-gmbh-lohn-2026.md).
+            assert_eq!(
+                (
+                    wert("Nettoentgelt"),
+                    wert("Auszahlungsbetrag"),
+                    wert("Beitragsgruppenschlüssel")
+                ),
+                (json!("3059.68"), json!("3059.68"), json!("1-1-1-1"))
+            );
+        }
+        let pdf = herunterladen(&i, &t, &m, eb["file"]["hash"].as_str().unwrap()).await;
+        assert!(pdf.starts_with(b"%PDF"));
+        assert_eq!(
+            pdf,
+            herunterladen(&i, &t, &m, eb["file"]["hash"].as_str().unwrap()).await
+        );
+        hashes.push(eb["file"]["hash"].clone());
+    }
+
+    let (_, k) = i
+        .q(
+            &t,
+            &m,
+            "lohnkonto.lesen",
+            json!({ "arbeitnehmer_id": anna, "jahr": 2026 }),
+        )
+        .await;
+    assert_eq!(k["retain_until"], "2032-12-31", "{k}");
+    assert_eq!(k["zeilen"][0]["lohnsteuerabzugsmerkmale"]["steuerklasse"], 1, "{k}");
+    assert!(k["file"]["hash"].is_string() && k["postal_address"].is_string(), "{k}");
+
+    // The database refuses deleting what a run stored (insert-only: the deletion lock).
+    let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
+    assert!(sqlx::query("delete from lohn_dokument").execute(&pool).await.is_err());
+    assert!(sqlx::query("delete from lohnlauf").execute(&pool).await.is_err());
+
+    // A correction keeps the documents (replaced); the new run stores new ones.
+    i.ok(&t, &m, "lohnlauf.korrigieren", json!({ "monat": "2026-01" }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "lohnlauf.abrechnen",
+        json!({ "monat": "2026-01", "lohnzahlung": "2026-01-30" }),
+    )
+    .await;
+    let (_, d) = i.q(&t, &m, "payroll_document.list", json!({ "jahr": 2026 })).await;
+    let docs = d["documents"].as_array().unwrap();
+    assert_eq!(docs.len(), 8, "{d}");
+    assert_eq!(docs.iter().filter(|x| x["replaced"] == true).count(), 4, "{d}");
+    // Same data, same renderer: the same file.
+    let (_, eb) = i
+        .q(
+            &t,
+            &m,
+            "entgeltbescheinigung.get",
+            json!({ "arbeitnehmer_id": anna, "monat": "2026-01" }),
+        )
+        .await;
+    assert_eq!(eb["file"]["hash"], hashes[0]);
+    i.ende().await;
+}
+
+/// Gesamtsumme of the Beitragsnachweis of Anna Beispiel (kinderlos, Zusatzbeitrag 2,90, U1 2,00, U2
+/// 0,50) at a monthly pay, by kb lohn/sozialversicherung-beitraege.md (2026 limits 5.812,50 and
+/// 8.450,00; half rate rounded and doubled, § 2 BVV).
+fn gesamt(x: f64) -> rust_decimal::Decimal {
+    use rust_decimal::prelude::*;
+    let d = |v: f64| Decimal::from_f64(v).unwrap();
+    let r = |v: Decimal| v.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let kv = d(x.min(5812.50));
+    let rv = d(x.min(8450.0));
+    let p = |s: &str| Decimal::from_str(s).unwrap() / Decimal::ONE_HUNDRED;
+    let zwei = Decimal::TWO;
+    zwei * r(kv * p("7.3"))
+        + zwei * r(kv * p("1.45"))
+        + zwei * r(rv * p("9.3"))
+        + zwei * r(rv * p("1.3"))
+        + zwei * r(kv * p("1.8"))
+        + r(kv * p("0.6"))
+        + r(rv * p("2.00"))
+        + r(rv * p("0.50"))
+        + r(rv * p("0.15"))
+}
+
+/// #133 block 6, Beitragsschätzung: a raise recorded for a day after the Beitragsnachweis of
+/// February (22.02.2026) is not expected; a raise from 1 March is expected under § 23 Abs. 1 Satz 2
+/// SGB IV but not under Satz 3 (contributions of the previous month). The Restbeitrag carried into
+/// the next month equals the value computed here, and the next month owes it.
+#[tokio::test]
+async fn beitragsschaetzung_restbeitrag() {
+    let i = start("2026-04-10T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (_gf, anna) = muster(&i, &t, &m).await;
+    let (_, l) = i.q(&t, &m, "arbeitnehmer.liste", json!({})).await;
+    let stand = l["arbeitnehmer"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["arbeitnehmer_id"] == anna)
+        .unwrap()["staende"][0]["stand"]
+        .clone();
+    let rest = |r: &Value, feld: &str| -> rust_decimal::Decimal {
+        r["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["einzugsstelle"] == "00000001")
+            .unwrap()[feld]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let lauf = |monat: &'static str, tag: &'static str| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            i.ok(
+                &t,
+                &m,
+                "lohnlauf.abrechnen",
+                json!({ "monat": monat, "lohnzahlung": tag }),
+            )
+            .await;
+        }
+    };
+    let lohn = |ab: &'static str, x: &'static str| {
+        let (t, m, anna, mut s) = (t.clone(), m.clone(), anna.clone(), stand.clone());
+        let i = &i;
+        async move {
+            s["arbeitslohn"] = json!(x);
+            i.ok(
+                &t,
+                &m,
+                "arbeitnehmer.aendern",
+                json!({ "arbeitnehmer_id": anna, "gueltig_ab": ab, "stand": s }),
+            )
+            .await;
+        }
+    };
+    let mut verfahren = "expected_amount";
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-01-02", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
+                "contribution_estimate": verfahren } }),
+    )
+    .await;
+    lauf("2026-01", "2026-01-30").await;
+    lohn("2026-02-23", "6000.00").await;
+    lauf("2026-02", "2026-02-27").await;
+    lohn("2026-03-01", "7000.00").await;
+    // Under Satz 3 from March on: the settings of a month decide.
+    let (_, r) = i
+        .q(&t, &m, "contribution_estimate.get", json!({ "monat": "2026-02" }))
+        .await;
+    assert_eq!(
+        (rest(&r, "estimate"), rest(&r, "actual"), rest(&r, "restbeitrag")),
+        (gesamt(5000.0), gesamt(6000.0), (gesamt(6000.0) - gesamt(5000.0))),
+        "{r}"
+    );
+    verfahren = "previous_month";
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-03-01", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
+                "contribution_estimate": verfahren } }),
+    )
+    .await;
+    // March: Restbeitrag of February is carried in and owed with March's estimate.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "lohnlauf.abrechnen",
+            json!({ "monat": "2026-03", "lohnzahlung": "2026-03-31" }),
+        )
+        .await;
+    assert!(codes(&r).contains(&"restbeitrag_aus_vormonat".into()), "{r}");
+    let (_, r) = i
+        .q(&t, &m, "contribution_estimate.get", json!({ "monat": "2026-03" }))
+        .await;
+    assert_eq!(
+        rest(&r, "restbeitrag_previous_month"),
+        (gesamt(6000.0) - gesamt(5000.0)),
+        "{r}"
+    );
+    // Satz 3: the estimate of March is February's contributions; the raise from 1 March remains.
+    assert_eq!(
+        (rest(&r, "estimate"), rest(&r, "restbeitrag")),
+        (gesamt(6000.0), (gesamt(7000.0) - gesamt(6000.0))),
+        "{r}"
+    );
+    let (_, z) = i.q(&t, &m, "lohn.zahlungen", json!({ "monat": "2026-03" })).await;
+    assert_eq!(
+        posten(&z, "beitraege-00000001")["betrag"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        (gesamt(6000.0) + gesamt(6000.0) - gesamt(5000.0)),
+        "{z}"
+    );
+    let (_, r) = i
+        .q(&t, &m, "contribution_estimate.get", json!({ "monat": "2026-04" }))
+        .await;
+    assert_eq!(
+        rest(&r, "restbeitrag_previous_month"),
+        (gesamt(7000.0) - gesamt(6000.0)),
+        "{r}"
     );
     i.ende().await;
 }
@@ -1905,7 +2252,7 @@ async fn sv_occasions_checklist_and_unsupported() {
         &m,
         "lohn.einstellungen_setzen",
         json!({ "gueltig_ab": "2026-01-02", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
-                 "sofortmeldung": true, "uv_unternehmensnummer": "123456789012345" } }),
+                 "sofortmeldung_branch": true, "uv_unternehmensnummer": "123456789012345" } }),
     )
     .await;
     let kk2 = i

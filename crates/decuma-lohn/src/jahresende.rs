@@ -675,7 +675,7 @@ pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMel
     let e_dez = einstellungen(ctx, b, dez).await?;
     let bnr = e_dez.as_ref().and_then(|e| e.betriebsnummer.clone());
     let uv_nr = e_dez.as_ref().and_then(|e| e.uv_unternehmensnummer.clone());
-    let sofort = e_dez.as_ref().is_some_and(|e| e.sofortmeldung);
+    let sofort = e_dez.as_ref().is_some_and(|e| e.sofortmeldung_branch == Some(true));
     let dezember_lauf = laeufe.iter().any(|(m, _, _)| m.month() == 12);
     let mut brutto_betrieb = Decimal::ZERO;
     let mut uv_personen = 0;
