@@ -1322,8 +1322,8 @@ async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
             &m,
             "buchung.post",
             json!({ "date": tag, "text": text, "rows": [
-                { "konto": soll, "seite": "soll", "amount": betrag },
-                { "konto": haben, "seite": "haben", "amount": betrag } ],
+                { "konto": soll, "side": "debit", "amount": betrag },
+                { "konto": haben, "side": "credit", "amount": betrag } ],
                 "eigenbeleg": { "rationale": "Synthetischer Beleg", "empfaenger": "Muster GmbH", "zweck": text } }),
         )
         .await;
@@ -1439,7 +1439,7 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
         &t,
         &m,
         "beleg_data.correct",
-        json!({ "beleg_id": beleg["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Lieferant", "belegdatum": "2025-03-03",
+        json!({ "beleg_id": beleg["beleg_id"], "belegdaten": { "belegart": "rechnung", "issuer": "Lieferant", "belegdatum": "2025-03-03",
             "leistungsdatum": "2025-03-03", "rechnungsnummer": "SL-1", "rechnung_erhalten_am": "2025-03-03", "rows": [] } }),
     )
     .await;
@@ -1458,11 +1458,11 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
     ] {
         let (netto, brutto) = (if schluessel == "UST_7" { "500.00" } else { "1000.00" }, betrag);
         let rows = if konto == "haben" {
-            json!([{ "konto": soll, "seite": "soll", "amount": brutto },
-                   { "konto": haben, "seite": "haben", "amount": netto, "steuerschluessel": schluessel }])
+            json!([{ "konto": soll, "side": "debit", "amount": brutto },
+                   { "konto": haben, "side": "credit", "amount": netto, "steuerschluessel": schluessel }])
         } else {
-            json!([{ "konto": soll, "seite": "soll", "amount": netto, "steuerschluessel": schluessel },
-                   { "konto": haben, "seite": "haben", "amount": brutto }])
+            json!([{ "konto": soll, "side": "debit", "amount": netto, "steuerschluessel": schluessel },
+                   { "konto": haben, "side": "credit", "amount": brutto }])
         };
         let mut p = json!({ "date": tag, "leistungsdatum": tag, "text": text, "rows": rows });
         if konto == "soll" {
@@ -1511,8 +1511,8 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
         .unwrap();
     let bw = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     let essen = |speisen: &str| {
-        json!({ "beleg_id": bw["beleg_id"], "paid": "bank", "bewirtung": { "anlass": "Projektbesprechung", "teilnehmer": ["Erika Muster", "Max Beispiel"] },
-            "belegdaten": { "belegart": "kleinbetragsrechnung", "aussteller": "Muster Gasthaus", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+        json!({ "beleg_id": bw["beleg_id"], "paid": "bank", "bewirtung": { "occasion": "Projektbesprechung", "participants": ["Erika Muster", "Max Beispiel"] },
+            "belegdaten": { "belegart": "kleinbetragsrechnung", "issuer": "Muster Gasthaus", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
             "leistung": "Speisen und Getränke laut Bon", "belegdatum": "2025-06-12", "leistungsdatum": "2025-06-12", "rechnung_erhalten_am": "2025-06-12",
             "rows": [{ "category": "bewirtung", "netto": "100.00", "steuersatz": speisen }, { "category": "bewirtung", "netto": "30.00", "steuersatz": "19" }] } })
     };
