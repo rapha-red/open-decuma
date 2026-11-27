@@ -14,6 +14,7 @@ pub mod bescheid;
 pub mod bescheide;
 pub mod beschluss;
 pub mod einreichung;
+pub mod elsterfse;
 pub mod gruendung;
 pub mod kalender;
 pub mod offenlegung;
@@ -29,6 +30,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<gruendung::Beginnen>(),
         entry::<gruendung::Abschliessen>(),
         entry::<gruendung::FragebogenVorbereiten>(),
+        entry::<gruendung::FragebogenDatei>(),
         entry::<gruendung::EroeffnungsbilanzBuchen>(),
         entry::<androhung::Erfassen>(),
         entry::<androhung::Liste>(),

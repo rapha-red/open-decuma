@@ -103,6 +103,21 @@ async fn schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Resu
     Ok(())
 }
 
+/// A natural person founding an Einzelunternehmen: the activity the person stated for the Betrieb
+/// (betrieb.create taetigkeitsart; Gewerbe when not stated). None for a company.
+pub async fn einzelunternehmen(ctx: &mut Ctx) -> Result<Option<crate::elsterfse::Activity>, Error> {
+    use crate::elsterfse::Activity;
+    let (art, taetigkeit): (String, Option<String>) = sqlx::query_as(
+        "select m.mandantenart, (select b.taetigkeitsart from betrieb b order by b.haupt desc, b.angelegt_am limit 1) from mandant m",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    Ok((art == "natuerliche_person").then(|| match taetigkeit.as_deref() {
+        Some("freiberuflich") => Activity::FreierBeruf,
+        _ => Activity::Gewerbe,
+    }))
+}
+
 /// The earliest of the recorded days of the founding, if a Gründung is recorded.
 pub async fn erster_tag(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
     let wert: Option<Option<Value>> =
@@ -141,6 +156,7 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
         beginn: tage.beginn,
         personal: tage.erste_einstellung.is_some(),
         gewerbeanzeige: tage.gewerbeanzeige_am,
+        einzelunternehmen: einzelunternehmen(ctx).await?,
     };
     // Past weekends only: never later than the day with the holidays.
     let mut schritte = p::checkliste(&w, &g, |d| fristen::verschieben(d, None).0, ctx.sprache);
@@ -644,6 +660,360 @@ impl Command for FragebogenVorbereiten {
     type Output = Fragebogen;
     async fn handle(p: FragebogenPayload, ctx: &mut Ctx) -> Result<Fragebogen, Error> {
         fragebogen(ctx, p).await
+    }
+}
+
+// ---------- Fragebogen as the ELSTER data set (#198) ----------
+
+/// The answers of the person beyond the master data (all optional; what is missing comes back as a
+/// question). Choices are taken only from here or from the master data, never preset.
+#[derive(Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FragebogenFilePayload")]
+#[serde(deny_unknown_fields)]
+pub struct FilePayload {
+    #[serde(default)]
+    pub taetigkeit: String,
+    /// The Finanzamt the person chose (four digits); default the Bundesfinanzamtsnummer of the master data.
+    #[serde(default)]
+    pub finanzamt: Option<String>,
+    /// There is no Steuernummer yet: the Fragebogen asks for a new one (Neuaufnahme).
+    #[serde(default)]
+    pub no_steuernummer_confirmed: bool,
+    #[serde(default)]
+    pub umsatz_gruendungsjahr: Option<Betrag>,
+    #[serde(default)]
+    pub umsatz_folgejahr: Option<Betrag>,
+    /// Expected Zahllast of the year of the start; negative: Überschuss.
+    #[serde(default)]
+    pub zahllast: Option<Betrag>,
+    /// KapG: expected Gewinn; Einzelunternehmen: expected Einkünfte of the activity.
+    #[serde(default)]
+    pub profit_start_year: Option<Betrag>,
+    #[serde(default)]
+    pub profit_next_year: Option<Betrag>,
+    #[serde(default)]
+    #[serde(rename = "employee")]
+    pub arbeitnehmer: Option<u32>,
+    #[serde(default)]
+    pub lohnsteuer: Option<Betrag>,
+    #[serde(default)]
+    pub ust_idnr_beantragen: Option<bool>,
+    /// Default the answer in the master data (kleinunternehmer).
+    #[serde(default)]
+    pub kleinunternehmer: Option<crate::elsterfse::Kleinunternehmer>,
+    /// Default Soll from the master data; Ist needs its reason here.
+    #[serde(default)]
+    pub besteuerung: Option<crate::elsterfse::Besteuerung>,
+    #[serde(default)]
+    pub eingezahlt: Option<Betrag>,
+    #[serde(default)]
+    pub treuhand: Option<bool>,
+    #[serde(default)]
+    pub einlage: Option<crate::elsterfse::Einlage>,
+    #[serde(default)]
+    pub sacheinlage: Option<String>,
+    /// The natural persons named in the master data (Geschäftsführer, Gesellschafter), each with
+    /// first and last name as recorded together ("Anna Muster"), date of birth and address; an
+    /// Einzelunternehmer gives the own entry here too.
+    #[serde(default)]
+    pub persons: Vec<crate::elsterfse::Person>,
+    /// Einzelunternehmen: the Religionsschlüssel of the official list (11: not kirchensteuerpflichtig).
+    #[serde(default)]
+    pub religion: Option<String>,
+    /// Einzelunternehmen: default the kind of activity of the Betrieb.
+    #[serde(default)]
+    pub activity: Option<crate::elsterfse::Activity>,
+    #[serde(default)]
+    pub gewinnermittlung: Option<crate::elsterfse::Gewinnermittlung>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FragebogenDatei")]
+pub struct FragebogenFile {
+    pub datenart: crate::elsterfse::Datenart,
+    pub version: String,
+    /// What the person still has to answer; while one is open there is no file.
+    pub questions: Vec<crate::elsterfse::Question>,
+    /// `fragebogen-<datenart>.xml`, for the person to hand in; Decuma does not transmit it.
+    pub file_name: Option<String>,
+    pub media_type: String,
+    pub content: Option<String>,
+    /// SHA-256 of the content, hex.
+    pub sha256: Option<String>,
+    /// An Eröffnungsbilanz is due (KapG, or Betriebsvermögensvergleich).
+    pub eroeffnungsbilanz: bool,
+}
+
+fn adresse(strasse: Option<String>, plz: Option<String>, ort: Option<String>) -> Option<crate::elsterfse::Address> {
+    Some(crate::elsterfse::Address {
+        street: strasse.filter(|x| !x.trim().is_empty())?,
+        postcode: plz.filter(|x| !x.trim().is_empty())?,
+        city: ort.filter(|x| !x.trim().is_empty())?,
+    })
+}
+
+/// "Musterweg 1, 12345 Musterstadt" as recorded for a Gesellschafter.
+fn adresse_text(s: &str) -> Option<crate::elsterfse::Address> {
+    let (str_, rest) = s.rsplit_once(',')?;
+    let (plz, ort) = rest.trim().split_once(' ')?;
+    adresse(Some(str_.trim().into()), Some(plz.into()), Some(ort.trim().into()))
+}
+
+fn name_gleich(a: &str, p: &crate::elsterfse::Person) -> bool {
+    let norm = |x: &str| x.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    norm(a) == norm(&format!("{} {}", p.first_name, p.last_name))
+}
+
+pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<FragebogenFile, Error> {
+    use crate::elsterfse::{self as fse, Datenart, Question};
+    let heute = ctx.heute();
+    let c = checkliste(ctx).await?;
+    if !c.in_gruendung {
+        return Err(validation(
+            "the Fragebogen is prepared for a business in Gründung",
+            "Den Fragebogen bereitet Decuma für ein Unternehmen in Gründung vor.",
+        )
+        .next("Record the days of the founding first (formation.start).")
+        .next_de("Erfasse zuerst die Tage der Gründung"));
+    }
+    let katalog = crate::kalender::werte(ctx, "gruendung", heute).await?;
+    let version = katalog.feld("fragebogen_datensatz", "version").unwrap_or_default();
+    if version != fse::VERSION {
+        return Err(validation(
+            "the data set of the Fragebogen is written in version 202401 only",
+            "Den Datensatz des Fragebogens schreibt Decuma nur in der Version 202401.",
+        ));
+    }
+    let tag = c.tage.beginn.or(c.tage.beurkundung).unwrap_or(heute);
+    #[allow(clippy::type_complexity)]
+    let (firma, stnr, strasse, plz, ort, rechtsform): (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = sqlx::query_as("select anzeigename, steuernummer, strasse, plz, ort, rechtsform from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    let eun = einzelunternehmen(ctx).await?;
+    let datenart = if eun.is_some() { Datenart::EUn } else { Datenart::KapG };
+    let rechtsform = match (datenart, rechtsform.as_deref()) {
+        (Datenart::EUn, _) => None,
+        (_, Some("gmbh")) => Some(fse::Rechtsform::Gmbh),
+        (_, Some("ug")) => Some(fse::Rechtsform::Ug),
+        _ => {
+            return Err(conflict(
+                "the data set of the Fragebogen is written for a GmbH, a UG or an Einzelunternehmen",
+                "Den Datensatz des Fragebogens schreibt Decuma für eine GmbH, eine UG oder ein Einzelunternehmen.",
+                "Fill in the Fragebogen in Mein ELSTER.",
+                "Fragebogen in Mein ELSTER ausfüllen",
+            ));
+        }
+    };
+    let stamm = <decuma_mandant::mandant::StammdatenGueltig as Command>::handle(
+        decuma_mandant::mandant::Datum { datum: tag },
+        ctx,
+    )
+    .await?;
+    let bufa: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_stand where feld = 'bundesfinanzamtsnummer' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    let mut extra: Vec<Question> = vec![];
+    let sp = ctx.sprache;
+    let person = |name: &str, extra: &mut Vec<Question>| -> fse::Person {
+        p.persons.iter().find(|x| name_gleich(name, x)).cloned().unwrap_or_else(|| {
+            extra.push(Question {
+                field: format!("persons[{name}]"),
+                question: format!(
+                    "{}: {name}",
+                    sp.pick(
+                        "Give first name, last name, date of birth and address of",
+                        "Gib Vorname, Nachname, Geburtsdatum und Anschrift an von"
+                    )
+                ),
+            });
+            fse::Person::default()
+        })
+    };
+    let (shareholders, stammkapital, geschaeftsfuehrer) = if datenart == Datenart::KapG {
+        let st = crate::anteile::stand(ctx, tag).await?;
+        let sh: Vec<fse::Shareholder> = st
+            .gesellschafter
+            .iter()
+            .map(|g| match g.angaben.art {
+                crate::anteile::Art::NatuerlichePerson => {
+                    let mut pe = person(&g.angaben.name, &mut extra);
+                    pe.date_of_birth = pe.date_of_birth.or(g.angaben.geburtsdatum);
+                    fse::Shareholder {
+                        person: Some(pe),
+                        nominal: g.angaben.geschaeftsanteil,
+                        ..Default::default()
+                    }
+                }
+                crate::anteile::Art::Kapitalgesellschaft => fse::Shareholder {
+                    company: Some(g.angaben.name.clone()),
+                    company_address: adresse_text(&g.angaben.anschrift),
+                    nominal: g.angaben.geschaeftsanteil,
+                    ..Default::default()
+                },
+            })
+            .collect();
+        let gf: Vec<String> = crate::anteile::geschaeftsfuehrer(ctx, tag).await?;
+        if gf.is_empty() {
+            extra.push(Question {
+                field: "geschaeftsfuehrer".into(),
+                question: sp
+                    .pick(
+                        "Record the Geschäftsführer with the Gesellschaftsvertrag (gesellschaftsvertrag.record): they are the legal representatives in the Fragebogen.",
+                        "Erfasse die Geschäftsführung mit dem Gesellschaftsvertrag: sie ist der gesetzliche Vertreter im Fragebogen.",
+                    )
+                    .into(),
+            });
+        }
+        let gf = gf.iter().map(|n| person(n, &mut extra)).filter(|x| !x.last_name.is_empty()).collect();
+        let kapital = (!st.stammkapital.is_zero()).then_some(st.stammkapital);
+        (sh, kapital, gf)
+    } else {
+        (vec![], None, vec![])
+    };
+    let owner = match datenart {
+        Datenart::EUn => {
+            let o = p.persons.first().cloned();
+            if o.is_none() {
+                extra.push(Question {
+                    field: "persons".into(),
+                    question: sp
+                        .pick(
+                            "Give your first name, last name and date of birth.",
+                            "Gib deinen Vornamen, Nachnamen und dein Geburtsdatum an.",
+                        )
+                        .into(),
+                });
+            }
+            o
+        }
+        Datenart::KapG => None,
+    };
+    // The 13-digit form as it is; any other form is asked for (questions: steuernummer).
+    let steuernummer = stnr.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(|s| {
+        let z: String = s.chars().filter(char::is_ascii_digit).collect();
+        if z.len() == 13 { z } else { s }
+    });
+    let d = fse::Data {
+        datenart,
+        finanzamt: p
+            .finanzamt
+            .clone()
+            .or_else(|| bufa.as_ref().and_then(Value::as_str).map(String::from)),
+        no_steuernummer_confirmed: steuernummer.is_none() && p.no_steuernummer_confirmed,
+        steuernummer,
+        name: if datenart == Datenart::KapG { firma } else { String::new() },
+        address: owner
+            .as_ref()
+            .and_then(|o| o.address.clone())
+            .or_else(|| adresse(strasse, plz, ort)),
+        taetigkeit: p.taetigkeit.clone(),
+        start: c.tage.beginn,
+        rechtsform,
+        gesellschaftsvertrag: c.tage.beurkundung,
+        stammkapital,
+        eingezahlt: p.eingezahlt,
+        shareholders,
+        treuhand: p.treuhand,
+        einlage: p.einlage,
+        sacheinlage: p.sacheinlage.clone(),
+        geschaeftsfuehrer,
+        owner,
+        religion: p.religion.clone(),
+        activity: p.activity.or(eun),
+        gewinnermittlung: p.gewinnermittlung,
+        profit_start_year: p.profit_start_year,
+        profit_next_year: p.profit_next_year,
+        turnover_start_year: p.umsatz_gruendungsjahr,
+        turnover_next_year: p.umsatz_folgejahr,
+        kleinunternehmer: p.kleinunternehmer.or(stamm.kleinunternehmer.map(|k| {
+            if k { fse::Kleinunternehmer::Applies } else { fse::Kleinunternehmer::Waived }
+        })),
+        besteuerung: p.besteuerung.or(match stamm.besteuerungsart {
+            Some(Besteuerungsart::Soll) => Some(fse::Besteuerung::Soll),
+            _ => None,
+        }),
+        zahllast: p.zahllast,
+        ust_idnr_request: p.ust_idnr_beantragen,
+        employees: p.arbeitnehmer,
+        payroll_start: c.tage.erste_einstellung,
+        lohnsteuer: p.lohnsteuer,
+    };
+    let grenze = decuma_buchhaltung::regeln::version(ctx, "grenze", "buchfuehrungspflicht", tag)
+        .await
+        .map_err(|_| Error::new(decuma_commands::Code::Internal, "rule data grenze buchfuehrungspflicht"))?;
+    let g = |k: &str| -> Betrag {
+        grenze
+            .inhalt
+            .iter()
+            .find(|e| e["schluessel"] == k)
+            .and_then(|e| e["betrag"].as_str())
+            .and_then(|b| b.parse().ok())
+            .unwrap_or_default()
+    };
+    let limits = fse::Limits {
+        gesamtumsatz: g("gesamtumsatz"),
+        gewinn: g("gewinn"),
+    };
+    let mut questions = extra;
+    questions.extend(fse::questions(&d, limits, sp));
+    let mut out = FragebogenFile {
+        datenart,
+        version,
+        questions,
+        file_name: None,
+        media_type: "application/xml".into(),
+        content: None,
+        sha256: None,
+        eroeffnungsbilanz: fse::eroeffnungsbilanz(&d),
+    };
+    if !out.questions.is_empty() {
+        return Ok(out);
+    }
+    // The installation's Hersteller-ID (ERiC Entwicklerhandbuch 6.5.3: one's own, also for tests)
+    // and, for a test case, the Testmerker.
+    let hersteller = std::env::var("DECUMA_ELSTER_HERSTELLER_ID").ok().filter(|h| h.len() == 5 && h.bytes().all(|b| b.is_ascii_digit()));
+    let Some(hersteller) = hersteller else {
+        return Err(conflict(
+            "this installation has no ELSTER Hersteller-ID: the data set needs one",
+            "Diese Installation hat keine ELSTER-Hersteller-ID; der Datensatz braucht eine.",
+            "Set DECUMA_ELSTER_HERSTELLER_ID (five digits) for the installation, or fill in the Fragebogen in Mein ELSTER with the values shown.",
+            "Hersteller-ID der Installation setzen oder den Fragebogen in Mein ELSTER mit den angezeigten Werten ausfüllen",
+        ));
+    };
+    let testmerker = std::env::var("DECUMA_ELSTER_TESTMERKER").ok();
+    let xml = fse::xml(
+        &d,
+        &fse::Envelope {
+            hersteller_id: &hersteller,
+            testmerker: testmerker.as_deref(),
+        },
+    );
+    out.sha256 = Some(hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes())));
+    out.file_name = Some(format!("fragebogen-{}.xml", if datenart == Datenart::KapG { "kapg" } else { "eun" }));
+    out.content = Some(xml);
+    Ok(out)
+}
+
+pub struct FragebogenDatei;
+
+impl Command for FragebogenDatei {
+    const NAME: &'static str = "formation.fragebogen_file";
+    const KIND: Kind = Kind::Query;
+    const DESCRIPTION: &'static str = "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it.";
+    type Payload = FilePayload;
+    type Output = FragebogenFile;
+    async fn handle(p: FilePayload, ctx: &mut Ctx) -> Result<FragebogenFile, Error> {
+        fragebogen_datei(ctx, p).await
     }
 }
 

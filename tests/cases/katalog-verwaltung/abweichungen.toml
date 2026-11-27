@@ -15,38 +15,3 @@ herleitung = "Not expressible without the database: the joined determinations an
 id = "vw-bescheid-006"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: einspruch.prepare creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
-
-[[abweichung]]
-id = "vw-gruend-006"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: the product has no writer of the Fragebogen data set (ElsterFSE KapG) yet (#198). Its output will be checked by scripts/orakel/elsterfse-pruefen.sh (format elsterfse)."
-
-[[abweichung]]
-id = "vw-gruend-007"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: no writer of the Fragebogen data set (ElsterFSE KapG) for a UG and no refusal of the Sachgründung yet (#198)."
-
-[[abweichung]]
-id = "vw-gruend-008"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: no writer of the Fragebogen data set (ElsterFSE EUn) and no founding flow of an Einzelunternehmen yet (#198)."
-
-[[abweichung]]
-id = "vw-gruend-009"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: no writer of the Fragebogen data set (ElsterFSE EUn) and no founding flow of an Einzelunternehmen yet (#198)."
-
-[[abweichung]]
-id = "vw-gruend-010"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: no writer of the Fragebogen data set (USt-IdNr. request per Datenart) yet (#198)."
-
-[[abweichung]]
-id = "vw-gruend-011"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: no Fragebogen flow that asks the Kleinunternehmer question before writing the data set yet (#198)."
-
-[[abweichung]]
-id = "vw-gruend-013"
-urteil = "nicht_vergleichbar"
-herleitung = "Not built: no choice of the Gewinnermittlungsart and no Eröffnungsbilanz of an Einzelunternehmen in the founding flow yet (#198)."
