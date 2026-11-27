@@ -1918,6 +1918,23 @@
             "description": "Over the state of the analysis; migration.apply carries it.",
             "type": "string"
           },
+          "belege": {
+            "description": "The documents; `belege_linked` hang at an imported Buchung, `belege_to_inbox` go to the\nEingang with a Rückfrage.",
+            "items": {
+              "$ref": "#/components/schemas/UmstiegBelegFile"
+            },
+            "type": "array"
+          },
+          "belege_linked": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "belege_to_inbox": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "buchungen": {
             "format": "uint",
             "minimum": 0,
@@ -1928,6 +1945,23 @@
               "$ref": "#/components/schemas/Punkt"
             },
             "type": "array"
+          },
+          "contacts": {
+            "description": "The contacts files; applying creates `contacts_new` partners.",
+            "items": {
+              "$ref": "#/components/schemas/UmstiegContactsFile"
+            },
+            "type": "array"
+          },
+          "contacts_existing": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "contacts_new": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
           },
           "eroeffnung": {
             "anyOf": [
@@ -2049,6 +2083,12 @@
           "meldungen",
           "zur_bestaetigung",
           "checklist",
+          "contacts",
+          "contacts_new",
+          "contacts_existing",
+          "belege",
+          "belege_linked",
+          "belege_to_inbox",
           "ready",
           "analyse_hash"
         ],
@@ -2894,7 +2934,22 @@
       },
       "Angewendet": {
         "properties": {
+          "belege_linked": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "belege_to_inbox": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "contacts_created": {
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -2920,7 +2975,10 @@
           "umstieg_id",
           "buchungen",
           "konten_angelegt",
-          "meldungen_erfasst"
+          "meldungen_erfasst",
+          "contacts_created",
+          "belege_linked",
+          "belege_to_inbox"
         ],
         "type": "object"
       },
@@ -38348,6 +38406,74 @@
           }
         ]
       },
+      "UmstiegBelegFile": {
+        "description": "A document of the previous program added to an Umstieg.",
+        "properties": {
+          "belegfeld1": {
+            "type": "string"
+          },
+          "buchungen": {
+            "default": 0,
+            "description": "Imported Buchungen whose Belegfeld 1 it is (filled by the analysis); none: the file goes to\nthe Eingang with a Rückfrage when applying.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "delivery_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hash",
+          "media_type",
+          "belegfeld1",
+          "delivery_id"
+        ],
+        "type": "object"
+      },
+      "UmstiegBelegPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "belegfeld1": {
+            "default": null,
+            "description": "The Belegfeld 1 (invoice or document number) of the imported Buchungen it belongs to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "contentEncoding": "base64",
+            "description": "The document (PDF, PNG, JPEG or XML), base64. Not written to the Command-Log.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file name; without belegfeld1, the name without its extension is the Belegfeld 1.",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "name",
+          "content"
+        ],
+        "type": "object"
+      },
       "UmstiegBestaetigung": {
         "properties": {
           "gemerkt": {
@@ -38365,6 +38491,141 @@
           "schluessel",
           "gemerkt",
           "table"
+        ],
+        "type": "object"
+      },
+      "UmstiegContactsAdded": {
+        "properties": {
+          "existing": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "new": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "hash",
+          "new",
+          "existing"
+        ],
+        "type": "object"
+      },
+      "UmstiegContactsFile": {
+        "description": "A contacts file of an Umstieg: what business_partner.import reads, kept until applying.",
+        "properties": {
+          "assignment": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": null,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "existing": {
+            "description": "Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the\nfile: the partner stays unchanged, nothing is merged.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "kundenart": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "new": {
+            "description": "Rows that become a new Geschäftspartner.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "numbers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "Partner number to name: an imported Personenkonto of that number takes the name.",
+            "type": "object"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hash",
+          "role",
+          "new",
+          "existing"
+        ],
+        "type": "object"
+      },
+      "UmstiegContactsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": null,
+            "description": "Column name to field or nicht_uebernehmen; absent: proposed from the column names.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "content": {
+            "contentEncoding": "base64",
+            "description": "The contacts list of the previous program as CSV (columns as business_partner.import reads\nthem), base64. Not written to the Command-Log.",
+            "type": "string"
+          },
+          "kundenart": {
+            "default": null,
+            "description": "For Kunden: the kundenart of every row without a value of its own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The file name, for the messages.",
+            "type": "string"
+          },
+          "role": {
+            "description": "kunde or lieferant.",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "name",
+          "role",
+          "content"
         ],
         "type": "object"
       },
@@ -59368,6 +59629,166 @@
           }
         ],
         "summary": "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).",
+        "tags": [
+          "migration"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/migration.add_beleg": {
+      "post": {
+        "operationId": "migration.add_beleg",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/UmstiegBelegPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UmstiegBelegFile"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one.",
+        "tags": [
+          "migration"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/migration.add_contacts": {
+      "post": {
+        "operationId": "migration.add_contacts",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/UmstiegContactsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UmstiegContactsAdded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name.",
         "tags": [
           "migration"
         ],

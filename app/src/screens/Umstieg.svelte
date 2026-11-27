@@ -98,6 +98,14 @@
       return last
     })
   }
+  const zusatz = (name: 'migration.add_contacts' | 'migration.add_beleg', extra: Record<string, string> = {}) => async (e: Event) => {
+    const files = [...((e.currentTarget as HTMLInputElement).files ?? [])]
+    await tun(async () => {
+      let last: unknown = {}
+      for (const f of files) last = await command(name, { umstieg_id: id!, name: f.name, content: await b64(f), ...extra } as never)
+      return last
+    })
+  }
   async function beantworten(q: Analyse['questions'][number]) {
     const x = antwort[q.kind + q.schluessel]
     if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null }))
@@ -206,6 +214,12 @@
         <p><strong>{t('um.c.drop')}</strong></p>
         <ul class="quiet"><li>{t('um.c.d.stapel')}</li><li>{t('um.c.d.susa')}</li></ul>
         <label class="btn primary">{t('um.c.waehlen')}<input class="sr" type="file" multiple accept=".csv,.txt" onchange={dateien} disabled={busy || angewendet} /></label>
+        <p class="quiet">{t('um.c.d.extra')}</p>
+        <div class="zusatz">
+          <label class="btn">{t('um.c.kunden')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'kunde' })} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.lieferanten')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'lieferant' })} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.belege.waehlen')}<input class="sr" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xml" onchange={zusatz('migration.add_beleg')} disabled={busy || angewendet} /></label>
+        </div>
       </div>
       {#if a.files.length}
         <p class="state">{t('um.c.ok')}</p>
@@ -216,6 +230,8 @@
           <div><dt>{t('um.c.kontenrahmen')}</dt><dd>{a.kontenrahmen}</dd></div>
           {#if a.neue_konten.length}<div><dt>{t('um.c.neue')}</dt><dd>{a.neue_konten.join(', ')}</dd></div>{/if}
           <div><dt>{t('um.c.susa')}</dt><dd>{a.salden.length ? t('um.c.susa.ok', { n: a.salden.filter((z) => z.alt !== null).length }) : t('um.c.susa.fehlt')}</dd></div>
+          {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+          {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
         </dl>
       {/if}
       {#if a.questions.length}
@@ -318,6 +334,8 @@
         <div><dt>{t('um.f.stichtag')}</dt><dd>{t(a.kind === 'jahresbeginn' ? 'um.b.beginn' : 'um.b.laufend')}, {datum(a.stichtag)}</dd></div>
         <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
         <div><dt>{t('um.f.abw')}</dt><dd>{abw.length ? t('um.f.abw.v', { n: abw.length, m: abw.length - offen }) : t('um.d.gleich')}</dd></div>
+        {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+        {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
         <div><dt>{t('um.f.meldungen')}</dt><dd>{a.meldungen.map((m) => `${zeitraum(m.meldung)}: ${m.answer ? t(m.answer === 'nicht_abgegeben' ? 'um.e.nicht' : m.answer === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern') : '–'}`).join(' · ') || '–'}</dd></div>
       </dl>
       {#if angewendet}
@@ -414,6 +432,11 @@
     border: 1px dashed var(--line, #ccc);
     border-radius: 8px;
     padding: 16px;
+  }
+  .zusatz {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .fuss {
     display: flex;

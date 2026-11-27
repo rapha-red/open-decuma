@@ -823,7 +823,7 @@ async fn umstieg_im_laufenden_jahr() {
         assert_eq!(offen, 0);
         let lebend: i64 = sqlx::query_scalar(
             "select count(*) from buchung_beleg bb join buchung b on b.id = bb.buchung_id join beleg g on g.id = bb.beleg_id
-             join datei d on d.hash = g.seiten[1] where d.medientyp = 'application/pdf'
+             join datei d on d.hash = g.seiten[1] where d.medientyp = 'application/pdf' and b.storno_von is null
                and not exists (select 1 from buchung s where s.storno_von = b.id)",
         )
         .fetch_one(&mut db)
