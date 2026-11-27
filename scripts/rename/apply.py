@@ -59,7 +59,8 @@ RE_FLAG = re.compile(r'(?<![A-Za-z0-9-])--(' + alt(FD) + r')(?![A-Za-z0-9-])')
 RE_SORT = re.compile(r'''((?:"sortierung"|"sorting"|sortierung|sorting|sort)\s*:\s*["'`]-?)(''' + FK + r''')(?=["'`])''')
 RE_FILTER = re.compile(r'filter:\s*\{[^{}]*\}')
 RE_KEY = [
-    re.compile(r'"(' + FK + r')"(\s*:)(?!:)'),               # json! / dict / object literal key
+    # json! / dict / object literal key; not a read Belegfeld built by a helper (`"aussteller": f("..")`)
+    re.compile(r'"(' + FK + r')"(\s*:)(?!:)(?!\s*[fg]\()'),
     re.compile(r'(?<=[A-Za-z0-9_)\]])\[\s*"(' + FK + r')"\s*\]'),  # v["key"] (index, not an array literal)
     re.compile(r'(\.(?:get|get_mut|remove|contains_key|insert|entry|pointer|take)\(\s*"/?)(' + FK + r')"'),
     re.compile(r"(->>?\s*')(" + FK + r")'"),                  # SQL jsonb ->> 'key'

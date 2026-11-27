@@ -157,9 +157,9 @@ def run(url):
 
     g = lambda v: {"wert": v, "zustand": "gelesen"}  # noqa: E731
     gelesen = {
-        "belegart": g("rechnung"), "issuer": g("Beispiel Bürobedarf GmbH"), "belegdatum": g("2026-01-07"),
+        "belegart": g("rechnung"), "aussteller": g("Beispiel Bürobedarf GmbH"), "belegdatum": g("2026-01-07"),
         "leistungsdatum": g("2026-01-07"), "rechnungsnummer": g("BB-2026-07"), "brutto": g("119.00"),
-        "rows": [{"category": g("buerobedarf"), "netto": g("100.00"), "steuersatz": g("19")}],
+        "zeilen": [{"kategorie": g("buerobedarf"), "netto": g("100.00"), "steuersatz": g("19")}],
     }
     b = beleg("Bürobedarf Januar", gelesen, "Eingangsrechnung Bürobedarf eingeliefert")
     offen = todo("beleg")  # inbox.list with the open states
@@ -185,7 +185,8 @@ def run(url):
 
     # An invoice to a customer, issued.
     clock(url, "2026-01-12T09:00:00Z")
-    agent.tool("invoice_details.set", {"sender": {"street": "Beispielstraße 1", "postal_code": "12345", "city": "Beispielstadt", "email": "rechnung@example.com", "ust_idnr": "DE000000000"}, "zahlungsziel_tage": 14}, "Rechnungsangaben der Gesellschaft", "invoice setup")  # leakguard: allow (synthetic)
+    agent.tool("invoice_details.set", {"sender": {"street": "Beispielstraße 1", "postal_code": "12345", "city": "Beispielstadt"}, "zahlungsziel_tage": 14}, "Rechnungsangaben der Gesellschaft", "invoice setup")
+    agent.tool("invoice_details.set_sender_identity", {"email": "rechnung@example.com", "ust_idnr": "DE000000000"}, "Absenderangaben der Gesellschaft", "invoice setup")  # leakguard: allow (synthetic)
     kunde = agent.tool("business_partner.create", {"roles": ["kunde"], "name": "Muster Kunde AG", "number": "K-001", "street": "Kundenweg 2", "postal_code": "54321", "city": "Kundenstadt", "customer_kind": "unternehmer", "email_invoice": "buchhaltung@example.com"}, "Neuer Kunde", "invoice setup")["business_partner_id"]  # leakguard: allow (synthetic)
     entwurf = agent.tool("invoice.create_draft", {"customer_id": kunde, "leistungsdatum": "2026-01-12", "line_items": [{"name": "Reparatur", "quantity": "10", "unit": "Stunde", "net_price": "100.00", "category": "erloes_inland_19", "steuersatz": "19"}]}, "Reparaturauftrag abgerechnet", "invoice")["invoice_id"]
     ausgestellt = agent.tool("invoice.issue", {"invoice_id": entwurf, "invoice_date": "2026-01-12"}, "Rechnung ausgestellt", "invoice issued")
