@@ -111,7 +111,7 @@ fn ohne_steuer(r: &Regeln, kat: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartner {
+pub(crate) fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartner {
     let land = match sitz {
         "inland" => "DE",
         "eu" => "FR",
@@ -126,7 +126,7 @@ fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartn
     .expect("Geschaeftspartner")
 }
 
-fn absender(ust_idnr: bool, steuernummer: bool) -> rechnung::Absender {
+pub(crate) fn absender(ust_idnr: bool, steuernummer: bool) -> rechnung::Absender {
     rechnung::Absender {
         name: Some("Muster GmbH".into()),
         strasse: Some("Musterstraße 1".into()),
@@ -152,7 +152,7 @@ fn position(kat: &str, schluessel: &str, satz: &str) -> rechnung::Position {
 }
 
 /// What the content check names for a Rechnung of one Kategorie (the fields, in order).
-fn fehlt(a: &rechnung::Absender, k: &Geschaeftspartner, kat: &str, leistung: bool, ku: bool) -> Vec<String> {
+pub(crate) fn fehlt(a: &rechnung::Absender, k: &Geschaeftspartner, kat: &str, leistung: bool, ku: bool) -> Vec<String> {
     let p = position(kat, &schluessel_von(kat).unwrap_or_default(), "0");
     rechnung::fehlend(a, k, &[p], leistung, ku, false)
         .into_iter()

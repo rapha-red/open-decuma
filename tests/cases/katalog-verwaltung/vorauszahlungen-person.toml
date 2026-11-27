@@ -1,0 +1,129 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/vorauszahlungen-person.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-vzp-001"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Gewerbesteuer des Einzelunternehmers“ und „Anwendung“ (Beispiel 1)"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1 und Abs. 2, § 19 Abs. 2, 3 und 5 GewStG"
+gegeben = { taetigkeit = "Gewerbe (Angabe der Person)", jahr = 2027, voraussichtlicher_gewerbeertrag = "44500.00", hebesatz_prozent = "400" }
+erwartet = { messbetrag = "700.00", gewerbesteuer_jahr = "2800.00", vorauszahlung_je_termin = "700" }
+
+[[fall]]
+id = "vw-vzp-002"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Ergebnis“ (Freibetrag, nicht Freigrenze) und „Folgen für die Software“"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1, § 19 Abs. 5 Satz 1 GewStG"
+gegeben = { taetigkeit = "Gewerbe (Angabe der Person)", jahr = 2027, voraussichtlicher_gewerbeertrag = "30180.00", hebesatz_prozent = "410" }
+erwartet = { gewerbeertrag_abgerundet = "30100", messbetrag = "196.00", gewerbesteuer_jahr = "803.60", vorauszahlung_je_termin = "200" }
+
+[[fall]]
+id = "vw-vzp-003"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Gewerbesteuer des Einzelunternehmers“ und „Folgen für die Software“"
+norm = "§ 19 Abs. 5 Satz 2 GewStG"
+gegeben = { taetigkeit = "Gewerbe (Angabe der Person)", jahr = 2027, voraussichtlicher_gewerbeertrag = "25900.00", hebesatz_prozent = "400" }
+erwartet = { messbetrag = "49.00", gewerbesteuer_jahr = "196.00", vorauszahlung_je_termin = "keine", termin = false }
+
+[[fall]]
+id = "vw-vzp-004"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Ergebnis“ (Erklärungsgrenze) und „Anwendung“ (Beispiel 2)"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1, § 19 Abs. 4 GewStG; § 25 Abs. 1 Nr. 1, 6, 7 GewStDV"
+gegeben = { taetigkeit = "Gewerbe (Angabe der Person)", jahr = 2027, gewerbeertrag = "20000.00", festgestellter_fehlbetrag_vorjahr = false, aufforderung_des_finanzamts = false }
+erwartet = { messbetrag = "0.00", vorauszahlung_je_termin = "keine", gewerbesteuererklaerung = false }
+
+[[fall]]
+id = "vw-vzp-005"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitt „Gewerbesteuer des Einzelunternehmers“ (Folgerung aus dem Wortlaut)"
+norm = "§ 11 Abs. 1 Satz 3 GewStG; § 25 Abs. 1 Nr. 1, 6, 7 GewStDV"
+gegeben = { taetigkeit = "Gewerbe (Angabe der Person)", jahr = 2027, eingaben = [{ nr = 1, gewerbeertrag = "24550.00", festgestellter_fehlbetrag_vorjahr = false, aufforderung_des_finanzamts = false }, { nr = 2, gewerbeertrag = "18000.00", festgestellter_fehlbetrag_vorjahr = true, aufforderung_des_finanzamts = false }, { nr = 3, gewerbeertrag = "18000.00", festgestellter_fehlbetrag_vorjahr = false, aufforderung_des_finanzamts = true }] }
+erwartet = { ergebnisse = [{ nr = 1, gewerbeertrag_abgerundet = "24500", messbetrag = "0.00", gewerbesteuererklaerung = true }, { nr = 2, messbetrag = "0.00", gewerbesteuererklaerung = true }, { nr = 3, messbetrag = "0.00", gewerbesteuererklaerung = true }] }
+
+[[fall]]
+id = "vw-vzp-006"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Gewerbesteuer des Einzelunternehmers“ und „Folgen für die Software“"
+norm = "§ 2 Abs. 1 GewStG; § 18 EStG"
+gegeben = { taetigkeit = "freier Beruf (Angabe der Person)", jahr = 2027, voraussichtlicher_gewinn = "90000.00" }
+erwartet = { gewerbesteuer_vorauszahlung = false, gewerbesteuererklaerung = false }
+
+[[fall]]
+id = "vw-vzp-007"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Einkommensteuer, § 37 EStG“ und „Folgen für die Software“ (Prüfung von Bescheiden)"
+norm = "§ 37 Abs. 5 Satz 1 EStG"
+gegeben = { jahr = 2027, eingaben = [{ nr = 1, voraussichtliche_einkommensteuer_nach_abzugsbetraegen = "380.00" }, { nr = 2, voraussichtliche_einkommensteuer_nach_abzugsbetraegen = "400.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, festsetzung = false }, { nr = 2, festsetzung = true, je_termin = "100.00" }] }
+
+[[fall]]
+id = "vw-vzp-008"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Einkommensteuer, § 37 EStG“ (Abs. 4, 5) und „Anwendung“ (Nachträgliche Erhöhung)"
+norm = "§ 37 Abs. 4 und Abs. 5 Satz 2 EStG; § 108 Abs. 1 und 3 AO; § 188 Abs. 2 BGB"
+gegeben = { jahr = 2027, bekanntgabe = "2028-01-20", eingaben = [{ nr = 1, erhoehung_gesamt = "6000.00" }, { nr = 2, erhoehung_gesamt = "4000.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, zulaessig = true, angepasster_termin = "2027-12-10", faellig = "2028-02-21" }, { nr = 2, zulaessig = false }] }
+
+[[fall]]
+id = "vw-vzp-009"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitt „Einkommensteuer, § 37 EStG“ (Abs. 5 Satz 2, H 37 EStH)"
+norm = "§ 37 Abs. 3 Satz 3, Abs. 5 Satz 2 EStG; H 37 EStH 2025"
+gegeben = { jahr = 2027, bekanntgabe = "2027-08-19", naechster_termin = "2027-09-10", eingaben = [{ nr = 1, erhoehung_je_termin = "80.00" }, { nr = 2, erhoehung_je_termin = "100.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, zulaessig = false }, { nr = 2, zulaessig = true, faellig = "2027-09-10" }] }
+
+[[fall]]
+id = "vw-vzp-010"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Solidaritätszuschlag“ und „Anwendung“ (Beispiel 1)"
+norm = "§ 1 Abs. 4, § 3 Abs. 1 Nr. 2 und Abs. 3, § 6 Abs. 27 SolzG"
+gegeben = { jahr = 2027, veranlagung = "Einzelveranlagung", einkommensteuer_vorauszahlung_je_termin = "3000.00" }
+erwartet = { solidaritaetszuschlag_je_termin = "0.00" }
+
+[[fall]]
+id = "vw-vzp-011"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitt „Offene Punkte“ (Freigrenze Jahressumme oder Termin)"
+norm = "§ 3 Abs. 3, § 4 SolzG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, veranlagung = "Einzelveranlagung", einkommensteuer_vorauszahlung_je_termin = "6000.00" }
+
+[[fall]]
+id = "vw-vzp-012"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Ergebnis“, „Kirchensteuer, Beispiel Nordrhein-Westfalen (Landesrecht)“ und „Folgen für die Software“"
+norm = "§ 51a Abs. 2 Satz 3 und Abs. 4 Satz 1 EStG; § 1 Abs. 4 Satz 1 SolzG"
+gegeben = { jahr = 2027, bescheid = { einkommensteuer_je_termin = "3000.00", kirchensteuer_je_termin = "30.00" }, taetigkeit = "Gewerbe (Angabe der Person)" }
+erwartet = { kirchensteuer_je_termin = "30.00", herkunft = "Bescheid", mindestbetrag_angewandt = false }
+
+[[fall]]
+id = "vw-vzp-013"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Ergebnis“ (Gleich große Raten) und „Folgen für die Software“"
+norm = "§ 37 Abs. 1 EStG; H 37 EStH 2025 (BFH vom 22.11.2011, VIII R 11/09)"
+gegeben = { jahr = 2027, voraussichtliche_einkommensteuer_nach_abzugsbetraegen = "10000.00", gewinnverlauf = "zwei Drittel im vierten Quartal" }
+erwartet = { raten = ["2500.00", "2500.00", "2500.00", "2500.00"], antrag_nur_nach_bestaetigung_der_person = true }
+
+[[fall]]
+id = "vw-vzp-014"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Einkommensteuer, § 37 EStG“ (Satz 4, R 37 EStR) und „Folgen für die Software“"
+norm = "§ 37 Abs. 3 Satz 4 EStG; R 37 EStR"
+gegeben = { jahr = 2027, eingaben = [{ nr = 1, veranlagung = "Einzelveranlagung", spenden = "300.00", kirchensteuer_als_sonderausgabe = "300.00", vorsorgeaufwendungen = "5000.00" }, { nr = 2, veranlagung = "Einzelveranlagung", spenden = "301.00", kirchensteuer_als_sonderausgabe = "300.00", vorsorgeaufwendungen = "5000.00" }, { nr = 3, veranlagung = "Einzelveranlagung von Ehegatten (§ 26a EStG)", spenden_person_a = "400.00", spenden_person_b = "300.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, angesetzt_nach_satz_4 = "0.00", vorsorgeaufwendungen_angesetzt = "5000.00" }, { nr = 2, angesetzt_nach_satz_4 = "601.00", vorsorgeaufwendungen_angesetzt = "5000.00" }, { nr = 3, summe_fuer_die_grenze = "700.00", angesetzt_nach_satz_4 = true }] }
+
+[[fall]]
+id = "vw-vzp-015"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Ergebnis“ (Herabsetzung) und „Antrag auf Herabsetzung“"
+norm = "§ 164 Abs. 1 Satz 2, Abs. 2 Satz 2 AO"
+gegeben = { jahr = 2027, bescheid = { einkommensteuer_je_termin = "3000.00" }, antrag_auf_herabsetzung = { gestellt = "2027-05-20", beantragt_je_termin = "1000.00", neuer_bescheid = "noch nicht" }, naechster_termin = "2027-06-10" }
+erwartet = { faellig_am_naechsten_termin = "3000.00" }
+
+[[fall]]
+id = "vw-vzp-016"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Steuerermäßigung nach § 35 EStG und die Vorauszahlungen“ und „Offene Punkte“"
+norm = "§ 35 Abs. 1, § 37 Abs. 3 Satz 5 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, taetigkeit = "Gewerbe (Angabe der Person)", voraussichtlicher_gewerbeertrag = "44500.00", hebesatz_prozent = "400" }
+
+[[fall]]
+id = "vw-vzp-017"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitte „Erste Festsetzung nach der Gründung“ und „Offene Punkte“"
+norm = "§ 37 Abs. 1 Satz 2, Abs. 3 Satz 3 EStG; § 19 Abs. 4 GewStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, beginn_der_taetigkeit = "2027-04-01", voraussichtlicher_gewinn = "40000.00" }
+
+[[fall]]
+id = "vw-vzp-018"
+quelle_kb = "kb/einkommensteuer/vorauszahlungen-natuerliche-person.md, Abschnitt „Offene Punkte“ (Freibeträge nach § 32 Abs. 6)"
+norm = "§ 37 Abs. 3 Satz 12, § 51a Abs. 2 Satz 1 EStG; § 3 Abs. 2 SolzG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, kinder = 2, einkommensteuer_vorauszahlung_je_termin = "6000.00", kirchenmitglied = true }

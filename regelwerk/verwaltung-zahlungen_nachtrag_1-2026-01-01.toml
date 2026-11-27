@@ -1,0 +1,82 @@
+# Nachtrag to verwaltung zahlungen (ADR 0019, amendment "Nachtrag"): the Vorauszahlungen of a
+# natürliche Person (#206; kb einkommensteuer/vorauszahlungen-natuerliche-person.md, "Ergebnis",
+# "Gewerbesteuer des Einzelunternehmers" and "Folgen für die Software"). Read by
+# decuma-verwaltung::zahlung. Checked by the cases vw-vzp-* of tests/cases/katalog-verwaltung.
+# The minimums of § 37 Abs. 5 Satz 1 EStG are the entries kst_vorauszahlung_mindestens_* of the base
+# version (the Körperschaftsteuer takes them from that norm).
+art = "verwaltung"
+kennung = "zahlungen_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # catalog vw-vzp-001 to -018
+golden_tests = true
+
+[[eintrag]]
+schluessel = "est_termine"
+tage = ["03-10", "06-10", "09-10", "12-10"]
+norm = "§ 37 Abs. 1 Satz 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-27
+
+# A later increase of the Vorauszahlungen of a year past its end: at least this amount (§ 37 Abs. 5
+# Satz 2 EStG); within the year the minimum per Termin of Satz 1 holds.
+[[eintrag]]
+schluessel = "est_erhoehung_nach_ablauf_mindestens"
+wert = "5000"
+norm = "§ 37 Abs. 5 Satz 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-27
+
+# Sonderausgaben and außergewöhnliche Belastungen count in a forecast only above this sum (§ 37
+# Abs. 3 Satz 4 EStG; spouses with Einzelveranlagung: both together, R 37 EStR).
+[[eintrag]]
+schluessel = "est_grenze_satz_4"
+wert = "600"
+norm = "§ 37 Abs. 3 Satz 4 EStG; R 37 EStR"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-27
+
+# The Gewerbesteuer of a natürliche Person: Gewerbeertrag down to full 100 Euro, less the Freibetrag
+# (a Freibetrag, never a Freigrenze), times the Steuermesszahl.
+[[eintrag]]
+schluessel = "gewerbeertrag_abrundung"
+wert = "100"
+norm = "§ 11 Abs. 1 Satz 3 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "gewerbeertrag_freibetrag_natuerliche_person"
+wert = "24500"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "gewerbesteuer_messzahl"
+wert = "3.5"
+norm = "§ 11 Abs. 2 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-27
+
+# The Freigrenze of the Solidaritätszuschlag for a single assessment (§ 3 Abs. 3 Satz 1 Nr. 2
+# SolzG); it applies to Vorauszahlungen as well (§ 3 Abs. 1 Nr. 2 SolzG).
+[[eintrag]]
+schluessel = "solidaritaetszuschlag_freigrenze_einzel"
+wert = "20350"
+norm = "§ 3 Abs. 1 Nr. 2 und Abs. 3 Satz 1 Nr. 2 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__3.html"
+abgerufen_am = 2026-11-27

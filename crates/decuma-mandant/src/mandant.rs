@@ -387,6 +387,8 @@ pub struct PersonInfo {
     pub vorname: String,
     #[serde(rename = "last_name")]
     pub nachname: String,
+    /// The steuerliche Identifikationsnummer (§ 139b AO), person.set_idnr.
+    pub idnr: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -405,6 +407,9 @@ pub struct BetriebInfo {
     /// The Betrieb keeps its books here (it has a Buchung): its profit comes from its
     /// Gewinnermittlung, never from a typed `gewinn` Angabe.
     pub has_bookings: bool,
+    /// Steuernummer and Wirtschafts-Identifikationsnummer of the Betrieb (betrieb.set_tax_ids).
+    pub tax_number: Option<String>,
+    pub wirtschafts_idnr: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -493,14 +498,14 @@ impl Command for Lesen {
         .bind(id)
         .fetch_one(ctx.db())
         .await?;
-        let personen: Vec<(Uuid, String, String)> =
-            sqlx::query_as("select id, vorname, nachname from person order by angelegt_am, id")
+        let personen: Vec<(Uuid, String, String, Option<String>)> =
+            sqlx::query_as("select id, vorname, nachname, idnr from person order by angelegt_am, id")
                 .fetch_all(ctx.db())
                 .await?;
         #[allow(clippy::type_complexity)]
-        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>, bool)> = sqlx::query_as(
+        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>, bool, Option<String>, Option<String>)> = sqlx::query_as(
             "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart, buchfuehrungspflicht_mitteilung_am,
-                    exists(select 1 from buchung where buchung.betrieb_id = betrieb.id)
+                    exists(select 1 from buchung where buchung.betrieb_id = betrieb.id), steuernummer, wirtschafts_idnr
              from betrieb order by haupt desc, angelegt_am, id",
         )
                 .fetch_all(ctx.db())
@@ -538,7 +543,12 @@ impl Command for Lesen {
             zugang: serde_json::from_value(zugang).unwrap_or_default(),
             personen: personen
                 .into_iter()
-                .map(|(id, vorname, nachname)| PersonInfo { id, vorname, nachname })
+                .map(|(id, vorname, nachname, idnr)| PersonInfo {
+                    id,
+                    vorname,
+                    nachname,
+                    idnr,
+                })
                 .collect(),
             betriebe: betriebe
                 .into_iter()
@@ -552,7 +562,11 @@ impl Command for Lesen {
                         art,
                         mitteilung,
                         has_bookings,
+                        tax_number,
+                        wirtschafts_idnr,
                     )| BetriebInfo {
+                        tax_number,
+                        wirtschafts_idnr,
                         buchfuehrungspflicht_mitteilung_am: mitteilung,
                         has_bookings,
                         id,
@@ -633,6 +647,9 @@ pub struct StammdatenGesetzt {
     #[serde(flatten)]
     pub gesetzt: StammdatenPayload,
     pub vorher: Identitaet,
+    /// A USt-IdNr. received by 30.11.2024 is also the Wirtschafts-Identifikationsnummer with -00001
+    /// (§ 1 Abs. 2 WIdV): proposed while none is recorded; confirm it with wirtschafts_idnr.
+    pub wirtschafts_idnr_proposal: Option<String>,
 }
 
 pub struct StammdatenSetzen;
@@ -744,17 +761,29 @@ impl Command for StammdatenSetzen {
                 .next_de("Gib die Steuernummer wie auf dem Bescheid an oder prüfe die 13 Ziffern."));
             }
         }
-        if p.wirtschafts_idnr
-            .as_deref()
-            .is_some_and(|w| !w.trim().is_empty() && !w.trim().starts_with("DE"))
-        {
-            return Err(Error::new(
-                Code::Validation,
-                "a Wirtschafts-Identifikationsnummer begins with DE (§ 139c Abs. 1 AO)",
-            )
-            .de("Eine Wirtschafts-Identifikationsnummer beginnt mit DE (§ 139c Abs. 1 AO).")
-            .next("Copy it from the letter of the Finanzamt.")
-            .next_de("Übernimm sie aus dem Schreiben des Finanzamts."));
+        // kb foundation/steuerliche-identifikationsmerkmale.md, "Formatprüfung"; no check digit.
+        let gefuellt = |x: &Option<String>| x.as_deref().map(str::trim).filter(|x| !x.is_empty()).map(String::from);
+        if gefuellt(&p.steuernummer).is_some_and(|s| s.starts_with("DE")) {
+            return Err(crate::merkmale::w_idnr_statt("steuernummer"));
+        }
+        if let Some(u) = gefuellt(&p.ust_idnr) {
+            if crate::merkmale::w_idnr_ok(&u) {
+                return Err(crate::merkmale::w_idnr_statt("ust_idnr"));
+            }
+            if !crate::merkmale::ust_idnr_ok(&u) {
+                return Err(crate::merkmale::format_falsch(
+                    "ust_idnr",
+                    "a German USt-IdNr. is DE and nine digits (§ 27a UStG)",
+                    "Eine deutsche USt-IdNr. besteht aus DE und neun Ziffern (§ 27a UStG).",
+                ));
+            }
+        }
+        if gefuellt(&p.wirtschafts_idnr).is_some_and(|w| !crate::merkmale::w_idnr_ok(&w)) {
+            return Err(crate::merkmale::format_falsch(
+                "wirtschafts_idnr",
+                "a Wirtschafts-Identifikationsnummer is DE, nine digits, a hyphen and five digits (§ 139c AO)",
+                "Eine Wirtschafts-Identifikationsnummer besteht aus DE, neun Ziffern, Bindestrich und fünf Ziffern (§ 139c AO).",
+            ));
         }
         let zugang: serde_json::Map<String, Value> = p
             .zugegangen_am
@@ -826,7 +855,19 @@ impl Command for StammdatenSetzen {
             .await?;
         }
         ctx.emit("master_data.changed", json!({}));
-        Ok(StammdatenGesetzt { gesetzt: p, vorher })
+        let w_idnr: Option<String> = sqlx::query_scalar("select wirtschafts_idnr from mandant where mandant_id = $1")
+            .bind(ctx.target.id())
+            .fetch_one(ctx.db())
+            .await?;
+        let wirtschafts_idnr_proposal = match (&p.ust_idnr, p.zugegangen_am, w_idnr) {
+            (Some(u), Some(am), None) => crate::merkmale::w_idnr_vorschlag(u, am),
+            _ => None,
+        };
+        Ok(StammdatenGesetzt {
+            gesetzt: p,
+            vorher,
+            wirtschafts_idnr_proposal,
+        })
     }
 }
 
@@ -1892,6 +1933,159 @@ impl Command for BuchfuehrungspflichtMitteilung {
             betrieb_id: p.betrieb_id,
             mitteilung_am: p.mitteilung_am,
             buecher_ab: p.mitteilung_am.map(|m| m.year() + 1),
+        })
+    }
+}
+
+/// Where an identifier came from and the day it holds from (kb steuerliche-
+/// identifikationsmerkmale.md, "Folgen für die Software": every field with its day and source).
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MerkmalQuelle {
+    pub valid_from: NaiveDate,
+    /// The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IdnrPayload {
+    pub person_id: Uuid,
+    /// The steuerliche Identifikationsnummer (§ 139b AO), eleven digits.
+    pub idnr: String,
+    #[serde(flatten)]
+    pub quelle: MerkmalQuelle,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct IdnrGesetzt {
+    pub person_id: Uuid,
+    pub idnr: String,
+    /// The number stored before (a correction).
+    pub previous: Option<String>,
+}
+
+pub struct IdnrSetzen;
+
+impl Command for IdnrSetzen {
+    const NAME: &'static str = "person.set_idnr";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
+    const DESCRIPTION: &'static str = "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.";
+    type Payload = IdnrPayload;
+    type Output = IdnrGesetzt;
+    async fn handle(p: IdnrPayload, ctx: &mut Ctx) -> Result<IdnrGesetzt, Error> {
+        let idnr = p.idnr.trim().to_string();
+        if !crate::merkmale::idnr_ok(&idnr) {
+            return Err(crate::merkmale::format_falsch(
+                "idnr",
+                "an Identifikationsnummer has eleven digits (§ 139a Abs. 1 AO)",
+                "Eine Identifikationsnummer hat elf Ziffern (§ 139a Abs. 1 AO).",
+            ));
+        }
+        let Some(previous): Option<Option<String>> = sqlx::query_scalar("select idnr from person where id = $1")
+            .bind(p.person_id)
+            .fetch_optional(ctx.db())
+            .await?
+        else {
+            return Err(Error::new(Code::NotFound, "no such Person").de("Diese Person gibt es nicht."));
+        };
+        // The number is "dauerhaft gültig" (BZSt): a different one is a typing error corrected with a reason.
+        if previous.as_ref().is_some_and(|x| *x != idnr) && ctx.begruendung().is_none_or(|b| b.trim().is_empty()) {
+            return Err(Error::new(
+                Code::Validation,
+                "an Identifikationsnummer never changes; replacing it is a correction and needs a Begründung",
+            )
+            .de("Eine Identifikationsnummer ändert sich nie; sie zu ersetzen ist eine Korrektur und braucht eine Begründung.")
+            .next("Give the reason (rationale), for example the letter of the BZSt.")
+            .next_de("Gib die Begründung an, etwa das Schreiben des BZSt."));
+        }
+        sqlx::query("update person set idnr = $2, merkmal_quelle = merkmal_quelle || jsonb_build_object('idnr', $3::jsonb) where id = $1")
+            .bind(p.person_id)
+            .bind(&idnr)
+            .bind(serde_json::to_value(&p.quelle).map_err(internal)?)
+            .execute(ctx.db())
+            .await?;
+        Ok(IdnrGesetzt {
+            person_id: p.person_id,
+            idnr,
+            previous,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BetriebMerkmalePayload {
+    pub betrieb_id: Uuid,
+    /// The Steuernummer the Finanzamt gave this Betrieb; on its Rechnungen unless the Rechnungsangaben
+    /// name another. Empty removes it.
+    #[serde(default)]
+    pub tax_number: Option<String>,
+    /// The Wirtschafts-Identifikationsnummer with the Unterscheidungsmerkmal of this Betrieb
+    /// (DE, nine digits, hyphen, five digits; § 139c Abs. 5a AO). Never on a Rechnung. Empty removes it.
+    #[serde(default)]
+    pub wirtschafts_idnr: Option<String>,
+    #[serde(flatten)]
+    pub quelle: MerkmalQuelle,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BetriebMerkmale {
+    pub betrieb_id: Uuid,
+    pub tax_number: Option<String>,
+    pub wirtschafts_idnr: Option<String>,
+}
+
+pub struct BetriebMerkmaleSetzen;
+
+impl Command for BetriebMerkmaleSetzen {
+    const NAME: &'static str = "betrieb.set_tax_ids";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
+    const DESCRIPTION: &'static str = "Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay. The USt-IdNr. belongs to the Unternehmer (master_data.set), the Identifikationsnummer to the Person (person.set_idnr). A Wirtschafts-Identifikationsnummer is refused as Steuernummer.";
+    type Payload = BetriebMerkmalePayload;
+    type Output = BetriebMerkmale;
+    async fn handle(p: BetriebMerkmalePayload, ctx: &mut Ctx) -> Result<BetriebMerkmale, Error> {
+        let norm = |x: &Option<String>| x.as_ref().map(|s| s.trim().to_string());
+        let (stnr, widnr) = (norm(&p.tax_number), norm(&p.wirtschafts_idnr));
+        if stnr.as_deref().is_some_and(|s| s.starts_with("DE")) {
+            return Err(crate::merkmale::w_idnr_statt("tax_number"));
+        }
+        if widnr.as_deref().is_some_and(|w| !w.is_empty() && !crate::merkmale::w_idnr_ok(w)) {
+            return Err(crate::merkmale::format_falsch(
+                "wirtschafts_idnr",
+                "a Wirtschafts-Identifikationsnummer is DE, nine digits, a hyphen and five digits (§ 139c AO)",
+                "Eine Wirtschafts-Identifikationsnummer besteht aus DE, neun Ziffern, Bindestrich und fünf Ziffern (§ 139c AO).",
+            ));
+        }
+        let q = serde_json::to_value(&p.quelle).map_err(internal)?;
+        let felder: serde_json::Map<String, Value> = [("tax_number", &stnr), ("wirtschafts_idnr", &widnr)]
+            .into_iter()
+            .filter(|(_, v)| v.is_some())
+            .map(|(k, _)| (k.to_string(), q.clone()))
+            .collect();
+        let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "update betrieb set steuernummer = case when $2::text is null then steuernummer else nullif($2, '') end,
+                    wirtschafts_idnr = case when $3::text is null then wirtschafts_idnr else nullif($3, '') end,
+                    merkmal_quelle = merkmal_quelle || $4
+             where id = $1 returning steuernummer, wirtschafts_idnr",
+        )
+        .bind(p.betrieb_id)
+        .bind(&stnr)
+        .bind(&widnr)
+        .bind(Value::Object(felder))
+        .fetch_optional(ctx.db())
+        .await?;
+        let Some((tax_number, wirtschafts_idnr)) = row else {
+            return Err(Error::new(Code::NotFound, "no such Betrieb").de("Diesen Betrieb gibt es nicht."));
+        };
+        ctx.emit("master_data.changed", json!({}));
+        Ok(BetriebMerkmale {
+            betrieb_id: p.betrieb_id,
+            tax_number,
+            wirtschafts_idnr,
         })
     }
 }
