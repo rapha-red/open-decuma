@@ -201,7 +201,8 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
 })
 
 test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermittelt für dich', async ({ page }) => {
-  await page.route('**/v1/queries/installation.flags', async (route) => {
+  // Both reads of the flags: the installation's before sign-in, the caller's after it.
+  await page.route(/\/v1\/queries\/(installation|access)\.flags$/, async (route) => {
     const res = await route.fetch()
     const flags = (await res.json()) as { name: string; on: boolean }[]
     await route.fulfill({ response: res, json: flags.map((f) => (f.name === 'eric' ? { ...f, on: true } : f)) })
