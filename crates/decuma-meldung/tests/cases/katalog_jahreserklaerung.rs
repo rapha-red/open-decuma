@@ -3173,6 +3173,40 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     }
                 }
             }
+            // The file of the Muster GmbH with 1.000,00 each on 0820 and 0940 out of the bank: the
+            // catch-alls add up to their sums (pre-check and Arelle, calculation linkbase).
+            if id == "ja-ebilanz-044" {
+                let mut sa = muster_nach_abschluss();
+                let bank = sa.iter().position(|x| x.konto == "1800").ok_or("1800")?;
+                sa[bank].saldo -= Betrag::from(2000);
+                sa.push(saldo("0820", Betrag::from(1000), None));
+                sa.push(saldo("0940", Betrag::from(1000), None));
+                let l = eb::lauf(
+                    &sa,
+                    &muster_zuordnung(),
+                    &taxonomie().ok_or("positions")?,
+                    eb::Vorzeichen::Position,
+                )
+                .map_err(|x| format!("run: {x:?}"))?;
+                let mut anlagen = muster_anlagen();
+                anlagen.push(anlage("Beteiligung", "0820", "anlage", 1000, "2026-02-01", None));
+                anlagen.push(anlage("Darlehen", "0940", "anlage", 1000, "2026-02-01", None));
+                let xml = instanz_aus(r, erzeugt(), &l, &anlagen, Sofortart::Regular, false, "GMBH");
+                for p in ["bs.ass.fixAss.fin.particip.other", "bs.ass.fixAss.fin.otherLoans.misc"] {
+                    if l.werte.get(p) != Some(&Betrag::from(1000)) {
+                        diff.push(format!("{p}: {:?}", l.werte.get(p)));
+                    }
+                }
+                let befunde = decuma_erklaerung::ebilanz_xbrl::vorabpruefung(&xml);
+                if !befunde.is_empty() {
+                    diff.push(format!("pre-check {befunde:?}"));
+                }
+                if let Some(a) = arelle("044", &xml)
+                    && !a.starts_with("OK")
+                {
+                    diff.push(format!("Arelle: {a}"));
+                }
+            }
         }
         // A Konto outside the list takes the catch-all of its Posten, or refuses.
         "ja-ebilanz-033" => {
