@@ -324,6 +324,7 @@ norm = "Mein ELSTER, leerer Vordruck 2025 GewSt 1 A Zeilen 39, 50, 53, 55, 87, 9
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", sonderfaelle = "keine" }, werte = { gewinn = "48500.00", zinsaufwand = "12000.00", miete_bewegliche_wirtschaftsgueter = "6000.00", miete_unbewegliche_wirtschaftsgueter = "24000.00", grundsteuer_als_betriebsausgabe = "600.00", zuwendungen = "3000.00", umsaetze_und_loehne = "400000.00", fehlbetrag_vorjahr = "2000.00" } }
 erwartet = { zeilen = [{ vordruck = "GewSt 1 A", zeile = 39, wert = "48500.00" }, { vordruck = "GewSt 1 A", zeile = 50, wert = "12000.00" }, { vordruck = "GewSt 1 A", zeile = 87, wert = "600.00" }, { vordruck = "GewSt 1 A", zeile = "92d", wert = "3000.00" }, { vordruck = "GewSt 1 A", zeile = 94, wert = "400000.00" }, { vordruck = "GewSt 1 A", zeile = 148, wert = "2000.00" }], ohne_zeile = ["miete_bewegliche_wirtschaftsgueter", "miete_unbewegliche_wirtschaftsgueter", "hinzurechnung_8_nr_1", "kuerzung_zuwendungen", "gewerbeertrag", "steuermessbetrag", "gewerbesteuer"] }
 
+[[fall]]
 id = "ja-steuer-053"
 quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Werte der Rechenschemata für 2027 und später (Stand 27.11.2026)“"
 norm = "§ 4 Abs. 5 Satz 1 Nr. 1 und 2 EStG; § 8b Abs. 1, 4 und 5, § 10 Nr. 2, § 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG; § 4 SolzG; § 36 Abs. 2 Nr. 2 Buchst. b EStG"
