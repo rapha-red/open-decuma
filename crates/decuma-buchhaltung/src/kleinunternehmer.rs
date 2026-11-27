@@ -334,7 +334,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     .await?;
     ctx.warn(
         "kleinunternehmer_vorjahr",
-        &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.werte.vorjahr),
+        &format!("The Gesamtumsatz of {} exceeds {}: answer the question in the inbox (question.answer); until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.werte.vorjahr),
         &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht.", jahr - 1, DE.eur(g.werte.vorjahr)),
     );
     Ok(())
@@ -395,7 +395,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         }
         ctx.warn(
             "kleinunternehmer_start_missing",
-            &format!("Gesamtumsatz {jahr}: {summe}. Enter the Beginn der Tätigkeit and answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
+            &format!("Gesamtumsatz {jahr}: {summe}. Enter the Beginn der Tätigkeit and answer the question in the inbox (question.answer); until then no revenue with KLEINUNTERNEHMER is booked."),
             &format!("Gesamtumsatz {jahr}: {summe_de}. Trag den Beginn der Tätigkeit ein und beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht."),
         );
         return Ok(());
@@ -422,7 +422,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         }
         ctx.warn(
             "kleinunternehmer_limit_exceeded",
-            &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
+            &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the question in the inbox (question.answer); until then no revenue with KLEINUNTERNEHMER is booked."),
             &format!("Gesamtumsatz {jahr}: {summe_de}, über der Grenze von {grenze_de}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht."),
         );
     } else if l == Some(Lage::Nah) {
@@ -657,7 +657,7 @@ pub struct Status;
 
 impl Command for Status {
     const NAME: &'static str = "kleinunternehmer.status";
-    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.";
+    const DESCRIPTION: &'static str = "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open question, and its consequences.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
     type Output = KleinunternehmerStatus;

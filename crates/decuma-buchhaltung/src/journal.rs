@@ -14,9 +14,12 @@ use crate::regeln::{self, KONTENRAHMEN, SchluesselRegel, Status, Tage, Version};
 use crate::{DE, actor_json, betrieb, not_found, sha256, validation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
 pub enum Seite {
+    /// Soll.
+    #[serde(rename = "debit", alias = "soll")]
     Soll,
+    /// Haben.
+    #[serde(rename = "credit", alias = "haben")]
     Haben,
 }
 
@@ -1280,14 +1283,16 @@ pub enum BetragIst {
 #[serde(deny_unknown_fields)]
 pub struct ZeileEingabe {
     pub konto: String,
+    /// debit or credit.
+    #[serde(rename = "side", alias = "seite")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// A base line: the tax lines are derived from it.
     #[serde(default)]
     pub steuerschluessel: Option<String>,
-    /// Whether `betrag` of a base line is net (default) or gross.
-    #[serde(default)]
+    /// Whether `amount` of a base line is netto (default) or brutto.
+    #[serde(default, rename = "amount_is", alias = "betrag_ist")]
     pub betrag_ist: BetragIst,
     /// The tax as the invoice states it; computed when absent.
     #[serde(default)]
@@ -1707,7 +1712,7 @@ pub struct Stornieren;
 
 impl Command for Stornieren {
     const NAME: &'static str = "buchung.storno";
-    const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\").";
+    const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also \"Rückgängig\").";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = BuchungId;
@@ -1754,7 +1759,8 @@ impl Command for Korrigieren {
         let buchung_id = match p.neu {
             Ersatz::Buchung(m) => manuell(ctx, m, Some(p.buchung_id)).await?.buchung_id,
             Ersatz::Erfassung(e) => crate::erfassung::erfassen(ctx, e, Some(p.buchung_id), None, None)
-                .await?
+                .await
+                .map_err(|e| e.nest("erfassung").nest("neu"))?
                 .buchung_id
                 .ok_or_else(|| {
                     validation(
@@ -1777,6 +1783,7 @@ pub struct Buchungszeile {
     pub pos: i32,
     pub konto: String,
     pub konto_bezeichnung: Option<String>,
+    #[serde(rename = "side")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -2166,6 +2173,12 @@ pub struct KontenplanPayload {
     /// Balances up to this day (default today).
     #[serde(default)]
     pub bis: Option<NaiveDate>,
+    /// Only Konten whose number starts with it or whose name contains it (any case).
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Only Konten of this role (`vorsteuer`, `bank`, ...).
+    #[serde(default)]
+    pub role: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2241,8 +2254,7 @@ pub struct KontenplanLesen;
 
 impl Command for KontenplanLesen {
     const NAME: &'static str = "chart_of_accounts.get";
-    const DESCRIPTION: &'static str =
-        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.";
+    const DESCRIPTION: &'static str = "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown).";
     const KIND: Kind = Kind::Query;
     type Payload = KontenplanPayload;
     type Output = Kontenplan;
@@ -2252,7 +2264,18 @@ impl Command for KontenplanLesen {
         let plan = plan(ctx, betrieb, bis, false).await?;
         let salden = salden(ctx, betrieb, None, Some(bis)).await?;
         let mut klassen: BTreeMap<u8, Klasse> = BTreeMap::new();
+        let q = p
+            .query
+            .as_deref()
+            .map(|q| q.trim().to_lowercase())
+            .filter(|q| !q.is_empty());
         for (_, mut k) in plan.konten {
+            if q.as_deref()
+                .is_some_and(|q| !k.nummer.starts_with(q) && !k.bezeichnung.to_lowercase().contains(q))
+                || p.role.as_deref().is_some_and(|r| k.rolle.as_deref() != Some(r))
+            {
+                continue;
+            }
             k.saldo = Some(salden.get(&k.nummer).copied().unwrap_or_default());
             let e = klassen.entry(k.klasse).or_insert_with(|| Klasse {
                 klasse: k.klasse,
@@ -2301,9 +2324,11 @@ pub struct BlattZeile {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Blatt {
     pub konto: Konto,
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Betrag,
     #[serde(rename = "rows")]
     pub zeilen: Vec<BlattZeile>,
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Betrag,
 }
 

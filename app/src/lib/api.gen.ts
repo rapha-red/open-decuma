@@ -64,7 +64,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf. */
+        /** Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history. */
         post: operations["access.revoke"];
         delete?: never;
         options?: never;
@@ -710,7 +710,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt). */
+        /** Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one question buchungstag_fehlt). */
         post: operations["bank_import.set_start_date"];
         delete?: never;
         options?: never;
@@ -795,7 +795,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
+        /** Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bank_transaction.clarify"];
         delete?: never;
         options?: never;
@@ -812,7 +812,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer. */
+        /** Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the question needs an answer. */
         post: operations["bank_transaction.decide_held_back"];
         delete?: never;
         options?: never;
@@ -863,7 +863,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
+        /** Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a question asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
         post: operations["bank_transaction.mark_payout"];
         delete?: never;
         options?: never;
@@ -880,7 +880,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln). */
+        /** Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln). */
         post: operations["bank_transaction.propose_category"];
         delete?: never;
         options?: never;
@@ -897,7 +897,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then. */
+        /** Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then. */
         post: operations["bank_transaction.set_posting_date"];
         delete?: never;
         options?: never;
@@ -931,7 +931,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed. */
+        /** Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed. */
         post: operations["beleg.assign"];
         delete?: never;
         options?: never;
@@ -948,7 +948,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured. */
+        /** Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured. */
         post: operations["beleg.deliver"];
         delete?: never;
         options?: never;
@@ -982,7 +982,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed. */
+        /** Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their cases are closed. */
         post: operations["beleg.merge"];
         delete?: never;
         options?: never;
@@ -999,7 +999,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag. */
+        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. */
         post: operations["beleg.read_again"];
         delete?: never;
         options?: never;
@@ -1169,7 +1169,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung. */
+        /** Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung. */
         post: operations["buchung.record"];
         delete?: never;
         options?: never;
@@ -1186,7 +1186,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also "Rückgängig"). */
+        /** Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also "Rückgängig"). */
         post: operations["buchung.storno"];
         delete?: never;
         options?: never;
@@ -1288,7 +1288,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln). */
+        /** Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln). */
         post: operations["case.propose_category"];
         delete?: never;
         options?: never;
@@ -1305,7 +1305,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere. */
+        /** Close a case without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere. */
         post: operations["case.resolve_without_buchung"];
         delete?: never;
         options?: never;
@@ -1764,7 +1764,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date. */
+        /** Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, question) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date. */
         post: operations["dunning_notice.create"];
         delete?: never;
         options?: never;
@@ -1900,7 +1900,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason. */
+        /** A message for the e-mail address of the Mandant (the receiver of the installation only): one delivery with a Beleg per attachment, or a refusal with its reason. */
         post: operations["email.receive"];
         delete?: never;
         options?: never;
@@ -2155,7 +2155,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it. */
+        /** Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it. */
         post: operations["exchange_rate.record"];
         delete?: never;
         options?: never;
@@ -2223,7 +2223,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check. */
+        /** Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check. */
         post: operations["filing.release"];
         delete?: never;
         options?: never;
@@ -2461,7 +2461,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A request of the inbound webhook becomes an Einlieferung (the route of the installation only). */
+        /** A request of the inbound webhook becomes a delivery (the route of the installation only). */
         post: operations["inbox.deliver_webhook"];
         delete?: never;
         options?: never;
@@ -2886,7 +2886,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
+        /** Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
         post: operations["invoice_receipt.confirm"];
         delete?: never;
         options?: never;
@@ -3175,7 +3175,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again. */
+        /** Answers the question on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again. */
         post: operations["lohnsteuer_anmeldung.confirm_employee_count"];
         delete?: never;
         options?: never;
@@ -3396,7 +3396,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly. */
+        /** Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly. */
         post: operations["migration.answer_row"];
         delete?: never;
         options?: never;
@@ -3413,7 +3413,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed. */
+        /** Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a question, a difference or a period is open, or when the analysis changed. */
         post: operations["migration.apply"];
         delete?: never;
         options?: never;
@@ -3430,7 +3430,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb. */
+        /** Answer a mapping question of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb. */
         post: operations["migration.assign"];
         delete?: never;
         options?: never;
@@ -3753,7 +3753,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
+        /** Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
         post: operations["organkreis.answer"];
         delete?: never;
         options?: never;
@@ -3838,7 +3838,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused. */
+        /** Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. */
         post: operations["payment_provider.set_receipt_method"];
         delete?: never;
         options?: never;
@@ -4127,7 +4127,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once. */
+        /** Answer a question with one of its typed answers; an answer that completes the proposal books it at once. */
         post: operations["question.answer"];
         delete?: never;
         options?: never;
@@ -4144,7 +4144,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw an open Rückfrage; the Vorgang returns to the state before it. */
+        /** Withdraw an open question; the case returns to the state before it. */
         post: operations["question.withdraw"];
         delete?: never;
         options?: never;
@@ -4263,7 +4263,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open. */
+        /** Answer the question fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open. */
         post: operations["recurring_expense.clarify_deviation"];
         delete?: never;
         options?: never;
@@ -4297,7 +4297,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate. */
+        /** Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the question fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate. */
         post: operations["recurring_expense.create"];
         delete?: never;
         options?: never;
@@ -4348,7 +4348,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more. */
+        /** Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the question fixkosten_angabe_fehlt is settled when nothing is missing any more. */
         post: operations["recurring_expense.supplement_inputs"];
         delete?: never;
         options?: never;
@@ -4399,7 +4399,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made. */
+        /** One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the question serie_unvollstaendig when it cannot be made. */
         post: operations["recurring_invoice.execute"];
         delete?: never;
         options?: never;
@@ -4518,7 +4518,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang. */
+        /** Apply the Regel as it now stands to the cases one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. cases the condition no longer matches stay in the inbox. */
         post: operations["rule.apply_again"];
         delete?: never;
         options?: never;
@@ -4569,7 +4569,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again. */
+        /** Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the cases back in the inbox, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again. */
         post: operations["rule.roll_back"];
         delete?: never;
         options?: never;
@@ -5045,7 +5045,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays. */
+        /** Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one question. The stated period stays. */
         post: operations["voranmeldungszeitraum.check"];
         delete?: never;
         options?: never;
@@ -5470,7 +5470,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. */
+        /** The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. */
         post: operations["advisor_firm.list"];
         delete?: never;
         options?: never;
@@ -5606,7 +5606,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step. */
+        /** What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step. */
         post: operations["attention.list"];
         delete?: never;
         options?: never;
@@ -5691,7 +5691,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage. */
+        /** The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its question. */
         post: operations["bank_transaction.get"];
         delete?: never;
         options?: never;
@@ -5725,7 +5725,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen. */
+        /** Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen. */
         post: operations["beleg.get"];
         delete?: never;
         options?: never;
@@ -5878,7 +5878,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step. */
+        /** Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step. */
         post: operations["case.get"];
         delete?: never;
         options?: never;
@@ -5946,7 +5946,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day. */
+        /** The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown). */
         post: operations["chart_of_accounts.get"];
         delete?: never;
         options?: never;
@@ -6201,7 +6201,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage. */
+        /** The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting question. */
         post: operations["dunning_case.get"];
         delete?: never;
         options?: never;
@@ -6337,7 +6337,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss. */
+        /** The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss. */
         post: operations["ertragsteuer.get"];
         delete?: never;
         options?: never;
@@ -6626,7 +6626,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -6711,7 +6711,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value. */
+        /** One entry of the history with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value. */
         post: operations["history.get"];
         delete?: never;
         options?: never;
@@ -6728,7 +6728,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object. */
+        /** The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object. */
         post: operations["history.list"];
         delete?: never;
         options?: never;
@@ -6745,7 +6745,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The count of the Eingang: open Vorgänge and those with an open Rückfrage. */
+        /** The count of the inbox: open cases and those with an open question. */
         post: operations["inbox.count"];
         delete?: never;
         options?: never;
@@ -6762,7 +6762,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each. */
+        /** The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each. */
         post: operations["inbox.list"];
         delete?: never;
         options?: never;
@@ -6779,7 +6779,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The settings of the Eingang: what happens to the same file sent twice. */
+        /** The settings of the inbox: what happens to the same file sent twice. */
         post: operations["inbox.settings"];
         delete?: never;
         options?: never;
@@ -6813,7 +6813,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay. */
+        /** The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open questions per case; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay. */
         post: operations["incoming_invoice.list"];
         delete?: never;
         options?: never;
@@ -7017,7 +7017,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm. */
+        /** The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm. */
         post: operations["invoice_receipt.pending"];
         delete?: never;
         options?: never;
@@ -7085,7 +7085,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences. */
+        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open question, and its consequences. */
         post: operations["kleinunternehmer.status"];
         delete?: never;
         options?: never;
@@ -7357,7 +7357,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply. */
+        /** The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping questions, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply. */
         post: operations["migration.analysis"];
         delete?: never;
         options?: never;
@@ -8020,7 +8020,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create. */
+        /** The Kontierungsregel a booked case suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create. */
         post: operations["rule.draft_from_case"];
         delete?: never;
         options?: never;
@@ -8105,7 +8105,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again). */
+        /** The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned cases with whether the Regel as it now stands matches each (the preview of rule.apply_again). */
         post: operations["rule.rollbacks"];
         delete?: never;
         options?: never;
@@ -8207,7 +8207,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link. */
+        /** One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link. */
         post: operations["search"];
         delete?: never;
         options?: never;
@@ -8596,7 +8596,8 @@ export interface components {
              */
             bundesfinanzamtsnummer?: string | null;
             /**
-             * @description Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
+             * @description Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets
+             *     it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
              * @default null
              */
             dauerfristverlaengerung?: boolean | null;
@@ -8702,7 +8703,7 @@ export interface components {
         };
         AbgangPayload: {
             /** Format: uuid */
-            anlage_id: string;
+            asset_id: string;
             /** Format: date */
             date: string;
             /** @description Proceeds without Umsatzsteuer. */
@@ -8741,31 +8742,31 @@ export interface components {
         Abgleich: {
             assigned: string | number;
             assignments: components["schemas"]["Zuordnung"][];
-            bank_account: components["schemas"]["KontoKurz"];
-            candidates: components["schemas"]["Kandidat"][];
-            /** Format: uuid */
-            case_id?: string | null;
-            offen: string | number;
-            passt: boolean;
-            question?: components["schemas"]["EingangRueckfrage"] | null;
             /**
              * @description The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
              *     to it in the order of the bank (booking day, file, position in the file).
              */
-            saldo_danach: string | number;
+            balance_after: string | number;
+            bank_account: components["schemas"]["KontoKurz"];
+            candidates: components["schemas"]["Kandidat"][];
+            /** Format: uuid */
+            case_id?: string | null;
+            matches: boolean;
+            offen: string | number;
+            question?: components["schemas"]["EingangRueckfrage"] | null;
             state: string;
             umsatz: components["schemas"]["Bankumsatz"];
         };
         AbgleichDifferenz: "rest_offen" | "bankgebuehr" | "kursdifferenz" | "skonto";
         AbgleichGeklaert: {
             /** Format: uuid */
+            bank_transaction_id: string;
+            /** Format: uuid */
             beleg_id?: string | null;
             /** Format: uuid */
             buchung_id?: string | null;
             /** Format: uuid */
             question_id: string;
-            /** Format: uuid */
-            umsatz_id: string;
         };
         AbgleichGrund: {
             /** @description betrag, rechnungsnummer, anzahlungsrechnung, name, iban, datum. */
@@ -8774,6 +8775,8 @@ export interface components {
         };
         AbgleichKlaerenPayload: {
             answer: components["schemas"]["Antwort"];
+            /** Format: uuid */
+            bank_transaction_id: string;
             /** @default null */
             category?: string | null;
             /** @default null */
@@ -8787,17 +8790,22 @@ export interface components {
             prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
             /** @default null */
             steuersatz?: string | number | null;
-            /** Format: uuid */
-            umsatz_id: string;
         };
         AbgleichZugeordnet: {
             /** Format: uuid */
-            buchung_id: string;
-            posten: components["schemas"]["PostenStand"][];
+            bank_transaction_id: string;
             /** Format: uuid */
-            umsatz_id: string;
+            buchung_id: string;
+            /**
+             * @description The difference to the Posten the Buchung booked (an exchange difference, a bank fee, a
+             *     Skonto); none when the payment settles the Posten exactly or the rest stays open.
+             */
+            difference?: components["schemas"]["BookedDifference"] | null;
+            posten: components["schemas"]["PostenStand"][];
         };
         AbgleichZuordnenPayload: {
+            /** Format: uuid */
+            bank_transaction_id: string;
             /** @default null */
             difference?: components["schemas"]["AbgleichDifferenz"] | null;
             /** @default null */
@@ -8814,9 +8822,7 @@ export interface components {
              * Format: uuid
              * @default null
              */
-            umbuchung_umsatz_id?: string | null;
-            /** Format: uuid */
-            umsatz_id: string;
+            transfer_bank_transaction_id?: string | null;
             /**
              * Format: uuid
              * @default null
@@ -8824,6 +8830,8 @@ export interface components {
             zahlung_buchung_id?: string | null;
         };
         AbgleichenPayload: {
+            /** Format: uuid */
+            bank_transaction_id: string;
             /** @default null */
             konto?: string | null;
             /**
@@ -8835,8 +8843,6 @@ export interface components {
             /** @default null */
             rationale?: string | null;
             schluessel: string;
-            /** Format: uuid */
-            umsatz_id: string;
             /** Format: int32 */
             year: number;
         };
@@ -9577,11 +9583,11 @@ export interface components {
             umstieg_id: string;
         };
         AnlageAngelegt: {
+            acquisition_cost: string | number;
             /** Format: uuid */
-            anlage_id: string;
-            anschaffungskosten: string | number;
-            behandlung: string;
+            asset_id: string;
             origin?: components["schemas"]["AfaHerkunft"] | null;
+            treatment: string;
             /** Format: uint32 */
             years?: number | null;
         };
@@ -9677,15 +9683,14 @@ export interface components {
              * @default null
              */
             abgang?: string | null;
+            acquisition_cost: string | number;
             /**
              * @description The Konto of its Abschreibung (the kind's); none: Abschreibungen auf Sachanlagen.
              * @default null
              */
             afa_konto?: string | null;
             /** Format: uuid */
-            anlage_id: string;
-            anschaffungskosten: string | number;
-            behandlung: string;
+            asset_id: string;
             /** Format: uuid */
             buchung_id: string;
             category?: string | null;
@@ -9712,6 +9717,7 @@ export interface components {
              * @default null
              */
             satz?: string | number | null;
+            treatment: string;
             /**
              * Format: date
              * @description Left this position by an Umbuchung on this day (the Anlage im Bau after completion).
@@ -9778,8 +9784,6 @@ export interface components {
             bis: string;
             /** @description After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one. */
             deviations: components["schemas"]["LstaAbweichung"][];
-            /** @description What keeps the Freigabe, or none. */
-            freigabe_fehlt?: components["schemas"]["LstaSchritt"] | null;
             /**
              * Format: date
              * @description Last day for filing and payment (Fristen engine); none where no Fristen rule data cover it.
@@ -9800,6 +9804,8 @@ export interface components {
             /** @description The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`. */
             period: string;
             release?: components["schemas"]["LstaFreigabe"] | null;
+            /** @description What keeps the Freigabe, or none. */
+            release_missing?: components["schemas"]["LstaSchritt"] | null;
             /** @description Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number. */
             rueckfrage_zahl_arbeitnehmer?: components["schemas"]["LstaRueckfrageKz86"] | null;
             /** @description The Meldungsstand the Freigabe binds. */
@@ -10073,14 +10079,19 @@ export interface components {
             /** @description The screen of the app for it. */
             href?: string | null;
             kind: components["schemas"]["AttentionKind"];
-            /** @description Set when only a person takes this step (a program is answered `needs_human`): why. */
-            needs_person?: string | null;
+            /**
+             * @description A person of the Mandant takes or answers this step (a program is answered `needs_human`
+             *     for a release, or asks the person before it records an answer that is theirs).
+             */
+            needs_person: boolean;
             /** @description The Command or query to call next. */
             next_command: string;
             /** @description Its payload where it is known from the item; otherwise see the tool's schema. */
             next_payload?: unknown;
             /** @description `due_on` has passed. */
             overdue: boolean;
+            /** @description Why a person takes it; none when `needs_person` is false. */
+            person_reason?: string | null;
             /**
              * @description The Meldung (`ustva-2026-01`), the year (`2025`) or the code of a Hinweis it concerns; none
              *     for a queue.
@@ -10170,7 +10181,7 @@ export interface components {
             /** Format: date */
             date: string;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
             reason: components["schemas"]["AusfallGrund"];
         };
         /** @description Why the remainder is written off. */
@@ -10203,7 +10214,7 @@ export interface components {
             /** Format: int64 */
             number: number;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
         };
         Ausgefuehrt: {
             /** Format: date */
@@ -10300,13 +10311,13 @@ export interface components {
             von: unknown;
         };
         AusstellenPayload: {
-            /** Format: uuid */
-            invoice_id: string;
             /**
              * Format: date
              * @default null
              */
-            rechnungsdatum?: string | null;
+            invoice_date?: string | null;
+            /** Format: uuid */
+            invoice_id: string;
             /**
              * @description The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
              *     settled: none of them belongs to this supply.
@@ -10435,7 +10446,7 @@ export interface components {
         /** @description The statement entry of a batch item: the bank's reference and the entry's total. */
         BankEintrag: {
             amount: string | number;
-            bankreferenz?: string | null;
+            bank_reference?: string | null;
         };
         /**
          * @description Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
@@ -10485,24 +10496,34 @@ export interface components {
             wege: components["schemas"]["BankWeg"][];
         };
         Bankkonto: {
-            /** @description The balance at the start of `eroeffnet_am`. */
-            anfangssaldo: string | number;
             /** @description An account in another currency: the euro value of the opening balance. */
             anfangssaldo_eur?: string | number | null;
+            /**
+             * @description Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
+             *     is entered (bank_import.check_balance).
+             */
+            balance_not_checked: components["schemas"]["OffeneSaldenpruefung"][];
             /** Format: uuid */
             bank_account_id: string;
             /** Format: uuid */
             betrieb_id: string;
             /** Format: date */
-            eroeffnet_am: string;
+            closed_on?: string | null;
+            /**
+             * @description The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
+             *     euro.
+             */
+            currency: string;
             /** @description An account in another currency: the euro sum of the opening balance and the lines held. */
             euro_saldo?: string | number | null;
-            /** Format: date */
-            geschlossen_am?: string | null;
             iban: string;
             /** @description The Konto of the Kontenplan it posts to. */
             konto: string;
             name: string;
+            /** Format: date */
+            opened_on: string;
+            /** @description The balance at the start of `eroeffnet_am`. */
+            opening_balance: string | number;
             /**
              * Format: uuid
              * @description The mapping profile remembered for CSV files.
@@ -10510,31 +10531,10 @@ export interface components {
             profile_id?: string | null;
             /** @description After the last Bankumsatz held (its booking day), else the opening balance. */
             saldo: components["schemas"]["Saldo"];
-            /**
-             * @description Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
-             *     is entered (bank_import.check_balance).
-             */
-            saldo_nicht_geprueft: components["schemas"]["OffeneSaldenpruefung"][];
-            /**
-             * @description The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
-             *     euro.
-             */
-            waehrung: string;
         };
         BankkontoAenderung: {
-            /**
-             * @description Only while no Bankumsatz exists.
-             * @default null
-             */
-            anfangssaldo?: string | number | null;
             /** Format: uuid */
             bank_account_id: string;
-            /**
-             * Format: date
-             * @description Only while no Bankumsatz exists.
-             * @default null
-             */
-            eroeffnet_am?: string | null;
             /** @default null */
             iban?: string | null;
             /** @default null */
@@ -10542,17 +10542,23 @@ export interface components {
             /** @default null */
             name?: string | null;
             /**
+             * Format: date
+             * @description Only while no Bankumsatz exists.
+             * @default null
+             */
+            opened_on?: string | null;
+            /**
+             * @description Only while no Bankumsatz exists.
+             * @default null
+             */
+            opening_balance?: string | number | null;
+            /**
              * Format: uuid
              * @default null
              */
             profile_id?: string | null;
         };
         BankkontoNeu: {
-            /**
-             * @description The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of
-             *     the day before).
-             */
-            anfangssaldo: string | number;
             /**
              * @description An account in another currency with an opening balance: its euro value (as booked on the
              *     Konto at the opening).
@@ -10565,12 +10571,10 @@ export interface components {
              */
             betrieb_id?: string | null;
             /**
-             * Format: date
-             * @description The first day Decuma holds the statements of this account for: Bankumsätze start on it and
-             *     none before it can be imported. Not the day the bank opened the account; when the books start
-             *     mid-year, the day of the first statement line kept here.
+             * @description The currency the account is kept in (ISO 4217), default EUR.
+             * @default null
              */
-            eroeffnet_am: string;
+            currency?: string | null;
             iban: string;
             /**
              * @description Default: the bank Konto of the Kontenplan.
@@ -10579,10 +10583,17 @@ export interface components {
             konto?: string | null;
             name: string;
             /**
-             * @description The currency the account is kept in (ISO 4217), default EUR.
-             * @default null
+             * Format: date
+             * @description The first day Decuma holds the statements of this account for: Bankumsätze start on it and
+             *     none before it can be imported. Not the day the bank opened the account; when the books start
+             *     mid-year, the day of the first statement line kept here.
              */
-            waehrung?: string | null;
+            opened_on: string;
+            /**
+             * @description The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of
+             *     the day before).
+             */
+            opening_balance: string | number;
         };
         Bankprofil: {
             /** @description The example profile shipped with the build; copied, never changed. */
@@ -10597,11 +10608,11 @@ export interface components {
             amount: string | number;
             /** Format: uuid */
             bank_account_id: string;
-            bankreferenz?: string | null;
+            bank_reference?: string | null;
+            /** Format: uuid */
+            bank_transaction_id: string;
             /** Format: uuid */
             beleg_id: string;
-            /** Format: date */
-            buchungstag: string;
             /** Format: uuid */
             delivery_id: string;
             /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
@@ -10622,11 +10633,11 @@ export interface components {
              * @description The line's place in its file.
              */
             position: number;
-            /** Format: uuid */
-            umsatz_id: string;
             /** Format: date */
-            valuta?: string | null;
-            verwendungszweck: string;
+            posting_date: string;
+            remittance_info: string;
+            /** Format: date */
+            value_date?: string | null;
         };
         Bankverbindung: {
             /** Format: uuid */
@@ -10854,18 +10865,6 @@ export interface components {
         /** @description The Belegdaten as a person or a caller types them. */
         BelegdatenEingabe: {
             /** @default null */
-            aussteller?: string | null;
-            /**
-             * @description Invoice datum: full address of the issuer.
-             * @default null
-             */
-            aussteller_anschrift?: string | null;
-            /**
-             * @description Invoice datum: the issuer's Steuernummer.
-             * @default null
-             */
-            aussteller_steuernummer?: string | null;
-            /** @default null */
             belegart?: components["schemas"]["Belegart"] | null;
             /**
              * Format: date
@@ -10878,15 +10877,28 @@ export interface components {
              */
             brutto?: string | number | null;
             /**
+             * @description ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
+             *     with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+             * @default null
+             */
+            currency?: string | null;
+            /**
              * @description Invoice datum: the recipient's name.
              * @default null
              */
             empfaenger?: string | null;
+            /** @default null */
+            issuer?: string | null;
             /**
-             * @description Invoice datum: the recipient's address.
+             * @description Invoice datum: full address of the issuer.
              * @default null
              */
-            empfaenger_anschrift?: string | null;
+            issuer_postal_address?: string | null;
+            /**
+             * @description Invoice datum: the issuer's Steuernummer.
+             * @default null
+             */
+            issuer_steuernummer?: string | null;
             /**
              * @description Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
              *     warning, never a refusal.
@@ -10913,6 +10925,11 @@ export interface components {
             rechnung_erhalten_am?: string | null;
             /** @default null */
             rechnungsnummer?: string | null;
+            /**
+             * @description Invoice datum: the recipient's address.
+             * @default null
+             */
+            recipient_postal_address?: string | null;
             /** @default [] */
             rows?: components["schemas"]["ZeileErfassung"][];
             /**
@@ -10920,12 +10937,6 @@ export interface components {
              * @default null
              */
             skonto?: components["schemas"]["Skonto"] | null;
-            /**
-             * @description ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
-             *     with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
-             * @default null
-             */
-            waehrung?: string | null;
         };
         BelegfeldBelegart: {
             wert: components["schemas"]["Belegart"];
@@ -10959,7 +10970,6 @@ export interface components {
              *     Belegdaten carry no gross amount (read as net lines).
              */
             amount_posted?: string | number | null;
-            aussteller?: string | null;
             /** Format: uuid */
             beleg_id: string;
             belegart?: components["schemas"]["Belegart"] | null;
@@ -10977,6 +10987,7 @@ export interface components {
             case_id?: string | null;
             /** Format: date-time */
             eingang_am: string;
+            issuer?: string | null;
             /** @description For ohne_buchung: buchen, zuordnen, nicht_relevant. */
             next_steps: string[];
             /** Format: int64 */
@@ -10993,12 +11004,12 @@ export interface components {
             warum_offen?: string | null;
         };
         Benachrichtigung: {
-            anlass: string;
             /** Format: date-time */
             created_at: string;
             link?: string | null;
             /** Format: uuid */
             notification_id: string;
+            occasion: string;
             read: boolean;
             text: string;
         };
@@ -11051,16 +11062,18 @@ export interface components {
             solidaritaetszuschlag: string | number;
         };
         Bereitschaft: {
-            /** @description Whether the Mandant files it at all. */
-            abzugeben: boolean;
             /** @description The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss. */
             meldung: string;
             missing: components["schemas"]["Fehlend"][];
+            /** @description The Command that takes the first missing value. */
+            next_command?: string | null;
             /** @description One sentence: the first missing value, or that nothing is missing. */
             next_step: string;
             ready: boolean;
             /** @description Why it is or is not filed, where that is not the plain rule; one sentence. */
             reason?: string | null;
+            /** @description Whether the Mandant files it at all. */
+            to_file: boolean;
         };
         BerichtigungErhalten: {
             /** Format: uuid */
@@ -11532,8 +11545,8 @@ export interface components {
             betrieb_id?: string | null;
         };
         Bewirtung: {
-            anlass: string;
-            teilnehmer: string[];
+            occasion: string;
+            participants: string[];
         };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
         Bezahlt: ("bank" | "bar") | "noch_offen" | "card" | "credit_card" | "privat_ausgelegt";
@@ -11573,9 +11586,9 @@ export interface components {
             vergleich_stichtag?: string | null;
         };
         Blatt: {
-            anfangssaldo: string | number;
-            endsaldo: string | number;
+            closing_balance: string | number;
             konto: components["schemas"]["Konto"];
+            opening_balance: string | number;
             rows: components["schemas"]["BlattZeile"][];
         };
         BlattPayload: {
@@ -11610,6 +11623,12 @@ export interface components {
             saldo: string | number;
             soll: string | number;
             text: string;
+        };
+        BookedDifference: {
+            amount: string | number;
+            kind: components["schemas"]["AbgleichDifferenz"];
+            /** @description The Konto of the difference (the first line booked for it). */
+            konto: string;
         };
         BuchPayload: {
             /**
@@ -11696,8 +11715,8 @@ export interface components {
         BuchungenZeile: {
             amount: string | number;
             konto: string;
-            /** @description "soll" or "haben". */
-            seite: string;
+            /** @description debit or credit (stored as soll or haben). */
+            side: components["schemas"]["Side"];
         };
         BuchungstagFestlegung: {
             /**
@@ -11734,7 +11753,7 @@ export interface components {
             /** Format: int32 */
             pos: number;
             role?: components["schemas"]["Rolle"] | null;
-            seite: components["schemas"]["Seite"];
+            side: components["schemas"]["Seite"];
             steuerschluessel?: string | null;
             /** Format: date */
             steuerschluessel_version?: string | null;
@@ -11892,19 +11911,19 @@ export interface components {
         DateiImport: {
             /** Format: uuid */
             bank_account_id: string;
-            /** @description The file, base64. Not written to the Command-Log. */
-            content: string;
             /**
              * @description For a CSV file without a balance column: the closing balance of the statement, which
              *     completes the balance check at once (a file that does not lead to it is refused).
              * @default null
              */
-            endsaldo?: string | number | null;
+            closing_balance?: string | number | null;
+            /** @description The file, base64. Not written to the Command-Log. */
+            content: string;
             /**
              * @description The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
              * @default null
              */
-            kodierung?: components["schemas"]["Kodierung"] | null;
+            encoding?: components["schemas"]["Kodierung"] | null;
             /**
              * @description An account in another currency: documented rates or euro amounts of single lines; the
              *     other lines take the ECB reference rate of their booking day.
@@ -12001,13 +12020,13 @@ export interface components {
             mandantennummer: number;
         };
         Datierung: {
+            /** Format: uint32 */
+            nr: number;
             /**
              * Format: date
              * @description A day of the statement, from the day after its opening balance to its closing balance.
              */
-            buchungstag: string;
-            /** Format: uint32 */
-            nr: number;
+            posting_date: string;
         };
         Datum: {
             /** Format: date */
@@ -12425,6 +12444,11 @@ export interface components {
             andere_beleg_id?: string | null;
             answer?: string | null;
             antworten: components["schemas"]["EingangSchritt"][];
+            /**
+             * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
+             *     exchange_rate.record and this rueckfrage_id.
+             */
+            currency?: string | null;
             kind: string;
             month?: string | null;
             /**
@@ -12440,11 +12464,6 @@ export interface components {
             rows: components["schemas"]["VorgelegteZeile"][];
             /** @description offen, beantwortet or zurueckgezogen. */
             state: string;
-            /**
-             * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
-             *     exchange_rate.record and this rueckfrage_id.
-             */
-            waehrung?: string | null;
         };
         EingangSchritt: {
             /** @description erfassen, pruefen, buchen, beantworten, korrigieren or keiner. */
@@ -12503,30 +12522,30 @@ export interface components {
             case_id?: string | null;
             /** @description ok, fehlgeschlagen, nicht_geprueft. */
             check: string;
+            currency: string;
             /**
              * @description A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its
              *     text stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.
              */
             ohne_belegdaten: boolean;
+            /** Format: uuid */
+            open_item_id?: string | null;
             /** @description offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line). */
             payment: string;
-            /** Format: uuid */
-            posten_id?: string | null;
             question_open: boolean;
             rechnungsnummer?: string | null;
             remainder?: string | number | null;
             /** @description The state of the Vorgang. */
             state: string;
             supplier?: string | null;
-            waehrung: string;
             /** @description Booked without Vorsteuer, waiting for the corrected invoice: what is missing. */
             wartet_auf_berichtigung?: string | null;
         };
         Eingeladen: {
+            /** Format: date-time */
+            expires_at: string;
             /** Format: uuid */
             invitation_id: string;
-            /** Format: date-time */
-            laeuft_ab_am: string;
             /** @description The link of the invitation, shown once ("Link kopieren"); kept out of the Command-Log. */
             link: string;
             /** @description False on an installation without SMTP: the Inhaber passes the link on. */
@@ -12604,9 +12623,9 @@ export interface components {
             eingeladen_von: string;
             /** @description The invited address, prefilled and fixed in sign-in and registration. */
             email: string;
-            kind: components["schemas"]["Zugriffsart"];
             /** Format: date-time */
-            laeuft_ab_am: string;
+            expires_at: string;
+            kind: components["schemas"]["Zugriffsart"];
             mandant_anzeigename: string;
             permissions: components["schemas"]["Rechte"];
             /** @description offen, abgelaufen, angenommen or zurueckgezogen. */
@@ -13059,12 +13078,12 @@ export interface components {
         };
         Erfassung: {
             /**
-             * @description The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
-             *     without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
-             *     berichtigte Rechnung" until incoming_invoice.receive_amendment.
-             * @default false
+             * Format: date
+             * @description Set by incoming_invoice.receive_amendment when the correction does not work back: the
+             *     day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+             * @default null
              */
-            auf_berichtigung_warten?: boolean;
+            amendment_received_on?: string | null;
             /**
              * Format: uuid
              * @description The document; or `eigenbeleg` for an entry without one.
@@ -13072,13 +13091,6 @@ export interface components {
              */
             beleg_id?: string | null;
             belegdaten: components["schemas"]["BelegdatenEingabe"];
-            /**
-             * Format: date
-             * @description Set by incoming_invoice.receive_amendment when the correction does not work back: the
-             *     day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
-             * @default null
-             */
-            berichtigung_zugang?: string | null;
             /**
              * Format: uuid
              * @default null
@@ -13114,14 +13126,6 @@ export interface components {
             e_rechnung_weg?: components["schemas"]["FormWeg"] | null;
             /** @default null */
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
-            /** @default null */
-            erstattet?: boolean | null;
-            /**
-             * @description Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
-             *     the opposite sign.
-             * @default false
-             */
-            erstattung?: boolean;
             /**
              * Format: uuid
              * @description Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to "Wird
@@ -13155,6 +13159,14 @@ export interface components {
              */
             prepayments?: string[] | null;
             /**
+             * @description Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
+             *     the opposite sign.
+             * @default false
+             */
+            refund?: boolean;
+            /** @default null */
+            refunded?: boolean | null;
+            /**
              * Format: date
              * @description With `erstattung`: the day the money went back, which decides the period of the change of
              *     the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
@@ -13163,6 +13175,13 @@ export interface components {
             refunded_on?: string | null;
             /** @default null */
             text?: string | null;
+            /**
+             * @description The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
+             *     without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
+             *     berichtigte Rechnung" until incoming_invoice.receive_amendment.
+             * @default false
+             */
+            wait_for_amendment?: boolean;
         };
         ErfassungErfasst: {
             /** Format: uuid */
@@ -13326,7 +13345,7 @@ export interface components {
              */
             lieferant_verzichtet?: boolean;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
         };
         ErledigenPayload: {
             /** Format: uuid */
@@ -13412,7 +13431,7 @@ export interface components {
         EroeffnungZeile: {
             amount: string | number;
             konto: string;
-            seite: components["schemas"]["Seite"];
+            side: components["schemas"]["Seite"];
         };
         Ersatz: {
             buchung: components["schemas"]["ManuelleBuchung"];
@@ -13634,13 +13653,13 @@ export interface components {
         EstMeldung: {
             anlage_euer: string[];
             deviations: components["schemas"]["EstAbweichung"][];
-            freigabe_fehlt?: components["schemas"]["EstMeldungSchritt"] | null;
             haftung?: string | null;
             meldung: string;
             name: string;
             offene_punkte: components["schemas"]["EstPunkt"][];
             persons: string[];
             release?: components["schemas"]["EstFreigabe"] | null;
+            release_missing?: components["schemas"]["EstMeldungSchritt"] | null;
             /** @description None while an open point withholds the estimate. */
             schaetzung?: components["schemas"]["Schaetzung"] | null;
             stand: unknown;
@@ -13807,6 +13826,8 @@ export interface components {
         };
         FehlendeAngabe: {
             feld: string;
+            /** @description The Command that takes it, where one does. */
+            next_command?: string | null;
             text: string;
         };
         Fehlversuch: {
@@ -13863,7 +13884,7 @@ export interface components {
         Feldtyp: "text" | "betrag" | "datum" | "id";
         FertigstellenPayload: {
             /** Format: uuid */
-            anlage_id: string;
+            asset_id: string;
             /**
              * Format: date
              * @description The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.
@@ -14007,6 +14028,15 @@ export interface components {
             /** @description person, port or struktur. */
             source: string;
         };
+        FilingGetPayload: {
+            /** @description ustva-2026-12 or ustva-2026-Q4. */
+            meldung: string;
+            /**
+             * @description Only the Kennzahlen with a value (exact or reported); the hash and the checks still cover all.
+             * @default false
+             */
+            only_nonzero?: boolean;
+        };
         FinanzamtVazNotice: {
             /** Format: date */
             received_on: string;
@@ -14110,16 +14140,14 @@ export interface components {
          */
         FixkostenAngaben: {
             /** @default null */
-            aussteller_anschrift?: string | null;
+            empfaenger?: string | null;
+            /** @default null */
+            issuer_postal_address?: string | null;
             /**
              * @description The Lieferant's Steuernummer or USt-IdNr..
              * @default null
              */
-            aussteller_steuernummer?: string | null;
-            /** @default null */
-            empfaenger?: string | null;
-            /** @default null */
-            empfaenger_anschrift?: string | null;
+            issuer_steuernummer?: string | null;
             /**
              * @description Kind and extent of the service.
              * @default null
@@ -14130,6 +14158,8 @@ export interface components {
              * @default null
              */
             rechnungsnummer?: string | null;
+            /** @default null */
+            recipient_postal_address?: string | null;
         };
         FixkostenAusfuehrenPayload: {
             /** Format: uuid */
@@ -14159,12 +14189,12 @@ export interface components {
             /**
              * @description What else the contract states, with the fields of an Eingangsrechnung.
              * @default {
-             *       "aussteller_anschrift": null,
-             *       "aussteller_steuernummer": null,
              *       "empfaenger": null,
-             *       "empfaenger_anschrift": null,
+             *       "issuer_postal_address": null,
+             *       "issuer_steuernummer": null,
              *       "leistung": null,
-             *       "rechnungsnummer": null
+             *       "rechnungsnummer": null,
+             *       "recipient_postal_address": null
              *     }
              */
             angaben?: components["schemas"]["FixkostenAngaben"];
@@ -14287,7 +14317,6 @@ export interface components {
             valid_until?: string | null;
         };
         FormularKennzahl: {
-            einheit: string;
             kennzahl?: string | null;
             kind: string;
             label: string;
@@ -14295,6 +14324,7 @@ export interface components {
             notice?: string | null;
             quelle: components["schemas"]["Fundstelle"];
             schluessel: string;
+            unit: string;
             /** Format: uint32 */
             zeile: number;
         };
@@ -14429,6 +14459,7 @@ export interface components {
         Fremd: {
             /** @description Credit positive, debit negative, in the currency of the account. */
             amount: string | number;
+            currency: string;
             /** @description Units of the currency per euro. */
             exchange_rate: string | number;
             /**
@@ -14438,14 +14469,8 @@ export interface components {
             kursquelle: string;
             /** Format: date */
             kurstag: string;
-            waehrung: string;
         };
         Frist: {
-            /**
-             * Format: date
-             * @description Last day for filing, after the shift.
-             */
-            abgabe_bis: string;
             /** @description The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own. */
             anlagen: string[];
             /**
@@ -14466,6 +14491,11 @@ export interface components {
              */
             conditional: boolean;
             dauerfristverlaengerung: boolean;
+            /**
+             * Format: date
+             * @description Last day for filing, after the shift.
+             */
+            due_on: string;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
             folge?: string | null;
@@ -14486,23 +14516,29 @@ export interface components {
              */
             payment_until?: string | null;
             period: components["schemas"]["ZeitraumInfo"];
+            /** @description The days the end of the filing Frist moved past. */
+            postponed: components["schemas"]["Verschiebung"][];
             quelle_url: string;
             /**
              * Format: date
              * @description The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
              *     Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
              */
-            schonfrist_bis?: string | null;
+            schonfrist_until?: string | null;
             /**
              * Format: int64
              * @description Days from today to `abgabe_bis`, negative when passed.
              */
             tage: number;
-            /** @description The days the end of the filing Frist moved past. */
-            verschoben: components["schemas"]["Verschiebung"][];
         };
         FristenListe: {
             fristen: components["schemas"]["Frist"][];
+            /**
+             * @description Facts not recorded yet that decide which yearly returns are due (code
+             *     `annual_return_question`, the text names the field and the Command to state it); the returns
+             *     they decide are not listed until then.
+             */
+            questions: components["schemas"]["Warnung"][];
             /** Format: int32 */
             year: number;
         };
@@ -14585,10 +14621,10 @@ export interface components {
             tombstone: string;
         };
         Geloest: {
+            /** Format: uuid */
+            bank_transaction_id: string;
             posten: string[];
             storno_ids: string[];
-            /** Format: uuid */
-            umsatz_id: string;
         };
         Geprueft: {
             /**
@@ -14621,13 +14657,13 @@ export interface components {
             city?: string | null;
             /** Format: date-time */
             created_at: string;
+            customer_kind?: components["schemas"]["Kundenart"] | null;
             /**
              * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
              * @default null
              */
-            e_rechnung?: components["schemas"]["EFormat"] | null;
+            e_invoice?: components["schemas"]["EFormat"] | null;
             email_invoice?: string | null;
-            kundenart?: components["schemas"]["Kundenart"] | null;
             land: string;
             /**
              * @description BT-10 of an XRechnung for a public buyer.
@@ -14661,11 +14697,11 @@ export interface components {
             /** @default null */
             city?: string | null;
             /** @default null */
-            e_rechnung?: components["schemas"]["EFormat"] | null;
+            customer_kind?: components["schemas"]["Kundenart"] | null;
+            /** @default null */
+            e_invoice?: components["schemas"]["EFormat"] | null;
             /** @default null */
             email_invoice?: string | null;
-            /** @default null */
-            kundenart?: components["schemas"]["Kundenart"] | null;
             /**
              * @description ISO 3166 alpha-2, default DE.
              * @default null
@@ -14993,7 +15029,7 @@ export interface components {
             kind: string;
         };
         GueltigKategorie: {
-            eintraege: components["schemas"]["Kategorie"][];
+            entries: components["schemas"]["Kategorie"][];
             version: components["schemas"]["RegelnVersion"];
         };
         GueltigPayload: {
@@ -15003,7 +15039,7 @@ export interface components {
             kennung: string;
         };
         GueltigSteuerschluessel: {
-            eintraege: components["schemas"]["Steuerschluessel"][];
+            entries: components["schemas"]["Steuerschluessel"][];
             version: components["schemas"]["RegelnVersion"];
         };
         /** @description A loaded version with its source. */
@@ -15143,32 +15179,32 @@ export interface components {
             zugang: string;
         };
         Import: {
-            /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
-            anfangssaldo?: components["schemas"]["Saldo"] | null;
             /** Format: uuid */
             bank_account_id: string;
+            bank_transaction_ids: string[];
             /** Format: uuid */
             beleg_id: string;
+            /** @description As the file states it. */
+            closing_balance?: components["schemas"]["Saldo"] | null;
             /** Format: uuid */
             delivery_id: string;
-            /** @description As the file states it. */
-            endsaldo?: components["schemas"]["Saldo"] | null;
             /** @description camt.053.001.08, mt940, csv or api. */
             format: string;
+            /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
+            opening_balance?: components["schemas"]["Saldo"] | null;
             /** @description The Rückfragen the import opened. */
             question_ids: string[];
-            /** @description The Bankkonto after the import. */
-            saldo: components["schemas"]["Saldo"];
-            umsatz_ids: string[];
             /** Format: uint */
-            zeilen_bekannt: number;
+            rows_known: number;
             /** Format: uint */
-            zeilen_neu: number;
+            rows_new: number;
             /**
              * Format: uint
              * @description Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
              */
-            zeilen_vorgelegt: number;
+            rows_presented: number;
+            /** @description The Bankkonto after the import. */
+            saldo: components["schemas"]["Saldo"];
         };
         ImportPayload: {
             /**
@@ -15185,7 +15221,7 @@ export interface components {
              *     an error (no silent default).
              * @default null
              */
-            kundenart?: components["schemas"]["Kundenart"] | null;
+            customer_kind?: components["schemas"]["Kundenart"] | null;
             preview: boolean;
             role: components["schemas"]["PartnerRolle"];
         };
@@ -15520,7 +15556,7 @@ export interface components {
             angaben: components["schemas"]["AngabenPayload"];
             /** @description The amounts answered for the year before. */
             angaben_vorjahr: components["schemas"]["AngabenPayload"];
-            eintraege: components["schemas"]["KalenderEintrag"][];
+            entries: components["schemas"]["KalenderEintrag"][];
             /** Format: int32 */
             year: number;
         };
@@ -15547,14 +15583,16 @@ export interface components {
             year: number;
         };
         Kanaele: {
-            anlass: string;
             email: boolean;
+            occasion: string;
             push: boolean;
         };
         /** @enum {string} */
         Kanal: "app" | "api";
         Kandidat: {
             amount: string | number;
+            /** Format: uuid */
+            bank_transaction_id?: string | null;
             /** Format: uuid */
             buchung_id?: string | null;
             /** Format: date */
@@ -15566,13 +15604,11 @@ export interface components {
              * @description An expected expense of a recurring expense (art fixkosten).
              */
             lauf_id?: string | null;
-            passt: boolean;
+            matches: boolean;
             /** Format: uuid */
-            posten_id?: string | null;
+            open_item_id?: string | null;
             reasons: components["schemas"]["AbgleichGrund"][];
             text: string;
-            /** Format: uuid */
-            umsatz_id?: string | null;
         };
         KanzleiZeile: {
             /** Format: date-time */
@@ -15595,12 +15631,12 @@ export interface components {
         Kasse: {
             anfangsbestand: string | number;
             bestand: string | number;
-            /** Format: date */
-            eroeffnet_am: string;
             /** Format: uuid */
             kasse_id: string;
             konto: string;
             name: string;
+            /** Format: date */
+            opened_on: string;
         };
         /** @description The fixed kinds of an entry. */
         KasseArt: ("betriebseinnahme" | "betriebsausgabe" | "privateinlage" | "kassendifferenz" | "storno") | "privatentnahme" | "geldtransit" | "tagesabschluss";
@@ -15634,19 +15670,19 @@ export interface components {
              * @default null
              */
             betrieb_id?: string | null;
-            /** Format: date */
-            eroeffnet_am: string;
             /**
              * @description The Konto of the Kasse (default the Kasse Konto of the Kontenplan, SKR04 1600; a further Kasse needs an own Konto of kind aktiv).
              * @default null
              */
             konto?: string | null;
             name: string;
+            /** Format: date */
+            opened_on: string;
         };
         Kassenbuch: {
             anfangsbestand: string | number;
-            eintraege: components["schemas"]["KasseEintrag"][];
             endbestand: string | number;
+            entries: components["schemas"]["KasseEintrag"][];
             kasse: components["schemas"]["Kasse"];
         };
         Kassensturz: {
@@ -15732,7 +15768,6 @@ export interface components {
              */
             date?: string | null;
             difference: string | number;
-            einheit: string;
             exakt: string | number;
             gemeldet: string | number;
             kennzahl?: string | null;
@@ -15742,6 +15777,7 @@ export interface components {
             notice?: string | null;
             quelle: components["schemas"]["Fundstelle"];
             schluessel: string;
+            unit: string;
             /** Format: uint32 */
             zeile: number;
         };
@@ -15835,6 +15871,16 @@ export interface components {
              * @default null
              */
             bis?: string | null;
+            /**
+             * @description Only Konten whose number starts with it or whose name contains it (any case).
+             * @default null
+             */
+            query?: string | null;
+            /**
+             * @description Only Konten of this role (`vorsteuer`, `bank`, ...).
+             * @default null
+             */
+            role?: string | null;
         };
         KontenrahmenGewaehlt: {
             /** Format: uuid */
@@ -16107,6 +16153,7 @@ export interface components {
         Kundenart: "unternehmer" | "verbraucher";
         /** @description A rate found for a currency and month. */
         Kurs: {
+            currency: string;
             /** @description Units of the currency per euro. */
             exchange_rate: string | number;
             fundstelle: string;
@@ -16117,7 +16164,6 @@ export interface components {
             quelle_url?: string | null;
             /** Format: date */
             veroeffentlicht_am?: string | null;
-            waehrung: string;
         };
         /** @description A documented rate or euro amount of one line of a statement in another currency. */
         KursAngabe: {
@@ -16140,6 +16186,7 @@ export interface components {
             position: number;
         };
         KursEingabe: {
+            currency: string;
             /** @description Units of the currency per euro, as the official publication states it. */
             exchange_rate: string | number;
             /** @description Title or reference of the publication. */
@@ -16154,18 +16201,17 @@ export interface components {
             question_id?: string | null;
             /** Format: date */
             veroeffentlicht_am: string;
-            waehrung: string;
         };
         KursErfasst: {
             /** Format: uuid */
             buchung_id?: string | null;
+            currency: string;
             exchange_rate: string | number;
             month: string;
-            waehrung: string;
         };
         KursListePayload: {
             /** @default null */
-            waehrung?: string | null;
+            currency?: string | null;
         };
         Lage: ("offen" | "heute" | "abgelaufen") | "erledigt";
         /**
@@ -16200,10 +16246,10 @@ export interface components {
             year: number;
         };
         Lieferung: {
-            anfangssaldo: components["schemas"]["Saldo"];
             /** Format: uuid */
             bank_account_id: string;
-            endsaldo: components["schemas"]["Saldo"];
+            closing_balance: components["schemas"]["Saldo"];
+            opening_balance: components["schemas"]["Saldo"];
             umsaetze: components["schemas"]["UmsatzEingabe"][];
         };
         Link: {
@@ -16796,8 +16842,8 @@ export interface components {
             empfaenger: string;
             /** @description Why, with the next step. */
             reason: string;
+            remittance_info?: string | null;
             schluessel: string;
-            verwendungszweck?: string | null;
         };
         LohnOk: {
             ok: boolean;
@@ -16818,7 +16864,7 @@ export interface components {
             /** Format: uuid */
             bank_transaction_id: string;
             /** Format: date */
-            buchungstag: string;
+            posting_date: string;
         };
         LohnZahlungVermerkenPayload: {
             /**
@@ -16930,6 +16976,8 @@ export interface components {
             /** @description Why no transfer can be created for this item, with the next step. */
             notice?: string | null;
             paid?: components["schemas"]["LohnBezahlt"] | null;
+            /** @description The proposed purpose; the transfer file takes another one per item. */
+            remittance_info?: string | null;
             /** @description The rule behind the day, in words with its norm. */
             rule: string;
             /**
@@ -16937,8 +16985,6 @@ export interface components {
              *     `beitraege-<Einzugsstelle>`.
              */
             schluessel: string;
-            /** @description The proposed purpose; the transfer file takes another one per item. */
-            verwendungszweck?: string | null;
         };
         Lohnkonto: {
             /**
@@ -17615,9 +17661,9 @@ export interface components {
         };
         MarkPayoutPayload: {
             /** Format: uuid */
-            payment_provider_id: string;
+            bank_transaction_id: string;
             /** Format: uuid */
-            umsatz_id: string;
+            payment_provider_id: string;
         };
         /**
          * @description The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
@@ -17640,7 +17686,6 @@ export interface components {
             checks: components["schemas"]["FormularPruefung"][];
             deviations: components["schemas"]["Abweichung"][];
             formular: components["schemas"]["Formular"];
-            freigabe_fehlt?: components["schemas"]["MeldungSchritt"] | null;
             frist?: components["schemas"]["Frist"] | null;
             kennzahlen: components["schemas"]["Kennzahlwert"][];
             kleinunternehmer: boolean;
@@ -17650,12 +17695,12 @@ export interface components {
             next_step: components["schemas"]["MeldungSchritt"];
             notices: components["schemas"]["MeldungHinweis"][];
             /** @description Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe. */
-            offene_bankumsaetze: components["schemas"]["OffenerBankumsatz"][];
-            offene_vorgaenge: components["schemas"]["OffenerVorgang"][];
-            ohne_buchungen: boolean;
+            open_bank_transactions: components["schemas"]["OffenerBankumsatz"][];
+            open_cases: components["schemas"]["OffenerVorgang"][];
             organkreis: string;
             period: components["schemas"]["ZeitraumAusgabe"];
             release?: components["schemas"]["Freigabe"] | null;
+            release_missing?: components["schemas"]["MeldungSchritt"] | null;
             result: components["schemas"]["Kennzahlwert"];
             rules: components["schemas"]["RegelVersion"][];
             stand: unknown;
@@ -17667,6 +17712,7 @@ export interface components {
             versions: components["schemas"]["MeldungVersion"][];
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             wege: components["schemas"]["MeldungWeg"][];
+            without_buchungen: boolean;
         };
         MeldungBegonnen: {
             eingabeblatt: components["schemas"]["EstEingabeblatt"];
@@ -18026,7 +18072,7 @@ export interface components {
         };
         NaechsteFrist: {
             /** Format: date */
-            abgabe_bis: string;
+            due_on: string;
             meldung: string;
             name: string;
         };
@@ -18087,7 +18133,7 @@ export interface components {
         Nutzungsart: "laufend" | "gegenstand";
         NutzungsdauerAendern: {
             /** Format: uuid */
-            anlage_id: string;
+            asset_id: string;
             origin: components["schemas"]["AfaHerkunft"];
             rationale: string;
             /** Format: uint32 */
@@ -18132,7 +18178,6 @@ export interface components {
         };
         /** @description One Beleg whose day of receipt decides its period. */
         Offener: {
-            aussteller?: string | null;
             /** Format: uuid */
             beleg_id: string;
             /** Format: date */
@@ -18149,6 +18194,7 @@ export interface components {
              * @description The day the Beleg came into Decuma.
              */
             eingang: string;
+            issuer?: string | null;
             /** Format: date */
             leistungsdatum?: string | null;
             /** @description When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung. */
@@ -18184,10 +18230,10 @@ export interface components {
          */
         OffenerBankumsatz: {
             amount: string | number;
-            /** Format: date */
-            buchungstag: string;
             /** Format: uuid */
-            umsatz_id: string;
+            bank_transaction_id: string;
+            /** Format: date */
+            posting_date: string;
             zeile: string;
         };
         OffenerKauf: {
@@ -18220,13 +18266,13 @@ export interface components {
             leistungsdatum?: string | null;
             /** Format: int64 */
             number: number;
-            paid: string | number;
-            payments: components["schemas"]["Zahlung"][];
             /**
              * Format: uuid
              * @description The buchung_id of the Buchung that created it.
              */
-            posten_id: string;
+            open_item_id: string;
+            paid: string | number;
+            payments: components["schemas"]["Zahlung"][];
             rechnungsnummer?: string | null;
             remainder: string | number;
             /** @description offen, ausgeglichen, guthaben. */
@@ -18291,10 +18337,10 @@ export interface components {
             year: number;
         };
         OhneBankumsatz: {
+            /** Format: uuid */
+            bank_transaction_id: string;
             /** @description Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts). */
             reason: string;
-            /** Format: uuid */
-            umsatz_id: string;
         };
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
@@ -18394,14 +18440,14 @@ export interface components {
             city?: string | null;
             /** Format: date-time */
             created_at: string;
+            customer_kind?: components["schemas"]["Kundenart"] | null;
             /**
              * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
              * @default null
              */
-            e_rechnung?: components["schemas"]["EFormat"] | null;
+            e_invoice?: components["schemas"]["EFormat"] | null;
             email_invoice?: string | null;
             invoices: components["schemas"]["Rechnungszeile"][];
-            kundenart?: components["schemas"]["Kundenart"] | null;
             land: string;
             /**
              * @description BT-10 of an XRechnung for a public buyer.
@@ -18490,14 +18536,14 @@ export interface components {
         };
         PayoutMarked: {
             /** Format: uuid */
+            bank_transaction_id: string;
+            /** Format: uuid */
             payment_provider_id: string;
             /**
              * Format: uuid
              * @description The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).
              */
             question_id?: string | null;
-            /** Format: uuid */
-            umsatz_id: string;
         };
         PayrollDocument: {
             /** Format: uuid */
@@ -18617,38 +18663,38 @@ export interface components {
             year: number;
         };
         Position: {
-            behandlung: string;
             category: string;
-            einheit: string;
-            menge: string | number;
             name: string;
+            net_price: string | number;
             netto: string | number;
             /** Format: uint32 */
             pos: number;
-            preis_netto: string | number;
             /** Format: uuid */
-            produkt_id?: string | null;
+            product_id?: string | null;
+            quantity: string | number;
             steuersatz: string | number;
             steuerschluessel: string;
+            treatment: string;
+            unit: string;
         };
         PositionEingabe: {
             /** @default null */
             category?: string | null;
             /** @default null */
-            einheit?: string | null;
-            /** @default 1 */
-            menge?: string | number;
-            /** @default null */
             name?: string | null;
             /** @default null */
-            preis_netto?: string | number | null;
+            net_price?: string | number | null;
             /**
              * Format: uuid
              * @default null
              */
-            produkt_id?: string | null;
+            product_id?: string | null;
+            /** @default 1 */
+            quantity?: string | number;
             /** @default null */
             steuersatz?: string | number | null;
+            /** @default null */
+            unit?: string | null;
         };
         /** @description One paused function. */
         Posten: {
@@ -18666,11 +18712,11 @@ export interface components {
              */
             amount?: string | number | null;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
         };
         PostenId: {
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
         };
         /** @description One page of a list. */
         PostenListe: {
@@ -18700,7 +18746,7 @@ export interface components {
         PostenStand: {
             amount: string | number;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
             remainder: string | number;
         };
         /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
@@ -18790,6 +18836,8 @@ export interface components {
             next_command?: string | null;
             /** @description What to do next. */
             next_step?: string;
+            /** @description Fields that complete the refused call when the refusal carries a proposal: merged into its payload, the same call goes through. */
+            retry_payload?: Record<string, never> | null;
             status: number;
             title: string;
             type: string;
@@ -18801,13 +18849,13 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             description?: string | null;
-            einheit: string;
             kind: components["schemas"]["ProduktArt"];
             name: string;
-            preis_netto: string | number;
+            net_price: string | number;
             /** Format: uuid */
-            produkt_id: string;
+            product_id: string;
             steuersatz?: string | number | null;
+            unit: string;
         };
         /** @enum {string} */
         ProduktArt: "leistung" | "lieferung";
@@ -18817,25 +18865,25 @@ export interface components {
             /** @default null */
             description?: string | null;
             /** @default null */
-            einheit?: string | null;
-            /** @default null */
             kind?: components["schemas"]["ProduktArt"] | null;
             /** @default null */
             name?: string | null;
             /** @default null */
-            preis_netto?: string | number | null;
+            net_price?: string | number | null;
             /**
              * Format: uuid
              * @description Only for product.update.
              * @default null
              */
-            produkt_id?: string | null;
+            product_id?: string | null;
             /** @default null */
             steuersatz?: string | number | null;
+            /** @default null */
+            unit?: string | null;
         };
         ProduktId: {
             /** Format: uuid */
-            produkt_id: string;
+            product_id: string;
         };
         /**
          * @description Which column holds which field, date and number format, sign convention, lines to skip and
@@ -18850,12 +18898,12 @@ export interface components {
             currency?: string | null;
             datumsformat: components["schemas"]["Datumsformat"];
             dezimaltrenner: string;
+            encoding: components["schemas"]["Kodierung"];
             /**
              * Format: uint
              * @default 0
              */
             fusszeilen?: number;
-            kodierung: components["schemas"]["Kodierung"];
             /** Format: uint */
             kopfzeilen: number;
             /** @description The file has no header row; stated instead of `ueberschriften`. */
@@ -19036,12 +19084,16 @@ export interface components {
             deliveries: components["schemas"]["RechnungZustellung"][];
             /** Format: date */
             due_on?: string | null;
+            /** Format: date */
+            effective_on?: string | null;
             eigene_nummer: boolean;
             /** @description steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE). */
             empfaenger_unternehmer?: boolean | null;
             files: components["schemas"]["RechnungDatei"][];
             /** @description pdf, zugferd or xrechnung: the file issued (for an Entwurf: the file it would get). */
             format: components["schemas"]["EFormat"];
+            /** Format: date */
+            invoice_date?: string | null;
             /** Format: uuid */
             invoice_id: string;
             kind: string;
@@ -19051,16 +19103,15 @@ export interface components {
             korrigiert_durch?: string | null;
             /** Format: date */
             leistungsdatum?: string | null;
-            leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
+            line_items: components["schemas"]["Position"][];
             missing: components["schemas"]["FehlendeAngabe"][];
             next_step: components["schemas"]["RechnungSchritt"];
             notices: components["schemas"]["RechnungHinweis"][];
             number?: string | null;
             offen: string | number;
-            paid: string | number;
-            positionen: components["schemas"]["Position"][];
             /** Format: uuid */
-            posten_id?: string | null;
+            open_item_id?: string | null;
+            paid: string | number;
             quelle?: string | null;
             /** Format: uuid */
             quote_id?: string | null;
@@ -19068,8 +19119,6 @@ export interface components {
             reason?: string | null;
             /** Format: date */
             received_on?: string | null;
-            /** Format: date */
-            rechnungsdatum?: string | null;
             /** Format: uuid */
             recurring_invoice_id?: string | null;
             sender: components["schemas"]["Absender"];
@@ -19081,6 +19130,7 @@ export interface components {
             storniert_durch?: string | null;
             /** Format: uuid */
             storno_von?: string | null;
+            supply_period?: components["schemas"]["Leistungszeitraum"] | null;
             teilleistungen: boolean;
             text?: string | null;
             totals: components["schemas"]["Summen"];
@@ -19089,17 +19139,15 @@ export interface components {
              *     settled; issuing asks whether one belongs to this supply (`unrelated_anzahlungen`).
              */
             unsettled_anzahlungen: string[];
-            /** Format: date */
-            wirksam_am?: string | null;
             zahlungstermin_vereinbart: boolean;
             /** Format: int32 */
             zahlungsziel_tage?: number | null;
         };
         /** @description The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it. */
         RechnungBezug: {
-            number: string;
             /** Format: date */
-            rechnungsdatum: string;
+            invoice_date: string;
+            number: string;
         };
         RechnungDatei: {
             hash: string;
@@ -19139,9 +19187,7 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
-            /** @default null */
-            leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
-            positionen: components["schemas"]["PositionEingabe"][];
+            line_items: components["schemas"]["PositionEingabe"][];
             /**
              * Format: uuid
              * @default null
@@ -19160,6 +19206,8 @@ export interface components {
              * @default false
              */
             service_time_not_agreed?: boolean;
+            /** @default null */
+            supply_period?: components["schemas"]["Leistungszeitraum"] | null;
             /**
              * @description The Entgelt is agreed per month (Teilleistungen): the period is split per month, each part
              *     executed at its month's end (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 2 und 3 UStG).
@@ -19197,13 +19245,15 @@ export interface components {
              * @default null
              */
             due_on?: string | null;
+            /** Format: date */
+            invoice_date: string;
             /**
              * Format: date
              * @default null
              */
             leistungsdatum?: string | null;
             /** @default null */
-            leistungszeitraum?: components["schemas"]["Leistungszeitraum"] | null;
+            line_items?: components["schemas"]["PositionEingabe"][] | null;
             /** @default null */
             netto?: string | number | null;
             number: string;
@@ -19212,17 +19262,15 @@ export interface components {
              * @default null
              */
             pages?: string[] | null;
-            /** @default null */
-            positionen?: components["schemas"]["PositionEingabe"][] | null;
             /**
              * @description The source system ("Shop"); default hochgeladen (an own Rechnung uploaded).
              * @default null
              */
             quelle?: string | null;
-            /** Format: date */
-            rechnungsdatum: string;
             /** @default null */
             steuersatz?: string | number | null;
+            /** @default null */
+            supply_period?: components["schemas"]["Leistungszeitraum"] | null;
             /** @default null */
             text?: string | null;
         };
@@ -19345,6 +19393,8 @@ export interface components {
             customer_id: string;
             /** Format: date */
             due_on?: string | null;
+            /** Format: date */
+            invoice_date?: string | null;
             /** Format: uuid */
             invoice_id: string;
             kind: string;
@@ -19352,8 +19402,6 @@ export interface components {
             number?: string | null;
             offen: string | number;
             quelle?: string | null;
-            /** Format: date */
-            rechnungsdatum?: string | null;
             state: string;
         };
         /**
@@ -19660,10 +19708,10 @@ export interface components {
         Rueckgekehrt: {
             /** Format: uuid */
             case_id: string;
+            /** @description The Regel as it now stands matches it. */
+            matches: boolean;
             /** @description Still unbooked. */
             offen: boolean;
-            /** @description The Regel as it now stands matches it. */
-            passt: boolean;
         };
         Ruecknahme: {
             actor: unknown;
@@ -19779,13 +19827,13 @@ export interface components {
         SaldoPruefung: {
             /** Format: uuid */
             bank_account_id: string;
+            /** @description The closing balance the bank statement states for the file's last booking day. */
+            closing_balance: string | number;
             /**
              * Format: uuid
              * @description The import without balances (`saldo_nicht_geprueft` of the Bankkonto).
              */
             delivery_id: string;
-            /** @description The closing balance the bank statement states for the file's last booking day. */
-            endsaldo: string | number;
         };
         SaldoZeile: {
             /** @description The balance of the old program (Summen- und Saldenliste). */
@@ -19810,7 +19858,7 @@ export interface components {
             /** Format: uuid */
             bank_account_id: string;
             /** Format: date */
-            geschlossen_am: string;
+            closed_on: string;
         };
         SchluesselAnlegenPayload: {
             /** @description What the key may do on its own; queries of the Mandant are always allowed. */
@@ -19828,8 +19876,7 @@ export interface components {
         };
         /** @description Where the provider is seated. */
         Seat: ("inland" | "drittland") | "eu";
-        /** @enum {string} */
-        Seite: "soll" | "haben";
+        Seite: "debit" | "credit";
         SeiteInfo: {
             hash: string;
             media_type: string;
@@ -19859,6 +19906,7 @@ export interface components {
             laeufe: components["schemas"]["SerieLauf"][];
             /** Format: date */
             last_day?: string | null;
+            line_items: components["schemas"]["PositionEingabe"][];
             naechste_termine: string[];
             naechster_lauf?: components["schemas"]["NaechsterLauf"] | null;
             /**
@@ -19866,7 +19914,6 @@ export interface components {
              *     (`downgrade`); null when running or paused by a person.
              */
             paused_by?: string | null;
-            positionen: components["schemas"]["PositionEingabe"][];
             /** Format: uuid */
             recurring_invoice_id: string;
             senden: boolean;
@@ -19907,7 +19954,7 @@ export interface components {
              */
             last_day?: string | null;
             /** @default null */
-            positionen?: components["schemas"]["PositionEingabe"][] | null;
+            line_items?: components["schemas"]["PositionEingabe"][] | null;
             /**
              * Format: uuid
              * @description Only for recurring_invoice.update.
@@ -19943,6 +19990,11 @@ export interface components {
             /** Format: uuid */
             question_id?: string | null;
         };
+        /**
+         * @description The schema of the field: debit or credit.
+         * @enum {string}
+         */
+        Side: "debit" | "credit";
         /** @enum {string} */
         Sitz: "inland" | "eu" | "drittland";
         SitzungId: {
@@ -19955,7 +20007,7 @@ export interface components {
             created_at: string;
             diese: boolean;
             /** Format: date-time */
-            laeuft_ab_am: string;
+            expires_at: string;
             /** Format: uuid */
             session_id: string;
         };
@@ -19963,7 +20015,7 @@ export interface components {
             /** Format: uuid */
             account_id: string;
             /** Format: date-time */
-            laeuft_ab_am: string;
+            expires_at: string;
             /** Format: uuid */
             session_id: string;
             /** @description Bearer token for REST, CLI and the browser cookie. Shown once. */
@@ -20031,22 +20083,22 @@ export interface components {
             /** Format: uint */
             amount: number;
             /** Format: uint */
-            bankreferenz?: number | null;
-            /** Format: uint */
-            buchungstag: number;
+            bank_reference?: number | null;
             /** Format: uint */
             iban?: number | null;
             /** Format: uint */
             name?: number | null;
+            /** Format: uint */
+            posting_date: number;
+            /** Format: uint */
+            remittance_info?: number | null;
             /**
              * Format: uint
              * @description The balance after the line; without it the import cannot check the balances of the file.
              */
             saldo?: number | null;
             /** Format: uint */
-            valuta?: number | null;
-            /** Format: uint */
-            verwendungszweck?: number | null;
+            value_date?: number | null;
         };
         /** @description One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen. */
         Spiegelzeile: {
@@ -20991,12 +21043,12 @@ export interface components {
             /** @description The self-declared Beruf of a Berater, also on an invitation of one. */
             beruf?: components["schemas"]["Beruf"] | null;
             email: string;
+            /** Format: date-time */
+            expires_at?: string | null;
             /** Format: uuid */
             id: string;
             /** @description inhaber, teammitglied, berater or einladung. */
             kind: string;
-            /** Format: date-time */
-            laeuft_ab_am?: string | null;
             name: string;
             nur_lesen: boolean;
             permissions?: components["schemas"]["Rechte"] | null;
@@ -21170,7 +21222,7 @@ export interface components {
             /** Format: int64 */
             number: number;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
         };
         Umfang: "ganz" | "umsatz" | "vorsteuer";
         Umgebucht: {
@@ -21186,17 +21238,15 @@ export interface components {
         };
         UmsatzBuchung: {
             /** Format: uuid */
-            buchung_id: string;
+            bank_transaction_id: string;
             /** Format: uuid */
-            umsatz_id: string;
+            buchung_id: string;
         };
         UmsatzEingabe: {
             /** @description Credit positive, debit negative. */
             amount: string | number;
             /** @default null */
-            bankreferenz?: string | null;
-            /** Format: date */
-            buchungstag: string;
+            bank_reference?: string | null;
             /**
              * @description The end-to-end reference the payer gave; the Abgleich matches it before the reference text.
              * @default null
@@ -21206,21 +21256,23 @@ export interface components {
             iban?: string | null;
             /** @default null */
             name?: string | null;
+            /** Format: date */
+            posting_date: string;
+            /** @default null */
+            remittance_info?: string | null;
             /**
              * Format: date
              * @default null
              */
-            valuta?: string | null;
-            /** @default null */
-            verwendungszweck?: string | null;
+            value_date?: string | null;
         };
         UmsatzId: {
             /** Format: uuid */
-            umsatz_id: string;
+            bank_transaction_id: string;
         };
         UmsatzPayload: {
             /** Format: uuid */
-            umsatz_id: string;
+            bank_transaction_id: string;
         };
         /** @description One page of a list. */
         Umsatzliste: {
@@ -21238,14 +21290,14 @@ export interface components {
             /** Format: uint32 */
             per_page: number;
             rows: components["schemas"]["Umsatzzeile"][];
-            summe_ausgang: string | number;
-            summe_eingang: string | number;
             /**
              * Format: uint
              * @description Rows after the filters.
              */
             total: number;
+            total_incoming: string | number;
             total_open: string | number;
+            total_outgoing: string | number;
         };
         UmsatzsteuerZeitraum: {
             /** Format: date */
@@ -21264,11 +21316,11 @@ export interface components {
             assigned: string | number;
             /** Format: uuid */
             bank_account_id: string;
-            bankreferenz?: string | null;
+            bank_reference?: string | null;
+            /** Format: uuid */
+            bank_transaction_id: string;
             /** Format: uuid */
             beleg_id: string;
-            /** Format: date */
-            buchungstag: string;
             /** Format: uuid */
             case_id?: string | null;
             /** Format: uuid */
@@ -21284,21 +21336,21 @@ export interface components {
             fremd?: components["schemas"]["Fremd"] | null;
             /** @description Of the other side. */
             iban?: string | null;
+            matches: boolean;
             /** @description Of the other side. */
             name?: string | null;
-            passt: boolean;
             /**
              * Format: int32
              * @description The line's place in its file.
              */
             position: number;
+            /** Format: date */
+            posting_date: string;
+            remittance_info: string;
             /** @description offen, zugeordnet, rueckfrage. */
             state: string;
-            /** Format: uuid */
-            umsatz_id: string;
             /** Format: date */
-            valuta?: string | null;
-            verwendungszweck: string;
+            value_date?: string | null;
         };
         UmstiegAngelegt: {
             /**
@@ -21498,7 +21550,7 @@ export interface components {
              * @description The offline format check against the table per member state (no check digit exists).
              * @default null
              */
-            format_gueltig?: boolean | null;
+            format_valid?: boolean | null;
             /** @default null */
             id?: string | null;
             /**
@@ -21578,7 +21630,7 @@ export interface components {
              */
             date: string;
             /** Format: uuid */
-            posten_id: string;
+            open_item_id: string;
         };
         Vergleich: {
             /** Format: uuid */
@@ -21805,6 +21857,11 @@ export interface components {
         Vorgang: {
             /** @description Its amount: the gross amount of the Beleg, or the Bankumsatz. */
             amount?: string | number | null;
+            /**
+             * Format: uuid
+             * @description The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
+             */
+            bank_transaction_id?: string | null;
             /** @description Its Belege, and further Belege of its Buchungen. */
             belege: components["schemas"]["Beleg"][];
             buchungen: components["schemas"]["BuchungVerweis"][];
@@ -21828,11 +21885,6 @@ export interface components {
             title?: string | null;
             /** @description The conversion of its current Buchung from a foreign currency, else null. */
             umrechnung?: unknown;
-            /**
-             * Format: uuid
-             * @description The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
-             */
-            umsatz_id?: string | null;
         };
         VorgangPayload: {
             /** Format: uuid */
@@ -21856,6 +21908,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             created_by: unknown;
+            /** @description ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency). */
+            currency?: string | null;
             next_step: components["schemas"]["EingangSchritt"];
             /**
              * @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
@@ -21864,8 +21918,6 @@ export interface components {
             quelle?: string | null;
             question_open: boolean;
             state: string;
-            /** @description ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency). */
-            waehrung?: string | null;
             /** @description One line: Aussteller and Belegdatum, or the day the Beleg arrived. */
             zeile: string;
         };
@@ -21879,11 +21931,11 @@ export interface components {
             rows: components["schemas"]["ZeileEntscheidung"][];
         };
         VorgelegtEntschieden: {
+            bank_transaction_ids: string[];
             /** Format: uuid */
             question_id: string;
             /** @description Further Rückfragen the answer opened (lines still without booking day). */
             question_ids: string[];
-            umsatz_ids: string[];
         };
         /**
          * @description A line held back by an import: equal to a line held already (a file without balances), or
@@ -21891,12 +21943,7 @@ export interface components {
          */
         VorgelegteZeile: {
             amount: string | number;
-            bankreferenz?: string | null;
-            /**
-             * Format: date
-             * @description None: the file names none (the value date is a hint only).
-             */
-            buchungstag?: string | null;
+            bank_reference?: string | null;
             /**
              * @description MT940: the booking date as month and day ("MM-TT"), its year not yet known.
              * @default null
@@ -21914,14 +21961,19 @@ export interface components {
              */
             position: number;
             /**
+             * Format: date
+             * @description None: the file names none (the value date is a hint only).
+             */
+            posting_date?: string | null;
+            remittance_info: string;
+            /**
              * @description After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as
              *     read already; None while open.
              * @default null
              */
             uebernommen?: boolean | null;
             /** Format: date */
-            valuta?: string | null;
-            verwendungszweck: string;
+            value_date?: string | null;
         };
         Vorgemerkt: {
             /** Format: uuid */
@@ -22073,11 +22125,14 @@ export interface components {
                 string
             ][];
         };
-        /** @description A warning in the result of a successful Command or query: it never blocks (a refusal does). */
+        /** @description A warning in the result of a successful Command: it never blocks (a refusal does). */
         Warnung: {
             /** @description Stable code, named in the ticket that introduces the warning. */
             code: string;
-            /** @description The Command or query the text names, whatever its language; absent when it names none. */
+            /**
+             * @description The Command the warning names as the way to act on it, whatever the language of the text.
+             * @default null
+             */
             next_command?: string | null;
             text: string;
         };
@@ -22306,6 +22361,8 @@ export interface components {
             amount: string | number;
             /** Format: uuid */
             bank_account_id?: string | null;
+            /** @description The Bankumsätze linked to the payment Buchung. */
+            bank_transaction_ids: string[];
             /**
              * Format: uuid
              * @description The payment Buchung.
@@ -22319,8 +22376,6 @@ export interface components {
             payment_id: string;
             /** @description Its Buchung was reversed; it no longer counts. */
             storniert: boolean;
-            /** @description The Bankumsätze linked to the payment Buchung. */
-            umsatz_ids: string[];
             weg: string;
         };
         ZahlungArt: ("forderung" | "verbindlichkeit") | "anzahlung";
@@ -22341,8 +22396,6 @@ export interface components {
              * @default null
              */
             difference?: components["schemas"]["AbgleichDifferenz"] | null;
-            /** @default null */
-            erstattet?: boolean | null;
             /**
              * Format: uuid
              * @description Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to "Wird der Betrag
@@ -22351,6 +22404,8 @@ export interface components {
              */
             gesellschafter_id?: string | null;
             posten: components["schemas"]["PostenBetrag"][];
+            /** @default null */
+            refunded?: boolean | null;
             /** @default null */
             text?: string | null;
             weg: components["schemas"]["ZahlungWeg"];
@@ -22462,6 +22517,8 @@ export interface components {
             next_step?: string | null;
             /** Format: date */
             paid_on?: string | null;
+            /** @description Steuernummer, Steuerart and period, as every transfer needs them. */
+            remittance_info: string;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;
             /** @description The Solidaritätszuschlag in `betrag`, shown apart. */
@@ -22469,8 +22526,6 @@ export interface components {
             /** @description offen or bezahlt. */
             state: string;
             steuerart: string;
-            /** @description Steuernummer, Steuerart and period, as every transfer needs them. */
-            verwendungszweck: string;
             /**
              * Format: int32
              * @description The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
@@ -22485,16 +22540,16 @@ export interface components {
             kind: string;
             meldung?: string | null;
             /** Format: uuid */
-            posten_id?: string | null;
+            open_item_id?: string | null;
             text: string;
         };
         ZeileEingabe: {
             amount: string | number;
             /**
-             * @description Whether `betrag` of a base line is net (default) or gross.
+             * @description Whether `amount` of a base line is netto (default) or brutto.
              * @default netto
              */
-            betrag_ist?: components["schemas"]["BetragIst"];
+            amount_is?: components["schemas"]["BetragIst"];
             /**
              * Format: uuid
              * @description The Kostenstelle of the line.
@@ -22502,7 +22557,8 @@ export interface components {
              */
             cost_center_id?: string | null;
             konto: string;
-            seite: components["schemas"]["Seite"];
+            /** @description debit or credit. */
+            side: components["schemas"]["Seite"];
             /**
              * @description The tax as the invoice states it; computed when absent.
              * @default null
@@ -23008,7 +23064,6 @@ export interface components {
              * @description A Berichtigung: the day the change showed and the last day to correct.
              */
             erkannt_am?: string | null;
-            freigabe_fehlt?: components["schemas"]["ZmSchritt"] | null;
             frist?: components["schemas"]["Frist"] | null;
             /** @description What this version transmits (a Berichtigung: only the changed lines, a removed one as 0). */
             meldezeilen: components["schemas"]["ZmMeldezeile"][];
@@ -23020,6 +23075,7 @@ export interface components {
             /** @description `2026-Q4`, `2026-05`. */
             period: string;
             release?: components["schemas"]["ZmFreigabe"] | null;
+            release_missing?: components["schemas"]["ZmSchritt"] | null;
             /** @description One line per USt-IdNr. and kind, each with its Buchungen. */
             rows: components["schemas"]["ZmZeile"][];
             /** @description The Meldungsstand the Freigabe binds, and its hash. */
@@ -38391,7 +38447,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    payload?: components["schemas"]["MeldungPayload"];
+                    payload?: components["schemas"]["FilingGetPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

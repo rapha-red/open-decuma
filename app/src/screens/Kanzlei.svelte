@@ -29,7 +29,7 @@
         <li class="zeile">
           <span><strong>{z.display_name}</strong><br /><span class="quiet small">{t('kan.seit', { datum: datum(z.access_since) })}</span></span>
           <span><span class="status" class:attn={z.questions_open > 0 || z.meldungen_ohne_pruefvermerk > 0}>{zahl(z.questions_open, 'kan.fragen')}</span><br /><span class="small">{zahl(z.meldungen_ohne_pruefvermerk, 'kan.ohne')}</span></span>
-          <span class="small">{#if z.naechste_frist}{t('kan.frist')}: {datum(z.naechste_frist.abgabe_bis)} · {z.naechste_frist.name}{:else}{t('kan.keine_frist')}{/if}</span>
+          <span class="small">{#if z.naechste_frist}{t('kan.frist')}: {datum(z.naechste_frist.due_on)} · {z.naechste_frist.name}{:else}{t('kan.keine_frist')}{/if}</span>
           <button type="button" class="btn" onclick={() => oeffnen(z)}>{t('kan.oeffnen')}<span class="sr"> {z.display_name}</span></button>
         </li>
       {/each}

@@ -199,7 +199,7 @@ impl I {
             m,
             "buchung.record",
             json!({ "beleg_id": bel["beleg_id"], "paid": bezahlt, "belegdaten": {
-                "belegart": "rechnung", "aussteller": format!("Aussteller {nr}"), "belegdatum": datum,
+                "belegart": "rechnung", "issuer": format!("Aussteller {nr}"), "belegdatum": datum,
                 "leistungsdatum": datum, "rechnungsnummer": nr, "rechnung_erhalten_am": datum,
                 "rows": [zeile] } }),
         )
@@ -211,7 +211,7 @@ impl I {
                 t,
                 m,
                 "bank_account.create",
-                json!({ "name": "Geschäftskonto", "iban": iban(1), "anfangssaldo": "10000.00", "eroeffnet_am": "2026-01-01" }),
+                json!({ "name": "Geschäftskonto", "iban": iban(1), "opening_balance": "10000.00", "opened_on": "2026-01-01" }),
             )
             .await;
         r["bank_account_id"].as_str().unwrap().into()
@@ -234,12 +234,12 @@ impl I {
                 m,
                 "bank_transaction.deliver",
                 json!({ "bank_account_id": konto,
-                "anfangssaldo": { "amount": anfang.to_string(), "date": zeilen[0].0 },
-                "endsaldo": { "amount": ende.to_string(), "date": zeilen[zeilen.len() - 1].0 },
-                "umsaetze": zeilen.iter().map(|z| json!({ "buchungstag": z.0, "amount": z.1, "name": z.2, "verwendungszweck": z.3 })).collect::<Vec<_>>() }),
+                "opening_balance": { "amount": anfang.to_string(), "date": zeilen[0].0 },
+                "closing_balance": { "amount": ende.to_string(), "date": zeilen[zeilen.len() - 1].0 },
+                "umsaetze": zeilen.iter().map(|z| json!({ "posting_date": z.0, "amount": z.1, "name": z.2, "remittance_info": z.3 })).collect::<Vec<_>>() }),
             )
             .await;
-        r["umsatz_ids"]
+        r["bank_transaction_ids"]
             .as_array()
             .unwrap()
             .iter()
@@ -248,7 +248,7 @@ impl I {
     }
     #[allow(dead_code)]
     async fn posten(&self, t: &str, m: &str, id: &Value) -> Value {
-        self.q(t, m, "open_item.get", json!({ "posten_id": id })).await
+        self.q(t, m, "open_item.get", json!({ "open_item_id": id })).await
     }
     #[allow(dead_code)]
     async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Value {
@@ -317,8 +317,8 @@ async fn foreign_currency_at_the_monthly_rate() {
         .mandant("waehrung@example.org", "juristische_person", "soll", false)
         .await;
     let usd = |nr: &str, tag: &str| {
-        json!({ "belegart": "rechnung", "aussteller": format!("Muster Cloud Inc. {nr}"), "belegdatum": tag,
-                "leistungsdatum": tag, "rechnungsnummer": nr, "waehrung": "USD",
+        json!({ "belegart": "rechnung", "issuer": format!("Muster Cloud Inc. {nr}"), "belegdatum": tag,
+                "leistungsdatum": tag, "rechnungsnummer": nr, "currency": "USD",
                 "rows": [{ "category": "software_drittland", "netto": "100.00" }] })
     };
     let mut netto = vec![];
@@ -344,7 +344,7 @@ async fn foreign_currency_at_the_monthly_rate() {
             .clone();
         netto.push(dec(&basis["amount"]));
         let v = i.q(&t, &m, "case.get", json!({ "case_id": r["case_id"] })).await;
-        assert_eq!(v["umrechnung"]["waehrung"], "USD", "{v}");
+        assert_eq!(v["umrechnung"]["currency"], "USD", "{v}");
         assert_eq!(v["umrechnung"]["quelle"], "regelwerk");
         let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": bel["beleg_id"] })).await;
         assert_eq!(
@@ -378,7 +378,7 @@ async fn foreign_currency_at_the_monthly_rate() {
         .find(|z| z["case_id"] == r["case_id"])
         .cloned()
         .unwrap();
-    assert_eq!(z["waehrung"], "USD", "{z}");
+    assert_eq!(z["currency"], "USD", "{z}");
     let (s, e) = i
         .cmd(
             &t,
@@ -399,7 +399,7 @@ async fn foreign_currency_at_the_monthly_rate() {
     // The Command for an agent, whatever the language of the text.
     assert_eq!(e["next_command"], "exchange_rate.record", "{e}");
     let k = i
-        .ok(&t, &m, "exchange_rate.record", json!({ "waehrung": "USD", "month": "2026-11", "exchange_rate": "1.1000",
+        .ok(&t, &m, "exchange_rate.record", json!({ "currency": "USD", "month": "2026-11", "exchange_rate": "1.1000",
             "veroeffentlicht_am": "2026-12-01", "fundstelle": "BMF-Schreiben vom 1. Dezember 2026 (Muster)", "question_id": rf }))
         .await;
     assert!(k["buchung_id"].is_string(), "{k}");
@@ -442,14 +442,14 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
         .await;
     let bel = i.beleg(&t, &m, "US-9").await;
     let erf = json!({ "beleg_id": bel["beleg_id"], "belegdaten": {
-        "belegart": "rechnung", "aussteller": "Muster Cloud Inc.", "belegdatum": "2026-10-15", "leistungsdatum": "2026-10-15",
-        "rechnungsnummer": "US-9", "waehrung": "USD", "rows": [{ "category": "software_drittland", "netto": "100.00" }] } });
+        "belegart": "rechnung", "issuer": "Muster Cloud Inc.", "belegdatum": "2026-10-15", "leistungsdatum": "2026-10-15",
+        "rechnungsnummer": "US-9", "currency": "USD", "rows": [{ "category": "software_drittland", "netto": "100.00" }] } });
     let r = i
         .ok(
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[0], "erfassung": erf }),
+            json!({ "bank_transaction_id": u[0], "erfassung": erf }),
         )
         .await;
     let bu = i
@@ -461,9 +461,9 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
             .unwrap()
             .iter()
             .find(|z| z["konto"] == k)
-            .map(|z| (z["seite"].clone(), dec(&z["amount"])))
+            .map(|z| (z["side"].clone(), dec(&z["amount"])))
     };
-    assert_eq!(z("6881"), Some((json!("soll"), b("2.23"))), "{bu}");
+    assert_eq!(z("6881"), Some((json!("debit"), b("2.23"))), "{bu}");
     assert_eq!(r["posten"][0]["remainder"], "0.00", "{r}");
     // A euro Posten of 120.00 paid with a debit of 125.00: the bank's fee.
     let (s, p) = i
@@ -484,7 +484,7 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "difference": "bankgebuehr" }),
+            json!({ "bank_transaction_id": u[1], "posten": [p["buchung_id"]], "difference": "bankgebuehr" }),
         )
         .await;
     assert_eq!(r["posten"][0]["remainder"], "0.00", "{r}");
@@ -493,7 +493,7 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "difference": "kursdifferenz" }),
+            json!({ "bank_transaction_id": u[1], "posten": [p["buchung_id"]], "difference": "kursdifferenz" }),
         )
         .await;
     assert!(s >= 400, "{e}");
@@ -513,7 +513,7 @@ async fn skonto_on_both_sides() {
         .await;
     let erfasse = |nr: &'static str, tag: &'static str, kat: &'static str, netto: &'static str, tage: i64| {
         json!({ "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": format!("Muster Partner {nr}"), "belegdatum": tag, "leistungsdatum": tag,
+            "belegart": "rechnung", "issuer": format!("Muster Partner {nr}"), "belegdatum": tag, "leistungsdatum": tag,
             "rechnungsnummer": nr, "rechnung_erhalten_am": tag, "skonto": { "percent": if kat.starts_with("erloes") { "2" } else { "3" }, "tage": tage },
             "rows": [{ "category": kat, "netto": netto, "steuersatz": "19" }] } })
     };
@@ -530,7 +530,7 @@ async fn skonto_on_both_sides() {
         ids.push(r["buchung_id"].clone());
     }
     let r = i
-        .ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": ids[0], "amount": "11662.00" }], "date": "2026-10-03", "weg": "bank", "difference": "skonto" }))
+        .ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": ids[0], "amount": "11662.00" }], "date": "2026-10-03", "weg": "bank", "difference": "skonto" }))
         .await;
     assert_eq!(r["posten"][0]["remainder"], "0.00", "{r}");
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "81").await["exakt"]), b("-200.00"));
@@ -555,7 +555,7 @@ async fn skonto_on_both_sides() {
         &t,
         &m,
         "bank_transaction.assign",
-        json!({ "umsatz_id": u[0], "posten": [ids[1]], "difference": "skonto" }),
+        json!({ "bank_transaction_id": u[0], "posten": [ids[1]], "difference": "skonto" }),
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("184.30"));
@@ -565,7 +565,7 @@ async fn skonto_on_both_sides() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[1], "posten": [ids[2]], "difference": "skonto" }),
+            json!({ "bank_transaction_id": u[1], "posten": [ids[2]], "difference": "skonto" }),
         )
         .await;
     assert_eq!(s, 422, "{e}");
@@ -574,7 +574,7 @@ async fn skonto_on_both_sides() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[1], "posten": [ids[2]] }),
+            json!({ "bank_transaction_id": u[1], "posten": [ids[2]] }),
         )
         .await;
     assert!(codes(&r).contains(&"cash_discount_outside_frist".to_string()), "{r}");
@@ -605,7 +605,7 @@ async fn forderungsausfall_and_a_later_quota() {
         )
         .await;
     let posten = r["buchung_id"].clone();
-    let p = json!({ "posten_id": posten, "date": "2026-09-12", "reason": "insolvenz" });
+    let p = json!({ "open_item_id": posten, "date": "2026-09-12", "reason": "insolvenz" });
     let (s, e) = i.cmd(&t, &m, "receivable.write_off", p.clone()).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
     let r = i
@@ -630,7 +630,7 @@ async fn forderungsausfall_and_a_later_quota() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": posten, "amount": "119.00" }], "date": "2026-11-10", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": posten, "amount": "119.00" }], "date": "2026-11-10", "weg": "bank" }),
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("100.00"));
@@ -660,7 +660,7 @@ async fn forderungsausfall_and_a_later_quota() {
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .header("accept-language", "de")
-        .json(&json!({ "payload": { "posten_id": r["buchung_id"], "date": "2026-09-12", "reason": "insolvenz" }, "rationale": "Insolvenz" }))
+        .json(&json!({ "payload": { "open_item_id": r["buchung_id"], "date": "2026-09-12", "reason": "insolvenz" }, "rationale": "Insolvenz" }))
         .send()
         .await
         .unwrap();
@@ -719,17 +719,17 @@ async fn uneinbringlichkeit_verwalter_und_schuldner() {
     };
     let (s, _) = mit(
         "receivable.write_off",
-        json!({ "posten_id": ids[0], "date": "2026-02-10", "reason": "vorlaeufiger_verwalter" }),
+        json!({ "open_item_id": ids[0], "date": "2026-02-10", "reason": "vorlaeufiger_verwalter" }),
     )
     .await;
     assert_eq!(s, 422, "a provisional administrator without a power");
-    let (s, r) = mit("receivable.write_off", json!({ "posten_id": ids[0], "date": "2026-02-10", "reason": "vorlaeufiger_verwalter", "befugnis": "zustimmungsvorbehalt" })).await;
+    let (s, r) = mit("receivable.write_off", json!({ "open_item_id": ids[0], "date": "2026-02-10", "reason": "vorlaeufiger_verwalter", "befugnis": "zustimmungsvorbehalt" })).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "81").await["exakt"]), b("-1000.00"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-02", "50").await["gemeldet"]), b("1000"));
     let (s, r) = mit(
         "payable.write_off",
-        json!({ "posten_id": ids[1], "date": "2026-06-15" }),
+        json!({ "open_item_id": ids[1], "date": "2026-06-15" }),
     )
     .await;
     assert_eq!(s, 200, "{r}");
@@ -744,7 +744,7 @@ async fn uneinbringlichkeit_verwalter_und_schuldner() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": ids[1], "amount": "119.00" }], "date": "2026-10-20", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": ids[1], "amount": "119.00" }], "date": "2026-10-20", "weg": "bank" }),
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("19.00"));
@@ -768,12 +768,12 @@ async fn bewirtung_and_the_invoice_check() {
         .await;
     let bel = i.beleg(&t, &m, "BW-1").await;
     let mut e = json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "belegdaten": {
-        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Gasthaus", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+        "belegart": "kleinbetragsrechnung", "issuer": "Muster Gasthaus", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
         "leistung": "Speisen und Getränke laut Bon", "belegdatum": "2026-10-08", "leistungsdatum": "2026-10-08", "rechnung_erhalten_am": "2026-10-08",
         "rows": [{ "category": "bewirtung", "netto": "80.00", "steuersatz": "7" }, { "category": "bewirtung", "netto": "20.00", "steuersatz": "19" }] } });
     let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
     assert_eq!(s, 422, "{r}");
-    e["bewirtung"] = json!({ "anlass": "Projektbesprechung", "teilnehmer": ["Erika Muster", "Max Beispiel"] });
+    e["bewirtung"] = json!({ "occasion": "Projektbesprechung", "participants": ["Erika Muster", "Max Beispiel"] });
     let r = i.ok(&t, &m, "buchung.record", e).await;
     let bu = i
         .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
@@ -792,8 +792,8 @@ async fn bewirtung_and_the_invoice_check() {
     let bel = i.beleg(&t, &m, "ER-9").await;
     let r = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "kleinbetragsrechnung", "aussteller": "Muster Technik GmbH", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt",
-            "aussteller_steuernummer": "Muster-Steuernummer", "leistung": "1 Notebook", "rechnungsnummer": "R-9",
+            "belegart": "kleinbetragsrechnung", "issuer": "Muster Technik GmbH", "issuer_postal_address": "Musterweg 1, 12345 Musterstadt",
+            "issuer_steuernummer": "Muster-Steuernummer", "leistung": "1 Notebook", "rechnungsnummer": "R-9",
             "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01", "rechnung_erhalten_am": "2026-10-01",
             "rows": [{ "category": "buerobedarf", "netto": "1200.00", "steuersatz": "19", "steuer": "228.00" }] } }))
         .await;
@@ -823,7 +823,7 @@ async fn bewirtung_and_the_invoice_check() {
     // re-eingang-026: the limit of the supply's day; 250 euro for a supply of 2024 too.
     let alt = i.beleg(&t, &m, "BON-2024").await;
     i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": alt["beleg_id"], "belegdaten": {
-        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Markt", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+        "belegart": "kleinbetragsrechnung", "issuer": "Muster Markt", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
         "leistung": "Büromaterial", "belegdatum": "2024-05-10", "leistungsdatum": "2024-05-10",
         "rows": [{ "category": "buerobedarf", "brutto": "250.00", "steuersatz": "19" }] } }))
         .await;
@@ -880,7 +880,7 @@ async fn kassenbuch() {
             &t,
             &m,
             "cash_box.create",
-            json!({ "name": "Ladenkasse", "anfangsbestand": "50.00", "eroeffnet_am": "2026-10-01" }),
+            json!({ "name": "Ladenkasse", "anfangsbestand": "50.00", "opened_on": "2026-10-01" }),
         )
         .await;
     let kasse = k["kasse_id"].clone();
@@ -895,7 +895,7 @@ async fn kassenbuch() {
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     let buch = i.q(&t, &m, "cash_book.get", json!({ "kasse_id": kasse })).await;
-    let nr: Vec<i64> = buch["eintraege"]
+    let nr: Vec<i64> = buch["entries"]
         .as_array()
         .unwrap()
         .iter()
@@ -905,11 +905,11 @@ async fn kassenbuch() {
     assert_eq!(buch["endbestand"], "3.00");
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "1600" })).await;
     assert_eq!(
-        dec(&blatt["endsaldo"]) + b("50.00"),
+        dec(&blatt["closing_balance"]) + b("50.00"),
         b("3.00"),
         "the Kasse Konto plus the fixed opening balance (no Buchung, as for a Bankkonto) equals the running balance"
     );
-    let erste = buch["eintraege"][1]["eintrag_id"].as_str().unwrap().to_string();
+    let erste = buch["entries"][1]["eintrag_id"].as_str().unwrap().to_string();
     let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.app)
         .await
         .unwrap();
@@ -957,7 +957,7 @@ async fn kassenbuch() {
             &t2,
             &m2,
             "cash_box.create",
-            json!({ "name": "Kasse", "anfangsbestand": "100.00", "eroeffnet_am": "2026-10-01" }),
+            json!({ "name": "Kasse", "anfangsbestand": "100.00", "opened_on": "2026-10-01" }),
         )
         .await;
     let (s, _) = i
@@ -985,7 +985,7 @@ async fn wie_bezahlt_privat_ausgelegt() {
                 &m,
                 "buchung.record",
                 json!({ "beleg_id": bel["beleg_id"], "paid": "privat_ausgelegt", "belegdaten": {
-                "belegart": "kleinbetragsrechnung", "aussteller": "Muster Schreibwaren", "belegdatum": "2026-12-12",
+                "belegart": "kleinbetragsrechnung", "issuer": "Muster Schreibwaren", "belegdatum": "2026-12-12",
                 "leistungsdatum": "2026-12-12", "rechnung_erhalten_am": "2026-12-12",
                 "rows": [{ "category": "buerobedarf", "brutto": "23.80", "steuersatz": "19" }] } }),
             )
@@ -1021,9 +1021,14 @@ async fn anzahlung_under_soll() {
         .await;
     let bel = i.beleg(&t, &m, "RE-2026-0020").await;
     let r = i
-        .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster GmbH", "belegdatum": "2026-05-29", "leistungsdatum": "2026-05-22",
-            "rechnungsnummer": "RE-2026-0020", "rows": [{ "category": "erloes_inland_19", "netto": "6000.00" }] } }))
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Muster GmbH", "belegdatum": "2026-05-29", "leistungsdatum": "2026-05-22",
+            "rechnungsnummer": "RE-2026-0020", "rows": [{ "category": "erloes_inland_19", "netto": "6000.00" }] } }),
+        )
         .await;
     let posten = r["buchung_id"].clone();
     let z = i
@@ -1031,7 +1036,7 @@ async fn anzahlung_under_soll() {
             &t,
             &m,
             "payment.record",
-            json!({ "posten": [{ "posten_id": posten, "amount": "2380.00" }], "date": "2026-03-23", "weg": "bank" }),
+            json!({ "posten": [{ "open_item_id": posten, "amount": "2380.00" }], "date": "2026-03-23", "weg": "bank" }),
         )
         .await;
     assert!(codes(&z).contains(&"payment_before_supply".to_string()), "{z}");
@@ -1039,7 +1044,7 @@ async fn anzahlung_under_soll() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": posten }], "date": "2026-06-15", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": posten }], "date": "2026-06-15", "weg": "bank" }),
     )
     .await;
     let kz = |x: Value| dec(&x["exakt"]);
@@ -1075,7 +1080,7 @@ async fn rest_erlassen() {
     let bel = i.beleg(&t, &m, "RE-9").await;
     let r = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Aussteller RE-9", "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01",
+            "belegart": "rechnung", "issuer": "Aussteller RE-9", "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01",
             "rechnungsnummer": "RE-9", "rows": [{ "category": "erloes_inland_19", "netto": "100.00", "steuersatz": "19" },
             { "category": "erloes_inland_7", "netto": "100.00", "steuersatz": "7" }] } }))
         .await;
@@ -1097,7 +1102,7 @@ async fn rest_erlassen() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[0], "posten": [ids[0]] }),
+            json!({ "bank_transaction_id": u[0], "posten": [ids[0]] }),
         )
         .await;
     assert_eq!(r["posten"][0]["remainder"], "1.19", "never cleared by itself: {r}");
@@ -1107,7 +1112,7 @@ async fn rest_erlassen() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[1], "posten": [ids[1]] }),
+            json!({ "bank_transaction_id": u[1], "posten": [ids[1]] }),
         )
         .await;
     assert!(
@@ -1119,7 +1124,7 @@ async fn rest_erlassen() {
             &t,
             &m,
             "payment.record",
-            json!({ "posten": [{ "posten_id": id, "amount": betrag }], "date": "2026-11-02", "weg": "bank" }),
+            json!({ "posten": [{ "open_item_id": id, "amount": betrag }], "date": "2026-11-02", "weg": "bank" }),
         )
         .await;
     }
@@ -1129,7 +1134,7 @@ async fn rest_erlassen() {
             format!("{}/v1/commands/open_item.write_off_remainder", i.url),
         );
         let (t, m) = (t.clone(), m.clone());
-        let p = json!({ "posten_id": id, "date": datum, "lieferant_verzichtet": verzicht });
+        let p = json!({ "open_item_id": id, "date": datum, "lieferant_verzichtet": verzicht });
         async move {
             let r = http
                 .post(url)
@@ -1147,7 +1152,7 @@ async fn rest_erlassen() {
             &t,
             &m,
             "open_item.write_off_remainder",
-            json!({ "posten_id": ids[0], "date": "2026-12-05" }),
+            json!({ "open_item_id": ids[0], "date": "2026-12-05" }),
         )
         .await;
     assert_eq!(s, 422, "without a Begründung");
@@ -1206,7 +1211,7 @@ async fn wrong_recipient_rueckfrage() {
         .await;
     let erfasse = |nr: &str, empfaenger: &str, beleg: &Value| {
         json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": "2026-10-10",
+            "belegart": "rechnung", "issuer": format!("Muster Lieferant {nr}"), "belegdatum": "2026-10-10",
             "leistungsdatum": "2026-10-05", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-10-10",
             "empfaenger": empfaenger, "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } })
     };
@@ -1232,7 +1237,7 @@ async fn wrong_recipient_rueckfrage() {
     ] {
         let bel = i.beleg(&t, &m, nr).await;
         let mut p = erfasse(nr, name, &bel);
-        p["belegdaten"]["empfaenger_anschrift"] = json!(anschrift);
+        p["belegdaten"]["recipient_postal_address"] = json!(anschrift);
         let r = i.ok(&t, &m, "buchung.record", p).await;
         assert!(
             r["buchung_id"].is_string() && codes(&r).contains(&"recipient_inexact".to_string()),
@@ -1310,7 +1315,7 @@ async fn personengesellschaft_privatkonten() {
     );
     let auslage = |nr: &str, beleg: &Value, extra: Value| {
         let mut p = json!({ "beleg_id": beleg["beleg_id"], "paid": "privat_ausgelegt", "belegdaten": {
-            "belegart": "rechnung", "aussteller": format!("Muster Bürobedarf {nr}"), "belegdatum": "2027-01-12",
+            "belegart": "rechnung", "issuer": format!("Muster Bürobedarf {nr}"), "belegdatum": "2027-01-12",
             "leistungsdatum": "2027-01-12", "rechnungsnummer": nr, "rechnung_erhalten_am": "2027-01-12",
             "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } });
         for (k, v) in extra.as_object().unwrap() {
@@ -1323,7 +1328,7 @@ async fn personengesellschaft_privatkonten() {
         ("A-2", json!({ "gesellschafter_id": a["gesellschafter_id"] })),
         (
             "A-3",
-            json!({ "gesellschafter_id": a["gesellschafter_id"], "erstattet": true }),
+            json!({ "gesellschafter_id": a["gesellschafter_id"], "refunded": true }),
         ),
     ] {
         let bel = i.beleg(&t, &m, nr).await;
@@ -1339,7 +1344,7 @@ async fn personengesellschaft_privatkonten() {
             auslage(
                 "A-4",
                 &bel,
-                json!({ "gesellschafter_id": c["gesellschafter_id"], "erstattet": false }),
+                json!({ "gesellschafter_id": c["gesellschafter_id"], "refunded": false }),
             ),
         )
         .await;
@@ -1364,7 +1369,7 @@ async fn personengesellschaft_privatkonten() {
             &t,
             &m,
             "cash_box.create",
-            json!({ "name": "Kasse", "anfangsbestand": "1000.00", "eroeffnet_am": "2027-01-01" }),
+            json!({ "name": "Kasse", "anfangsbestand": "1000.00", "opened_on": "2027-01-01" }),
         )
         .await;
     let eb = json!({ "rationale": "Barentnahme", "empfaenger": "Gesellschafterin A", "zweck": "privat" });
@@ -1382,7 +1387,7 @@ async fn personengesellschaft_privatkonten() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|z| z["konto"] == "2100" && z["seite"] == "soll"),
+            .any(|z| z["konto"] == "2100" && z["side"] == "debit"),
         "{bu}"
     );
     i.ende().await;
@@ -1411,7 +1416,7 @@ async fn kleindifferenz_regel() {
         assert_eq!(s, 200, "{r}");
         ids.push(r["buchung_id"].clone());
     }
-    let zahle = |id: &Value, betrag: &str| json!({ "posten": [{ "posten_id": id, "amount": betrag }], "date": "2026-11-02", "weg": "bank" });
+    let zahle = |id: &Value, betrag: &str| json!({ "posten": [{ "open_item_id": id, "amount": betrag }], "date": "2026-11-02", "weg": "bank" });
     // Off (the shipped state): nothing cleared.
     i.ok(&t, &m, "payment.record", zahle(&ids[0], "1188.81")).await;
     i.zustellen().await;
@@ -1530,12 +1535,14 @@ async fn fixkosten_by_the_clock() {
     i.zustellen().await;
     // Requirements: a payment that fits two open rates (April and May) is never linked by itself;
     // the month in the reference text only puts May first.
-    let a = i.q(&t, &m, "bank_transaction.get", json!({ "umsatz_id": u[2] })).await;
+    let a = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] }))
+        .await;
     let termine: Vec<_> = a["candidates"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|k| (k["date"].clone(), k["passt"].clone()))
+        .map(|k| (k["date"].clone(), k["matches"].clone()))
         .collect();
     assert_eq!(
         termine,
@@ -1561,14 +1568,14 @@ async fn fixkosten_by_the_clock() {
             .unwrap()
             .iter()
             .find(|z| z["konto"] == k)
-            .map(|z| (z["seite"].clone(), dec(&z["amount"])))
+            .map(|z| (z["side"].clone(), dec(&z["amount"])))
     };
     assert_eq!(
         (z("6310"), z("1406"), z("1800")),
         (
-            Some((json!("soll"), b("1000.00"))),
-            Some((json!("soll"), b("190.00"))),
-            Some((json!("haben"), b("1190.00")))
+            Some((json!("debit"), b("1000.00"))),
+            Some((json!("debit"), b("190.00"))),
+            Some((json!("credit"), b("1190.00")))
         ),
         "{bu}"
     );
@@ -1578,7 +1585,7 @@ async fn fixkosten_by_the_clock() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[0], "fixkosten_lauf_id": maerz["lauf_id"] }),
+            json!({ "bank_transaction_id": u[0], "fixkosten_lauf_id": maerz["lauf_id"] }),
         )
         .await;
     assert_eq!(s, 409, "{e}");
@@ -1587,7 +1594,7 @@ async fn fixkosten_by_the_clock() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[1], "fixkosten_lauf_id": f["laeufe"][2]["lauf_id"] }),
+            json!({ "bank_transaction_id": u[1], "fixkosten_lauf_id": f["laeufe"][2]["lauf_id"] }),
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
@@ -1623,8 +1630,8 @@ async fn fixkosten_by_the_clock() {
 
 /// The statements of a complete synthetic contract (the fields of an Eingangsrechnung).
 fn angaben() -> Value {
-    json!({ "aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L",
-        "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "rechnungsnummer": "V-0001",
+    json!({ "issuer_postal_address": "Leasingweg 1, 12345 Musterstadt", "issuer_steuernummer": "Muster-Steuernummer-L",
+        "empfaenger": "Muster GmbH", "recipient_postal_address": "Musterstraße 1, 12345 Musterstadt", "rechnungsnummer": "V-0001",
         "leistung": "Leasing eines Kopiergeräts" })
 }
 
@@ -1699,7 +1706,7 @@ async fn fixkosten_vertrag_als_rechnung() {
         "{ohne_satz}"
     );
     let mut a = angaben();
-    a.as_object_mut().unwrap().remove("aussteller_steuernummer");
+    a.as_object_mut().unwrap().remove("issuer_steuernummer");
     let (_, ohne_stnr) = serie(&i, &t, &m, &l[1], json!({ "angaben": a })).await;
     assert_eq!(
         ohne_stnr["fehlende_angaben"],
@@ -1747,7 +1754,7 @@ async fn fixkosten_vertrag_als_rechnung() {
             &t,
             &m,
             "bank_transaction.assign",
-            json!({ "umsatz_id": u[0], "fixkosten_lauf_id": ohne_satz["laeufe"][0]["lauf_id"] }),
+            json!({ "bank_transaction_id": u[0], "fixkosten_lauf_id": ohne_satz["laeufe"][0]["lauf_id"] }),
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
@@ -1757,7 +1764,7 @@ async fn fixkosten_vertrag_als_rechnung() {
             &t,
             &m,
             "recurring_expense.supplement_inputs",
-            json!({ "recurring_expense_id": ohne_stnr["recurring_expense_id"], "beleg_id": brief["beleg_id"], "angaben": { "aussteller_steuernummer": "Muster-Steuernummer-W" } }),
+            json!({ "recurring_expense_id": ohne_stnr["recurring_expense_id"], "beleg_id": brief["beleg_id"], "angaben": { "issuer_steuernummer": "Muster-Steuernummer-W" } }),
         )
         .await;
     assert_eq!(
@@ -1900,7 +1907,9 @@ async fn fixkosten_betrag_weicht_ab() {
         )
         .await;
     assert_eq!(f["laeufe"][0]["state"], "erwartet");
-    let ul = i.q(&t, &m, "bank_transaction.get", json!({ "umsatz_id": u[2] })).await;
+    let ul = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] }))
+        .await;
     assert_eq!(
         ul["umsatz"]["state"].as_str().or(ul["state"].as_str()),
         Some("offen"),
@@ -1954,7 +1963,7 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
         .post(format!("{}/v1/commands/receivable.write_off", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
-        .json(&json!({ "payload": { "posten_id": posten, "date": "2027-02-10", "reason": "insolvenz" }, "rationale": "Insolvenzverfahren eröffnet (Muster-Beschluss)" }))
+        .json(&json!({ "payload": { "open_item_id": posten, "date": "2027-02-10", "reason": "insolvenz" }, "rationale": "Insolvenzverfahren eröffnet (Muster-Beschluss)" }))
         .send()
         .await
         .unwrap();
@@ -1970,7 +1979,7 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
         .map(|z| {
             (
                 z["konto"].as_str().unwrap().to_string(),
-                z["seite"].as_str().unwrap().to_string(),
+                z["side"].as_str().unwrap().to_string(),
                 z["amount"].as_str().unwrap().to_string(),
             )
         })
@@ -1978,10 +1987,10 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
     z.sort();
     let s = |k: &str, seite: &str, b: &str| (k.to_string(), seite.to_string(), b.to_string());
     let mut soll = vec![
-        s("1200", "haben", "1190.00"),
-        s("1246", "soll", "600.00"),
-        s("3806", "soll", "190.00"),
-        s("6936", "soll", "400.00"),
+        s("1200", "credit", "1190.00"),
+        s("1246", "debit", "600.00"),
+        s("3806", "debit", "190.00"),
+        s("6936", "debit", "400.00"),
     ];
     soll.sort();
     assert_eq!(z, soll, "{bu}");
@@ -2008,7 +2017,7 @@ async fn the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the
         .await;
     let bon = |b: &Value, leistung: Option<&str>, bezahlt: &str| {
         json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
-            "belegart": "kleinbetragsrechnung", "aussteller": "Muster Markt", "belegdatum": "2026-07-15", "leistungsdatum": leistung,
+            "belegart": "kleinbetragsrechnung", "issuer": "Muster Markt", "belegdatum": "2026-07-15", "leistungsdatum": leistung,
             "rows": [{ "category": "buerobedarf", "brutto": "59.50", "steuersatz": "19" }] } })
     };
     let b = i.beleg(&t, &m, "LT-1").await;
@@ -2038,7 +2047,7 @@ async fn the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the
     // belongs to June, when Beleg and payment are both given (kb rule 6: no question for the period).
     let b2 = i.beleg(&t, &m, "LT-2").await;
     let fahrt = json!({ "beleg_id": b2["beleg_id"], "paid": "privat_ausgelegt", "belegdaten": {
-        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Bahn", "belegdatum": "2026-06-28", "leistungsdatum": "2026-07-02",
+        "belegart": "kleinbetragsrechnung", "issuer": "Muster Bahn", "belegdatum": "2026-06-28", "leistungsdatum": "2026-07-02",
         "rechnung_erhalten_am": "2026-06-28", "rows": [{ "category": "buerobedarf", "brutto": "59.50", "steuersatz": "19" }] } });
     let ok = i.ok(&t, &m, "buchung.record", fahrt).await;
     assert!(ok["buchung_id"].is_string(), "{ok}");
@@ -2086,7 +2095,7 @@ async fn nacherfassen_tag_des_rechnungsbesitzes() {
     .await;
     let erfasse = |bel: &Value, nr: &str, datum: &str, leistung: &str| {
         json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Beratung", "belegdatum": datum, "leistungsdatum": leistung,
+            "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": datum, "leistungsdatum": leistung,
             "rechnungsnummer": nr, "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } })
     };
     let maerz = i.beleg(&t, &m, "NE-1").await;
@@ -2183,9 +2192,9 @@ async fn warten_auf_berichtigte_rechnung() {
     )
     .await;
     let erfasse = |bel: &Value, nr: &str, zeile: Value| {
-        json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "auf_berichtigung_warten": true, "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Lieferant GmbH", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt",
-            "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "leistung": "Beratung Februar 2026",
+        json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "wait_for_amendment": true, "belegdaten": {
+            "belegart": "rechnung", "issuer": "Muster Lieferant GmbH", "issuer_postal_address": "Musterweg 1, 12345 Musterstadt",
+            "empfaenger": "Muster GmbH", "recipient_postal_address": "Musterstraße 1, 12345 Musterstadt", "leistung": "Beratung Februar 2026",
             "belegdatum": "2026-02-12", "leistungsdatum": "2026-02-12", "rechnung_erhalten_am": "2026-02-12",
             "rechnungsnummer": nr, "rows": [zeile] } })
     };
@@ -2231,7 +2240,7 @@ async fn warten_auf_berichtigte_rechnung() {
             &t,
             &m,
             "incoming_invoice.receive_amendment",
-            json!({ "beleg_id": ohne_stnr["beleg_id"], "zugang": "2026-05-05", "belegdaten": { "aussteller_steuernummer": "Muster-Steuernummer" } }),
+            json!({ "beleg_id": ohne_stnr["beleg_id"], "zugang": "2026-05-05", "belegdaten": { "issuer_steuernummer": "Muster-Steuernummer" } }),
         )
         .await;
     assert!(
@@ -2290,7 +2299,7 @@ async fn vorsteuer_aus_einer_anzahlung() {
     let bel = i.beleg(&t, &m, "AR-L-0001").await;
     let r = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Software GmbH", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
+            "belegart": "rechnung", "issuer": "Muster Software GmbH", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
             "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "AR-L-0001",
             "rows": [{ "category": "buerobedarf", "netto": "2000.00", "steuersatz": "19" }] }, "prepayment_for": "goods" }))
         .await;
@@ -2298,7 +2307,7 @@ async fn vorsteuer_aus_einer_anzahlung() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": r["buchung_id"] }], "date": "2026-03-22", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": r["buchung_id"] }], "date": "2026-03-22", "weg": "bank" }),
     )
     .await;
     let kz = |x: Value| dec(&x["exakt"]);
@@ -2313,7 +2322,10 @@ async fn vorsteuer_aus_einer_anzahlung() {
             json!({ "konto": "1180", "bis": "2026-04-30" }),
         )
         .await;
-    assert_eq!(b["endsaldo"], "2000.00", "Geleistete Anzahlungen auf Vorräte: {b}");
+    assert_eq!(
+        b["closing_balance"], "2000.00",
+        "Geleistete Anzahlungen auf Vorräte: {b}"
+    );
     i.ende().await;
 }
 
@@ -2340,7 +2352,9 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
             )],
         )
         .await;
-    let a = i.q(&t, &m, "bank_transaction.get", json!({ "umsatz_id": u[0] })).await;
+    let a = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await;
     let vorgang = a["case_id"].clone();
     assert!(vorgang.is_string(), "{a}");
     let r = i
@@ -2348,7 +2362,7 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
             &t,
             &m,
             "bank_transaction.clarify",
-            json!({ "umsatz_id": u[0], "answer": "beleg_folgt", "prepayment_for": "service" }),
+            json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "prepayment_for": "service" }),
         )
         .await;
     assert!(r["buchung_id"].is_string(), "{r}");
@@ -2362,7 +2376,7 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
                 "konto.ledger_sheet",
                 json!({ "konto": konto, "bis": "2026-04-30" }),
             )
-            .await["endsaldo"]
+            .await["closing_balance"]
                 .as_str()
                 .unwrap_or_default()
                 .to_string()
@@ -2373,7 +2387,7 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
     let bel = i.beleg(&t, &m, "LA-31").await;
     let e = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "case_id": vorgang, "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
+            "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
             "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "LA-31",
             "rows": [{ "category": "beratung", "netto": "2000.00", "steuersatz": "19" }] } }))
         .await;
@@ -2400,7 +2414,7 @@ async fn endrechnung_des_lieferanten() {
     let bel = i.beleg(&t, &m, "LE-19").await;
     let (st, r) = i
         .cmd(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "deducted_on_invoice": "2380.00", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31",
+            "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31",
             "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "LE-19",
             "rows": [{ "category": "beratung", "netto": "6000.00", "steuersatz": "19" }] } }))
         .await;
@@ -2409,7 +2423,7 @@ async fn endrechnung_des_lieferanten() {
     let bel = i.beleg(&t, &m, "LA-17").await;
     let la = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "prepayment_for": "service", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
+            "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
             "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "LA-17",
             "rows": [{ "category": "beratung", "netto": "2000.00", "steuersatz": "19" }] } }))
         .await;
@@ -2417,7 +2431,7 @@ async fn endrechnung_des_lieferanten() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": la["buchung_id"] }], "date": "2026-04-02", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": la["buchung_id"] }], "date": "2026-04-02", "weg": "bank" }),
     )
     .await;
     let vst = |x: Value| dec(&x["exakt"]);
@@ -2426,7 +2440,7 @@ async fn endrechnung_des_lieferanten() {
     let t = i.uhr("2026-06-03T10:00:00Z", "endrechnung@example.org").await;
     let bel = i.beleg(&t, &m, "LE-20").await;
     let erf = json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
-        "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-05-31", "leistungsdatum": "2026-05-31",
+        "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-05-31", "leistungsdatum": "2026-05-31",
         "rechnung_erhalten_am": "2026-06-03", "rechnungsnummer": "LE-20",
         "rows": [{ "category": "beratung", "netto": "6000.00", "steuersatz": "19" }] } });
     let r = i.ok(&t, &m, "buchung.record", erf).await;
@@ -2453,7 +2467,7 @@ async fn endrechnung_des_lieferanten() {
             "konto.ledger_sheet",
             json!({ "konto": "1300", "bis": "2026-06-30" })
         )
-        .await["endsaldo"],
+        .await["closing_balance"],
         "0.00",
         "the Anzahlung Konto is cleared"
     );
@@ -2464,7 +2478,7 @@ async fn endrechnung_des_lieferanten() {
             "konto.ledger_sheet",
             json!({ "konto": "6825", "bis": "2026-06-30" })
         )
-        .await["endsaldo"],
+        .await["closing_balance"],
         "6000.00",
         "the expense carries the whole Entgelt"
     );
@@ -2475,7 +2489,7 @@ async fn endrechnung_des_lieferanten() {
             "konto.ledger_sheet",
             json!({ "konto": "3300", "bis": "2026-06-30" })
         )
-        .await["endsaldo"],
+        .await["closing_balance"],
         "-4760.00",
         "owed is the rest"
     );
@@ -2508,11 +2522,11 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
     let zeile = |netto: &str| json!({ "category": "buerobedarf", "netto": netto, "steuersatz": "19" });
     let erfasse = |nr: &str, beleg: &Value, zeilen: Value, extra: Value| {
         let mut p = json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": "2028-03-02",
+            "belegart": "rechnung", "issuer": format!("Muster Lieferant {nr}"), "belegdatum": "2028-03-02",
             "leistungsdatum": "2028-03-01", "rechnungsnummer": nr, "rechnung_erhalten_am": "2028-03-02",
             "rows": zeilen } });
         for (k, v) in extra.as_object().unwrap() {
-            if k == "aussteller_steuernummer" {
+            if k == "issuer_steuernummer" {
                 p["belegdaten"][k] = v.clone();
             } else {
                 p[k] = v.clone();
@@ -2532,7 +2546,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
                     nr,
                     &bel,
                     json!([zeile("100.00")]),
-                    json!({ "aussteller_steuernummer": "IE9999999XX", "e_rechnung_weg": "objektiver_nachweis" }), // leakguard: allow
+                    json!({ "issuer_steuernummer": "IE9999999XX", "e_rechnung_weg": "objektiver_nachweis" }), // leakguard: allow
                 ),
             )
             .await;
@@ -2654,7 +2668,7 @@ async fn books6_anlagearten_im_bau_und_teil() {
         .await;
     let kauf = |nr: &str, beleg: &Value, netto: &str, tag: &str, gut: Value| {
         json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
-            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": tag,
+            "belegart": "rechnung", "issuer": format!("Muster Lieferant {nr}"), "belegdatum": tag,
             "leistungsdatum": tag, "rechnungsnummer": nr, "rechnung_erhalten_am": tag,
             "rows": [{ "category": "buerobedarf", "netto": netto, "steuersatz": "19", "wirtschaftsgut": gut }] } })
     };
@@ -2732,7 +2746,7 @@ async fn books6_anlagearten_im_bau_und_teil() {
         .await;
     assert!(ib["years"].is_null(), "{ib}");
     let f = i
-        .ok(&t, &m, "asset.complete", json!({ "anlage_id": ib["anlage_id"], "date": "2026-10-10", "kind": "maschine", "years": 13, "origin": "tabelle", "rationale": "AfA-Tabelle AV 5.23" }))
+        .ok(&t, &m, "asset.complete", json!({ "asset_id": ib["asset_id"], "date": "2026-10-10", "kind": "maschine", "years": 13, "origin": "tabelle", "rationale": "AfA-Tabelle AV 5.23" }))
         .await;
     assert_eq!(
         (f["konto"].as_str(), f["years"].as_i64()),
@@ -2749,7 +2763,7 @@ async fn books6_anlagearten_im_bau_und_teil() {
     assert_eq!(umb.iter().copied().sum::<Betrag>(), Betrag::ZERO, "{l}");
     assert_eq!(umb.len(), 2, "{l}");
     // A part of the Pkw: the remaining life is asked, then booked on 0520.
-    let teil = json!({ "selbstaendig_nutzbar": false, "gehoert_zu": pkw["anlage_id"] });
+    let teil = json!({ "selbstaendig_nutzbar": false, "gehoert_zu": pkw["asset_id"] });
     let bel = i.beleg(&t, &m, "T-1").await;
     let (s, r) = i
         .cmd(
@@ -2790,7 +2804,7 @@ async fn books7_bauten_im_bau_bis_zum_abgang() {
     let bel = i.beleg(&t, &m, "BB-1").await;
     let r = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Bau GmbH", "belegdatum": "2026-03-02", "leistungsdatum": "2026-03-02",
+            "belegart": "rechnung", "issuer": "Muster Bau GmbH", "belegdatum": "2026-03-02", "leistungsdatum": "2026-03-02",
             "rechnungsnummer": "BB-1", "rechnung_erhalten_am": "2026-03-02",
             "rows": [{ "category": "buerobedarf", "netto": "200000.00", "steuersatz": "19", "wirtschaftsgut": { "selbstaendig_nutzbar": true, "kind": "bauten_im_bau" } }] } }))
         .await;
@@ -2802,7 +2816,7 @@ async fn books7_bauten_im_bau_bis_zum_abgang() {
             json!({ "buchung_id": r["buchung_id"], "name": "Lagerhalle", "lieferung": "2026-03-02" }),
         )
         .await;
-    let fertig = json!({ "anlage_id": ib["anlage_id"], "date": "2026-07-15", "kind": "geschaeftsbau" });
+    let fertig = json!({ "asset_id": ib["asset_id"], "date": "2026-07-15", "kind": "geschaeftsbau" });
     let (s, r) = i.cmd(&t, &m, "asset.complete", fertig.clone()).await;
     assert_eq!(s, 422, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("Bauantrag"), "{r}");
@@ -2816,7 +2830,7 @@ async fn books7_bauten_im_bau_bis_zum_abgang() {
     assert_eq!((f["konto"].as_str(), dec(&f["satz"])), (Some("0240"), b("3")), "{f}");
     assert_eq!(dec(&f["plan"][0]["afa"]), b("3000.00"), "{f}");
     // The Abgang on 10 November: the share is asked, then five twelfths of 6000.00.
-    let ab = json!({ "anlage_id": ib["anlage_id"], "date": "2026-11-10", "erloes": "0.00" });
+    let ab = json!({ "asset_id": ib["asset_id"], "date": "2026-11-10", "erloes": "0.00" });
     let (s, r) = i.cmd(&t, &m, "asset.record_disposal", ab.clone()).await;
     assert_eq!(s, 422, "{r}");
     let mut ab = ab;
@@ -2844,7 +2858,7 @@ async fn books6_wertabgabe_je_monat() {
     let bel = i.beleg(&t, &m, "K-1").await;
     let kauf = |mb: Value| {
         json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Kamerahandel", "belegdatum": "2026-03-20",
+            "belegart": "rechnung", "issuer": "Muster Kamerahandel", "belegdatum": "2026-03-20",
             "leistungsdatum": "2026-03-20", "rechnungsnummer": "K-1", "rechnung_erhalten_am": "2026-03-20",
             "rows": [{ "category": "buerobedarf", "netto": "1200.00", "steuersatz": "19",
                 "wirtschaftsgut": { "selbstaendig_nutzbar": true, "kind": "bga_sonstige" }, "mitbenutzung": mb }] } })
@@ -2891,7 +2905,7 @@ async fn books6_wertabgabe_je_monat() {
     assert_eq!(g["posted"].as_array().unwrap().len(), 1, "{g}");
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "86").await["gemeldet"], json!("6"));
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "4630" })).await;
-    assert_eq!(dec(&blatt["endsaldo"]).abs(), b("6.00"), "{blatt}");
+    assert_eq!(dec(&blatt["closing_balance"]).abs(), b("6.00"), "{blatt}");
     i.ende().await;
 }
 
@@ -2905,7 +2919,7 @@ async fn books6_bankkonto_in_usd() {
     let (t, m) = i.mandant("usd6@example.org", "juristische_person", "soll", false).await;
     let iban = format!("DE{}{:018}", "00", 61);
     let k = i
-        .ok(&t, &m, "bank_account.create", json!({ "name": "Dollarkonto", "iban": iban, "anfangssaldo": "0.00", "eroeffnet_am": "2026-10-01", "waehrung": "USD" }))
+        .ok(&t, &m, "bank_account.create", json!({ "name": "Dollarkonto", "iban": iban, "opening_balance": "0.00", "opened_on": "2026-10-01", "currency": "USD" }))
         .await;
     let ntry = |b: &str, ind: &str, d: &str, zweck: &str| {
         format!(
@@ -2961,7 +2975,7 @@ async fn books6_bankkonto_in_usd() {
         0
     );
     let imp = i.ok(&t, &m, "bank_file.import", import).await;
-    assert_eq!(imp["zeilen_neu"], 2, "{imp}");
+    assert_eq!(imp["rows_new"], 2, "{imp}");
     let l = i.q(&t, &m, "bank_account.list", json!({})).await;
     let dk = l["bank_accounts"]
         .as_array()
@@ -2997,7 +3011,7 @@ async fn books6_bankkonto_in_usd() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Euro", "iban": iban2, "anfangssaldo": "0.00", "eroeffnet_am": "2026-10-01" }),
+            json!({ "name": "Euro", "iban": iban2, "opening_balance": "0.00", "opened_on": "2026-10-01" }),
         )
         .await;
     let inhalt = base64::engine::general_purpose::STANDARD.encode(datei_fuer(&iban2));
@@ -3044,7 +3058,7 @@ async fn books6_bankkonto_in_usd() {
     )
     .await;
     let imp = i.ok(&t, &m, "bank_file.import", csv_import(&p["profile_id"])).await;
-    assert_eq!(imp["zeilen_neu"], 1, "{imp}");
+    assert_eq!(imp["rows_new"], 1, "{imp}");
     let fr = i.q(&t, &m, "bank_transaction.list", json!({})).await;
     let csv_zeile = fr["rows"]
         .as_array()
@@ -3131,7 +3145,7 @@ async fn books7_fahrausweis_vorab_bezahlt() {
         &m,
         "buchung.record",
         json!({ "beleg_id": bel["beleg_id"], "paid": "privat_ausgelegt", "belegdaten": {
-        "belegart": "fahrausweis", "aussteller": "Muster Bahn", "belegdatum": "2026-03-28",
+        "belegart": "fahrausweis", "issuer": "Muster Bahn", "belegdatum": "2026-03-28",
         "leistungsdatum": "2026-04-02", "rechnung_erhalten_am": "2026-03-28",
         "rows": [{ "category": "buerobedarf", "brutto": "119.00", "steuersatz": "19" }] } }),
     )
@@ -3153,7 +3167,7 @@ async fn card_vehicle_partly_deductible_and_refund() {
         .await;
     let erfassung = |b: &Value, paid: &str, tag: &str, leistung: &str, row: Value, mehr: Value| {
         let mut e = json!({ "beleg_id": b["beleg_id"], "paid": paid, "belegdaten": {
-            "belegart": "kleinbetragsrechnung", "aussteller": "Muster Bus", "belegdatum": tag, "leistungsdatum": leistung,
+            "belegart": "kleinbetragsrechnung", "issuer": "Muster Bus", "belegdatum": tag, "leistungsdatum": leistung,
             "rechnung_erhalten_am": tag, "rows": [row] } });
         e.as_object_mut().unwrap().extend(mehr.as_object().unwrap().clone());
         e
@@ -3208,7 +3222,7 @@ async fn card_vehicle_partly_deductible_and_refund() {
             "teilweise",
         ),
         ("U8-4", "credit_card", json!({}), json!({}), "Kreditkarte"),
-        ("U8-5", "bank", json!({}), json!({ "erstattung": true }), "Rückzahlung"),
+        ("U8-5", "bank", json!({}), json!({ "refund": true }), "Rückzahlung"),
     ] {
         let b = i.beleg(&t, &m, n).await;
         let (s, f) = i
@@ -3236,7 +3250,7 @@ async fn card_vehicle_partly_deductible_and_refund() {
             "2026-03-30",
             "2026-03-30",
             zeile("11.90", json!({})),
-            json!({ "erstattung": true, "refunded_on": "2026-04-02" }),
+            json!({ "refund": true, "refunded_on": "2026-04-02" }),
         ),
     )
     .await;
@@ -3303,7 +3317,7 @@ async fn payout_of_a_payment_provider() {
             &t,
             &m,
             "bank_transaction.mark_payout",
-            json!({ "umsatz_id": u[0], "payment_provider_id": a["payment_provider_id"] }),
+            json!({ "bank_transaction_id": u[0], "payment_provider_id": a["payment_provider_id"] }),
         )
         .await;
     assert!(r["question_id"].is_string(), "{r}");
@@ -3311,7 +3325,7 @@ async fn payout_of_a_payment_provider() {
         offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method").await.len(),
         1
     );
-    let zuordnen = json!({ "umsatz_id": u[0], "posten": [p["buchung_id"]], "difference": "bankgebuehr" });
+    let zuordnen = json!({ "bank_transaction_id": u[0], "posten": [p["buchung_id"]], "difference": "bankgebuehr" });
     let (s, e) = i.cmd(&t, &m, "bank_transaction.assign", zuordnen.clone()).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
     i.ok(
@@ -3422,7 +3436,7 @@ async fn a_payment_provider_fee_at_7_percent_under_13b_is_refused() {
     let b = i.beleg(&t, &m, "PSP-1").await;
     let (s, f) = i
         .cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Payments Ltd.", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31",
+            "belegart": "rechnung", "issuer": "Muster Payments Ltd.", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31",
             "rows": [{ "category": "plattform_eu", "netto": "100.00", "steuersatz": "7" }] } }))
         .await;
     assert_eq!(s, 422, "{f}");

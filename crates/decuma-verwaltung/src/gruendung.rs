@@ -653,6 +653,7 @@ impl Command for FragebogenVorbereiten {
 #[serde(deny_unknown_fields)]
 pub struct EroeffnungZeile {
     pub konto: String,
+    #[serde(rename = "side", alias = "seite")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,

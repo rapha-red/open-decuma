@@ -7,7 +7,7 @@ const heute = () => new Date().toLocaleDateString('sv-SE')
 test('Rücknahme: pausieren, Vorschau mit Begründung, eine Bestätigung, danach Regel erneut anwenden', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Regel Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { date: heute(), direction: 'ausgabe' }, h)).body.eintraege
+  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { date: heute(), direction: 'ausgabe' }, h)).body.entries
   const kat = k.find((x) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))!
   const satz = Object.keys(kat.steuerschluessel).find((s) => Number(s) === 19)!
   const beleg = async (n: string, brutto: string) => {
@@ -71,7 +71,7 @@ test('Rücknahme mit übermitteltem Zeitraum: nichts vorgewählt, einbezogen mit
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '12/345/67890', finanzamt: 'Finanzamt Musterstadt' }, h)) // synthetic, leakguard: allow
   ok(await api(page.request, 'commands', 'organkreis.answer', { answer: 'nein' }, h))
   await faktorAn(page.request)
-  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { date: tag, direction: 'ausgabe' }, h)).body.eintraege
+  const k: { schluessel: string; steuerschluessel: Record<string, string> }[] = (await api(page.request, 'queries', 'category.list', { date: tag, direction: 'ausgabe' }, h)).body.entries
   const kat = k.find((x) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))!
   const satz = Object.keys(kat.steuerschluessel).find((s) => Number(s) === 19)!
   const beleg = async (n: string, brutto: string) => {

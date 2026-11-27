@@ -203,6 +203,7 @@ pub struct SitzungNeu {
     pub sitzung_id: Uuid,
     /// Bearer token for REST, CLI and the browser cookie. Shown once.
     pub token: String,
+    #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: DateTime<Utc>,
 }
 
@@ -469,6 +470,7 @@ pub struct SitzungInfo {
     pub sitzung_id: Uuid,
     #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: DateTime<Utc>,
     #[serde(rename = "address")]
     pub adresse: Option<String>,
@@ -511,7 +513,7 @@ const SITZUNGEN: Spalten = Spalten {
     text: &["address"],
     datum: Some("created_at"),
     kategorien: &[],
-    sortierbar: &["created_at", "laeuft_ab_am"],
+    sortierbar: &["created_at", "expires_at"],
     csv: None,
 };
 

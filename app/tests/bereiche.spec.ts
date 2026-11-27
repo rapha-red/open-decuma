@@ -87,7 +87,7 @@ test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüss
 test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; die Kategorie steht in der Zeile', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Sammel Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  const k = (await api(page.request, 'queries', 'category.list', { date: new Date().toLocaleDateString('sv-SE') }, h)).body.eintraege.find((x: { schluessel: string }) => x.schluessel === 'buerobedarf')
+  const k = (await api(page.request, 'queries', 'category.list', { date: new Date().toLocaleDateString('sv-SE') }, h)).body.entries.find((x: { schluessel: string }) => x.schluessel === 'buerobedarf')
   for (const brutto of ['119.00', '59.50']) {
     const bild = png()
     const tag = new Date().toLocaleDateString('sv-SE')

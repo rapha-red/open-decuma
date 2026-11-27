@@ -758,6 +758,7 @@ pub struct Anmeldung {
     #[serde(rename = "release")]
     pub freigabe: Option<FreigabeInfo>,
     /// What keeps the Freigabe, or none.
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     /// After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one.
     #[serde(rename = "deviations")]
@@ -869,7 +870,7 @@ pub struct ZahlBestaetigen;
 
 impl Command for ZahlBestaetigen {
     const NAME: &'static str = "lohnsteuer_anmeldung.confirm_employee_count";
-    const DESCRIPTION: &'static str = "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.";
+    const DESCRIPTION: &'static str = "Answers the question on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlPayload;
     type Output = ZahlBestaetigt;

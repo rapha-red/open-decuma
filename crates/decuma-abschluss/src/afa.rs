@@ -54,6 +54,7 @@ fn monat_im_wj(d: NaiveDate, wj_monat: u32) -> u32 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Linear {
     /// Without the deductible Vorsteuer (§ 9b Abs. 1 EStG).
+    #[serde(rename = "acquisition_cost", alias = "anschaffungskosten")]
     pub anschaffungskosten: Betrag,
     /// The day of delivery decides, not the day of the invoice or the payment (R 7.4 Abs. 1 EStR).
     pub lieferung: NaiveDate,

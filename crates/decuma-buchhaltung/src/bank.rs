@@ -68,20 +68,25 @@ pub struct Bankkonto {
     /// The Konto of the Kontenplan it posts to.
     pub konto: String,
     /// The balance at the start of `eroeffnet_am`.
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Betrag,
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: NaiveDate,
     /// The mapping profile remembered for CSV files.
     #[serde(rename = "profile_id")]
     pub profil_id: Option<Uuid>,
+    #[serde(rename = "closed_on", alias = "geschlossen_am")]
     pub geschlossen_am: Option<NaiveDate>,
     /// After the last Bankumsatz held (its booking day), else the opening balance.
     pub saldo: Saldo,
     /// Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
     /// is entered (bank_import.check_balance).
+    #[serde(rename = "balance_not_checked", alias = "saldo_nicht_geprueft")]
     pub saldo_nicht_geprueft: Vec<OffeneSaldenpruefung>,
     // Internal: kb umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung"
     /// The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
     /// euro.
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// An account in another currency: the euro value of the opening balance.
     pub anfangssaldo_eur: Option<Betrag>,
@@ -254,13 +259,16 @@ pub struct BankkontoNeu {
     pub konto: Option<String>,
     /// The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of
     /// the day before).
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Betrag,
     /// The first day Decuma holds the statements of this account for: Bankumsätze start on it and
     /// none before it can be imported. Not the day the bank opened the account; when the books start
     /// mid-year, the day of the first statement line kept here.
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: NaiveDate,
     /// The currency the account is kept in (ISO 4217), default EUR.
     #[serde(default)]
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     /// An account in another currency with an opening balance: its euro value (as booked on the
     /// Konto at the opening).
@@ -365,7 +373,7 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
         ctx.warn(
             "opening_balance_not_posted",
             &format!(
-                "The opening balance {} is not booked: Konto {konto} stands at {} before {}, {} apart from the bank. Until the opening values of the books are taken over, the Konto differs from the bank balance by this amount.",
+                "The opening balance {} is not booked: Konto {konto} stands at {} before {}, {} apart from the bank. Until the opening values of the books are taken over (eroeffnungsbilanz.post at the founding, migration.set_balances when the books start elsewhere), the Konto differs from the bank balance by this amount.",
                 en.eur(anfangssaldo), en.eur(gebucht), en.tag(eroeffnet_am), en.eur(differenz)
             ),
             &format!(
@@ -437,9 +445,11 @@ pub struct BankkontoAenderung {
     pub profil_id: Option<Uuid>,
     /// Only while no Bankumsatz exists.
     #[serde(default)]
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Option<Betrag>,
     /// Only while no Bankumsatz exists.
     #[serde(default)]
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: Option<NaiveDate>,
 }
 
@@ -508,6 +518,7 @@ impl Command for BankkontoAendern {
 pub struct Schliessung {
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
+    #[serde(rename = "closed_on", alias = "geschlossen_am")]
     pub geschlossen_am: NaiveDate,
 }
 
@@ -761,16 +772,22 @@ pub struct Import {
     pub bankkonto_id: Uuid,
     /// camt.053.001.08, mt940, csv or api.
     pub format: String,
+    #[serde(rename = "rows_new", alias = "zeilen_neu")]
     pub zeilen_neu: usize,
+    #[serde(rename = "rows_known", alias = "zeilen_bekannt")]
     pub zeilen_bekannt: usize,
     /// Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
+    #[serde(rename = "rows_presented", alias = "zeilen_vorgelegt")]
     pub zeilen_vorgelegt: usize,
     /// As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`).
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Option<Saldo>,
     /// As the file states it.
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Option<Saldo>,
     /// The Bankkonto after the import.
     pub saldo: Saldo,
+    #[serde(rename = "bank_transaction_ids", alias = "umsatz_ids")]
     pub umsatz_ids: Vec<Uuid>,
     /// The Rückfragen the import opened.
     #[serde(rename = "question_ids")]
@@ -1023,13 +1040,17 @@ pub struct VorgelegteZeile {
     /// Its place in the file.
     pub position: i32,
     /// None: the file names none (the value date is a hint only).
+    #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: Option<NaiveDate>,
+    #[serde(rename = "value_date", alias = "valuta")]
     pub valuta: Option<NaiveDate>,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub name: Option<String>,
     pub iban: Option<String>,
+    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
     pub verwendungszweck: String,
+    #[serde(rename = "bank_reference", alias = "bankreferenz")]
     pub bankreferenz: Option<String>,
     #[serde(default)]
     pub ende_zu_ende_referenz: Option<String>,
@@ -1485,6 +1506,7 @@ pub struct DateiImport {
     pub profil_id: Option<Uuid>,
     /// The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
     #[serde(default)]
+    #[serde(rename = "encoding", alias = "kodierung")]
     pub kodierung: Option<bankformat::Kodierung>,
     /// Confirms the headings of this file for a saved profile that names none: they are saved in the
     /// profile (a profile without a header row is saved as such), then the file is read.
@@ -1493,6 +1515,7 @@ pub struct DateiImport {
     /// For a CSV file without a balance column: the closing balance of the statement, which
     /// completes the balance check at once (a file that does not lead to it is refused).
     #[serde(default)]
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Option<Betrag>,
     /// An account in another currency: documented rates or euro amounts of single lines; the
     /// other lines take the ECB reference rate of their booking day.
@@ -1595,8 +1618,10 @@ impl Command for BankdateiImportieren {
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UmsatzEingabe {
+    #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: NaiveDate,
     #[serde(default)]
+    #[serde(rename = "value_date", alias = "valuta")]
     pub valuta: Option<NaiveDate>,
     /// Credit positive, debit negative.
     #[serde(rename = "amount")]
@@ -1606,8 +1631,10 @@ pub struct UmsatzEingabe {
     #[serde(default)]
     pub iban: Option<String>,
     #[serde(default)]
+    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
     pub verwendungszweck: Option<String>,
     #[serde(default)]
+    #[serde(rename = "bank_reference", alias = "bankreferenz")]
     pub bankreferenz: Option<String>,
     /// The end-to-end reference the payer gave; the Abgleich matches it before the reference text.
     #[serde(default)]
@@ -1619,7 +1646,9 @@ pub struct UmsatzEingabe {
 pub struct Lieferung {
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Saldo,
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Saldo,
     pub umsaetze: Vec<UmsatzEingabe>,
 }
@@ -1719,6 +1748,7 @@ pub struct SaldoPruefung {
     #[serde(rename = "delivery_id")]
     pub einlieferung_id: Uuid,
     /// The closing balance the bank statement states for the file's last booking day.
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Betrag,
 }
 
@@ -1787,6 +1817,7 @@ impl Command for BankimportSaldoPruefen {
 pub struct Datierung {
     pub nr: u32,
     /// A day of the statement, from the day after its opening balance to its closing balance.
+    #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: NaiveDate,
 }
 
@@ -1805,7 +1836,7 @@ pub struct BankumsaetzeBuchungstagFestlegen;
 
 impl Command for BankumsaetzeBuchungstagFestlegen {
     const NAME: &'static str = "bank_transaction.set_posting_date";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.";
+    const DESCRIPTION: &'static str = "Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchungstagFestlegung;
     type Output = VorgelegtEntschieden;
@@ -1866,7 +1897,7 @@ pub struct BankimportAnfangsdatumFestlegen;
 
 impl Command for BankimportAnfangsdatumFestlegen {
     const NAME: &'static str = "bank_import.set_start_date";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).";
+    const DESCRIPTION: &'static str = "Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one question buchungstag_fehlt).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnfangsdatumFestlegung;
     type Output = VorgelegtEntschieden;
@@ -2000,6 +2031,7 @@ pub struct VorgelegtEntscheidung {
 pub struct VorgelegtEntschieden {
     #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
+    #[serde(rename = "bank_transaction_ids", alias = "umsatz_ids")]
     pub umsatz_ids: Vec<Uuid>,
     /// Further Rückfragen the answer opened (lines still without booking day).
     #[serde(rename = "question_ids")]
@@ -2010,7 +2042,7 @@ pub struct BankumsaetzeVorgelegtEntscheiden;
 
 impl Command for BankumsaetzeVorgelegtEntscheiden {
     const NAME: &'static str = "bank_transaction.decide_held_back";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.";
+    const DESCRIPTION: &'static str = "Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the question needs an answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VorgelegtEntscheidung;
     type Output = VorgelegtEntschieden;
@@ -2053,6 +2085,7 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BankEintrag")]
 pub struct Eintrag {
+    #[serde(rename = "bank_reference", alias = "bankreferenz")]
     pub bankreferenz: Option<String>,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -2064,6 +2097,7 @@ pub struct Bankumsatz {
     pub eintrag: Option<Eintrag>,
     /// The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).
     pub ende_zu_ende_referenz: Option<String>,
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
@@ -2072,7 +2106,9 @@ pub struct Bankumsatz {
     pub beleg_id: Uuid,
     /// The line's place in its file.
     pub position: i32,
+    #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: NaiveDate,
+    #[serde(rename = "value_date", alias = "valuta")]
     pub valuta: Option<NaiveDate>,
     /// Credit positive, debit negative.
     #[serde(rename = "amount")]
@@ -2081,7 +2117,9 @@ pub struct Bankumsatz {
     pub name: Option<String>,
     /// Of the other side.
     pub iban: Option<String>,
+    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
     pub verwendungszweck: String,
+    #[serde(rename = "bank_reference", alias = "bankreferenz")]
     pub bankreferenz: Option<String>,
     /// A line of an account in another currency: its amount there and how the euro amount
     /// (`betrag`) came about.
@@ -2091,6 +2129,7 @@ pub struct Bankumsatz {
 /// The currency side of a line of an account in another currency.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Fremd {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// Credit positive, debit negative, in the currency of the account.
     #[serde(rename = "amount")]
@@ -2105,18 +2144,18 @@ pub struct Fremd {
 }
 
 pub(crate) const UMSAETZE: Spalten = Spalten {
-    text: &["name", "verwendungszweck", "iban"],
-    datum: Some("buchungstag"),
+    text: &["name", "remittance_info", "iban"],
+    datum: Some("posting_date"),
     kategorien: &["bank_account_id", "state"],
-    sortierbar: &["buchungstag", "amount", "position"],
+    sortierbar: &["posting_date", "amount", "position"],
     csv: Some(&[
-        "buchungstag",
-        "valuta",
+        "posting_date",
+        "value_date",
         "amount",
         "name",
         "iban",
-        "verwendungszweck",
-        "bankreferenz",
+        "remittance_info",
+        "bank_reference",
         "position",
     ]),
 };

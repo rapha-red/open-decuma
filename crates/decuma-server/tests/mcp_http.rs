@@ -356,7 +356,7 @@ async fn mcp_over_http_with_an_api_schluessel() {
             &ka,
             "buchung_post",
             json!({ "payload": { "date": "2026-03-01", "text": "x", "rows": [
-                { "konto": "9998", "seite": "soll", "amount": "1.00" }, { "konto": "1800", "seite": "haben", "amount": "1.00" }],
+                { "konto": "9998", "side": "debit", "amount": "1.00" }, { "konto": "1800", "side": "credit", "amount": "1.00" }],
                 "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Test" } }, "rationale": "Test" }),
         )
         .await;

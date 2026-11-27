@@ -837,12 +837,14 @@ pub struct Eingangsrechnungszeile {
     pub rechnungsnummer: Option<String>,
     pub belegdatum: Option<chrono::NaiveDate>,
     pub brutto: Option<Betrag>,
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).
     #[serde(rename = "payment")]
     pub zahlung: String,
     #[serde(rename = "remainder")]
     pub rest: Option<Betrag>,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     /// ok, fehlgeschlagen, nicht_geprueft.
     #[serde(rename = "check")]
@@ -868,7 +870,7 @@ const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten
         "supplier",
         "rechnungsnummer",
         "brutto",
-        "waehrung",
+        "currency",
         "payment",
         "remainder",
         "check",
@@ -894,7 +896,7 @@ pub struct EingangsrechnungListe;
 
 impl Command for EingangsrechnungListe {
     const NAME: &'static str = "incoming_invoice.list";
-    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
+    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open questions per case; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
     const KIND: Kind = Kind::Query;
     type Payload = decuma_commands::liste::Listenabfrage;
     type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;

@@ -403,6 +403,7 @@ impl Consumer for Benachrichtiger {
 pub struct Benachrichtigung {
     #[serde(rename = "notification_id")]
     pub benachrichtigung_id: Uuid,
+    #[serde(rename = "occasion", alias = "anlass")]
     pub anlass: String,
     pub text: String,
     pub link: Option<String>,
@@ -415,7 +416,7 @@ pub struct Benachrichtigung {
 const SPALTEN: Spalten = Spalten {
     text: &["text"],
     datum: Some("created_at"),
-    kategorien: &["anlass", "read"],
+    kategorien: &["occasion", "read"],
     sortierbar: &["created_at"],
     csv: None,
 };
@@ -540,6 +541,7 @@ impl Command for BGelesen {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Kanaele {
+    #[serde(rename = "occasion", alias = "anlass")]
     pub anlass: String,
     pub email: bool,
     pub push: bool,

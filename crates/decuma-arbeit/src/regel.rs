@@ -672,7 +672,7 @@ impl Command for Testen {
             warnungen.push(decuma_commands::Warnung {
                 code: code.into(),
                 text: s.pick(&en, &de).into(),
-                next_command: None,
+                next_command: decuma_commands::named_command(&en).map(Into::into),
             })
         };
         if treffer == 0 {
@@ -834,7 +834,7 @@ pub struct EntwurfAusVorgang;
 
 impl Command for EntwurfAusVorgang {
     const NAME: &'static str = "rule.draft_from_case";
-    const DESCRIPTION: &'static str = "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.";
+    const DESCRIPTION: &'static str = "The Kontierungsregel a booked case suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Entwurf;
@@ -868,7 +868,8 @@ impl Command for EntwurfAusVorgang {
             .as_str()
             .or(z["brutto"].as_str())
             .and_then(|b| b.parse().ok());
-        let aussteller = d["aussteller"].as_str().unwrap_or_default();
+        // Captures stored before the English names hold `aussteller`.
+        let aussteller = d["issuer"].as_str().or(d["aussteller"].as_str()).unwrap_or_default();
         if aussteller.is_empty() {
             return Err(kein_entwurf(
                 "the capture names no Aussteller",
@@ -897,7 +898,7 @@ impl Command for EntwurfAusVorgang {
             zeile["steuersatz"] = z["steuersatz"].clone();
         }
         let mut belegdaten = json!({
-            "aussteller": "{{aussteller}}",
+            "issuer": "{{aussteller}}",
             "belegdatum": "{{belegdatum}}",
             "rechnungsnummer": "{{rechnungsnummer}}",
             "brutto": "{{brutto}}",
@@ -966,7 +967,7 @@ impl Command for Vorlagen {
             bedingung: None,
             aktion: Aktion {
                 command: "open_item.write_off_remainder".into(),
-                payload: json!({ "posten_id": "{{posten_id}}", "date": "{{datum}}" }),
+                payload: json!({ "open_item_id": "{{posten_id}}", "date": "{{datum}}" }),
             },
         };
         Ok(vec![

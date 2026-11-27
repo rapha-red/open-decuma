@@ -571,7 +571,7 @@ pub struct Zuordnen;
 
 impl Command for Zuordnen {
     const NAME: &'static str = "migration.assign";
-    const DESCRIPTION: &'static str = "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.";
+    const DESCRIPTION: &'static str = "Answer a mapping question of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
@@ -663,7 +663,7 @@ pub struct ZeileBeantworten;
 
 impl Command for ZeileBeantworten {
     const NAME: &'static str = "migration.answer_row";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.";
+    const DESCRIPTION: &'static str = "Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZeilePayload;
     type Output = Zugeordnet;
@@ -1703,7 +1703,7 @@ pub struct AnalyseLesen;
 
 impl Command for AnalyseLesen {
     const NAME: &'static str = "migration.analysis";
-    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.";
+    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping questions, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
     type Output = Analyse;
@@ -1777,7 +1777,7 @@ pub struct Anwenden;
 
 impl Command for Anwenden {
     const NAME: &'static str = "migration.apply";
-    const DESCRIPTION: &'static str = "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.";
+    const DESCRIPTION: &'static str = "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a question, a difference or a period is open, or when the analysis changed.";
     // Marked like the Freigabe: a person of the Mandant with the Freigabe capability, never a
     // program, whatever the Freigaberichtlinie says.
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -2316,7 +2316,7 @@ impl Command for DatevExportieren {
         if offene > 0 {
             ctx.warn(
                 "export_has_open_cases",
-                &format!("{offene} Vorgänge in the Eingang are not booked yet; the export holds only what is booked."),
+                &format!("{offene} Vorgänge in the Eingang are not booked yet (inbox.list); the export holds only what is booked."),
                 &format!("{offene} Vorgänge im Eingang sind noch nicht gebucht; der Export enthält nur Gebuchtes."),
             );
         }

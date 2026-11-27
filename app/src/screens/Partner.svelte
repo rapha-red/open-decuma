@@ -62,7 +62,7 @@
         if (gesucht !== id) return
         if (rolle === 'lieferant') query('business_partner.get_kuenstler', { business_partner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.kind ?? 'natuerliche_person' }), () => {})
         p = r as typeof p
-        f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.kundenart ?? 'unternehmer' }
+        f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.customer_kind ?? 'unternehmer' }
       },
       (e) => (error = e),
     )
@@ -216,7 +216,7 @@
       {/if}
       {#if p.offene_posten?.length}
         <h3>{t('gp.offene_posten')}</h3>
-        <ul class="rows">{#each p.offene_posten as o (o.posten_id)}<li class="row static zwei-spalten"><a href={'#/auswertungen/offene-posten/' + o.posten_id}>{o.text}</a><span class="betrag">{geld(o.remainder)}</span></li>{/each}</ul>
+        <ul class="rows">{#each p.offene_posten as o (o.open_item_id)}<li class="row static zwei-spalten"><a href={'#/auswertungen/offene-posten/' + o.open_item_id}>{o.text}</a><span class="betrag">{geld(o.remainder)}</span></li>{/each}</ul>
       {/if}
       {#if p.buchungen?.length}
         <h3>{t('gp.buchungen')}</h3>

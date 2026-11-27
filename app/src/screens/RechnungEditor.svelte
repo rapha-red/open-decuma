@@ -41,15 +41,15 @@
   let r = $state<Rechnung | null>(start)
   let kunde = $state(start?.customer.business_partner_id ?? '')
   let zeilen = $state<Zeile[]>(
-    start?.positionen.map((p) => ({ produkt_id: p.produkt_id ?? FREI, bezeichnung: p.name, menge: String(p.menge), einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.produkt_id ? '' : p.category })) ?? [
+    start?.line_items.map((p) => ({ produkt_id: p.product_id ?? FREI, bezeichnung: p.name, menge: String(p.quantity), einheit: p.unit, preis: eingabe(cent(String(p.net_price))), kategorie: p.product_id ? '' : p.category })) ?? [
       { produkt_id: FREI, bezeichnung: '', menge: '1', einheit: '', preis: '', kategorie: '' },
     ],
   )
-  let leistungsdatum = $state(start?.leistungsdatum ?? (start?.leistungszeitraum ? '' : heute()))
+  let leistungsdatum = $state(start?.leistungsdatum ?? (start?.supply_period ? '' : heute()))
   // A period instead of one day; with "Teilleistungen" the Entgelt is agreed per month.
-  let zeitraum = $state(!!start?.leistungszeitraum)
-  let von = $state(start?.leistungszeitraum?.von ?? '')
-  let bis = $state(start?.leistungszeitraum?.bis ?? '')
+  let zeitraum = $state(!!start?.supply_period)
+  let von = $state(start?.supply_period?.von ?? '')
+  let bis = $state(start?.supply_period?.bis ?? '')
   let teil = $state(!!start?.teilleistungen)
   let termin = $state(!!start?.zahlungstermin_vereinbart)
   let ziel = $state(start?.zahlungsziel_tage == null ? '' : String(start.zahlungsziel_tage))
@@ -78,19 +78,19 @@
   // Kategorie chosen by hand for a Produkt line, once asked.
   let wahl = $state<Record<number, string>>({})
 
-  const produkt = (id: string) => produkte.find((p) => p.produkt_id === id)
+  const produkt = (id: string) => produkte.find((p) => p.product_id === id)
   function waehle(z: Zeile, id: string) {
     z.produkt_id = id
     const p = produkt(id)
-    if (p) Object.assign(z, { bezeichnung: p.name, einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: '' })
+    if (p) Object.assign(z, { bezeichnung: p.name, einheit: p.unit, preis: eingabe(cent(String(p.net_price))), kategorie: '' })
   }
   const vollstaendig = (z: Zeile) => !!z.produkt_id || !!z.bezeichnung.trim()
   const eingabeVon = () => ({
     customer_id: kunde,
-    positionen: zeilen.flatMap((z, i) => (vollstaendig(z) ? [{ z, i }] : [])).map(({ z, i }) => {
+    line_items: zeilen.flatMap((z, i) => (vollstaendig(z) ? [{ z, i }] : [])).map(({ z, i }) => {
       const c = cent(z.preis)
-      if (z.produkt_id) return { produkt_id: z.produkt_id, menge: typedNumber(String(z.menge || '1')), preis_netto: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
-      return { name: z.bezeichnung.trim(), menge: typedNumber(String(z.menge || '1')), einheit: z.einheit.trim() || undefined, preis_netto: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
+      if (z.produkt_id) return { product_id: z.produkt_id, quantity: typedNumber(String(z.menge || '1')), net_price: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
+      return { name: z.bezeichnung.trim(), quantity: typedNumber(String(z.menge || '1')), unit: z.einheit.trim() || undefined, net_price: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
     }),
     leistungsdatum: zeitraum || (art === 'anzahlung' && nichtVereinbart) ? undefined : leistungsdatum || undefined,
     leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
@@ -111,7 +111,7 @@
     laeuft = laeuft.then(async () => {
       const e = eingabeVon()
       const json = JSON.stringify(e)
-      if (!kunde || !e.positionen.length || json === gespeichert) return
+      if (!kunde || !e.line_items.length || json === gespeichert) return
       try {
         r = r ? await command('invoice.update_draft', { invoice_id: r.invoice_id, ...e }) : await command('invoice.create_draft', e)
         gespeichert = json
@@ -225,7 +225,7 @@
             <label><span class="sr">{t('re.produkt', { n: i + 1 })}</span>
               <select value={z.produkt_id} onchange={(e) => waehle(z, e.currentTarget.value)} oninput={(e) => waehle(z, e.currentTarget.value)} aria-label={t('re.produkt', { n: i + 1 })}>
                 <option value={FREI}>{t('re.freie_zeile')}</option>
-                {#each produkte as p (p.produkt_id)}<option value={p.produkt_id}>{p.name}</option>{/each}
+                {#each produkte as p (p.product_id)}<option value={p.product_id}>{p.name}</option>{/each}
               </select>
             </label>
             <label><span class="sr">{t('re.menge', { n: i + 1 })}</span><input inputmode="decimal" bind:value={z.menge} aria-label={t('re.menge', { n: i + 1 })} /></label>
@@ -266,8 +266,8 @@
       <label class="check"><input type="checkbox" bind:checked={termin} /><span>{t('re.termin')}</span></label>
       <label class="field"><span>{t('re.text')}</span><textarea class="md" rows="6" bind:value={text} spellcheck="false"></textarea></label>
       <p class="quiet small">{t('re.text.hilfe')}</p>
-      {#if r?.positionen.length}
-        <ul class="behandlung quiet small">{#each r.positionen as p (p.pos)}<li>{p.name}: {p.behandlung}</li>{/each}</ul>
+      {#if r?.line_items.length}
+        <ul class="behandlung quiet small">{#each r.line_items as p (p.pos)}<li>{p.name}: {p.treatment}</li>{/each}</ul>
       {/if}
       {#if r?.missing.length}
         <div class="note" data-testid="fehlend"><p><strong>{t('re.fehlend')}</strong></p><ul>{#each r.missing as f (f.feld)}<li>{f.text}</li>{/each}</ul></div>

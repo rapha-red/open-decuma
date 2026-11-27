@@ -21,6 +21,7 @@ struct KursRegel {
 /// A rate found for a currency and month.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kurs {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// YYYY-MM.
     #[serde(rename = "month")]
@@ -403,7 +404,7 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
     .fetch_optional(ctx.db())
     .await?;
     Ok(row.map(|(w, m, k, q, f, u, b)| {
-        json!({ "waehrung": w, "monat": monat_text(m), "kurs": k.normalize().to_string(), "quelle": q,
+        json!({ "currency": w, "monat": monat_text(m), "kurs": k.normalize().to_string(), "quelle": q,
                 "fundstelle": f, "quelle_url": u, "betraege": b })
     }))
 }
@@ -411,6 +412,7 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KursEingabe {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// YYYY-MM.
     #[serde(rename = "month")]
@@ -429,6 +431,7 @@ pub struct KursEingabe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KursErfasst {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     #[serde(rename = "month")]
     pub monat: String,
@@ -442,7 +445,7 @@ pub struct KursErfassen;
 
 impl Command for KursErfassen {
     const NAME: &'static str = "exchange_rate.record";
-    const DESCRIPTION: &'static str = "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.";
+    const DESCRIPTION: &'static str = "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KursEingabe;
     type Output = KursErfasst;
@@ -521,6 +524,7 @@ impl Command for KursErfassen {
 #[serde(deny_unknown_fields)]
 pub struct KursListePayload {
     #[serde(default)]
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
 }
 

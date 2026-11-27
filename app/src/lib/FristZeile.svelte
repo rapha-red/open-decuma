@@ -10,16 +10,16 @@
 
   let { frist, kurz = false, zahllast = true }: { frist: Frist; kurz?: boolean; zahllast?: boolean } = $props()
   const wann = $derived(frist.tage === 0 ? t('frist.heute') : frist.tage === 1 ? t('frist.morgen') : frist.tage > 0 ? t('frist.in_tagen', { n: frist.tage }) : t('frist.vor_tagen', { n: -frist.tage }))
-  const verschoben = $derived(frist.verschoben.map((v) => v.feiertag ?? t(`frist.grund.${v.reason}` as Key)).join(', '))
+  const verschoben = $derived(frist.postponed.map((v) => v.feiertag ?? t(`frist.grund.${v.reason}` as Key)).join(', '))
 </script>
 
 <p class="frist" data-testid="frist">
-  <span>{t('frist.faellig', { datum: datum(frist.abgabe_bis) })}</span>
+  <span>{t('frist.faellig', { datum: datum(frist.due_on) })}</span>
   <span class="quiet">{wann}</span>
   {#if !kurz}
     {#if frist.dauerfristverlaengerung}<span class="quiet">· <Glosse text={t('frist.dfv')} /></span>{/if}
     {#if verschoben}<span class="quiet">· {t('frist.verschoben', { grund: verschoben })}</span>{/if}
-    {#if frist.schonfrist_bis && zahllast}<button type="button" class="mark term" use:tip={t('frist.schonfrist.tip')} data-testid="schonfrist">{t('frist.schonfrist', { datum: datum(frist.schonfrist_bis) })}</button>{/if}
+    {#if frist.schonfrist_until && zahllast}<button type="button" class="mark term" use:tip={t('frist.schonfrist.tip')} data-testid="schonfrist">{t('frist.schonfrist', { datum: datum(frist.schonfrist_until) })}</button>{/if}
   {/if}
 </p>
 {#if frist.folge && !kurz}<p class="note attn folge">{(!zahllast && frist.folge_ohne_zahllast) || frist.folge}</p>{/if}

@@ -88,6 +88,7 @@ pub(crate) async fn zeitraum_und_schritt(ctx: &mut Ctx, tag: NaiveDate) -> Resul
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Offener {
     pub beleg_id: Uuid,
+    #[serde(rename = "issuer", alias = "aussteller")]
     pub aussteller: Option<String>,
     pub rechnungsnummer: Option<String>,
     pub belegdatum: NaiveDate,
@@ -140,7 +141,7 @@ pub struct Offen;
 
 impl Command for Offen {
     const NAME: &'static str = "invoice_receipt.pending";
-    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.";
+    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = OffeneListe;
@@ -265,7 +266,7 @@ pub struct Bestaetigen;
 
 impl Command for Bestaetigen {
     const NAME: &'static str = "invoice_receipt.confirm";
-    const DESCRIPTION: &'static str = "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
+    const DESCRIPTION: &'static str = "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BestaetigenPayload;
     type Output = Bestaetigt;

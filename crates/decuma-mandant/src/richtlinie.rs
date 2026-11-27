@@ -817,7 +817,11 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
         .bind(r.bedingung.as_ref().map(|b| serde_json::to_value(b).expect("serialises")))
         .execute(ctx.db())
         .await
-        .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")).de("Diese Zeile ist doppelt oder ungültig."))?;
+        .map_err(|e| {
+            // The database's text names relations and constraints: it stays in the server log.
+            tracing::warn!(error = %e, "approval policy row");
+            Error::new(Code::Validation, "a row is duplicated or not valid").de("Diese Zeile ist doppelt oder ungültig.")
+        })?;
     }
     Ok(())
 }
@@ -1067,6 +1071,8 @@ impl Command for ZelleSetzen {
                 _ => None,
             },
         });
+        // The same checks as approval_policy.set (administration has no row).
+        regel_pruefen(rows.last().expect("pushed"))?;
         schreiben(ctx, &rows).await?;
         tabelle(ctx).await
     }

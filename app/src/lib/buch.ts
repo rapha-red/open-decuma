@@ -75,7 +75,7 @@ export const eingabe = (c: number | null) => (c === null ? '' : lang() === 'de' 
 /** The Kategorien valid on a day, cached per day. */
 const kat = new Map<string, Promise<Kategorie[]>>()
 export function kategorien(datum = heute()): Promise<Kategorie[]> {
-  if (!kat.has(datum)) kat.set(datum, query('category.list', { date: datum }).then((r) => r.eintraege))
+  if (!kat.has(datum)) kat.set(datum, query('category.list', { date: datum }).then((r) => r.entries))
   return kat.get(datum)!
 }
 

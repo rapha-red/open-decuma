@@ -328,7 +328,7 @@ impl I {
 
 fn erfassung(b: &Value, n: &str, brutto: &str) -> Value {
     json!({ "beleg_id": b["beleg_id"], "case_id": b["case_id"], "paid": "bank", "belegdaten": {
-        "aussteller": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
         "rechnungsnummer": n, "brutto": brutto,
         "rows": [{ "category": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
 }
@@ -1187,7 +1187,7 @@ async fn the_decision_ignores_unrelated_doubt_and_runs_again_once_after_a_correc
     );
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
     let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": {
-        "aussteller": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
         "rechnungsnummer": "U-2", "brutto": "119.00", "leistung": "Bürobedarf und Papier",
         "rows": [{ "netto": "100.00", "steuersatz": "19", "steuer": "19.00", "brutto": "119.00" }] } });
     i.ok(&t, &m, "beleg_data.correct", korrektur).await;
@@ -1217,7 +1217,7 @@ async fn a_value_kept_as_read_keeps_its_origin_after_booking() {
     let b = i.beleg_ohne_kategorie(&t, &m, "H-1").await;
     i.ok(&t, &m, "buchung.record", json!({
         "beleg_id": b["beleg_id"], "case_id": b["case_id"],
-        "belegdaten": { "aussteller": "Energie Muster GmbH", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "belegdaten": { "issuer": "Energie Muster GmbH", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
             "rechnungsnummer": "H-1", "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19", "brutto": "119.00" }] },
     }))
     .await;
@@ -1339,13 +1339,13 @@ impl I {
                 m,
                 "bank_transaction.deliver",
                 json!({ "bank_account_id": konto,
-                "anfangssaldo": { "amount": saldo.to_string(), "date": tag },
-                "endsaldo": { "amount": ende.to_string(), "date": tag },
-                "umsaetze": [{ "buchungstag": tag, "amount": betrag, "name": name, "verwendungszweck": zweck }] }),
+                "opening_balance": { "amount": saldo.to_string(), "date": tag },
+                "closing_balance": { "amount": ende.to_string(), "date": tag },
+                "umsaetze": [{ "posting_date": tag, "amount": betrag, "name": name, "remittance_info": zweck }] }),
             )
             .await;
         self.zustellen().await;
-        let u = r["umsatz_ids"][0].clone();
+        let u = r["bank_transaction_ids"][0].clone();
         let mut db = self.admin().await;
         let v: Uuid = sqlx::query_scalar("select vorgang_id from bankumsatz_vorgang where umsatz_id = $1")
             .bind(u.as_str().unwrap().parse::<Uuid>().unwrap())
@@ -1366,7 +1366,7 @@ impl I {
 async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     let i = start_entscheidung().await;
     let (t, m) = i.gmbh("bank-entscheidung@example.com").await;
-    i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" }))
+    i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "opening_balance": "1000.00", "opened_on": "2026-01-01" }))
         .await;
     let mut a = antwort(&[("versicherung", 0.95)]);
     a.gruende = vec!["gegenpartei".into(), "frei formulierter Text".into(), "text".into()];
@@ -1469,7 +1469,7 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     );
     // The person answers with the proposal and states the Eigenbeleg: then it is booked.
     let g = i
-        .ok(&t, &m, "bank_transaction.clarify", json!({ "umsatz_id": u1, "answer": "kein_beleg", "category": "versicherung",
+        .ok(&t, &m, "bank_transaction.clarify", json!({ "bank_transaction_id": u1, "answer": "kein_beleg", "category": "versicherung",
             "eigenbeleg": { "rationale": "Beitragsrechnung nicht auffindbar", "empfaenger": "Muster Versicherung AG", "zweck": "Betriebshaftpflicht" } }))
         .await;
     assert!(g["buchung_id"].is_string(), "{g}");
@@ -1944,7 +1944,7 @@ async fn notifications_send_once_per_occasion_and_respect_the_preferences() {
             "/v1/commands/notification.set_settings",
             &t,
             None,
-            json!({ "payload": { "anlaesse": [{ "anlass": "freigabe_bereit", "email": false, "push": false }] } }),
+            json!({ "payload": { "anlaesse": [{ "occasion": "freigabe_bereit", "email": false, "push": false }] } }),
         )
         .await;
     assert_eq!(s, 200);
@@ -2124,7 +2124,7 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
             .await;
         assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
     }
-    i.ok(&tm, &m, "bank_account.create", json!({ "name": "Konto", "iban": "DE00000000000000000009", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" })).await; // leakguard: allow (synthetic)
+    i.ok(&tm, &m, "bank_account.create", json!({ "name": "Konto", "iban": "DE00000000000000000009", "opening_balance": "0.00", "opened_on": "2026-01-01" })).await; // leakguard: allow (synthetic)
     // The Inhaber still sets the row of Meldungen as before.
     i.ok(&t, &m, "approval_policy.set", filing_zeile).await;
     i.ende().await;
@@ -2310,19 +2310,19 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
     // Security review of train 26: a series that sends later is external communication; a key
     // creates or changes one only with that class.
     let k = i.ok(&t, &m, "business_partner.create", json!({ "roles": ["kunde"], "name": "Beispiel AG", "street": "Beispielweg 2",
-        "postal_code": "54321", "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com" }))
+        "postal_code": "54321", "city": "Beispielstadt", "customer_kind": "unternehmer", "email_invoice": "buchhaltung@example.com" }))
         .await["business_partner_id"].clone();
     let p = i
         .ok(
             &t,
             &m,
             "product.create",
-            json!({ "name": "Beratung", "einheit": "Stunde", "preis_netto": "50.00",
+            json!({ "name": "Beratung", "unit": "Stunde", "net_price": "50.00",
         "category": "erloes_inland_19", "steuersatz": "19" }),
         )
-        .await["produkt_id"]
+        .await["product_id"]
         .clone();
-    let serie = json!({ "customer_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat",
+    let serie = json!({ "customer_id": k, "line_items": [{ "product_id": p }], "intervall": "monat",
         "erster_lauf": "2026-12-01", "ausstellen": true, "senden": true });
     let (s, e) = i.cmd(&schmal, &m, "recurring_invoice.create", serie.clone()).await;
     assert_eq!((s, e["code"].as_str()), (403, Some("not_allowed")), "{e}");
@@ -2698,7 +2698,7 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|v| v["passt"].as_bool().unwrap())
+        .map(|v| v["matches"].as_bool().unwrap())
         .collect();
     assert_eq!(passt.iter().filter(|p| **p).count(), 1, "{rn}");
     let e = i
@@ -2839,14 +2839,14 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     let mut db = i.admin().await;
     // rn-14: a person books on the Beleg of a Buchung of the Regel too.
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-05-05", "text": "Nachtrag", "belege": [mai[0]["beleg_id"]],
-        "rows": [{ "konto": "6815", "seite": "soll", "amount": "10.00" }, { "konto": "1800", "seite": "haben", "amount": "10.00" }] })).await;
+        "rows": [{ "konto": "6815", "side": "debit", "amount": "10.00" }, { "konto": "1800", "side": "credit", "amount": "10.00" }] })).await;
     // rn-13: a person pays one in cash (from the Kasse, D-279); rn-11: a person matches a bank
     // payment to another.
     i.ok(
         &t,
         &m,
         "cash_box.create",
-        json!({ "name": "Kasse", "anfangsbestand": "1000.00", "eroeffnet_am": "2026-01-01" }),
+        json!({ "name": "Kasse", "anfangsbestand": "1000.00", "opened_on": "2026-01-01" }),
     )
     .await;
     let bar = regel_buchung(&mut db, &mai[1]["case_id"]).await;
@@ -2854,19 +2854,19 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": bar }], "date": "2026-05-10", "weg": "bar" }),
+        json!({ "posten": [{ "open_item_id": bar }], "date": "2026-05-10", "weg": "bar" }),
     )
     .await;
     let bank = regel_buchung(&mut db, &mai[2]["case_id"]).await;
-    let konto = i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" })).await;
+    let konto = i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "opening_balance": "1000.00", "opened_on": "2026-01-01" })).await;
     let u = i.ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
-        "anfangssaldo": { "amount": "1000.00", "date": "2026-05-12" }, "endsaldo": { "amount": "879.00", "date": "2026-05-12" },
-        "umsaetze": [{ "buchungstag": "2026-05-12", "amount": "-121.00", "name": "Energie Muster AG", "verwendungszweck": "M-bank" }] })).await;
+        "opening_balance": { "amount": "1000.00", "date": "2026-05-12" }, "closing_balance": { "amount": "879.00", "date": "2026-05-12" },
+        "umsaetze": [{ "posting_date": "2026-05-12", "amount": "-121.00", "name": "Energie Muster AG", "remittance_info": "M-bank" }] })).await;
     i.ok(
         &t,
         &m,
         "bank_transaction.assign",
-        json!({ "umsatz_id": u["umsatz_ids"][0], "posten": [bank] }),
+        json!({ "bank_transaction_id": u["bank_transaction_ids"][0], "posten": [bank] }),
     )
     .await;
     // rn-15, rn-16: April is transmitted; rn-21: June is freigegeben, not transmitted.
@@ -3247,15 +3247,15 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
         .unwrap()
         .to_string();
     i.ok(&t, &m, "rule.activate", json!({ "rule_id": bank })).await;
-    let konto = i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" })).await;
+    let konto = i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "opening_balance": "1000.00", "opened_on": "2026-01-01" })).await;
     let u = i.ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
-        "anfangssaldo": { "amount": "1000.00", "date": "2026-04-02" }, "endsaldo": { "amount": "881.00", "date": "2026-04-02" },
-        "umsaetze": [{ "buchungstag": "2026-04-02", "amount": "-119.00", "name": "Energie Muster AG", "verwendungszweck": "K-0" }] })).await;
+        "opening_balance": { "amount": "1000.00", "date": "2026-04-02" }, "closing_balance": { "amount": "881.00", "date": "2026-04-02" },
+        "umsaetze": [{ "posting_date": "2026-04-02", "amount": "-119.00", "name": "Energie Muster AG", "remittance_info": "K-0" }] })).await;
     i.zustellen().await;
     let mut db = i.admin().await;
     let posten = regel_buchung(&mut db, &b0["case_id"]).await;
     assert_eq!(
-        i.q(&t, &m, "open_item.get", json!({ "posten_id": posten })).await["state"],
+        i.q(&t, &m, "open_item.get", json!({ "open_item_id": posten })).await["state"],
         "ausgeglichen"
     );
     i.ok(&t, &m, "rule.pause", json!({ "rule_id": bank })).await;
@@ -3279,11 +3279,11 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
         .await;
     assert!(codes(&r).contains(&"posten_wieder_offen".into()), "{r}");
     assert_eq!(
-        i.q(&t, &m, "open_item.get", json!({ "posten_id": posten })).await["state"],
+        i.q(&t, &m, "open_item.get", json!({ "open_item_id": posten })).await["state"],
         "offen"
     );
     let lebend: i64 = sqlx::query_scalar("select count(*) from zuordnung o where o.umsatz_id::text = $1 and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)")
-        .bind(u["umsatz_ids"][0].as_str().unwrap()).fetch_one(&mut db).await.unwrap();
+        .bind(u["bank_transaction_ids"][0].as_str().unwrap()).fetch_one(&mut db).await.unwrap();
     assert_eq!(lebend, 0, "the Bankumsatz is open again");
     // rn-27: a Folgeregel pays every Posten the Kontierungsregel books.
     let e = i
@@ -3299,11 +3299,11 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
         &t,
         &m,
         "cash_box.create",
-        json!({ "name": "Kasse", "anfangsbestand": "1000.00", "eroeffnet_am": "2026-01-01" }),
+        json!({ "name": "Kasse", "anfangsbestand": "1000.00", "opened_on": "2026-01-01" }),
     )
     .await;
     let f = i.ok(&t, &m, "rule.create", json!({ "rule": { "name": "Bar bezahlt", "kind": "automatisierung", "trigger": "buchung.posted",
-        "action": { "command": "payment.record", "payload": { "posten": [{ "posten_id": "{{buchung_id}}" }], "date": "2026-04-02", "weg": "bar" } } } })).await["rule_id"].as_str().unwrap().to_string();
+        "action": { "command": "payment.record", "payload": { "posten": [{ "open_item_id": "{{buchung_id}}" }], "date": "2026-04-02", "weg": "bar" } } } })).await["rule_id"].as_str().unwrap().to_string();
     i.ok(&t, &m, "rule.activate", json!({ "rule_id": f })).await;
     let b1 = i.beleg(&t, &m, "K-1", "121.00").await;
     i.zustellen().await;
@@ -4083,12 +4083,12 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
     .await;
     let kunde = i
         .ok(&ta, &a, "business_partner.create", json!({ "roles": ["kunde"], "name": "Kunde FR", "street": "Beispielweg 2", "postal_code": "54321",
-            "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com", "land": "FR", "sitz": "eu",
+            "city": "Beispielstadt", "customer_kind": "unternehmer", "email_invoice": "buchhaltung@example.com", "land": "FR", "sitz": "eu",
             "ust_idnr": "FR12345678901" })) // leakguard: allow (format pattern of the kb)
         .await;
     let e = i
         .ok(&ta, &a, "invoice.create_draft", json!({ "customer_id": kunde["business_partner_id"], "leistungsdatum": "2026-02-10",
-            "positionen": [{ "name": "Leistung", "menge": "1", "einheit": "Stunde", "preis_netto": "100.00", "category": "erloes_eu_unternehmer" }] }))
+            "line_items": [{ "name": "Leistung", "quantity": "1", "unit": "Stunde", "net_price": "100.00", "category": "erloes_eu_unternehmer" }] }))
         .await;
     i.ok(&ta, &a, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;

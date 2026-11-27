@@ -45,7 +45,7 @@
   }
   $effect(() => {
     laden().catch((e) => (error = e))
-    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.eintraege), () => {})
+    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.entries), () => {})
   })
 
   async function tun(f: () => Promise<{ warnings?: Warnung[] } | unknown>, ok?: string) {

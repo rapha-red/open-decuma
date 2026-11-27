@@ -156,6 +156,7 @@ pub struct Bezahlt {
 pub struct Kandidat {
     #[serde(rename = "bank_transaction_id")]
     pub bankumsatz_id: Uuid,
+    #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: NaiveDate,
 }
 
@@ -179,6 +180,7 @@ pub struct Posten {
     /// The account the transfer goes to, when known.
     pub iban: Option<String>,
     /// The proposed purpose; the transfer file takes another one per item.
+    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
     pub verwendungszweck: Option<String>,
     /// Collected by mandate on the due day: no transfer; open until the debit is matched.
     pub lastschrift: bool,
@@ -880,6 +882,7 @@ pub struct NichtErzeugt {
     pub betrag: Decimal,
     #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
+    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
     pub verwendungszweck: Option<String>,
     /// Why, with the next step.
     #[serde(rename = "reason")]

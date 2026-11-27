@@ -12,7 +12,7 @@ Options:
       --output <output>
           json for scripts, text for people (default: text on a terminal) [possible values: json, text]
       --rationale <rationale>
-          Why you issue this Command; stored in the Verlauf
+          Why you issue this Command; stored in the history (Command-Log)
       --idempotency-key <idempotency-key>
           A repeated key runs the Command once
       --mandant <mandant>

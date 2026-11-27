@@ -1267,7 +1267,7 @@ async fn anmeldung_als_meldung() {
     );
     // R2: an unchanged staff computes Kennzahl 86 without a Rückfrage.
     assert_eq!(
-        (&q["rueckfrage_zahl_arbeitnehmer"], &q["freigabe_fehlt"]),
+        (&q["rueckfrage_zahl_arbeitnehmer"], &q["release_missing"]),
         (&Value::Null, &Value::Null),
         "{q}"
     );
@@ -1305,7 +1305,7 @@ async fn anmeldung_als_meldung() {
         r["rueckfrage_zahl_arbeitnehmer"],
         json!({ "proposal": 3, "bestaetigt": null, "at_end": 3, "beschaeftigt": 3, "mit_lohn": 3 })
     );
-    assert_eq!(r["freigabe_fehlt"]["code"], "zahl_arbeitnehmer_bestaetigen");
+    assert_eq!(r["release_missing"]["code"], "zahl_arbeitnehmer_bestaetigen");
     let (s, r) = i
         .cmd(
             &t,
@@ -1650,7 +1650,7 @@ async fn invariante(i: &I, t: &str, m: &str) {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|p| p["posten_id"].is_null() && p["meldung"].is_null())
+        .filter(|p| p["open_item_id"].is_null() && p["meldung"].is_null())
         .map(|p| p["amount"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
         .sum();
     assert_eq!(lohn, offen(""), "{liq}");
@@ -1679,7 +1679,7 @@ async fn zahlungen_januar_und_sepa() {
         &t,
         &m,
         "bank_account.create",
-        json!({ "name": "Geschäftskonto", "iban": "DE50100000000000000001", "anfangssaldo": "50000.00", "eroeffnet_am": "2026-01-01" }), // leakguard: allow
+        json!({ "name": "Geschäftskonto", "iban": "DE50100000000000000001", "opening_balance": "50000.00", "opened_on": "2026-01-01" }), // leakguard: allow
     )
     .await;
     let jan = json!({ "month": "2026-01" });
@@ -1813,15 +1813,15 @@ async fn zahlungen_januar_und_sepa() {
             &m,
             "bank_transaction.deliver",
             json!({ "bank_account_id": konto,
-                "anfangssaldo": { "amount": "50000.00", "date": "2026-01-28" },
-                "endsaldo": { "amount": "39964.32", "date": "2026-01-30" },
+                "opening_balance": { "amount": "50000.00", "date": "2026-01-28" },
+                "closing_balance": { "amount": "39964.32", "date": "2026-01-30" },
                 "umsaetze": [
-                    { "buchungstag": "2026-01-28", "amount": "-2277.50", "name": "Muster-Krankenkasse", "verwendungszweck": "12345678 Januar 2026" },
-                    { "buchungstag": "2026-01-30", "amount": "-4698.50", "name": "Martin Muster", "verwendungszweck": "Lohn/Gehalt Januar 2026" },
-                    { "buchungstag": "2026-01-30", "amount": "-3059.68", "name": "Anna Beispiel", "verwendungszweck": "Lohn/Gehalt Januar 2026" } ] }),
+                    { "posting_date": "2026-01-28", "amount": "-2277.50", "name": "Muster-Krankenkasse", "remittance_info": "12345678 Januar 2026" },
+                    { "posting_date": "2026-01-30", "amount": "-4698.50", "name": "Martin Muster", "remittance_info": "Lohn/Gehalt Januar 2026" },
+                    { "posting_date": "2026-01-30", "amount": "-3059.68", "name": "Anna Beispiel", "remittance_info": "Lohn/Gehalt Januar 2026" } ] }),
         )
         .await;
-    let ids = u["umsatz_ids"].as_array().unwrap().clone();
+    let ids = u["bank_transaction_ids"].as_array().unwrap().clone();
     let z = i.q(&t, &m, "payroll.payments", jan.clone()).await.1;
     assert_eq!(
         posten(&z, "beitraege")["candidate"]["bank_transaction_id"],
@@ -2334,7 +2334,7 @@ async fn elstam_and_payroll_fristen() {
     };
     let bn = finde("beitragsnachweis", "Januar 2026");
     assert_eq!(
-        (bn["abgabe_bis"].as_str(), bn["payment_until"].as_str()),
+        (bn["due_on"].as_str(), bn["payment_until"].as_str()),
         (Some("2026-01-25"), Some("2026-01-28")),
         "{bn}"
     );
@@ -2344,8 +2344,8 @@ async fn elstam_and_payroll_fristen() {
         "offen",
         "Martin retrieved in January only: {f}"
     );
-    assert_eq!(finde("lohnsteuer_anmeldung", "2026-01")["abgabe_bis"], "2026-02-10");
-    assert_eq!(finde("sv_meldung", "Anmeldung Anna")["abgabe_bis"], "2026-02-12");
+    assert_eq!(finde("lohnsteuer_anmeldung", "2026-01")["due_on"], "2026-02-10");
+    assert_eq!(finde("sv_meldung", "Anmeldung Anna")["due_on"], "2026-02-12");
     let (_, k) = i.q(&t, &m, "payroll.calendar", json!({ "year": 2026 })).await;
     assert_eq!(
         k["fristen"].as_array().unwrap().len(),

@@ -920,7 +920,7 @@ pub struct FallLesen;
 
 impl Command for FallLesen {
     const NAME: &'static str = "dunning_case.get";
-    const DESCRIPTION: &'static str = "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.";
+    const DESCRIPTION: &'static str = "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting question.";
     const KIND: Kind = Kind::Query;
     type Payload = MahnfallId;
     type Output = Mahnfall;
@@ -1378,7 +1378,7 @@ pub struct Erstellen;
 
 impl Command for Erstellen {
     const NAME: &'static str = "dunning_notice.create";
-    const DESCRIPTION: &'static str = "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.";
+    const DESCRIPTION: &'static str = "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, question) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MahnfallId;
     type Output = Mahnung;

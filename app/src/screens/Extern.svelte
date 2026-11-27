@@ -41,7 +41,7 @@
   const felder = $derived((formular?.kennzahlen ?? []).filter((k) => k.kennzahl && k.kennzahl !== '10' && k.kennzahl !== '83'))
   const zuerst = $derived(felder.filter((k) => genutzt.includes(k.kennzahl!)))
   const weitere = $derived(felder.filter((k) => !genutzt.includes(k.kennzahl!)))
-  const euro = (k: Formular['kennzahlen'][number]) => (k.einheit ? k.einheit === 'euro' : k.kind === 'bemessungsgrundlage')
+  const euro = (k: Formular['kennzahlen'][number]) => (k.unit ? k.unit === 'euro' : k.kind === 'bemessungsgrundlage')
 
   let werte = $state<Record<string, string>>({})
   let ticket = $state('')
@@ -62,7 +62,7 @@
     try {
       const protokoll = datei ? (await hochladen(datei)).hash : undefined
       const w: Record<string, string> = {}
-      for (const k of [...felder, { kennzahl: '83', kind: 'summe', einheit: 'cent' } as Formular['kennzahlen'][number]]) {
+      for (const k of [...felder, { kennzahl: '83', kind: 'summe', unit: 'cent' } as Formular['kennzahlen'][number]]) {
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
@@ -118,7 +118,7 @@
         </div>
         <p class="quiet klein">{t('extern.protokoll.zeile')}</p>
       </div>
-      <p class="quiet">{t('extern.danach')}{zeile?.frist ? ' ' + t('frist.faellig', { datum: datum(zeile.frist.abgabe_bis) }) : ''}</p>
+      <p class="quiet">{t('extern.danach')}{zeile?.frist ? ' ' + t('frist.faellig', { datum: datum(zeile.frist.due_on) }) : ''}</p>
     </form>
     <Refusal {error} />
   {/if}

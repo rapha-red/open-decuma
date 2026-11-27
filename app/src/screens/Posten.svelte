@@ -34,17 +34,17 @@
 
   async function laden() {
     try {
-      p = await query('open_item.get', { posten_id: postenId })
+      p = await query('open_item.get', { open_item_id: postenId })
       f.betrag = eingabe(Math.abs(cent(String(p.remainder)) ?? 0))
     } catch (e) {
       error = e
     }
   }
   laden()
-  query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (f.konto = konten[0]?.bank_account_id ?? '')), () => {})
+  query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (f.konto = konten[0]?.bank_account_id ?? '')), () => {})
   function oeffnen() {
     erfassen = true
-    if (p) liste<Posten>('open_item.list', { filter: { kind: p.kind, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((r) => (weitere = r.rows.filter((x) => x.posten_id !== postenId)), () => {})
+    if (p) liste<Posten>('open_item.list', { filter: { kind: p.kind, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((r) => (weitere = r.rows.filter((x) => x.open_item_id !== postenId)), () => {})
   }
 
   async function zahlen(e: SubmitEvent) {
@@ -57,7 +57,7 @@
       const r = await command(
         'payment.record',
         {
-          posten: [{ posten_id: postenId, amount: c === null ? undefined : dezimal(c) }, ...mit.map((id) => ({ posten_id: id }))],
+          posten: [{ open_item_id: postenId, amount: c === null ? undefined : dezimal(c) }, ...mit.map((id) => ({ open_item_id: id }))],
           date: f.datum,
           weg: f.weg,
           bank_account_id: f.weg === 'bank' && f.konto ? f.konto : undefined,
@@ -89,7 +89,7 @@
       {#if ausgebucht}<div class="fact"><dt>{t('opd.aus')}</dt><dd><a href={href(`/auswertungen/journal/${ausgebucht.buchung_id}`)} data-testid="ausfall">{geld(ausgebucht.betrag)} · {datum(ausgebucht.datum)}</a></dd></div>{/if}
       <div class="fact"><dt>{t('op.alter')}</dt><dd>{t('op.tage', { n: p.alter_tage })}</dd></div>
       <!-- An Anzahlungsrechnung has no Buchung: the Posten is the Rechnung itself. -->
-      {#if p.kind === 'anzahlung'}<div class="fact"><dt>{t('re.art.anzahlung')}</dt><dd><a href={href(`/einnahmen/rechnungen/${p.posten_id}`)}>{p.rechnungsnummer}</a></dd></div>
+      {#if p.kind === 'anzahlung'}<div class="fact"><dt>{t('re.art.anzahlung')}</dt><dd><a href={href(`/einnahmen/rechnungen/${p.open_item_id}`)}>{p.rechnungsnummer}</a></dd></div>
       {:else}<div class="fact"><dt>{t('op.buchung')}</dt><dd><a href={href(`/auswertungen/journal/${p.buchung_id}`)}>{t('abgleich.buchung', { nr: p.number })}</a></dd></div>{/if}
       {#if p.beleg_ids.length}<div class="fact"><dt>{t('nav.belege')}</dt><dd>{#each p.beleg_ids as b, i (b)}<a href={href(`/belege/alle/${b}`)}>{p.rechnungsnummer && i === 0 ? p.rechnungsnummer : t('op.beleg_ansehen')}</a> {/each}</dd></div>{/if}
     </dl>
@@ -99,7 +99,7 @@
       {#each p.payments as z (z.payment_id)}
         <li class="row static zahl" class:storno={z.storniert}>
           <span>{datum(z.date)} · {t(`op.weg.${z.weg}` as Key)}{z.storniert ? ` · ${t('op.storniert')}` : ''}</span>
-          <span><a href={href(`/auswertungen/journal/${z.buchung_id}`)}>{t('abgleich.buchung', { nr: z.number })}</a>{#each z.umsatz_ids as u (u)} · <a href={href(`/ausgaben/zahlungen/${u}`)}>{t('abgleich.bankumsatz')}</a>{/each}</span>
+          <span><a href={href(`/auswertungen/journal/${z.buchung_id}`)}>{t('abgleich.buchung', { nr: z.number })}</a>{#each z.bank_transaction_ids as u (u)} · <a href={href(`/ausgaben/zahlungen/${u}`)}>{t('abgleich.bankumsatz')}</a>{/each}</span>
           <span class="betrag">{geld(z.amount)}</span>
         </li>
       {:else}
@@ -124,8 +124,8 @@
         {#if weitere.length}
           <fieldset>
             <legend>{t('op.weitere')}</legend>
-            {#each weitere as w (w.posten_id)}
-              <label class="check"><input type="checkbox" value={w.posten_id} bind:group={mit} /><span>{w.text} · {datum(w.date)} · <span class="betrag">{geld(w.remainder)}</span></span></label>
+            {#each weitere as w (w.open_item_id)}
+              <label class="check"><input type="checkbox" value={w.open_item_id} bind:group={mit} /><span>{w.text} · {datum(w.date)} · <span class="betrag">{geld(w.remainder)}</span></span></label>
             {/each}
           </fieldset>
         {/if}

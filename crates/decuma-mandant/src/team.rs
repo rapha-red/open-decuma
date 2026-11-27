@@ -245,6 +245,7 @@ pub struct Teamzeile {
     #[serde(rename = "state")]
     pub zustand: String,
     pub zuletzt_aktiv: Option<DateTime<Utc>>,
+    #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: Option<DateTime<Utc>>,
 }
 
@@ -489,7 +490,7 @@ pub struct Entziehen;
 impl Command for Entziehen {
     const NAME: &'static str = "access.revoke";
     const ANHALTEN: bool = true;
-    const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.";
+    const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
     type Payload = ZugriffId;
@@ -812,6 +813,7 @@ pub struct Eingeladen {
     pub einladung_id: Uuid,
     /// The link of the invitation, shown once ("Link kopieren"); kept out of the Command-Log.
     pub link: String,
+    #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: DateTime<Utc>,
     /// False on an installation without SMTP: the Inhaber passes the link on.
     pub per_mail: bool,
@@ -1212,6 +1214,7 @@ pub struct EinladungInfo {
     #[serde(rename = "kind")]
     pub art: Zugriffsart,
     pub beruf: Option<Beruf>,
+    #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: DateTime<Utc>,
 }
 

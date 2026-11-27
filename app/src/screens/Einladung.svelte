@@ -197,6 +197,6 @@
       <button type="button" class="btn primary" disabled={busy} onclick={() => run(annehmen)}>{t('ei.ja')}</button>
       <button type="button" class="btn" onclick={() => (abgelehnt = true)}>{t('ei.nein')}</button>
     </div>
-    <p class="quiet">{t('ei.fuer', { ...ev, datum: datum(info.laeuft_ab_am) })}</p>
+    <p class="quiet">{t('ei.fuer', { ...ev, datum: datum(info.expires_at) })}</p>
   {/if}
 </main>

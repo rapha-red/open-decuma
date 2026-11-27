@@ -187,7 +187,7 @@ impl I {
     }
     async fn kunde(&self, t: &str, m: &str, extra: Value) -> String {
         let mut p = json!({ "roles": ["kunde"], "name": "Beispiel AG", "street": "Beispielweg 2", "postal_code": "54321",
-            "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com" });
+            "city": "Beispielstadt", "customer_kind": "unternehmer", "email_invoice": "buchhaltung@example.com" });
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
@@ -208,7 +208,7 @@ impl I {
     async fn leistung(&self, t: &str, m: &str, kunde: &str, leistung: &str, netto: &str) -> Value {
         let e = self
             .ok(t, m, "invoice.create_draft", json!({ "customer_id": kunde, "leistungsdatum": leistung,
-                "positionen": [{ "name": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": netto, "category": "erloes_eu_unternehmer" }] }))
+                "line_items": [{ "name": "Beratung", "quantity": "1", "unit": "Stunde", "net_price": netto, "category": "erloes_eu_unternehmer" }] }))
             .await;
         self.ok(t, m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
             .await
@@ -339,7 +339,7 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
         (z["total"].as_str(), z["state"].as_str()),
         (Some("14100"), Some("entwurf"))
     );
-    assert_eq!(z["frist"]["abgabe_bis"], "2027-01-25");
+    assert_eq!(z["frist"]["due_on"], "2027-01-25");
     assert!(z["frist"]["payment_until"].is_null(), "no payment: {}", z["frist"]);
 
     // Fristen: the ZM of the quarter with a turnover only; the Schonfrist beside the payment.
@@ -352,7 +352,7 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
         .collect();
     assert_eq!(zm.len(), 1, "{zm:?}");
     assert_eq!(
-        (zm[0]["period"]["kennung"].as_str(), zm[0]["abgabe_bis"].as_str()),
+        (zm[0]["period"]["kennung"].as_str(), zm[0]["due_on"].as_str()),
         (Some("2026-Q4"), Some("2027-01-25"))
     );
     let va = f["fristen"]
@@ -362,7 +362,7 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
         .find(|f| f["period"]["kennung"] == "2026-10")
         .unwrap();
     assert_eq!(
-        (va["payment_until"].as_str(), va["schonfrist_bis"].as_str()),
+        (va["payment_until"].as_str(), va["schonfrist_until"].as_str()),
         (Some("2026-11-10"), Some("2026-11-13"))
     );
 
@@ -424,7 +424,7 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "posten_id": offen["posten_id"] }], "date": "2027-02-10", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": offen["open_item_id"] }], "date": "2027-02-10", "weg": "bank" }),
     )
     .await;
     assert_eq!(i.zm(&t, &m, "zm-2026-Q4").await["state"], "uebermittelt");
@@ -485,7 +485,7 @@ async fn zm_refusals_and_berichtigung() {
     let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     let ohne = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster GmbH", "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
+            "belegart": "rechnung", "issuer": "Muster GmbH", "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
             "rechnungsnummer": "A-1", "rows": [{ "category": "erloes_eu_unternehmer", "netto": "300.00", "steuersatz": "0" }] } }))
         .await;
     let t = i.uhr("2026-12-02T09:00:00Z", "zm2@example.com").await;
@@ -552,7 +552,7 @@ async fn zm_refusals_and_berichtigung() {
         (Some("2027-02-03"), Some("2027-03-03"))
     );
     // The transmitted October now differs: the Berichtigung waits for its Voranmeldung.
-    assert_eq!(z["freigabe_fehlt"]["code"], "abgleich", "{z}");
+    assert_eq!(z["release_missing"]["code"], "abgleich", "{z}");
 
     let (t2, m2) = i.mandant("ku@example.com", true, "soll").await;
     let (s, e) = i

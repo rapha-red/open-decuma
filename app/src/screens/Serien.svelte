@@ -65,7 +65,7 @@
     try {
       const s = await command('recurring_invoice.create', {
         customer_id: f.kunde_id,
-        positionen: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ produkt_id: z.produkt_id, menge: typedNumber(String(z.menge || '1')) })),
+        line_items: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ product_id: z.produkt_id, quantity: typedNumber(String(z.menge || '1')) })),
         intervall: f.intervall,
         erster_lauf: f.erster_lauf,
         last_day: f.ohneEnde ? undefined : f.letzter_tag,
@@ -116,7 +116,7 @@
       {#each f.zeilen as z, i (i)}
         <div class="paar">
           <label class="field"><span>{t('re.produkt', { n: i + 1 })}</span>
-            <select bind:value={z.produkt_id} required aria-label={t('re.produkt', { n: i + 1 })}><option value="" disabled>{t('se.produkt.waehlen')}</option>{#each produkte as p (p.produkt_id)}<option value={p.produkt_id}>{p.name} · {geld(p.preis_netto)}</option>{/each}</select>
+            <select bind:value={z.produkt_id} required aria-label={t('re.produkt', { n: i + 1 })}><option value="" disabled>{t('se.produkt.waehlen')}</option>{#each produkte as p (p.product_id)}<option value={p.product_id}>{p.name} · {geld(p.net_price)}</option>{/each}</select>
           </label>
           <label class="field"><span>{t('re.menge', { n: i + 1 })}</span><input inputmode="decimal" bind:value={z.menge} /></label>
         </div>

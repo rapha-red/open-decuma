@@ -40,7 +40,7 @@
   // The Bankkonto paid from (the payment Buchung and the debtor of the file): asked only when there are several.
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
-  query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
+  query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
   const bankkonto_id = () => konto || null
   async function vermerken(e: SubmitEvent, p: Posten) {
     e.preventDefault()
@@ -149,9 +149,9 @@
           <span class="small quiet">{p.rule}</span>
           {#if p.lastschrift}<br /><span class="small">{t('lohn.z.lastschrift')}</span>{/if}
           {#if p.notice && !p.paid}<br /><span class="small attn" data-testid="zahlung-hinweis">{p.notice}</span>{/if}
-          {#if p.group === 'beitraege' && !p.paid && !p.lastschrift && p.verwendungszweck}
-            <label class="field zweck"><span class="small">{t('lohn.z.zweck')}</span><input value={zwecke[p.schluessel] ?? p.verwendungszweck} oninput={(e) => (zwecke[p.schluessel] = e.currentTarget.value)} maxlength="140" autocomplete="off" /></label>
-          {:else if p.verwendungszweck && !p.paid}<br /><span class="small quiet">{t('lohn.z.zweck')}: {p.verwendungszweck}</span>{/if}
+          {#if p.group === 'beitraege' && !p.paid && !p.lastschrift && p.remittance_info}
+            <label class="field zweck"><span class="small">{t('lohn.z.zweck')}</span><input value={zwecke[p.schluessel] ?? p.remittance_info} oninput={(e) => (zwecke[p.schluessel] = e.currentTarget.value)} maxlength="140" autocomplete="off" /></label>
+          {:else if p.remittance_info && !p.paid}<br /><span class="small quiet">{t('lohn.z.zweck')}: {p.remittance_info}</span>{/if}
         </span>
         <span class="wann">
           {#if p.paid}
@@ -172,7 +172,7 @@
               <button class="btn primary">{t('lohn.z.vermerken')}</button>
             </form>
           {:else}
-            {#if p.candidate}<button type="button" class="btn primary" onclick={() => zuordnen(p)}>{t('lohn.z.kandidat', { datum: datum(p.candidate.buchungstag) })}</button>{/if}
+            {#if p.candidate}<button type="button" class="btn primary" onclick={() => zuordnen(p)}>{t('lohn.z.kandidat', { datum: datum(p.candidate.posting_date) })}</button>{/if}
             <button type="button" class="btn" onclick={() => ((offen = p.schluessel), (am = ''))}>{t('lohn.z.vermerken')}</button>
           {/if}
         </span>

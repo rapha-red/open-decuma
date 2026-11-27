@@ -923,7 +923,7 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
         &m,
         "buchung.post",
         json!({ "betrieb_id": b, "date": "2026-06-01", "text": "Rechnung", "rows": [
-            { "konto": "1200", "seite": "soll", "amount": "100.00" }, { "konto": "9000", "seite": "haben", "amount": "100.00" }],
+            { "konto": "1200", "side": "debit", "amount": "100.00" }, { "konto": "9000", "side": "credit", "amount": "100.00" }],
             "eigenbeleg": { "rationale": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
     )
     .await;
@@ -979,7 +979,7 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
         &m,
         "buchung.record",
         json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Mia Muster", "belegdatum": "2026-11-30", "leistungsdatum": "2026-11-30",
+            "belegart": "rechnung", "issuer": "Mia Muster", "belegdatum": "2026-11-30", "leistungsdatum": "2026-11-30",
             "rechnungsnummer": "AR-141", "rows": [{ "category": "erloes_inland_19", "netto": "30000.00", "steuersatz": "19" }] } }),
     )
     .await;
@@ -1105,7 +1105,7 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
             &m,
             "buchung.record",
             json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": betrieb, "paid": "bank", "belegdaten": {
-                "belegart": "rechnung", "aussteller": text, "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-10",
+                "belegart": "rechnung", "issuer": text, "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-10",
                 "rechnungsnummer": text, "rechnung_erhalten_am": "2026-03-10",
                 "rows": [{ "category": "erloes_inland_19", "netto": netto, "steuersatz": "19" }] } }),
         )

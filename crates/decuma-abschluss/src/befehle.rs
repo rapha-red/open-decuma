@@ -155,6 +155,7 @@ pub struct JahrPayload {
 /// An Anlage with its record id and current state.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct AnlageZeile {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     pub buchung_id: Uuid,
     #[serde(flatten)]
@@ -609,8 +610,11 @@ pub struct GebaeudeAngabe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AnlageAngelegt {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
+    #[serde(rename = "treatment", alias = "behandlung")]
     pub behandlung: String,
+    #[serde(rename = "acquisition_cost", alias = "anschaffungskosten")]
     pub anschaffungskosten: Betrag,
     #[serde(rename = "years")]
     pub jahre: Option<u32>,
@@ -774,8 +778,19 @@ impl Command for AnlageAnlegen {
             {
                 Behandlung::Anlage
             }
-            _ => verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen)
-                .map_err(|f| frage_fehler(ctx, f, &j))?,
+            _ => verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen).map_err(|f| {
+                // Both answers open: ask them in one refusal, not one per call.
+                if f == Frage::SelbstaendigNutzbar
+                    && verzeichnis::behandeln(ak, w, Some(true), gewuenscht, &j.grenzen) == Err(Frage::WahlDesJahres)
+                {
+                    let (a, b) = (frage_fehler(ctx, f, &j), frage_fehler(ctx, Frage::WahlDesJahres, &j));
+                    let de = |e: &Error| e.message_de.clone().unwrap_or_default();
+                    return err(Code::Validation, format!("{}; and {}", a.message, b.message), format!("{} Außerdem: {}", de(&a), de(&b)))
+                        .next("Give selbstaendig_nutzbar (true or false) and wahl_des_jahres (sofortabzug or sammelposten).")
+                        .next_de("Angeben, ob es selbständig nutzbar ist, und die Wahl des Jahres: Sofortabzug oder Sammelposten");
+                }
+                frage_fehler(ctx, f, &j)
+            })?,
         };
         if matches!(beh, Behandlung::Gwg | Behandlung::Sammelposten) && w.is_none() {
             w = gewuenscht;
@@ -1111,6 +1126,7 @@ async fn eine_anlage(ctx: &mut Ctx, id: Uuid) -> Result<(AnlageZeile, Jahr), Err
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NutzungsdauerAendern {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     #[serde(rename = "years")]
     pub jahre: u32,
@@ -1176,6 +1192,7 @@ impl Command for AnlageNutzungsdauerAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AbgangPayload {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     #[serde(rename = "date")]
     pub datum: NaiveDate,
@@ -1332,6 +1349,7 @@ impl Command for AnlageArten {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FertigstellenPayload {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     /// The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.
     #[serde(rename = "date")]
@@ -4883,7 +4901,7 @@ async fn sperren(
         .fetch_one(ctx.db())
         .await?;
     if !fest {
-        ctx.warn("feststellung_open", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made.", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
+        ctx.warn("feststellung_open", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made (jahresabschluss.record_feststellung).", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
     }
     Ok(Gesperrt {
         jahr: j.jahr,

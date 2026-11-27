@@ -38,8 +38,10 @@ pub struct Kandidat {
     /// posten, zahlung, umbuchung, rueckbuchung, fixkosten.
     #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Option<Uuid>,
     /// An expected expense of a recurring expense (art fixkosten).
     pub lauf_id: Option<Uuid>,
@@ -50,6 +52,7 @@ pub struct Kandidat {
     pub betrag: Betrag,
     #[serde(rename = "reasons")]
     pub gruende: Vec<Grund>,
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
 }
 
@@ -154,7 +157,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     #[allow(clippy::type_complexity)]
     let frei_rows: Vec<(Uuid, i64, NaiveDate, String, Betrag, String, bool, Option<String>)> = sqlx::query_as(
         "select b.id, b.nummer, b.datum, l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), b.text,
-           coalesce(b.erfassung->>'paid' = 'card', false), b.erfassung->'belegdaten'->>'aussteller'
+           coalesce(b.erfassung->>'paid' = 'card', false), coalesce(b.erfassung->'belegdaten'->>'issuer', b.erfassung->'belegdaten'->>'aussteller')
          from buchung b join buchungszeile l on l.buchung_id = b.id
          where l.konto in (select konto from bankkonto) and b.storno_von is null
            and not exists (select 1 from buchung s where s.storno_von = b.id)
@@ -863,6 +866,7 @@ pub struct Umsatzzeile {
     pub zustand: String,
     #[serde(rename = "assigned")]
     pub zugeordnet: Betrag,
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
@@ -872,7 +876,9 @@ pub struct Umsatzzeile {
 pub struct Umsatzliste {
     #[serde(flatten)]
     pub liste: Liste<Umsatzzeile>,
+    #[serde(rename = "total_incoming", alias = "summe_eingang")]
     pub summe_eingang: Betrag,
+    #[serde(rename = "total_outgoing", alias = "summe_ausgang")]
     pub summe_ausgang: Betrag,
     #[serde(rename = "total_open")]
     pub summe_offen: Betrag,
@@ -941,6 +947,7 @@ pub struct Abgleich {
     #[serde(rename = "assigned")]
     pub zugeordnet: Betrag,
     pub offen: Betrag,
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
     #[serde(rename = "candidates")]
     pub kandidaten: Vec<Kandidat>,
@@ -952,12 +959,14 @@ pub struct Abgleich {
     pub vorgang_id: Option<Uuid>,
     /// The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
     /// to it in the order of the bank (booking day, file, position in the file).
+    #[serde(rename = "balance_after", alias = "saldo_danach")]
     pub saldo_danach: Betrag,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UmsatzId {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
 }
 
@@ -965,7 +974,7 @@ pub struct BankumsatzLesen;
 
 impl Command for BankumsatzLesen {
     const NAME: &'static str = "bank_transaction.get";
-    const DESCRIPTION: &'static str = "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.";
+    const DESCRIPTION: &'static str = "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its question.";
     const KIND: Kind = Kind::Query;
     type Payload = UmsatzId;
     type Output = Abgleich;
@@ -1045,12 +1054,14 @@ pub enum Differenz {
 #[schemars(rename = "AbgleichZuordnenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ZuordnenPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(default)]
     pub posten: Option<Vec<Uuid>>,
     #[serde(default)]
     pub zahlung_buchung_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "transfer_bank_transaction_id", alias = "umbuchung_umsatz_id")]
     pub umbuchung_umsatz_id: Option<Uuid>,
     #[serde(default)]
     pub erfassung: Option<Erfassung>,
@@ -1065,9 +1076,21 @@ pub struct ZuordnenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichZugeordnet")]
 pub struct Zugeordnet {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
     pub posten: Vec<PostenStand>,
+    /// The difference to the Posten the Buchung booked (an exchange difference, a bank fee, a
+    /// Skonto); none when the payment settles the Posten exactly or the rest stays open.
+    pub difference: Option<BookedDifference>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BookedDifference {
+    pub kind: Differenz,
+    pub amount: Betrag,
+    /// The Konto of the difference (the first line booked for it).
+    pub konto: String,
 }
 
 pub(crate) async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, eigene: bool) -> Result<(), Error> {
@@ -1185,6 +1208,7 @@ async fn an_posten(
             umsatz_id: u.umsatz_id,
             buchung_id: id,
             posten: zahlung::staende(ctx, &[p.posten_id]).await?,
+            difference: None,
         });
     }
     let mut extra = vec![];
@@ -1391,6 +1415,16 @@ async fn an_posten(
         }
         t
     };
+    let difference = match (differenz, extra.first()) {
+        (Some(kind @ (Differenz::Kursdifferenz | Differenz::Bankgebuehr | Differenz::Skonto)), Some(z)) => {
+            Some(BookedDifference {
+                kind,
+                amount: (teile.iter().map(|(_, b)| *b).sum::<Betrag>() - betrag).abs(),
+                konto: z.konto.clone(),
+            })
+        }
+        _ => None,
+    };
     let teil: Vec<Teil> = teile.iter().map(|(p, b)| Teil { posten: p, betrag: *b }).collect();
     let text = format!("{} {}", u.name.clone().unwrap_or_default(), u.verwendungszweck)
         .trim()
@@ -1459,6 +1493,7 @@ async fn an_posten(
         umsatz_id: u.umsatz_id,
         buchung_id: g.buchung_id,
         posten: st,
+        difference,
     })
 }
 
@@ -1546,6 +1581,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             umsatz_id: u.umsatz_id,
             buchung_id: id,
             posten: vec![],
+            difference: None,
         });
     }
     if let Some(b) = p.zahlung_buchung_id {
@@ -1584,6 +1620,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             umsatz_id: u.umsatz_id,
             buchung_id: b,
             posten: zahlung::staende(ctx, &posten).await?,
+            difference: None,
         });
     }
     if let Some(v) = p.umbuchung_umsatz_id {
@@ -1636,6 +1673,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             umsatz_id: u.umsatz_id,
             buchung_id: id,
             posten: vec![],
+            difference: None,
         });
     }
     let mut e = p.erfassung.expect("counted above");
@@ -1645,7 +1683,9 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         // The Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz
         // settles that Posten with the difference as answered.
         e.bezahlt = Some(Bezahlt::NochOffen);
-        let r = erfassung::erfassen(ctx, e, None, None, None).await?;
+        let r = erfassung::erfassen(ctx, e, None, None, None)
+            .await
+            .map_err(|e| e.nest("erfassung"))?;
         let id = r.buchung_id.ok_or_else(|| {
             validation(
                 "the capture became a Rückfrage, not a Buchung; answer it first",
@@ -1660,12 +1700,15 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         umsatz_id: u.umsatz_id,
         buchung_id: id,
         posten: vec![],
+        difference: None,
     })
 }
 
 /// Captures a Beleg (or an Eigenbeleg) with the Konto of the Bankkonto as the way and links it.
 async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: String) -> Result<Uuid, Error> {
-    let r = erfassung::erfassen(ctx, e, None, None, Some((konto.clone(), Some(u.bankkonto_id)))).await?;
+    let r = erfassung::erfassen(ctx, e, None, None, Some((konto.clone(), Some(u.bankkonto_id))))
+        .await
+        .map_err(|e| e.nest("erfassung"))?;
     let id = r.buchung_id.ok_or_else(|| {
         validation(
             "the capture became a Rückfrage (a duplicate?), not a Buchung; answer it first",
@@ -1715,6 +1758,7 @@ pub struct PassendePayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct UmsatzBuchung {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
 }
@@ -1796,6 +1840,7 @@ impl Command for PassendeZuordnen {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Geloest {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub storno_ids: Vec<Uuid>,
     pub posten: Vec<Uuid>,
@@ -1870,6 +1915,7 @@ pub enum Antwort {
 #[schemars(rename = "AbgleichKlaerenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct KlaerenPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(rename = "answer")]
     pub antwort: Antwort,
@@ -1890,6 +1936,7 @@ pub struct KlaerenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichGeklaert")]
 pub struct Geklaert {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
@@ -1901,7 +1948,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
+    const DESCRIPTION: &'static str = "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = KlaerenPayload;

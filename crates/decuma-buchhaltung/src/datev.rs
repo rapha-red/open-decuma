@@ -182,6 +182,7 @@ pub struct Vorlauf {
     #[serde(rename = "name")]
     pub bezeichnung: String,
     pub festschreibung: bool,
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// Field 27, a voluntary hint on the Kontenrahmen ("03", "04"); `None` when empty or malformed.
     pub sachkontenrahmen: Option<String>,

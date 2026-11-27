@@ -84,7 +84,7 @@
         eigenbeleg: belegId ? undefined : { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
           ...weitereAngaben(beleg?.belegdaten?.felder),
-          aussteller: f.aussteller.trim() || undefined,
+          issuer: f.aussteller.trim() || undefined,
           belegdatum: f.belegdatum,
           leistungsdatum: f.leistungsdatum || undefined,
           rechnungsnummer: f.rechnungsnummer.trim() || undefined,
@@ -99,7 +99,7 @@
         prepaid_period: vorab,
       }
       if (umsatzId) {
-        const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
+        const z = await command('bank_transaction.assign', { bank_transaction_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
         zaehlen()
         toast([t('abgleich.zugeordnet'), ...(z.warnings ?? []).map((w) => w.text)].join(' '))
         go(schliessen.slice(1))

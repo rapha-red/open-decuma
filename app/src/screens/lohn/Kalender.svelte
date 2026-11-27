@@ -27,10 +27,10 @@
   <Refusal {error} />
   {#if k?.fristen.length}
     <ul class="rows">
-      {#each k.fristen as f (f.meldungsart + f.period.kennung + f.abgabe_bis)}
+      {#each k.fristen as f (f.meldungsart + f.period.kennung + f.due_on)}
         <li>
-          <span class="mono">{datum(f.abgabe_bis)}</span>
-          <span>{f.meldungsart === 'lohnsteuer_anmeldung' ? t('lohn.lsta.titel', { zeitraum: zeitraumName(f.period.kennung) }) : f.period.kennung}{#if f.payment_until && f.payment_until !== f.abgabe_bis}<br /><span class="small quiet">{t('lohn.k.zahlung', { datum: datum(f.payment_until) })}</span>{/if}</span>
+          <span class="mono">{datum(f.due_on)}</span>
+          <span>{f.meldungsart === 'lohnsteuer_anmeldung' ? t('lohn.lsta.titel', { zeitraum: zeitraumName(f.period.kennung) }) : f.period.kennung}{#if f.payment_until && f.payment_until !== f.due_on}<br /><span class="small quiet">{t('lohn.k.zahlung', { datum: datum(f.payment_until) })}</span>{/if}</span>
           <span class="status {klasse(f.lage)}">{t(`lohn.k.lage.${f.lage}` as Key)}</span>
         </li>
       {/each}

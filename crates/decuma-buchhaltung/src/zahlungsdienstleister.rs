@@ -388,7 +388,7 @@ pub struct SetReceiptMethod;
 
 impl Command for SetReceiptMethod {
     const NAME: &'static str = "payment_provider.set_receipt_method";
-    const DESCRIPTION: &'static str = "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused.";
+    const DESCRIPTION: &'static str = "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MethodPayload;
     type Output = PaymentProvider;
@@ -423,12 +423,14 @@ impl Command for List {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MarkPayoutPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub payment_provider_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PayoutMarked {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub payment_provider_id: Uuid,
     /// The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).
@@ -439,7 +441,7 @@ pub struct MarkPayout;
 
 impl Command for MarkPayout {
     const NAME: &'static str = "bank_transaction.mark_payout";
-    const DESCRIPTION: &'static str = "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.";
+    const DESCRIPTION: &'static str = "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a question asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MarkPayoutPayload;
     type Output = PayoutMarked;

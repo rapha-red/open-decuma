@@ -34,7 +34,7 @@
     { key: 'name', label: t('team.person'), sort: true, value: (z) => z.name || z.email },
     { key: 'kind', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
     { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.kind === 'einladung' ? t(z.state === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.state === 'widerrufen' ? t('team.widerrufen') : z.permissions_text.charAt(0).toUpperCase() + z.permissions_text.slice(1)) },
-    { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.kind === 'einladung' ? t('team.bis', { datum: datum(z.laeuft_ab_am) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
+    { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.kind === 'einladung' ? t('team.bis', { datum: datum(z.expires_at) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
   ]
 
   let reload = $state(0)

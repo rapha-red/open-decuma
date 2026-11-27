@@ -106,7 +106,9 @@ pub struct Anlage {
     #[serde(rename = "name")]
     pub bezeichnung: String,
     pub konto: String,
+    #[serde(rename = "treatment", alias = "behandlung")]
     pub behandlung: String,
+    #[serde(rename = "acquisition_cost", alias = "anschaffungskosten")]
     pub anschaffungskosten: Betrag,
     pub lieferung: NaiveDate,
     #[serde(default)]

@@ -27,15 +27,19 @@ use crate::{actor_json, betrieb, internal, json, not_found, validation};
 #[serde(deny_unknown_fields)]
 pub struct PositionEingabe {
     #[serde(default)]
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Option<Uuid>,
     #[serde(default)]
     #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
     #[serde(default = "eins")]
+    #[serde(rename = "quantity", alias = "menge")]
     pub menge: Betrag,
     #[serde(default)]
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: Option<String>,
     #[serde(default)]
+    #[serde(rename = "net_price", alias = "preis_netto")]
     pub preis_netto: Option<Betrag>,
     #[serde(default)]
     #[serde(rename = "category")]
@@ -65,10 +69,12 @@ pub struct RechnungEingabe {
     pub betrieb_id: Option<Uuid>,
     #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Vec<PositionEingabe>,
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "supply_period", alias = "leistungszeitraum")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
@@ -181,17 +187,22 @@ pub fn anzahlung_hinweis(datum: Option<NaiveDate>, zeitraum: Option<Leistungszei
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Position {
     pub pos: u32,
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Option<Uuid>,
     #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "quantity", alias = "menge")]
     pub menge: Betrag,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
+    #[serde(rename = "net_price", alias = "preis_netto")]
     pub preis_netto: Betrag,
     pub netto: Betrag,
     #[serde(rename = "category")]
     pub kategorie: String,
     pub steuersatz: Betrag,
     pub steuerschluessel: String,
+    #[serde(rename = "treatment", alias = "behandlung")]
     pub behandlung: String,
 }
 
@@ -281,6 +292,8 @@ pub struct Zustellung {
 pub struct FehlendeAngabe {
     pub feld: String,
     pub text: String,
+    /// The Command that takes it, where one does.
+    pub next_command: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -294,6 +307,7 @@ pub struct RechnungSchritt {
 pub struct RechnungBezug {
     #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: NaiveDate,
 }
 
@@ -310,15 +324,18 @@ pub struct Rechnung {
     pub nummer: Option<String>,
     pub quelle: Option<String>,
     pub eigene_nummer: bool,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: Option<NaiveDate>,
     #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
     pub leistungsdatum: Option<NaiveDate>,
+    #[serde(rename = "supply_period", alias = "leistungszeitraum")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(rename = "customer")]
     pub kunde: Geschaeftspartner,
     #[serde(rename = "sender")]
     pub absender: Absender,
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Vec<Position>,
     #[serde(rename = "totals")]
     pub summen: Summen,
@@ -335,6 +352,7 @@ pub struct Rechnung {
     #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     pub offen: Betrag,
     #[serde(rename = "paid")]
@@ -358,6 +376,7 @@ pub struct Rechnung {
     /// Storno, Korrektur, Berichtigung: the reason given (invoice.storno) and its day.
     #[serde(rename = "reason")]
     pub grund: Option<String>,
+    #[serde(rename = "effective_on", alias = "wirksam_am")]
     pub wirksam_am: Option<NaiveDate>,
     /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
     pub empfaenger_unternehmer: Option<bool>,
@@ -392,6 +411,7 @@ pub struct Rechnungszeile {
     pub kunde_id: Uuid,
     #[serde(rename = "customer")]
     pub kunde: String,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: Option<NaiveDate>,
     #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
@@ -669,21 +689,35 @@ pub fn fehlend(
 ) -> Vec<FehlendeAngabe> {
     let mut f = vec![];
     let mut fehlt = |feld: String, de: String, eng: String| {
+        let next_command = Some(
+            if feld == "sender.steuernummer" || feld == "sender.ust_idnr" {
+                "master_data.set"
+            } else if feld.starts_with("sender.") {
+                "invoice_details.set"
+            } else if feld.starts_with("customer.") {
+                "business_partner.update"
+            } else {
+                "invoice.update_draft"
+            }
+            .into(),
+        );
         f.push(FehlendeAngabe {
             feld,
             text: if en { eng } else { de },
+            next_command,
         })
     };
     let leer = |s: &Option<String>| s.as_deref().is_none_or(|s| s.trim().is_empty());
+    // `feld`: the path of the payload field that takes it (invoice_details.set, business_partner.update).
     for (feld, wert, de, eng) in [
         ("name", &a.name, "Name", "name"),
-        ("strasse", &a.strasse, "Straße", "street"),
-        ("plz", &a.plz, "Postleitzahl", "postcode"),
-        ("ort", &a.ort, "Ort", "town"),
+        ("street", &a.strasse, "Straße", "street"),
+        ("postal_code", &a.plz, "Postleitzahl", "postcode"),
+        ("city", &a.ort, "Ort", "town"),
     ] {
         if leer(wert) {
             fehlt(
-                format!("absender.{feld}"),
+                format!("sender.{feld}"),
                 format!("{de} des Unternehmens (Rechnungsangaben)"),
                 format!("{eng} of the company (Rechnungsangaben)"),
             );
@@ -691,19 +725,19 @@ pub fn fehlend(
     }
     if leer(&a.steuernummer) && leer(&a.ust_idnr) {
         fehlt(
-            "absender.steuernummer".into(),
+            "sender.steuernummer".into(),
             "Steuernummer oder USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
             "Steuernummer or USt-IdNr. of the company (Konto > Unternehmen)".into(),
         );
     }
     for (feld, wert, de, eng) in [
-        ("strasse", &k.strasse, "Straße", "street"),
-        ("plz", &k.plz, "Postleitzahl", "postcode"),
-        ("ort", &k.ort, "Ort", "town"),
+        ("street", &k.strasse, "Straße", "street"),
+        ("postal_code", &k.plz, "Postleitzahl", "postcode"),
+        ("city", &k.ort, "Ort", "town"),
     ] {
         if leer(wert) {
             fehlt(
-                format!("kunde.{feld}"),
+                format!("customer.{feld}"),
                 format!("{de} des Kunden (Formular des Kunden)"),
                 format!("{eng} of the Kunde (form of the Kunde)"),
             );
@@ -712,14 +746,14 @@ pub fn fehlend(
     for p in pos {
         if p.einheit.trim().is_empty() {
             fehlt(
-                format!("positionen.{}.einheit", p.pos),
+                format!("line_items.{}.unit", p.pos),
                 format!("Einheit der Position {}", p.pos),
                 format!("unit of position {}", p.pos),
             );
         }
         if p.menge.is_zero() {
             fehlt(
-                format!("positionen.{}.menge", p.pos),
+                format!("line_items.{}.quantity", p.pos),
                 format!("Menge der Position {}", p.pos),
                 format!("quantity of position {}", p.pos),
             );
@@ -739,14 +773,14 @@ pub fn fehlend(
     {
         if leer(&k.ust_idnr) {
             fehlt(
-                "kunde.ust_idnr".into(),
+                "customer.ust_idnr".into(),
                 "USt-IdNr. des Kunden".into(),
                 "USt-IdNr. of the Kunde".into(),
             );
         }
         if leer(&a.ust_idnr) {
             fehlt(
-                "absender.ust_idnr".into(),
+                "sender.ust_idnr".into(),
                 "USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
                 "USt-IdNr. of the company (Konto > Unternehmen)".into(),
             );
@@ -1180,10 +1214,33 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
             crate::erechnung::Syntax::XrechnungUbl
         };
         if let Err(e) = crate::erechnung::pruefen(&beleg, syntax) {
-            fehlend_.push(FehlendeAngabe {
-                feld: "e_rechnung".into(),
-                text: e.detail(ctx.sprache).to_string(),
-            });
+            // One entry per payload field the e-invoice still needs, by the names the check quotes,
+            // with the Command that takes it; anything else stays one entry of the whole check.
+            let felder: Vec<(&str, &str)> = [
+                ("sender.phone", "sender.phone)", "invoice_details.set"),
+                ("sender.email", "email)", "invoice_details.set_sender_identity"),
+                ("sender.iban", "iban)", "invoice_details.set_sender_identity"),
+            ]
+            .into_iter()
+            .filter(|(_, q, _)| e.message.contains(&format!("Rechnungsangaben, {q}")))
+            .map(|(f, _, c)| (f, c))
+            .collect();
+            let text = e.detail(ctx.sprache).to_string();
+            if felder.is_empty() {
+                fehlend_.push(FehlendeAngabe {
+                    feld: "e_rechnung".into(),
+                    text,
+                    next_command: e.next_command().map(Into::into),
+                });
+            } else {
+                for (f, c) in felder {
+                    fehlend_.push(FehlendeAngabe {
+                        feld: f.into(),
+                        text: text.clone(),
+                        next_command: Some(c.into()),
+                    });
+                }
+            }
         }
     }
     let schritt = |code: &str, en_t: &str, de_t: &str| RechnungSchritt {
@@ -2269,7 +2326,8 @@ async fn buchen_mit_beleg(
         prepaid_period: None,
     };
     crate::erfassung::erfassen(ctx, e, korrektur, None, None)
-        .await?
+        .await
+        .map_err(Error::without_retry)?
         .buchung_id
         .ok_or_else(|| {
             validation(
@@ -2567,6 +2625,7 @@ pub struct AusstellenPayload {
     #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     #[serde(default)]
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: Option<NaiveDate>,
     /// The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
     /// settled: none of them belongs to this supply.
@@ -3722,6 +3781,7 @@ pub struct RechnungEinliefern {
     pub kunde_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: NaiveDate,
     #[serde(default)]
     #[serde(rename = "due_on")]
@@ -3729,8 +3789,10 @@ pub struct RechnungEinliefern {
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "supply_period", alias = "leistungszeitraum")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(default)]
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Option<Vec<PositionEingabe>>,
     #[serde(default)]
     pub netto: Option<Betrag>,
@@ -3965,15 +4027,15 @@ impl Command for Lesen {
 
 const RECHNUNGEN: Spalten = Spalten {
     text: &["number", "customer"],
-    datum: Some("rechnungsdatum"),
+    datum: Some("invoice_date"),
     kategorien: &["state", "customer_id", "kind"],
-    sortierbar: &["rechnungsdatum", "number", "brutto", "due_on"],
+    sortierbar: &["invoice_date", "number", "brutto", "due_on"],
     csv: Some(&[
         "number",
         "kind",
         "state",
         "customer",
-        "rechnungsdatum",
+        "invoice_date",
         "due_on",
         "netto",
         "brutto",

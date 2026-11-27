@@ -47,7 +47,7 @@
         {
           customer_id: f.kunde_id,
           number: f.nummer.trim(),
-          rechnungsdatum: f.rechnungsdatum,
+          invoice_date: f.rechnungsdatum,
           due_on: f.faellig_am || undefined,
           leistungsdatum: f.leistungsdatum || undefined,
           netto: c === null ? f.netto : dezimal(c),

@@ -290,7 +290,7 @@ pub struct ErtragsteuernLesen;
 
 impl Command for ErtragsteuernLesen {
     const NAME: &'static str = "ertragsteuer.get";
-    const DESCRIPTION: &'static str = "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.";
+    const DESCRIPTION: &'static str = "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
     type Output = Ertragsteuern;
