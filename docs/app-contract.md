@@ -101,7 +101,7 @@ Links in the mails: `<public url>/#/registrieren/bestaetigen?token=...` and `<pu
 | `mandant.export` | `{}` | `{download_url, gueltig_bis}`; `download_url` is a path (`/v1/files/<ref>`) valid for 10 minutes for this session. The ZIP: `manifest.json` (SHA-256 per file), `tabellen/<table>.csv` and `.json` for every Mandant table, `verlauf/command_log.jsonl` (the chain), `belege/<sha256>` |
 | `mandant.delete` | `{passwort}` | `{mandant_id, tombstone}`; warning `no_export` without an export of today. `not_allowed`: wrong password |
 
-`freigabeklassen`: `ledger_write`, `filing`, `money`, `external_communication`. `besteuerungsart`: `soll`, `ist`. `voranmeldungszeitraum`: `monat`, `quartal`, `befreit`.
+`freigabeklassen`: `ledger_write`, `filing`, `money`, `external_communication`, `bulk_correction`, `submission`, `administration` (ADR 0052: a key runs only the Commands of its classes). `besteuerungsart`: `soll`, `ist`. `voranmeldungszeitraum`: `monat`, `quartal`, `befreit`.
 
 After `mandant.delete` of the last Mandant the Account stays (`mandant.list` is empty: onboarding). After `account.delete` every session of the Account is gone.
 
