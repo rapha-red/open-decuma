@@ -9994,6 +9994,8 @@ export interface components {
         ArbeitnehmerZeile: {
             /** Format: uuid */
             employee_id: string;
+            /** @description The account of the net wages (employee.set_bank_details). */
+            iban?: string | null;
             name: string;
             /** Format: int32 */
             personalnummer: number;

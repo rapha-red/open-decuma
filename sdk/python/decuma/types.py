@@ -826,6 +826,7 @@ class ArbeitnehmerNeu(TypedDict):
 
 class ArbeitnehmerZeile(TypedDict):
     employee_id: str
+    iban: NotRequired[str | None]
     name: str
     personalnummer: int
     staende: list[StandAb]

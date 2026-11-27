@@ -117,7 +117,6 @@
           status_origin: gf ? f.herkunft || null : null,
           uv_insured: gf && f.beschaeftigter === 'nein' && f.uv ? f.uv === 'ja' : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
-          iban: f.iban.trim() || null,
           date_of_birth: f.geburtsdatum || null,
           postal_address: f.anschrift.trim() || null,
           versicherungsnummer: f.vnr.trim() || null,
@@ -125,6 +124,8 @@
           statusfeststellung: bescheid,
         },
       })
+      // The payee account is administration: its own Command.
+      if (f.iban.trim()) await command('employee.set_bank_details', { employee_id: r.employee_id, iban: f.iban.trim() })
       warnungen = r.warnings ?? []
       toast(t('lohn.p.angelegt'))
       f = leer()
@@ -137,6 +138,9 @@
     }
   }
 
+  /** The stored state without the bank account (employee.update refuses it; it stays). */
+  const ohneIban = <T extends object>(s: T): T => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'iban')) as T
+
   // ---- Austritt: at the end of a month (an exit inside a month is not settled) ----
   let austritt = $state(dieserMonat())
   async function austreten(e: SubmitEvent) {
@@ -148,7 +152,7 @@
     const ab = new Date(ende + 'T00:00:00Z')
     ab.setUTCDate(ab.getUTCDate() + 1)
     try {
-      await command('employee.update', { employee_id: person.employee_id, valid_from: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), end: ende } })
+      await command('employee.update', { employee_id: person.employee_id, valid_from: ab.toISOString().slice(0, 10), stand: { ...ohneIban(aktuell(person)), end: ende } })
       toast(t('lohn.p.austritt.ok', { datum: datum(ende) }))
       await laden()
     } catch (x) {
@@ -328,7 +332,7 @@
         <div><dt>{t('lohn.p.beginn')}</dt><dd>{datum(s.start)}</dd></div>
         {#if s.end}<div><dt>{t('lohn.p.ende')}</dt><dd data-testid="austritt">{datum(s.end)}</dd></div>{/if}
         <div><dt>{t('lohn.p.arbeitslohn.monat')}</dt><dd>{geld(s.arbeitslohn)}</dd></div>
-        {#if s.iban}<div><dt>{t('lohn.p.iban')}</dt><dd class="mono">{s.iban}</dd></div>{/if}
+        {#if person.iban}<div><dt>{t('lohn.p.iban')}</dt><dd class="mono">{person.iban}</dd></div>{/if}
         {#if s.status_origin}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_origin}` as Key)}</dd></div>{/if}
         {#if s.statusfeststellung}<div><dt>{t('lohn.gf.sf')}</dt><dd data-testid="bescheid">{t('lohn.gf.bescheid.wert', { datum: datum(s.statusfeststellung.date), ergebnis: t(s.statusfeststellung.beschaeftigter ? 'lohn.gf.ja' : 'lohn.gf.nein') })}{#if s.statusfeststellung.beleg_id}{' · '}{t('lohn.gf.bescheid.beleg')}{/if}</dd></div>{/if}
         {#if s.postal_address}<div><dt>{t('lohn.p.anschrift')}</dt><dd>{s.postal_address}</dd></div>{/if}

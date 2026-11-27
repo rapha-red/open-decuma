@@ -4192,6 +4192,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "iban": {
+            "description": "The account of the net wages (employee.set_bank_details).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
