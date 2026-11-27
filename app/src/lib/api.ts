@@ -12,10 +12,9 @@ type Result<O> = O extends { responses: { 200: { content: { 'application/json': 
 type CmdOp<N extends string> = Op<paths[`/v1/commands/${N}` & keyof paths]>
 type QryOp<N extends string> = Op<paths[`/v1/queries/${N}` & keyof paths]>
 export type Schemas = components['schemas']
-/** The result of a query, by its name. */
-export type QueryResult<N extends QueryName> = Result<QryOp<N>>
-
-export type Warnung = { code: string; text: string }
+export type Warnung = { code: string; text: string; next_command?: string | null }
+/** The result of a query, by its name, with the warnings it carries (shown with `Warnungen`). */
+export type QueryResult<N extends QueryName> = Result<QryOp<N>> & { warnings?: Warnung[] }
 
 declare const __BEFEHLE__: string[]
 declare const __MANDANT_BEFEHLE__: string[]
@@ -150,7 +149,7 @@ export function command<N extends CommandName>(
   })
 }
 
-export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {
+export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<QueryResult<N>> {
   return call('queries', name, payload)
 }
 

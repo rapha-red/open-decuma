@@ -469,6 +469,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
             .map(|(code, en, de)| decuma_commands::Warnung {
                 code: code.to_string(),
                 text: sp.pick(en, de).to_string(),
+                next_command: None,
             })
             .collect(),
     }

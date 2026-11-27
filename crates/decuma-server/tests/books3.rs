@@ -473,6 +473,9 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
             .all(|z| z["meldedatum"] == "2026-04-10"),
         "{b}"
     );
+    // The Rechnung and its Storno are both booked: the Vorgang stays gebucht, not back in the Eingang.
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(v["state"], "gebucht", "{v}");
     let o = i
         .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
@@ -1355,6 +1358,12 @@ async fn tax_shown_too_high_or_without_right() {
         .await;
     i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": ko["invoice_id"] }))
         .await;
+    // The Rechnung and its Korrekturrechnung are both booked: the Vorgang stays gebucht (ui26 fix).
+    let b = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r1["buchung_id"] }))
+        .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(v["state"], "gebucht", "{v}");
     let maerz = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     let w = werte(&maerz);
     assert_eq!(

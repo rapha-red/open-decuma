@@ -130,7 +130,7 @@
 {:else}
   <Refusal {error} />
 {/if}
-<Warnungen {warnungen} />
+<Warnungen warnungen={[...(vorschau?.warnings ?? []), ...warnungen]} />
 
 {#if geladen && ergebnis}
   {#if lauf}

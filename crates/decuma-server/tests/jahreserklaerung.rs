@@ -1200,7 +1200,7 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
                     )
                 })
                 .collect();
-            (liste, f["questions"].to_string())
+            (liste, f["warnings"].to_string())
         }
     };
     let (_, r) = i

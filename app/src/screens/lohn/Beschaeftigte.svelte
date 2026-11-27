@@ -9,6 +9,7 @@
   import { geld, typedNumber as zahl } from '../../lib/buch'
   import { go } from '../../lib/router.svelte'
   import { toast } from '../../lib/toast.svelte'
+  import { tip } from '../../lib/tip'
   import { aktuell, monatsende, dieserMonat, type Arbeitnehmer } from '../../lib/lohn'
   import { heute } from '../../lib/mandant'
   import Sheet from '../../lib/Sheet.svelte'
@@ -49,6 +50,7 @@
     steuerklasse: '1',
     kinderfreibetraege: '0',
     konfession: '',
+    kappung: false,
     elstam: heute(),
     kv: 'pflicht' as Schemas['Krankenversicherung'],
     kasse: '',
@@ -103,6 +105,7 @@
             steuerklasse: +f.steuerklasse,
             kinderfreibetraege: zahl(f.kinderfreibetraege) || '0',
             konfession: f.konfession ? (f.konfession as Schemas['Konfession']) : null,
+            kirchensteuer_kappung: !!f.konfession && f.kappung,
             private_basisbeitraege_monat: f.kv === 'privat' ? zahl(f.basis) || '0' : '0',
           },
           sv: {
@@ -295,6 +298,7 @@
           <label class="field"><span>{t('lohn.p.klasse')}</span><select bind:value={f.steuerklasse}>{#each ['1', '2', '3', '4', '5', '6'] as k (k)}<option value={k}>{k}</option>{/each}</select></label>
           <label class="field"><span>{t('lohn.p.zkf')}</span><input bind:value={f.kinderfreibetraege} inputmode="decimal" autocomplete="off" /></label>
           <label class="field"><span>{t('lohn.p.konfession')}</span><select bind:value={f.konfession}><option value="">{t('lohn.konf.keine')}</option><option value="ev">{t('lohn.konf.ev')}</option><option value="rk">{t('lohn.konf.rk')}</option></select></label>
+          {#if f.konfession}<label class="check"><input type="checkbox" bind:checked={f.kappung} /> <span use:tip={t('lohn.p.kappung.tip')}>{t('lohn.p.kappung')}</span></label>{/if}
           <label class="field"><span>{t('lohn.p.elstam_am')}</span><input type="date" bind:value={f.elstam} required /></label>
         </fieldset>
       {:else}
@@ -348,6 +352,7 @@
           <div><dt>{t('lohn.p.klasse')}</dt><dd>{s.lohnsteuer.steuerklasse}</dd></div>
           <div><dt>{t('lohn.p.zkf')}</dt><dd>{String(s.lohnsteuer.kinderfreibetraege ?? '0').replace('.', t('lohn.dezimal'))}</dd></div>
           <div><dt>{t('lohn.p.konfession')}</dt><dd>{t(s.lohnsteuer.konfession ? (`lohn.konf.${s.lohnsteuer.konfession}` as Key) : 'lohn.konf.keine')}</dd></div>
+          {#if s.lohnsteuer.kirchensteuer_kappung}<div><dt>{t('lohn.p.kappung.kurz')}</dt><dd data-testid="kappung">{t('lohn.p.kappung.ja')}</dd></div>{/if}
           <div><dt>{t('lohn.p.elstam_am')}</dt><dd>{datum(s.elstam_abgerufen_am)}</dd></div>
         </dl>
         <Elstam id={person.employee_id} lohnsteuer={s.lohnsteuer} geaendert={laden} />

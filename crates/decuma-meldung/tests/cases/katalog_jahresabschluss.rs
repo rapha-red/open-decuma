@@ -2149,7 +2149,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             // Every Konto of the rule exists in the Kontenrahmen, on the Kapitalrücklage (Passiva A. II.).
             let p = plan(&kr);
             let (zaehlt, nachschuss) = decuma_erklaerung::ertrag_befehle::zeile_95_konten(&kr);
-            for n in zaehlt.iter().chain([&nachschuss]).filter(|_| kr == "skr03") {
+            for n in zaehlt.iter().chain([&nachschuss]) {
                 if p.konten.get(*n).and_then(|k| k.position.as_deref()) != Some("passiva.A.II") {
                     diff.push(format!("{n} is no Konto of the Kapitalrücklage"));
                 }

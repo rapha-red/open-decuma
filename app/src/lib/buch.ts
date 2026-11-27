@@ -39,6 +39,8 @@ export function cent(v: string | null | undefined): number | null {
 /** A number typed in the UI language in the API's canonical form ("1.234,56" -> "1234.56");
  *  every amount and number field goes through it (lib/number.ts). */
 export const typedNumber = (x: string) => canonicalNumber(x, lang() === 'de' ? 'de' : 'en')
+/** A canonical number of the API ("400.00") as the UI language writes it ("400,00"), for a field to edit. */
+export const shownNumber = (x: string | number) => (lang() === 'de' ? String(x).replace('.', ',') : String(x))
 /** Cents as the decimal string of the API. */
 export const dezimal = (c: number) => (c < 0 ? '-' : '') + `${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`
 /** Tax of a net amount at a rate in percent, to the cent, half away from zero (kaufmännisch). */

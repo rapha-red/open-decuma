@@ -33,7 +33,7 @@ export const RECHTSFORM = {
   'einst.gewinn.tip': { de: 'Wie der Gewinn am Jahresende ermittelt wird: mit der Einnahmenüberschussrechnung oder mit Bilanz und GuV.', en: 'How the profit is determined at the end of the year: with the Einnahmenüberschussrechnung or with a balance sheet and profit and loss.' },
   'einst.gewinn.offen': { de: 'Noch nicht angegeben', en: 'Not stated yet' },
   'einst.gewinn.vorschlag': { de: 'Vorschlag übernehmen: {wert}', en: 'Take the suggestion: {wert}' },
-  'einst.gewinn.fest': { de: 'Bilanz: Eine GmbH oder UG bilanziert immer.', en: 'Bilanz: a GmbH or UG always draws up a balance sheet.' },
+  'einst.gewinn.fest': { de: 'Bilanz: Für die Rechtsform {rechtsform} ist die Bilanz Pflicht.', en: 'Bilanz: the legal form {rechtsform} always draws up a balance sheet.' },
   'bt.zeile': { de: 'Betriebe: {namen}', en: 'Betriebe (businesses): {namen}' },
   'bt.tip': { de: 'Jeder Betrieb hat sein eigenes Journal und seine eigene Gewinnermittlung. Die Umsatzsteuer-Voranmeldung umfasst alle Betriebe einer Person.', en: 'Every Betrieb (one business of the Mandant) has its own Journal and profit calculation. The Umsatzsteuer-Voranmeldung spans all Betriebe of one Person.' },
   'bt.label': { de: 'Betrieb', en: 'Betrieb' },
