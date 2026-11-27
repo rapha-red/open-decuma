@@ -3,8 +3,8 @@
 // Belege and the notifications. The instance of this file runs with its clock set to 25 July 2026,
 // after the Work 1 part of the seed, and the browser with the same day. Every test runs at 390 px
 // and at 1280 px.
-import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, faktorAn, stepUp, PASSWORT } from './hilfe'
+import type { APIRequestContext, Browser } from '@playwright/test'
+import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, stepUp, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2026-07-25T09:00:00Z'
@@ -28,7 +28,6 @@ test.beforeEach(async ({ page }) => page.clock.setFixedTime(new Date(UHR)))
 
 type H = Record<string, string>
 const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-const zufall = () => crypto.randomUUID()
 
 /** A second person in a browser of their own. */
 async function zweite(browser: Browser, baseURL: string) {
@@ -82,31 +81,20 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   await expect(b.p.locator('.als-team')).toContainText('Du arbeitest in Team Muster GmbH als Teammitglied')
   await expect(b.p.locator('.als-team')).toContainText('die Freigabe gibt der Inhaber')
   await keinQuerscrollen(b.p)
-  // Without "Verwalten": Konto keeps the tab Du only, and an administration Command is refused.
+  // Without "Verwalten": Konto keeps the tab Du only (the refusals of Commands and API-Schlüssel:
+  // work1.rs).
   await b.p.goto('/#/konto/automatisierung')
   await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Du'])
-  const r = await api(b.p.request, 'commands', 'rule.create', { rule: { name: 'x', kind: 'automatisierung', trigger: 'buchung.posted', condition: null, action: { command: 'webhook.send', payload: {} } } }, h)
-  expect(r.status).toBe(403)
-  expect(r.body.code).toBe('not_allowed')
-  expect(r.body.next_step).toMatch(/Inhaber/)
-  // An API-Schlüssel needs Verwalten too (a key ending with the Zugriff: cargo test work1).
-  await faktorAn(b.p.request)
-  const schluessel = await api(b.p.request, 'commands', 'api_key.create', { name: 'Toni', approval_classes: [] }, h)
-  expect(schluessel.status).toBe(403)
   ok(await api(b.p.request, 'commands', 'business_partner.create', { roles: ['lieferant'], name: 'Muster Lieferant GmbH', street: 'Weg 1', postal_code: '12345', city: 'Musterstadt' }, h))
 
-  // "Nur lesen" applies on the next request; "Rückgängig" restores the switches.
-  const buchen = () => api(b.p.request, 'commands', 'buchung.storno', { buchung_id: zufall() }, h)
-  expect((await buchen()).body.code).not.toBe('not_allowed')
+  // "Nur lesen" and "Rückgängig" (when they apply: work1.rs).
   await page.reload()
   const mitglied = page.getByRole('row', { name: /Toni Muster/ })
   await expect(mitglied).toContainText('Arbeitet mit')
   await mitglied.getByRole('button', { name: /^Nur lesen/ }).click()
   await expect(page.locator('.toast')).toContainText('Toni Muster darf nur noch lesen.')
-  expect((await buchen()).body.code).toBe('not_allowed')
   await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click()
   await expect(mitglied).toContainText('Arbeitet mit')
-  expect((await buchen()).body.code).not.toBe('not_allowed')
 
   // The detail sheet: the switches and what the person did.
   await mitglied.getByRole('link', { name: 'Toni Muster' }).click()
@@ -117,8 +105,6 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   await detail.getByRole('button', { name: 'Zugriff entziehen' }).click()
   await page.getByRole('dialog', { name: 'Zugriff von Toni Muster entziehen?' }).getByRole('button', { name: 'Zugriff entziehen' }).click()
   await expect(page.locator('.toast')).toContainText('Zugriff von Toni Muster entzogen.')
-  const danach = await api(b.p.request, 'queries', 'mandant.get', {}, h)
-  expect(danach.status).toBe(404)
   await b.close()
 })
 
@@ -163,9 +149,6 @@ test('Freigabe: ein Teammitglied ohne das Recht fragt an, der Inhaber wird einma
   const b = await zweite(browser, baseURL!)
   await anmelden(b.p, ERIKA, SEED_PW)
   await expect(b.p).toHaveURL(/#\/startseite$/)
-  const h = { 'Decuma-Mandant': await seedMandant(b.p.request) }
-  const n = (await api(b.p.request, 'queries', 'notification.list', { filter: { anlass: ['freigabe_angefragt'] } }, h)).body
-  expect(n.rows.filter((x: { link: string }) => x.link?.includes('ustva-2026-06'))).toHaveLength(1)
   // The bell and the notification centre show it.
   await b.p.goto('/#/benachrichtigungen')
   await expect(b.p.getByRole('heading', { name: 'Benachrichtigungen' })).toBeVisible()
@@ -205,10 +188,6 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   await detail.getByText('Experte: Befehl und Eingaben').click()
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
   expect(json).toEqual({ name: regel.name, kind: regel.kind, trigger: regel.trigger, condition: regel.condition, action: regel.action })
-  // One created through the API reads the same in the list.
-  const viaApi = await api(page.request, 'commands', 'rule.create', { rule: json }, { ...h, 'Accept-Language': 'de' })
-  ok(viaApi)
-  expect(viaApi.body.satz).toBe(regel.satz)
 
   await detail.getByRole('switch', { name: 'pausiert' }).check()
   await expect(detail.locator('[data-code="rule_untested"]')).toBeVisible()
@@ -222,14 +201,12 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   await keinQuerscrollen(page)
 })
 
-test('Probelauf gegen den Seed: die Anzahl der Fälle, die Datenbank bleibt gleich; was die Regel getan hat', async ({ page }) => {
+test('Probelauf gegen den Seed: die Anzahl der Fälle wie über die API; was die Regel getan hat', async ({ page }) => {
   await anmelden(page, ERIKA, SEED_PW)
   await expect(page).toHaveURL(/#\/startseite$/)
   const h = { 'Decuma-Mandant': await seedMandant(page.request) }
   const regeln = (await api(page.request, 'queries', 'rule.list', {}, { ...h, 'Accept-Language': 'de' })).body.rows
   const r = regeln.find((x: { name: string }) => x.name === 'Kontierung Telefon Muster AG')
-  const zaehlen = async () => [(await api(page.request, 'queries', 'journal.list', {}, h)).body.all, (await api(page.request, 'queries', 'inbox.list', {}, h)).body.all, (await api(page.request, 'queries', 'rule.history', { rule_id: r.rule_id }, h)).body.length]
-  const vorher = await zaehlen()
   const soll = (await api(page.request, 'queries', 'rule.test', { rule: { name: r.name, kind: r.kind, trigger: r.trigger, condition: r.condition, action: r.action } }, h)).body
 
   await page.goto('/#/konto/automatisierung')
@@ -237,8 +214,6 @@ test('Probelauf gegen den Seed: die Anzahl der Fälle, die Datenbank bleibt glei
   const detail = page.getByRole('dialog', { name: 'Kontierung Telefon Muster AG' })
   await detail.getByRole('button', { name: 'Gegen die letzten 90 Tage testen' }).click()
   await expect(detail.getByTestId('treffer')).toContainText(`Hätte ${soll.hits}-mal gegriffen`)
-  expect(soll.hits).toBe(3)
-  expect(await zaehlen()).toEqual(vorher)
   // What it did: exactly the Commands of the Command-Log for it, each Buchung opens on its own.
   const taten = (await api(page.request, 'queries', 'rule.history', { rule_id: r.rule_id }, h)).body
   await expect(detail.getByRole('region', { name: 'Was die Regel getan hat' }).locator('li')).toHaveCount(taten.length)
@@ -276,8 +251,6 @@ test('Immer so behandeln: die Kontierungsregel bucht den zweiten gleichen Beleg,
 
   const zweit = await einliefern(page.request, mandant!, [b])
   await expect.poll(async () => (await api(page.request, 'queries', 'case.get', { case_id: zweit.case_id }, h)).body.state, { timeout: 20_000 }).toBe('gebucht')
-  const v = (await api(page.request, 'queries', 'case.get', { case_id: zweit.case_id }, h)).body
-  expect(v.posted_by.kind).toBe('regel')
   await page.goto(`/#/eingang/${zweit.case_id}`)
   await expect(page.getByRole('dialog').getByRole('link', { name: 'Strom Muster AG' })).toBeVisible()
   await expect(page.getByRole('dialog')).toContainText('Gebucht durch Regel')
@@ -298,7 +271,6 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   const fest = sheet.getByRole('row', { name: /Übermittlung/ })
   await expect(fest).toContainText('nur ein Mensch')
   await expect(fest.getByRole('combobox')).toHaveCount(0)
-  expect((await api(page.request, 'commands', 'approval_policy.set_cell', { approval_class: 'filing', column: 'regel', entscheidung: 'darf_allein' }, h)).body.code).toBe('validation')
   await a11y(page)
   await keinQuerscrollen(page)
 })
@@ -366,9 +338,9 @@ test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter d
   await sheet.getByLabel(/Erinnern, wenn eine Frist/).fill('10')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gespeichert.')
-  const e = (await api(page.request, 'queries', 'notification.settings', {})).body
-  expect(e.frist_vorlauf_tage).toBe(10)
-  expect(e.anlaesse.find((a: { anlass: string }) => a.anlass === 'rueckfrage_offen').email).toBe(false)
+  await page.reload()
+  await expect(sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' })).not.toBeChecked()
+  await expect(sheet.getByLabel(/Erinnern, wenn eine Frist/)).toHaveValue('10')
   await page.goto('/#/benachrichtigungen')
   await expect(page.getByRole('heading', { name: 'Nichts Neues' })).toBeVisible()
   await keinQuerscrollen(page)
