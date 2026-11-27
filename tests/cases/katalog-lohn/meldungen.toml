@@ -29,3 +29,31 @@ quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Gemeldet
 norm = "§ 28a Abs. 3 SGB IV; Gemeinsame Grundsätze § 28b SGB IV Anlage 4 (DBME: „Entgelt in vollen Euro“)"
 erwartet_ablehnung = true
 gegeben = { jahr = 2026, arbeitnehmer = { beitragsgruppe = "1011", beginn = "2026-01-01" } }
+
+[[fall]]
+id = "lohn-meld-005"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Fristen nach der DEÜV“ und „Abgabegründe“"
+norm = "§ 12 Abs. 1 und 4, § 6 DEÜV; Gemeinsames Rundschreiben Meldeverfahren, Anlage 1 (Stand 26.06.2024); § 26 SGB X"
+gegeben = { jahr = 2026, aenderungen = [{ nr = 1, tag = "2026-04-01", vorher = { beitragsgruppe = "1111", personengruppe = "101" }, nachher = { beitragsgruppe = "1101", personengruppe = "119" } }, { nr = 2, tag = "2026-04-01", vorher = { beitragsgruppe = "1111", personengruppe = "101" }, nachher = { beitragsgruppe = "1111", personengruppe = "102" } }] }
+erwartet = { meldungen = [{ nr = 1, abmeldung = { abgabegrund = "32", ende = "2026-03-31" }, anmeldung = { abgabegrund = "12", beginn = "2026-04-01" }, spaetestens = "2026-05-13" }, { nr = 2, abmeldung = { abgabegrund = "33", ende = "2026-03-31" }, anmeldung = { abgabegrund = "13", beginn = "2026-04-01" }, spaetestens = "2026-05-13" }] }
+
+[[fall]]
+id = "lohn-meld-006"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Rentenversicherungspflicht und Befreiung“ und „Geringfügigkeitsgrenze“ (Befreiung nach Beginn der Beschäftigung)"
+norm = "§ 6 Abs. 1b und 4 SGB VI; § 12 Abs. 1 DEÜV; Gemeinsames Rundschreiben Meldeverfahren, Anlage 1"
+gegeben = { jahr = 2026, arbeitnehmer = { personengruppe = "109", beitragsgruppe = "6100", beginn = "2026-01-01" }, befreiungsantrag_zugang = "2026-03-10" }
+erwartet = { abmeldung = { abgabegrund = "32", beitragsgruppe = "6100", ende = "2026-02-28" }, anmeldung = { abgabegrund = "12", beitragsgruppe = "6500", beginn = "2026-03-01" }, spaetestens = "2026-04-21" }
+
+[[fall]]
+id = "lohn-meld-007"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Fristen nach der DEÜV“ und „Abgabegründe“"
+norm = "§ 8 Abs. 3, § 6 DEÜV; § 28a Abs. 1 SGB IV; Deutsche Rentenversicherung, Lexikon „Meldungen für geringfügig Beschäftigte“ und „Übergangsbereich“"
+gegeben = { jahr = 2026, wechsel = [{ nr = 1, tag = "2026-05-01", vorher = { art = "Minijob", personengruppe = "109", beitragsgruppe = "6500", einzugsstelle = "Minijob-Zentrale" }, nachher = { art = "versicherungspflichtig", personengruppe = "101", beitragsgruppe = "1111", einzugsstelle = "Krankenkasse" } }, { nr = 2, tag = "2026-05-01", vorher = { art = "versicherungspflichtig", personengruppe = "101", beitragsgruppe = "1111", einzugsstelle = "Krankenkasse" }, nachher = { art = "Minijob", personengruppe = "109", beitragsgruppe = "6500", einzugsstelle = "Minijob-Zentrale" } }, { nr = 3, tag = "2026-05-01", vorher = { art = "Übergangsbereich", personengruppe = "101", beitragsgruppe = "1111", einzugsstelle = "Krankenkasse" }, nachher = { art = "versicherungspflichtig oberhalb des Übergangsbereichs", personengruppe = "101", beitragsgruppe = "1111", einzugsstelle = "Krankenkasse" }, beschaeftigt_bis = "2026-12-31" }] }
+erwartet = { meldungen = [{ nr = 1, abmeldung = { abgabegrund = "31", ende = "2026-04-30", an = "Minijob-Zentrale" }, anmeldung = { abgabegrund = "11", beginn = "2026-05-01", an = "Krankenkasse" }, spaetestens = "2026-06-12" }, { nr = 2, abmeldung = { abgabegrund = "31", ende = "2026-04-30", an = "Krankenkasse" }, anmeldung = { abgabegrund = "11", beginn = "2026-05-01", an = "Minijob-Zentrale" }, spaetestens = "2026-06-12" }, { nr = 3, abmeldung = "keine", anmeldung = "keine", jahresmeldung_2026 = { kennzeichen_midijob = "2" } }] }
+
+[[fall]]
+id = "lohn-meld-008"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitt „Unfallversicherung“"
+norm = "§ 28a Abs. 2a SGB IV; § 2 Abs. 1 Nr. 1, § 153 Abs. 2 SGB VII; § 14 SGB IV; § 1 SvEV"
+gegeben = { jahr = 2026, traeger = { hoechstjahresarbeitsverdienst = "90000" }, personen = [{ nr = 1, status = "beschäftigt, sozialversicherungspflichtig", bruttolohn = "100000.00", beitragsfreie_bezuege = "0.00" }, { nr = 2, status = "beschäftigt, sozialversicherungspflichtig", bruttolohn = "60000.00", beitragsfreie_bezuege = "1200.00" }, { nr = 3, status = "Geschäftsführer ohne Sozialversicherungspflicht", unfallversichert = "nicht erfasst", bruttolohn = "80000.00" }, { nr = 4, status = "Geschäftsführer ohne Sozialversicherungspflicht", unfallversichert = "nein, oder nur als Unternehmer kraft Satzung oder freiwillig", bruttolohn = "80000.00" }, { nr = 5, status = "Geschäftsführer ohne Sozialversicherungspflicht", unfallversichert = "ja, als Beschäftigter (Feststellung des Trägers)", bruttolohn = "80000.00", beitragsfreie_bezuege = "0.00" }] }
+erwartet = { ergebnis = [{ nr = 1, uv_jahresmeldung = true, uv_entgelt = "90000", spaetestens = "2027-02-16" }, { nr = 2, uv_jahresmeldung = true, uv_entgelt = "58800", spaetestens = "2027-02-16" }, { nr = 3, uv_jahresmeldung = "gefragt", frage = "ob die Person in der Unfallversicherung versichert ist" }, { nr = 4, uv_jahresmeldung = false }, { nr = 5, uv_jahresmeldung = true, uv_entgelt = "80000", spaetestens = "2027-02-16" }] }

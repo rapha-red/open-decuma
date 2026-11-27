@@ -18,7 +18,12 @@ const VERBOTEN: [&str; 9] = [
 ];
 
 /// Quoted terms of the law that contain a forbidden word.
-const ZITATE: [&str; 2] = ["vorläufiger Insolvenzverwalter", "vorläufigen Insolvenzverwalter"];
+// Quoted law, and the public address of the published knowledge base (a link, not a verification state).
+const ZITATE: [&str; 3] = [
+    "vorläufiger Insolvenzverwalter",
+    "vorläufigen Insolvenzverwalter",
+    "https://decuma.de/kb/",
+];
 
 fn dateien(dir: &Path, endungen: &[&str], out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).unwrap().flatten() {

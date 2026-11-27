@@ -67,6 +67,13 @@ pub struct Merkmale {
     /// Monthly contribution to the berufsständische Versorgungseinrichtung (for the tax-free part).
     #[serde(default)]
     pub beitrag_versorgungseinrichtung: Decimal,
+    /// Firmenzahler: the employer pays the whole contribution to the Versorgungseinrichtung and
+    /// withholds the person's share; false: the person pays it (Selbstzahler).
+    #[serde(default)]
+    pub versorgungswerk_firmenzahler: bool,
+    /// The name of the Versorgungseinrichtung (recipient of the Firmenzahler payment).
+    #[serde(default)]
+    pub versorgungswerk: Option<String>,
 }
 
 impl Merkmale {
@@ -461,7 +468,7 @@ pub fn auf_basis(
             z.arbeitgeber = Decimal::ZERO;
         }
     }
-    let zuschuss_versorgung = if m.berufsstaendisch && !m.rentenversicherung {
+    let zuschuss_versorgung = if m.berufsstaendisch && !m.rentenversicherung && !m.ohne_sv() {
         let z = halbe(rv_basis, w.d("sv.rv_satz")?);
         Some((z, z.min(runden(m.beitrag_versorgungseinrichtung / Decimal::TWO))))
     } else {

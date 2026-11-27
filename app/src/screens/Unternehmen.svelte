@@ -5,7 +5,7 @@
   import { query } from '../lib/api'
   import { app, flag } from '../lib/app.svelte'
   import { t, monat } from '../lib/i18n.svelte'
-  import { bereitschaft, gruppe, heute, themaVon, THEMEN, type Bereitschaft, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
+  import { bereitschaft, gruppe, heute, themaVon, themen, THEMEN, type Bereitschaft, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
@@ -65,6 +65,13 @@
         ['fakt.steuernummer', info.steuernummer, 'steuernummer', 'personen'],
         ['fakt.finanzamt', info.finanzamt, 'finanzamt', 'personen'],
         ['fakt.betriebe', info.betriebe.map((b) => b.name).join(', ') || t('wert.keine'), 'betriebe', 'betriebe'],
+        // with a Betrieb the household is an Unternehmer: its Umsatzsteuer
+        ...(info.betriebe.length
+          ? ([
+              ['fakt.besteuerungsart', art(stand), 'besteuerungsart', 'ust'],
+              ['fakt.vaz', vaz(stand), 'voranmeldungszeitraum', 'ust'],
+            ] as [Key, string | null | undefined, string, Thema][])
+          : []),
       ]
     const f: [Key, string | null | undefined, string, Thema][] = []
     if (g !== 'selbst') f.push(['fakt.rechtsform', info.rechtsform && t(`rf.${info.rechtsform}` as Key), 'rechtsform', 'rechtsform'])
@@ -92,7 +99,8 @@
     if (th === 'gesellschafter') return t('gs.wert')
     return info.betriebe.map((b) => b.name).join(', ') || t('wert.keine')
   }
-  const isThema = (x: string | undefined): x is Thema => !!x && THEMEN[g].includes(x as Thema)
+  const alle = $derived(info ? themen(info) : THEMEN[g])
+  const isThema = (x: string | undefined): x is Thema => !!x && alle.includes(x as Thema)
   const geaendert = () => (neu(), laden())
 </script>
 
@@ -139,7 +147,7 @@
       <div>
         <h2 class="list-head">{t('konto.fragebogen')}</h2>
         <ul class="rows">
-          {#each THEMEN[g] as th (th)}
+          {#each alle as th (th)}
             <li>
               <a class="row" href={`#/konto/unternehmen/${th}`}>
                 <span class="row-label" use:tip={t(`thema.${th}.tip` as Key)}><Glosse text={t(`thema.${th}` as Key)} imLink gross /></span>

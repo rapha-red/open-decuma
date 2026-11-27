@@ -1,8 +1,10 @@
 <script lang="ts">
   // The Abrechnung of a month (Lohnlauf): before the run the preview from gross to net per person,
   // the day of the Lohnzahlung and "Monat abrechnen"; after it the stored Abrechnungen and "Lauf
-  // korrigieren" (Storno of its Buchungen). The Lohnkonto of a person for the year as a sheet.
-  import { command, query, type QueryResult, type Schemas } from '../../lib/api'
+  // korrigieren" (Storno of its Buchungen). The Lohnkonto of a person for the year and the
+  // Entgeltbescheinigung of a person for the month as sheets, each with the PDF stored with the run.
+  import { command, datei, query, type QueryResult, type Schemas } from '../../lib/api'
+  import { speichern } from '../../lib/liste'
   import { t, datum } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
   import { href, route } from '../../lib/router.svelte'
@@ -90,6 +92,26 @@
       (e) => (kontoFehler = e),
     )
   })
+  async function pdf(f: { hash: string; file_name: string }) {
+    try {
+      speichern(await datei(`/v1/files/${f.hash}`), f.file_name)
+    } catch (e) {
+      kontoFehler = e
+    }
+  }
+
+  // ---- Entgeltbescheinigung ----
+  const scheinId = $derived(id?.startsWith('schein-') ? id.slice(7) : null)
+  let schein = $state<Schemas['Entgeltbescheinigung'] | null>(null)
+  $effect(() => {
+    if (!scheinId) return
+    schein = null
+    kontoFehler = null
+    query('entgeltbescheinigung.get', { employee_id: scheinId, month: monat }).then(
+      (k) => (schein = k),
+      (e) => (kontoFehler = e),
+    )
+  })
   const SPALTEN = ['brutto', 'lohnsteuer', 'solidaritaetszuschlag', 'kirchensteuer', 'krankenversicherung', 'rentenversicherung', 'arbeitslosenversicherung', 'pflegeversicherung', 'nettolohn'] as const
 </script>
 
@@ -134,7 +156,7 @@
         <tbody>
           {#each ergebnis.abrechnungen as a (a.nr)}
             <tr>
-              <td class="first">{#if idVon(a.nr)}<a href={href(`/lohn/abrechnungen/konto-${idVon(a.nr)}`, { monat: route.query.monat })}>{name(a.nr)}</a>{:else}{name(a.nr)}{/if}</td>
+              <td class="first">{#if idVon(a.nr)}<a href={href(`/lohn/abrechnungen/konto-${idVon(a.nr)}`, { monat: route.query.monat })}>{name(a.nr)}</a>{#if lauf}{' · '}<a class="small" href={href(`/lohn/abrechnungen/schein-${idVon(a.nr)}`, { monat: route.query.monat })} data-testid="schein-link">{t('lohn.eb')}</a>{/if}{:else}{name(a.nr)}{/if}</td>
               <td class="num" data-label={t('lohn.c.brutto')}>{geld(a.brutto)}</td>
               <td class="num" data-label={t('lohn.c.lst')}>{geld(a.lohnsteuer)}</td>
               <td class="num" data-label={t('lohn.c.soli')}>{geld(a.solidaritaetszuschlag)}</td>
@@ -206,7 +228,35 @@
         <p>{t('lohn.konto.leer', { jahr })}</p>
       {/if}
       <p class="small quiet">{t('lohn.konto.zeile')}</p>
+      {#if konto.retain_until}<p class="small" data-testid="aufbewahren">{t('lohn.konto.aufbewahren', { datum: datum(konto.retain_until) })}</p>{/if}
     {/if}
+    {#snippet foot()}{#if konto?.file}{@const f = konto.file}<button type="button" class="btn" onclick={() => pdf(f)}><Icon name="runterladen" size={16} /> {t('lohn.pdf')}</button>{/if}{/snippet}
+  </Sheet>
+{/if}
+
+{#if scheinId}
+  {@const wer = personen.find((p) => p.employee_id === scheinId)?.name ?? ''}
+  <Sheet title={t('lohn.eb.titel', { monat: monatName(monat), name: wer })} sub={schein?.marking} close={ZU.slice(1)} trail={[[t('nav.lohn'), ZU]]} wide>
+    <Refusal error={kontoFehler} />
+    {#if schein}
+      <p class="small quiet">{t('lohn.eb.zeile')}</p>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region is reached by keyboard) -->
+      <div class="table" tabindex="0" role="region" aria-label={t('lohn.eb')}>
+        <table class="eb" aria-label={t('lohn.eb')}>
+          <thead><tr><th scope="col">{t('lohn.eb.vorschrift')}</th><th scope="col">{t('lohn.eb.angabe')}</th><th scope="col" class="num">{t('lohn.eb.wert')}</th></tr></thead>
+          <tbody>
+            {#each schein.items as i, n (n)}
+              <tr>
+                <td class="small quiet">{i.provision}</td>
+                <td>{i.label}</td>
+                <td class="num" data-testid="eb-wert">{#if !i.value}<span class="attn-text">{t('lohn.eb.fehlt')}</span>{:else if /^-?\d+\.\d\d$/.test(i.value)}{geld(i.value)}{:else if /^\d{4}-\d\d-\d\d$/.test(i.value)}{datum(i.value)}{:else}{i.value}{/if}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+    {#snippet foot()}{#if schein}{@const f = schein.file}<button type="button" class="btn primary" onclick={() => pdf(f)} data-testid="eb-pdf"><Icon name="runterladen" size={16} /> {t('lohn.pdf')}</button>{/if}{/snippet}
   </Sheet>
 {/if}
 

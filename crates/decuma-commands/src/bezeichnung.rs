@@ -151,6 +151,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Booking days of Bankumsätze set",
         "Buchungstage der Bankumsätze festgelegt",
     ),
+    ("bank_transaction.fetch", "Bank lines fetched", "Bankumsätze abgerufen"),
     (
         "bank_transaction.deliver",
         "Bank lines delivered",
@@ -303,6 +304,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("submission.release", "Submission released", "Einreichung freigegeben"),
     ("submission.prepare", "Submission prepared", "Einreichung vorbereitet"),
     ("einspruch.prepare", "Einspruch prepared", "Einspruch vorbereitet"),
+    ("elstam.record", "ELStAM retrieval recorded", "ELStAM-Abruf eingetragen"),
     ("email.receive", "E-mail received", "E-Mail empfangen"),
     (
         "email_inbound.set_sender",
@@ -583,6 +585,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Zahlung der Lohnabrechnung zurückgenommen",
     ),
     ("payroll_run.finalize", "Payroll run settled", "Lohnlauf abgerechnet"),
+    (
+        "payroll.record_checklist_step",
+        "Payroll checklist step recorded",
+        "Schritt der Lohn-Checkliste vermerkt",
+    ),
     ("payroll_run.correct", "Payroll run corrected", "Lohnlauf korrigiert"),
     (
         "lohnsteuer_anmeldung.mark_as_transmitted",

@@ -6,6 +6,7 @@
 import { EINNAHMEN } from './strings-einnahmen.ts'
 import { EST } from './strings/est.ts'
 import { LOHN } from './strings/lohn.ts'
+import { LOHNDOKU } from './strings/lohndoku.ts'
 import { BERATER } from './strings/berater.ts'
 import { FIXKOSTEN } from './strings/fixkosten.ts'
 import { JA } from './strings/jahresabschluss.ts'
@@ -16,6 +17,7 @@ import { USTREST } from './strings/ustrest.ts'
 import { ANZAHLUNG } from './strings/anzahlung.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { VERWALTUNG2 } from './strings/verwaltung2.ts'
+import { LOHN2 } from './strings/lohn2.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
 import { VERBINDEN } from './strings/verbinden.ts'
@@ -1984,6 +1986,7 @@ export const S = {
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
   ...EST,
   ...LOHN,
+  ...LOHNDOKU,
   ...BERATER,
   ...FIXKOSTEN,
   ...UMSTIEG,
@@ -1996,6 +1999,7 @@ export const S = {
   ...VERBINDEN,
   ...VERWALTUNG,
   ...VERWALTUNG2,
+  ...LOHN2,
   ...RECHTSTEXTE,
   ...SHELL,
   ...BUECHER,

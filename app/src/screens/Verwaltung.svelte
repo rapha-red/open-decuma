@@ -8,14 +8,17 @@
   import { reiter } from '../lib/reiter'
   import { command, query, hochladen, type Schemas } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, setQuery } from '../lib/router.svelte'
+  import { seg, route, setQuery, href } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
   import { geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
+  import { flag } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Naechster from '../lib/Naechster.svelte'
+  import Baum, { type Knoten } from '../lib/Baum.svelte'
+  import { speichern } from '../lib/liste'
 
   type Bescheid = Schemas['Bescheid']
   type Plan = Schemas['Plan']
@@ -41,6 +44,7 @@
     if (teil === 'ausschuettung' && id) query('distribution.get_resolution', { id }).then((r) => (beschluss = r), (e) => (error = e))
     if (teil === 'ausschuettung') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
     if (teil === '' || teil === 'gruendung') query('formation.checklist', {}).then((r) => (gruendung = r), (e) => (error = e))
+    if (teil === 'gruendung') query('opening_balance_sheet.get', { form: ebForm }).then((r) => (eb = r), () => (eb = null))
     if (teil === 'gruendung' && fb) query('submission.get', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
     if (teil === 'abschluss') {
       query('gesellschafter.status', {}).then((r) => (stand = r), (e) => (error = e))
@@ -279,6 +283,37 @@
     if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
     tun(async () => (fb = await command('formation.prepare_fragebogen', p as never)), t('toast.gespeichert'))
   }
+
+  // ---------- Eröffnungsbilanz: the opening Buchung as a statement, as PDF and as E-Bilanz ----------
+  let eb = $state<Schemas['OpeningBalanceSheet'] | null>(null)
+  // D-300: "übermittelt für dich" only with a transmission way switched on; otherwise prepared and sent by the person.
+  const uebermittelt = $derived(flag('eric') || flag('auftrag'))
+  let ebForm = $state<'klein' | 'kleinst'>('klein')
+  let ebAuf = $state<Record<string, boolean>>({})
+  type K = Schemas['Knoten']
+  const ebBaum = (k: K): Knoten => ({ id: k.position, name: k.name, wert: k.wert, vergleich: k.vergleich, summe: k.total, kinder: k.kinder.map(ebBaum), konten: k.konten })
+  const ebKonto = (k: string) => href(`/auswertungen/bilanz/${k}`, { zr: 'eigen', von: eb?.stichtag, bis: eb?.stichtag })
+  // A refusal of the downloads shows beside their buttons, not at the top of the long screen.
+  let ebError = $state<unknown>(null)
+  const ebTun = (f: () => Promise<void>) =>
+    tun(async () => {
+      ebError = null
+      try {
+        await f()
+      } catch (e) {
+        ebError = e
+      }
+    })
+  const ebPdf = () =>
+    ebTun(async () => {
+      const r = await query('opening_balance_sheet.get', { form: ebForm, format: 'pdf' })
+      if (r.file) speichern(new Blob([Uint8Array.from(atob(r.file.content), (c) => c.charCodeAt(0))], { type: r.file.media_type }), r.file.file_name)
+    })
+  const ebXbrl = () =>
+    ebTun(async () => {
+      const d = await query('opening_balance_sheet.export_ebilanz', {})
+      speichern(new Blob([d.content], { type: d.media_type }), d.file_name)
+    })
 
   // ---------- Dauerfristverlängerung ----------
   let dfv = $state<Dfv | null>(null)
@@ -602,7 +637,11 @@
           {/if}
         {/if}
         <h3 class="titel">{t('vw.g2.fb')}</h3>
-        <p class="quiet">{t('vw.g2.fb.lead')}</p>
+        {#if uebermittelt}
+          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead.eric')}</p>
+        {:else}
+          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead')} {t('vw.g2.fb.weg')} <a href="https://www.elster.de/eportal/formulare-leistungen/alleformulare/fsekapg" target="_blank" rel="noopener">{t('vw.g2.fb.elster')}</a></p>
+        {/if}
         <form class="inline-form" onsubmit={fragebogen}>
           <label class="field"><span>{t('vw.g2.fb.taetigkeit')}</span><input bind:value={fbf.taetigkeit} /></label>
           <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.g2.fb.umsatz1', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) })}</span><input inputmode="decimal" bind:value={fbf.umsatz_gruendungsjahr} /></label>
@@ -631,6 +670,25 @@
           {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('formation.complete', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
+      {/if}
+      <h3 class="titel">{t('vw.eb')}</h3>
+      {#if eb}
+        {@const b = eb}
+        <p class="quiet" data-testid="eb-weg">{t(uebermittelt ? 'vw.eb.lead.eric' : 'vw.eb.lead', { tag: datum(b.stichtag) })}</p>
+        <div class="inline-form">
+          <label class="field"><span>{t('vw.eb.form')}</span><select bind:value={ebForm}><option value="klein">{t('vw.eb.form.klein')}</option><option value="kleinst">{t('vw.eb.form.kleinst')}</option></select></label>
+        </div>
+        <div class="eb-seiten" data-testid="eroeffnungsbilanz">
+          <div><Baum eng knoten={b.aktiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.aktiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_aktiva'), wert: b.summe_aktiva, vergleich: b.summe_aktiva_vergleich }} /></div>
+          <div><Baum eng knoten={b.passiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.passiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_passiva'), wert: b.summe_passiva, vergleich: b.summe_passiva_vergleich }} /></div>
+        </div>
+        <p class="actions left">
+          <button type="button" class="btn" disabled={busy} data-testid="eb-pdf" onclick={ebPdf}>{t('vw.eb.pdf')}</button>
+          <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
+        </p>
+        <Refusal error={ebError} id="eb-fehler" />
+      {:else}
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}</p>
       {/if}
     {/if}
   {:else if teil === 'post' && !id}
@@ -954,5 +1012,15 @@
   }
   .kal .aus .strong {
     color: var(--ink-2);
+  }
+  .eb-seiten {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-4, 16px);
+  }
+  @media (max-width: 720px) {
+    .eb-seiten {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

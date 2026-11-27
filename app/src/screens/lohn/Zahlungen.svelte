@@ -25,6 +25,10 @@
   // A purpose the person changed, per item; the file takes it instead of the proposal.
   const zwecke = $state<Record<string, string>>({})
   let nichtErzeugt = $state<Schemas['LohnNichtUeberwiesen'][]>([])
+  // The Beitragsschätzung of the month, when the settings choose a procedure (also before the run).
+  let schaetzung = $state<Schemas['ContributionEstimate'] | null>(null)
+  const schaetzen = () => query('contribution_estimate.get', { month: monat }).then((r) => (schaetzung = r), () => {})
+  schaetzen()
   async function laden() {
     try {
       z = await query('payroll.payments', { month: monat })
@@ -99,7 +103,42 @@
 <Refusal {error} />
 <Warnungen {warnungen} />
 
-{#if z && !z.abgerechnet}
+{#if schaetzung?.procedure && schaetzung.lines.length}
+  <section class="block schaetzung" data-testid="schaetzung">
+    <h2 class="list-head">{t('lohn.s.titel')} · {t(`lohn.e.schaetzung.${schaetzung.procedure}`)}</h2>
+    <p class="small quiet">{t('lohn.s.zeile')}</p>
+    <div class="table">
+      <table aria-label={t('lohn.s.titel')}>
+        <thead>
+          <tr>
+            <th scope="col">{t('lohn.s.stelle')}</th>
+            <th scope="col">{t('lohn.s.nachweis')}</th>
+            <th scope="col" class="num">{t('lohn.s.schaetzung')}</th>
+            <th scope="col" class="num">{t('lohn.s.rest_vormonat')}</th>
+            <th scope="col" class="num">{t('lohn.s.ist')}</th>
+            <th scope="col" class="num">{t('lohn.s.rest')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each schaetzung.lines as l (l.einzugsstelle)}
+            <tr>
+              <td class="first">{l.name}{#if l.note}<br /><span class="small attn">{l.note}</span>{/if}</td>
+              <td data-label={t('lohn.s.nachweis')}>{l.beitragsnachweis_due ? datum(l.beitragsnachweis_due) : '–'}</td>
+              <td class="num" data-label={t('lohn.s.schaetzung')}>{l.estimate != null ? geld(l.estimate) : '–'}</td>
+              <td class="num" data-label={t('lohn.s.rest_vormonat')} data-testid="rest-vormonat">{geld(l.restbeitrag_previous_month)}</td>
+              <td class="num" data-label={t('lohn.s.ist')}>{l.actual != null ? geld(l.actual) : '–'}</td>
+              <td class="num" data-label={t('lohn.s.rest')}>{l.restbeitrag != null ? geld(l.restbeitrag) : '–'}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{/if}
+
+{#if z && !z.abgerechnet && schaetzung?.procedure && schaetzung.lines.length}
+  <p class="lead"><a href={href('/lohn/abrechnungen', { monat })}>{t('lohn.z.zur_abrechnung')}</a></p>
+{:else if z && !z.abgerechnet}
   <p class="lead">{t('lohn.z.leer', { monat: monatName(monat) })} <a href={href('/lohn/abrechnungen', { monat })}>{t('lohn.z.zur_abrechnung')}</a></p>
 {:else if z}
   <ul class="rows zahl" aria-label={t('lohn.z.titel', { monat: monatName(monat) })}>
@@ -167,6 +206,13 @@
 {/if}
 
 <style>
+  /* on the phone each value of the Beitragsschätzung names its column */
+  @media (max-width: 760px) {
+    .schaetzung :global(td[data-label])::before {
+      content: attr(data-label) ': ';
+      color: var(--ink-2);
+    }
+  }
   .monate {
     display: flex;
     align-items: center;

@@ -137,6 +137,19 @@ pub async fn entscheidung_setzen(
     Json(serde_json::json!({}))
 }
 
+/// `PUT /dev/bank`: an account the bank fake offers, with the statement it answers for it,
+/// `{account: BankAccountInfo, statement?: BankStatement}` (docs/ports.md).
+pub async fn bank_setzen(
+    State(fake): State<Arc<decuma_ports::bank::BankFake>>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let falsch = |e: serde_json::Error| (axum::http::StatusCode::UNPROCESSABLE_ENTITY, e.to_string());
+    let account = serde_json::from_value(body["account"].clone()).map_err(falsch)?;
+    let statement = serde_json::from_value(body["statement"].clone()).map_err(falsch)?;
+    fake.set(account, statement);
+    Ok(Json(serde_json::json!({})))
+}
+
 /// `GET /dev/lesung`: the readings the fake gave.
 pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
     Json(fake.gelesen())

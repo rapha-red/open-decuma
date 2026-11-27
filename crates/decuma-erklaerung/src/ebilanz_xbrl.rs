@@ -21,6 +21,8 @@ const ST13: &str = "http://www.rzf-nrw.de/Steuernummer";
 pub const SCHEMA_GCD: &str = "http://www.xbrl.de/taxonomies/de-gcd-2025-04-01/de-gcd-2025-04-01-shell.xsd";
 pub const SCHEMA_GAAP: &str =
     "http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01/de-gaap-ci-2025-04-01-shell-fiscal.xsd";
+/// The taxonomy version this writer produces.
+pub const VERSION: &str = "6.9";
 const D: &str = "D-AKTJAHR";
 const I: &str = "I-AKTJAHR";
 
@@ -30,25 +32,43 @@ pub struct Stammdaten<'a> {
     pub strasse: &'a str,
     pub plz: &'a str,
     pub ort: &'a str,
-    /// The 13-digit Steuernummer (ELSTER format).
+    /// The 13-digit Steuernummer (ELSTER format), also for an Eröffnungsbilanz: the Leitfaden lets it
+    /// name the Bundesfinanzamtsnummer instead (B.14.3.1.18) but fixes no entity identifier for that
+    /// case (B.14.7), so this writer does not (kb jahresabschluss/e-bilanz-xbrl-instanz.md, ja-ebilanz-040).
     pub steuernummer: &'a str,
     /// GMBH or UG.
     pub rechtsform: &'a str,
 }
 
+/// The kind of balance sheet (GCD Bilanzart).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bilanzart {
+    Jahresabschluss,
+    /// At the start of the business (§ 242 Abs. 1 HGB, § 5b Abs. 1 Satz 4 EStG): only the Bilanz
+    /// and its Kontennachweis; no GuV, Betriebsvermögensvergleich or Anlagenspiegel (Leitfaden
+    /// B.14.3.1.10; kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz").
+    Eroeffnungsbilanz,
+}
+
 pub struct Instanz<'a> {
+    pub art: Bilanzart,
     pub stammdaten: Stammdaten<'a>,
+    /// Beginning of the Wirtschaftsjahr; for an Eröffnungsbilanz its day.
     pub beginn: NaiveDate,
+    /// End of the (first) Wirtschaftsjahr.
     pub ende: NaiveDate,
-    /// Bilanzstichtag; equals the end of the Wirtschaftsjahr for a Jahresabschluss.
+    /// Bilanzstichtag; the end of the Wirtschaftsjahr for a Jahresabschluss, its beginning for an
+    /// Eröffnungsbilanz (Leitfaden B.14.3.1.6).
     pub stichtag: NaiveDate,
     /// The day the file is made: the Stichtag must lie before it.
     pub am: NaiveDate,
     pub lauf: &'a Lauf,
     pub positionen: &'a [Position],
-    /// The steuerlicher Betriebsvermögensvergleich (announced with every GuV).
+    /// The steuerlicher Betriebsvermögensvergleich (announced with every GuV); not written for an
+    /// Eröffnungsbilanz.
     pub bvv: &'a Bvv,
-    /// The Anlagenspiegel (brutto): at least the one row of a company without fixed assets.
+    /// The Anlagenspiegel (brutto): at least the one row of a company without fixed assets; not
+    /// written for an Eröffnungsbilanz.
     pub anlagen: &'a Anlagenspiegel,
 }
 
@@ -73,8 +93,24 @@ pub fn hindernisse(i: &Instanz) -> Vec<String> {
     if i.stichtag >= i.am {
         v.push("Der Bilanzstichtag liegt nicht vor dem Tag der Übermittlung.".into());
     }
-    if i.ende != i.stichtag {
-        v.push("Das Ende des Wirtschaftsjahres ist nicht der Bilanzstichtag.".into());
+    match i.art {
+        Bilanzart::Jahresabschluss if i.ende != i.stichtag => {
+            v.push("Das Ende des Wirtschaftsjahres ist nicht der Bilanzstichtag.".into());
+        }
+        Bilanzart::Eroeffnungsbilanz => {
+            if i.beginn != i.stichtag || i.ende < i.beginn {
+                v.push("Der Beginn des Wirtschaftsjahres ist nicht der Tag der Eröffnungsbilanz.".into());
+            }
+            if i.lauf.bilanzgewinn || i.lauf.werte.keys().any(|k| k.starts_with("is.")) {
+                v.push("Die Eröffnungsbilanz enthält Erfolgskonten; sie zeigt nur Vermögen und Schulden.".into());
+            }
+            // With fixed assets the Anlagenspiegel is due (B.14.12.1) but no document says in which
+            // column assets brought in on the opening day stand (ja-ebilanz-041).
+            if i.lauf.werte.get("bs.ass.fixAss").is_some_and(|b| !b.is_zero()) {
+                v.push("Die Eröffnungsbilanz enthält Anlagevermögen.".into());
+            }
+        }
+        _ => {}
     }
     for (k, x) in [
         ("Name", i.stammdaten.name),
@@ -110,11 +146,19 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         r#"<xbrli:entity><xbrli:identifier scheme="{ST13}">{}</xbrli:identifier></xbrli:entity>"#,
         st.steuernummer
     );
+    let eb = i.art == Bilanzart::Eroeffnungsbilanz;
+    // The Zeitraum ends on the Stichtag: the end of the Wirtschaftsjahr, or the day of an
+    // Eröffnungsbilanz, so that its Kontensalden are those of that day (Leitfaden A.12, B.8.1).
     let _ = writeln!(
         w,
         r#"  <xbrli:context id="{D}">{entity}<xbrli:period><xbrli:startDate>{}</xbrli:startDate><xbrli:endDate>{}</xbrli:endDate></xbrli:period></xbrli:context>"#,
-        i.beginn, i.ende
+        i.beginn, i.stichtag
     );
+    let (bvv, anlagen) = if eb {
+        (None, &Anlagenspiegel::default())
+    } else {
+        (Some(i.bvv), i.anlagen)
+    };
     let pos: BTreeMap<&str, &Position> = i.positionen.iter().map(|p| (p.name.as_str(), p)).collect();
     let bilanz = i
         .lauf
@@ -131,7 +175,7 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     }
     // One context per row of the Anlagenspiegel: the Zeitraum of the Wirtschaftsjahr and both
     // dimensions in scenario (they have no default, so both are always given).
-    for (n, z) in i.anlagen.zeilen.iter().enumerate() {
+    for (n, z) in anlagen.zeilen.iter().enumerate() {
         let _ = writeln!(
             w,
             r#"  <xbrli:context id="ANL-{n}">{entity}<xbrli:period><xbrli:startDate>{}</xbrli:startDate><xbrli:endDate>{}</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:{}</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>"#,
@@ -157,13 +201,22 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     wahl(w, "genInfo.report.id.revisionStatus", &["revisionStatus.E"]);
     // The Ergebnisverwendung is announced exactly when the Bilanz shows the Bilanzgewinn (Leitfaden
     // B.9.1.1); without it no fact of it stands in the data set (B.9.2).
-    let mut teile = vec!["reportElements.B", "reportElements.GuV"];
-    if i.lauf.bilanzgewinn {
-        teile.push("reportElements.EV");
-    }
-    teile.extend(["reportElements.BVV", "reportElements.KS", "reportElements.BAL"]);
+    let teile = if eb {
+        vec!["reportElements.EB", "reportElements.KS"]
+    } else {
+        let mut t = vec!["reportElements.B", "reportElements.GuV"];
+        if i.lauf.bilanzgewinn {
+            t.push("reportElements.EV");
+        }
+        t.extend(["reportElements.BVV", "reportElements.KS", "reportElements.BAL"]);
+        t
+    };
     wahl(w, "genInfo.report.id.reportElement", &teile);
-    wahl(w, "genInfo.report.id.statementType", &["statementType.E"]);
+    wahl(
+        w,
+        "genInfo.report.id.statementType",
+        &[if eb { "statementType.EB" } else { "statementType.E" }],
+    );
     let _ = writeln!(
         w,
         r#"  <de-gcd:genInfo.report.id.statementType.tax><de-gcd:genInfo.report.id.statementType.tax.statementTypeTax.GHB contextRef="{D}" xsi:nil="true"/></de-gcd:genInfo.report.id.statementType.tax>"#
@@ -234,10 +287,10 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
             );
         }
     };
-    for (n, v) in i.bvv.fakten() {
+    for (n, v) in bvv.iter().flat_map(|b| b.fakten()) {
         fakt(w, n, D, v);
     }
-    for (n, z) in i.anlagen.zeilen.iter().enumerate() {
+    for (n, z) in anlagen.zeilen.iter().enumerate() {
         for k in spalten() {
             if let Some(v) = z.spalten.get(k) {
                 fakt(w, k, &format!("ANL-{n}"), *v);
@@ -458,6 +511,34 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     }
     let angekuendigt = |k: &str| namen.contains(&format!("genInfo.report.id.reportElement.reportElements.{k}"));
     let werthaltig = |p: &str| werte.iter().any(|(n, v)| n.starts_with(p) && !v.is_empty());
+    let eb = angekuendigt_art(&namen, "EB");
+    // An Eröffnungsbilanz announces the Bilanz as "Bilanz" or "Eröffnungsbilanz ohne GuV"; GuV and
+    // Betriebsvermögensvergleich never; the Bilanzgewinn is never shown; the Wirtschaftsjahr begins
+    // on its day (Leitfaden B.14.3.1.6, B.14.3.1.7, B.14.3.1.10). "Eröffnungsbilanz ohne GuV" stands
+    // in no other kind (170205028).
+    if eb {
+        if angekuendigt("B") == angekuendigt("EB") {
+            befunde.insert("Eröffnungsbilanz: genau einer der Berichtsbestandteile B oder EB".into());
+        }
+        for k in ["GuV", "GuVMicroBilG", "BVV"] {
+            if angekuendigt(k) {
+                befunde.insert(format!("Eröffnungsbilanz: Berichtsbestandteil {k} unzulässig"));
+            }
+        }
+        if werte
+            .get("genInfo.report.id.incomeStatementendswithBalProfit")
+            .map(String::as_str)
+            != Some("false")
+        {
+            befunde.insert("Eröffnungsbilanz: Ausweis des Bilanzgewinns nur nein".into());
+        }
+        if werte.get("genInfo.report.period.fiscalYearBegin") != werte.get("genInfo.report.period.balSheetClosingDate")
+        {
+            befunde.insert("Eröffnungsbilanz: Beginn des Wirtschaftsjahres ungleich Bilanzstichtag".into());
+        }
+    } else if angekuendigt("EB") {
+        befunde.insert("Berichtsbestandteil EB nur bei einer Eröffnungsbilanz".into());
+    }
     for (k, p) in [
         ("B", "bs."),
         ("GuV", "is."),
@@ -465,7 +546,8 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
         ("KS", "detailedInformation.accountbalances.amount"),
         ("EV", "incomeUse."),
     ] {
-        match (angekuendigt(k), werthaltig(p)) {
+        let an = angekuendigt(k) || k == "B" && angekuendigt("EB");
+        match (an, werthaltig(p)) {
             (true, false) => {
                 befunde.insert(format!("Berichtsbestandteil {k} angekündigt ohne werthaltige Position"));
             }
@@ -475,7 +557,7 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
             _ => {}
         }
     }
-    if angekuendigt("GuV") && !angekuendigt("BVV") {
+    if angekuendigt("GuV") && !angekuendigt("BVV") && !eb {
         befunde.insert("Berichtsbestandteil BVV fehlt neben der GuV".into());
     }
     if !angekuendigt("KS") && !werthaltig("genInfo.report.id.reportElement.reportElements.transmissionNotYetPossible") {
@@ -519,6 +601,11 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     bvv_pruefen(&je_kontext, &ktx, &namen, &b, angekuendigt("BVV"), &mut befunde);
     anlagenspiegel_pruefen(&je_kontext, &ktx, &namen, &b, angekuendigt("BAL"), &mut befunde);
     befunde.into_iter().collect()
+}
+
+/// The Bilanzart of the GCD is the one given (statementType.<art>).
+fn angekuendigt_art(namen: &BTreeSet<String>, art: &str) -> bool {
+    namen.contains(&format!("genInfo.report.id.statementType.statementType.{art}"))
 }
 
 /// A value of a fact in any context, NIL and absent as zero.

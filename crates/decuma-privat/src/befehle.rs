@@ -426,15 +426,30 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
             } else {
                 "rente"
             };
-            let da: bool = sqlx::query_scalar("select exists(select 1 from est_stamm where id = $1 and art = $2)")
+            let stamm: Option<Value> = sqlx::query_scalar("select werte from est_stamm where id = $1 and art = $2")
                 .bind(p.bezug)
                 .bind(art)
-                .fetch_one(ctx.db())
+                .fetch_optional(ctx.db())
                 .await?;
-            if !da {
+            let Some(stamm) = stamm else {
                 return Err(validation(
                     format!("bezug: no {art} of this Mandant"),
                     format!("bezug: kein Satz {art} hier"),
+                ));
+            };
+            if art == "rente"
+                && let Ok(r) = serde_json::from_value::<RenteStamm>(stamm)
+                && chrono::Datelike::year(&r.beginn) > p.jahr
+            {
+                return Err(validation(
+                    format!(
+                        "beginn: the Rente starts after {}; it belongs to a later Erklärung",
+                        p.jahr
+                    ),
+                    format!(
+                        "beginn: Die Rente beginnt nach {}; sie gehört in eine spätere Erklärung.",
+                        p.jahr
+                    ),
                 ));
             }
         }

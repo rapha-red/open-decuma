@@ -1,29 +1,30 @@
 # Audit cases of Lohn 1 (independent audit of f16-lohn1): each a bug found, written before its fix.
 
-# A monthly pay up to the upper limit of the Übergangsbereich is a Minijob or a Midijob by law
-# (§ 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: "regelmäßig 2 000 Euro im Monat nicht übersteigen");
-# the run has no Minijob or Midijob kind yet, so a person with SV duty and pay up to 2,000.00 euro
-# must not be settled with the ordinary contributions.
+# A monthly pay up to the Geringfügigkeitsgrenze is a Minijob by law (§ 8 Abs. 1 Nr. 1 SGB IV);
+# an Angestellte with SV duty and such a pay must not be settled with the ordinary contributions
+# (audit of f16-lohn1). Since #133 block 9 the Übergangsbereich above the limit is settled as a
+# Midijob (server test midijob_minijob_limit_and_gf_salary); up to the limit the run refuses and
+# names the kind.
 [[fall]]
 id = "lohn.monat.uebergangsbereich_abgelehnt"
-titel = "Angestellte mit 2.000,00 Euro im Monat (Obergrenze des Übergangsbereichs)"
-klasse = "Entgelt bis zur Obergrenze des Übergangsbereichs im Lohnlauf"
-quelle_kb = "lohn/minijob-und-midijob.md#Übergangsbereich (Midijob)"
-norm = "§ 20 Abs. 2 SGB IV"
-norm_url = "https://www.gesetze-im-internet.de/sgb_4/__20.html"
+titel = "Angestellte mit 600,00 Euro im Monat (unter der Geringfügigkeitsgrenze)"
+klasse = "Entgelt bis zur Geringfügigkeitsgrenze im Lohnlauf einer Angestellten"
+quelle_kb = "lohn/minijob-und-midijob.md#Geringfügigkeitsgrenze"
+norm = "§ 8 Abs. 1 Nr. 1 und Abs. 1a SGB IV"
+norm_url = "https://www.gesetze-im-internet.de/sgb_4/__8.html"
 [fall.gegeben]
 art = "monat"
 land = "NW"
 [[fall.gegeben.personen]]
 nr = 1
 art = "angestellte"
-arbeitslohn = "2000.00"
+arbeitslohn = "600.00"
 lohnsteuer = { steuerklasse = 1 }
 sv = { krankenversicherung = "pflicht", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90" }
 einzugsstelle = "Beispiel-Kasse"
 [fall.erwartet_ablehnung]
 code = "validation"
-enthaelt = "2000"
+enthaelt = "Minijob"
 
 # Privately insured: the PAP takes the Basisbeiträge (PKPV) minus the tax-free employer Zuschuss
 # (PKPVAGZ, § 3 Nr. 62 EStG, § 257 Abs. 2 SGB V, § 61 Abs. 2 SGB XI). kb case P1: 7,000 euro,
@@ -62,3 +63,57 @@ sv = { krankenversicherung = "pflicht", rentenversicherung = true, arbeitslosenv
 [fall.erwartet_ablehnung]
 code = "validation"
 enthaelt = "kinderlos"
+
+# The Zuschuss of the employer to a berufsständische Versorgungseinrichtung (§ 172a SGB VI) is paid
+# out with the net pay (§ 1 Abs. 2 Nr. 5 and 7 EBV: Auszahlungsbetrag = Nettoentgelt plus the
+# Arbeitgeberanteil to the Versorgungseinrichtung) and is a cost of the employer; the run left it out
+# of the payout, the total cost and the Buchungen (audit of lohn-a). kb case sv-022: 5,000 euro,
+# contribution 930, Zuschuss 465 tax-free, Lohnsteuer 782.41 (Fall B), employee shares 622.50.
+[[fall]]
+id = "lohn.monat.zuschuss_versorgungseinrichtung"
+titel = "Angestellte im Versorgungswerk, Zuschuss in Auszahlung und Buchungen"
+klasse = "Mitglied einer berufsständischen Versorgungseinrichtung im Lohnlauf"
+quelle_kb = "lohn/sozialversicherung-beitraege.md#Mitglieder berufsständischer Versorgungseinrichtungen"
+norm = "§ 172a SGB VI; § 3 Nr. 62 EStG; § 1 Abs. 2 Nr. 5 und 7 EBV"
+norm_url = "https://www.gesetze-im-internet.de/sgb_6/__172a.html"
+[fall.gegeben]
+art = "monat"
+land = "NW"
+[[fall.gegeben.personen]]
+nr = 1
+art = "angestellte"
+arbeitslohn = "5000.00"
+lohnsteuer = { steuerklasse = 1 }
+sv = { krankenversicherung = "pflicht", rentenversicherung = false, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, berufsstaendisch = true, beitrag_versorgungseinrichtung = "930.00" }
+einzugsstelle = "Beispiel-Kasse"
+umlagen = { u1_pflichtig = true, satz_u1 = "2.00", satz_u2 = "0.50" }
+[fall.erwartet]
+lohnsteuer = "782.41"
+nettolohn = "3595.09"
+auszahlung = "4060.09"
+gesamtkosten = "6190.00"
+verbindlichkeiten_lohn_gehalt = "4060.09"
+gesetzliche_soziale_aufwendungen = "1190.00"
+
+# Only the Zuschuss up to half the contribution is tax-free (§ 3 Nr. 62 Satz 3 EStG); the excess
+# would be taxable pay, which the run does not compute: refused, the contribution is asked.
+[[fall]]
+id = "lohn.monat.zuschuss_versorgungseinrichtung_steuerpflichtig_abgelehnt"
+titel = "Zuschuss über der Hälfte des Beitrags an das Versorgungswerk"
+klasse = "steuerpflichtiger Teil des Zuschusses zur berufsständischen Versorgung"
+quelle_kb = "lohn/sozialversicherung-beitraege.md#Mitglieder berufsständischer Versorgungseinrichtungen"
+norm = "§ 3 Nr. 62 Satz 2 Buchst. c und Satz 3 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__3.html"
+[fall.gegeben]
+art = "monat"
+land = "NW"
+[[fall.gegeben.personen]]
+nr = 1
+art = "angestellte"
+arbeitslohn = "5000.00"
+lohnsteuer = { steuerklasse = 1 }
+sv = { krankenversicherung = "pflicht", rentenversicherung = false, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, berufsstaendisch = true, beitrag_versorgungseinrichtung = "600.00" }
+einzugsstelle = "Beispiel-Kasse"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "Versorgungseinrichtung"

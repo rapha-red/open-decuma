@@ -1991,10 +1991,7 @@ impl Command for Lesen {
     type Payload = BuchungId;
     type Output = Buchung;
     async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Buchung, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         buchungen(ctx, Some(p.buchung_id))
             .await?
             .pop()
@@ -2069,15 +2066,12 @@ pub struct JournalListe;
 
 impl Command for JournalListe {
     const NAME: &'static str = "journal.list";
-    const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.";
+    const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Journal;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Journal, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let zeilen: Vec<JournalZeile> = buchungen(ctx, None)
             .await?
             .into_iter()
