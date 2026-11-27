@@ -82,7 +82,10 @@ struct Erwartet {
 }
 
 fn regeln(kontenrahmen: &str) -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    // Read once per run: parsing the rule data again for every case was most of this test's time.
+    static ALLE: std::sync::OnceLock<Vec<(decuma_regelwerk::Art, String, chrono::NaiveDate, Value)>> =
+        std::sync::OnceLock::new();
+    let alle = ALLE.get_or_init(|| decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut()));
     let teil = |art| alle.iter().find(|v| v.0 == art).unwrap().clone();
     let (_, kennung, ab, inhalt) = alle
         .iter()

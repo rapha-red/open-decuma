@@ -1,12 +1,12 @@
 //! The server tests as one binary (one link of decuma-server instead of one per file). One file:
 //! `cargo nextest run -p decuma-server -E 'test(/^books::/)'`; `cargo test -p decuma-server --test server books::`.
 
-mod common;
 mod bank;
 mod books;
 mod books2;
 mod books3;
 mod books4;
+mod common;
 mod filing;
 mod filing2;
 mod foundation;

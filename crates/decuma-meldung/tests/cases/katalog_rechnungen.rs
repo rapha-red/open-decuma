@@ -77,7 +77,7 @@ fn kategorien() -> Vec<KategorieRegel> {
     let alle = crate::inhalte();
     // Every rule set of the art (Kategorien live in several, Books 4).
     let inhalt: Vec<serde_json::Value> = alle
-        .into_iter()
+        .iter()
         .filter(|v| v.0 == Art::Kategorie)
         .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
         .collect();

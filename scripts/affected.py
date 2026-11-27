@@ -44,7 +44,7 @@ SELFTEST = [
     ("docs/verification.md", dict(specs=set(), nextest="")),
     ("regelwerk/README.md", dict(specs=set(), nextest="", regel="0", oracles="0")),
     ("crates/decuma-lohn/src/lib.rs", dict(specs=set(), tested={"package(decuma-lohn)", "package(decuma-server)"}, cases="1")),
-    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), nextest_build="-p decuma-server --test filing", cases="0")),
+    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), nextest_build="-p decuma-server --test server", tested={"test(/^filing::/)"}, cases="0")),
     ("unbekannt/datei.txt", dict(specs="all")),
 ]
 if level == "selftest":
