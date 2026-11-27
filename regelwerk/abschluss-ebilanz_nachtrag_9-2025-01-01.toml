@@ -1,0 +1,47 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 9 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; founder211): the Konto of gifts,
+# SKR04 6610 (kontenrahmen skr04_nachtrag_5) and SKR03 4630 (skr03_nachtrag_6), Posten GuV 8. The kb
+# table "Zuordnung der Konten der Regeldaten" has no row for it, so it takes the catch-all of its Posten
+# by Regel 6 (otherCost.misc, the same position as the range rows of Nachtrag 4), marked as catch-all.
+# A deeper position for gifts is an open point (~/decuma-orch/fragen-an-req.md, founder211).
+art = "abschluss"
+kennung = "ebilanz_nachtrag_9"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.6610"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6610"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4630"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4630"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }

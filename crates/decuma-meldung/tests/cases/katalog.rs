@@ -1721,7 +1721,7 @@ pub fn alle(r: &Regeln) -> Ergebnis {
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|x| x.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "toml") && !p.ends_with("abweichungen.toml"))
+        .filter(|p| p.extension().is_some_and(|x| x == "toml") && !p.to_string_lossy().ends_with("abweichungen.toml"))
         .collect();
     dateien.sort();
     let mut ids = BTreeSet::new();
