@@ -1,0 +1,52 @@
+# 2025 version (WJ 2025, issue #193): the content of kontenrahmen-skr03_nachtrag_6-2026-01-01.toml, valid for 2025 only (the norms
+# it follows, § 272 HGB and § 42 GmbHG, are unchanged in 2025; the publisher's lists of 2026 mark none of these
+# entries as new in 2026).
+#
+# Nachtrag to kontenrahmen-skr03 2025 (regelwerk/README.md, "Nachtrag"; year-end7): the claims of the
+# Gesellschaft on called-up capital and on called-up Nachschüsse, own Posten under the Forderungen (kb
+# jahresabschluss/gliederung-bilanz-und-guv.md, "Kapitalrücklage und eingeforderte Nachschüsse in beiden
+# Kontenrahmen", from the publisher's list for 2026, SKR03 page 3): 0830 (first Konto of the range
+# 0830-0838; the others take the Posten through the Gliederung) eingeforderte, noch ausstehende
+# Kapitaleinlagen, counterpart SKR04 1298; 0839 eingeforderte Nachschüsse (Gegenkonto 0845), counterpart
+# SKR04 1299. Labels are the project's own, from the wording of the statute.
+art = "kontenrahmen"
+kennung = "skr03_nachtrag_6"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-bilanz-028
+golden_tests = true
+
+[[eintrag]]
+schluessel = "0830"
+bezeichnung = "Eingeforderte, noch ausstehende Kapitaleinlagen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva B. II., eigener Posten nach 3."
+position = "aktiva.B.II.eingeforderte_einlagen"
+norm = "§ 272 Abs. 1 Satz 3 HGB"
+skr04 = "1298"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__272.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "0839"
+bezeichnung = "Eingeforderte Nachschüsse"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva B. II., eigener Posten nach 3."
+position = "aktiva.B.II.eingeforderte_nachschuesse"
+norm = "§ 42 Abs. 2 GmbHG"
+skr04 = "1299"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42.html"
+abgerufen_am = 2026-11-27
