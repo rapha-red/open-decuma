@@ -299,7 +299,7 @@ pub struct Kanzlei;
 
 impl Command for Kanzlei {
     const NAME: &'static str = "advisor_firm.list";
-    const DESCRIPTION: &'static str = "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.";
+    const DESCRIPTION: &'static str = "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
     type Payload = Leer;

@@ -448,7 +448,9 @@ impl Command for Eintragen {
                 })?;
                 e.bezahlt = Some(Bezahlt::Bar);
                 e.belegdaten.belegdatum = e.belegdaten.belegdatum.or(Some(p.datum));
-                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
+                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None)))
+                    .await
+                    .map_err(|e| e.nest("erfassung"))?;
                 let id = r.buchung_id.ok_or_else(|| {
                     validation(
                         "the capture became a Rückfrage, not a Buchung; answer it first",
@@ -519,7 +521,9 @@ impl Command for Eintragen {
                     erstattet: None,
                     prepaid_period: None,
                 };
-                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
+                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None)))
+                    .await
+                    .map_err(decuma_commands::Error::without_retry)?;
                 let id = r.buchung_id.ok_or_else(|| validation("not booked", "Nicht gebucht."))?;
                 (id, t.beleg_id)
             }

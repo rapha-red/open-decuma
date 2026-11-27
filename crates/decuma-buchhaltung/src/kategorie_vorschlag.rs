@@ -321,7 +321,7 @@ impl Command for KategorieVorschlagen {
     const NAME: &'static str = "case.propose_category";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
-    const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).";
+    const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln).";
     type Payload = VorgangPayload;
     type Output = Entschieden;
     async fn handle(p: VorgangPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {
@@ -518,7 +518,7 @@ pub struct BankumsatzKategorieVorschlagen;
 impl Command for BankumsatzKategorieVorschlagen {
     const NAME: &'static str = "bank_transaction.propose_category";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
-    const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).";
+    const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln).";
     type Payload = UmsatzPayload;
     type Output = Entschieden;
     async fn handle(p: UmsatzPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {

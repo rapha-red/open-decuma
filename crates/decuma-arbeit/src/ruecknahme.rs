@@ -817,6 +817,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         warnungen.push(Warnung {
             code: code.into(),
             text,
+            next_command: None,
         })
     };
     if r.aktiv {
@@ -1188,7 +1189,7 @@ pub struct Zuruecknehmen;
 
 impl Command for Zuruecknehmen {
     const NAME: &'static str = "rule.roll_back";
-    const DESCRIPTION: &'static str = "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.";
+    const DESCRIPTION: &'static str = "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the cases back in the inbox, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Sammelkorrektur);
     const IDEMPOTENT: bool = true;
     const BEI_NACHFRAGE: Option<&'static str> = Some("rule.stage_rollback");
@@ -1509,7 +1510,7 @@ pub struct RuecknahmenLesen;
 
 impl Command for RuecknahmenLesen {
     const NAME: &'static str = "rule.rollbacks";
-    const DESCRIPTION: &'static str = "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again).";
+    const DESCRIPTION: &'static str = "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned cases with whether the Regel as it now stands matches each (the preview of rule.apply_again).";
     const KIND: Kind = Kind::Query;
     type Payload = regel::RegelId;
     type Output = Vec<Ruecknahme>;
@@ -1542,7 +1543,7 @@ pub struct ErneutAnwenden;
 
 impl Command for ErneutAnwenden {
     const NAME: &'static str = "rule.apply_again";
-    const DESCRIPTION: &'static str = "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang.";
+    const DESCRIPTION: &'static str = "Apply the Regel as it now stands to the cases one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. cases the condition no longer matches stay in the inbox.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ErneutPayload;
     type Output = Erneut;

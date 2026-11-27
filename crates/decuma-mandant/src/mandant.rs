@@ -716,6 +716,17 @@ impl Command for StammdatenSetzen {
         // A number in the ELSTER format (13 digits) is checked formally and not stored when it fails
         // (kb foundation/steuernummer-elster-format.md); the way of a Bescheid is stored as entered
         // and converted with the Land of the Finanzamt where a filing needs it.
+        // A Steuernummer is digits with separators (kb foundation/steuernummer-elster-format.md):
+        // anything else is stored as entered, with a notice (api-run L5).
+        if let Some(n) = p.steuernummer.as_deref().filter(|n| !n.trim().is_empty())
+            && !n.chars().all(|c| c.is_ascii_digit() || matches!(c, '/' | ' ' | '-'))
+        {
+            ctx.warn(
+                "steuernummer_unusual",
+                "The Steuernummer holds characters other than digits and separators; it is stored as entered. Check it against the letter of the Finanzamt.",
+                "Die Steuernummer enthält andere Zeichen als Ziffern und Trennzeichen; sie ist wie eingegeben gespeichert. Prüfe sie am Schreiben des Finanzamts.",
+            );
+        }
         if let Some(n) = p.steuernummer.as_deref()
             && n.chars().all(|c| c.is_ascii_digit() || matches!(c, '/' | ' ' | '-'))
             && n.chars().filter(char::is_ascii_digit).count() == 13
@@ -783,18 +794,20 @@ impl Command for StammdatenSetzen {
             )
             .de("Nach der ersten Meldung ändern sich Name, Steuernummer und USt-IdNr. nur mit einer Begründung.")
             .next(
-                "Give the reason (begruendung), for example the letter of the Finanzamt or the entry in the register.",
+                "Give the reason as the call's rationale, for example the letter of the Finanzamt or the entry in the register.",
             )
             .next_de("Gib die Begründung an, etwa das Schreiben des Finanzamts oder die Eintragung im Register."));
         }
-        sqlx::query(
+        let gespeichert = sqlx::query(
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
                registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer),
                strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort),
                wirtschafts_idnr = coalesce($11, wirtschafts_idnr), unternehmernummer = coalesce($12, unternehmernummer),
                betriebsnummer = coalesce($13, betriebsnummer), nummern_zugang = nummern_zugang || $14
-             where mandant_id = $1",
+             where mandant_id = $1
+             returning anzeigename, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort,
+               wirtschafts_idnr, unternehmernummer, betriebsnummer",
         )
         .bind(ctx.target.id())
         .bind(&p.anzeigename)
@@ -810,8 +823,26 @@ impl Command for StammdatenSetzen {
         .bind(&p.unternehmernummer)
         .bind(&p.betriebsnummer)
         .bind(Value::Object(zugang))
-        .execute(ctx.db())
+        .fetch_one(ctx.db())
         .await?;
+        // The result is the stored master data, not the payload: a field left out shows its value
+        // (api-run M13).
+        let o = |i: usize| sqlx::Row::try_get::<Option<String>, _>(&gespeichert, i);
+        let p = StammdatenPayload {
+            anzeigename: o(0)?,
+            steuernummer: o(1)?,
+            ust_idnr: o(2)?,
+            finanzamt: o(3)?,
+            registergericht: o(4)?,
+            registernummer: o(5)?,
+            strasse: o(6)?,
+            plz: o(7)?,
+            ort: o(8)?,
+            wirtschafts_idnr: o(9)?,
+            unternehmernummer: o(10)?,
+            betriebsnummer: o(11)?,
+            ..p
+        };
         if let Some(v) = verlegung {
             let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
             sqlx::query(
@@ -866,7 +897,8 @@ pub struct AbPayload {
     /// First month of the Wirtschaftsjahr, 1 to 12.
     #[serde(default)]
     pub wirtschaftsjahr_beginn_monat: Option<u8>,
-    /// Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
+    /// Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets
+    /// it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
     #[serde(default)]
     pub dauerfristverlaengerung: Option<bool>,
     /// The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO).
@@ -1180,7 +1212,8 @@ impl Command for StammdatenAbSetzen {
         }
         // Only its Antrag (a Meldung, filed or recorded as filed elsewhere) sets the
         // Dauerfristverlängerung, and dauerfristverlaengerung.end ends it (Verwaltung 1, I-12).
-        if p.dauerfristverlaengerung.is_some() {
+        // `false` is the state without an Antrag: accepted as no change.
+        if p.dauerfristverlaengerung == Some(true) {
             return Err(Error::new(
                 Code::Validation,
                 "the Dauerfristverlängerung is set by its Antrag, not as a setting",
@@ -1230,7 +1263,6 @@ impl Command for StammdatenAbSetzen {
                 },
             ),
             ("wirtschaftsjahr_beginn_monat", json!(p.wirtschaftsjahr_beginn_monat)),
-            ("dauerfristverlaengerung", json!(p.dauerfristverlaengerung)),
             ("steuer_vorjahr", json!(p.steuer_vorjahr)),
             ("gesamtumsatz_vorjahr", json!(p.gesamtumsatz_vorjahr)),
             (

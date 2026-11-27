@@ -282,9 +282,31 @@ def quoted_all(text):
     return ''.join(out)
 
 
+# A field renamed together with its enum values (`seite: soll` -> `side: debit`), where the key and
+# a literal value stand together: quoted keys in Rust, Python and JSON, bare keys in TypeScript and
+# Svelte, and comparisons of a read value. A value held in a variable is left to the compilers.
+VALUES = [
+    (k, v['key'], v['values'], re.compile(r'''(["'])''' + re.escape(k) + r'''\1(\s*:\s*)(["'])(''' + alt(v['values']) + r''')\3'''),
+     re.compile(r'''(?<![A-Za-z0-9_])''' + re.escape(k) + r'''(\s*:\s*)(["'])(''' + alt(v['values']) + r''')\2'''),
+     re.compile(r'''(\.''' + re.escape(k) + r'''|\[["']''' + re.escape(k) + r'''["']\])(\s*[!=]==?\s*)(["'])(''' + alt(v['values']) + r''')\3'''))
+    for k, v in M.get('values', {}).items()
+]
+
+
+def values(rel, t):
+    for k, key, vals, quoted, bare, cmp in VALUES:
+        t = quoted.sub(lambda m: m.group(1) + key + m.group(1) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
+        if rel.endswith(('.ts', '.svelte')):
+            t = bare.sub(lambda m: key + m.group(1) + m.group(2) + vals[m.group(3)] + m.group(2), t)
+        t = cmp.sub(lambda m: m.group(1).replace(k, key) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
+    return t
+
+
 def edit(path, text):
     rel = os.path.relpath(path, ROOT)
     t = RE_DOTTED.sub(lambda m: DOTTED[m.group(1)], text)
+    if not ('/src/' in rel and rel.startswith('crates/')) or rel.startswith(('crates/decuma-server/src/', 'crates/decuma-mcp/src/')):
+        t = values(rel, t)
     if ('/tests/' in rel and not rel.startswith('app/')) or rel.startswith(('sdk/', 'docs/sdk', 'crates/decuma-mcp/')):
         t = RE_UNDER_Q.sub(lambda m: m.group(1) + UNDER[m.group(2)] + m.group(1), t)
     if rel.startswith(('sdk/', 'docs/sdk')) or rel.endswith('.py'):

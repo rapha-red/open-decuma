@@ -279,6 +279,7 @@ pub struct Zeile {
     pub text: String,
     pub pos: i32,
     pub konto: String,
+    #[serde(rename = "side", with = "decuma_core::side")]
     pub seite: String,
     #[serde(rename = "amount")]
     pub betrag: Betrag,

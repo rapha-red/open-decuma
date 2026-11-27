@@ -281,6 +281,8 @@ pub struct Zustellung {
 pub struct FehlendeAngabe {
     pub feld: String,
     pub text: String,
+    /// The Command that takes it, where one does.
+    pub next_command: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -669,21 +671,35 @@ pub fn fehlend(
 ) -> Vec<FehlendeAngabe> {
     let mut f = vec![];
     let mut fehlt = |feld: String, de: String, eng: String| {
+        let next_command = Some(
+            if feld == "sender.steuernummer" || feld == "sender.ust_idnr" {
+                "master_data.set"
+            } else if feld.starts_with("sender.") {
+                "invoice_details.set"
+            } else if feld.starts_with("customer.") {
+                "business_partner.update"
+            } else {
+                "invoice.update_draft"
+            }
+            .into(),
+        );
         f.push(FehlendeAngabe {
             feld,
             text: if en { eng } else { de },
+            next_command,
         })
     };
     let leer = |s: &Option<String>| s.as_deref().is_none_or(|s| s.trim().is_empty());
+    // `feld`: the path of the payload field that takes it (invoice_details.set, business_partner.update).
     for (feld, wert, de, eng) in [
         ("name", &a.name, "Name", "name"),
-        ("strasse", &a.strasse, "Straße", "street"),
-        ("plz", &a.plz, "Postleitzahl", "postcode"),
-        ("ort", &a.ort, "Ort", "town"),
+        ("street", &a.strasse, "Straße", "street"),
+        ("postal_code", &a.plz, "Postleitzahl", "postcode"),
+        ("city", &a.ort, "Ort", "town"),
     ] {
         if leer(wert) {
             fehlt(
-                format!("absender.{feld}"),
+                format!("sender.{feld}"),
                 format!("{de} des Unternehmens (Rechnungsangaben)"),
                 format!("{eng} of the company (Rechnungsangaben)"),
             );
@@ -691,19 +707,19 @@ pub fn fehlend(
     }
     if leer(&a.steuernummer) && leer(&a.ust_idnr) {
         fehlt(
-            "absender.steuernummer".into(),
+            "sender.steuernummer".into(),
             "Steuernummer oder USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
             "Steuernummer or USt-IdNr. of the company (Konto > Unternehmen)".into(),
         );
     }
     for (feld, wert, de, eng) in [
-        ("strasse", &k.strasse, "Straße", "street"),
-        ("plz", &k.plz, "Postleitzahl", "postcode"),
-        ("ort", &k.ort, "Ort", "town"),
+        ("street", &k.strasse, "Straße", "street"),
+        ("postal_code", &k.plz, "Postleitzahl", "postcode"),
+        ("city", &k.ort, "Ort", "town"),
     ] {
         if leer(wert) {
             fehlt(
-                format!("kunde.{feld}"),
+                format!("customer.{feld}"),
                 format!("{de} des Kunden (Formular des Kunden)"),
                 format!("{eng} of the Kunde (form of the Kunde)"),
             );
@@ -739,14 +755,14 @@ pub fn fehlend(
     {
         if leer(&k.ust_idnr) {
             fehlt(
-                "kunde.ust_idnr".into(),
+                "customer.ust_idnr".into(),
                 "USt-IdNr. des Kunden".into(),
                 "USt-IdNr. of the Kunde".into(),
             );
         }
         if leer(&a.ust_idnr) {
             fehlt(
-                "absender.ust_idnr".into(),
+                "sender.ust_idnr".into(),
                 "USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
                 "USt-IdNr. of the company (Konto > Unternehmen)".into(),
             );
@@ -1180,9 +1196,16 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
             crate::erechnung::Syntax::XrechnungUbl
         };
         if let Err(e) = crate::erechnung::pruefen(&beleg, syntax) {
+            // The payload fields the e-invoice still needs, by the names the check quotes.
+            let felder: Vec<&str> = [("sender.phone", "sender.phone)"), ("sender.email", "email)"), ("sender.iban", "iban)")]
+                .into_iter()
+                .filter(|(_, q)| e.message.contains(&format!("Rechnungsangaben, {q}")))
+                .map(|(f, _)| f)
+                .collect();
             fehlend_.push(FehlendeAngabe {
-                feld: "e_rechnung".into(),
+                feld: if felder.is_empty() { "e_rechnung".into() } else { felder.join(", ") },
                 text: e.detail(ctx.sprache).to_string(),
+                next_command: e.next_command().map(Into::into),
             });
         }
     }
@@ -2269,7 +2292,8 @@ async fn buchen_mit_beleg(
         prepaid_period: None,
     };
     crate::erfassung::erfassen(ctx, e, korrektur, None, None)
-        .await?
+        .await
+        .map_err(Error::without_retry)?
         .buchung_id
         .ok_or_else(|| {
             validation(

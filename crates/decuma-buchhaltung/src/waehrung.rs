@@ -442,7 +442,7 @@ pub struct KursErfassen;
 
 impl Command for KursErfassen {
     const NAME: &'static str = "exchange_rate.record";
-    const DESCRIPTION: &'static str = "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.";
+    const DESCRIPTION: &'static str = "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KursEingabe;
     type Output = KursErfasst;

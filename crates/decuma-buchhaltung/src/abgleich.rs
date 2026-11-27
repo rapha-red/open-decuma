@@ -965,7 +965,7 @@ pub struct BankumsatzLesen;
 
 impl Command for BankumsatzLesen {
     const NAME: &'static str = "bank_transaction.get";
-    const DESCRIPTION: &'static str = "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.";
+    const DESCRIPTION: &'static str = "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its question.";
     const KIND: Kind = Kind::Query;
     type Payload = UmsatzId;
     type Output = Abgleich;
@@ -1068,6 +1068,17 @@ pub struct Zugeordnet {
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
     pub posten: Vec<PostenStand>,
+    /// The difference to the Posten the Buchung booked (an exchange difference, a bank fee, a
+    /// Skonto); none when the payment settles the Posten exactly or the rest stays open.
+    pub difference: Option<BookedDifference>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BookedDifference {
+    pub kind: Differenz,
+    pub amount: Betrag,
+    /// The Konto of the difference (the first line booked for it).
+    pub konto: String,
 }
 
 pub(crate) async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, eigene: bool) -> Result<(), Error> {
@@ -1185,6 +1196,7 @@ async fn an_posten(
             umsatz_id: u.umsatz_id,
             buchung_id: id,
             posten: zahlung::staende(ctx, &[p.posten_id]).await?,
+            difference: None,
         });
     }
     let mut extra = vec![];
@@ -1391,6 +1403,16 @@ async fn an_posten(
         }
         t
     };
+    let difference = match (differenz, extra.first()) {
+        (Some(kind @ (Differenz::Kursdifferenz | Differenz::Bankgebuehr | Differenz::Skonto)), Some(z)) => {
+            Some(BookedDifference {
+                kind,
+                amount: (teile.iter().map(|(_, b)| *b).sum::<Betrag>() - betrag).abs(),
+                konto: z.konto.clone(),
+            })
+        }
+        _ => None,
+    };
     let teil: Vec<Teil> = teile.iter().map(|(p, b)| Teil { posten: p, betrag: *b }).collect();
     let text = format!("{} {}", u.name.clone().unwrap_or_default(), u.verwendungszweck)
         .trim()
@@ -1459,6 +1481,7 @@ async fn an_posten(
         umsatz_id: u.umsatz_id,
         buchung_id: g.buchung_id,
         posten: st,
+        difference,
     })
 }
 
@@ -1546,6 +1569,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             umsatz_id: u.umsatz_id,
             buchung_id: id,
             posten: vec![],
+            difference: None,
         });
     }
     if let Some(b) = p.zahlung_buchung_id {
@@ -1584,6 +1608,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             umsatz_id: u.umsatz_id,
             buchung_id: b,
             posten: zahlung::staende(ctx, &posten).await?,
+            difference: None,
         });
     }
     if let Some(v) = p.umbuchung_umsatz_id {
@@ -1636,6 +1661,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             umsatz_id: u.umsatz_id,
             buchung_id: id,
             posten: vec![],
+            difference: None,
         });
     }
     let mut e = p.erfassung.expect("counted above");
@@ -1645,7 +1671,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         // The Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz
         // settles that Posten with the difference as answered.
         e.bezahlt = Some(Bezahlt::NochOffen);
-        let r = erfassung::erfassen(ctx, e, None, None, None).await?;
+        let r = erfassung::erfassen(ctx, e, None, None, None).await.map_err(|e| e.nest("erfassung"))?;
         let id = r.buchung_id.ok_or_else(|| {
             validation(
                 "the capture became a Rückfrage, not a Buchung; answer it first",
@@ -1660,12 +1686,15 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         umsatz_id: u.umsatz_id,
         buchung_id: id,
         posten: vec![],
+        difference: None,
     })
 }
 
 /// Captures a Beleg (or an Eigenbeleg) with the Konto of the Bankkonto as the way and links it.
 async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: String) -> Result<Uuid, Error> {
-    let r = erfassung::erfassen(ctx, e, None, None, Some((konto.clone(), Some(u.bankkonto_id)))).await?;
+    let r = erfassung::erfassen(ctx, e, None, None, Some((konto.clone(), Some(u.bankkonto_id))))
+        .await
+        .map_err(|e| e.nest("erfassung"))?;
     let id = r.buchung_id.ok_or_else(|| {
         validation(
             "the capture became a Rückfrage (a duplicate?), not a Buchung; answer it first",
@@ -1901,7 +1930,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
+    const DESCRIPTION: &'static str = "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = KlaerenPayload;

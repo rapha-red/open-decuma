@@ -1893,7 +1893,7 @@ pub struct Erfassen;
 
 impl Command for Erfassen {
     const NAME: &'static str = "buchung.record";
-    const DESCRIPTION: &'static str = "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
+    const DESCRIPTION: &'static str = "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = Erfassung;

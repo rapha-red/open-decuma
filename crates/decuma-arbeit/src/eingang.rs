@@ -177,7 +177,7 @@ impl Command for WebhookEinliefern {
     const NAME: &'static str = "inbox.deliver_webhook";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str =
-        "A request of the inbound webhook becomes an Einlieferung (the route of the installation only).";
+        "A request of the inbound webhook becomes a delivery (the route of the installation only).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     const SECRET: &'static [&'static str] = &["content"];
@@ -477,6 +477,7 @@ fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
                     &format!("{von} steht nicht in der Liste der erlaubten Absender."),
                 )
                 .into(),
+            next_command: None,
         }]
     } else {
         vec![]
@@ -719,7 +720,7 @@ pub struct EmailEmpfangen;
 impl Command for EmailEmpfangen {
     const NAME: &'static str = "email.receive";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
-    const DESCRIPTION: &'static str = "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.";
+    const DESCRIPTION: &'static str = "A message for the e-mail address of the Mandant (the receiver of the installation only): one delivery with a Beleg per attachment, or a refusal with its reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const SECRET: &'static [&'static str] = &["message"];
     type Payload = EmpfangenPayload;

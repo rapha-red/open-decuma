@@ -171,3 +171,22 @@ impl Rechtsform {
         )
     }
 }
+
+/// The side of a Buchungszeile held as the stored word (`soll`, `haben`), named `debit` and
+/// `credit` on the API: `#[serde(with = "decuma_core::side")]` on a `String` field.
+pub mod side {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(s: &str, ser: S) -> Result<S::Ok, S::Error> {
+        ser.serialize_str(if s == "soll" { "debit" } else { "credit" })
+    }
+
+    /// Accepts both names: stored records keep `soll` and `haben`.
+    pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<String, D::Error> {
+        match String::deserialize(de)?.as_str() {
+            "debit" | "soll" => Ok("soll".into()),
+            "credit" | "haben" => Ok("haben".into()),
+            x => Err(serde::de::Error::custom(format!("side is debit or credit, not {x}"))),
+        }
+    }
+}

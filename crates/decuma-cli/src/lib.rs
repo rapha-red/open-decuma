@@ -329,7 +329,7 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
                 cmd = cmd.arg(
                     Arg::new("rationale")
                         .long("rationale")
-                        .help("Why you issue this Command; stored in the Verlauf"),
+                        .help("Why you issue this Command; stored in the history (Command-Log)"),
                 );
             }
             if e.idempotent {

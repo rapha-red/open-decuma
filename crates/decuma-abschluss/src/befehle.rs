@@ -774,8 +774,19 @@ impl Command for AnlageAnlegen {
             {
                 Behandlung::Anlage
             }
-            _ => verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen)
-                .map_err(|f| frage_fehler(ctx, f, &j))?,
+            _ => verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen).map_err(|f| {
+                // Both answers open: ask them in one refusal, not one per call.
+                if f == Frage::SelbstaendigNutzbar
+                    && verzeichnis::behandeln(ak, w, Some(true), gewuenscht, &j.grenzen) == Err(Frage::WahlDesJahres)
+                {
+                    let (a, b) = (frage_fehler(ctx, f, &j), frage_fehler(ctx, Frage::WahlDesJahres, &j));
+                    let de = |e: &Error| e.message_de.clone().unwrap_or_default();
+                    return err(Code::Validation, format!("{}; and {}", a.message, b.message), format!("{} Außerdem: {}", de(&a), de(&b)))
+                        .next("Give selbstaendig_nutzbar (true or false) and wahl_des_jahres (sofortabzug or sammelposten).")
+                        .next_de("Angeben, ob es selbständig nutzbar ist, und die Wahl des Jahres: Sofortabzug oder Sammelposten");
+                }
+                frage_fehler(ctx, f, &j)
+            })?,
         };
         if matches!(beh, Behandlung::Gwg | Behandlung::Sammelposten) && w.is_none() {
             w = gewuenscht;

@@ -235,7 +235,7 @@ pub struct VerlaufListe;
 
 impl Command for VerlaufListe {
     const NAME: &'static str = "history.list";
-    const DESCRIPTION: &'static str = "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.";
+    const DESCRIPTION: &'static str = "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Verlaufseintrag>;
@@ -272,7 +272,7 @@ pub struct VerlaufLesen;
 
 impl Command for VerlaufLesen {
     const NAME: &'static str = "history.get";
-    const DESCRIPTION: &'static str = "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.";
+    const DESCRIPTION: &'static str = "One entry of the history with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.";
     const KIND: Kind = Kind::Query;
     type Payload = SeqPayload;
     type Output = VerlaufDetail;

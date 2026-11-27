@@ -946,12 +946,12 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             soll(
                 "nr 1",
                 fehlt(&voll, &ohne_anschrift, "erloes_inland_19", true, false),
-                vec!["kunde.strasse".to_string()],
+                vec!["customer.street".to_string()],
             )?;
             soll(
                 "nr 2",
                 fehlt(&absender(false, false), &inland, "erloes_inland_19", true, false),
-                vec!["absender.steuernummer".to_string()],
+                vec!["sender.steuernummer".to_string()],
             )?;
             soll(
                 "nr 5",
@@ -1002,7 +1002,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             soll(
                 "nr 1",
                 fehlt(&voll, &ohne, "erloes_eu_unternehmer", true, false),
-                vec!["kunde.ust_idnr".to_string()],
+                vec!["customer.ust_idnr".to_string()],
             )?;
             soll("nr 2", hinweis("erloes_eu_unternehmer").is_some(), true)?;
             ohne_steuer(r, "erloes_eu_unternehmer")
@@ -1024,7 +1024,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     true,
                     false,
                 ),
-                vec!["kunde.ust_idnr".to_string(), "absender.ust_idnr".to_string()],
+                vec!["customer.ust_idnr".to_string(), "sender.ust_idnr".to_string()],
             )
         }
         "re-ausgang-006" => {

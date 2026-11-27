@@ -894,7 +894,7 @@ pub struct EingangsrechnungListe;
 
 impl Command for EingangsrechnungListe {
     const NAME: &'static str = "incoming_invoice.list";
-    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
+    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open questions per case; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
     const KIND: Kind = Kind::Query;
     type Payload = decuma_commands::liste::Listenabfrage;
     type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;

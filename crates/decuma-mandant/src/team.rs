@@ -489,7 +489,7 @@ pub struct Entziehen;
 impl Command for Entziehen {
     const NAME: &'static str = "access.revoke";
     const ANHALTEN: bool = true;
-    const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.";
+    const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
     type Payload = ZugriffId;

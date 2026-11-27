@@ -845,7 +845,7 @@ pub struct SerieAusfuehren;
 impl Command for SerieAusfuehren {
     const NAME: &'static str = "recurring_invoice.execute";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
-    const DESCRIPTION: &'static str = "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.";
+    const DESCRIPTION: &'static str = "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the question serie_unvollstaendig when it cannot be made.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AusfuehrenPayload;
     type Output = Ausgefuehrt;

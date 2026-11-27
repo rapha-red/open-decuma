@@ -440,6 +440,9 @@ pub struct Error {
     /// ([`Code::next_step`]).
     pub next_step: Option<String>,
     pub next_step_de: Option<String>,
+    /// Fields that complete the refused call when the refusal carries a proposal: merged into its
+    /// payload, the same call goes through (`retry_payload` of a problem).
+    pub retry_payload: Option<serde_json::Value>,
 }
 
 impl Error {
@@ -450,7 +453,23 @@ impl Error {
             message_de: None,
             next_step: None,
             next_step_de: None,
+            retry_payload: None,
         }
+    }
+    /// The fields that complete the refused call ([`Error::retry_payload`]).
+    pub fn retry(mut self, payload: serde_json::Value) -> Self {
+        self.retry_payload = Some(payload);
+        self
+    }
+    /// The retry fields under `key`, for a Command whose payload holds the refused part there.
+    pub fn nest(mut self, key: &str) -> Self {
+        self.retry_payload = self.retry_payload.map(|v| serde_json::json!({ key: v }));
+        self
+    }
+    /// Without retry fields: the caller's payload does not have the refused part's shape.
+    pub fn without_retry(mut self) -> Self {
+        self.retry_payload = None;
+        self
     }
     /// The German text of the message.
     pub fn de(mut self, message: impl Into<String>) -> Self {
@@ -484,12 +503,15 @@ impl Error {
     /// The Command the English next step names, for an agent whatever the language of the text
     /// (`next_command` of a problem): the first word of it that is the name of a registered Command.
     pub fn next_command(&self) -> Option<&'static str> {
-        let namen = BEFEHLE.get()?;
-        self.next_step
-            .as_deref()?
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
-            .find_map(|w| namen.get(w.trim_matches('.')).copied())
+        named_command(self.next_step.as_deref()?)
     }
+}
+
+/// The first word of an English text that is the name of a registered Command.
+pub fn named_command(text: &str) -> Option<&'static str> {
+    let namen = BEFEHLE.get()?;
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+        .find_map(|w| namen.get(w.trim_matches('.')).copied())
 }
 
 /// The refusals the domain crates share: an internal error (its text stays technical), a
@@ -947,6 +969,9 @@ pub struct Warnung {
     /// Stable code, named in the ticket that introduces the warning.
     pub code: String,
     pub text: String,
+    /// The Command the warning names as the way to act on it, whatever the language of the text.
+    #[serde(default)]
+    pub next_command: Option<String>,
 }
 
 impl Ctx {
@@ -973,6 +998,7 @@ impl Ctx {
         self.warnungen.push(Warnung {
             code: code.into(),
             text: self.sprache.pick(en, de).into(),
+            next_command: named_command(en).map(Into::into),
         });
     }
     /// The warnings so far, taken out: a query carries none, so one that collects them from the
@@ -1827,6 +1853,7 @@ fn wiederholt(result: Value, sprache: Sprache) -> Value {
                 "Diese Anfrage kam unter demselben Idempotency-Key schon einmal: das ist das Ergebnis der ersten, nichts wurde erneut ausgeführt.",
             )
             .into(),
+        next_command: None,
     });
     let mut out = result;
     if let Value::Object(map) = &mut out {

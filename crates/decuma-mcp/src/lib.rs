@@ -89,7 +89,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
                 properties["rationale"] =
-                    json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the Verlauf." });
+                    json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the history (Command-Log)." });
                 required = json!(["payload", "rationale"]);
             }
             json!({
@@ -111,7 +111,7 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a rationale, stored in the Verlauf. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a rationale, stored in the history (Command-Log). A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
 
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
@@ -236,7 +236,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         return tool_error(json!({
             "code": "validation",
             "detail": format!("{} needs a rationale", entry.name),
-            "next_step": "Say in rationale why you issue this Command; it is stored in the Verlauf."
+            "next_step": "Say in rationale why you issue this Command; it is stored in the history (Command-Log)."
         }));
     }
     match ruf.rufen(entry.kind, entry.name, payload, begruendung).await {
@@ -253,7 +253,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
                 next = json!("Correct the field named above, as the tool's inputSchema describes it.");
             }
             tool_error(
-                json!({ "code": p.code, "detail": p.detail, "next_step": next, "next_command": p.body["next_command"] }),
+                json!({ "code": p.code, "detail": p.detail, "next_step": next, "next_command": p.body["next_command"], "retry_payload": p.body["retry_payload"] }),
             )
         }
     }

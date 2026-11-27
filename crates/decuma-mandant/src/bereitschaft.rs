@@ -71,6 +71,8 @@ pub struct Bereitschaft {
     /// One sentence: the first missing value, or that nothing is missing.
     #[serde(rename = "next_step")]
     pub naechster_schritt: String,
+    /// The Command that takes the first missing value.
+    pub next_command: Option<String>,
 }
 
 /// (field, missing text en, de, next step en, de)
@@ -79,28 +81,28 @@ const VORANMELDUNG: [(&str, &str, &str, &str, &str); 4] = [
         "steuernummer",
         "The Steuernummer is missing; the Voranmeldung is filed under it.",
         "Die Steuernummer fehlt; unter ihr wird die Voranmeldung abgegeben.",
-        "Enter the Steuernummer.",
+        "Enter the Steuernummer (master_data.set).",
         "Trag die Steuernummer ein.",
     ),
     (
         "finanzamt",
         "The Finanzamt is missing; the Voranmeldung goes to it, and its seat decides the holidays of the deadline.",
         "Das Finanzamt fehlt; an es geht die Voranmeldung, und sein Sitz bestimmt die Feiertage der Frist.",
-        "Enter the Finanzamt.",
+        "Enter the Finanzamt (master_data.set).",
         "Trag das Finanzamt ein.",
     ),
     (
         "besteuerungsart",
         "The Besteuerungsart (soll or ist) for today is missing; it decides in which period a sale counts.",
         "Die Besteuerungsart (Soll oder Ist) für heute fehlt; sie bestimmt, in welchem Zeitraum ein Umsatz zählt.",
-        "Choose the Besteuerungsart.",
+        "Choose the Besteuerungsart (master_data.set_from).",
         "Wähle die Besteuerungsart.",
     ),
     (
         "voranmeldungszeitraum",
         "The Voranmeldungszeitraum (month or quarter) for today is missing; it decides which period you file for.",
         "Der Voranmeldungszeitraum (Monat oder Quartal) für heute fehlt; er bestimmt, für welchen Zeitraum du anmeldest.",
-        "Choose the Voranmeldungszeitraum.",
+        "Choose the Voranmeldungszeitraum (master_data.set_from).",
         "Wähle den Voranmeldungszeitraum.",
     ),
 ];
@@ -111,14 +113,14 @@ const JAHRESABSCHLUSS: [(&str, &str, &str, &str, &str); 2] = [
         "registergericht",
         "The Registergericht is missing; the Jahresabschluss names it in its heading (§ 264 Abs. 1a HGB).",
         "Das Registergericht fehlt; der Jahresabschluss nennt es in seinem Kopf (§ 264 Abs. 1a HGB).",
-        "Enter the Registergericht.",
+        "Enter the Registergericht (master_data.set).",
         "Trag das Registergericht ein.",
     ),
     (
         "registernummer",
         "The Registernummer is missing; the Jahresabschluss names it in its heading (§ 264 Abs. 1a HGB).",
         "Die Registernummer fehlt; der Jahresabschluss nennt sie in seinem Kopf (§ 264 Abs. 1a HGB).",
-        "Enter the Registernummer.",
+        "Enter the Registernummer (master_data.set).",
         "Trag die Registernummer ein.",
     ),
 ];
@@ -144,6 +146,7 @@ async fn jahresabschluss(ctx: &mut Ctx) -> Result<Option<Bereitschaft>, Error> {
         .filter(|(f, ..)| leer(if *f == "registergericht" { &gericht } else { &nummer }))
         .collect();
     Ok(Some(Bereitschaft {
+        next_command: fehlt.first().and_then(|(_, _, _, en, _)| decuma_commands::named_command(en)).map(Into::into),
         meldung: "jahresabschluss".into(),
         abzugeben: true,
         grund: None,
@@ -247,6 +250,7 @@ async fn voranmeldung(ctx: &mut Ctx) -> Result<Bereitschaft, Error> {
             bereit: false,
             fehlend: vec![],
             naechster_schritt: g.into(),
+            next_command: None,
         });
     }
     Ok(bereitschaft(None, &steuernummer, &finanzamt, &heute, s))
@@ -273,7 +277,9 @@ fn bereitschaft(
         ),
         |(_, _, _, en, de)| s.pick(en, de),
     );
+    let next_command = fehlt.first().and_then(|(_, _, _, en, _)| decuma_commands::named_command(en)).map(Into::into);
     Bereitschaft {
+        next_command,
         meldung: "umsatzsteuer_voranmeldung".into(),
         abzugeben: true,
         grund,

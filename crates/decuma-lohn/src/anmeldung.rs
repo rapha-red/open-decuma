@@ -869,7 +869,7 @@ pub struct ZahlBestaetigen;
 
 impl Command for ZahlBestaetigen {
     const NAME: &'static str = "lohnsteuer_anmeldung.confirm_employee_count";
-    const DESCRIPTION: &'static str = "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.";
+    const DESCRIPTION: &'static str = "Answers the question on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlPayload;
     type Output = ZahlBestaetigt;

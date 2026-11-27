@@ -51,7 +51,8 @@ pub enum Markierung {
 #[schemars(rename = "BuchungenZeile")]
 pub struct Zeile {
     pub konto: String,
-    /// "soll" or "haben".
+    /// debit or credit (stored as soll or haben).
+    #[serde(rename = "side", with = "decuma_core::side")]
     pub seite: String,
     #[serde(rename = "amount")]
     pub betrag: Betrag,

@@ -672,6 +672,7 @@ impl Command for Testen {
             warnungen.push(decuma_commands::Warnung {
                 code: code.into(),
                 text: s.pick(&en, &de).into(),
+                next_command: decuma_commands::named_command(&en).map(Into::into),
             })
         };
         if treffer == 0 {
@@ -833,7 +834,7 @@ pub struct EntwurfAusVorgang;
 
 impl Command for EntwurfAusVorgang {
     const NAME: &'static str = "rule.draft_from_case";
-    const DESCRIPTION: &'static str = "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.";
+    const DESCRIPTION: &'static str = "The Kontierungsregel a booked case suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Entwurf;

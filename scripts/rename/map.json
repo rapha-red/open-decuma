@@ -984,5 +984,14 @@
   "zufluss_tag_nach_beschluss": "zufluss_day_after_resolution",
   "entgeltbescheinigung_unvollstaendig": "entgeltbescheinigung_incomplete",
   "restbeitrag_aus_vormonat": "restbeitrag_from_previous_month"
+ },
+ "values": {
+  "seite": {
+   "key": "side",
+   "values": {
+    "soll": "debit",
+    "haben": "credit"
+   }
+  }
  }
 }

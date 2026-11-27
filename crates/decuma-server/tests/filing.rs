@@ -1690,7 +1690,7 @@ async fn attention_ranks_by_urgency_and_names_the_next_command() {
         ],
         "{a}"
     );
-    assert!(items[0]["needs_person"].as_str().unwrap().contains("Hash"), "{a}");
+    assert!(items[0]["person_reason"].as_str().unwrap().contains("Hash") && items[0]["needs_person"] == true, "{a}");
     assert_eq!(
         (items[2]["amount"].as_str(), items[3]["count"].as_i64()),
         (Some("190.00"), Some(1)),

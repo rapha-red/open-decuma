@@ -505,7 +505,7 @@ async fn mandatory_content_per_kind() {
             json!({ "customer_id": ohne, "leistungsdatum": "2026-03-02", "positionen": [{ "produkt_id": p }] }),
         )
         .await;
-    assert_eq!(e["missing"][0]["feld"], "kunde.strasse");
+    assert_eq!(e["missing"][0]["feld"], "customer.street");
     let (s, f) = i
         .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;

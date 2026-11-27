@@ -1805,7 +1805,7 @@ pub struct BankumsaetzeBuchungstagFestlegen;
 
 impl Command for BankumsaetzeBuchungstagFestlegen {
     const NAME: &'static str = "bank_transaction.set_posting_date";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.";
+    const DESCRIPTION: &'static str = "Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchungstagFestlegung;
     type Output = VorgelegtEntschieden;
@@ -1866,7 +1866,7 @@ pub struct BankimportAnfangsdatumFestlegen;
 
 impl Command for BankimportAnfangsdatumFestlegen {
     const NAME: &'static str = "bank_import.set_start_date";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).";
+    const DESCRIPTION: &'static str = "Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one question buchungstag_fehlt).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnfangsdatumFestlegung;
     type Output = VorgelegtEntschieden;
@@ -2010,7 +2010,7 @@ pub struct BankumsaetzeVorgelegtEntscheiden;
 
 impl Command for BankumsaetzeVorgelegtEntscheiden {
     const NAME: &'static str = "bank_transaction.decide_held_back";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.";
+    const DESCRIPTION: &'static str = "Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the question needs an answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VorgelegtEntscheidung;
     type Output = VorgelegtEntschieden;

@@ -145,6 +145,7 @@ pub fn problem(e: &Error, sprache: Sprache, web: bool) -> Response {
         "detail": detail,
         "next_step": next_step,
         "next_command": e.next_command(),
+        "retry_payload": e.retry_payload,
     });
     (
         s,
@@ -457,7 +458,8 @@ pub fn openapi(registry: &Registry) -> Value {
                 "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "second_factor_required", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
                 "detail": { "type": "string", "description": "What is wrong." },
                 "next_step": { "type": "string", "description": "What to do next." },
-                "next_command": { "type": ["string", "null"], "description": "The Command the next step names, whatever the language of next_step." }
+                "next_command": { "type": ["string", "null"], "description": "The Command the next step names, whatever the language of next_step." },
+                "retry_payload": { "type": ["object", "null"], "description": "Fields that complete the refused call when the refusal carries a proposal: merged into its payload, the same call goes through." }
             }
         }),
     );
