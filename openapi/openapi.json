@@ -2547,6 +2547,15 @@
               "null"
             ]
           },
+          "first_fiscal_year_start": {
+            "default": null,
+            "description": "The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before\nit are not listed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kuenstler_entgelte_vorjahr": {
             "default": null,
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -4633,6 +4642,15 @@
         "properties": {
           "pflicht": {
             "type": "string"
+          },
+          "year": {
+            "default": null,
+            "description": "The year of the calendar, as for `obligation.set_aside`.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -20767,6 +20785,21 @@
               "$ref": "#/components/schemas/KalenderEintrag"
             },
             "type": "array"
+          },
+          "first_fiscal_year_start": {
+            "description": "The start of the first Geschäftsjahr of a Kapitalgesellschaft: as stated with\n`obligation.set_inputs`, else the earliest day of the Gründung. Duties of a Geschäftsjahr ending\nbefore it are not listed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_fiscal_year_start_question": {
+            "description": "Asked while that start is not known; until it is answered every year's duties are listed.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "year": {
             "format": "int32",
@@ -43208,6 +43241,15 @@
           },
           "reason": {
             "type": "string"
+          },
+          "year": {
+            "default": null,
+            "description": "The year of the calendar; Feststellung and Offenlegung are set aside for its year before\nonly. Default the current year.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [

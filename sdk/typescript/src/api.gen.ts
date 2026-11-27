@@ -9438,6 +9438,13 @@ export interface components {
              * @default null
              */
             erloese_nichtunternehmer_eu?: string | number | null;
+            /**
+             * Format: date
+             * @description The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before
+             *     it are not listed.
+             * @default null
+             */
+            first_fiscal_year_start?: string | null;
             /** @default null */
             kuenstler_entgelte_vorjahr?: string | number | null;
             /**
@@ -10133,6 +10140,12 @@ export interface components {
         };
         AufnehmenPayload: {
             pflicht: string;
+            /**
+             * Format: int32
+             * @description The year of the calendar, as for `obligation.set_aside`.
+             * @default null
+             */
+            year?: number | null;
         };
         AusBelegOut: {
             notices: components["schemas"]["HinweisOut"][];
@@ -14842,6 +14855,11 @@ export interface components {
             hinzurechnung_8_nr_1: string | number;
             hinzurechnung_8_nr_5: string | number;
             kuerzung_gewerbeverlust: string | number;
+            /**
+             * @description § 9 Nr. 5 GewStG: the Kürzung of the year and the Zuwendungsvortrag left (no line; the
+             *     Finanzamt computes them).
+             */
+            kuerzung_zuwendungen: string | number;
             kuerzungen: string | number;
             markers: components["schemas"]["ErtragsteuerMarkierung"][];
             massgebender_gewerbeertrag: string | number;
@@ -14851,6 +14869,7 @@ export interface components {
             steuer?: string | number | null;
             steuermessbetrag: string | number;
             summe_finanzierungsanteile: string | number;
+            verbleibender_zuwendungsvortrag: string | number;
         };
         Gewerbesteuer: {
             freibetrag: string | number;
@@ -15522,6 +15541,15 @@ export interface components {
             /** @description The amounts answered for the year before. */
             angaben_vorjahr: components["schemas"]["AngabenPayload"];
             eintraege: components["schemas"]["KalenderEintrag"][];
+            /**
+             * Format: date
+             * @description The start of the first Geschäftsjahr of a Kapitalgesellschaft: as stated with
+             *     `obligation.set_inputs`, else the earliest day of the Gründung. Duties of a Geschäftsjahr ending
+             *     before it are not listed.
+             */
+            first_fiscal_year_start?: string | null;
+            /** @description Asked while that start is not known; until it is answered every year's duties are listed. */
+            first_fiscal_year_start_question?: string | null;
             /** Format: int32 */
             year: number;
         };
@@ -22963,6 +22991,13 @@ export interface components {
             /** @description `id` of the entry. */
             pflicht: string;
             reason: string;
+            /**
+             * Format: int32
+             * @description The year of the calendar; Feststellung and Offenlegung are set aside for its year before
+             *     only. Default the current year.
+             * @default null
+             */
+            year?: number | null;
         };
         ZuruecknehmenPayload: {
             /**
