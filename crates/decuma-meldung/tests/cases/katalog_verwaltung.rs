@@ -910,7 +910,9 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
                         );
                         pruefe(&ab, soll_, &mut diff);
                     }
-                    Some(3) if satz("A", tag("2026-07-15")).is_some() => diff.push("the earlier Merkmal is read".into()),
+                    Some(3) if satz("A", tag("2026-07-15")).is_some() => {
+                        diff.push("the earlier Merkmal is read".into())
+                    }
                     Some(4) if satz("B", tag("2027-06-30")) != Some(Betrag::from(8)) => {
                         diff.push("an informal notice changed the Merkmal".into())
                     }

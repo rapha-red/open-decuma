@@ -142,11 +142,11 @@ pub(crate) async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> 
         .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     // The version of the Veranlagungszeitraum (§ 23 Abs. 1 KStG: the rate falls from 2028), never the
     // newest one before it.
-    let v = decuma_buchhaltung::regeln::version(ctx, "abschluss", "ertragsteuern", tag).await.ok();
+    let v = decuma_buchhaltung::regeln::version(ctx, "abschluss", "ertragsteuern", tag)
+        .await
+        .ok();
     v.and_then(|v| {
-        v.inhalt
-            .iter()
-            .find(|e| e["schluessel"] == "koerperschaftsteuer")?["prozent"]
+        v.inhalt.iter().find(|e| e["schluessel"] == "koerperschaftsteuer")?["prozent"]
             .as_str()?
             .parse()
             .ok()

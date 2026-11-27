@@ -448,7 +448,9 @@ pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Val
     for mut e in nachtrag {
         let o = e.as_object_mut();
         let vor = o.as_ref().and_then(|o| o.get("vor").cloned());
-        let ersetzt = o.as_ref().is_some_and(|o| o.get(SUPERSEDES) == Some(&Value::Bool(true)));
+        let ersetzt = o
+            .as_ref()
+            .is_some_and(|o| o.get(SUPERSEDES) == Some(&Value::Bool(true)));
         if let Some(o) = o {
             o.remove("vor");
             o.remove(SUPERSEDES);
@@ -491,7 +493,13 @@ fn nachtraege_pruefen(versionen: &[Version], out: &mut Vec<String>) {
             && b.gueltig_ab <= a.gueltig_bis.unwrap_or(NaiveDate::MAX)
     };
     for v in versionen.iter().filter(|v| !v.kennung.contains(NACHTRAG)) {
-        for e in v.inhalt.as_array().into_iter().flatten().filter(|e| e.get(SUPERSEDES).is_some()) {
+        for e in v
+            .inhalt
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| e.get(SUPERSEDES).is_some())
+        {
             out.push(format!(
                 "{}: entry {}: only a Nachtrag supersedes an entry",
                 v.datei,
@@ -521,7 +529,10 @@ fn nachtraege_pruefen(versionen: &[Version], out: &mut Vec<String>) {
             let s = e["schluessel"].as_str().unwrap_or_default();
             if e.get(SUPERSEDES).is_some() {
                 if e[SUPERSEDES] != Value::Bool(true) || e.get("ergaenzt").is_some() {
-                    out.push(format!("{}: entry {s}: supersedes is true and stands without ergaenzt", n.datei));
+                    out.push(format!(
+                        "{}: entry {s}: supersedes takes true and never stands with ergaenzt",
+                        n.datei
+                    ));
                 } else if !vorher.iter().any(|b| b["schluessel"] == e["schluessel"]) {
                     out.push(format!("{}: entry {s} supersedes an entry {basis} has not", n.datei));
                 }

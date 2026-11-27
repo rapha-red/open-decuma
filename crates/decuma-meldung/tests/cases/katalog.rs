@@ -1486,7 +1486,10 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             .ok_or(format!("no Kategorie {satz}"))?;
         let gebuehr = kat["payment_or_platform_fee"] == true;
         if gebuehr != v.leistungsart.as_deref().is_some_and(|l| l.starts_with("Gebühr")) {
-            return Err(format!("Kategorie {satz}: fee flag {gebuehr} against the kind of supply {:?}", v.leistungsart));
+            return Err(format!(
+                "Kategorie {satz}: fee flag {gebuehr} against the kind of supply {:?}",
+                v.leistungsart
+            ));
         }
         return match decuma_buchhaltung::zahlungsdienstleister::gebuehr_satz_pruefen(
             1,

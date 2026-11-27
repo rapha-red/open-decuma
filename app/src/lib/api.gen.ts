@@ -20306,8 +20306,9 @@ export interface components {
             /** @description The Religionsgemeinschaft that levies the Kirchensteuer; only with Kirchensteuer. */
             religionsgemeinschaft?: string | null;
             /**
-             * @description The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a
-             *     short name only with a WKN or ISIN, Rn. 46), and its address.
+             * @description The company (Schuldner der Kapitalerträge): the stored name of the Mandant, also a usual
+             *     short name without the legal form (Muster II, BMF vom 16.05.2025 Rn. 46; the WKN or ISIN of
+             *     Rn. 7 and 64 is for Muster I and III), and its address.
              */
             schuldner: string;
             schuldner_anschrift: string;

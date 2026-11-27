@@ -35535,7 +35535,7 @@
             ]
           },
           "schuldner": {
-            "description": "The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a\nshort name only with a WKN or ISIN, Rn. 46), and its address.",
+            "description": "The company (Schuldner der Kapitalerträge): the stored name of the Mandant, also a usual\nshort name without the legal form (Muster II, BMF vom 16.05.2025 Rn. 46; the WKN or ISIN of\nRn. 7 and 64 is for Muster I and III), and its address.",
             "type": "string"
           },
           "schuldner_anschrift": {

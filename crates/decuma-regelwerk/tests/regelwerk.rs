@@ -124,9 +124,15 @@ fn a_nachtrag_only_adds() {
     // supersedes (amendment fix26): replaces the entry of its schluessel as read, only one that exists.
     let e = mit("[[eintrag]]\nschluessel = \"a\"\nsupersedes = true\nwert = 5\n");
     assert!(pruefen(&e).is_empty(), "{:?}", pruefen(&e));
-    assert_eq!(&decuma_regelwerk::inhalte(&e)[0].3, &json!([{ "schluessel": "a", "wert": 5 }]));
+    assert_eq!(
+        &decuma_regelwerk::inhalte(&e)[0].3,
+        &json!([{ "schluessel": "a", "wert": 5 }])
+    );
     let f = pruefen(&mit("[[eintrag]]\nschluessel = \"z\"\nsupersedes = true\nwert = 5\n"));
-    assert!(f.iter().any(|x| x.contains("entry z supersedes an entry f has not")), "{f:?}");
+    assert!(
+        f.iter().any(|x| x.contains("entry z supersedes an entry f has not")),
+        "{f:?}"
+    );
     let mut base = mit("");
     base[0].text.push_str("supersedes = true\n");
     assert!(pruefen(&base).iter().any(|x| x.contains("only a Nachtrag supersedes")));
