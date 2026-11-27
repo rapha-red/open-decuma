@@ -3,7 +3,7 @@
 // Each has its own Commands; this module reads them into one shape.
 import { command, query } from './api'
 
-export const ARTEN = ['ust', 'kst', 'gewst', 'euer', 'ebilanz'] as const
+export const ARTEN = ['ust', 'kst', 'gewst', 'euer', 'ebilanz', 'feststellung'] as const
 export type Art = (typeof ARTEN)[number]
 const NAMEN: Record<Art, string> = {
   ust: 'umsatzsteuererklaerung',
@@ -11,10 +11,11 @@ const NAMEN: Record<Art, string> = {
   gewst: 'gewerbesteuererklaerung',
   euer: 'euer',
   ebilanz: 'ebilanz',
+  feststellung: 'feststellungserklaerung',
 }
 /** `kst-2026` is the Körperschaftsteuererklärung of 2026. */
 export function jahrMeldung(id: string): { art: Art; jahr: number } | null {
-  const m = /^(ust|kst|gewst|euer|ebilanz)-(\d{4})$/.exec(id)
+  const m = /^(ust|kst|gewst|euer|ebilanz|feststellung)-(\d{4})$/.exec(id)
   return m ? { art: m[1] as Art, jahr: Number(m[2]) } : null
 }
 
@@ -49,6 +50,8 @@ export type Sicht = {
   abgegeben: { version: number; weg: string; transferticket: string | null; transmitted_on: string | null }[]
   /** The warnings of the reading (for example buchfuehrungsgrenze_ueberschritten of the EÜR). */
   warnungen: Warnung[]
+  /** Feststellungserklärung only: the Gesellschafter with their number. */
+  gesellschafter: { nr: number; gesellschafter_id: string; name: string }[]
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,6 +83,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
       kontrollen: [],
       abgegeben: r.transmitted,
       warnungen: r.warnings ?? [],
+      gesellschafter: [],
     }
   }
   return {
@@ -104,6 +108,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     abgegeben: r.transmitted,
     kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
     warnungen: r.warnings ?? [],
+    gesellschafter: art === 'feststellung' ? (r.bericht?.gesellschafter ?? []) : [],
   }
 }
 
@@ -128,9 +133,9 @@ export async function uebermitteln(art: Art, jahr: number): Promise<{ blatt: Bla
 export const vermerken = (art: Art, jahr: number, transferticket: string) => run(`${NAMEN[art]}.mark_as_transmitted`, { year: jahr, transferticket })
 export const extern = (art: Art, jahr: number, transferticket: string, uebermittelt_am: string) => run(`${NAMEN[art]}.record_external`, { year: jahr, transferticket, transmitted_on: uebermittelt_am })
 export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknown, grund: string) =>
-  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], year: jahr, zeile, wert, reason: grund })
+  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung', feststellung: 'feststellungserklaerung' }[art], year: jahr, zeile, wert, reason: grund })
 /** What `filing.set_input` takes as true or false instead of an amount. */
-export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'einlagen_paid_by_year_end', 'steuerfrei']
+export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'einlagen_paid_by_year_end', 'steuerfrei', 'gesellschafterwechsel', 'ergaenzungsbilanz']
 
 /** Rückfragen of the EÜR answered by a choice (home office, car); a Betrieb other than the main one suffixes its id. */
 const AUSWAHL: Record<string, string[]> = {
@@ -145,3 +150,6 @@ export const auswahl = (schluessel: string): string[] | undefined => AUSWAHL[sch
 
 /** Line 8 of the Anlage EÜR is the code of the Einkunftsart (2 Gewerbebetrieb, 3 selbständige Arbeit), no amount. */
 export const einkunftsart = (art: Art, z: { nr: number | null; wert: string | null }) => (art === 'euer' && z.nr === 8 && z.wert !== null ? Number(z.wert) : null)
+
+/** Feststellungserklärung: the share of the Messbetrag is a percentage, no amount. */
+export const prozent = (z: { schluessel: string }) => z.schluessel.endsWith('.prozent')

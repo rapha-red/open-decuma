@@ -380,6 +380,9 @@ fn bilanz_pruefen(seite: &str, ist: &BTreeMap<String, (Betrag, Betrag, String)>,
 }
 
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    if s(f, "id").is_some_and(|id| id.starts_with("ja-fest-")) {
+        return crate::katalog_feststellung::fall(f);
+    }
     if let Some(x) = crate::katalog_jahreserklaerung::fall(r, f) {
         return x;
     }

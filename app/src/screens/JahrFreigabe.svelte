@@ -8,7 +8,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { geld } from '../lib/buch'
   import { toast } from '../lib/toast.svelte'
-  import { jahrMeldung, einkunftsart, sichtLesen, freigeben, uebermitteln, vermerken, extern, type Sicht, type Blattzeile, type Warnung } from '../lib/jahr'
+  import { jahrMeldung, einkunftsart, prozent, sichtLesen, freigeben, uebermitteln, vermerken, extern, type Sicht, type Blattzeile, type Warnung } from '../lib/jahr'
   import type { Key } from '../lib/strings'
   import Crumbs from '../lib/Crumbs.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -152,7 +152,7 @@
       <section>
         <h2 class="label"><span>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         <ul class="vals">
-          {#each m.zeilen.filter((z) => z.wert !== null) as z (z.schluessel)}<li><span>{z.text}</span><span class="num">{einkunftsart(j.art, z) ? t(`je.euer.art.${einkunftsart(j.art, z)}` as Key) : geld(z.wert)}</span></li>{/each}
+          {#each m.zeilen.filter((z) => z.wert !== null) as z (z.schluessel)}<li><span>{z.text}</span><span class="num">{prozent(z) ? t('je.prozent', { wert: (z.wert ?? '').replace('.', ',') }) : einkunftsart(j.art, z) ? t(`je.euer.art.${einkunftsart(j.art, z)}` as Key) : geld(z.wert)}</span></li>{/each}
           {#if ergebnis}<li class="summe"><span>{t(j.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen')}</span><span class="num hero" data-testid="ergebnis">{ergebnis}</span></li>{/if}
         </ul>
       </section>

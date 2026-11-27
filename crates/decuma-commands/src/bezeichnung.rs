@@ -473,6 +473,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Geschäftspartner importiert",
     ),
     (
+        "feststellungserklaerung.mark_as_transmitted",
+        "Feststellungserklärung recorded as transmitted",
+        "Feststellungserklärung als übermittelt vermerkt",
+    ),
+    (
+        "feststellungserklaerung.record_external",
+        "Feststellungserklärung filed elsewhere recorded",
+        "Feststellungserklärung als extern abgegeben erfasst",
+    ),
+    (
+        "feststellungserklaerung.release",
+        "Feststellungserklärung released",
+        "Feststellungserklärung freigegeben",
+    ),
+    (
+        "feststellungserklaerung.transmit",
+        "Transmission of the Feststellungserklärung begun",
+        "Übermittlung der Feststellungserklärung begonnen",
+    ),
+    (
         "gesellschafter.create",
         "Gesellschafter added",
         "Gesellschafter angelegt",
@@ -824,6 +844,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("session.end_all", "All sessions ended", "Alle Sitzungen beendet"),
     ("session.sign_in", "Signed in", "Angemeldet"),
     ("session.end", "Session ended", "Sitzung beendet"),
+    (
+        "sonderbereich.record",
+        "Sonderbereich entry recorded",
+        "Eintrag im Sonderbereich erfasst",
+    ),
+    (
+        "sonderbereich.cancel",
+        "Sonderbereich entry cancelled",
+        "Eintrag im Sonderbereich storniert",
+    ),
     (
         "sondervorauszahlung.record",
         "Sondervorauszahlung recorded",
