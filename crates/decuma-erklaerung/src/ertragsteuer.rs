@@ -146,9 +146,12 @@ pub struct Eingaben {
     pub umsaetze: Betrag,
     pub loehne: Betrag,
     pub beteiligungen: Vec<Beteiligung>,
-    /// Angaben: Investitionsabzugsbetrag (+ formed, - dissolved), Einlagen of the year, other
-    /// tax-free income, the person's own amount on the flag of a verdeckte Gewinnausschüttung.
-    pub investitionsabzug: Betrag,
+    /// Angaben: Investitionsabzugsbeträge deducted in the year (§ 7g Abs. 1 EStG) and added back in
+    /// the year of acquisition (§ 7g Abs. 2 Satz 1 EStG), both as positive amounts; Einlagen of the
+    /// year, other tax-free income, the person's own amount on the flag of a verdeckte
+    /// Gewinnausschüttung.
+    pub investitionsabzug_deducted: Betrag,
+    pub investitionsabzug_added_back: Betrag,
     pub einlagen: Betrag,
     pub steuerfrei: Betrag,
     pub vga: Betrag,
@@ -230,8 +233,23 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
     )];
     let mut rueckfragen = vec![];
     let mut markierungen = vec![];
-    if !e.investitionsabzug.is_zero() {
-        zeilen.push(z("investitionsabzug", 9, "§ 7g EStG", Angabe, e.investitionsabzug));
+    if !e.investitionsabzug_deducted.is_zero() {
+        zeilen.push(z(
+            "investitionsabzug_deducted",
+            9,
+            "§ 7g Abs. 1 EStG",
+            Angabe,
+            -e.investitionsabzug_deducted,
+        ));
+    }
+    if !e.investitionsabzug_added_back.is_zero() {
+        zeilen.push(z(
+            "investitionsabzug_added_back",
+            9,
+            "§ 7g Abs. 2 Satz 1 EStG",
+            Angabe,
+            e.investitionsabzug_added_back,
+        ));
     }
     if !e.vga_ausloeser.is_empty() || !e.vga.is_zero() {
         markierungen.push(Markierung {
@@ -307,7 +325,9 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
             dividenden - kuerzung_8b,
         ));
     }
-    let summe = e.jahresueberschuss + e.investitionsabzug + e.vga - e.einlagen - e.steuerfrei
+    let summe = e.jahresueberschuss - e.investitionsabzug_deducted + e.investitionsabzug_added_back + e.vga
+        - e.einlagen
+        - e.steuerfrei
         + e.koerperschaftsteuer
         + e.solidaritaetszuschlag
         + e.gewerbesteuer
