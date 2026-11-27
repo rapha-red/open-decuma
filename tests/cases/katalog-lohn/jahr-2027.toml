@@ -1,0 +1,52 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/jahr-2027.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-2027-001"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Sachbezugswerte 2027“"
+norm = "§ 2 Abs. 1 und 3 SvEV in der Fassung der Siebzehnten Änderungsverordnung vom 26.10.2026 (BGBl. 2026 I Nr. 324); § 8 Abs. 2 Satz 6 EStG"
+gegeben = { jahr = 2027, arbeitnehmer = { alter = 30, auszubildender = false, unterkunft = "allein, nicht im Haushalt des Arbeitgebers" }, abrechnung = { zeitraum = "2027-01", tage = 30, sachbezug = ["freie Verpflegung", "freie Unterkunft"] } }
+erwartet = { sachbezug_verpflegung = "355.00", sachbezug_unterkunft = "289.00", sachbezug_summe = "644.00", steuer_und_beitragspflichtig = "644.00" }
+
+[[fall]]
+id = "lohn-2027-002"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Sachbezugswerte 2027“, Beispiel"
+norm = "§ 2 Abs. 1, 3 Satz 2 Nr. 2 und Abs. 6 SvEV in der Fassung ab 01.01.2027"
+gegeben = { jahr = 2027, arbeitnehmer = { alter = 19, auszubildender = true, unterkunft = "allein, nicht im Haushalt des Arbeitgebers" }, abrechnung = { zeitraum = "2027-01", eintritt = "2027-01-22", tage = 10, sachbezug = ["freie Verpflegung", "freie Unterkunft"] } }
+erwartet = { tageswert_verpflegung = "11.83", tageswert_unterkunft = "9.63", tageswert_unterkunft_vermindert = "8.19", sachbezug_verpflegung = "118.30", sachbezug_unterkunft = "81.90", sachbezug_summe = "200.20" }
+
+[[fall]]
+id = "lohn-2027-003"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitte „Beitragssätze 2027“ und „Folgen für die Software“"
+norm = "§§ 1, 2 BVV; § 241 SGB V; § 55 Abs. 1 und 3 SGB XI; § 158 SGB VI; § 341 Abs. 2 SGB III; § 360 SGB III; § 7 AAG"
+gegeben = { jahr = 2027, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = false, kinder_unter_25 = 1 }, abrechnung = { zeitraum = "2027-01", sozialversicherungstage = 30, arbeitsentgelt = "4000.00" } }
+erwartet = { beitraege = [{ zweig = "Krankenversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "292.00", arbeitgeber = "292.00" }, { zweig = "Zusatzbeitrag", bemessungsgrundlage = "4000.00", arbeitnehmer = "58.00", arbeitgeber = "58.00" }, { zweig = "Rentenversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "372.00", arbeitgeber = "372.00" }, { zweig = "Arbeitslosenversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "52.00", arbeitgeber = "52.00" }, { zweig = "Pflegeversicherung", bemessungsgrundlage = "4000.00", arbeitnehmer = "72.00", arbeitgeber = "72.00" }, { zweig = "Umlage U1", bemessungsgrundlage = "4000.00", arbeitnehmer = "0.00", arbeitgeber = "80.00" }, { zweig = "Umlage U2", bemessungsgrundlage = "4000.00", arbeitnehmer = "0.00", arbeitgeber = "20.00" }, { zweig = "Insolvenzgeldumlage", bemessungsgrundlage = "4000.00", arbeitnehmer = "0.00", arbeitgeber = "6.00" }], summe_arbeitnehmer = "846.00", summe_arbeitgeber_beitraege = "846.00", summe_umlagen = "106.00", an_die_einzugsstelle = "1798.00" }
+
+[[fall]]
+id = "lohn-2027-004"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Anwendung“, Beispiel zur Pflegeversicherung"
+norm = "§ 55 Abs. 2 und 3 SGB XI (geltende Fassung und Regierungsentwurf Pflegeneuordnungsgesetz, Bundesratsdrucksache 587/26 (neu)); §§ 1, 2 BVV"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, arbeitgeber = { sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2027-01", sozialversicherungstage = 30, arbeitsentgelt = "7000.00" }, regeldaten_pflegeversicherung_2027 = "Zuschlag und Bemessungsgrenze nicht endgültig" }
+
+[[fall]]
+id = "lohn-2027-005"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitte „Programmablaufplan 2027“ und „Nachprüfung am 27.11.2026“"
+norm = "§ 39b Abs. 6 EStG; Entwurf des BMF-Schreibens zum PAP 2027, Stand 8.10.2026 („rechtlich nicht verbindlich“)"
+erwartet_ablehnung = true
+gegeben = { jahr = 2027, arbeitnehmer = { steuerklasse = 1 }, abrechnung = { zeitraum = "2027-01", arbeitsentgelt = "3750.00" }, regeldaten_lohnsteuer_2027 = "nur Entwurf vom 08.10.2026" }
+
+[[fall]]
+id = "lohn-2027-006"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Midijob 2027“"
+norm = "§ 20 Abs. 2 und 2a SGB IV in der Fassung ab 01.01.2027; § 8 Abs. 1a SGB IV"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, abrechnung = { zeitraum = "2027-01", arbeitsentgelt = "1000.00" }, regeldaten_faktor_f_2027 = "nicht veröffentlicht" }
+
+[[fall]]
+id = "lohn-2027-007"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Minijob 2027“"
+norm = "§ 249b Satz 1 SGB V in der Fassung ab 01.01.2027; § 40a Abs. 2 EStG (geltende Fassung und Regierungsentwurf Einkommensteuerreformgesetz 2027)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, arbeitgeber = { art = "gewerblicher Arbeitgeber", pauschsteuer_traegt = "Arbeitgeber" }, arbeitnehmer = { krankenversicherung = "gesetzlich" }, abrechnung = { zeitraum = "2027-01", arbeitsentgelt = "500.00" } }

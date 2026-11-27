@@ -57,3 +57,13 @@ herleitung = "Not expressible: the product has no input for a Betriebsprüfung; 
 id = "lohn-sv-023"
 urteil = "nicht_vergleichbar"
 herleitung = "Needs the stored runs and the day of each Beitragsnachweis (database); the server test lohn::beitragsschaetzung_restbeitrag checks the estimate, the Restbeitrag of the previous month and their sum on the Beitragsnachweis (sv_meldung.list)."
+
+[[abweichung]]
+id = "lohn-2027-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the run pays no Sachbezüge (payroll.unsupported lists sachbezuege); the Sachbezugswerte 2027 become their own rule set when Sachbezüge are an input of a run (kb lohn/werte-2027.md, Folgen für die Software)."
+
+[[abweichung]]
+id = "lohn-2027-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the run pays no Sachbezüge (payroll.unsupported lists sachbezuege); the Teilmonat and the Abschlag for Auszubildende are built with them."

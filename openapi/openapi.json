@@ -6382,6 +6382,13 @@
           "beitragsgruppe": {
             "type": "string"
           },
+          "open_parts": {
+            "description": "Branches a value not final yet would change: no line, the refusal names the value.",
+            "items": {
+              "$ref": "#/components/schemas/OpenPart"
+            },
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/SvZeile"
@@ -6426,7 +6433,8 @@
         },
         "required": [
           "rows",
-          "beitragsgruppe"
+          "beitragsgruppe",
+          "open_parts"
         ],
         "type": "object"
       },
@@ -27879,6 +27887,13 @@
               "number"
             ]
           },
+          "open_parts": {
+            "description": "Parts a value not final yet would change: 0.00, the totals too; the refusal names the value.",
+            "items": {
+              "$ref": "#/components/schemas/OpenPart"
+            },
+            "type": "array"
+          },
           "pauschsteuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -27946,7 +27961,8 @@
           "an_die_minijob_zentrale",
           "gesamtkosten",
           "beitragsgruppe",
-          "personengruppe"
+          "personengruppe",
+          "open_parts"
         ],
         "type": "object"
       },
@@ -28212,6 +28228,13 @@
             },
             "type": "array"
           },
+          "open_parts": {
+            "description": "Parts a value not final yet would change, per person: not computed (0.00), and the month is\nneither posted nor announced while one is open; a Beitragsnachweis is stated only for an\nEinzugsstelle without one.",
+            "items": {
+              "$ref": "#/components/schemas/OpenPart"
+            },
+            "type": "array"
+          },
           "ueber_versicherungspflichtgrenze": {
             "description": "Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while\ngesetzlich pflichtversichert (warning; the status is not changed).",
             "items": {
@@ -28227,7 +28250,8 @@
           "beitragsnachweise",
           "lohnsteuer_anmeldung",
           "buchungen",
-          "ueber_versicherungspflichtgrenze"
+          "ueber_versicherungspflichtgrenze",
+          "open_parts"
         ],
         "type": "object"
       },
@@ -29199,6 +29223,50 @@
           "eines_von"
         ],
         "type": "string"
+      },
+      "OpenPart": {
+        "description": "A part of a run that a value not final yet would change: not computed, with the refusal that\nnames the value.",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "message_de": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_step_de": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "part": {
+            "description": "What is not computed (Lohnsteuer, Pflegeversicherung, ...).",
+            "type": "string"
+          },
+          "person": {
+            "description": "The Personalnummer, in a month run.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "part",
+          "message"
+        ],
+        "type": "object"
       },
       "OpeningBalanceSheet": {
         "description": "The fields every report result carries.",

@@ -10719,6 +10719,8 @@ export interface components {
         };
         Beitraege: {
             beitragsgruppe: string;
+            /** @description Branches a value not final yet would change: no line, the refusal names the value. */
+            open_parts: components["schemas"]["OpenPart"][];
             rows: components["schemas"]["SvZeile"][];
             zuschuss?: components["schemas"]["Zuschuss"] | null;
             /**
@@ -17908,6 +17910,8 @@ export interface components {
             gesamtkosten: string | number;
             insolvenzgeldumlage: string | number;
             krankenversicherung_pauschal: string | number;
+            /** @description Parts a value not final yet would change: 0.00, the totals too; the refusal names the value. */
+            open_parts: components["schemas"]["OpenPart"][];
             pauschsteuer: string | number;
             personengruppe: string;
             rentenversicherung_arbeitgeber: string | number;
@@ -18007,6 +18011,12 @@ export interface components {
                 string,
                 string | number
             ][];
+            /**
+             * @description Parts a value not final yet would change, per person: not computed (0.00), and the month is
+             *     neither posted nor announced while one is open; a Beitragsnachweis is stated only for an
+             *     Einzugsstelle without one.
+             */
+            open_parts: components["schemas"]["OpenPart"][];
             /**
              * @description Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
              *     gesetzlich pflichtversichert (warning; the status is not changed).
@@ -18344,6 +18354,23 @@ export interface components {
         };
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
+        /**
+         * @description A part of a run that a value not final yet would change: not computed, with the refusal that
+         *     names the value.
+         */
+        OpenPart: {
+            message: string;
+            message_de?: string | null;
+            next_step?: string | null;
+            next_step_de?: string | null;
+            /** @description What is not computed (Lohnsteuer, Pflegeversicherung, ...). */
+            part: string;
+            /**
+             * Format: uint32
+             * @description The Personalnummer, in a month run.
+             */
+            person?: number | null;
+        };
         /** @description The fields every report result carries. */
         OpeningBalanceSheet: {
             aktiva: components["schemas"]["Knoten"][];
