@@ -130,7 +130,16 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
     let e = f.get("erwartet").unwrap_or(&leer);
     let jahr = g.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar") || f.get("erwartet_ablehnung").is_some();
-    let Some(r) = regeln(jahr) else {
+    // ja-steuer-030 reads the Mindestbesteuerung and the rates of 2028 (abschluss ertragsteuern 2028); the
+    // entries of abschluss erklaerung (additions, Zuwendungen) take no part with its given facts, and their
+    // version ends in 2026, so the case takes the last one (the product refuses the return of 2028 until a
+    // version of erklaerung covers it).
+    let r = match id {
+        "ja-steuer-030" => Saetze::aus(&abschluss("ertragsteuern", jahr).unwrap_or_default())
+            .and_then(|st| Regeln::aus(st, &abschluss("erklaerung", 2026)?)),
+        _ => regeln(jahr),
+    };
+    let Some(r) = r else {
         // A year without the rule data of its scheme is refused for that Meldungsart.
         return if offen {
             Ok(())
@@ -310,7 +319,7 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {v:?} {}", erg.hinzurechnung_8_nr_1));
             }
         }
-        "ja-steuer-023" | "ja-steuer-024" | "ja-steuer-025" => {
+        "ja-steuer-023" | "ja-steuer-024" | "ja-steuer-025" | "ja-steuer-030" => {
             let x = Eingaben {
                 jahresueberschuss: b(g, "gesamtbetrag_der_einkuenfte").unwrap(),
                 verlustvortrag: b(g, "verlustvortrag_laut_feststellungsbescheid"),
@@ -410,7 +419,6 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {v:?}"));
             }
         }
-        "ja-steuer-030" => return Err("the year 2028 has rule data".into()),
         "ja-steuer-031" => {
             let zuw = b(g, "zuwendungen_mit_bestaetigung").unwrap();
             let x = Eingaben {

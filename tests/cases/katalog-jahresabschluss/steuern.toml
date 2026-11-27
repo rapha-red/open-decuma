@@ -207,10 +207,10 @@ gegeben = { jahr = 2026, verlustvortrag_laut_feststellungsbescheid = "60000.00",
 
 [[fall]]
 id = "ja-steuer-030"
-quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Verlustabzug“ (dritter Punkt) und „Offene Punkte“"
-norm = "§ 10d Abs. 2 Satz 1 EStG in der Fassung des Art. 6 des Gesetzes vom 27.03.2024"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG“ (dritter Punkt)"
+norm = "§ 10d Abs. 2 Satz 1 EStG in der Fassung des Art. 6 des Gesetzes vom 27.03.2024 (BGBl. 2024 I Nr. 108), § 52 Abs. 18b EStG in dieser Fassung, Art. 35 Abs. 9 des Gesetzes; § 23 Abs. 1 Nr. 2 KStG; § 4 SolzG 1995"
 gegeben = { jahr = 2028, gesamtbetrag_der_einkuenfte = "1500000.00", verlustvortrag_laut_feststellungsbescheid = "2000000.00" }
+erwartet = { verlustabzug = "1300000.00", einkommen = "200000.00", koerperschaftsteuer = "28000", solidaritaetszuschlag = "1540.00", verbleibender_verlustvortrag = "700000.00" }
 
 [[fall]]
 id = "ja-steuer-031"
@@ -281,3 +281,17 @@ quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „
 norm = "Anleitung zur Körperschaftsteuererklärung 2025, Anlage GK Zeilen 11 und 82; § 10 Nr. 2 KStG; § 36 Abs. 2 Nr. 2 EStG"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "300000.00", solidaritaetszuschlag = "2200.00" }, beteiligung = { dividende = "100000.00", quote_zu_jahresbeginn_prozent = "100", kapitalertragsteuer = "25000.00", solidaritaetszuschlag_darauf = "1375.00", steuerbescheinigung = true, buchung_der_abzugsteuern = "Forderung" } }
 erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "300000.00" }], ohne_zeile = ["solidaritaetszuschlag"] }
+
+[[fall]]
+id = "ja-steuer-041"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (Konten der Zeile 95)"
+norm = "§ 27 Abs. 1 Satz 1 KStG; § 272 Abs. 2 HGB; Anleitung zur Körperschaftsteuererklärung 2025, Anlage KSt 1 F Zeile 95; Kontenrahmenliste SKR03 2026 Seite 3"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR03" }, buchungen = [{ soll = "9000", haben = "0840", betrag = "5000.00", text = "Saldenvortrag" }, { soll = "1200", haben = "0840", betrag = "8000.00", text = "Zuzahlung des Gesellschafters in die Kapitalrücklage" }, { soll = "1200", haben = "0841", betrag = "2000.00", text = "Aufgeld bei Kapitalerhöhung" }, { soll = "1200", haben = "0800", betrag = "25000.00", text = "Nennbetrag der Kapitalerhöhung" }] }
+erwartet = { zeilen = [{ vordruck = "Anlage KSt 1 F", zeile = 95, wert = "10000.00" }] }
+
+[[fall]]
+id = "ja-steuer-042"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (Konten der Zeile 95)"
+norm = "§ 27 Abs. 1 Satz 1 KStG; § 42 Abs. 2 GmbHG; Kontenrahmenliste SKR03 2026 Seite 3 (0845, Gegenkonto 0839)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR03" }, buchungen = [{ soll = "0839", haben = "0845", betrag = "3000.00", text = "Nachschuss eingefordert" }] }

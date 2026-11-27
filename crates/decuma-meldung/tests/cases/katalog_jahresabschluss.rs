@@ -1794,15 +1794,6 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         // with its Nachtrag): a value of the books to its line of the scheme, then to its form line.
         "ja-steuer-038" | "ja-steuer-039" | "ja-steuer-040" => {
             let e = e.ok_or("erwartet")?;
-            // Zeile 95 takes the Kapitalrücklage only, never the gezeichnetes Kapital (§ 27 Abs. 1 Satz 1
-            // KStG; kb-verify-5), in both Kontenrahmen.
-            // Gezeichnetes Kapital: SKR04 2900-2908, SKR03 0800-0809 (kb verwaltung/gesellschafter-stammdaten.md).
-            for (kr, nennkapital) in [("skr04", "2900-2908"), ("skr03", "0800-0809")] {
-                let k = decuma_erklaerung::ertrag_befehle::einlage_konten(&plan(kr));
-                if k.iter().any(|n| decuma_regelwerk::im_bereich(nennkapital, n)) {
-                    return Err(format!("{kr}: Zeile 95 Konten {k:?}"));
-                }
-            }
             let jahr: i32 = s(g.get("mandant").ok_or("mandant")?, "wirtschaftsjahr")
                 .and_then(|x| x.parse().ok())
                 .ok_or("wirtschaftsjahr")?;
@@ -1861,6 +1852,51 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             for k in arr(e, "ohne_zeile").iter().filter_map(Value::as_str) {
                 if !ohne.iter().any(|o| o == k) {
                     diff.push(format!("{k} has a line"));
+                }
+            }
+        }
+        // Zeile 95 from the credits of the year on the Kapitalrücklage, without the Saldenvortrag; the
+        // Nachschusskapital asks (kb koerperschaftsteuer-erklaerung.md, "Konten der Zeile 95").
+        "ja-steuer-041" | "ja-steuer-042" => {
+            let m = g.get("mandant").ok_or("mandant")?;
+            let kr = s(m, "kontenrahmen").ok_or("kontenrahmen")?.to_lowercase();
+            // Every Konto of the rule exists in the Kontenrahmen, on the Kapitalrücklage (Passiva A. II.).
+            let p = plan(&kr);
+            let (zaehlt, nachschuss) = decuma_erklaerung::ertrag_befehle::zeile_95_konten(&kr);
+            for n in zaehlt.iter().chain([&nachschuss]).filter(|_| kr == "skr03") {
+                if p.konten.get(*n).and_then(|k| k.position.as_deref()) != Some("passiva.A.II") {
+                    diff.push(format!("{n} is no Konto of the Kapitalrücklage"));
+                }
+            }
+            let gutschriften: Vec<(String, Betrag)> = arr(g, "buchungen")
+                .iter()
+                .filter(|x| s(x, "text") != Some("Saldenvortrag"))
+                .map(|x| (s(x, "haben").unwrap_or_default().to_string(), b(x, "betrag").unwrap()))
+                .collect();
+            let (wert, nachschuss) = decuma_erklaerung::ertrag_befehle::zeile_95(&kr, &gutschriften);
+            if offen {
+                if nachschuss.is_zero() {
+                    diff.push("no Rückfrage for the Nachschusskapital".into());
+                }
+            } else {
+                let jahr: i32 = s(m, "wirtschaftsjahr")
+                    .and_then(|x| x.parse().ok())
+                    .ok_or("wirtschaftsjahr")?;
+                let zeile = formularzeilen(r, jahr).as_deref().and_then(|z| {
+                    decuma_erklaerung::ertrag_befehle::formularzeile(z, "kst", "einlagen_kapitalruecklage", false)
+                });
+                let soll = arr(e.ok_or("erwartet")?, "zeilen").first().map(|z| {
+                    (
+                        format!(
+                            "{}, Zeile {}",
+                            s(z, "vordruck").unwrap_or_default(),
+                            i(z, "zeile").unwrap_or_default()
+                        ),
+                        b(z, "wert"),
+                    )
+                });
+                if !nachschuss.is_zero() || soll != Some((zeile.unwrap_or_default(), Some(wert))) {
+                    diff.push(format!("engine {wert} (Nachschuss {nachschuss}), expected {soll:?}"));
                 }
             }
         }

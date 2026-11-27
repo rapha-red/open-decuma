@@ -222,8 +222,3 @@ herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are re
 id = "ja-anlage-058"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: ebilanz.get with the answer steuerbilanz_abweichend true is refused with the next step (no reconciliation values); checked by crates/decuma-server/tests/jahreserklaerung.rs (the E-Bilanz test of 2026)."
-
-[[abweichung]]
-id = "ja-anlage-057"
-urteil = "rueckfrage"
-herleitung = "The Anlagenspiegel row of the Beteiligung follows the E-Bilanz row of 0820 / 0510: since ja-ebilanz-044 (decuma-plugin f281b82) the catch-all bs.ass.fixAss.fin.particip.other below the sum, while this older case names the sum bs.ass.fixAss.fin.particip. The two cases of the catalog disagree; question to the requirements (fragen-an-req, fix26). Konten, useful life, Abschreibung and Buchwert agree."

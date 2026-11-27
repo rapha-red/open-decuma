@@ -397,9 +397,9 @@ erwartet = { jahr_2026 = { konto = "0770 / 0290 technische Anlagen und Maschinen
 [[fall]]
 id = "ja-anlage-057"
 quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ (Finanzanlagen)"
-norm = "§ 253 Abs. 3 Satz 1, 5 und 6 HGB; § 6 Abs. 1 Nr. 2 EStG"
+norm = "§ 253 Abs. 3 Satz 1, 5 und 6 HGB; § 6 Abs. 1 Nr. 2 EStG; Leitfaden 6.9 B.14.12.1 Buchst. f"
 gegeben = { wirtschaftsgut = { art = "Beteiligung an einer Kapitalgesellschaft", anschaffungskosten = "50000.00", erwerb = "2026-02-01" } }
-erwartet = { skr04 = "0820", skr03 = "0510", nutzungsdauer = "keine", afa_2026 = "0.00", buchwert_2026_12_31 = "50000.00", anlagenspiegel = { zeile = "bs.ass.fixAss.fin.particip", zugang = "50000.00", abschreibung = "0.00", buchwert = "50000.00" } }
+erwartet = { skr04 = "0820", skr03 = "0510", nutzungsdauer = "keine", afa_2026 = "0.00", buchwert_2026_12_31 = "50000.00", anlagenspiegel = { zeile = "bs.ass.fixAss.fin.particip.other", zugang = "50000.00", abschreibung = "0.00", buchwert = "50000.00" } }
 
 [[fall]]
 id = "ja-anlage-058"
