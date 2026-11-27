@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use decuma_core::{SettableClock, Uuid};
+use decuma_core::SettableClock;
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};

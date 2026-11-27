@@ -2,9 +2,6 @@
 //! the clock set. The Muster GmbH of the kb (lohn/beispiel-muster-gmbh-lohn-2026.md), synthetic.
 //! Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::sync::Arc;
-
-use decuma_core::{SettableClock, Uuid};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};

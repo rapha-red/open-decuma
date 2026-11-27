@@ -3,9 +3,7 @@
 //! arrive through the API delivery (the file formats are tests/bank.rs). Amounts are round and
 //! synthetic; the IBANs are built at runtime. Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::sync::Arc;
-
-use decuma_core::{Betrag, SettableClock, Uuid};
+use decuma_core::Betrag;
 use decuma_regelwerk::Datei;
 use decuma_server::App;
 use decuma_store::DevDatabase;

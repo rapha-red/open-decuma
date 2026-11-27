@@ -4,11 +4,10 @@
 //! booked here as Buchungen; the sum checks are computed by the test, not by product code.
 //! Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::sync::Arc;
 use std::time::Instant;
 
 use base64::Engine;
-use decuma_core::{Betrag, SettableClock, Uuid};
+use decuma_core::{Betrag, Uuid};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
