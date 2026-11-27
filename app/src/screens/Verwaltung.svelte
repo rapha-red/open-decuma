@@ -324,8 +324,12 @@
   let ebDatei = $state<FileList | null>(null)
   let ebKonten = $state<Schemas['Konto'][]>([])
   let ebBelege = $state<Schemas['Belegzeile'][]>([])
+  // The form only where an opening Buchung is due: a Mandant in Gründung or one without Buchungen.
+  let ebBuchungen = $state<number | null>(null)
+  const ebNeu = $derived(!!gruendung?.in_gruendung || ebBuchungen === 0)
   $effect(() => {
     if (teil !== 'gruendung' || eb) return
+    liste('journal.list', { filter: { kind: 'buchung' }, seite: 1, pro: 1 }).then((p) => (ebBuchungen = p.gefiltert), () => {})
     query('chart_of_accounts.get', {}).then((p) => (ebKonten = p.klassen.flatMap((k) => k.konten)), () => {})
     liste<Schemas['Belegzeile']>('beleg.list', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (ebBelege = p.rows), () => {})
   })
@@ -715,7 +719,8 @@
         </p>
         <Refusal error={ebError} id="eb-fehler" />
       {:else}
-        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')} {t('vw.eb.neu.lead')}</p>
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}{#if ebNeu} {t('vw.eb.neu.lead')}{/if}</p>
+        {#if ebNeu}
         <form onsubmit={ebBuchen} data-testid="eb-form">
           <div class="inline-form">
             <label class="field"><span use:tip={t('vw.eb.neu.tag.tip')}>{t('vw.eb.neu.tag')}</span><input type="date" bind:value={ebTag} required /></label>
@@ -742,6 +747,7 @@
           {#if ebDifferenz !== 0}<p class="note" role="status">{t('manuell.differenz', { betrag: geld(Math.abs(ebDifferenz)), seite: ebDifferenz > 0 ? t('journal.haben') : t('journal.soll') })}</p>{/if}
           <p class="actions left"><button class="btn primary" disabled={busy || ebDifferenz !== 0 || ebSumme('soll') === 0}>{t('vw.eb.neu.buchen')}</button></p>
         </form>
+        {/if}
       {/if}
     {/if}
   {:else if teil === 'post' && !id}
