@@ -106,3 +106,10 @@ quelle_kb = "kb/verwaltung/antraege-ueber-elster.md, Abschnitte „Verlegung von
 norm = "§ 137 Abs. 2, §§ 10, 11 AO; § 54 Abs. 3 GmbHG"
 erwartet_ablehnung = true
 gegeben = { gesellschafterbeschluss = "2027-02-10", geschaeftsleitung_tatsaechlich_verlegt = "nicht angegeben", sitz_im_handelsregister_eingetragen = "nicht angegeben" }
+
+[[fall]]
+id = "vw-gruend-005"
+quelle_kb = "kb/verwaltung/gruendung-steuerliche-erfassung.md, Abschnitte „Erste Voranmeldungen: Regel für Neugründer“ und „Folgen für die Software“ (Vorschlag des Voranmeldungszeitraums)"
+norm = "§ 18 Abs. 2 Satz 1, 2, 4, 5 und 6 UStG; Abschnitt 18.7 Abs. 5 Satz 8 UStAE"
+gegeben = { gesellschaften = [{ nr = 1, art_des_beginns = "Vorratsgesellschaft erworben", beginn_der_taetigkeit = "2026-09-01", voraussichtliche_steuer_2026 = "3000.00" }, { nr = 2, art_des_beginns = "Firmenmantel übernommen", uebernahme = "2027-03-15" }, { nr = 3, art_des_beginns = "neu gegründet", aufnahme_der_taetigkeit = "2027-02-01", mitteilung_des_finanzamts = { zeitraum = "Kalendervierteljahr", eingegangen_am = "2027-03-20" } }, { nr = 4, art_des_beginns = "nicht angegeben", aufnahme_der_taetigkeit = "2027-02-01" }] }
+erwartet = { vorschlag = [{ nr = 1, jahre = [{ jahr = 2026, zeitraum = "Kalendermonat", ab = "2026-09" }, { jahr = 2027, zeitraum = "Kalendermonat" }], ab_2028 = "nach der Steuer des Vorjahres", bestaetigung_durch_die_person = true }, { nr = 2, jahre = [{ jahr = 2027, zeitraum = "Kalendermonat", ab = "2027-03" }, { jahr = 2028, zeitraum = "Kalendermonat" }], ab_2029 = "nach der Steuer des Vorjahres", bestaetigung_durch_die_person = true }, { nr = 3, jahre = [{ jahr = 2027, zeitraum = "Kalendervierteljahr", grundlage = "Mitteilung des Finanzamts vom 2027-03-20" }], vorschlag_ohne_mitteilung = "Kalendermonat 2027 und 2028" }, { nr = 4, rueckfrage = "Art des Beginns: neu gegründet, Vorratsgesellschaft erworben oder bestehende Gesellschaft übernommen" }], einordnung_als_firmenmantel_durch_das_produkt = false }

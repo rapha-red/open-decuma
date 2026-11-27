@@ -17,7 +17,9 @@ pub mod einreichung;
 pub mod gruendung;
 pub mod kalender;
 pub mod offenlegung;
+pub mod offenlegung_datei;
 pub mod pflichten;
+pub mod steuerbescheinigung;
 pub mod zahlung;
 pub mod zahlungsplan;
 
@@ -32,6 +34,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<androhung::Liste>(),
         entry::<anteile::Erfassen>(),
         entry::<anteile::StandLesen>(),
+        entry::<anteile::VertragErfassen>(),
+        entry::<anteile::ListeEingereicht>(),
         entry::<antrag::Vorbereiten>(),
         entry::<antrag::Katalog>(),
         entry::<einreichung::Vorbereiten>(),
@@ -70,6 +74,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<ausschuettungen::AnmeldungVermerken>(),
         entry::<ausschuettungen::AnmeldungExtern>(),
         entry::<ausschuettungen::Bescheinigungsdaten>(),
+        entry::<steuerbescheinigung::Ausstellen>(),
+        entry::<steuerbescheinigung::Liste>(),
+        entry::<offenlegung_datei::VorschlagLesen>(),
     ]
 }
 

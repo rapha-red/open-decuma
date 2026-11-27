@@ -1,0 +1,24 @@
+# The Steuerbescheinigung of a distribution as a document (#134; kb verwaltung/gewinnausschuettung-gmbh.md,
+# "Steuerbescheinigung"): Muster II of the BMF letter of 16.05.2025 holds for Kapitalerträge received from
+# 2026-01-01; earlier ones follow the letter of 23.05.2022, which is not read: no document for them.
+# Read by decuma-verwaltung::steuerbescheinigung, checked by the cases vw-aus-016 and -017.
+art = "verwaltung"
+kennung = "steuerbescheinigung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Abgeltungsteuer/2025-05-16-kapitalertragSt-steuerbescheinigung.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "muster_ii_2025_ab"
+wert = "2026-01-01"
+norm = "BMF-Schreiben vom 16.05.2025, Rn. 72: Muster in dieser Fassung für Kapitalerträge, die nach dem 31.12.2025 zufließen"
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Abgeltungsteuer/2025-05-16-kapitalertragSt-steuerbescheinigung.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-26

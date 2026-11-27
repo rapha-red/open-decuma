@@ -115,6 +115,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Austritt erfasst",
     ),
     ("distribution.post", "Distribution posted", "Ausschüttung gebucht"),
+    (
+        "distribution.issue_certificate",
+        "Steuerbescheinigung issued",
+        "Steuerbescheinigung ausgestellt",
+    ),
+    (
+        "gesellschaftsvertrag.record",
+        "Gesellschaftsvertrag recorded",
+        "Gesellschaftsvertrag erfasst",
+    ),
+    (
+        "gesellschafterliste.record_filed",
+        "Filing of the Gesellschafterliste recorded",
+        "Einreichung der Gesellschafterliste erfasst",
+    ),
     ("bank_file.import", "Bank statement imported", "Kontoauszug importiert"),
     (
         "bank_import.set_start_date",

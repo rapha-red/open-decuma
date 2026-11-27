@@ -39,6 +39,21 @@ pub struct Tage {
     /// Voranmeldungszeitraum of a start within the suspension of § 18 Abs. 2 Satz 4 UStG follows it.
     #[serde(default)]
     pub voraussichtliche_steuer: Option<Betrag>,
+    /// How the activity began; asked before a Voranmeldungszeitraum is proposed. For a
+    /// Vorratsgesellschaft `start` is the day its activity began, for a Firmenmantel the takeover.
+    #[serde(default)]
+    pub start_kind: Option<vaz::StartKind>,
+    /// The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal.
+    #[serde(default)]
+    pub finanzamt_notice: Option<FinanzamtNotice>,
+}
+
+#[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FinanzamtVazNotice")]
+#[serde(deny_unknown_fields)]
+pub struct FinanzamtNotice {
+    pub voranmeldungszeitraum: Voranmeldungszeitraum,
+    pub received_on: NaiveDate,
 }
 
 /// The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
@@ -54,6 +69,10 @@ pub struct VazVorschlag {
     pub grund: String,
     /// The period in the master data from a day of the year of the start, once confirmed.
     pub bestaetigt: Option<Voranmeldungszeitraum>,
+    /// The proposal for the year after the start (§ 18 Abs. 2 Satz 4 and 5 UStG), where it follows.
+    pub next_year: Option<Voranmeldungszeitraum>,
+    /// The question asked first: how the activity began (start_kind).
+    pub question: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -185,7 +204,7 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
         ),
     });
     let vorschlag = match tage.beginn {
-        Some(b) => Some(vaz_vorschlag(ctx, b, tage.voraussichtliche_steuer).await?),
+        Some(b) => Some(vaz_vorschlag(ctx, b, &tage).await?),
         None => None,
     };
     Ok(Checkliste {
@@ -248,7 +267,7 @@ impl Command for Abschliessen {
 /// The proposal of the Voranmeldungszeitraum for the year of the start (kb verwaltung/gruendung-
 /// steuerliche-erfassung.md, "Erste Voranmeldungen: Regel für Neugründer"; the end of the
 /// suspension is rule data).
-async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, steuer: Option<Betrag>) -> Result<VazVorschlag, Error> {
+async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, t: &Tage) -> Result<VazVorschlag, Error> {
     let jahr = beginn.year();
     let bis = vaz::aussetzung_bis(ctx, beginn).await?;
     let sp = ctx.sprache;
@@ -265,40 +284,53 @@ async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, steuer: Option<Betrag>)
         " The notice of the Finanzamt decides; confirm the period from the day of the start.",
         " Maßgeblich ist die Mitteilung des Finanzamts; bestätige den Zeitraum ab dem Tag des Beginns.",
     );
-    let (vorschlag, grund) = match (jahr > bis, steuer) {
-        (true, _) => {
-            let (v, en, de) = vaz::vorschlag(jahr, Some(beginn), Betrag::ZERO, bis);
-            (Some(v), format!("{}{entscheidet}", sp.pick(&en, &de)))
-        }
-        (false, Some(s)) => {
-            let (v, en, de) = vaz::vorschlag(jahr, Some(beginn), s, bis);
-            (
-                Some(v),
-                format!(
-                    "{}{} {entscheidet}",
-                    sp.pick(&en, &de),
-                    sp.pick(
-                        " The expected tax is your estimate; it depends on your case.",
-                        " Die voraussichtliche Steuer ist deine Schätzung; das hängt von deinem Fall ab."
-                    )
-                ),
-            )
-        }
-        (false, None) => (
-            None,
-            sp.pick(
-                "In the year of the start the expected Umsatzsteuer of the year decides: give your estimate (voraussichtliche_steuer).",
-                "Im Jahr des Beginns entscheidet die voraussichtliche Umsatzsteuer des Jahres: gib deine Schätzung an.",
-            )
-            .to_string(),
-        ),
-    };
-    Ok(VazVorschlag {
+    let notiz = t
+        .finanzamt_notice
+        .as_ref()
+        .map(|n| (n.voranmeldungszeitraum, n.received_on));
+    let mut v = VazVorschlag {
         jahr,
-        vorschlag,
-        grund,
+        vorschlag: None,
+        grund: String::new(),
         bestaetigt,
-    })
+        next_year: None,
+        question: None,
+    };
+    match vaz::gruendung_vorschlag(t.start_kind, beginn, jahr, t.voraussichtliche_steuer, bis, notiz) {
+        Err((en, de)) => {
+            v.question = Some(sp.pick(&en, &de).to_string());
+            v.grund = v.question.clone().unwrap_or_default();
+        }
+        Ok(Some((p, en, de))) => {
+            v.vorschlag = Some(p);
+            let schaetzung = if jahr <= bis && t.start_kind == Some(vaz::StartKind::New) && notiz.is_none() {
+                sp.pick(
+                    " The expected tax is your estimate; it depends on your case.",
+                    " Die voraussichtliche Steuer ist deine Schätzung; das hängt von deinem Fall ab.",
+                )
+            } else {
+                ""
+            };
+            v.grund = format!("{}{schaetzung}{entscheidet}", sp.pick(&en, &de));
+            // The next year follows from the start alone (Satz 4 from 2027, Satz 5); with a notice it is
+            // the Finanzamt's again.
+            if notiz.is_none() {
+                v.next_year = vaz::gruendung_vorschlag(t.start_kind, beginn, jahr + 1, None, bis, None)
+                    .ok()
+                    .flatten()
+                    .map(|x| x.0);
+            }
+        }
+        Ok(None) => {
+            v.grund = sp
+                .pick(
+                    "In the year of the start the expected Umsatzsteuer of the year decides: give your estimate (voraussichtliche_steuer).",
+                    "Im Jahr des Beginns entscheidet die voraussichtliche Umsatzsteuer des Jahres: gib deine Schätzung an.",
+                )
+                .to_string();
+        }
+    }
+    Ok(v)
 }
 
 // ---------- Fragebogen zur steuerlichen Erfassung ----------
