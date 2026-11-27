@@ -1873,6 +1873,13 @@ fn eigene_faelle() -> (usize, Vec<String>) {
         for c in serde_json::to_value(t).unwrap()["fall"].as_array().unwrap() {
             n += 1;
             let id = c["id"].as_str().unwrap();
+            // The tax estimate (#207): the input of `estimate::estimate`, its Estimate or open point.
+            if !c["gegeben"]["schaetzung"].is_null() {
+                if let Some(d) = schaetzung_fall(c) {
+                    fehler.push(format!("FAILED {id}: {d}"));
+                }
+                continue;
+            }
             let h: Haushalt = match serde_json::from_value(c["gegeben"]["haushalt"].clone()) {
                 Ok(h) => h,
                 Err(x) => {
@@ -1938,6 +1945,40 @@ fn eigene_faelle() -> (usize, Vec<String>) {
         }
     }
     (n, fehler)
+}
+
+fn schaetzung_fall(c: &Value) -> Option<String> {
+    use decuma_einkommensteuer::estimate::{EstimateInput, estimate};
+    let e: EstimateInput = match serde_json::from_value(c["gegeben"]["schaetzung"].clone()) {
+        Ok(e) => e,
+        Err(x) => return Some(format!("input {x}")),
+    };
+    let soll_offen = c["erwartet_offen"].as_array().and_then(|a| a.first()?.as_str());
+    match (estimate(&parameter(e.year), &e), soll_offen) {
+        (Err(x), _) => Some(x.to_string()),
+        (Ok(Err(o)), Some(s)) if o.code == s => None,
+        (Ok(Err(o)), _) => Some(format!("withheld by {}", o.code)),
+        (Ok(Ok(_)), Some(s)) => Some(format!("expected the open point {s}")),
+        (Ok(Ok(r)), None) => {
+            let ist = serde_json::to_value(&r).unwrap();
+            let diff: Vec<String> = c["erwartet"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(pfad, soll)| {
+                    let w = pfad.split('.').try_fold(&ist, |v, k| match k.parse::<usize>() {
+                        Ok(i) if v.is_array() => v.get(i),
+                        _ => v.get(k),
+                    });
+                    match w {
+                        Some(i) if gleich(soll, i) => None,
+                        w => Some(format!("{pfad}: expected {soll}, engine {w:?}")),
+                    }
+                })
+                .collect();
+            (!diff.is_empty()).then(|| diff.join("; "))
+        }
+    }
 }
 
 fn main() {

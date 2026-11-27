@@ -1,0 +1,161 @@
+# Own cases of the tax estimate of a self-employed person (#207): the Einkommensteuer, the
+# Solidaritätszuschlag and the Gewerbesteuer of the running year from the profit of the Betriebe to
+# date, converted to twelve months, plus income the person states. Each case gives the input of
+# decuma_einkommensteuer::estimate (`[fall.gegeben.schaetzung]`) and expects values of the serialized
+# Estimate by dotted path, or the open point that withholds it (`erwartet_offen`). Expected values are
+# computed by hand from the 2026 formula of § 32a EStG and the parameters in the kb, not by the
+# engine. Run by crates/decuma-einkommensteuer/tests/katalog.rs. All data synthetic.
+
+[[fall]]
+id = "est.schaetzung.freiberuflich-ohne-weitere"
+titel = "Freiberuflerin, Gewinn 40.000 Euro im Dezember, keine weiteren Einkünfte, ledig"
+klasse = "selbständige Arbeit only, twelve months, below the Freigrenze of the Solidaritätszuschlag, no Gewerbesteuer"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Tarif, § 32a EStG"
+norm = "§ 2 Abs. 3 bis 5, § 10c, § 32a Abs. 1 EStG; § 3 Abs. 3 SolzG; § 2 Abs. 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__32a.html"
+herleitung = "Gewinn 40.000 nach 12 Monaten bleibt 40.000. Summe der Einkünfte 40.000 minus Sonderausgaben-Pauschbetrag 36 (§ 10c EStG, kb sonderausgaben-vorsorge-kinder.md: 2026 gleich) = zvE 39.964. Zone 3 2026: z = (39.964 - 17.799) / 10.000 = 2,2165; (173,10 * 2,2165 + 2.397) * 2,2165 + 1.034,87 = 7.198,36, abgerundet 7.198 (Probe: kb-Tabelle 40.000 ergibt 7.209). 7.198 liegt unter der Freigrenze 20.350: kein Solidaritätszuschlag. Freier Beruf: keine Gewerbesteuer (kb vorauszahlungen-natuerliche-person.md, § 2 Abs. 1 GewStG)."
+[fall.gegeben.schaetzung]
+year = 2026
+months = 12
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Übersetzungsbüro"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "40000"
+[fall.erwartet]
+"betriebe.0.profit_year" = "40000"
+"summe_der_einkuenfte" = "40000"
+"sonderausgaben_pauschbetrag" = "36"
+"zu_versteuerndes_einkommen" = "39964"
+"tarifliche_einkommensteuer" = "7198"
+"ermaessigung_35" = "0"
+"festzusetzende_einkommensteuer" = "7198"
+"solidaritaetszuschlag" = "0"
+"gewerbesteuer" = "0"
+"total" = "7198"
+
+[[fall]]
+id = "est.schaetzung.gewerbe-hochgerechnet-35"
+titel = "Gewerbe, 30.000 Euro Gewinn nach sechs Monaten, Hebesatz 400 Prozent"
+klasse = "Gewerbebetrieb above the Freibetrag, converted from six months, § 35 EStG equal to the Gewerbesteuer"
+quelle_kb = "einkommensteuer/anlage-s-g-aus-euer.md#Rechtsgrundlagen"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1, Abs. 2, § 16 Abs. 1 GewStG; § 35 Abs. 1 EStG; § 32a Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+herleitung = "30.000 * 12 / 6 = 60.000. Gewerbeertrag = Gewinn (ohne Hinzurechnungen und Kürzungen), auf 100 abgerundet 60.000, minus Freibetrag 24.500 = 35.500 * 3,5 Prozent = 1.242,50, abgerundet 1.242 (R 14.1 Satz 3 GewStR); * 400 Prozent = 4.968,00. zvE 60.000 - 36 = 59.964; z = 4,2165; (173,10 * 4,2165 + 2.397) * 4,2165 + 1.034,87 = 14.219,xx, abgerundet 14.219. § 35: min(4 * 1.242 = 4.968, Gewerbesteuer 4.968, Höchstbetrag 14.219 * 60.000 / 60.000) = 4.968 (kb: bis 400 Prozent gleicht die Ermäßigung die Gewerbesteuer aus). Festzusetzen 9.251, unter der Freigrenze: kein Zuschlag. Summe 9.251 + 4.968 = 14.219."
+[fall.gegeben.schaetzung]
+year = 2026
+months = 6
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Laden"
+einkunftsart = "gewerbebetrieb"
+gewinn = "30000"
+hebesatz = "400"
+[fall.erwartet]
+"betriebe.0.profit_year" = "60000"
+"betriebe.0.gewerbesteuer.messbetrag" = "1242"
+"betriebe.0.gewerbesteuer.freibetrag" = "24500"
+"gewerbesteuer" = "4968"
+"zu_versteuerndes_einkommen" = "59964"
+"tarifliche_einkommensteuer" = "14219"
+"ermaessigung_35" = "4968"
+"festzusetzende_einkommensteuer" = "9251"
+"solidaritaetszuschlag" = "0"
+"total" = "14219"
+
+[[fall]]
+id = "est.schaetzung.solz-milderungszone"
+titel = "Freiberufler mit 80.036 Euro Gewinn: Solidaritätszuschlag in der Milderungszone"
+klasse = "tariff zone 4, Solidaritätszuschlag above the Freigrenze, below the full rate"
+quelle_kb = "einkommensteuer/ueberblick-und-veranlagung.md#Solidaritätszuschlag"
+norm = "§ 32a Abs. 1 EStG; § 3 Abs. 3, § 4 SolzG"
+norm_url = "https://www.gesetze-im-internet.de/solzg_1995/__4.html"
+herleitung = "zvE 80.036 - 36 = 80.000: kb-Tabelle 2026 (BMF-Rechner) Einkommensteuer 22.464, Solidaritätszuschlag 251,56 (11,9 Prozent von 22.464 - 20.350 = 2.114 sind 251,566, Cent abgeschnitten)."
+[fall.gegeben.schaetzung]
+year = 2026
+months = 12
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Praxis"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "80036"
+[fall.erwartet]
+"zu_versteuerndes_einkommen" = "80000"
+"tarifliche_einkommensteuer" = "22464"
+"solidaritaetszuschlag" = "251.56"
+"total" = "22715.56"
+
+[[fall]]
+id = "est.schaetzung.gewerbe-unter-freibetrag-ohne-hebesatz"
+titel = "Gewerbe mit 20.000 Euro Gewinn ohne Hebesatz: keine Gewerbesteuer, keine Rückfrage"
+klasse = "Gewerbebetrieb at or below the Freibetrag: Messbetrag zero whatever the Hebesatz"
+quelle_kb = "einkommensteuer/vorauszahlungen-natuerliche-person.md#Ergebnis"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+herleitung = "Freibetrag, nicht Freigrenze: bis 24.500 Euro ist der Messbetrag null (kb). zvE 19.964; z = 0,2165; (173,10 * 0,2165 + 2.397) * 0,2165 + 1.034,87 = 1.561,9x, abgerundet 1.561."
+nicht_offen = ["estimate_hebesatz"]
+[fall.gegeben.schaetzung]
+year = 2026
+months = 12
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Kiosk"
+einkunftsart = "gewerbebetrieb"
+gewinn = "20000"
+[fall.erwartet]
+"gewerbesteuer" = "0"
+"tarifliche_einkommensteuer" = "1561"
+"total" = "1561"
+
+[[fall]]
+id = "est.schaetzung.gewerbe-ohne-hebesatz"
+titel = "Gewerbe über dem Freibetrag ohne Hebesatz: Rückfrage statt Zahl"
+klasse = "Gewerbebetrieb above the Freibetrag without a Hebesatz"
+quelle_kb = "einkommensteuer/anlage-s-g-aus-euer.md#Rechtsgrundlagen"
+norm = "§ 16 Abs. 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/gewstg/__16.html"
+erwartet_offen = ["estimate_hebesatz"]
+[fall.gegeben.schaetzung]
+year = 2026
+months = 12
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Werkstatt"
+einkunftsart = "gewerbebetrieb"
+gewinn = "50000"
+
+[[fall]]
+id = "est.schaetzung.ohne-taetigkeit"
+titel = "Betrieb ohne Angabe Gewerbe oder freier Beruf: Rückfrage statt Zahl"
+klasse = "a Betrieb whose kind of activity is not recorded"
+quelle_kb = "einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md"
+norm = "§ 15, § 18 EStG; § 2 Abs. 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__18.html"
+erwartet_offen = ["estimate_activity"]
+[fall.gegeben.schaetzung]
+year = 2026
+months = 12
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Studio"
+gewinn = "30000"
+
+[[fall]]
+id = "est.schaetzung.weitere-einkuenfte-hoechstbetrag"
+titel = "Gewerbe 40.000 Euro, Hebesatz 450 Prozent, dazu 30.000 Euro angegebene weitere Einkünfte"
+klasse = "stated income outside the books: added to the Summe der Einkünfte and to all positive income of the § 35 Höchstbetrag"
+quelle_kb = "einkommensteuer/anlage-s-g-aus-euer.md#Rechtsgrundlagen"
+norm = "§ 2 Abs. 3 EStG; § 35 Abs. 1 Satz 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__35.html"
+herleitung = "Messbetrag (40.000 - 24.500) * 3,5 Prozent = 542,50, abgerundet 542; Gewerbesteuer * 450 Prozent = 2.439,00 (kb Abwandlung als Gewerbe). zvE 40.000 + 30.000 - 36 = 69.964, Zone 4: 0,42 * 69.964 - 11.135,63 = 18.249,25, abgerundet 18.249. Höchstbetrag 18.249 * 40.000 / 70.000 = 10.428,00; Ermäßigung min(4 * 542 = 2.168, 2.439, 10.428) = 2.168. Festzusetzen 16.081, unter der Freigrenze. Summe 16.081 + 2.439 = 18.520."
+[fall.gegeben.schaetzung]
+year = 2026
+months = 12
+other_income = "30000"
+[[fall.gegeben.schaetzung.betriebe]]
+bezeichnung = "Laden"
+einkunftsart = "gewerbebetrieb"
+gewinn = "40000"
+hebesatz = "450"
+[fall.erwartet]
+"summe_der_einkuenfte" = "70000"
+"zu_versteuerndes_einkommen" = "69964"
+"tarifliche_einkommensteuer" = "18249"
+"gewerbesteuer" = "2439"
+"ermaessigung_35" = "2168"
+"festzusetzende_einkommensteuer" = "16081"
+"total" = "18520"
