@@ -1748,6 +1748,159 @@
         ],
         "type": "string"
       },
+      "ActivityAnswer": {
+        "description": "One possible answer, never preselected.",
+        "properties": {
+          "activity_kind": {
+            "description": "gewerbebetrieb or freiberuflich, the value of taetigkeitsart.",
+            "type": "string"
+          },
+          "consequences": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityConsequence"
+            },
+            "type": "array"
+          },
+          "tax_office_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxOfficeProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "activity_kind",
+          "consequences"
+        ],
+        "type": "object"
+      },
+      "ActivityConsequence": {
+        "description": "One consequence of an answer.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text",
+          "norm"
+        ],
+        "type": "object"
+      },
+      "ActivityGuide": {
+        "properties": {
+          "activity": {
+            "type": "string"
+          },
+          "answers": {
+            "description": "Both answers in a fixed order; the person chooses.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityAnswer"
+            },
+            "type": "array"
+          },
+          "classified": {
+            "description": "Some source classifies the activity.",
+            "type": "boolean"
+          },
+          "hints": {
+            "description": "What the sources say about it; empty when none names it.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityHint"
+            },
+            "type": "array"
+          },
+          "notice": {
+            "description": "Said when no source classifies it: both answers stay open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "activity",
+          "hints",
+          "classified",
+          "answers"
+        ],
+        "type": "object"
+      },
+      "ActivityGuidePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "description": "The activity in the person's words (\"Übersetzung\", \"Pilot\").",
+            "type": "string"
+          },
+          "home_tax_office": {
+            "default": null,
+            "description": "The Finanzamt of the person's home.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "management_tax_office": {
+            "default": null,
+            "description": "The Finanzamt of the place the business is managed from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "activity"
+        ],
+        "type": "object"
+      },
+      "ActivityHint": {
+        "description": "What one source says about an activity, with where it says it.",
+        "properties": {
+          "classified": {
+            "description": "The source names this activity; false: it gives only the nearest points.",
+            "type": "boolean"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "retrieved_on": {
+            "type": "string"
+          },
+          "second_activity": {
+            "description": "The activity is trading goods: beside a freier Beruf it is an activity of its own.",
+            "type": "boolean"
+          },
+          "statement": {
+            "description": "The statement of the source, without a result for the person.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classified",
+          "statement",
+          "reference",
+          "url",
+          "retrieved_on",
+          "second_activity"
+        ],
+        "type": "object"
+      },
       "ActorInfo": {
         "properties": {
           "id": {
@@ -4772,6 +4925,28 @@
               }
             ]
           },
+          "income_tax": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncomeTaxEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A natürliche Person: the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer\nof the year against the fixed Vorauszahlungen."
+          },
+          "income_tax_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the income tax estimate is withheld, with the next step."
+          },
           "year": {
             "format": "int32",
             "type": "integer"
@@ -4786,9 +4961,29 @@
       "AusblickPayload": {
         "additionalProperties": false,
         "properties": {
+          "other_income": {
+            "default": null,
+            "description": "A natürliche Person: Einkünfte outside the books for the whole year, as the person states\nthem (zero or more). Without it the income tax estimate counts the Betriebe only and says so.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "schwelle": {
             "default": null,
             "description": "The difference between the projected Körperschaftsteuer and the fixed Vorauszahlungen above\nwhich the Hinweis \"Anpassung vorbereiten\" appears; set by the Mandant, no built-in value.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "tax_withheld": {
+            "default": null,
+            "description": "A natürliche Person: tax already withheld for the year, such as Lohnsteuer and\nSolidaritätszuschlag on wages (§ 36 Abs. 2 Nr. 2 EStG).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -8657,6 +8852,47 @@
         ],
         "type": "object"
       },
+      "BetriebEstimate": {
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "einkunftsart": {
+            "$ref": "#/components/schemas/Einkunftsart"
+          },
+          "gewerbesteuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gewerbesteuer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profit_to_date": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "profit_year": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "einkunftsart",
+          "profit_to_date",
+          "profit_year"
+        ],
+        "type": "object"
+      },
       "BetriebInfo": {
         "properties": {
           "buchfuehrungspflicht_mitteilung_am": {
@@ -8710,6 +8946,19 @@
               }
             ],
             "description": "natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for)."
+          },
+          "tax_number": {
+            "description": "Steuernummer and Wirtschafts-Identifikationsnummer of the Betrieb (betrieb.set_tax_ids).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wirtschafts_idnr": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8762,6 +9011,73 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "BetriebSetTaxIdsPayload": {
+        "additionalProperties": false,
+        "description": "Where an identifier came from and the day it holds from: every identifier with its day and source.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "default": null,
+            "description": "The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_number": {
+            "default": null,
+            "description": "The Steuernummer the Finanzamt gave this Betrieb; on its Rechnungen unless the Rechnungsangaben\nname another. Empty removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "format": "date",
+            "type": "string"
+          },
+          "wirtschafts_idnr": {
+            "default": null,
+            "description": "The Wirtschafts-Identifikationsnummer with the Unterscheidungsmerkmal of this Betrieb\n(DE, nine digits, hyphen, five digits; § 139c Abs. 5a AO). Never on a Rechnung. Empty removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "valid_from"
+        ],
+        "type": "object"
+      },
+      "BetriebTaxIds": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wirtschafts_idnr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id"
+        ],
         "type": "object"
       },
       "Bewirtung": {
@@ -15556,6 +15872,48 @@
         ],
         "type": "object"
       },
+      "EstimateQuestion": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "EstimateStep": {
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "norm",
+          "amount"
+        ],
+        "type": "object"
+      },
       "Export": {
         "properties": {
           "download_url": {
@@ -20320,6 +20678,114 @@
           "zeile",
           "name",
           "status"
+        ],
+        "type": "object"
+      },
+      "IncomeTaxEstimate": {
+        "properties": {
+          "assumptions": {
+            "description": "The assumptions the person confirms.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "basis": {
+            "description": "What the estimate rests on, in one sentence.",
+            "type": "string"
+          },
+          "betriebe": {
+            "items": {
+              "$ref": "#/components/schemas/BetriebEstimate"
+            },
+            "type": "array"
+          },
+          "difference": {
+            "description": "Total minus tax withheld minus prepayments: above zero the expected Nachzahlung, below zero\nthe expected Erstattung.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "is_estimate": {
+            "description": "Always true: an estimate from the books, never a Bescheid.",
+            "type": "boolean"
+          },
+          "months": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "notice": {
+            "description": "\"Anpassung der Vorauszahlungen vorbereiten\" above the threshold of the Mandant.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "other_income_stated": {
+            "description": "Whether the person stated her other income; without it the estimate counts the Betriebe only.",
+            "type": "boolean"
+          },
+          "prepayments": {
+            "description": "Einkommensteuer (with Solidaritätszuschlag) and Gewerbesteuer fixed as Vorauszahlungen for the\nyear by confirmed Bescheide, without Kirchensteuer.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "reserve": {
+            "description": "The amount to put aside: the expected Nachzahlung, zero when a refund is expected.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "steps": {
+            "description": "Each step with its norm, from the Summe der Einkünfte to the Gewerbesteuer.",
+            "items": {
+              "$ref": "#/components/schemas/EstimateStep"
+            },
+            "type": "array"
+          },
+          "tax_withheld": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "total": {
+            "description": "Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer of the year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "until": {
+            "description": "Payments booked up to this day.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_estimate",
+          "basis",
+          "until",
+          "months",
+          "betriebe",
+          "steps",
+          "total",
+          "tax_withheld",
+          "prepayments",
+          "difference",
+          "reserve",
+          "other_income_stated",
+          "assumptions"
         ],
         "type": "object"
       },
@@ -30611,6 +31077,29 @@
         ],
         "type": "object"
       },
+      "PersonIdnr": {
+        "properties": {
+          "idnr": {
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previous": {
+            "description": "The number stored before (a correction).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "person_id",
+          "idnr"
+        ],
+        "type": "object"
+      },
       "PersonInfo": {
         "properties": {
           "first_name": {
@@ -30619,6 +31108,13 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "idnr": {
+            "description": "The steuerliche Identifikationsnummer (§ 139b AO), person.set_idnr.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "last_name": {
             "type": "string"
@@ -30644,6 +31140,38 @@
         "required": [
           "first_name",
           "last_name"
+        ],
+        "type": "object"
+      },
+      "PersonSetIdnrPayload": {
+        "additionalProperties": false,
+        "description": "Where an identifier came from and the day it holds from: every identifier with its day and source.",
+        "properties": {
+          "idnr": {
+            "description": "The steuerliche Identifikationsnummer (§ 139b AO), eleven digits.",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "default": null,
+            "description": "The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "idnr",
+          "valid_from"
         ],
         "type": "object"
       },
@@ -35772,6 +36300,13 @@
               "null"
             ]
           },
+          "wirtschafts_idnr_proposal": {
+            "description": "A USt-IdNr. received by 30.11.2024 is also the Wirtschafts-Identifikationsnummer with -00001\n(§ 1 Abs. 2 WIdV): proposed while none is recorded; confirm it with wirtschafts_idnr.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "zugegangen_am": {
             "default": null,
             "description": "The day the numbers given in this call arrived (the letter of the Finanzamt, the BZSt, the\nBerufsgenossenschaft or the Bundesagentur); kept per number.",
@@ -37866,6 +38401,21 @@
         },
         "required": [
           "tax_offices"
+        ],
+        "type": "object"
+      },
+      "TaxOfficeProposal": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "tax_office": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tax_office",
+          "reason"
         ],
         "type": "object"
       },
@@ -40574,9 +41124,19 @@
               "number"
             ]
           },
+          "kirchensteuer": {
+            "default": null,
+            "description": "The Kirchensteuer of the Termin beside an Einkommensteuer amount, as the Bescheid sets it\n(never computed from the Einkommensteuer: § 51a EStG, Landesrecht).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "solidaritaetszuschlag": {
             "default": null,
-            "description": "The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.",
+            "description": "The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer or Einkommensteuer\namount; the row pays both.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -42577,6 +43137,15 @@
           "kind": {
             "description": "meldung, sondervorauszahlung, vorauszahlung or bescheid.",
             "type": "string"
+          },
+          "kirchensteuer": {
+            "description": "The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           },
           "lastschrift": {
             "description": "A SEPA-Lastschriftmandat of the recipient holds on the due day: the row is collected and\ncounts as paid on the due day.",
@@ -49713,6 +50282,86 @@
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/betrieb.set_tax_ids": {
+      "post": {
+        "operationId": "betrieb.set_tax_ids",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/BetriebSetTaxIdsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetriebTaxIds"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay. The USt-IdNr. belongs to the Unternehmer (master_data.set), the Identifikationsnummer to the Person (person.set_idnr). A Wirtschafts-Identifikationsnummer is refused as Steuernummer.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63413,6 +64062,86 @@
         }
       }
     },
+    "/v1/commands/person.set_idnr": {
+      "post": {
+        "operationId": "person.set_idnr",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/PersonSetIdnrPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonIdnr"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.",
+        "tags": [
+          "person"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/private.remove_master_record": {
       "post": {
         "operationId": "private.remove_master_record",
@@ -71920,6 +72649,76 @@
           "idempotent": false,
           "kind": "query",
           "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/betrieb.activity_guide": {
+      "post": {
+        "operationId": "betrieb.activity_guide",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/ActivityGuidePayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityGuide"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Before choosing Gewerbebetrieb or freiberuflich (taetigkeitsart of betrieb.create): what H 15.6 EStH and the BMF letter on Heilberufe say about the activity named, with the source, and what each answer entails (Gewerbeanzeige, Gewerbesteuer, IHK, § 141 AO, Istversteuerung, Anlage S or G, § 35 EStG) with the Finanzamt it points to. Never classifies the activity and never preselects an answer.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation",
           "secondFactor": false
         }
       }
@@ -83889,7 +84688,7 @@
             "cookie": []
           }
         ],
-        "summary": "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.",
+        "summary": "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer from the profit of her Betriebe and the other income she states, each step with its norm, as the expected Nachzahlung or Erstattung to put aside.",
         "tags": [
           "tax_payment"
         ],

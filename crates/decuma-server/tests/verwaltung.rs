@@ -3672,6 +3672,13 @@ async fn einkommensteuer_schaetzung() {
         )
         .await;
     let m2 = r2["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m2,
+        "betrieb.create",
+        json!({ "name": "Übersetzungen", "person_id": r2["persons"][0], "taetigkeitsart": "freiberuflich" }),
+    )
+    .await;
     let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
     assert!(o["income_tax"].is_null(), "{o}");
     assert_eq!(o["income_tax_question"]["code"], "estimate_married", "{o}");
