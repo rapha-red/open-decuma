@@ -473,6 +473,9 @@ async fn issued_rechnung_is_immutable_and_storno_closes_the_posten() {
             .all(|z| z["meldedatum"] == "2026-04-10"),
         "{b}"
     );
+    // The Rechnung and its Storno are both booked: the Vorgang stays gebucht, not back in the Eingang.
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(v["state"], "gebucht", "{v}");
     let o = i
         .q(&t, &m, "invoice.get", json!({ "invoice_id": r["invoice_id"] }))
         .await;
