@@ -536,7 +536,7 @@ pub(crate) async fn stand_eintragen(ctx: &mut Ctx, id: Uuid, ab: NaiveDate, s: &
 pub(crate) async fn staende(ctx: &mut Ctx, id: Uuid) -> Result<Vec<(NaiveDate, Stand)>, Error> {
     let rows: Vec<(NaiveDate, Value)> = sqlx::query_as(
         "select distinct on (gueltig_ab) gueltig_ab, daten from arbeitnehmer_stand where arbeitnehmer_id = $1
-          order by gueltig_ab, angelegt_am desc",
+          order by gueltig_ab, nr desc",
     )
     .bind(id)
     .fetch_all(ctx.db())
@@ -800,7 +800,7 @@ impl Command for AustrittErfassen {
         let row: Option<(i32, NaiveDate, Value)> = sqlx::query_as(
             "select a.personalnummer, s.gueltig_ab, s.daten from arbeitnehmer a
                join lateral (select gueltig_ab, daten from arbeitnehmer_stand where arbeitnehmer_id = a.id
-                             order by gueltig_ab desc limit 1) s on true
+                             order by gueltig_ab desc, nr desc limit 1) s on true
              where a.id = $1",
         )
         .bind(p.arbeitnehmer_id)
@@ -1115,7 +1115,7 @@ async fn daten_am(
     let rows: Vec<(Uuid, i32, String, Value)> = sqlx::query_as(
         "select a.id, a.personalnummer, a.name, s.daten from arbeitnehmer a
            join lateral (select daten from arbeitnehmer_stand where arbeitnehmer_id = a.id and gueltig_ab <= $2
-                         order by gueltig_ab desc limit 1) s on true
+                         order by gueltig_ab desc, nr desc limit 1) s on true
          where a.betrieb_id = $1 order by a.personalnummer",
     )
     .bind(b)
@@ -1747,8 +1747,9 @@ impl Command for ArbeitnehmerListe {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let rows: Vec<(Uuid, i32, String, NaiveDate, Value)> = sqlx::query_as(
             "select a.id, a.personalnummer, a.name, s.gueltig_ab, s.daten from arbeitnehmer a
-               join arbeitnehmer_stand s on s.arbeitnehmer_id = a.id
-              where a.betrieb_id = $1 order by a.personalnummer, s.gueltig_ab, s.angelegt_am",
+               join (select distinct on (arbeitnehmer_id, gueltig_ab) * from arbeitnehmer_stand
+                      order by arbeitnehmer_id, gueltig_ab, nr desc) s on s.arbeitnehmer_id = a.id
+              where a.betrieb_id = $1 order by a.personalnummer, s.gueltig_ab",
         )
         .bind(b)
         .fetch_all(ctx.db())

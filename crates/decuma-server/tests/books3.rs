@@ -1358,6 +1358,12 @@ async fn tax_shown_too_high_or_without_right() {
         .await;
     i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": ko["invoice_id"] }))
         .await;
+    // The Rechnung and its Korrekturrechnung are both booked: the Vorgang stays gebucht (ui26 fix).
+    let b = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r1["buchung_id"] }))
+        .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(v["state"], "gebucht", "{v}");
     let maerz = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     let w = werte(&maerz);
     assert_eq!(
