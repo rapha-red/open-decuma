@@ -57,6 +57,14 @@ pub struct Outcome<R> {
     pub warnings: Vec<Warning>,
 }
 
+/// Reads the result through the outcome: `client.mandant_list(..).await?.rows`.
+impl<R> std::ops::Deref for Outcome<R> {
+    type Target = R;
+    fn deref(&self) -> &R {
+        &self.value
+    }
+}
+
 impl<'de, R: DeserializeOwned> Deserialize<'de> for Outcome<R> {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         use serde::de::Error as _;

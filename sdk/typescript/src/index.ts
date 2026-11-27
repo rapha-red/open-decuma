@@ -24,7 +24,7 @@ export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 type Args<P, O> = {} extends P ? [payload?: P, opts?: O] : [payload: P, opts?: O]
 
 /** A warning of a Command or query: it never blocks; `next_command` is the Command its text names. */
-export type Warning = { code: string; text: string; next_command?: string }
+export type Warning = { code: string; text: string; next_command?: string | null }
 export type CommandOptions = { idempotencyKey?: string; rationale?: string }
 /** One delivery to a webhook, as `verifyWebhook` returns it; `type` stays a string so an Event type of a newer instance arrives. */
 export type Event = { id: string; type: string; at: string; data: Record<string, unknown> }

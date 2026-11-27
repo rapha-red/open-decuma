@@ -5937,10 +5937,6 @@ pub struct Frist {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FristenListe {
     pub fristen: Vec<Frist>,
-    /// Facts not recorded yet that decide which yearly returns are due (code
-    /// `annual_return_question`, the text names the field and the Command to state it); the returns
-    /// they decide are not listed until then.
-    pub questions: Vec<Warnung>,
     pub year: i32,
 }
 
@@ -13720,11 +13716,14 @@ pub struct Wahl {
     pub wege: Vec<(String, String)>,
 }
 
-/// A warning in the result of a successful Command: it never blocks (a refusal does).
+/// A warning in the result of a successful Command or query: it never blocks (a refusal does).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Warnung {
     /// Stable code, named in the ticket that introduces the warning.
     pub code: String,
+    /// The Command or query the text names, whatever its language; absent when it names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_command: Option<String>,
     pub text: String,
 }
 
@@ -18284,844 +18283,1084 @@ impl crate::Client {
         self.command("zusammenfassende_meldung.transmit", payload, opts).await
     }
     /// List the Commands and queries you can use on this Mandant (MCP tools follow it).
-    pub async fn access_commands(&self, payload: &Leer) -> Result<Vec<String>, crate::Error> {
+    pub async fn access_commands(&self, payload: &Leer) -> Result<crate::Outcome<Vec<String>>, crate::Error> {
         self.query("access.commands", payload).await
     }
     /// List the feature flags as they apply to you, and whether each is on.
-    pub async fn access_flags(&self, payload: &Leer) -> Result<Vec<FlagState>, crate::Error> {
+    pub async fn access_flags(&self, payload: &Leer) -> Result<crate::Outcome<Vec<FlagState>>, crate::Error> {
         self.query("access.flags", payload).await
     }
     /// One Zugriff with its rights and what the person did in the Mandant.
-    pub async fn access_get(&self, payload: &ZugriffId) -> Result<ZugriffDetail, crate::Error> {
+    pub async fn access_get(&self, payload: &ZugriffId) -> Result<crate::Outcome<ZugriffDetail>, crate::Error> {
         self.query("access.get", payload).await
     }
     /// Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
-    pub async fn access_mine(&self, payload: &Leer) -> Result<Meiner, crate::Error> {
+    pub async fn access_mine(&self, payload: &Leer) -> Result<crate::Outcome<Meiner>, crate::Error> {
         self.query("access.mine", payload).await
     }
     /// List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with command.check.
-    pub async fn access_tools(&self, payload: &Leer) -> Result<Vec<Werkzeug>, crate::Error> {
+    pub async fn access_tools(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Werkzeug>>, crate::Error> {
         self.query("access.tools", payload).await
     }
     /// Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.
-    pub async fn account_get(&self, payload: &Leer) -> Result<AccountInfo, crate::Error> {
+    pub async fn account_get(&self, payload: &Leer) -> Result<crate::Outcome<AccountInfo>, crate::Error> {
         self.query("account.get", payload).await
     }
     /// Verify the hash chain of the Account's Command-Log and report the first broken link.
-    pub async fn account_history_check(&self, payload: &Leer) -> Result<Verification, crate::Error> {
+    pub async fn account_history_check(&self, payload: &Leer) -> Result<crate::Outcome<Verification>, crate::Error> {
         self.query("account.history.check", payload).await
     }
     /// The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
-    pub async fn advisor_firm_list(&self, payload: &Leer) -> Result<Vec<KanzleiZeile>, crate::Error> {
+    pub async fn advisor_firm_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<KanzleiZeile>>, crate::Error> {
         self.query("advisor_firm.list", payload).await
     }
     /// The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded.
-    pub async fn androhung_list(&self, payload: &Leer) -> Result<Vec<Androhung>, crate::Error> {
+    pub async fn androhung_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Androhung>>, crate::Error> {
         self.query("androhung.list", payload).await
     }
     /// The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.
-    pub async fn antrag_catalog(&self, payload: &Leer) -> Result<Vec<Katalogeintrag>, crate::Error> {
+    pub async fn antrag_catalog(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Katalogeintrag>>, crate::Error> {
         self.query("antrag.catalog", payload).await
     }
     /// List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
-    pub async fn api_key_list(&self, payload: &Listenabfrage) -> Result<ListeInfo, crate::Error> {
+    pub async fn api_key_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeInfo>, crate::Error> {
         self.query("api_key.list", payload).await
     }
     /// Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
-    pub async fn approval_policy_get(&self, payload: &Leer) -> Result<Vec<Regel>, crate::Error> {
+    pub async fn approval_policy_get(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Regel>>, crate::Error> {
         self.query("approval_policy.get", payload).await
     }
     /// The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
-    pub async fn approval_policy_table(&self, payload: &Leer) -> Result<Tabelle, crate::Error> {
+    pub async fn approval_policy_table(&self, payload: &Leer) -> Result<crate::Outcome<Tabelle>, crate::Error> {
         self.query("approval_policy.table", payload).await
     }
     /// The kinds of an asset a capture or an entry of the Anlagenverzeichnis names: Konto, Konto of the Abschreibung, how it is written off, the proposed useful life with its origin.
-    pub async fn asset_kinds(&self, payload: &ArtenPayload) -> Result<Anlagearten, crate::Error> {
+    pub async fn asset_kinds(&self, payload: &ArtenPayload) -> Result<crate::Outcome<Anlagearten>, crate::Error> {
         self.query("asset.kinds", payload).await
     }
     /// The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).
-    pub async fn asset_list(&self, payload: &AbschlussJahrPayload) -> Result<Verzeichnis, crate::Error> {
+    pub async fn asset_list(
+        &self,
+        payload: &AbschlussJahrPayload,
+    ) -> Result<crate::Outcome<Verzeichnis>, crate::Error> {
         self.query("asset.list", payload).await
     }
     /// What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.
-    pub async fn attention_list(&self, payload: &AttentionListPayload) -> Result<AttentionList, crate::Error> {
+    pub async fn attention_list(
+        &self,
+        payload: &AttentionListPayload,
+    ) -> Result<crate::Outcome<AttentionList>, crate::Error> {
         self.query("attention.list", payload).await
     }
     /// What is paused by a reason, with what would have run since (listed, not caught up).
-    pub async fn automation_list(&self, payload: &AutomatikListePayload) -> Result<Vec<Posten>, crate::Error> {
+    pub async fn automation_list(
+        &self,
+        payload: &AutomatikListePayload,
+    ) -> Result<crate::Outcome<Vec<Posten>>, crate::Error> {
         self.query("automation.list", payload).await
     }
     /// The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).
-    pub async fn bank_account_list(&self, payload: &Leer) -> Result<Bankkonten, crate::Error> {
+    pub async fn bank_account_list(&self, payload: &Leer) -> Result<crate::Outcome<Bankkonten>, crate::Error> {
         self.query("bank_account.list", payload).await
     }
     /// List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch.
-    pub async fn bank_connection_accounts(&self, payload: &Leer) -> Result<Vec<BankConnectionAccount>, crate::Error> {
+    pub async fn bank_connection_accounts(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<Vec<BankConnectionAccount>>, crate::Error> {
         self.query("bank_connection.accounts", payload).await
     }
     /// The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
-    pub async fn bank_profile_list(&self, payload: &Leer) -> Result<Vec<Bankprofil>, crate::Error> {
+    pub async fn bank_profile_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bankprofil>>, crate::Error> {
         self.query("bank_profile.list", payload).await
     }
     /// The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.
-    pub async fn bank_transaction_get(&self, payload: &UmsatzId) -> Result<Abgleich, crate::Error> {
+    pub async fn bank_transaction_get(&self, payload: &UmsatzId) -> Result<crate::Outcome<Abgleich>, crate::Error> {
         self.query("bank_transaction.get", payload).await
     }
     /// The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.
-    pub async fn bank_transaction_list(&self, payload: &Listenabfrage) -> Result<Umsatzliste, crate::Error> {
+    pub async fn bank_transaction_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<Umsatzliste>, crate::Error> {
         self.query("bank_transaction.list", payload).await
     }
     /// Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.
-    pub async fn beleg_get(&self, payload: &BelegId) -> Result<Beleg, crate::Error> {
+    pub async fn beleg_get(&self, payload: &BelegId) -> Result<crate::Outcome<Beleg>, crate::Error> {
         self.query("beleg.get", payload).await
     }
     /// Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb.
-    pub async fn beleg_list(&self, payload: &Listenabfrage) -> Result<ListeBelegzeile, crate::Error> {
+    pub async fn beleg_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeBelegzeile>, crate::Error> {
         self.query("beleg.list", payload).await
     }
     /// The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which. Where the Formulardefinition carries formulas a difference is marked as own or as following from another line.
-    pub async fn bescheid_comparison(&self, payload: &BescheideIdPayload) -> Result<Vergleich, crate::Error> {
+    pub async fn bescheid_comparison(
+        &self,
+        payload: &BescheideIdPayload,
+    ) -> Result<crate::Outcome<Vergleich>, crate::Error> {
         self.query("bescheid.comparison", payload).await
     }
     /// One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
-    pub async fn bescheid_get(&self, payload: &BescheideIdPayload) -> Result<Bescheid, crate::Error> {
+    pub async fn bescheid_get(&self, payload: &BescheideIdPayload) -> Result<crate::Outcome<Bescheid>, crate::Error> {
         self.query("bescheid.get", payload).await
     }
     /// Every recorded Bescheid, newest first.
-    pub async fn bescheid_list(&self, payload: &Leer) -> Result<Vec<Bescheid>, crate::Error> {
+    pub async fn bescheid_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bescheid>>, crate::Error> {
         self.query("bescheid.list", payload).await
     }
     /// Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.
-    pub async fn buchung_get(&self, payload: &BuchungId) -> Result<Buchung, crate::Error> {
+    pub async fn buchung_get(&self, payload: &BuchungId) -> Result<crate::Outcome<Buchung>, crate::Error> {
         self.query("buchung.get", payload).await
     }
     /// One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
-    pub async fn business_partner_get(&self, payload: &PartnerId) -> Result<PartnerAkte, crate::Error> {
+    pub async fn business_partner_get(&self, payload: &PartnerId) -> Result<crate::Outcome<PartnerAkte>, crate::Error> {
         self.query("business_partner.get", payload).await
     }
     /// Whether a Geschäftspartner is marked as Künstler or Publizist for the Künstlersozialabgabe, and its legal form when given.
     pub async fn business_partner_get_kuenstler(
         &self,
         payload: &KuenstlerLesenPayload,
-    ) -> Result<KuenstlerPayload, crate::Error> {
+    ) -> Result<crate::Outcome<KuenstlerPayload>, crate::Error> {
         self.query("business_partner.get_kuenstler", payload).await
     }
     /// Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
-    pub async fn business_partner_list(&self, payload: &Listenabfrage) -> Result<ListeAnyValue, crate::Error> {
+    pub async fn business_partner_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeAnyValue>, crate::Error> {
         self.query("business_partner.list", payload).await
     }
     /// Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
-    pub async fn case_get(&self, payload: &EingangVorgangId) -> Result<Vorgang, crate::Error> {
+    pub async fn case_get(&self, payload: &EingangVorgangId) -> Result<crate::Outcome<Vorgang>, crate::Error> {
         self.query("case.get", payload).await
     }
     /// The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.
-    pub async fn cash_book_get(&self, payload: &BuchPayload) -> Result<Kassenbuch, crate::Error> {
+    pub async fn cash_book_get(&self, payload: &BuchPayload) -> Result<crate::Outcome<Kassenbuch>, crate::Error> {
         self.query("cash_book.get", payload).await
     }
     /// The Kassen of the Mandant with opening balance and current balance.
-    pub async fn cash_box_list(&self, payload: &Leer) -> Result<Vec<Kasse>, crate::Error> {
+    pub async fn cash_box_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Kasse>>, crate::Error> {
         self.query("cash_box.list", payload).await
     }
     /// The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
-    pub async fn category_list(&self, payload: &KategorienPayload) -> Result<GueltigKategorie, crate::Error> {
+    pub async fn category_list(
+        &self,
+        payload: &KategorienPayload,
+    ) -> Result<crate::Outcome<GueltigKategorie>, crate::Error> {
         self.query("category.list", payload).await
     }
     /// The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
-    pub async fn chart_of_accounts_get(&self, payload: &KontenplanPayload) -> Result<Kontenplan, crate::Error> {
+    pub async fn chart_of_accounts_get(
+        &self,
+        payload: &KontenplanPayload,
+    ) -> Result<crate::Outcome<Kontenplan>, crate::Error> {
         self.query("chart_of_accounts.get", payload).await
     }
     /// The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, the Jahresüberschuss or Jahresfehlbetrag carried forward with the Vortrag after it) and the Gesellschafter of the master data; warns when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG). A resolution with a distribution is prepared with distribution.resolve.
     pub async fn closing_feststellungsbeschluss(
         &self,
         payload: &FeststellungsbeschlussPayload,
-    ) -> Result<Feststellungsbeschluss, crate::Error> {
+    ) -> Result<crate::Outcome<Feststellungsbeschluss>, crate::Error> {
         self.query("closing.feststellungsbeschluss", payload).await
     }
     /// The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
-    pub async fn closing_proposals(&self, payload: &AbschlussJahrPayload) -> Result<Vorschlaege, crate::Error> {
+    pub async fn closing_proposals(
+        &self,
+        payload: &AbschlussJahrPayload,
+    ) -> Result<crate::Outcome<Vorschlaege>, crate::Error> {
         self.query("closing.proposals", payload).await
     }
     /// The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
-    pub async fn closing_workbook(&self, payload: &AbschlussJahrPayload) -> Result<Arbeitsmappe, crate::Error> {
+    pub async fn closing_workbook(
+        &self,
+        payload: &AbschlussJahrPayload,
+    ) -> Result<crate::Outcome<Arbeitsmappe>, crate::Error> {
         self.query("closing.workbook", payload).await
     }
     /// Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
-    pub async fn command_check(&self, payload: &BefehlPruefenPayload) -> Result<BefehlPruefung, crate::Error> {
+    pub async fn command_check(
+        &self,
+        payload: &BefehlPruefenPayload,
+    ) -> Result<crate::Outcome<BefehlPruefung>, crate::Error> {
         self.query("command.check", payload).await
     }
     /// Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter state offen).
-    pub async fn confirmation_list(&self, payload: &Listenabfrage) -> Result<ListeBestaetigung, crate::Error> {
+    pub async fn confirmation_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeBestaetigung>, crate::Error> {
         self.query("confirmation.list", payload).await
     }
     /// The Beitragsschätzung of a payroll month per Einzugsstelle under the procedure of the payroll settings (§ 23 Abs. 1 SGB IV: expected amount, or the contributions of the previous month): what is due before the run, what the run yields, the Restbeitrag carried into the next month and the one carried in from the previous month.
     pub async fn contribution_estimate_get(
         &self,
         payload: &MonatPayload,
-    ) -> Result<ContributionEstimate, crate::Error> {
+    ) -> Result<crate::Outcome<ContributionEstimate>, crate::Error> {
         self.query("contribution_estimate.get", payload).await
     }
     /// The Kostenstellen of the Mandant.
-    pub async fn cost_center_list(&self, payload: &Listenabfrage) -> Result<ListeKostenstelleZeile, crate::Error> {
+    pub async fn cost_center_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeKostenstelleZeile>, crate::Error> {
         self.query("cost_center.list", payload).await
     }
     /// The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.
-    pub async fn dauerfristverlaengerung_get(&self, payload: &DauerfristJahrPayload) -> Result<Dfv, crate::Error> {
+    pub async fn dauerfristverlaengerung_get(
+        &self,
+        payload: &DauerfristJahrPayload,
+    ) -> Result<crate::Outcome<Dfv>, crate::Error> {
         self.query("dauerfristverlaengerung.get", payload).await
     }
     /// What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure.
     pub async fn disclosure_proposal(
         &self,
         payload: &OffenlegungVorschlagPayload,
-    ) -> Result<OffenlegungVorschlag, crate::Error> {
+    ) -> Result<crate::Outcome<OffenlegungVorschlag>, crate::Error> {
         self.query("disclosure.proposal", payload).await
     }
     /// What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.
-    pub async fn distribution_available(&self, payload: &RahmenPayload) -> Result<Rahmen, crate::Error> {
+    pub async fn distribution_available(
+        &self,
+        payload: &RahmenPayload,
+    ) -> Result<crate::Outcome<Rahmen>, crate::Error> {
         self.query("distribution.available", payload).await
     }
     /// The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (distribution.post). The document itself is not built.
     pub async fn distribution_certificate_data(
         &self,
         payload: &BescheinigungPayload,
-    ) -> Result<Vec<Bescheinigung>, crate::Error> {
+    ) -> Result<crate::Outcome<Vec<Bescheinigung>>, crate::Error> {
         self.query("distribution.certificate_data", payload).await
     }
     /// The Steuerbescheinigungen issued for a distribution, each with its PDF.
     pub async fn distribution_certificates(
         &self,
         payload: &SteuerbescheinigungListePayload,
-    ) -> Result<Vec<Steuerbescheinigung>, crate::Error> {
+    ) -> Result<crate::Outcome<Vec<Steuerbescheinigung>>, crate::Error> {
         self.query("distribution.certificates", payload).await
     }
     /// A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
-    pub async fn distribution_get_resolution(&self, payload: &BeschlussIdPayload) -> Result<Beschluss, crate::Error> {
+    pub async fn distribution_get_resolution(
+        &self,
+        payload: &BeschlussIdPayload,
+    ) -> Result<crate::Outcome<Beschluss>, crate::Error> {
         self.query("distribution.get_resolution", payload).await
     }
     /// The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.
-    pub async fn dunning_settings(&self, payload: &Leer) -> Result<Mahnwesen, crate::Error> {
+    pub async fn dunning_settings(&self, payload: &Leer) -> Result<crate::Outcome<Mahnwesen>, crate::Error> {
         self.query("dunning.settings", payload).await
     }
     /// The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.
-    pub async fn dunning_case_get(&self, payload: &MahnfallId) -> Result<Mahnfall, crate::Error> {
+    pub async fn dunning_case_get(&self, payload: &MahnfallId) -> Result<crate::Outcome<Mahnfall>, crate::Error> {
         self.query("dunning_case.get", payload).await
     }
     /// Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows.
-    pub async fn dunning_notice_list(&self, payload: &Listenabfrage) -> Result<MahnListe, crate::Error> {
+    pub async fn dunning_notice_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<MahnListe>, crate::Error> {
         self.query("dunning_notice.list", payload).await
     }
     /// The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.record_external.
-    pub async fn ebilanz_file(&self, payload: &EbilanzDateiPayload) -> Result<EbilanzDatei, crate::Error> {
+    pub async fn ebilanz_file(
+        &self,
+        payload: &EbilanzDateiPayload,
+    ) -> Result<crate::Outcome<EbilanzDatei>, crate::Error> {
         self.query("ebilanz.file", payload).await
     }
     /// The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release.
-    pub async fn ebilanz_get(&self, payload: &JahrMeldungJahrPayload) -> Result<Jahresmeldung, crate::Error> {
+    pub async fn ebilanz_get(
+        &self,
+        payload: &JahrMeldungJahrPayload,
+    ) -> Result<crate::Outcome<Jahresmeldung>, crate::Error> {
         self.query("ebilanz.get", payload).await
     }
     /// The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from.
-    pub async fn elstam_list(&self, payload: &ListPayload) -> Result<Retrievals, crate::Error> {
+    pub async fn elstam_list(&self, payload: &ListPayload) -> Result<crate::Outcome<Retrievals>, crate::Error> {
         self.query("elstam.list", payload).await
     }
     /// The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
-    pub async fn email_inbound_get(&self, payload: &Leer) -> Result<EmailEinstellungen, crate::Error> {
+    pub async fn email_inbound_get(&self, payload: &Leer) -> Result<crate::Outcome<EmailEinstellungen>, crate::Error> {
         self.query("email_inbound.get", payload).await
     }
     /// The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
-    pub async fn employee_list(&self, payload: &LohnBetriebPayload) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
+    pub async fn employee_list(
+        &self,
+        payload: &LohnBetriebPayload,
+    ) -> Result<crate::Outcome<ArbeitnehmerListeAusgabe>, crate::Error> {
         self.query("employee.list", payload).await
     }
     /// The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs. 3 GewO, § 1 EBV) as stored with the run: every item with the provision that requires it, and the PDF (download at GET /v1/files/{hash}), the same file on every download.
     pub async fn entgeltbescheinigung_get(
         &self,
         payload: &EntgeltbescheinigungPayload,
-    ) -> Result<Entgeltbescheinigung, crate::Error> {
+    ) -> Result<crate::Outcome<Entgeltbescheinigung>, crate::Error> {
         self.query("entgeltbescheinigung.get", payload).await
     }
     /// The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
-    pub async fn ertragsteuer_get(&self, payload: &ErtragJahrPayload) -> Result<Ertragsteuern, crate::Error> {
+    pub async fn ertragsteuer_get(
+        &self,
+        payload: &ErtragJahrPayload,
+    ) -> Result<crate::Outcome<Ertragsteuern>, crate::Error> {
         self.query("ertragsteuer.get", payload).await
     }
     /// The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
-    pub async fn est_get_filing(&self, payload: &EstMeldungPayload) -> Result<EstMeldung, crate::Error> {
+    pub async fn est_get_filing(
+        &self,
+        payload: &EstMeldungPayload,
+    ) -> Result<crate::Outcome<EstMeldung>, crate::Error> {
         self.query("est.get_filing", payload).await
     }
     /// The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.
-    pub async fn est_input_sheet(&self, payload: &EstMeldungPayload) -> Result<EstEingabeblatt, crate::Error> {
+    pub async fn est_input_sheet(
+        &self,
+        payload: &EstMeldungPayload,
+    ) -> Result<crate::Outcome<EstEingabeblatt>, crate::Error> {
         self.query("est.input_sheet", payload).await
     }
     /// The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet.
-    pub async fn euer_get(&self, payload: &JahrMeldungJahrPayload) -> Result<Jahresmeldung, crate::Error> {
+    pub async fn euer_get(
+        &self,
+        payload: &JahrMeldungJahrPayload,
+    ) -> Result<crate::Outcome<Jahresmeldung>, crate::Error> {
         self.query("euer.get", payload).await
     }
     /// The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
-    pub async fn event_list(&self, payload: &Listenabfrage) -> Result<ListeEreigniszeile, crate::Error> {
+    pub async fn event_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeEreigniszeile>, crate::Error> {
         self.query("event.list", payload).await
     }
     /// List the Events of the Mandant that a consumer gave up on after repeated failures.
-    pub async fn event_list_undeliverable(&self, payload: &Leer) -> Result<Vec<DeadLetter>, crate::Error> {
+    pub async fn event_list_undeliverable(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<Vec<DeadLetter>>, crate::Error> {
         self.query("event.list_undeliverable", payload).await
     }
     /// The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.
-    pub async fn event_poll(&self, payload: &EreignisHolenPayload) -> Result<EreignisHolenOutput, crate::Error> {
+    pub async fn event_poll(
+        &self,
+        payload: &EreignisHolenPayload,
+    ) -> Result<crate::Outcome<EreignisHolenOutput>, crate::Error> {
         self.query("event.poll", payload).await
     }
     /// The event types of the outbox with their fields: what a Regel or a webhook can react to.
-    pub async fn event_types(&self, payload: &Leer) -> Result<Vec<TypInfo>, crate::Error> {
+    pub async fn event_types(&self, payload: &Leer) -> Result<crate::Outcome<Vec<TypInfo>>, crate::Error> {
         self.query("event.types", payload).await
     }
     /// The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
-    pub async fn exchange_rate_list(&self, payload: &KursListePayload) -> Result<Vec<Kurs>, crate::Error> {
+    pub async fn exchange_rate_list(
+        &self,
+        payload: &KursListePayload,
+    ) -> Result<crate::Outcome<Vec<Kurs>>, crate::Error> {
         self.query("exchange_rate.list", payload).await
     }
     /// Read a stored file of this Mandant by its SHA-256, with its content (base64).
-    pub async fn file_get(&self, payload: &HashPayload) -> Result<BelegMitInhalt, crate::Error> {
+    pub async fn file_get(&self, payload: &HashPayload) -> Result<crate::Outcome<BelegMitInhalt>, crate::Error> {
         self.query("file.get", payload).await
     }
     /// The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.
-    pub async fn filing_file(&self, payload: &MeldungPayload) -> Result<Upload, crate::Error> {
+    pub async fn filing_file(&self, payload: &MeldungPayload) -> Result<crate::Outcome<Upload>, crate::Error> {
         self.query("filing.file", payload).await
     }
     /// One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step.
-    pub async fn filing_get(&self, payload: &MeldungPayload) -> Result<Meldung, crate::Error> {
+    pub async fn filing_get(&self, payload: &MeldungPayload) -> Result<crate::Outcome<Meldung>, crate::Error> {
         self.query("filing.get", payload).await
     }
     /// The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since.
-    pub async fn filing_input_sheet(&self, payload: &MeldungPayload) -> Result<EingabeblattAusgabe, crate::Error> {
+    pub async fn filing_input_sheet(
+        &self,
+        payload: &MeldungPayload,
+    ) -> Result<crate::Outcome<EingabeblattAusgabe>, crate::Error> {
         self.query("filing.input_sheet", payload).await
     }
     /// Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.
-    pub async fn filing_list(&self, payload: &Listenabfrage) -> Result<MeldungsListe, crate::Error> {
+    pub async fn filing_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<MeldungsListe>, crate::Error> {
         self.query("filing.list", payload).await
     }
     /// The Formulardefinition of the Einkommensteuererklärung of a year with the generated list of forms and lines it does not cover.
-    pub async fn form_definition_est(&self, payload: &EstJahr) -> Result<FormularOut, crate::Error> {
+    pub async fn form_definition_est(&self, payload: &EstJahr) -> Result<crate::Outcome<FormularOut>, crate::Error> {
         self.query("form_definition.est", payload).await
     }
     /// The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
-    pub async fn form_definition_get(&self, payload: &FormularPayload) -> Result<FormularAusgabe, crate::Error> {
+    pub async fn form_definition_get(
+        &self,
+        payload: &FormularPayload,
+    ) -> Result<crate::Outcome<FormularAusgabe>, crate::Error> {
         self.query("form_definition.get", payload).await
     }
     /// The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.
-    pub async fn formation_checklist(&self, payload: &Leer) -> Result<Gruendungscheckliste, crate::Error> {
+    pub async fn formation_checklist(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<Gruendungscheckliste>, crate::Error> {
         self.query("formation.checklist", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today.
-    pub async fn frist_list(&self, payload: &FristenListePayload) -> Result<FristenListe, crate::Error> {
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.
+    pub async fn frist_list(
+        &self,
+        payload: &FristenListePayload,
+    ) -> Result<crate::Outcome<FristenListe>, crate::Error> {
         self.query("frist.list", payload).await
     }
     /// The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
-    pub async fn gesellschafter_list(&self, payload: &Leer) -> Result<Vec<Gesellschafter>, crate::Error> {
+    pub async fn gesellschafter_list(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<Vec<Gesellschafter>>, crate::Error> {
         self.query("gesellschafter.list", payload).await
     }
     /// The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.
-    pub async fn gesellschafter_status(&self, payload: &StandPayload) -> Result<Anteilsstand, crate::Error> {
+    pub async fn gesellschafter_status(
+        &self,
+        payload: &StandPayload,
+    ) -> Result<crate::Outcome<Anteilsstand>, crate::Error> {
         self.query("gesellschafter.status", payload).await
     }
     /// The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
     pub async fn gewerbesteuererklaerung_get(
         &self,
         payload: &JahrMeldungJahrPayload,
-    ) -> Result<Jahresmeldung, crate::Error> {
+    ) -> Result<crate::Outcome<Jahresmeldung>, crate::Error> {
         self.query("gewerbesteuererklaerung.get", payload).await
     }
     /// Verify the hash chain of the Mandant's Command-Log and report the first broken link.
-    pub async fn history_check(&self, payload: &Leer) -> Result<Verification, crate::Error> {
+    pub async fn history_check(&self, payload: &Leer) -> Result<crate::Outcome<Verification>, crate::Error> {
         self.query("history.check", payload).await
     }
     /// One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
-    pub async fn history_get(&self, payload: &SeqPayload) -> Result<VerlaufDetail, crate::Error> {
+    pub async fn history_get(&self, payload: &SeqPayload) -> Result<crate::Outcome<VerlaufDetail>, crate::Error> {
         self.query("history.get", payload).await
     }
     /// The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.
-    pub async fn history_list(&self, payload: &Listenabfrage) -> Result<ListeVerlaufseintrag, crate::Error> {
+    pub async fn history_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeVerlaufseintrag>, crate::Error> {
         self.query("history.list", payload).await
     }
     /// The count of the Eingang: open Vorgänge and those with an open Rückfrage.
-    pub async fn inbox_count(&self, payload: &Leer) -> Result<Zahlen, crate::Error> {
+    pub async fn inbox_count(&self, payload: &Leer) -> Result<crate::Outcome<Zahlen>, crate::Error> {
         self.query("inbox.count", payload).await
     }
     /// The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.
-    pub async fn inbox_list(&self, payload: &Listenabfrage) -> Result<ListeVorgangszeile, crate::Error> {
+    pub async fn inbox_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeVorgangszeile>, crate::Error> {
         self.query("inbox.list", payload).await
     }
     /// The settings of the Eingang: what happens to the same file sent twice.
-    pub async fn inbox_settings(&self, payload: &Leer) -> Result<EingangEinstellungen, crate::Error> {
+    pub async fn inbox_settings(&self, payload: &Leer) -> Result<crate::Outcome<EingangEinstellungen>, crate::Error> {
         self.query("inbox.settings", payload).await
     }
     /// The inbound webhook of the Mandant (without its secret) and the last refused requests.
-    pub async fn inbox_webhook_get(&self, payload: &Leer) -> Result<Option<EingangInfo>, crate::Error> {
+    pub async fn inbox_webhook_get(&self, payload: &Leer) -> Result<crate::Outcome<Option<EingangInfo>>, crate::Error> {
         self.query("inbox_webhook.get", payload).await
     }
     /// The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.
     pub async fn incoming_invoice_list(
         &self,
         payload: &Listenabfrage,
-    ) -> Result<ListeEingangsrechnungszeile, crate::Error> {
+    ) -> Result<crate::Outcome<ListeEingangsrechnungszeile>, crate::Error> {
         self.query("incoming_invoice.list", payload).await
     }
     /// List the feature flags of this installation and whether each is on.
-    pub async fn installation_flags(&self, payload: &Leer) -> Result<Vec<FlagState>, crate::Error> {
+    pub async fn installation_flags(&self, payload: &Leer) -> Result<crate::Outcome<Vec<FlagState>>, crate::Error> {
         self.query("installation.flags", payload).await
     }
     /// The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.
-    pub async fn installation_get_setup_code(&self, payload: &CodePayload) -> Result<CodeStand, crate::Error> {
+    pub async fn installation_get_setup_code(
+        &self,
+        payload: &CodePayload,
+    ) -> Result<crate::Outcome<CodeStand>, crate::Error> {
         self.query("installation.get_setup_code", payload).await
     }
     /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
-    pub async fn installation_links(&self, payload: &Leer) -> Result<Installation, crate::Error> {
+    pub async fn installation_links(&self, payload: &Leer) -> Result<crate::Outcome<Installation>, crate::Error> {
         self.query("installation.links", payload).await
     }
     /// Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.
-    pub async fn invitation_get(&self, payload: &TeamTokenPayload) -> Result<EinladungInfo, crate::Error> {
+    pub async fn invitation_get(
+        &self,
+        payload: &TeamTokenPayload,
+    ) -> Result<crate::Outcome<EinladungInfo>, crate::Error> {
         self.query("invitation.get", payload).await
     }
     /// The files of an issued Rechnung as stored at issuing (download at GET /v1/files/{hash}). This build renders PDF.
-    pub async fn invoice_files(&self, payload: &RechnungId) -> Result<Dateien, crate::Error> {
+    pub async fn invoice_files(&self, payload: &RechnungId) -> Result<crate::Outcome<Dateien>, crate::Error> {
         self.query("invoice.files", payload).await
     }
     /// One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.
-    pub async fn invoice_get(&self, payload: &RechnungId) -> Result<Rechnung, crate::Error> {
+    pub async fn invoice_get(&self, payload: &RechnungId) -> Result<crate::Outcome<Rechnung>, crate::Error> {
         self.query("invoice.get", payload).await
     }
     /// Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
-    pub async fn invoice_list(&self, payload: &Listenabfrage) -> Result<RechnungListe, crate::Error> {
+    pub async fn invoice_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<RechnungListe>, crate::Error> {
         self.query("invoice.list", payload).await
     }
     /// The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.
-    pub async fn invoice_preview(&self, payload: &RechnungId) -> Result<RechnungInhalt, crate::Error> {
+    pub async fn invoice_preview(&self, payload: &RechnungId) -> Result<crate::Outcome<RechnungInhalt>, crate::Error> {
         self.query("invoice.preview", payload).await
     }
     /// The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then invoice.amend_as_e_invoice) or when the issued Rechnung lacks a detail the XML needs.
-    pub async fn invoice_xml_copy(&self, payload: &RechnungId) -> Result<XmlDatei, crate::Error> {
+    pub async fn invoice_xml_copy(&self, payload: &RechnungId) -> Result<crate::Outcome<XmlDatei>, crate::Error> {
         self.query("invoice.xml_copy", payload).await
     }
     /// The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
     pub async fn invoice_check_get(
         &self,
         payload: &RechnungspruefungBelegPayload,
-    ) -> Result<RechnungspruefungErgebnis, crate::Error> {
+    ) -> Result<crate::Outcome<RechnungspruefungErgebnis>, crate::Error> {
         self.query("invoice_check.get", payload).await
     }
     /// The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
-    pub async fn invoice_details_get(&self, payload: &BetriebPayload) -> Result<Rechnungsangaben, crate::Error> {
+    pub async fn invoice_details_get(
+        &self,
+        payload: &BetriebPayload,
+    ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
         self.query("invoice_details.get", payload).await
     }
     /// The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.
-    pub async fn invoice_receipt_pending(&self, payload: &Leer) -> Result<OffeneListe, crate::Error> {
+    pub async fn invoice_receipt_pending(&self, payload: &Leer) -> Result<crate::Outcome<OffeneListe>, crate::Error> {
         self.query("invoice_receipt.pending", payload).await
     }
     /// Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
-    pub async fn jahresabschluss_get(&self, payload: &LesenPayload) -> Result<JahresabschlussAusgabe, crate::Error> {
+    pub async fn jahresabschluss_get(
+        &self,
+        payload: &LesenPayload,
+    ) -> Result<crate::Outcome<JahresabschlussAusgabe>, crate::Error> {
         self.query("jahresabschluss.get", payload).await
     }
     /// The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.
-    pub async fn journal_list(&self, payload: &Listenabfrage) -> Result<Journal, crate::Error> {
+    pub async fn journal_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<Journal>, crate::Error> {
         self.query("journal.list", payload).await
     }
     /// The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.
     pub async fn kapitalertragsteuer_anmeldung_get(
         &self,
         payload: &ZuflussPayload,
-    ) -> Result<AusschuettungenAnmeldung, crate::Error> {
+    ) -> Result<crate::Outcome<AusschuettungenAnmeldung>, crate::Error> {
         self.query("kapitalertragsteuer_anmeldung.get", payload).await
     }
     /// The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
     pub async fn kleinunternehmer_status(
         &self,
         payload: &KleinunternehmerJahrPayload,
-    ) -> Result<KleinunternehmerStatus, crate::Error> {
+    ) -> Result<crate::Outcome<KleinunternehmerStatus>, crate::Error> {
         self.query("kleinunternehmer.status", payload).await
     }
     /// The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
     pub async fn koerperschaftsteuererklaerung_get(
         &self,
         payload: &JahrMeldungJahrPayload,
-    ) -> Result<Jahresmeldung, crate::Error> {
+    ) -> Result<crate::Outcome<Jahresmeldung>, crate::Error> {
         self.query("koerperschaftsteuererklaerung.get", payload).await
     }
     /// The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.
-    pub async fn konto_ledger_sheet(&self, payload: &BlattPayload) -> Result<Blatt, crate::Error> {
+    pub async fn konto_ledger_sheet(&self, payload: &BlattPayload) -> Result<crate::Outcome<Blatt>, crate::Error> {
         self.query("konto.ledger_sheet", payload).await
     }
     /// The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.
-    pub async fn krankenkasse_list(&self, payload: &Leer) -> Result<KrankenkassenAusgabe, crate::Error> {
+    pub async fn krankenkasse_list(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<KrankenkassenAusgabe>, crate::Error> {
         self.query("krankenkasse.list", payload).await
     }
     /// The Lohnkonto of an Arbeitnehmer for a calendar year (§ 41 EStG, § 4 LStDV): every settled Abrechnung of a run not replaced, by month, with the Lohnsteuerabzugsmerkmale used, the sums of the year, the end of the retention and the PDF stored with the newest run.
-    pub async fn lohnkonto_get(&self, payload: &LohnkontoPayload) -> Result<Lohnkonto, crate::Error> {
+    pub async fn lohnkonto_get(&self, payload: &LohnkontoPayload) -> Result<crate::Outcome<Lohnkonto>, crate::Error> {
         self.query("lohnkonto.get", payload).await
     }
     /// Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values.
-    pub async fn lohnsteuer_calculate(&self, payload: &BerechnenPayload) -> Result<Berechnet, crate::Error> {
+    pub async fn lohnsteuer_calculate(
+        &self,
+        payload: &BerechnenPayload,
+    ) -> Result<crate::Outcome<Berechnet>, crate::Error> {
         self.query("lohnsteuer.calculate", payload).await
     }
     /// The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay.
-    pub async fn lohnsteuer_anmeldung_get(&self, payload: &ZeitraumPayload) -> Result<Anmeldung, crate::Error> {
+    pub async fn lohnsteuer_anmeldung_get(
+        &self,
+        payload: &ZeitraumPayload,
+    ) -> Result<crate::Outcome<Anmeldung>, crate::Error> {
         self.query("lohnsteuer_anmeldung.get", payload).await
     }
     /// The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER.
     pub async fn lohnsteuer_anmeldung_input_sheet(
         &self,
         payload: &ZeitraumPayload,
-    ) -> Result<LstaEingabeblatt, crate::Error> {
+    ) -> Result<crate::Outcome<LstaEingabeblatt>, crate::Error> {
         self.query("lohnsteuer_anmeldung.input_sheet", payload).await
     }
     /// Every Lohnsteuer-Anmeldung of a Betrieb, one per Anmeldungszeitraum with a settled run, newest first: state, version, Kennzahl 83, Frist and the next step.
-    pub async fn lohnsteuer_anmeldung_list(&self, payload: &LstaListePayload) -> Result<LstaListe, crate::Error> {
+    pub async fn lohnsteuer_anmeldung_list(
+        &self,
+        payload: &LstaListePayload,
+    ) -> Result<crate::Outcome<LstaListe>, crate::Error> {
         self.query("lohnsteuer_anmeldung.list", payload).await
     }
     /// The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with payroll.set_settings.
     pub async fn lohnsteuer_anmeldung_period_proposal(
         &self,
         payload: &LohnVorschlagPayload,
-    ) -> Result<LohnVorschlag, crate::Error> {
+    ) -> Result<crate::Outcome<LohnVorschlag>, crate::Error> {
         self.query("lohnsteuer_anmeldung.period_proposal", payload).await
     }
     /// The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing.
     pub async fn lohnsteuerbescheinigung_get(
         &self,
         payload: &LohnsteuerbescheinigungPayload,
-    ) -> Result<Lohnsteuerbescheinigung, crate::Error> {
+    ) -> Result<crate::Outcome<Lohnsteuerbescheinigung>, crate::Error> {
         self.query("lohnsteuerbescheinigung.get", payload).await
     }
     /// Read the Mandant: master data, Personen and Betriebe.
-    pub async fn mandant_get(&self, payload: &Leer) -> Result<MandantInfo, crate::Error> {
+    pub async fn mandant_get(&self, payload: &Leer) -> Result<crate::Outcome<MandantInfo>, crate::Error> {
         self.query("mandant.get", payload).await
     }
     /// List the Mandanten of your Account: filter, sort, page, or export as CSV.
-    pub async fn mandant_list(&self, payload: &Listenabfrage) -> Result<ListeMandantKurz, crate::Error> {
+    pub async fn mandant_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeMandantKurz>, crate::Error> {
         self.query("mandant.list", payload).await
     }
     /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
-    pub async fn mandant_readiness(&self, payload: &Leer) -> Result<Vec<Bereitschaft>, crate::Error> {
+    pub async fn mandant_readiness(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bereitschaft>>, crate::Error> {
         self.query("mandant.readiness", payload).await
     }
     /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
-    pub async fn master_data_history(&self, payload: &Leer) -> Result<Vec<MandantVerlaufseintrag>, crate::Error> {
+    pub async fn master_data_history(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<Vec<MandantVerlaufseintrag>>, crate::Error> {
         self.query("master_data.history", payload).await
     }
     /// The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
-    pub async fn master_data_valid(&self, payload: &Datum) -> Result<StammdatenAmTag, crate::Error> {
+    pub async fn master_data_valid(&self, payload: &Datum) -> Result<crate::Outcome<StammdatenAmTag>, crate::Error> {
         self.query("master_data.valid", payload).await
     }
     /// The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.
-    pub async fn migration_analysis(&self, payload: &UmstiegIdPayload) -> Result<Analyse, crate::Error> {
+    pub async fn migration_analysis(
+        &self,
+        payload: &UmstiegIdPayload,
+    ) -> Result<crate::Outcome<Analyse>, crate::Error> {
         self.query("migration.analysis", payload).await
     }
     /// The Umstiege of the Mandant, newest first.
-    pub async fn migration_list(&self, payload: &Leer) -> Result<Vec<UmstiegKurz>, crate::Error> {
+    pub async fn migration_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<UmstiegKurz>>, crate::Error> {
         self.query("migration.list", payload).await
     }
     /// The number of your unread notifications in this Mandant (the count on the bell).
-    pub async fn notification_count(&self, payload: &Leer) -> Result<Zaehler, crate::Error> {
+    pub async fn notification_count(&self, payload: &Leer) -> Result<crate::Outcome<Zaehler>, crate::Error> {
         self.query("notification.count", payload).await
     }
     /// How many reminder Events of the Fristen are due (the job of the installation).
-    pub async fn notification_fristen_due(&self, payload: &Leer) -> Result<BenachrichtigungFaellig, crate::Error> {
+    pub async fn notification_fristen_due(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<BenachrichtigungFaellig>, crate::Error> {
         self.query("notification.fristen_due", payload).await
     }
     /// Your notifications in this Mandant (the notification centre behind the bell).
-    pub async fn notification_list(&self, payload: &Listenabfrage) -> Result<ListeBenachrichtigung, crate::Error> {
+    pub async fn notification_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeBenachrichtigung>, crate::Error> {
         self.query("notification.list", payload).await
     }
     /// Your notification preferences per occasion and channel, and the lead time of Fristen.
-    pub async fn notification_settings(&self, payload: &Leer) -> Result<BenachrichtigungEinstellungen, crate::Error> {
+    pub async fn notification_settings(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<BenachrichtigungEinstellungen>, crate::Error> {
         self.query("notification.settings", payload).await
     }
     /// Check an app's request to connect over OAuth and say who asks for what (the consent screen).
-    pub async fn oauth_request(&self, payload: &Anfrage) -> Result<AnfrageInfo, crate::Error> {
+    pub async fn oauth_request(&self, payload: &Anfrage) -> Result<crate::Outcome<AnfrageInfo>, crate::Error> {
         self.query("oauth.request", payload).await
     }
     /// The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
-    pub async fn obligation_calendar(&self, payload: &KalenderPayload) -> Result<Kalender, crate::Error> {
+    pub async fn obligation_calendar(
+        &self,
+        payload: &KalenderPayload,
+    ) -> Result<crate::Outcome<Kalender>, crate::Error> {
         self.query("obligation.calendar", payload).await
     }
     /// One Offener Posten with its Buchung, Belege and payments.
-    pub async fn open_item_get(&self, payload: &PostenId) -> Result<OffenerPosten, crate::Error> {
+    pub async fn open_item_get(&self, payload: &PostenId) -> Result<crate::Outcome<OffenerPosten>, crate::Error> {
         self.query("open_item.get", payload).await
     }
     /// The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
-    pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<PostenListe, crate::Error> {
+    pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<PostenListe>, crate::Error> {
         self.query("open_item.list", payload).await
     }
     /// The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.
     pub async fn opening_balance_sheet_export_ebilanz(
         &self,
         payload: &OpeningEbilanzPayload,
-    ) -> Result<EbilanzDatei, crate::Error> {
+    ) -> Result<crate::Outcome<EbilanzDatei>, crate::Error> {
         self.query("opening_balance_sheet.export_ebilanz", payload).await
     }
     /// The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.
     pub async fn opening_balance_sheet_get(
         &self,
         payload: &OpeningBalanceSheetPayload,
-    ) -> Result<OpeningBalanceSheet, crate::Error> {
+    ) -> Result<crate::Outcome<OpeningBalanceSheet>, crate::Error> {
         self.query("opening_balance_sheet.get", payload).await
     }
     /// The payment providers of the Mandant with seat and receipt method, by name.
-    pub async fn payment_provider_list(&self, payload: &Leer) -> Result<ProviderList, crate::Error> {
+    pub async fn payment_provider_list(&self, payload: &Leer) -> Result<crate::Outcome<ProviderList>, crate::Error> {
         self.query("payment_provider.list", payload).await
     }
     /// The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in frist.list.
-    pub async fn payroll_calendar(&self, payload: &CalendarPayload) -> Result<Calendar, crate::Error> {
+    pub async fn payroll_calendar(&self, payload: &CalendarPayload) -> Result<crate::Outcome<Calendar>, crate::Error> {
         self.query("payroll.calendar", payload).await
     }
     /// The guided steps before the first report to the Sozialversicherung (Unfallversicherung, Betriebsnummer, registration in the SV-Meldeportal, Statusfeststellung of a Geschäftsführer, direct debit mandate): who does each, where, what the product prepared, and its recorded state.
-    pub async fn payroll_checklist(&self, payload: &ChecklistPayload) -> Result<Checklist, crate::Error> {
+    pub async fn payroll_checklist(
+        &self,
+        payload: &ChecklistPayload,
+    ) -> Result<crate::Outcome<Checklist>, crate::Error> {
         self.query("payroll.checklist", payload).await
     }
     /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.
     pub async fn payroll_payment_file(
         &self,
         payload: &LohnZahlungsdateiPayload,
-    ) -> Result<LohnZahlungsdatei, crate::Error> {
+    ) -> Result<crate::Outcome<LohnZahlungsdatei>, crate::Error> {
         self.query("payroll.payment_file", payload).await
     }
     /// What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.
-    pub async fn payroll_payments(&self, payload: &MonatPayload) -> Result<LohnZahlungen, crate::Error> {
+    pub async fn payroll_payments(
+        &self,
+        payload: &MonatPayload,
+    ) -> Result<crate::Outcome<LohnZahlungen>, crate::Error> {
         self.query("payroll.payments", payload).await
     }
     /// The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
-    pub async fn payroll_settings(&self, payload: &LohnBetriebPayload) -> Result<LohnEinstellungen, crate::Error> {
+    pub async fn payroll_settings(
+        &self,
+        payload: &LohnBetriebPayload,
+    ) -> Result<crate::Outcome<LohnEinstellungen>, crate::Error> {
         self.query("payroll.settings", payload).await
     }
     /// The payroll cases the product does not settle yet (each is refused where it occurs) and the Kennzahlen of the Lohnsteuer-Anmeldung that stay empty. Settle these outside the product.
     pub async fn payroll_unsupported_cases(
         &self,
         payload: &UnsupportedPayload,
-    ) -> Result<UnsupportedCases, crate::Error> {
+    ) -> Result<crate::Outcome<UnsupportedCases>, crate::Error> {
         self.query("payroll.unsupported_cases", payload).await
     }
     /// Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/files/{hash}.
-    pub async fn payroll_document_list(&self, payload: &DokumentePayload) -> Result<PayrollDocuments, crate::Error> {
+    pub async fn payroll_document_list(
+        &self,
+        payload: &DokumentePayload,
+    ) -> Result<crate::Outcome<PayrollDocuments>, crate::Error> {
         self.query("payroll_document.list", payload).await
     }
     /// The runs of a month as stored, the replaced ones included.
-    pub async fn payroll_run_get(&self, payload: &MonatPayload) -> Result<Vec<LohnLauf>, crate::Error> {
+    pub async fn payroll_run_get(&self, payload: &MonatPayload) -> Result<crate::Outcome<Vec<LohnLauf>>, crate::Error> {
         self.query("payroll_run.get", payload).await
     }
     /// The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way.
-    pub async fn payroll_run_preview(&self, payload: &MonatPayload) -> Result<VorschauAusgabe, crate::Error> {
+    pub async fn payroll_run_preview(
+        &self,
+        payload: &MonatPayload,
+    ) -> Result<crate::Outcome<VorschauAusgabe>, crate::Error> {
         self.query("payroll_run.preview", payload).await
     }
     /// Produkte and Leistungen with search, filters, sorting and CSV.
-    pub async fn product_list(&self, payload: &Listenabfrage) -> Result<ListeAnyValue, crate::Error> {
+    pub async fn product_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeAnyValue>, crate::Error> {
         self.query("product.list", payload).await
     }
     /// The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.
     pub async fn pruefvermerk_list(
         &self,
         payload: &PruefvermerkMeldungPayload,
-    ) -> Result<Vec<Pruefvermerk>, crate::Error> {
+    ) -> Result<crate::Outcome<Vec<Pruefvermerk>>, crate::Error> {
         self.query("pruefvermerk.list", payload).await
     }
     /// The VAPID public key the browser subscribes with.
-    pub async fn push_key(&self, payload: &Leer) -> Result<PushSchluessel, crate::Error> {
+    pub async fn push_key(&self, payload: &Leer) -> Result<crate::Outcome<PushSchluessel>, crate::Error> {
         self.query("push.key", payload).await
     }
     /// One Angebot with its state and the Rechnung made from it.
-    pub async fn quote_get(&self, payload: &AngebotId) -> Result<Angebot, crate::Error> {
+    pub async fn quote_get(&self, payload: &AngebotId) -> Result<crate::Outcome<Angebot>, crate::Error> {
         self.query("quote.get", payload).await
     }
     /// Angebote with search, filter by state, sorting and CSV.
-    pub async fn quote_list(&self, payload: &Listenabfrage) -> Result<ListeAngebot, crate::Error> {
+    pub async fn quote_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeAngebot>, crate::Error> {
         self.query("quote.list", payload).await
     }
     /// One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far.
-    pub async fn recurring_expense_get(&self, payload: &FixkostenId) -> Result<Fixkosten, crate::Error> {
+    pub async fn recurring_expense_get(
+        &self,
+        payload: &FixkostenId,
+    ) -> Result<crate::Outcome<Fixkosten>, crate::Error> {
         self.query("recurring_expense.get", payload).await
     }
     /// The recurring expenses (Fixkosten) with their next date and amount.
-    pub async fn recurring_expense_list(&self, payload: &Listenabfrage) -> Result<ListeFixkosten, crate::Error> {
+    pub async fn recurring_expense_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeFixkosten>, crate::Error> {
         self.query("recurring_expense.list", payload).await
     }
     /// One series with its state, the next run with its amount, the next three dates and the runs so far.
-    pub async fn recurring_invoice_get(&self, payload: &SerieId) -> Result<Serie, crate::Error> {
+    pub async fn recurring_invoice_get(&self, payload: &SerieId) -> Result<crate::Outcome<Serie>, crate::Error> {
         self.query("recurring_invoice.get", payload).await
     }
     /// The series of recurring Rechnungen.
-    pub async fn recurring_invoice_list(&self, payload: &Listenabfrage) -> Result<ListeSerie, crate::Error> {
+    pub async fn recurring_invoice_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeSerie>, crate::Error> {
         self.query("recurring_invoice.list", payload).await
     }
     /// The exchange rates per day a Bankkonto in another currency converts with: the ECB's reference rates the installation fetched and the rates a person recorded, newest first.
     pub async fn reference_rate_list(
         &self,
         payload: &ReferenceRateListPayload,
-    ) -> Result<Vec<ReferenceRate>, crate::Error> {
+    ) -> Result<crate::Outcome<Vec<ReferenceRate>>, crate::Error> {
         self.query("reference_rate.list", payload).await
     }
     /// Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva.
-    pub async fn report_balance_sheet(&self, payload: &Berichtsabfrage) -> Result<BilanzAusgabe, crate::Error> {
+    pub async fn report_balance_sheet(
+        &self,
+        payload: &Berichtsabfrage,
+    ) -> Result<crate::Outcome<BilanzAusgabe>, crate::Error> {
         self.query("report.balance_sheet", payload).await
     }
     /// The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten.
-    pub async fn report_bwa(&self, payload: &Berichtsabfrage) -> Result<BwaAusgabe, crate::Error> {
+    pub async fn report_bwa(&self, payload: &Berichtsabfrage) -> Result<crate::Outcome<BwaAusgabe>, crate::Error> {
         self.query("report.bwa", payload).await
     }
     /// Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.
-    pub async fn report_cost_centers(&self, payload: &Berichtsabfrage) -> Result<KostenstellenAusgabe, crate::Error> {
+    pub async fn report_cost_centers(
+        &self,
+        payload: &Berichtsabfrage,
+    ) -> Result<crate::Outcome<KostenstellenAusgabe>, crate::Error> {
         self.query("report.cost_centers", payload).await
     }
     /// Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.
-    pub async fn report_liquidity(&self, payload: &Berichtsabfrage) -> Result<LiquiditaetAusgabe, crate::Error> {
+    pub async fn report_liquidity(
+        &self,
+        payload: &Berichtsabfrage,
+    ) -> Result<crate::Outcome<LiquiditaetAusgabe>, crate::Error> {
         self.query("report.liquidity", payload).await
     }
     /// Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.
-    pub async fn report_overview(&self, payload: &Berichtsabfrage) -> Result<UebersichtAusgabe, crate::Error> {
+    pub async fn report_overview(
+        &self,
+        payload: &Berichtsabfrage,
+    ) -> Result<crate::Outcome<UebersichtAusgabe>, crate::Error> {
         self.query("report.overview", payload).await
     }
     /// Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison.
-    pub async fn report_profit_and_loss(&self, payload: &Berichtsabfrage) -> Result<GuvAusgabe, crate::Error> {
+    pub async fn report_profit_and_loss(
+        &self,
+        payload: &Berichtsabfrage,
+    ) -> Result<crate::Outcome<GuvAusgabe>, crate::Error> {
         self.query("report.profit_and_loss", payload).await
     }
     /// Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.
-    pub async fn report_trial_balance(&self, payload: &Berichtsabfrage) -> Result<SusaAusgabe, crate::Error> {
+    pub async fn report_trial_balance(
+        &self,
+        payload: &Berichtsabfrage,
+    ) -> Result<crate::Outcome<SusaAusgabe>, crate::Error> {
         self.query("report.trial_balance", payload).await
     }
     /// The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.
-    pub async fn rule_draft_from_case(&self, payload: &RegelVorgangId) -> Result<Entwurf, crate::Error> {
+    pub async fn rule_draft_from_case(
+        &self,
+        payload: &RegelVorgangId,
+    ) -> Result<crate::Outcome<Entwurf>, crate::Error> {
         self.query("rule.draft_from_case", payload).await
     }
     /// One Regel with its sentence, state and JSON definition.
-    pub async fn rule_get(&self, payload: &RegelId) -> Result<Automatisierungsregel, crate::Error> {
+    pub async fn rule_get(&self, payload: &RegelId) -> Result<crate::Outcome<Automatisierungsregel>, crate::Error> {
         self.query("rule.get", payload).await
     }
     /// Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.correct or buchung.storno.
-    pub async fn rule_history(&self, payload: &RegelId) -> Result<Vec<Tat>, crate::Error> {
+    pub async fn rule_history(&self, payload: &RegelId) -> Result<crate::Outcome<Vec<Tat>>, crate::Error> {
         self.query("rule.history", payload).await
     }
     /// The Regeln of the Mandant.
-    pub async fn rule_list(&self, payload: &Listenabfrage) -> Result<ListeAutomatisierungsregel, crate::Error> {
+    pub async fn rule_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeAutomatisierungsregel>, crate::Error> {
         self.query("rule.list", payload).await
     }
     /// The preview of a Rücknahme in the form of the test run: which Buchungen of the Regel would be reversed, which skipped and why, the Meldungen touched, what cannot be taken back, and the hash rule.roll_back carries. This is the dry run; it changes nothing.
-    pub async fn rule_rollback_preview(&self, payload: &VorschauPayload) -> Result<Vorschau, crate::Error> {
+    pub async fn rule_rollback_preview(
+        &self,
+        payload: &VorschauPayload,
+    ) -> Result<crate::Outcome<Vorschau>, crate::Error> {
         self.query("rule.rollback_preview", payload).await
     }
     /// The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again).
-    pub async fn rule_rollbacks(&self, payload: &RegelId) -> Result<Vec<Ruecknahme>, crate::Error> {
+    pub async fn rule_rollbacks(&self, payload: &RegelId) -> Result<crate::Outcome<Vec<Ruecknahme>>, crate::Error> {
         self.query("rule.rollbacks", payload).await
     }
     /// The shipped Regeln, to create with rule.create; each off until switched on.
-    pub async fn rule_templates(&self, payload: &Leer) -> Result<Vec<Vorlage>, crate::Error> {
+    pub async fn rule_templates(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Vorlage>>, crate::Error> {
         self.query("rule.templates", payload).await
     }
     /// Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing.
-    pub async fn rule_test(&self, payload: &TestenPayload) -> Result<Testlauf, crate::Error> {
+    pub async fn rule_test(&self, payload: &TestenPayload) -> Result<crate::Outcome<Testlauf>, crate::Error> {
         self.query("rule.test", payload).await
     }
     /// The version of a rule set valid on a date, with its content and source.
-    pub async fn rule_data_valid(&self, payload: &GueltigPayload) -> Result<GueltigeVersion, crate::Error> {
+    pub async fn rule_data_valid(
+        &self,
+        payload: &GueltigPayload,
+    ) -> Result<crate::Outcome<GueltigeVersion>, crate::Error> {
         self.query("rule_data.valid", payload).await
     }
     /// List the loaded Regelwerk versions with their source.
-    pub async fn rule_data_versions(&self, payload: &VersionenPayload) -> Result<Vec<VersionInfo>, crate::Error> {
+    pub async fn rule_data_versions(
+        &self,
+        payload: &VersionenPayload,
+    ) -> Result<crate::Outcome<Vec<VersionInfo>>, crate::Error> {
         self.query("rule_data.versions", payload).await
     }
     /// What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
-    pub async fn schedule_due(&self, payload: &Leer) -> Result<SerieFaellig, crate::Error> {
+    pub async fn schedule_due(&self, payload: &Leer) -> Result<crate::Outcome<SerieFaellig>, crate::Error> {
         self.query("schedule.due", payload).await
     }
     /// One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
-    pub async fn search(&self, payload: &SuchePayload) -> Result<SucheAusgabe, crate::Error> {
+    pub async fn search(&self, payload: &SuchePayload) -> Result<crate::Outcome<SucheAusgabe>, crate::Error> {
         self.query("search", payload).await
     }
     /// List the open sessions of your Account: filter, sort, page; no CSV export.
-    pub async fn session_list(&self, payload: &Listenabfrage) -> Result<ListeSitzungInfo, crate::Error> {
+    pub async fn session_list(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeSitzungInfo>, crate::Error> {
         self.query("session.list", payload).await
     }
     /// The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
     pub async fn steuerschluessel_valid(
         &self,
         payload: &DatumPayload,
-    ) -> Result<GueltigSteuerschluessel, crate::Error> {
+    ) -> Result<crate::Outcome<GueltigSteuerschluessel>, crate::Error> {
         self.query("steuerschluessel.valid", payload).await
     }
     /// One Einreichung with its content, hash, state and next step.
-    pub async fn submission_get(&self, payload: &EinreichungIdPayload) -> Result<Einreichung, crate::Error> {
+    pub async fn submission_get(
+        &self,
+        payload: &EinreichungIdPayload,
+    ) -> Result<crate::Outcome<Einreichung>, crate::Error> {
         self.query("submission.get", payload).await
     }
     /// Every Einreichung of the Mandant, newest first, with its state.
-    pub async fn submission_list(&self, payload: &Leer) -> Result<Vec<Einreichung>, crate::Error> {
+    pub async fn submission_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Einreichung>>, crate::Error> {
         self.query("submission.list", payload).await
     }
     /// The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal.
-    pub async fn sv_meldung_list(&self, payload: &SvMeldungListePayload) -> Result<SvMeldungen, crate::Error> {
+    pub async fn sv_meldung_list(
+        &self,
+        payload: &SvMeldungListePayload,
+    ) -> Result<crate::Outcome<SvMeldungen>, crate::Error> {
         self.query("sv_meldung.list", payload).await
     }
     /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
-    pub async fn tax_settings(&self, payload: &Leer) -> Result<EinstellungenAusgabe, crate::Error> {
+    pub async fn tax_settings(&self, payload: &Leer) -> Result<crate::Outcome<EinstellungenAusgabe>, crate::Error> {
         self.query("tax.settings", payload).await
     }
     /// The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer and name in the exact wording, test Finanzämter marked; source and data date in the rule data verwaltung finanzaemter.
-    pub async fn tax_office_list(&self, payload: &Leer) -> Result<TaxOfficeList, crate::Error> {
+    pub async fn tax_office_list(&self, payload: &Leer) -> Result<crate::Outcome<TaxOfficeList>, crate::Error> {
         self.query("tax_office.list", payload).await
     }
     /// What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.
-    pub async fn tax_payment_outlook(&self, payload: &AusblickPayload) -> Result<Ausblick, crate::Error> {
+    pub async fn tax_payment_outlook(
+        &self,
+        payload: &AusblickPayload,
+    ) -> Result<crate::Outcome<Ausblick>, crate::Error> {
         self.query("tax_payment.outlook", payload).await
     }
     /// The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.
-    pub async fn tax_payment_plan(&self, payload: &ZahlungsplanJahrPayload) -> Result<Plan, crate::Error> {
+    pub async fn tax_payment_plan(
+        &self,
+        payload: &ZahlungsplanJahrPayload,
+    ) -> Result<crate::Outcome<Plan>, crate::Error> {
         self.query("tax_payment.plan", payload).await
     }
     /// The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
-    pub async fn tax_return_effect(&self, payload: &WirkungPayload) -> Result<WirkungOut, crate::Error> {
+    pub async fn tax_return_effect(
+        &self,
+        payload: &WirkungPayload,
+    ) -> Result<crate::Outcome<WirkungOut>, crate::Error> {
         self.query("tax_return.effect", payload).await
     }
     /// The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
-    pub async fn tax_return_get(&self, payload: &EstJahr) -> Result<PrivatErklaerung, crate::Error> {
+    pub async fn tax_return_get(&self, payload: &EstJahr) -> Result<crate::Outcome<PrivatErklaerung>, crate::Error> {
         self.query("tax_return.get", payload).await
     }
     /// The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
-    pub async fn team_list(&self, payload: &Listenabfrage) -> Result<ListeTeamzeile, crate::Error> {
+    pub async fn team_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeTeamzeile>, crate::Error> {
         self.query("team.list", payload).await
     }
     /// The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release.
     pub async fn umsatzsteuererklaerung_get(
         &self,
         payload: &ErklaerungJahrPayload,
-    ) -> Result<Erklaerung, crate::Error> {
+    ) -> Result<crate::Outcome<Erklaerung>, crate::Error> {
         self.query("umsatzsteuererklaerung.get", payload).await
     }
     /// The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.
     pub async fn voranmeldungszeitraum_proposal(
         &self,
         payload: &VoranmeldungszeitraumVorschlagPayload,
-    ) -> Result<VoranmeldungszeitraumVorschlag, crate::Error> {
+    ) -> Result<crate::Outcome<VoranmeldungszeitraumVorschlag>, crate::Error> {
         self.query("voranmeldungszeitraum.proposal", payload).await
     }
     /// The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
-    pub async fn webhook_deliveries(&self, payload: &Listenabfrage) -> Result<ListeWebhookZustellung, crate::Error> {
+    pub async fn webhook_deliveries(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeWebhookZustellung>, crate::Error> {
         self.query("webhook.deliveries", payload).await
     }
     /// The webhooks of the Mandant (without secrets).
-    pub async fn webhook_list(&self, payload: &Leer) -> Result<Vec<Webhook>, crate::Error> {
+    pub async fn webhook_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Webhook>>, crate::Error> {
         self.query("webhook.list", payload).await
     }
     /// The unentgeltliche Wertabgaben of objects used privately: cost, private share, months, the amount per month and the months booked.
-    pub async fn wertabgabe_list(&self, payload: &Leer) -> Result<Vec<WertabgabeZeile>, crate::Error> {
+    pub async fn wertabgabe_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<WertabgabeZeile>>, crate::Error> {
         self.query("wertabgabe.list", payload).await
     }
     /// The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked.
     pub async fn year_balance_carryforward(
         &self,
         payload: &AbschlussJahrPayload,
-    ) -> Result<VortragAusgabe, crate::Error> {
+    ) -> Result<crate::Outcome<VortragAusgabe>, crate::Error> {
         self.query("year.balance_carryforward", payload).await
     }
     /// The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines. Refused for a Meldung that is not released and for a form year without a confirmed layout.
-    pub async fn zusammenfassende_meldung_file(&self, payload: &ZmPayload) -> Result<Upload, crate::Error> {
+    pub async fn zusammenfassende_meldung_file(
+        &self,
+        payload: &ZmPayload,
+    ) -> Result<crate::Outcome<Upload>, crate::Error> {
         self.query("zusammenfassende_meldung.file", payload).await
     }
     /// The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr. of the Kunde and kind (Lieferung, sonstige Leistung, Dreiecksgeschäft) with the Buchungen behind it, computed from the Buchungen that feed Kennzahl 41, 21 and 42 of the Voranmeldung; the check against the transmitted Voranmeldungen of the quarter, the Frist, the Meldungsstand and its hash, the Freigabe, and after an Übermittlung the lines of a Berichtigung.
-    pub async fn zusammenfassende_meldung_get(&self, payload: &ZmPayload) -> Result<Zusammenfassende, crate::Error> {
+    pub async fn zusammenfassende_meldung_get(
+        &self,
+        payload: &ZmPayload,
+    ) -> Result<crate::Outcome<Zusammenfassende>, crate::Error> {
         self.query("zusammenfassende_meldung.get", payload).await
     }
     /// The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER.
     pub async fn zusammenfassende_meldung_input_sheet(
         &self,
         payload: &ZmPayload,
-    ) -> Result<ZmEingabeblatt, crate::Error> {
+    ) -> Result<crate::Outcome<ZmEingabeblatt>, crate::Error> {
         self.query("zusammenfassende_meldung.input_sheet", payload).await
     }
 }

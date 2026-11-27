@@ -566,7 +566,10 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     )
     .await
     .unwrap();
-    assert_eq!(res["result"]["structuredContent"]["result"]["warnings"], expected, "{res}");
+    assert_eq!(
+        res["result"]["structuredContent"]["result"]["warnings"], expected,
+        "{res}"
+    );
     i.db.drop().await.unwrap();
 }
 
