@@ -22,8 +22,8 @@ A key with only the class `filing` changed the master data and the IBAN of a Ban
 | Class | Commands formerly without class |
 |---|---|
 | administration | automation.pause/.resume, bank_account.create/.update/.close, bank_profile.create/.update, invoice_details.set_sender_identity, dunning.configure, employee.set_bank_details, krankenkasse.create, payroll.record_checklist_step, betrieb.create/.set_activity/.set_buchfuehrungspflicht_notice, email_inbound.create_address/.set_sender, inbox.set_settings, inbox_webhook.create, legal_form.set, master_data.set/.set_from, person.create, private.set_master_record/.remove_master_record, rule.create/.update/.activate/.pause/.stage_rollback, webhook.create/.update/.activate/.pause/.delete/.rotate_secret, payroll.set_settings, tax_return.configure, notification.check_fristen |
-| ledger_write | bank_transaction.propose_category, case.propose_category, bescheid.record/.confirm, notice.record/.adopt/.dismiss/.create_from_beleg, filing.set_input, input.set/.remove, tax_return.create/.set_section, organkreis.answer, voranmeldungszeitraum.check, employee.create/.update/.record_departure, elstam.record, payroll.confirm_kirchensteuer_rate, pruefvermerk.record |
-| submission | antrag.prepare, einspruch.prepare, formation.prepare_fragebogen, submission.prepare/.update/.record_answer |
+| ledger_write | bank_transaction.propose_category, case.propose_category, bescheid.record/.confirm, est.record_bescheid/.confirm_bescheid, notice.record/.adopt/.dismiss/.create_from_beleg, filing.set_input, input.set/.remove, tax_return.create/.set_section, organkreis.answer, voranmeldungszeitraum.check, employee.create/.update/.record_departure, elstam.record, payroll.confirm_kirchensteuer_rate, pruefvermerk.record |
+| submission | antrag.prepare, einspruch.prepare, est.prepare_einspruch, formation.prepare_fragebogen, submission.prepare/.update/.record_answer |
 | none (persons) | access.update_profession, api_key.create/.revoke, confirmation.accept/.reject, notification.mark_read, oauth.consent, release.request (`FUER_TEAM`); confirmation.stage (installation) |
 
 ## Consequences

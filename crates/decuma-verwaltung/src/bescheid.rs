@@ -576,8 +576,7 @@ pub fn est_formeln(
             .iter()
             .any(|m| m.get(x).is_some_and(|b| !b.is_zero()))
     };
-    let formeln: Vec<Formel> = est
-        .zeilen
+    est.zeilen
         .iter()
         .filter(|z| !z.nur_ohne.iter().any(|x| gesetzt(x)))
         .filter_map(|z| {

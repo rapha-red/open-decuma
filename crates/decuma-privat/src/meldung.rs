@@ -494,6 +494,7 @@ impl Command for Freigeben {
             "veranlagungsart": s.e.gewaehlt,
             "offene_punkte": erkl.offene_punkte.iter().map(|x| &x.code).collect::<Vec<_>>(),
             "haftung": personen.len() == 2,
+            "bescheidvergleich": bescheidvergleich(ctx, &s).await?,
         });
         let id = angaben::freigabe_speichern(
             ctx,
@@ -527,6 +528,30 @@ impl Command for Freigeben {
             hash: hex::encode(&s.hash),
         })
     }
+}
+
+/// The computation behind the released values, by the lines of the Bescheid comparison (rule data
+/// `einkommensteuer bescheidvergleich`): kept with the Freigabe, so the Bescheid is compared with the
+/// Erklärung as filed, not as the records stand later.
+async fn bescheidvergleich(ctx: &mut Ctx, s: &Stand) -> Result<Value, Error> {
+    let Some(r) = (match s.fuer {
+        Some(i) => s.e.einzeln.get(i),
+        None => s.e.gewaehlte(),
+    }) else {
+        return Ok(Value::Null);
+    };
+    let ende = NaiveDate::from_ymd_opt(s.jahr, 12, 31).ok_or_else(|| internal("year"))?;
+    let aufrunden = decuma_regelwerk::gueltig(ctx.db(), MELDUNGSART, "bescheidvergleich", ende)
+        .await?
+        .and_then(|v| decuma_verwaltung::bescheid::Est::aus(&v.inhalt))
+        .ok_or_else(|| internal("rule data einkommensteuer bescheidvergleich"))?
+        .zuschlaege_aufrunden;
+    let h = &s.g.haushalt;
+    Ok(json!({
+        "werte": decuma_einkommensteuer::veranlagung::bescheidvergleich(h, r, aufrunden),
+        "splitting": r.splitting,
+        "land": r.personen.first().and_then(|i| h.personen.get(*i)).and_then(|p| p.land.clone()),
+    }))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

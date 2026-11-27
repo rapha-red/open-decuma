@@ -51,6 +51,7 @@ export const ROUTES = [
   '/privat/est',
   '/privat/est/:schritt',
   '/privat/est/anlagen/:anlage',
+  '/privat/est/bescheid/:id',
   '/belege/alle',
   '/belege/alle/:id',
   '/belege/ohne-buchung',
