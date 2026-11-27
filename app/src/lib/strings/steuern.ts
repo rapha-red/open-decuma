@@ -55,8 +55,12 @@ export const STEUERN = {
   'einst.je.unternehmer.tip': { de: 'Ist der Verein Unternehmer (§ 2 UStG), gibt er eine Umsatzsteuererklärung ab.', en: 'If the Verein is Unternehmer (§ 2 UStG), it files an Umsatzsteuererklärung.' },
   'einst.je.wgb': { de: 'Einnahmen der wirtschaftlichen Geschäftsbetriebe {jahr}', en: 'Receipts of the wirtschaftliche Geschäftsbetriebe {jahr}' },
   'einst.je.wgb.tip': { de: 'Die Einnahmen aus nicht begünstigten wirtschaftlichen Geschäftsbetrieben einschließlich Umsatzsteuer im Jahr (§ 64 Abs. 3 AO).', en: 'The receipts of the year from wirtschaftliche Geschäftsbetriebe that are not begünstigt, Umsatzsteuer included (§ 64 Abs. 3 AO).' },
-  'frist.fragen': { de: 'Für die Jahreserklärungen {jahr} fehlen Angaben', en: 'The yearly returns of {jahr} need some facts' },
+  'frist.fragen': { de: 'Für die Jahreserklärungen {jahr} fehlen Angaben.', en: 'The yearly returns of {jahr} need some facts.' },
   'frist.fragen.verein': { de: 'Ob der Verein steuerbegünstigt ist, ob er Unternehmer ist und die Einnahmen seiner wirtschaftlichen Geschäftsbetriebe entscheiden, welche Jahreserklärungen er abgibt.', en: 'Whether the Verein is steuerbegünstigt, whether it is Unternehmer and the receipts of its wirtschaftliche Geschäftsbetriebe decide which yearly returns it files.' },
   'frist.fragen.taetigkeit': { de: 'Ist die Tätigkeit gewerblich oder freiberuflich? Davon hängt die Gewerbesteuererklärung ab.', en: 'Is the activity a trade or freelance? The Gewerbesteuererklärung depends on it.' },
+  'frist.titel.feststellung': { de: 'Feststellungserklärung {jahr}', en: 'Feststellungserklärung {jahr}' },
+  'frist.anlagen': { de: 'Mit {anlagen}', en: 'With {anlagen}' },
+  'frist.bedingt': { de: 'Hängt vom Gewerbeertrag ab', en: 'Depends on the Gewerbeertrag' },
+  'frist.fragen.und': { de: ' und ', en: ' and ' },
   'frist.fragen.zu': { de: 'Angeben', en: 'State them' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>
