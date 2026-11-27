@@ -585,6 +585,14 @@ async fn serie_speichern(ctx: &mut Ctx, e: SerieEingabe) -> Result<Serie, Error>
         Some(id) => Some(serie(ctx, id).await?),
         None => None,
     };
+    // A series issues and sends later in the installation's name: an API-Schlüssel sets that up only
+    // within its own Freigabeklassen (the pattern of the Regeln), also when it changes a series that does.
+    if e.senden.or(alt.as_ref().map(|a| a.senden)) == Some(true) {
+        decuma_mandant::richtlinie::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
+    }
+    if e.ausstellen.or(alt.as_ref().map(|a| a.ausstellen)) == Some(true) {
+        decuma_mandant::richtlinie::schluessel_klasse(ctx, Some(Freigabeklasse::LedgerWrite)).await?;
+    }
     let betrieb = match &alt {
         Some(a) => a.betrieb_id,
         None => betrieb(ctx, e.betrieb_id).await?,

@@ -2307,6 +2307,35 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
     );
     i.ok(&breit, &m, "webhook.create", hook).await;
     let r = i.ok(&breit, &m, "rule.create", regel).await;
+    // Security review of train 26: a series that sends later is external communication; a key
+    // creates or changes one only with that class.
+    let k = i.ok(&t, &m, "business_partner.create", json!({ "roles": ["kunde"], "name": "Beispiel AG", "street": "Beispielweg 2",
+        "postal_code": "54321", "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com" }))
+        .await["business_partner_id"].clone();
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "product.create",
+            json!({ "name": "Beratung", "einheit": "Stunde", "preis_netto": "50.00",
+        "category": "erloes_inland_19", "steuersatz": "19" }),
+        )
+        .await["produkt_id"]
+        .clone();
+    let serie = json!({ "customer_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat",
+        "erster_lauf": "2026-12-01", "ausstellen": true, "senden": true });
+    let (s, e) = i.cmd(&schmal, &m, "recurring_invoice.create", serie.clone()).await;
+    assert_eq!((s, e["code"].as_str()), (403, Some("not_allowed")), "{e}");
+    let id = i.ok(&breit, &m, "recurring_invoice.create", serie).await["recurring_invoice_id"].clone();
+    let (s, e) = i
+        .cmd(
+            &schmal,
+            &m,
+            "recurring_invoice.update",
+            json!({ "recurring_invoice_id": id, "text": "Neu" }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (403, Some("not_allowed")), "{e}");
     // Security review of api-fix (5): a key resumes only Regeln whose action is within its classes.
     let verwalten = token(
         i.ok(
