@@ -4,7 +4,7 @@
 //! confirms the Finanzamt (master_data.set); nothing is preselected. kb
 //! einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, verwaltung/gruendung-einzelunternehmen.md.
 
-use decuma_commands::{Command, Ctx, Error, Kind};
+use decuma_commands::{Command, Ctx, Error, Kind, Scope};
 use decuma_einkommensteuer::taetigkeit::{self, Folge, Hinweis};
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +26,7 @@ pub fn finanzamt_vorschlag<'a>(
         FREIBERUFLICH => Some((wohnsitz?, "Wohnsitzfinanzamt (§ 138 Abs. 1 Satz 3, § 19 Abs. 1 AO)")),
         GEWERBEBETRIEB => Some((
             geschaeftsleitung?,
-            "Betriebsfinanzamt am Ort der Geschäftsleitung (§ 138 Abs. 1 Satz 1, § 18 Abs. 1 Nr. 2, § 22 Abs. 1 AO)",
+            "Betriebsfinanzamt, Ort der Geschäftsleitung (§ 138 Abs. 1 Satz 1, § 18 Abs. 1 Nr. 2, § 22 Abs. 1 AO)",
         )),
         _ => None,
     }
@@ -34,6 +34,7 @@ pub fn finanzamt_vorschlag<'a>(
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ActivityGuidePayload")]
 pub struct GuidePayload {
     /// The activity in the person's words ("Übersetzung", "Pilot").
     pub activity: String,
@@ -53,6 +54,7 @@ pub struct TaxOfficeProposal {
 
 /// One possible answer, never preselected.
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ActivityAnswer")]
 pub struct Answer {
     /// gewerbebetrieb or freiberuflich, the value of taetigkeitsart.
     pub activity_kind: String,
@@ -61,6 +63,7 @@ pub struct Answer {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ActivityGuide")]
 pub struct Guide {
     pub activity: String,
     /// What the sources say about it; empty when none names it.
@@ -79,6 +82,9 @@ impl Command for Leitfaden {
     const NAME: &'static str = "betrieb.activity_guide";
     const DESCRIPTION: &'static str = "Before choosing Gewerbebetrieb or freiberuflich (taetigkeitsart of betrieb.create): what H 15.6 EStH and the BMF letter on Heilberufe say about the activity named, with the source, and what each answer entails (Gewerbeanzeige, Gewerbesteuer, IHK, § 141 AO, Istversteuerung, Anlage S or G, § 35 EStG) with the Finanzamt it points to. Never classifies the activity and never preselects an answer.";
     const KIND: Kind = Kind::Query;
+    // Rule data only: a reference query, also before the first Mandant exists (the onboarding).
+    const SCOPE: Scope = Scope::Installation;
+    const PUBLIC: bool = true;
     type Payload = GuidePayload;
     type Output = Guide;
     async fn handle(p: GuidePayload, ctx: &mut Ctx) -> Result<Guide, Error> {

@@ -1941,6 +1941,7 @@ impl Command for BuchfuehrungspflichtMitteilung {
 /// identifikationsmerkmale.md, "Folgen für die Software": every field with its day and source).
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TaxIdSource")]
 pub struct MerkmalQuelle {
     pub valid_from: NaiveDate,
     /// The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.
@@ -1950,6 +1951,7 @@ pub struct MerkmalQuelle {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PersonSetIdnrPayload")]
 pub struct IdnrPayload {
     pub person_id: Uuid,
     /// The steuerliche Identifikationsnummer (§ 139b AO), eleven digits.
@@ -1959,6 +1961,7 @@ pub struct IdnrPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PersonIdnr")]
 pub struct IdnrGesetzt {
     pub person_id: Uuid,
     pub idnr: String,
@@ -2017,6 +2020,7 @@ impl Command for IdnrSetzen {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "BetriebSetTaxIdsPayload")]
 pub struct BetriebMerkmalePayload {
     pub betrieb_id: Uuid,
     /// The Steuernummer the Finanzamt gave this Betrieb; on its Rechnungen unless the Rechnungsangaben
@@ -2032,6 +2036,7 @@ pub struct BetriebMerkmalePayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BetriebTaxIds")]
 pub struct BetriebMerkmale {
     pub betrieb_id: Uuid,
     pub tax_number: Option<String>,

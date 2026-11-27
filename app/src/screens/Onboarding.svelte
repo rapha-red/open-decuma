@@ -24,6 +24,8 @@
     art: (app.account?.usage === 'haushalt' ? 'privat' : null) as Art | null,
     form: null as Rechtsform | null,
     taetigkeit: null as 'gewerbebetrieb' | 'freiberuflich' | null,
+    /** The activity in the person's words: what the sources say about it (#208); never an answer. */
+    was: '',
     vorname: app.account?.display_name?.split(' ')[0] ?? '',
     nachname: app.account?.display_name?.split(' ').slice(1).join(' ') ?? '',
     zweite: false,
@@ -75,6 +77,19 @@
     heading?.focus()
   }
   const weiter = () => zu(folge[index + 1])
+
+  // Gewerbe or freier Beruf (#208): the sources on the named activity and the consequences of both
+  // answers, refreshed while typing; nothing is preselected.
+  const leitfaden = (activity: string) => query('betrieb.activity_guide', { activity })
+  let guide = $state<Awaited<ReturnType<typeof leitfaden>> | null>(null)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  $effect(() => {
+    if (schritt !== 'taetigkeit') return
+    const was = a.was
+    clearTimeout(timer)
+    timer = setTimeout(() => leitfaden(was).then((g) => (guide = g), () => (guide = null)), 250)
+  })
+  const folgen = (k: string) => guide?.answers.find((x) => x.activity_kind === k)?.consequences ?? []
   /** An answer to the first question: stored as the Account setting, and "haushalt" settles the art. */
   async function nutzen(k: Nutzung | null) {
     error = null
@@ -225,10 +240,27 @@
           {/each}
         </div>
       {:else if schritt === 'taetigkeit'}
+        <div class="field">
+          <label for="ob-was">{t('ob.taetigkeit.was')}</label>
+          <input id="ob-was" bind:value={a.was} autocomplete="off" aria-describedby="ob-was-tip" />
+          <p id="ob-was-tip" class="quiet small">{t('ob.taetigkeit.was.tip')}</p>
+        </div>
+        {#if a.was.trim() && guide && (guide.hints.length || guide.notice)}
+          <section class="ob-quellen" aria-live="polite" data-testid="taetigkeit-hinweise">
+            <h2 class="small">{t('ob.taetigkeit.quellen')}</h2>
+            {#each guide.hints as h (h.reference + h.statement)}
+              <p>{#if h.statement}{h.statement} {/if}<a href={h.url} target="_blank" rel="noopener noreferrer">{h.reference}<span aria-hidden="true">&nbsp;↗</span></a></p>
+            {/each}
+            {#if guide.notice}<p>{guide.notice}</p>{/if}
+          </section>
+        {/if}
         <div class="cards">
           {#each ['gewerbebetrieb', 'freiberuflich'] as const as k (k)}
             <button type="button" class="card-btn" onclick={() => ((a.taetigkeit = k), weiter())}>
-              <span class="card-title">{t(`ta.${k}`)}</span>
+              <span>
+                <span class="card-title">{t(`ta.${k}`)}</span>
+                {#each folgen(k) as f (f.key)}<span class="quiet small ob-folge">{f.text}</span>{/each}
+              </span>
               <Icon name="right" />
             </button>
           {/each}
@@ -319,3 +351,18 @@
     </aside>
   {/if}
 </main>
+
+<style>
+  .ob-quellen {
+    margin: 0 0 var(--s3);
+    padding: var(--s2) var(--s3);
+    border-left: var(--hairline);
+  }
+  .ob-quellen p {
+    margin: var(--s1) 0;
+    overflow-wrap: anywhere;
+  }
+  .ob-folge {
+    display: block;
+  }
+</style>

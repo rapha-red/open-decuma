@@ -844,7 +844,7 @@
           <li data-testid="zahlung-{z.schluessel}">
             <div class="was">
               <span class="strong">{z.name}</span>
-              <p class="quiet">{z.due ? datum(z.due) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
+              <p class="quiet">{z.due ? datum(z.due) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}{#if z.kirchensteuer}{' · '}{t('vw.zahl.kist', { b: geld(z.kirchensteuer) })}{/if}</p>
             </div>
             <div class="tun">
               <span class="amount">{z.amount ? geld(z.amount) : t('vw.zahl.ohne_betrag')}</span>

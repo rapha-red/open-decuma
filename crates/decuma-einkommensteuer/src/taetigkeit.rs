@@ -8,6 +8,7 @@ use serde_json::Value;
 
 /// What one source says about an activity, with where it says it.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ActivityHint")]
 pub struct Hinweis {
     /// The source names this activity; false: it gives only the nearest points.
     pub classified: bool,
@@ -22,6 +23,7 @@ pub struct Hinweis {
 
 /// One consequence of an answer.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ActivityConsequence")]
 pub struct Folge {
     pub key: String,
     pub text: String,

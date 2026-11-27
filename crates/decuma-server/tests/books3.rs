@@ -116,6 +116,16 @@ impl I {
     }
     /// A GmbH with Steuernummer and sender address; `ku`: Kleinunternehmer.
     async fn mandant(&self, email: &str, ku: bool) -> (String, String) {
+        self.mandant_als(
+            email,
+            ku,
+            json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            json!({ "steuernummer": "Muster-Steuernummer", "ust_idnr": format!("DE{}", "0".repeat(9)) }),
+        )
+        .await
+    }
+    /// A Mandant created with `neu`, master data `stamm` and the sender address.
+    async fn mandant_als(&self, email: &str, ku: bool, neu: Value, stamm: Value) -> (String, String) {
         self.post(
             "/v1/commands/account.register",
             None,
@@ -157,18 +167,12 @@ impl I {
                 "/v1/commands/mandant.create",
                 Some(&t),
                 None,
-                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                neu,
             )
             .await;
         assert_eq!(s, 200, "{r}");
         let m = r["mandant_id"].as_str().unwrap().to_string();
-        self.ok(
-            &t,
-            &m,
-            "master_data.set",
-            json!({ "steuernummer": "Muster-Steuernummer", "ust_idnr": format!("DE{}", "0".repeat(9)) }),
-        )
-        .await;
+        self.ok(&t, &m, "master_data.set", stamm).await;
         self.ok(
             &t,
             &m,
@@ -2494,5 +2498,76 @@ async fn anzahlung_ohne_inlandssteuer() {
         .await;
     assert_eq!(st, 422, "{r}");
     assert!(r.to_string().contains("berichtigt"), "{r}");
+    i.ende().await;
+}
+
+/// Tax identifiers per holder (#215; kb foundation/steuerliche-identifikationsmerkmale.md, vw-idm-001
+/// to -004): the Identifikationsnummer at the Person, checked and never replaced without a reason;
+/// Steuernummer and Wirtschafts-Identifikationsnummer at the Betrieb; a Rechnung whose sender has only
+/// the Wirtschafts-Identifikationsnummer is refused with the Rückfrage (§ 14 Abs. 4 Satz 1 Nr. 2
+/// UStG); the Identifikationsnummer appears in no file of the Rechnung.
+#[tokio::test(flavor = "multi_thread")]
+async fn steuermerkmale_und_rechnung() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let (t, m) = i
+        .mandant_als(
+            "idm@example.com",
+            false,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false,
+                    "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+            json!({}),
+        )
+        .await;
+    let person = i.q(&t, &m, "mandant.get", json!({})).await["persons"][0]["id"].clone();
+    let b = i
+        .ok(&t, &m, "betrieb.create", json!({ "name": "Übersetzung", "person_id": person, "taetigkeitsart": "freiberuflich" }))
+        .await["id"]
+        .clone();
+    let idnr = "01234567890"; // leakguard: allow (synthetic, the format pattern of vw-idm-002)
+    let widnr = "DE000000000-00001"; // leakguard: allow (synthetic zeros)
+    let (s, r) = i
+        .cmd(&t, &m, "person.set_idnr", json!({ "person_id": person, "idnr": "0123456789", "valid_from": "2026-01-01" }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (400, Some("validation")), "{r}");
+    i.ok(&t, &m, "person.set_idnr", json!({ "person_id": person, "idnr": idnr, "valid_from": "2026-01-01", "source": "Brief des BZSt" }))
+        .await;
+    let (s, r) = i
+        .cmd(&t, &m, "person.set_idnr", json!({ "person_id": person, "idnr": "01234567891", "valid_from": "2026-01-01" })) // leakguard: allow (synthetic)
+        .await;
+    assert_eq!(s, 400, "a stored Identifikationsnummer changes only with a reason: {r}");
+    for (cmd, p) in [
+        ("master_data.set", json!({ "ust_idnr": widnr })),
+        ("master_data.set", json!({ "steuernummer": widnr })),
+        ("betrieb.set_tax_ids", json!({ "betrieb_id": b, "tax_number": widnr, "valid_from": "2026-03-01" })),
+        ("invoice_details.set_sender_identity", json!({ "ust_idnr": widnr })),
+    ] {
+        let (s, r) = i.cmd(&t, &m, cmd, p).await;
+        assert_eq!(s, 400, "{cmd}: a W-IdNr. fills no Steuernummer or USt-IdNr.: {r}");
+    }
+    i.ok(&t, &m, "betrieb.set_tax_ids", json!({ "betrieb_id": b, "wirtschafts_idnr": widnr, "valid_from": "2026-03-01", "source": "ELSTER-Postfach" }))
+        .await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let e = i
+        .ok(&t, &m, "invoice.create_draft", json!({ "customer_id": k, "leistungsdatum": "2026-03-02",
+            "positionen": [{ "name": "Übersetzung", "menge": "1", "einheit": "Seite", "preis_netto": "100.00", "steuersatz": "19" }] }))
+        .await;
+    let (s, r) = i.cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
+    assert!(s >= 400 && r.to_string().contains("Wirtschafts-Identifikationsnummer"), "only a W-IdNr.: {s} {r}");
+    let stnr = "12/345/67890"; // leakguard: allow (synthetic)
+    i.ok(&t, &m, "betrieb.set_tax_ids", json!({ "betrieb_id": b, "tax_number": stnr, "valid_from": "2026-03-01" }))
+        .await;
+    let r = i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
+    let mut mit_stnr = 0;
+    for f in r["files"].as_array().unwrap() {
+        let bytes = String::from_utf8_lossy(&i.datei(&t, &m, f["hash"].as_str().unwrap()).await).to_string();
+        mit_stnr += usize::from(bytes.contains(stnr));
+        assert!(!bytes.contains(idnr), "the Identifikationsnummer in {}", f["name"]);
+    }
+    assert!(mit_stnr > 0, "the Steuernummer of the Betrieb stands in a readable file of the Rechnung");
+    let g = i.q(&t, &m, "mandant.get", json!({})).await;
+    assert_eq!(
+        (g["persons"][0]["idnr"].as_str(), g["betriebe"][0]["wirtschafts_idnr"].as_str()),
+        (Some(idnr), Some(widnr))
+    );
     i.ende().await;
 }
