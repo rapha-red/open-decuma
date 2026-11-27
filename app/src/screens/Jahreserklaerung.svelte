@@ -6,7 +6,7 @@
   // table. The Umsatzsteuererklärung adds the Abstimmung with the Voranmeldungen.
   import { t, datum } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
-  import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, JANEIN, type Sicht } from '../lib/jahr'
+  import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, prozent, JANEIN, auswahl, type Sicht } from '../lib/jahr'
   import { zustandText, zustandKlasse } from '../lib/steuern'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
@@ -38,10 +38,10 @@
 
   const titel = $derived(j ? t(`je.titel.${j.art}` as Key, { jahr: j.jahr }) : id)
   const wartet = $derived(m?.zustand === 'wartet_auf_jahresabschluss')
-  const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
-  const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
+  const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
+  const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
-  const zahl = (z: { nr: number | null; wert: string | null }) => (z.wert === null ? t('je.ohne_wert') : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
+  const zahl = (z: { schluessel: string; nr: number | null; wert: string | null }) => (z.wert === null ? t('je.ohne_wert') : prozent(z) ? t('je.prozent', { wert: z.wert.replace('.', ',') }) : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
   const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
   const ergebnis = $derived(m && m.abschluss !== null ? geld(m.art === 'euer' ? m.abschluss : m.abschluss.replace('-', '')) : '')
   const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
@@ -91,6 +91,8 @@
     }
   }
 
+  /** Home office or car: the first question shown before anything is recorded. */
+  let weitere = $state<'' | 'home' | 'car'>('')
   // An Angabe: an amount or a value; a yes/no question as two buttons.
   let eingaben = $state<Record<string, { wert: string; grund: string }>>({})
   let busy = $state(false)
@@ -103,14 +105,31 @@
     busy = true
     error = null
     try {
-      await angabeSetzen(j.art, j.jahr, k, wert, feld(k).grund.trim() || t('je.angabe.standard'))
+      await angabeSetzen(j.art, j.jahr, k, wertVon(k, wert), feld(k).grund.trim() || t('je.angabe.standard'))
       delete eingaben[k]
+      weitere = ''
       await laden()
     } catch (e) {
       error = e
     } finally {
       busy = false
     }
+  }
+
+  // Feststellungserklärung: the key per Gesellschafter with its origin and Vorab; whom a payment
+  // went to and what it is.
+  let anteile = $state<Record<string, string>>({})
+  let vorab = $state<Record<string, string>>({})
+  let herkunft = $state('gesellschaftsvertrag')
+  let zahlungAn = $state<Record<string, string>>({})
+  let einordnung = $state<Record<string, string>>({})
+  const HERKUNFT = ['gesellschaftsvertrag', 'beitragswerte', 'gleiche_anteile_bestaetigt']
+  const EINORDNUNG = ['sonderverguetung', 'vorabverguetung', 'entnahme']
+  const zahlen = (r: Record<string, string>) => Object.fromEntries(Object.entries(r).filter(([, v]) => v?.trim()).map(([k, v]) => [k, typedNumber(v.trim())]))
+  function wertVon(k: string, wert: unknown): unknown {
+    if (k === 'gewinnverteilung') return { origin: herkunft, shares: zahlen(anteile), vorab: zahlen(vorab) }
+    if (k.startsWith('zahlung.')) return { gesellschafter_id: zahlungAn[k], classification: einordnung[k] }
+    return wert
   }
 </script>
 
@@ -153,10 +172,42 @@
         {#each m.rueckfragen as q (q.schluessel)}
           <form class="frage" onsubmit={(e) => (e.preventDefault(), setzen(q.schluessel, feld(q.schluessel).wert.trim()))}>
             <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
-            {#if JANEIN.includes(q.schluessel)}
+            {#if q.schluessel === 'gewinnverteilung'}
+              <div class="felder" data-testid="gewinnverteilung">
+                {#each m.gesellschafter as g (g.gesellschafter_id)}
+                  <label class="field"><span>{t('je.fe.anteil', { name: g.name })}</span><input class="mono" inputmode="decimal" autocomplete="off" bind:value={anteile[g.gesellschafter_id]} required /></label>
+                  <label class="field"><span>{t('je.fe.vorab', { name: g.name })}</span><input class="mono" inputmode="decimal" autocomplete="off" bind:value={vorab[g.gesellschafter_id]} /></label>
+                {/each}
+                <label class="field"><span>{t('je.fe.herkunft')}</span><select bind:value={herkunft}>{#each HERKUNFT as h (h)}<option value={h}>{t(`je.fe.herkunft.${h}` as Key)}</option>{/each}</select></label>
+                <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+              </div>
+            {:else if q.schluessel.startsWith('zahlung.')}
+              <div class="felder">
+                <label class="field"><span>{t('je.fe.an')}</span><select bind:value={zahlungAn[q.schluessel]} required><option value=""></option>{#each m.gesellschafter as g (g.gesellschafter_id)}<option value={g.gesellschafter_id}>{g.name}</option>{/each}</select></label>
+                <label class="field"><span>{t('je.fe.einordnung')}</span><select bind:value={einordnung[q.schluessel]} required><option value=""></option>{#each EINORDNUNG as x (x)}<option value={x}>{t(`je.fe.einordnung.${x}` as Key)}</option>{/each}</select></label>
+                <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+              </div>
+            {:else if q.schluessel === 'messbescheid' || q.schluessel === 'gewerbesteuerbescheid'}
+              <div class="actions left"><a class="btn" href="#/steuern/verwaltung/post">{t('je.fe.bescheid')}</a></div>
+            {:else if JANEIN.includes(q.schluessel)}
               <div class="actions left">
                 <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, true)}>{t('je.angabe.ja')}</button>
                 <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, false)}>{t('je.angabe.nein')}</button>
+              </div>
+            {:else if auswahl(q.schluessel)}
+              <div class="actions left wrap">
+                {#each auswahl(q.schluessel) ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
+              </div>
+              {#if q.schluessel.startsWith('home_office.center')}
+                <div class="felder">
+                  <label class="field"><span>{t('je.wahl.oder')}</span><input type="date" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} /></label>
+                  <button class="btn" disabled={busy || !feld(q.schluessel).wert}>{t('je.angabe.setzen')}</button>
+                </div>
+              {/if}
+            {:else if q.schluessel.startsWith('car.acquired')}
+              <div class="felder">
+                <label class="field"><span>{t('je.angabe.datum')}</span><input type="date" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
+                <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
               </div>
             {:else if q.schluessel === 'beteiligungen'}
               <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, [])}>{t('je.angabe.keine')}</button></div>
@@ -170,6 +221,28 @@
             {/if}
           </form>
         {/each}
+      </section>
+    {/if}
+
+    {#if j.art === 'euer' && !blockiert && m.zustand !== 'uebermittelt'}
+      <section class="block" data-testid="euer-weitere">
+        <h3 class="label">{t('je.euer.weitere')}</h3>
+        <p class="small quiet">{t('je.euer.weitere.text')}</p>
+        <div class="actions left wrap">
+          <button type="button" class="btn" aria-pressed={weitere === 'home'} onclick={() => (weitere = 'home')}>{t('je.euer.homeoffice')}</button>
+          <button type="button" class="btn" aria-pressed={weitere === 'car'} onclick={() => (weitere = 'car')}>{t('je.euer.auto')}</button>
+        </div>
+        {#if weitere === 'home'}
+          <p id="raum-frage"><strong>{t('je.euer.raum')}</strong></p>
+          <div class="actions left wrap" role="group" aria-labelledby="raum-frage" data-testid="home-office-room">
+            {#each auswahl('home_office.room') ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen('home_office.room', w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
+          </div>
+        {:else if weitere === 'car'}
+          <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen('car.business_use_percent', feld('car.business_use_percent').wert.trim()))}>
+            <label class="field"><span>{t('je.euer.nutzung')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld('car.business_use_percent').wert} oninput={(e) => eintragen('car.business_use_percent', 'wert', e.currentTarget.value)} required /></label>
+            <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+          </form>
+        {/if}
       </section>
     {/if}
 

@@ -30,9 +30,14 @@ pub struct Vorauszahlung {
     pub termin: NaiveDate,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
-    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer or Einkommensteuer
+    /// amount; the row pays both.
     #[serde(default)]
     pub solidaritaetszuschlag: Option<Betrag>,
+    /// The Kirchensteuer of the Termin beside an Einkommensteuer amount, as the Bescheid sets it
+    /// (never computed from the Einkommensteuer: § 51a EStG, Landesrecht).
+    #[serde(default)]
+    pub kirchensteuer: Option<Betrag>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -71,6 +76,10 @@ pub struct Angaben {
     pub rechtsbehelf: Option<String>,
     #[serde(default)]
     pub rechtsbehelf_bis: Option<NaiveDate>,
+    /// An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose
+    /// Erklärung it is compared with.
+    #[serde(default)]
+    pub person: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -106,6 +115,12 @@ pub struct Zahlung {
     pub faellig: Option<NaiveDate>,
 }
 
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct NurImBescheid {
+    pub name: String,
+    pub bescheid: Betrag,
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bescheid {
     pub id: Uuid,
@@ -128,6 +143,8 @@ pub struct Bescheid {
     pub abweichungen: Vec<Zeile>,
     /// Every line compared, also where it agrees: the figures behind "no difference".
     pub verglichen: Vec<Zeile>,
+    /// Lines the Bescheid states without a declared value: shown as stated, not recomputed.
+    pub shown_only: Vec<NurImBescheid>,
     /// Where the declared side comes from: uebermittelt (the snapshot of the released and
     /// transmitted Meldung), extern_abgegeben (the values recorded as filed elsewhere) or
     /// eingegeben (typed with the Bescheid).
@@ -145,15 +162,7 @@ pub struct Bescheid {
     pub naechster_schritt: String,
 }
 
-fn steuer_name(s: &str) -> String {
-    match s {
-        "koerperschaftsteuer" => "Körperschaftsteuer".into(),
-        "gewerbesteuer" => "Gewerbesteuer".into(),
-        "umsatzsteuer" => "Umsatzsteuer".into(),
-        "solidaritaetszuschlag" => "Solidaritätszuschlag".into(),
-        x => x.into(),
-    }
-}
+use bs::steuer_name;
 
 async fn land(ctx: &mut Ctx, d: NaiveDate) -> Result<Option<Land>, Error> {
     let w: Option<Value> = sqlx::query_scalar(
@@ -205,37 +214,58 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     } else {
         einspruchsfrist.as_ref().map(|e| e.fristende)
     };
-    let quelle = erklaerung(ctx, &steuerart, jahr, &art).await?;
     let bescheid_wert = |k: &str| angaben.zeilen.get(k).copied();
-    let (verglichen, erklaert_herkunft, erklaert_meldung) = match &quelle {
-        Some(q) => {
-            let mut v = bs::vergleich_zeilen(&q.zeilen, &|k| q.werte.get(k).copied(), &bescheid_wert);
-            bs::markieren(&mut v, &q.formeln, &bescheid_wert, &|k| q.werte.get(k).copied());
-            // The Messbetrag of a Gemeinde is the one of the Messbescheid: compared there, here only
-            // the source of the mark.
-            if art == "gemeinde" {
-                v.retain(|z| z.bescheid_schluessel != "steuermessbetrag");
-            }
-            (v, q.herkunft.clone(), Some(q.meldung.clone()))
-        }
-        None if steuerart == "koerperschaftsteuer" => (
-            bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
-            "eingegeben".to_string(),
-            None,
-        ),
-        // Without documented lines of the Steuerart: the typed lines compared by their keys.
-        None => {
-            let z: Vec<(String, String, String)> = angaben
-                .erklaert
-                .keys()
-                .map(|k| (k.clone(), k.clone(), k.clone()))
+    let mut shown_only = vec![];
+    let quelle = if steuerart == EST {
+        None
+    } else {
+        erklaerung(ctx, &steuerart, jahr, &art).await?
+    };
+    let est = if steuerart == EST {
+        Some(est_vergleich(ctx, jahr, &angaben).await?)
+    } else {
+        None
+    };
+    let (verglichen, erklaert_herkunft, erklaert_meldung) = match (&quelle, est) {
+        (_, Some(None)) => (vec![], "keine".to_string(), None),
+        (_, Some(Some((x, herkunft, meldung)))) => {
+            shown_only = x
+                .nur_im_bescheid
+                .into_iter()
+                .map(|(name, bescheid)| NurImBescheid { name, bescheid })
                 .collect();
-            (
-                bs::vergleich_zeilen(&z, &|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
+            (x.zeilen, herkunft, meldung)
+        }
+        (q, None) => match q {
+            Some(q) => {
+                let mut v = bs::vergleich_zeilen(&q.zeilen, &|k| q.werte.get(k).copied(), &bescheid_wert);
+                bs::markieren(&mut v, &q.formeln, &bescheid_wert, &|k| q.werte.get(k).copied());
+                // The Messbetrag of a Gemeinde is the one of the Messbescheid: compared there, here only
+                // the source of the mark.
+                if art == "gemeinde" {
+                    v.retain(|z| z.bescheid_schluessel != "steuermessbetrag");
+                }
+                (v, q.herkunft.clone(), Some(q.meldung.clone()))
+            }
+            None if steuerart == "koerperschaftsteuer" => (
+                bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
                 "eingegeben".to_string(),
                 None,
-            )
-        }
+            ),
+            // Without documented lines of the Steuerart: the typed lines compared by their keys.
+            None => {
+                let z: Vec<(String, String, String)> = angaben
+                    .erklaert
+                    .keys()
+                    .map(|k| (k.clone(), k.clone(), k.clone()))
+                    .collect();
+                (
+                    bs::vergleich_zeilen(&z, &|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
+                    "eingegeben".to_string(),
+                    None,
+                )
+            }
+        },
     };
     let abweichungen: Vec<Zeile> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
@@ -250,16 +280,14 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         )),
         _ => None,
     };
-    let mut zahlungen: Vec<Zahlung> = angaben
-        .zeilen
-        .iter()
-        .filter_map(|(k, b)| {
-            k.strip_prefix("abschlusszahlung_").map(|s| Zahlung {
-                steuer: s.into(),
-                bezeichnung: format!("Abschlusszahlung {}", steuer_name(s)),
-                betrag: *b,
-                faellig,
-            })
+    let mut zahlungen: Vec<Zahlung> = bs::abrechnungen(&angaben.zeilen)
+        .into_iter()
+        .map(|(steuer, bezeichnung, betrag)| Zahlung {
+            // An Erstattung is paid by the Finanzamt: no date for the person to keep.
+            faellig: faellig.filter(|_| !bezeichnung.starts_with("Erstattung")),
+            steuer,
+            bezeichnung,
+            betrag,
         })
         .collect();
     zahlungen.extend(angaben.neue_vorauszahlungen.iter().map(|v| Zahlung {
@@ -275,7 +303,24 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     .fetch_optional(ctx.db())
     .await?;
     let sp = ctx.sprache;
-    let naechster_schritt = if bestaetigt {
+    let naechster_schritt = if erklaert_herkunft == "keine" {
+        let e = bs::ohne_erklaerung(jahr, frist_bis);
+        match sp {
+            Sprache::De => format!(
+                "{} {}",
+                e.message_de.unwrap_or_default(),
+                e.next_step_de.unwrap_or_default()
+            ),
+            Sprache::En => format!("{} {}", e.message, e.next_step.unwrap_or_default()),
+        }
+    } else if art != "gemeinde" && l.is_none() && !bestaetigt {
+        // Without the Land of the Finanzamt neither holidays nor the Einspruchsfrist can be counted.
+        sp.pick(
+            "Set the Land of the Finanzamt in the master data (finanzamt_land, master_data.set_from); then the Einspruchsfrist is computed.",
+            "Land des Finanzamts in den Stammdaten angeben; dann wird die Einspruchsfrist berechnet",
+        )
+        .into()
+    } else if bestaetigt {
         sp.pick("Checked.", "Geprüft").into()
     } else if einspruch_id.is_some() {
         sp.pick(
@@ -305,6 +350,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         frist_bis,
         abweichungen,
         verglichen,
+        shown_only,
         erklaert_herkunft,
         erklaert_meldung,
         zahlungen,
@@ -313,6 +359,64 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         einspruch_id,
         naechster_schritt,
     })
+}
+
+pub const EST: &str = "einkommensteuer";
+
+/// The comparison of an Einkommensteuerbescheid (kb einkommensteuer/einkommensteuerbescheid-vergleich.md):
+/// the declared side is the snapshot of the transmitted Einkommensteuererklärung of the year (its
+/// computation, kept with the Freigabe) with the typed values over it, or the typed values alone.
+/// None without either: no comparison against an empty Erklärung.
+#[allow(clippy::type_complexity)]
+async fn est_vergleich(
+    ctx: &mut Ctx,
+    jahr: i32,
+    angaben: &Angaben,
+) -> Result<Option<(bs::EstVergleich, String, Option<String>)>, Error> {
+    let rows: Vec<(String, Value)> = sqlx::query_as(
+        "select t.meldung, u.stammdaten from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+          where u.meldungsart = $1 and extract(year from u.von) = $2 order by t.version desc",
+    )
+    .bind(EST)
+    .bind(f64::from(jahr))
+    .fetch_all(ctx.db())
+    .await?;
+    let gesucht = angaben.person.as_ref().map(|p| format!("est-{jahr}-{p}"));
+    let mut kandidaten: Vec<&(String, Value)> = rows
+        .iter()
+        .filter(|(m, _)| gesucht.as_ref().is_none_or(|g| g == m))
+        .collect();
+    kandidaten.dedup_by(|a, b| a.0 == b.0);
+    // Two Erklärungen of spouses: which one is named by angaben.person; none is guessed.
+    let snapshot: Option<(&String, &Value)> = match kandidaten.as_slice() {
+        [(m, st)] => Some((m, &st["bescheidvergleich"])),
+        _ => None,
+    };
+    let mut werte: BTreeMap<String, Betrag> = snapshot
+        .and_then(|(_, s)| serde_json::from_value(s["werte"].clone()).ok())
+        .unwrap_or_default();
+    if werte.is_empty() && angaben.erklaert.is_empty() {
+        return Ok(None);
+    }
+    let herkunft = if werte.is_empty() { "eingegeben" } else { "uebermittelt" };
+    werte.extend(angaben.erklaert.iter().map(|(k, v)| (k.clone(), *v)));
+    let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
+    let est = decuma_regelwerk::gueltig(ctx.db(), EST, "bescheidvergleich", ende)
+        .await?
+        .and_then(|v| bs::Est::aus(&v.inhalt))
+        .ok_or_else(|| internal("rule data einkommensteuer bescheidvergleich"))?;
+    let parameter = decuma_regelwerk::gueltig(ctx.db(), EST, "veranlagung", ende)
+        .await?
+        .map(|v| decuma_einkommensteuer::Parameter::aus_inhalt(jahr, &v.inhalt))
+        .unwrap_or_default();
+    let k = bs::EstKontext {
+        parameter: &parameter,
+        splitting: snapshot.is_some_and(|(_, s)| s["splitting"] == true)
+            || angaben.zeilen.keys().any(|k| k.ends_with("_person_b")),
+        land: snapshot.and_then(|(_, s)| s["land"].as_str().map(String::from)),
+    };
+    let x = bs::est_vergleich(&est, &k, &werte, &angaben.zeilen);
+    Ok(Some((x, herkunft.into(), snapshot.map(|(m, _)| m.clone()))))
 }
 
 /// The declared side of a comparison from a Meldung of the product: its lines (label, key of the
@@ -537,6 +641,9 @@ impl Command for VergleichLesen {
     type Output = Vergleich;
     async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<Vergleich, Error> {
         let b = laden(ctx, p.id).await?;
+        if b.erklaert_herkunft == "keine" {
+            return Err(bs::ohne_erklaerung(b.jahr, b.frist_bis));
+        }
         let abw = b.verglichen.iter().filter(|z| !z.abweichung.is_zero());
         let folgende = abw.clone().filter(|z| !z.folgt_aus.is_empty()).count();
         Ok(Vergleich {
@@ -553,6 +660,10 @@ impl Command for VergleichLesen {
 
 fn warnungen(ctx: &mut Ctx, b: &Bescheid) {
     let sp = ctx.sprache;
+    if b.erklaert_herkunft == "keine" {
+        let e = bs::ohne_erklaerung(b.jahr, b.frist_bis);
+        ctx.warn("comparison_not_possible", &e.message, &e.message_de.unwrap_or_default());
+    }
     if let Some(e) = &b.einspruchsfrist {
         if e.aufgabedatum_angenommen {
             ctx.warn(

@@ -143,6 +143,10 @@
           <p>{ohneNorm(e.einfach.vergleich)} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>
         </section>
       {/if}
+      <section class="block" data-testid="bescheid">
+        <h2 class="label"><span>{t('eb2.titel')}</span></h2>
+        <p>{t('eb2.link.text')} <a href="#/privat/est/bescheid">{t('eb2.link')}</a></p>
+      </section>
     {:else}
       <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
       <p class="small quiet">{e.schaetzung}{e.incomplete ? ' · ' + t('es.unvollstaendig') : ''}</p>

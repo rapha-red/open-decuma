@@ -102,6 +102,12 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
   await page.getByLabel('Transferticket').fill('et-muster-lsta-0001')
   await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
   await expect(page.getByTestId('transferticket')).toHaveText('et-muster-lsta-0001')
+
+  // January 2027: values of 2027 not final yet; what they change reads "nicht berechnet", never 0,00 €,
+  // and the month cannot be settled (the instance refuses it as well)
+  await page.goto('/#/lohn/abrechnungen?monat=2027-01')
+  await expect(page.getByTestId('summe-netto')).toHaveText('nicht berechnet')
+  await expect(page.getByRole('button', { name: 'Monat abrechnen' })).toBeDisabled()
 })
 
 // A typed rate reads "1.5" and "1,5" alike, never 15; "5.000" above is five thousand (German grouping).

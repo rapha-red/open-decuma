@@ -816,6 +816,170 @@ async fn steuerzahlungen_plan() {
     i.ende().await;
 }
 
+/// The payment plan of a natürliche Person (#206; kb einkommensteuer/vorauszahlungen-natuerliche-
+/// person.md, "Anwendung", Zahlungskalender 2027): no row and no Körperschaftsteuer before a confirmed
+/// Bescheid; then Einkommensteuer with Kirchensteuer as the Bescheid sets it on 10.03., 10.06., 10.09.,
+/// 10.12. to the Finanzamt and Gewerbesteuer to the Gemeinde, 15.05. moved to Tuesday 18.05.2027
+/// (Pfingstmontag) and 15.08. to Monday 16.08.2027; a Bescheid below the minimum of § 37 Abs. 5 EStG
+/// is flagged.
+#[tokio::test]
+async fn zahlungsplan_natuerliche_person() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let t = i.account("person@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Max Muster", "mandantenart": "natuerliche_person", "haushalt": false,
+                    "persons": [{ "first_name": "Max", "last_name": "Muster" }] }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let person = r["persons"][0].clone();
+    i.ok(
+        &t,
+        &m,
+        "betrieb.create",
+        json!({ "name": "Handel", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "finanzamt_land": "NW" }),
+    )
+    .await;
+    let plan = |p: &Value| -> Vec<(String, String, String, String, String)> {
+        p["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| z["kind"] == "vorauszahlung")
+            .map(|z| {
+                let s = |k: &str| z[k].as_str().unwrap_or_default().to_string();
+                (s("name"), s("gesetzlicher_tag"), s("due"), s("empfaenger"), s("amount"))
+            })
+            .collect()
+    };
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    assert!(plan(&p).is_empty(), "no row without a confirmed Bescheid: {p}");
+    let termine = |steuer: &str, tage: [&str; 4], amount: &str, kist: Option<&str>| {
+        json!({ "steuerart": steuer, "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20", "bekanntgabeweg": "post",
+                "angaben": { "neue_vorauszahlungen": tage.iter().map(|d| json!({ "termin": format!("2027-{d}"), "amount": amount, "kirchensteuer": kist })).collect::<Vec<_>>() } })
+    };
+    let est = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            termine(
+                "einkommensteuer",
+                ["03-10", "06-10", "09-10", "12-10"],
+                "3000.00",
+                Some("30.00"),
+            ),
+        )
+        .await;
+    let gew = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            termine("gewerbesteuer", ["02-15", "05-15", "08-15", "11-15"], "700.00", None),
+        )
+        .await;
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    assert!(plan(&p).is_empty(), "an unconfirmed Bescheid sets nothing");
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": est["id"] })).await;
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": gew["id"] })).await;
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    let z = |n: &str, g: &str, d: &str, e: &str, a: &str| {
+        (
+            n.to_string(),
+            g.to_string(),
+            d.to_string(),
+            e.to_string(),
+            a.to_string(),
+        )
+    };
+    assert_eq!(
+        plan(&p),
+        vec![
+            z(
+                "Gewerbesteuer-Vorauszahlung I",
+                "2027-02-15",
+                "2027-02-15",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung I",
+                "2027-03-10",
+                "2027-03-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+            z(
+                "Gewerbesteuer-Vorauszahlung II",
+                "2027-05-15",
+                "2027-05-18",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung II",
+                "2027-06-10",
+                "2027-06-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+            z(
+                "Gewerbesteuer-Vorauszahlung III",
+                "2027-08-15",
+                "2027-08-16",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung III",
+                "2027-09-10",
+                "2027-09-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+            z(
+                "Gewerbesteuer-Vorauszahlung IV",
+                "2027-11-15",
+                "2027-11-15",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung IV",
+                "2027-12-10",
+                "2027-12-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+        ]
+    );
+    assert!(!warn_codes(&p).contains(&"prepayment_below_minimum".into()));
+    let klein = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            termine("einkommensteuer", ["03-10", "06-10", "09-10", "12-10"], "90.00", None),
+        )
+        .await;
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": klein["id"] })).await;
+    let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
+    assert!(warn_codes(&p).contains(&"prepayment_below_minimum".into()), "{p}");
+    i.ende().await;
+}
+
 /// A tax payment posts one Buchung and the bank Abgleich completes it without a second (#134 block 3;
 /// kb accounting/konten-je-funktion-skr03-skr04.md, "Anwendung": Umsatzsteuer-Vorauszahlungen 3820 an
 /// Bank; kb jahresabschluss/beispiel-muster-gmbh-2026.md: Vorauszahlungen on 7600 and 7608; vw-zahl-001
@@ -1195,6 +1359,7 @@ async fn offenlegung_und_kalender() {
 
     // A session ends within the year; an API-Schlüssel reads on.
     let k = i.schluessel(&t, &m, json!([])).await;
+    let kw = i.schluessel(&t, &m, json!(["ledger_write"])).await;
     i.clock.set("2028-01-05T09:00:00Z".parse().unwrap());
     let f = i.q(&k, &m, "frist.list", json!({ "year": 2027 })).await;
     let o = f["fristen"]
@@ -1209,6 +1374,83 @@ async fn offenlegung_und_kalender() {
         o["folge"].as_str().unwrap().contains("2.500,00 € bis 25.000,00 €"),
         "{o}"
     );
+
+    // From which year the yearly duties apply (#217; vw-kal-009 to -011). Not known: asked once,
+    // nothing hidden.
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    let w: Vec<&Value> = k["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "first_fiscal_year_start_question")
+        .collect();
+    assert_eq!(w.len(), 1, "{k}");
+    assert_eq!(w[0]["next_command"], "obligation.set_inputs");
+    assert!(k["first_fiscal_year_start_question"].is_string() && e(&k, "feststellung")["trifft_zu"] == true);
+    // Books in Decuma from 2027 (a company taken over): Feststellung 2026 stays with its Frist, to be
+    // met outside Decuma, and is asked about; set aside for 2026 only.
+    i.ok(&kw, &m, "buchung.post", json!({ "date": "2027-03-31", "text": "Zinserträge", "rows": [
+        { "konto": "1800", "side": "debit", "amount": "100.00" }, { "konto": "7100", "side": "credit", "amount": "100.00" } ],
+        "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Zinsen" } }))
+        .await;
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    let f = e(&k, "feststellung");
+    assert!(
+        f["verweis"].is_null() && f["question"].is_string() && f["notice"] == "außerhalb von Decuma zu erfüllen",
+        "{f}"
+    );
+    let k = i
+        .ok(
+            &kw,
+            &m,
+            "obligation.set_aside",
+            json!({ "pflicht": "feststellung", "year": 2027, "reason": "festgestellt am 2027-06-01" }),
+        )
+        .await;
+    assert!(e(&k, "feststellung")["question"].is_null());
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2028 })).await;
+    assert!(e(&k, "feststellung")["zurueckgelegt"].is_null(), "{k}");
+    // First Geschäftsjahr from 2027-03-01: nothing of 2026, the yearly check of the
+    // Transparenzregister not yet; the returns of 2027 stay.
+    let art = |f: &Value| {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["meldungsart"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await)
+            .iter()
+            .any(|a| a == "koerperschaftsteuererklaerung")
+    );
+    let k = i
+        .ok(
+            &kw,
+            &m,
+            "obligation.set_inputs",
+            json!({ "first_fiscal_year_start": "2027-03-01" }),
+        )
+        .await;
+    assert_eq!(k["first_fiscal_year_start"], "2027-03-01");
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    assert!(
+        k["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"] != "feststellung" && e["id"] != "offenlegung"),
+        "{k}"
+    );
+    assert_eq!(e(&k, "transparenzregister")["trifft_zu"], false);
+    assert!(
+        !art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await)
+            .iter()
+            .any(|a| a.ends_with("erklaerung"))
+    );
+    let f27 = art(&i.q(&kw, &m, "frist.list", json!({ "year": 2027 })).await);
+    assert!(f27.iter().any(|a| a == "koerperschaftsteuererklaerung"), "{f27:?}");
     i.ende().await;
 }
 
@@ -1655,9 +1897,11 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .find(|x| x[0] == l)
             .map(|x| x[1].as_str().unwrap().to_string())
     };
+    // A Steuernummer that is no number the Finanzamt issued ("Muster-Steuernummer") is not shown
+    // as one; the person enters it in the portal (train28 UI check, finding 3).
     assert_eq!(
         wert("Steuernummer, zuständiges Finanzamt: Steuernummer").as_deref(),
-        Some("Muster-Steuernummer")
+        Some("")
     );
     assert_eq!(
         wert("Umsatzsteuer: Voranmeldungszeitraum").as_deref(),

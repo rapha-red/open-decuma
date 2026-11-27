@@ -182,7 +182,9 @@ test('Startseite: Überfälliges zuerst (mehrere als eine Zeile, nie "in Arbeit"
   ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
   await page.goto('/#/startseite')
   const zeilen = page.getByTestId('start-frist')
-  await expect(zeilen.first()).toContainText(/überfällige Fristen/)
+  // attention.list takes about 4.5 s on this seed (two year-end workbooks, train29 measurement); under
+  // load more than the default 5 s
+  await expect(zeilen.first()).toContainText(/überfällige Fristen/, { timeout: 20_000 })
   await expect(zeilen.first().getByTestId('start-frist-stand')).toHaveText('überfällig')
   await expect(zeilen.nth(1).getByTestId('start-frist-stand')).not.toHaveText('überfällig')
 })

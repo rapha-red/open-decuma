@@ -1,0 +1,36 @@
+# Nachtrag 1 to kategorie ausgaben (regelwerk/README.md, "Nachtrag"; issue #213): Kategorien of expenses
+# whose deduction the law limits, each with the fact the capture asks (kb
+# einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, "Folgen für die Software"). `geschenk`
+# needs its recipient or the mark of low-value give-aways booked together (`gift`: recipient,
+# scatter_items; R 4.11 Abs. 2 EStR) and books on its own Konto (§ 4 Abs. 7 EStG); the Freigrenze per
+# recipient is applied in the Einnahmenüberschussrechnung. `kleidung` needs the person's answer
+# whether it is typical work clothing (`typical_work_clothing`); civil clothing is refused as a
+# private expense (§ 12 Nr. 1 EStG; H 4.7 and H 12.1 EStH).
+art = "kategorie"
+kennung = "ausgaben_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # §§ 4, 12 EStG and EStH 2025 read through the kb on 27.11.2026
+zweite_ableitung = true # est-ba-001 to est-ba-005, est-ba-012
+golden_tests = false
+
+[[eintrag]]
+schluessel = "geschenk"
+satz = "Geschenk an einen Geschäftspartner, der nicht Arbeitnehmer ist (Empfänger nötig)"
+richtung = "ausgabe"
+konto = "6610"
+steuerschluessel = { "19" = "VST_19", "7" = "VST_7", "0" = "VST_KEINE" }
+kb = "einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md"
+
+[[eintrag]]
+schluessel = "kleidung"
+satz = "Kleidung für die Arbeit (nur typische Berufskleidung ist abziehbar)"
+richtung = "ausgabe"
+konto = "6300"
+steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
+kb = "einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md"

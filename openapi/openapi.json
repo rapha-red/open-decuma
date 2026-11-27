@@ -1748,6 +1748,159 @@
         ],
         "type": "string"
       },
+      "ActivityAnswer": {
+        "description": "One possible answer, never preselected.",
+        "properties": {
+          "activity_kind": {
+            "description": "gewerbebetrieb or freiberuflich, the value of taetigkeitsart.",
+            "type": "string"
+          },
+          "consequences": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityConsequence"
+            },
+            "type": "array"
+          },
+          "tax_office_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxOfficeProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "activity_kind",
+          "consequences"
+        ],
+        "type": "object"
+      },
+      "ActivityConsequence": {
+        "description": "One consequence of an answer.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text",
+          "norm"
+        ],
+        "type": "object"
+      },
+      "ActivityGuide": {
+        "properties": {
+          "activity": {
+            "type": "string"
+          },
+          "answers": {
+            "description": "Both answers in a fixed order; the person chooses.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityAnswer"
+            },
+            "type": "array"
+          },
+          "classified": {
+            "description": "Some source classifies the activity.",
+            "type": "boolean"
+          },
+          "hints": {
+            "description": "What the sources say about it; empty when none names it.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityHint"
+            },
+            "type": "array"
+          },
+          "notice": {
+            "description": "Said when no source classifies it: both answers stay open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "activity",
+          "hints",
+          "classified",
+          "answers"
+        ],
+        "type": "object"
+      },
+      "ActivityGuidePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "description": "The activity in the person's words (\"Übersetzung\", \"Pilot\").",
+            "type": "string"
+          },
+          "home_tax_office": {
+            "default": null,
+            "description": "The Finanzamt of the person's home.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "management_tax_office": {
+            "default": null,
+            "description": "The Finanzamt of the place the business is managed from.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "activity"
+        ],
+        "type": "object"
+      },
+      "ActivityHint": {
+        "description": "What one source says about an activity, with where it says it.",
+        "properties": {
+          "classified": {
+            "description": "The source names this activity; false: it gives only the nearest points.",
+            "type": "boolean"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "retrieved_on": {
+            "type": "string"
+          },
+          "second_activity": {
+            "description": "The activity is trading goods: beside a freier Beruf it is an activity of its own.",
+            "type": "boolean"
+          },
+          "statement": {
+            "description": "The statement of the source, without a result for the person.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classified",
+          "statement",
+          "reference",
+          "url",
+          "retrieved_on",
+          "second_activity"
+        ],
+        "type": "object"
+      },
       "ActorInfo": {
         "properties": {
           "id": {
@@ -2023,6 +2176,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "open_items": {
+            "description": "Invoices on Personenkonten not settled by an imported payment of the same Belegfeld 1: they\nbecome Offene Posten when applying.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/UmstiegProblem"
@@ -2108,6 +2267,7 @@
           "belege",
           "belege_linked",
           "belege_to_inbox",
+          "open_items",
           "ready",
           "analyse_hash"
         ],
@@ -2603,6 +2763,15 @@
             "type": [
               "string",
               "number",
+              "null"
+            ]
+          },
+          "first_fiscal_year_start": {
+            "default": null,
+            "description": "The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before\nit are not listed.",
+            "format": "date",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -4715,6 +4884,15 @@
         "properties": {
           "pflicht": {
             "type": "string"
+          },
+          "year": {
+            "default": null,
+            "description": "The year of the calendar, as for `obligation.set_aside`.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -7798,6 +7976,13 @@
             },
             "type": "array"
           },
+          "shown_only": {
+            "description": "Lines the Bescheid states without a declared value: shown as stated, not recomputed.",
+            "items": {
+              "$ref": "#/components/schemas/NurImBescheid"
+            },
+            "type": "array"
+          },
           "steuerart": {
             "type": "string"
           },
@@ -7830,6 +8015,7 @@
           "angaben",
           "deviations",
           "verglichen",
+          "shown_only",
           "erklaert_herkunft",
           "payments",
           "wege",
@@ -7934,6 +8120,14 @@
               "$ref": "#/components/schemas/Vorauszahlung"
             },
             "type": "array"
+          },
+          "person": {
+            "default": null,
+            "description": "An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose\nErklärung it is compared with.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "rechtsbehelf": {
             "default": null,
@@ -8710,6 +8904,19 @@
               }
             ],
             "description": "natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for)."
+          },
+          "tax_number": {
+            "description": "Steuernummer and Wirtschafts-Identifikationsnummer of the Betrieb (betrieb.set_tax_ids).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wirtschafts_idnr": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8762,6 +8969,73 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "BetriebSetTaxIdsPayload": {
+        "additionalProperties": false,
+        "description": "Where an identifier came from and the day it holds from: every identifier with its day and source.",
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "default": null,
+            "description": "The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_number": {
+            "default": null,
+            "description": "The Steuernummer the Finanzamt gave this Betrieb; on its Rechnungen unless the Rechnungsangaben\nname another. Empty removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "format": "date",
+            "type": "string"
+          },
+          "wirtschafts_idnr": {
+            "default": null,
+            "description": "The Wirtschafts-Identifikationsnummer with the Unterscheidungsmerkmal of this Betrieb\n(DE, nine digits, hyphen, five digits; § 139c Abs. 5a AO). Never on a Rechnung. Empty removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "valid_from"
+        ],
+        "type": "object"
+      },
+      "BetriebTaxIds": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wirtschafts_idnr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id"
+        ],
         "type": "object"
       },
       "Bewirtung": {
@@ -13220,6 +13494,7 @@
               "erklaert": {},
               "erlaeuterungen": null,
               "neue_vorauszahlungen": [],
+              "person": null,
               "rechtsbehelf": null,
               "rechtsbehelf_bis": null,
               "rows": {},
@@ -13370,6 +13645,18 @@
               "null"
             ]
           },
+          "gift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GiftCapture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked\ntogether (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient."
+          },
           "paid": {
             "anyOf": [
               {
@@ -13443,6 +13730,14 @@
             "default": null,
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "typical_work_clothing": {
+            "default": null,
+            "description": "Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing\nthat cannot be worn privately (H 4.7 EStH); without it the capture asks.",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -14662,6 +14957,81 @@
         },
         "required": [
           "schluessel"
+        ],
+        "type": "object"
+      },
+      "EstBescheidErfassen": {
+        "additionalProperties": false,
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/BescheideAngaben",
+            "default": {
+              "aufgabe_am": null,
+              "erklaert": {},
+              "erlaeuterungen": null,
+              "neue_vorauszahlungen": [],
+              "person": null,
+              "rechtsbehelf": null,
+              "rechtsbehelf_bis": null,
+              "rows": {},
+              "verbunden": [],
+              "vorbehalt_der_nachpruefung": false,
+              "vorlaeufig": null,
+              "zugang_am": null
+            },
+            "description": "rows by the keys of `est.bescheid_lines`; erklaert for an Erklärung filed elsewhere; person\n(a or b) for the Bescheid of one spouse under Einzelveranlagung."
+          },
+          "bekanntgabeweg": {
+            "$ref": "#/components/schemas/Bekanntgabeweg"
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The document in the Belegablage.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "kind": {
+            "description": "jahresbescheid, geaendert, vorauszahlungsbescheid or zinsbescheid.",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "kind",
+          "date",
+          "bekanntgabeweg"
+        ],
+        "type": "object"
+      },
+      "EstBescheidZeile": {
+        "properties": {
+          "key": {
+            "description": "The key in angaben.rows.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "per_person": {
+            "description": "One line per Person under Zusammenveranlagung: key_person_a, key_person_b.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "per_person"
         ],
         "type": "object"
       },
@@ -17473,13 +17843,17 @@
             "type": "boolean"
           },
           "file_name": {
-            "description": "`fragebogen-<datenart>.xml`, for the person to hand in; Decuma does not transmit it.",
+            "description": "`fragebogen-<datenart>.xml`: the data set for a transmission through the ELSTER interface\nwith the installation's own Hersteller-ID, and a record to check; Mein ELSTER takes no such\nfile. Decuma does not transmit it.",
             "type": [
               "string",
               "null"
             ]
           },
           "media_type": {
+            "type": "string"
+          },
+          "next_step": {
+            "description": "How the person hands the Fragebogen in: typed into the form in Mein ELSTER (vw-gruend-018).",
             "type": "string"
           },
           "questions": {
@@ -17505,7 +17879,8 @@
           "version",
           "questions",
           "media_type",
-          "eroeffnungsbilanz"
+          "eroeffnungsbilanz",
+          "next_step"
         ],
         "type": "object"
       },
@@ -19193,6 +19568,20 @@
           "einnahmenueberschuss"
         ],
         "type": "string"
+      },
+      "GiftCapture": {
+        "additionalProperties": false,
+        "properties": {
+          "recipient": {
+            "default": "",
+            "type": "string"
+          },
+          "scatter_items": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "GrenzenQuelle": {
         "properties": {
@@ -21300,6 +21689,21 @@
             },
             "type": "array"
           },
+          "first_fiscal_year_start": {
+            "description": "The start of the first Geschäftsjahr of a Kapitalgesellschaft: as stated with\n`obligation.set_inputs`, else the earliest day of the Gründung. Duties of a Geschäftsjahr ending\nbefore it are not listed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_fiscal_year_start_question": {
+            "description": "Asked while that start is not known; until it is answered every year's duties are listed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "year": {
             "format": "int32",
             "type": "integer"
@@ -22350,6 +22754,30 @@
           "rk"
         ],
         "type": "string"
+      },
+      "KontaktFrage": {
+        "description": "A question of the contacts import: `rolle` or `zahlungsziel` of one Konto.",
+        "properties": {
+          "de": {
+            "type": "string"
+          },
+          "en": {
+            "type": "string"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "konto",
+          "question",
+          "en",
+          "de"
+        ],
+        "type": "object"
       },
       "Kontenplan": {
         "properties": {
@@ -29055,6 +29483,25 @@
         ],
         "type": "object"
       },
+      "NurImBescheid": {
+        "properties": {
+          "bescheid": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "bescheid"
+        ],
+        "type": "object"
+      },
       "NurJahr": {
         "additionalProperties": false,
         "properties": {
@@ -29483,6 +29930,14 @@
           "date": {
             "format": "date",
             "type": "string"
+          },
+          "due_date": {
+            "description": "Due date, where the source carried one (an imported invoice).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kind": {
             "$ref": "#/components/schemas/ZahlungArt"
@@ -30611,6 +31066,29 @@
         ],
         "type": "object"
       },
+      "PersonIdnr": {
+        "properties": {
+          "idnr": {
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previous": {
+            "description": "The number stored before (a correction).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "person_id",
+          "idnr"
+        ],
+        "type": "object"
+      },
       "PersonInfo": {
         "properties": {
           "first_name": {
@@ -30619,6 +31097,13 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "idnr": {
+            "description": "The steuerliche Identifikationsnummer (§ 139b AO), person.set_idnr.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "last_name": {
             "type": "string"
@@ -30644,6 +31129,38 @@
         "required": [
           "first_name",
           "last_name"
+        ],
+        "type": "object"
+      },
+      "PersonSetIdnrPayload": {
+        "additionalProperties": false,
+        "description": "Where an identifier came from and the day it holds from: every identifier with its day and source.",
+        "properties": {
+          "idnr": {
+            "description": "The steuerliche Identifikationsnummer (§ 139b AO), eleven digits.",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "default": null,
+            "description": "The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "idnr",
+          "valid_from"
         ],
         "type": "object"
       },
@@ -35330,6 +35847,173 @@
         ],
         "type": "object"
       },
+      "SonderbereichArt": {
+        "enum": [
+          "sonderbetriebseinnahme",
+          "sonderbetriebsausgabe"
+        ],
+        "type": "string"
+      },
+      "SonderbereichCancelPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "SonderbereichListPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "type": "object"
+      },
+      "SonderbereichListe": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SonderbereichZeile"
+            },
+            "type": "array"
+          },
+          "saldo": {
+            "additionalProperties": {
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "Saldo per gesellschafter_id of the entries not cancelled.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "entries",
+          "saldo"
+        ],
+        "type": "object"
+      },
+      "SonderbereichRecordPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The Beleg of the entry.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "gesellschafter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SonderbereichArt"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gesellschafter_id",
+          "date",
+          "kind",
+          "amount",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SonderbereichRecorded": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "SonderbereichZeile": {
+        "description": "One entry of the Sonderbereich of a Gesellschafter.",
+        "properties": {
+          "amount": {
+            "description": "Positive, in Euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "beleg_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "default": false,
+            "type": "boolean"
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "gesellschafter_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SonderbereichArt",
+            "description": "sonderbetriebseinnahme or sonderbetriebsausgabe."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "gesellschafter_id",
+          "date",
+          "kind",
+          "amount",
+          "text"
+        ],
+        "type": "object"
+      },
       "Spalte": {
         "enum": [
           "teammitglied",
@@ -35767,6 +36451,13 @@
           "wirtschafts_idnr": {
             "default": null,
             "description": "Wirtschafts-Identifikationsnummer; it begins with \"DE\" (§ 139c Abs. 1 AO).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wirtschafts_idnr_proposal": {
+            "description": "A USt-IdNr. received by 30.11.2024 is also the Wirtschafts-Identifikationsnummer with -00001\n(§ 1 Abs. 2 WIdV): proposed while none is recorded; confirm it with wirtschafts_idnr.",
             "type": [
               "string",
               "null"
@@ -37869,6 +38560,21 @@
         ],
         "type": "object"
       },
+      "TaxOfficeProposal": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "tax_office": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tax_office",
+          "reason"
+        ],
+        "type": "object"
+      },
       "TeamAngenommen": {
         "properties": {
           "access_id": {
@@ -39047,7 +39753,7 @@
           },
           "buchungen": {
             "default": 0,
-            "description": "Imported Buchungen whose Belegfeld 1 it is (filled by the analysis); none: the file goes to\nthe Eingang with a Rückfrage when applying.",
+            "description": "Imported Buchungen it belongs to (filled by the analysis); none: the file goes to the\nEingang with a Rückfrage when applying.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -39055,6 +39761,14 @@
           "delivery_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "guid": {
+            "default": null,
+            "description": "A document of a Belegpaket: its GUID, matched with the Beleglink of the Buchungen.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "hash": {
             "type": "string"
@@ -39107,6 +39821,21 @@
         ],
         "type": "object"
       },
+      "UmstiegBelegeAdded": {
+        "properties": {
+          "belege": {
+            "description": "One document, or each document of a Belegpaket.",
+            "items": {
+              "$ref": "#/components/schemas/UmstiegBelegFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "belege"
+        ],
+        "type": "object"
+      },
       "UmstiegBestaetigung": {
         "properties": {
           "gemerkt": {
@@ -39142,6 +39871,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "questions": {
+            "description": "What the file does not settle (a payment term): the partner is created without it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "umstieg_id": {
             "format": "uuid",
             "type": "string"
@@ -39151,7 +39887,8 @@
           "umstieg_id",
           "hash",
           "new",
-          "existing"
+          "existing",
+          "questions"
         ],
         "type": "object"
       },
@@ -39201,6 +39938,14 @@
             "description": "Partner number to name: an imported Personenkonto of that number takes the name.",
             "type": "object"
           },
+          "questions": {
+            "default": [],
+            "description": "Questions of a DATEV-Format file (a payment term it does not settle): the partner is\ncreated without it.",
+            "items": {
+              "$ref": "#/components/schemas/KontaktFrage"
+            },
+            "type": "array"
+          },
           "role": {
             "type": "string"
           }
@@ -39230,7 +39975,7 @@
           },
           "content": {
             "contentEncoding": "base64",
-            "description": "The contacts list of the previous program as CSV (columns as business_partner.import reads\nthem), base64. Not written to the Command-Log.",
+            "description": "The contacts list of the previous program as CSV (columns as business_partner.import reads\nthem) or a DATEV-Format Debitoren/Kreditoren file, base64. Not written to the Command-Log.",
             "type": "string"
           },
           "customer_kind": {
@@ -39246,8 +39991,12 @@
             "type": "string"
           },
           "role": {
-            "description": "kunde or lieferant.",
-            "type": "string"
+            "default": null,
+            "description": "kunde or lieferant: required for a CSV file; for a DATEV-Format file only the answer for\nPersonenkonten whose role the file does not settle.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "umstieg_id": {
             "format": "uuid",
@@ -39257,7 +40006,6 @@
         "required": [
           "umstieg_id",
           "name",
-          "role",
           "content"
         ],
         "type": "object"
@@ -40574,9 +41322,19 @@
               "number"
             ]
           },
+          "kirchensteuer": {
+            "default": null,
+            "description": "The Kirchensteuer of the Termin beside an Einkommensteuer amount, as the Bescheid sets it\n(never computed from the Einkommensteuer: § 51a EStG, Landesrecht).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "solidaritaetszuschlag": {
             "default": null,
-            "description": "The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.",
+            "description": "The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer or Einkommensteuer\namount; the row pays both.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -42578,6 +43336,15 @@
             "description": "meldung, sondervorauszahlung, vorauszahlung or bescheid.",
             "type": "string"
           },
+          "kirchensteuer": {
+            "description": "The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "lastschrift": {
             "description": "A SEPA-Lastschriftmandat of the recipient holds on the due day: the row is collected and\ncounts as paid on the due day.",
             "type": "boolean"
@@ -42959,6 +43726,15 @@
       "ZeilePayload": {
         "additionalProperties": false,
         "properties": {
+          "due_date": {
+            "default": null,
+            "description": "For an invoice whose Belegfeld 2 gives no due date: its due date.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "file": {
             "description": "The file name and the line number as the analysis shows them.",
             "type": "string"
@@ -44086,6 +44862,15 @@
           },
           "reason": {
             "type": "string"
+          },
+          "year": {
+            "default": null,
+            "description": "The year of the calendar; Feststellung and Offenlegung are set aside for its year before\nonly. Default the current year.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -49722,6 +50507,86 @@
         }
       }
     },
+    "/v1/commands/betrieb.set_tax_ids": {
+      "post": {
+        "operationId": "betrieb.set_tax_ids",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/BetriebSetTaxIdsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetriebTaxIds"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay. The USt-IdNr. belongs to the Unternehmer (master_data.set), the Identifikationsnummer to the Person (person.set_idnr). A Wirtschafts-Identifikationsnummer is refused as Steuernummer.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/buchung.correct": {
       "post": {
         "operationId": "buchung.correct",
@@ -54034,6 +54899,86 @@
         }
       }
     },
+    "/v1/commands/est.confirm_bescheid": {
+      "post": {
+        "operationId": "est.confirm_bescheid",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/BescheideIdPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bescheid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirms an Einkommensteuerbescheid (\"Passt\"): closes the check and its Einspruchsfrist in the calendar. Allowed with open deviations, which the warning names.",
+        "tags": [
+          "est"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/est.mark_as_transmitted": {
       "post": {
         "operationId": "est.mark_as_transmitted",
@@ -54105,6 +55050,166 @@
         ],
         "x-decuma": {
           "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/est.prepare_einspruch": {
+      "post": {
+        "operationId": "est.prepare_einspruch",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/EinspruchPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einspruch"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Prepares an Einspruch against an Einkommensteuerbescheid as an Einreichung with the fields the open layer never fills (Umfang, Begründung, Beweismittel). Whether to object depends on the case; the product decides nothing.",
+        "tags": [
+          "est"
+        ],
+        "x-decuma": {
+          "approvalClass": "submission",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/est.record_bescheid": {
+      "post": {
+        "operationId": "est.record_bescheid",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/EstBescheidErfassen"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bescheid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records an Einkommensteuerbescheid typed or from its document: year, kind, date, way of Bekanntgabe, the lines (keys of est.bescheid_lines). Returns the Einspruchsfrist step by step and the comparison with the transmitted Einkommensteuererklärung; without a released or recorded Erklärung it is recorded with its Einspruchsfrist and the comparison is refused with the next step.",
+        "tags": [
+          "est"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -54674,6 +55779,326 @@
         }
       }
     },
+    "/v1/commands/feststellungserklaerung.mark_as_transmitted": {
+      "post": {
+        "operationId": "feststellungserklaerung.mark_as_transmitted",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrMeldungVermerkenPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JahrMeldungVermerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).",
+        "tags": [
+          "feststellungserklaerung"
+        ],
+        "x-decuma": {
+          "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/feststellungserklaerung.record_external": {
+      "post": {
+        "operationId": "feststellungserklaerung.record_external",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrMeldungExternPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JahrMeldungExternErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "tags": [
+          "feststellungserklaerung"
+        ],
+        "x-decuma": {
+          "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/feststellungserklaerung.release": {
+      "post": {
+        "operationId": "feststellungserklaerung.release",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrMeldungFreigebenPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JahrMeldungFreigegeben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.",
+        "tags": [
+          "feststellungserklaerung"
+        ],
+        "x-decuma": {
+          "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/feststellungserklaerung.transmit": {
+      "post": {
+        "operationId": "feststellungserklaerung.transmit",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrMeldungJahrPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JahrMeldungBegonnen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.",
+        "tags": [
+          "feststellungserklaerung"
+        ],
+        "x-decuma": {
+          "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/file.store": {
       "post": {
         "operationId": "file.store",
@@ -55059,7 +56484,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.",
+        "summary": "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.",
         "tags": [
           "filing"
         ],
@@ -60317,7 +61742,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UmstiegBelegFile"
+                  "$ref": "#/components/schemas/UmstiegBelegeAdded"
                 }
               }
             },
@@ -60342,7 +61767,7 @@
             "cookie": []
           }
         ],
-        "summary": "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one.",
+        "summary": "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one.",
         "tags": [
           "migration"
         ],
@@ -60422,7 +61847,7 @@
             "cookie": []
           }
         ],
-        "summary": "Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name.",
+        "summary": "Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it). The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name.",
         "tags": [
           "migration"
         ],
@@ -60662,7 +62087,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.",
+        "summary": "Answer the question of one line of an Umstieg: which account bears the net amount, the tax of a gross amount that does not divide evenly, or the due date of an invoice.",
         "tags": [
           "migration"
         ],
@@ -63399,6 +64824,86 @@
           }
         ],
         "summary": "Add the second Person to a natürliche Person (Zusammenveranlagung).",
+        "tags": [
+          "person"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/person.set_idnr": {
+      "post": {
+        "operationId": "person.set_idnr",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/PersonSetIdnrPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonIdnr"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.",
         "tags": [
           "person"
         ],
@@ -66651,6 +68156,166 @@
           "idempotent": false,
           "kind": "command",
           "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/sonderbereich.cancel": {
+      "post": {
+        "operationId": "sonderbereich.cancel",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SonderbereichCancelPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonderbereichRecorded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Cancels an entry of the Sonderbereich (the entry stays in the history, marked as cancelled); record the corrected entry anew.",
+        "tags": [
+          "sonderbereich"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/sonderbereich.record": {
+      "post": {
+        "operationId": "sonderbereich.record",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SonderbereichRecordPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonderbereichRecorded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a Sonderbetriebseinnahme or Sonderbetriebsausgabe of one Gesellschafter of a Personengesellschaft (his Sonderbereich, kept apart from the Journal of the company): day, kind, positive amount, text and optionally the Beleg. It enters the Feststellungserklärung of its year (Anlage FE-G Zeile 106, FE-S Zeile 76). A Sondervergütung booked as expense of the company is not entered here: classify that payment in the Feststellungserklärung instead.",
+        "tags": [
+          "sonderbereich"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
           "secondFactor": false
         }
       }
@@ -71924,6 +73589,76 @@
         }
       }
     },
+    "/v1/queries/betrieb.activity_guide": {
+      "post": {
+        "operationId": "betrieb.activity_guide",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/ActivityGuidePayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityGuide"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Before choosing Gewerbebetrieb or freiberuflich (taetigkeitsart of betrieb.create): what H 15.6 EStH and the BMF letter on Heilberufe say about the activity named, with the source, and what each answer entails (Gewerbeanzeige, Gewerbesteuer, IHK, § 141 AO, Istversteuerung, Anlage S or G, § 35 EStG) with the Finanzamt it points to. Never classifies the activity and never preselects an answer.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "installation",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/buchung.get": {
       "post": {
         "operationId": "buchung.get",
@@ -74483,6 +76218,169 @@
         }
       }
     },
+    "/v1/queries/est.bescheid_comparison": {
+      "post": {
+        "operationId": "est.bescheid_comparison",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/BescheideIdPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vergleich"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The comparison of an Einkommensteuerbescheid with the transmitted Einkommensteuererklärung, one row per line, a difference marked as own or as following from another line; refused without a released or recorded Erklärung.",
+        "tags": [
+          "est"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/est.bescheid_lines": {
+      "post": {
+        "operationId": "est.bescheid_lines",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/EstJahr"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EstBescheidZeile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The lines of an Einkommensteuerbescheid of a year that the comparison knows, in the order of the Bescheid.",
+        "tags": [
+          "est"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/est.get_filing": {
       "post": {
         "operationId": "est.get_filing",
@@ -75110,6 +77008,86 @@
         "summary": "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.",
         "tags": [
           "exchange_rate"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/feststellungserklaerung.get": {
+      "post": {
+        "operationId": "feststellungserklaerung.get",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrMeldungJahrPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jahresmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Feststellungserklärung of a Personengesellschaft (GbR, OHG, KG) of a year as a Meldung: the laufende Einkünfte of the company (Einnahmenüberschussrechnung or stored Jahresabschluss), Vorab first and the rest by the key, the Sonderbereich per Gesellschafter (Sondervergütungen booked as expense come back as Sonderbetriebseinnahme), Zeilen 103 to 106 of the Anlage FE-G or 73 to 76 of the Anlage FE-S per Beteiligter, the sum equal to the company, the share of the Gewerbesteuer-Messbetrag in percent and the Messbetrag and Gewerbesteuer from the recorded Bescheide; the open questions (filing.set_input: gewinnverteilung, zahlung.<buchung_id>, schuldzinsen, ergaenzungsbilanz, gesellschafterwechsel) and every case outside the core path as nicht_unterstuetzt with its next step.",
+        "tags": [
+          "feststellungserklaerung"
         ],
         "x-decuma": {
           "approvalClass": null,
@@ -75807,7 +77785,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it.",
+        "summary": "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file, for a transmission through the ELSTER interface with the installation's own Hersteller-ID and as a record to check; Mein ELSTER takes no such file, the person types the values of formation.prepare_fragebogen into the form there. Decuma does not transmit it.",
         "tags": [
           "formation"
         ],
@@ -83347,6 +85325,86 @@
           "idempotent": false,
           "kind": "query",
           "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/sonderbereich.list": {
+      "post": {
+        "operationId": "sonderbereich.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SonderbereichListPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonderbereichListe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The entries of the Sonderbereich of every Gesellschafter in a year (cancelled ones marked) and the saldo per Gesellschafter that enters the Feststellungserklärung.",
+        "tags": [
+          "sonderbereich"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
           "secondFactor": false
         }
       }

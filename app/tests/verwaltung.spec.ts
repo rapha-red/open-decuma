@@ -96,7 +96,10 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   await expect(ln).toContainText('Betrifft dich nicht: Keine Beschäftigten mehr')
   await ln.getByRole('button', { name: 'Wieder aufnehmen' }).click()
   await expect(ln.getByRole('button', { name: 'Betrifft mich nicht' })).toBeVisible()
-  await expect(page.getByTestId('pflicht-offenlegung').getByRole('link', { name: 'Öffnen' })).toHaveAttribute('href', '#/steuern/jahresabschluss/2026')
+  // The books begin in 2027: the duties of 2026 stay with their Frist, to be met outside Decuma, and
+  // are asked about once (#217; the link to the year-end page: verwaltung.rs offenlegung_und_kalender).
+  await expect(page.getByTestId('pflicht-offenlegung')).toContainText('außerhalb von Decuma zu erfüllen')
+  await expect(page.getByTestId('frage-feststellung')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)

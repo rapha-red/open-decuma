@@ -723,11 +723,14 @@ pub fn fehlend(
             );
         }
     }
-    if leer(&a.steuernummer) && leer(&a.ust_idnr) {
+    // A Wirtschafts-Identifikationsnummer fills neither (§ 14 Abs. 4 Satz 1 Nr. 2 UStG; BZSt; kb
+    // foundation/steuerliche-identifikationsmerkmale.md, vw-idm-003): it counts as missing.
+    let w_idnr = |s: &Option<String>| s.as_deref().is_some_and(decuma_mandant::merkmale::w_idnr_ok);
+    if (leer(&a.steuernummer) || w_idnr(&a.steuernummer)) && (leer(&a.ust_idnr) || w_idnr(&a.ust_idnr)) {
         fehlt(
             "sender.steuernummer".into(),
-            "Steuernummer oder USt-IdNr. des Unternehmens (Konto > Unternehmen)".into(),
-            "Steuernummer or USt-IdNr. of the company (Konto > Unternehmen)".into(),
+            "Steuernummer oder USt-IdNr. des Unternehmens (Konto > Unternehmen); die Wirtschafts-Identifikationsnummer ersetzt sie auf der Rechnung nicht".into(),
+            "Steuernummer or USt-IdNr. of the company (Konto > Unternehmen); the Wirtschafts-Identifikationsnummer does not replace them on a Rechnung".into(),
         );
     }
     for (feld, wert, de, eng) in [
@@ -943,6 +946,13 @@ pub(crate) async fn absender(ctx: &mut Ctx, betrieb: Uuid) -> Result<Absender, E
     .bind(ctx.target.id())
     .fetch_one(ctx.db())
     .await?;
+    // The Steuernummer of the Betrieb (betrieb.set_tax_ids) before the one of the Mandant (#215).
+    let stnr_betrieb: Option<String> = sqlx::query_scalar("select steuernummer from betrieb where id = $1")
+        .bind(betrieb)
+        .fetch_optional(ctx.db())
+        .await?
+        .flatten();
+    let stnr = stnr_betrieb.or(stnr);
     a.name = a.name.filter(|s| !s.is_empty()).or(Some(name));
     a.steuernummer = a.steuernummer.filter(|s| !s.is_empty()).or(stnr);
     a.ust_idnr = a.ust_idnr.filter(|s| !s.is_empty()).or(ustid);
@@ -2321,6 +2331,8 @@ async fn buchen_mit_beleg(
         text: Some(format!("Rechnung {nummer} an {}", kunde.name)),
         geschaeftspartner_id: Some(kunde.geschaeftspartner_id),
         bewirtung: None,
+        gift: None,
+        typical_work_clothing: None,
         gesellschafter_id: None,
         erstattet: None,
         prepaid_period: None,
@@ -4475,6 +4487,11 @@ impl Command for BankUndSteuerSetzenCmd {
     type Payload = BankUndSteuerSetzen;
     type Output = Rechnungsangaben;
     async fn handle(p: BankUndSteuerSetzen, ctx: &mut Ctx) -> Result<Rechnungsangaben, Error> {
+        for (feld, v) in [("steuernummer", &p.steuernummer), ("ust_idnr", &p.ust_idnr)] {
+            if v.as_deref().is_some_and(decuma_mandant::merkmale::w_idnr_ok) {
+                return Err(decuma_mandant::merkmale::w_idnr_statt(feld));
+            }
+        }
         let b = betrieb(ctx, p.betrieb_id).await?;
         sqlx::query("insert into rechnungsangaben (mandant_id, betrieb_id) values ($1, $2) on conflict do nothing")
             .bind(ctx.target.id())

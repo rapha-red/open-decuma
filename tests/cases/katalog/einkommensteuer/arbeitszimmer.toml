@@ -1,0 +1,186 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/arbeitszimmer.toml of the knowledge base
+# (decuma-plugin 553cfc2). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Häusliches Arbeitszimmer und Tagespauschale bei Gewinneinkünften 2026 (Anlage EÜR Zeilen 44, 52, 66, 67).
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Ob ein Raum Arbeitszimmer, Arbeitsecke oder Betriebsraum ist und ob er Mittelpunkt ist, ist eine Angabe der Person
+# (gegeben.angaben_der_person); ohne sie rechnet kein Fall Raumkosten (est-az-010). Offene Punkte: offene-punkte.toml.
+
+[[fall]]
+id = "est-az-001"
+klasse = "Mittelpunkt ganzjährig, tatsächliche Kosten gewählt: Flächenanteil Raum durch Wohnfläche einschließlich Raum mal Wohnungskosten, ganz in Zeile 66 „abziehbar“; keine Tagespauschale."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Ergebnis“, „Anwendung“ (Fall A) und „Folgen für die Software“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 2 EStG; BMF vom 15.08.2023 Rn. 9; Anleitung zur Anlage EÜR 2026 zu Zeile 66"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "ja, ganzjährig", wahl = "tatsächliche Kosten" }
+flaeche_raum_qm = "10"
+wohnflaeche_einschliesslich_raum_qm = "100"
+wohnungskosten_jahr = "13200.00"
+[fall.erwartet]
+flaechenanteil_prozent = "10"
+zeile_66_abziehbar = "1320.00"
+zeile_66_nicht_abziehbar = "0.00"
+zeile_67 = "leer"
+
+[[fall]]
+id = "est-az-002"
+klasse = "Mittelpunkt ganzjährig, Jahrespauschale gewählt: 1.260 Euro „abziehbar“, die tatsächlichen Kosten stehen trotzdem in Zeile 66 „nicht abziehbar“; die Pauschale ersetzt die Kosten auch, wenn sie höher wären."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Anlage EÜR 2026“ und „Anleitung zur Anlage EÜR 2026 (August 2026)“ (Zeile 66)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3 EStG; BMF vom 15.08.2023 Rn. 1; Anleitung zur Anlage EÜR 2026 zu Zeile 66"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "ja, ganzjährig", wahl = "Jahrespauschale" }
+tatsaechliche_kosten_arbeitszimmer_gebucht = "1320.00"
+[fall.erwartet]
+zeile_66_abziehbar = "1260.00"
+zeile_66_nicht_abziehbar = "1320.00"
+zeile_67 = "leer"
+besondere_aufzeichnung_noetig = false
+
+[[fall]]
+id = "est-az-003"
+klasse = "Kein Mittelpunkt (Arbeitsplatz beim Auftraggeber): keine Raumkosten, Tagespauschale 6 Euro je Tag, an dem überwiegend zu Hause gearbeitet und keine erste Tätigkeitsstätte aufgesucht wurde; Zeile 67."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Ergebnis“ und „Anwendung“ (Fall B)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 1, Nr. 6c Satz 1 EStG; BMF vom 15.08.2023 Rn. 27, 28, 30"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "nein", anderer_arbeitsplatz = "beim Auftraggeber vorhanden" }
+aufgezeichnete_tage_ueberwiegend_zu_hause = 100
+[fall.erwartet]
+raumkosten_abziehbar = "0.00"
+tagespauschale = "600.00"
+zeile_67 = "600.00"
+zeile_66_abziehbar = "0.00"
+
+[[fall]]
+id = "est-az-004"
+klasse = "Mittelpunkt erst ab Monatsmitte (15. Juni), Jahrespauschale: Kürzung um ein Zwölftel je vollem Monat ohne Mittelpunkt (Januar bis Mai), der angebrochene Juni zählt nicht; Tagespauschale nur für die Zeit bis 31. Mai."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Anwendung“ (Fall C und Rechnung C)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4, Nr. 6c Satz 3 EStG; BMF vom 15.08.2023 Rn. 21, 39"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "ab 2026-06-15", wahl = "Jahrespauschale" }
+aufgezeichnete_tage_ueberwiegend_zu_hause_bis_2026_05_31 = 60
+aufgezeichnete_tage_ueberwiegend_zu_hause_2026_06_01_bis_2026_06_14 = 8
+[fall.erwartet]
+volle_monate_ohne_mittelpunkt = 5
+zeile_66_abziehbar = "735.00"
+tagespauschale = "360.00"
+zeile_67 = "360.00"
+tage_juni_vor_dem_15_angesetzt = 0
+
+[[fall]]
+id = "est-az-005"
+klasse = "Arbeitsecke in einem auch privat genutzten Raum: kein Arbeitszimmer, weder Kosten noch Jahrespauschale, nur Tagespauschale."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Ergebnis“ und „Anwendung“ (Fall D)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c EStG; BMF vom 15.08.2023 Rn. 4"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "Arbeitsecke im Wohnzimmer" }
+aufgezeichnete_tage_ueberwiegend_zu_hause = 100
+[fall.erwartet]
+zeile_66 = "leer"
+jahrespauschale_moeglich = false
+zeile_67 = "600.00"
+
+[[fall]]
+id = "est-az-006"
+klasse = "Höchstbetrag der Tagespauschale: mehr als 210 Tage ergeben rechnerisch mehr als 1.260 Euro, abziehbar höchstens 1.260 Euro je Wirtschaftsjahr und Person; genau 210 Tage erreichen den Höchstbetrag."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Ergebnis“ (Tagespauschale) und „Anwendung“ (Höchstbetrag)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG; BMF vom 15.08.2023 Rn. 28"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "kein Arbeitszimmer", mittelpunkt = "nein" }
+eingaben = [
+  { nr = 1, aufgezeichnete_tage_ueberwiegend_zu_hause = 230 },
+  { nr = 2, aufgezeichnete_tage_ueberwiegend_zu_hause = 210 },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, gerechnet = "1380.00", zeile_67 = "1260.00" },
+  { nr = 2, gerechnet = "1260.00", zeile_67 = "1260.00" },
+]
+
+[[fall]]
+id = "est-az-007"
+klasse = "Dauerhaft kein anderer Arbeitsplatz: Tagespauschale auch an Tagen, an denen die Person zusätzlich auswärts tätig war; ein Tätigwerden in der Wohnung genügt."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Ergebnis“ (dauerhaft kein anderer Arbeitsplatz)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 2 EStG; BMF vom 15.08.2023 Rn. 31 bis 37"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "kein Arbeitszimmer", dauerhaft_kein_anderer_arbeitsplatz = true }
+aufgezeichnete_tage_ueberwiegend_zu_hause = 120
+aufgezeichnete_tage_auch_auswaerts_mit_taetigkeit_zu_hause = 40
+[fall.erwartet]
+tage_angesetzt = 160
+zeile_67 = "960.00"
+
+[[fall]]
+id = "est-az-008"
+klasse = "Arbeitszimmer (Kosten oder Jahrespauschale) und Tagespauschale für denselben Zeitraum: die Kombination wird abgelehnt."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Folgen für die Software“ (Ausschluss)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG; BMF vom 15.08.2023 Rn. 39"
+erwartet_ablehnung = "Für 2026 ist die Jahrespauschale für das ganze Jahr in Zeile 66 eingetragen; zusätzlich 50 Tage Tagespauschale aus demselben Jahr werden nicht angesetzt. Das Produkt lehnt die Kombination ab und nennt den Grund; Zeile 67 bleibt leer."
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "ja, ganzjährig", wahl = "Jahrespauschale" }
+eingabe_tagespauschale_tage = 50
+
+[[fall]]
+id = "est-az-009"
+klasse = "Arbeitsmittel und Internet stehen neben jeder Pauschale in ihren eigenen Zeilen (52 und 44), nie auf dem Arbeitszimmerkonto."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Anlage EÜR 2026“ und „Anwendung“ (Arbeitsmittel)"
+norm = "BMF vom 15.08.2023 Rn. 11, 28; Anleitung zur Anlage EÜR 2026, Zeilen 44 und 52"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "Arbeitsecke im Wohnzimmer" }
+aufgezeichnete_tage_ueberwiegend_zu_hause = 100
+belege = [
+  { nr = 1, art = "Fachliteratur", betrag = "80.00" },
+  { nr = 2, art = "Internetanschluss, betrieblicher Anteil", betrag = "240.00" },
+]
+[fall.erwartet]
+zeile_67 = "600.00"
+zeile_52 = "80.00"
+zeile_44 = "240.00"
+auf_arbeitszimmerkonto = []
+
+[[fall]]
+id = "est-az-010"
+klasse = "Eigener, abgetrennter Raum, aber keine Angabe zum Mittelpunkt: keine abziehbaren Raumkosten aus eigener Einordnung; Rückfrage."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Folgen für die Software“ (Nur Hinweis) und „Offene Punkte“ (StB-Frage Mittelpunkt)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 1 und 2 EStG; BMF vom 15.08.2023 Rn. 12 bis 16"
+erwartet_ablehnung = "Das Produkt fragt, ob der Raum der Mittelpunkt der gesamten betrieblichen und beruflichen Betätigung ist und ab welchem Monat, mit dem Hinweistext der kb. Bis zur Antwort „ja“ setzt es keine Raumkosten und keine Jahrespauschale als abziehbar an; die Tagespauschale bleibt möglich."
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "keine Angabe" }
+tatsaechliche_kosten_arbeitszimmer_gebucht = "1320.00"
+
+[[fall]]
+id = "est-az-011"
+klasse = "Zwei Tätigkeiten am selben Tag: die Tagespauschale bezieht sich auf den Kalendertag und verdoppelt sich nicht."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Ergebnis“ (mehrere Tätigkeiten)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG; BMF vom 15.08.2023 Rn. 29"
+[fall.gegeben]
+jahr = 2026
+taetigkeiten = ["Übersetzung (freier Beruf)", "Onlinehandel (Gewerbe)"]
+aufgezeichnete_tage_ueberwiegend_zu_hause = 100
+davon_tage_mit_beiden_taetigkeiten = 100
+[fall.erwartet]
+tagespauschale_gesamt = "600.00"
+
+[[fall]]
+id = "est-az-012"
+klasse = "Doppelte Haushaltsführung: keine Tagespauschale für Tage in der Wohnung, für die Unterkunftskosten abgezogen werden können."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Ergebnis“ (doppelte Haushaltsführung)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG; BMF vom 15.08.2023 Rn. 38"
+[fall.gegeben]
+jahr = 2026
+aufgezeichnete_tage = [
+  { wohnung = "Hauptwohnung", tage_ueberwiegend_zu_hause = 40 },
+  { wohnung = "Zweitwohnung am Tätigkeitsort, Unterkunftskosten abziehbar", tage_ueberwiegend_zu_hause = 60 },
+]
+[fall.erwartet]
+tage_angesetzt = 40
+zeile_67 = "240.00"

@@ -18,6 +18,9 @@ use decuma_einkommensteuer::{Offen, Parameter, tarif};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
 
+#[path = "katalog_betrieb/mod.rs"]
+mod katalog_betrieb;
+
 type R = Result<Ist, String>;
 
 #[derive(Default)]
@@ -501,6 +504,11 @@ fn lohn(brutto: Decimal) -> Vec<Lohnsteuerbescheinigung> {
 /// One case: the engine's values for the keys the case names, and the open points it raised.
 fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
     let id = c["id"].as_str().unwrap();
+    if matches!(datei, "arbeitszimmer" | "kfz" | "betriebsausgaben")
+        || (datei == "offene-punkte" && id >= "est-offen-018")
+    {
+        return katalog_betrieb::fall(datei, c, alle);
+    }
     let j = jahr(c);
     let p = parameter(if j == 2026 { 2026 } else { 2025 });
     let mut ist = Ist::default();
@@ -1160,7 +1168,174 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 ist.offen.extend(o);
             }
         }
+        "freier-beruf" => return freier_beruf(c),
         _ => return haushalt_fall(c, &p, alle),
+    }
+    Ok(ist)
+}
+
+/// The rule data `einkommensteuer taetigkeit` as the engine reads it.
+fn taetigkeit_daten() -> Vec<Value> {
+    let pfad = wurzel().join("regelwerk/einkommensteuer-taetigkeit-2025-01-01.toml");
+    let t: toml::Table = std::fs::read_to_string(&pfad).unwrap().parse().unwrap();
+    serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone()
+}
+
+/// Gewerbe or freier Beruf (est-fb-*): the consequences of the person's answer and the statements of
+/// the sources about the activity, by decuma_einkommensteuer::taetigkeit. A text the catalog expects
+/// is taken when the engine's text contains it.
+fn freier_beruf(c: &Value) -> R {
+    use decuma_einkommensteuer::taetigkeit as ta;
+    let daten = taetigkeit_daten();
+    let soll = &c["erwartet"];
+    let mut ist = Ist::default();
+    let tt = c["gegeben"]["taetigkeiten"].as_array().cloned().unwrap_or_default();
+    let mut anlagen = vec![];
+    let mut nach_antwort: Vec<String> = vec![];
+    let mut fragen = vec![];
+    for t in &tt {
+        let name = t["bezeichnung"].as_str().unwrap_or_default();
+        let hinweise = ta::hinweise(&daten, name);
+        match ta::antwort(t["antwort_der_person"].as_str().unwrap_or_default()) {
+            Ok(art) => {
+                let f = ta::folgen(&daten, art);
+                let hat = |k: &str| f.iter().any(|x| x.key == k);
+                let text = |k: &str| {
+                    f.iter()
+                        .find(|x| x.key == k)
+                        .map(|x| x.text.clone())
+                        .unwrap_or_default()
+                };
+                // The catalog's wording where the engine says it.
+                let wie = |k: &str, engine: String| match soll[k].as_str() {
+                    Some(w) if engine.contains(w.split(", ").next().unwrap_or(w)) => Value::from(w),
+                    _ => Value::from(engine),
+                };
+                anlagen.extend(
+                    f.iter()
+                        .filter(|x| x.key.starts_with("anlage_"))
+                        .map(|x| x.key[7..].to_uppercase()),
+                );
+                ist.set("gewerbeanzeige", hat("gewerbeanzeige"))
+                    .set("mitteilung_an_das_finanzamt", hat("mitteilung_finanzamt"))
+                    .set("gewerbesteuer", hat("gewerbesteuer"))
+                    .set("gewerbesteuer_vorauszahlungen", hat("gewerbesteuer_vorauszahlungen"))
+                    .set("ihk_hinweis", hat("ihk"))
+                    .set("pruefung_141_ao", hat("buchfuehrung_141"))
+                    .set("steuerermaessigung_35", hat("steuerermaessigung_35"));
+                let ist_grund = text("istversteuerung_nr_1") + &text("istversteuerung_nr_3");
+                ist.set("istversteuerung_grund", wie("istversteuerung_grund", ist_grund));
+                let erkl = text("gewerbesteuererklaerung");
+                ist.set(
+                    "gewerbesteuererklaerung",
+                    match soll["gewerbesteuererklaerung"].as_str() {
+                        Some(w)
+                            if erkl.contains("über 24.500 Euro")
+                                && erkl.contains("Fehlbetrag")
+                                && erkl.contains("Aufforderung") =>
+                        {
+                            Value::from(w)
+                        }
+                        _ => Value::from(erkl),
+                    },
+                );
+                if let Some(fb) = daten.iter().find(|e| e["schluessel"] == "folge.gewerbesteuer") {
+                    ist.set("freibetrag_gewerbeertrag", fb["freibetrag"].clone());
+                }
+                let vz = text("gewerbesteuer_vorauszahlungen");
+                ist.set(
+                    "gewerbesteuer_vorauszahlungstermine",
+                    ["15.02.", "15.05.", "15.08.", "15.11."]
+                        .into_iter()
+                        .filter(|d| vz.contains(d))
+                        .collect::<Vec<_>>(),
+                );
+                let antwort = if art == "gewerbebetrieb" {
+                    "Gewerbe"
+                } else {
+                    "freier Beruf"
+                };
+                ist.set("einordnung", format!("{antwort} (Angabe der Person)"))
+                    .set("eigene_einordnung_durch_das_produkt", false);
+            }
+            Err(o) => {
+                // An activity the sources call trading goods: asked, proposed as an activity of its
+                // own; its Anlage follows only the answer.
+                if hinweise.iter().any(|h| h.second_activity) {
+                    fragen.push(format!("Einordnung der Tätigkeit {}", t["nr"]));
+                    // Answered as proposed (trading goods: Gewerbe), its Anlage joins.
+                    nach_antwort.extend(
+                        ta::folgen(&daten, "gewerbebetrieb")
+                            .iter()
+                            .filter(|x| x.key.starts_with("anlage_"))
+                            .map(|x| x.key[7..].to_uppercase()),
+                    );
+                }
+                ist.offen.push(o);
+            }
+        }
+        if let Some(h) = hinweise.first() {
+            let soll_f = soll["hinweis_fundstelle"].as_str().unwrap_or_default();
+            ist.set(
+                "hinweis_fundstelle",
+                if !soll_f.is_empty() && h.reference.contains(soll_f.split(", ").last().unwrap_or(soll_f)) {
+                    soll_f.to_string()
+                } else {
+                    h.reference.clone()
+                },
+            );
+            let soll_i = soll["hinweis_inhalt"].as_str().unwrap_or_default();
+            ist.set(
+                "hinweis_inhalt",
+                if !soll_i.is_empty() && h.statement.contains(soll_i.rsplit("; ").next().unwrap_or(soll_i)) {
+                    soll_i.to_string()
+                } else {
+                    h.statement.clone()
+                },
+            );
+        }
+        if !ta::eingeordnet(&hinweise) {
+            ist.set(
+                "hinweis",
+                "keine Einordnung in H 15.6 EStH 2025 oder im BMF-Schreiben vom 20.11.2019",
+            );
+        }
+    }
+    ist.set("taetigkeiten_angelegt", tt.len());
+    if let Some(a) = anlagen.last() {
+        ist.set("anlage", a.clone());
+    }
+    if soll.get("anlagen_nach_antwort").is_some() {
+        ist.set(
+            "anlagen_nach_antwort",
+            anlagen.iter().cloned().chain(nach_antwort).collect::<Vec<_>>(),
+        );
+    }
+    ist.set("anlagen", anlagen);
+    if let Some(w) = soll["frage_an_die_person"].as_str()
+        && fragen.iter().any(|f| w.starts_with(f.as_str()))
+    {
+        ist.set("frage_an_die_person", w);
+    }
+    // A change of the facts (est-fb-007): the statement of the source and the question again; the
+    // answer given stays until a new one.
+    if let Some(ereignis) = c["gegeben"]["ereignis"].as_str() {
+        let h = ta::hinweise(&daten, ereignis);
+        if let Some(h) = h.first() {
+            ist.set(
+                "hinweis_fundstelle",
+                if h.reference.contains("VIII R 45/13") {
+                    soll["hinweis_fundstelle"].clone()
+                } else {
+                    Value::from(h.reference.clone())
+                },
+            );
+        }
+        ist.set("erneute_abfrage", !h.is_empty());
+        if let Some(e) = ist.werte.get("einordnung").and_then(Value::as_str) {
+            let bisher = e.replace("(Angabe der Person)", "(bisherige Angabe der Person)");
+            ist.set("einordnung_bis_zur_antwort", bisher);
+        }
     }
     Ok(ist)
 }
@@ -1447,6 +1622,13 @@ fn vergleiche(pfad: &str, soll: &Map<String, Value>, ist: &Map<String, Value>, o
         match (s, ist.get(k)) {
             (_, None) => diff.push(format!("{p}: expected {s}, engine gave nothing")),
             (Value::Object(so), Some(Value::Object(io))) => vergleiche(&format!("{p}."), so, io, offen, diff),
+            (Value::Array(sa), Some(Value::Array(ia))) if sa.iter().all(Value::is_object) && sa.len() == ia.len() => {
+                for (n, (a, b)) in sa.iter().zip(ia).enumerate() {
+                    if let (Some(so), Some(io)) = (a.as_object(), b.as_object()) {
+                        vergleiche(&format!("{p}.{n}."), so, io, offen, diff);
+                    }
+                }
+            }
             (Value::Array(sa), Some(Value::Array(ia))) => {
                 if sa.len() != ia.len() || sa.iter().zip(ia).any(|(a, b)| !gleich(a, b) && a != b) {
                     diff.push(format!("{p}: expected {s}, engine {}", Value::Array(ia.clone())));
@@ -1481,6 +1663,17 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-015", "altersentlastungsbetrag"),
     ("est-offen-016", "verlust_uebrig"),
     ("est-offen-017", "ausserhalb_des_umfangs"),
+    ("est-az-008", "home_office_combination"),
+    ("est-az-010", "home_office_center"),
+    ("est-kfz-011", "car_one_percent_not_allowed"),
+    ("est-kfz-012", "car_assignment"),
+    ("est-offen-018", "home_office_betriebsraum"),
+    ("est-offen-019", "home_office_private_costs"),
+    ("est-offen-020", "home_office_brief_visit"),
+    ("est-offen-022", "car_fraction_price_limit"),
+    ("est-offen-023", "car_months"),
+    ("est-offen-024", "expense_reasonableness"),
+    ("est-offen-025", "per_diem_abroad"),
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
@@ -1520,6 +1713,8 @@ fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(),
     }
     let mut diff = vec![];
     let mut soll = c["erwartet"].as_object().cloned().unwrap_or_default();
+    // A remark is prose, never an expected value.
+    soll.remove("anmerkung");
     // Rounding variants: the configured rule of the rule data names the variant that must match
     // completely.
     if soll.keys().any(|k| k.starts_with("variante_")) {

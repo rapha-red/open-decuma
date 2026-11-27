@@ -11,7 +11,10 @@ pub mod eroeffnung;
 pub mod ertrag_befehle;
 pub mod ertragsteuer;
 pub mod euer;
+pub mod euer_abzug;
 pub mod euer_befehle;
+pub mod feststellung;
+pub mod feststellung_befehle;
 pub mod fristen;
 pub mod jahr_meldung;
 pub mod ust;
@@ -29,6 +32,9 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<ertrag_befehle::ErtragsteuernLesen>(),
     ];
     v.extend(jahr_meldung::commands());
+    v.push(entry::<feststellung_befehle::SonderbereichRecord>());
+    v.push(entry::<feststellung_befehle::SonderbereichCancel>());
+    v.push(entry::<feststellung_befehle::SonderbereichList>());
     v.push(entry::<ebilanz_befehle::DateiLesen>());
     v.push(entry::<eroeffnung::OpeningBalanceSheetGet>());
     v.push(entry::<eroeffnung::OpeningBalanceSheetExportEbilanz>());

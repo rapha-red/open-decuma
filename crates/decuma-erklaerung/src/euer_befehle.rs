@@ -37,10 +37,19 @@ fn zeilenname(z: u32) -> &'static str {
         37 => "Geringwertige Wirtschaftsgüter",
         39 => "Restbuchwerte ausgeschiedener Anlagegüter",
         40 => "Miete für Geschäftsräume",
+        20 => "Private Kfz-Nutzung",
         44 => "Telekommunikation",
         46 => "Fortbildungskosten",
         52 => "Arbeitsmittel",
         58 => "Gezahlte abziehbare Vorsteuer",
+        63 => "Geschenke",
+        65 => "Verpflegungsmehraufwendungen",
+        66 => "Aufwendungen für ein häusliches Arbeitszimmer",
+        67 => "Tagespauschale für die Tätigkeit in der häuslichen Wohnung",
+        68 => "Sonstige beschränkt abziehbare und nicht abziehbare Betriebsausgaben",
+        72 => "Fahrtkosten für nicht zum Betriebsvermögen gehörende Fahrzeuge",
+        73 => "Fahrtkosten für Wege zwischen Wohnung und erster Betriebsstätte (abzuziehen)",
+        74 => "Mindestens abziehbare Fahrtkosten (Entfernungspauschale)",
         59 => "An das Finanzamt gezahlte Umsatzsteuer",
         76 => "Summe der Betriebsausgaben",
         98 => "Steuerpflichtiger Gewinn oder Verlust",
@@ -97,7 +106,16 @@ fn ust_wiederkehrend(d: NaiveDate) -> Option<Wiederkehrend> {
     })
 }
 
-type Zeilen = Vec<(Uuid, NaiveDate, String, String, Betrag, Option<String>, Option<String>)>;
+type Zeilen = Vec<(
+    Uuid,
+    NaiveDate,
+    Option<Value>,
+    String,
+    String,
+    Betrag,
+    Option<String>,
+    Option<String>,
+)>;
 
 pub struct Ergebnis {
     pub e: eu::Ergebnis,
@@ -105,6 +123,9 @@ pub struct Ergebnis {
     pub rueckfragen: Vec<Frage>,
     /// The limits of § 141 AO the Betrieb exceeds (warning only).
     pub grenze: Vec<eu::Ueberschritten>,
+    /// Home office, car and gifts (Zeilen 20, 63 to 74).
+    pub abzug: serde_json::Map<String, Value>,
+    pub abzug_warnungen: Vec<(&'static str, String, String)>,
 }
 
 /// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
@@ -154,7 +175,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
     let angaben = crate::jahr_meldung::angaben_lesen(ctx, crate::jahr_meldung::EUER, jahr).await?;
     // ponytail: every Buchung of the Betrieb is read; a window around the year when books grow.
     let zeilen: Zeilen = sqlx::query_as(
-        "select b.id, b.datum, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle from buchungszeile l
+        "select b.id, b.datum, b.erfassung, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle from buchungszeile l
            join buchung b on b.id = l.buchung_id where b.betrieb_id = $1 order by b.nummer, l.pos",
     )
     .bind(betrieb)
@@ -165,15 +186,16 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
             .fetch_all(ctx.db())
             .await?;
     let zahlbuchungen: BTreeSet<Uuid> = zahlungen.iter().filter(|z| z.0 != z.1).map(|z| z.0).collect();
-    let mut je: BTreeMap<Uuid, (NaiveDate, Vec<_>)> = BTreeMap::new();
-    for (id, d, k, s, b, st, rolle) in zeilen {
-        je.entry(id).or_insert((d, vec![])).1.push((k, s, b, st, rolle));
+    let mut je: BTreeMap<Uuid, (NaiveDate, Option<Value>, Vec<_>)> = BTreeMap::new();
+    for (id, d, erf, k, s, b, st, rolle) in zeilen {
+        je.entry(id).or_insert((d, erf, vec![])).2.push((k, s, b, st, rolle));
     }
     let rolle = |k: &str| plan.konten.get(k).and_then(|x| x.rolle.clone());
     let kontoart = |k: &str| plan.konten.get(k).map(|x| x.art.clone()).unwrap_or_default();
     let mut posten = vec![];
     let mut offen: BTreeMap<String, String> = BTreeMap::new();
-    for (id, (datum, l)) in &je {
+    let mut sonder = vec![];
+    for (id, (datum, erfassung, l)) in &je {
         if zahlbuchungen.contains(id) {
             continue;
         }
@@ -248,6 +270,17 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
                 };
                 // Ertrag counts on the Haben side, Aufwand on the Soll side.
                 let betrag = if (art == "ertrag") != soll { v } else { -v };
+                // Gifts, room costs and not deductible expenses are split by their rules.
+                if matches!(zeile, 63 | 66 | 68) {
+                    if eu::jahr(tag, None).0 == jahr {
+                        sonder.push(crate::euer_abzug::Sonder {
+                            zeile,
+                            betrag,
+                            erfassung: erfassung.clone(),
+                        });
+                    }
+                    continue;
+                }
                 posten.push(p(zeile, betrag, None));
             }
         }
@@ -302,7 +335,12 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
         Some("freiberuflich") => rg.einkunftsart.1,
         _ => rg.einkunftsart.2,
     };
+    let basis = eu::berechnen(jahr, &posten, &weitere);
+    let abzug = crate::euer_abzug::rechnen(ctx, jahr, betrieb, &angaben, &sonder, &basis, &av).await?;
+    weitere.extend(abzug.weitere);
     let mut e = eu::berechnen(jahr, &posten, &weitere);
+    e.nicht_abziehbar = abzug.nicht_abziehbar;
+    rueckfragen.extend(abzug.fragen);
     e.zeilen.insert(rg.einkunftsart.0, Betrag::from(ea));
     for (k, name) in offen {
         rueckfragen.push(Frage {
@@ -331,6 +369,8 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
         aveuer: av,
         rueckfragen,
         grenze,
+        abzug: abzug.bericht,
+        abzug_warnungen: abzug.warnungen,
     })
 }
 
@@ -357,7 +397,29 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
                 wert: Some(if *z == 8 { *v } else { zwei(*v) }),
             })
             .collect();
+    // The column "nicht abziehbar" of Zeilen 63 to 68 (Anleitung zur Anlage EÜR 2026: filled even
+    // when the whole amount is deductible or not deductible).
+    for (z, v) in &x.e.nicht_abziehbar {
+        let pos = b
+            .zeilen
+            .iter()
+            .position(|r| r.nr.is_some_and(|n| n > *z))
+            .unwrap_or(b.zeilen.len());
+        b.zeilen.insert(
+            pos,
+            Zeile {
+                schluessel: format!("zeile_{z}_nicht_abziehbar"),
+                nr: Some(*z),
+                formularzeile: None,
+                formular: vec![],
+                bezeichnung: format!("{}, nicht abziehbar", zeilenname(*z)),
+                herkunft: "berechnet".into(),
+                wert: Some(zwei(*v)),
+            },
+        );
+    }
     b.rueckfragen = x.rueckfragen;
+    b.warnungen.extend(x.abzug_warnungen.iter().cloned());
     for (d, betrag, j) in &x.e.zehn_tage {
         b.warnungen.push((
             "zehn_tage_regel",
@@ -382,6 +444,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
         "einnahmen": x.e.zeilen.get(&23),
         "ausgaben": x.e.zeilen.get(&76),
         "gewinn": x.e.zeilen.get(&98),
+        "limited_expenses": x.abzug,
     });
     b.zusatz = json!({ "aveuer": x.aveuer });
     Ok(b)

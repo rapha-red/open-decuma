@@ -723,6 +723,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "tracing",
+ "zip",
 ]
 
 [[package]]
@@ -800,6 +801,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-einkommensteuer",
  "decuma-mandant",
  "decuma-meldung",
  "decuma-regelwerk",
@@ -883,6 +885,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-einkommensteuer",
  "decuma-erklaerung",
  "decuma-lohn",
  "decuma-mandant",
@@ -898,6 +901,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "toml",
+ "zip",
 ]
 
 [[package]]
@@ -927,6 +931,7 @@ dependencies = [
  "decuma-meldung",
  "decuma-ports",
  "decuma-regelwerk",
+ "decuma-verwaltung",
  "hex",
  "rust_decimal",
  "schemars",
@@ -1040,6 +1045,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-einkommensteuer",
  "decuma-mandant",
  "decuma-meldung",
  "decuma-regelwerk",

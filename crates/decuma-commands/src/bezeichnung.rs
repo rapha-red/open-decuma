@@ -222,6 +222,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bescheid.confirm", "Bescheid confirmed", "Bescheid bestätigt"),
     ("bescheid.record", "Bescheid recorded", "Bescheid erfasst"),
+    (
+        "est.record_bescheid",
+        "Einkommensteuerbescheid recorded",
+        "Einkommensteuerbescheid erfasst",
+    ),
+    (
+        "est.confirm_bescheid",
+        "Einkommensteuerbescheid confirmed",
+        "Einkommensteuerbescheid bestätigt",
+    ),
+    (
+        "est.prepare_einspruch",
+        "Einspruch against the Einkommensteuerbescheid prepared",
+        "Einspruch gegen den Einkommensteuerbescheid vorbereitet",
+    ),
     ("confirmation.reject", "Confirmation declined", "Bestätigung abgelehnt"),
     ("confirmation.accept", "Confirmation given", "Bestätigt"),
     (
@@ -239,6 +254,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "betrieb.set_activity",
         "Beginning or end of activity set",
         "Beginn oder Ende der Tätigkeit eingetragen",
+    ),
+    (
+        "betrieb.set_tax_ids",
+        "Steuernummer or Wirtschafts-Identifikationsnummer of a Betrieb recorded",
+        "Steuernummer oder Wirtschafts-Identifikationsnummer des Betriebs eingetragen",
+    ),
+    (
+        "person.set_idnr",
+        "Identifikationsnummer recorded",
+        "Identifikationsnummer eingetragen",
     ),
     ("buchung.post", "Buchung posted", "Buchung gebucht"),
     ("buchung.record", "Beleg booked", "Beleg gebucht"),
@@ -446,6 +471,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "business_partner.import",
         "Business partners imported",
         "Geschäftspartner importiert",
+    ),
+    (
+        "feststellungserklaerung.mark_as_transmitted",
+        "Feststellungserklärung recorded as transmitted",
+        "Feststellungserklärung als übermittelt vermerkt",
+    ),
+    (
+        "feststellungserklaerung.record_external",
+        "Feststellungserklärung filed elsewhere recorded",
+        "Feststellungserklärung als extern abgegeben erfasst",
+    ),
+    (
+        "feststellungserklaerung.release",
+        "Feststellungserklärung released",
+        "Feststellungserklärung freigegeben",
+    ),
+    (
+        "feststellungserklaerung.transmit",
+        "Transmission of the Feststellungserklärung begun",
+        "Übermittlung der Feststellungserklärung begonnen",
     ),
     (
         "gesellschafter.create",
@@ -799,6 +844,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("session.end_all", "All sessions ended", "Alle Sitzungen beendet"),
     ("session.sign_in", "Signed in", "Angemeldet"),
     ("session.end", "Session ended", "Sitzung beendet"),
+    (
+        "sonderbereich.record",
+        "Sonderbereich entry recorded",
+        "Eintrag im Sonderbereich erfasst",
+    ),
+    (
+        "sonderbereich.cancel",
+        "Sonderbereich entry cancelled",
+        "Eintrag im Sonderbereich storniert",
+    ),
     (
         "sondervorauszahlung.record",
         "Sondervorauszahlung recorded",

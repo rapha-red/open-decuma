@@ -1095,6 +1095,8 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             text: None,
             geschaeftspartner_id: None,
             bewirtung: None,
+            gift: None,
+            typical_work_clothing: None,
             gesellschafter_id: None,
             erstattet: None,
             prepaid_period: None,

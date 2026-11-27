@@ -1,0 +1,60 @@
+# Ported by scripts/katalog-port.py from `testfaelle/datev-format/stammdaten.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+grundvorlauf = "\"EXTF\";700;16;\"Debitoren/Kreditoren\";5;20261127120000000;;\"\";\"\";\"\";1001;1;20260101;4;;;\"\";\"\";;;;\"\";;\"\";;;\"\";;;\"\";\"\""
+[[fall]]
+id = "datev-stamm-001"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“"
+norm = "DATEV-Format: Debitoren/Kreditoren Felder 1, 2, 7, 9, 10, 16, 18, 19, 20, 33, 45, 47, 49, 99, 100, 110, 111"
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", zeilen = [{ 1 = "10001", 2 = "\"Muster Handel GmbH\"", 7 = "\"2\"", 9 = "\"DE\"", 10 = "\"123456789\"", 16 = "\"Musterstraße 1\"", 18 = "\"10115\"", 19 = "\"Berlin\"", 20 = "\"DE\"", 33 = "\"rechnung@example.com\"", 45 = "\"DE89370400440532013000\"", 47 = "\"COBADEFFXXX\"", 49 = "\"1\"", 99 = "\"K-100\"", 100 = "\"11/111/11111\"", 110 = "14", 111 = "2,00" }] }  # leakguard: allow
+erwartet = { import = "angenommen", kontakte = [{ konto = "10001", rolle = "Debitor", name = "Muster Handel GmbH", adressatentyp = "Unternehmen", ust_idnr = "DE123456789", strasse = "Musterstraße 1", plz = "10115", ort = "Berlin", land = "DE", email = "rechnung@example.com", kundennummer = "K-100", steuernummer = "11/111/11111", bankverbindungen = [{ iban = "DE89370400440532013000", bic = "COBADEFFXXX", haupt = true }], zahlungsziel_tage = 14, skonto_prozent = "2.00" }] }  # leakguard: allow
+
+[[fall]]
+id = "datev-stamm-002"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“"
+norm = "DATEV-Format: Debitoren/Kreditoren Felder 1, 4, 5, 7, 9, 10, 16, 18, 19, 20, 169, 173"
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", zeilen = [{ 1 = "70001", 4 = "\"Muster\"", 5 = "\"Erika\"", 7 = "\"1\"", 9 = "\"AT\"", 10 = "\"U12345678\"", 16 = "\"Musterweg 2\"", 18 = "\"1010\"", 19 = "\"Wien\"", 20 = "\"AT\"", 169 = "\"AT611904300234573201\"", 173 = "\"0\"" }] }  # leakguard: allow
+erwartet = { import = "angenommen", kontakte = [{ konto = "70001", rolle = "Kreditor", name = "Erika Muster", adressatentyp = "natürliche Person", ust_idnr = "ATU12345678", strasse = "Musterweg 2", plz = "1010", ort = "Wien", land = "AT", email = "", kundennummer = "", steuernummer = "", bankverbindungen = [{ iban = "AT611904300234573201", bic = "", haupt = false }], zahlungsziel_tage = "", skonto_prozent = "" }] }  # leakguard: allow
+
+[[fall]]
+id = "datev-stamm-003"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“ (Feld 7, Feld 20, Abweichungen der Beispieldatei)"
+norm = "DATEV-Format: Debitoren/Kreditoren Felder 7, 20, 110, 111"
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", zeilen = [{ 1 = "10002", 2 = "\"Beispiel Werkstatt KG\"", 16 = "\"Hauptstraße 3\"", 18 = "\"80331\"", 19 = "\"München\"", 110 = "0", 111 = "0,00" }] }
+erwartet = { import = "angenommen", kontakte = [{ konto = "10002", rolle = "Debitor", name = "Beispiel Werkstatt KG", adressatentyp = "Unternehmen", ust_idnr = "", strasse = "Hauptstraße 3", plz = "80331", ort = "München", land = "DE", email = "", kundennummer = "", steuernummer = "", bankverbindungen = [], zahlungsziel_tage = "", skonto_prozent = "" }] }  # leakguard: allow
+
+[[fall]]
+id = "datev-stamm-004"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“ (Folgen: Feldzahl)"
+norm = "DATEV-Format: Debitoren/Kreditoren, Formatversion 5 (254 Felder)"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", zeilen = [{ 1 = "10003", 2 = "\"Erste Muster AG\"" }, { 1 = "10004", 2 = "\"Zweite Muster AG\"" }], spalten_je_zeile = [254, 253] }
+
+[[fall]]
+id = "datev-stamm-005"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Vorlauf Feld 3) und „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“"
+norm = "DATEV-Format: Vorlaufzeile Felder 3, 4, 5"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", vorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261127120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"", zeilen = [] }
+
+[[fall]]
+id = "datev-stamm-006"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“ (Folgen: Feld 109)"
+norm = "DATEV-Format: Debitoren/Kreditoren Feld 109; Zahlungsbedingungen (Formatkategorie 46)"
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", zeilen = [{ 1 = "10005", 2 = "\"Muster Bau GmbH\"", 109 = "15", 110 = "30" }] }
+erwartet = { import = "angenommen", kontakte = [{ konto = "10005", rolle = "Debitor", name = "Muster Bau GmbH", adressatentyp = "Unternehmen", ust_idnr = "", strasse = "", plz = "", ort = "", land = "DE", email = "", kundennummer = "", steuernummer = "", bankverbindungen = [], zahlungsziel_tage = "", skonto_prozent = "" }], rueckfragen = [{ konto = "10005", frage = "Zahlungsziel" }] }  # leakguard: allow
+
+[[fall]]
+id = "datev-stamm-007"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“ (Debitor oder Kreditor)"
+norm = "DATEV-Format: Vorlaufzeile Feld 14, Debitoren/Kreditoren Feld 1; Kontenrahmenlisten SKR03 und SKR04 2026, Personenkonten"
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", vorlauf_felder = { 14 = "5" }, zeilen = [{ 1 = "100001", 2 = "\"Muster Service GmbH\"" }] }
+erwartet = { import = "angenommen", kontakte = [{ konto = "100001", rolle = "", name = "Muster Service GmbH", adressatentyp = "Unternehmen", ust_idnr = "", strasse = "", plz = "", ort = "", land = "DE", email = "", kundennummer = "", steuernummer = "", bankverbindungen = [], zahlungsziel_tage = "", skonto_prozent = "" }], rueckfragen = [{ konto = "100001", frage = "Rolle" }] }  # leakguard: allow
+
+[[fall]]
+id = "datev-stamm-008"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten“ (Folgen: Kreditoren) und Offene Punkte"
+norm = "DATEV-Format: Debitoren/Kreditoren Felder 112 bis 120"
+erwartet_status = "nicht_berechenbar"
+gegeben = { richtung = "Import", art = "Debitoren/Kreditoren", zeilen = [{ 1 = "70002", 2 = "\"Muster Papier GmbH\"", 112 = "10", 113 = "3,00", 116 = "30" }] }

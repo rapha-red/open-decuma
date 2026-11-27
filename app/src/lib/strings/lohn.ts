@@ -112,6 +112,8 @@ export const LOHN = {
   'lohn.lauf.niemand': { de: 'In diesem Monat ist niemand beschäftigt.', en: 'Nobody is employed in this month.' },
   'lohn.lauf.lohnzahlung': { de: 'Tag der Lohnzahlung', en: 'Day the wages are paid' },
   'lohn.lauf.abrechnen': { de: 'Monat abrechnen', en: 'Settle the month' },
+  'lohn.lauf.offen': { de: 'Solange ein Teil nicht berechnet ist, kannst du den Monat nicht abrechnen. Die Hinweise oben sagen, was fehlt.', en: 'While a part is not computed you cannot settle the month. The notes above say what is missing.' },
+  'lohn.nicht_berechnet': { de: 'nicht berechnet', en: 'not computed' },
   'lohn.lauf.zeile': { de: 'Decuma speichert jede Abrechnung und bucht Löhne, Abzüge und Arbeitgeberanteile mit dem Lohnjournal als Eigenbeleg.', en: 'Decuma stores every Abrechnung and books wages, deductions and employer shares with the payroll journal as Eigenbeleg.' },
   'lohn.lauf.ok': { de: '{monat} ist abgerechnet.', en: '{monat} is settled.' },
   'lohn.lauf.zur_anmeldung': { de: 'Zur Lohnsteuer-Anmeldung', en: 'To the Lohnsteuer-Anmeldung' },

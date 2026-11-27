@@ -1,0 +1,7 @@
+# Cases of the ported Einkommensteuer catalog the engine does not follow: verdict and our derivation.
+# The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
+
+[[abweichung]]
+id = "est-offen-021"
+urteil = "nicht_vergleichbar"
+herleitung = "The Einnahmenüberschussrechnung is produced as lines of the Anlage EÜR 2026 with both columns of Zeilen 63 to 68; no Kennzahl of the electronic record is emitted, so there is no column-to-Kennzahl assignment the engine could withhold. It becomes a case once the record of the Anlage EÜR is written."

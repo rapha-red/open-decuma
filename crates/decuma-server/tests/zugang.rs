@@ -2865,6 +2865,7 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "ebilanz.release",
         "est.release",
         "euer.release",
+        "feststellungserklaerung.release",
         "filing.release",
         "gewerbesteuererklaerung.release",
         "kapitalertragsteuer_anmeldung.release",

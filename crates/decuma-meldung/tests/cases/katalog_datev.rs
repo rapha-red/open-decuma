@@ -765,6 +765,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     if g.get("feld").is_some() {
         return feldfall(g, e.ok_or("erwartet")?);
     }
+    match s(g, "art") {
+        Some("Fälligkeit") => return opos(f, g, e.ok_or("erwartet")?),
+        Some("Debitoren/Kreditoren") => return stamm(f, g),
+        Some("Belege") => return belege(f, g),
+        _ => {}
+    }
     match id {
         // Buchungstext: cut to 60 characters with a notice, quotes doubled.
         "datev-zeile-008" => {
@@ -856,4 +862,249 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         return export(f, g);
     }
     import(f, g)
+}
+
+/// Offene Posten of a batch (datev-opos-*): each line on a Personenkonto as invoice or payment, its
+/// due date and what Belegfeld 2 meant; the questions; what stays open.
+fn opos(f: &Value, g: &Value, e: &Value) -> Result<(), String> {
+    let st = datev::lesen("EXTF_Test.csv", &datei(f, g, liste(g, "zeilen"))).map_err(|e| e.message)?;
+    let p = datev::posten(&st.zeilen, st.vorlauf.sachkontenlaenge);
+    let ist: Vec<Value> = p
+        .iter()
+        .map(|p| {
+            Value::Table(toml::toml! {
+                zeile = (p.nr as i64 - 2)
+                art = (if p.zahlung { "Zahlung" } else { "Rechnung" })
+                personenkonto = (p.personenkonto.clone())
+                belegfeld1 = (p.belegfeld1.clone())
+                betrag = (format!("{:.2}", p.betrag))
+                faelligkeit = (p.faelligkeit.map(|d| d.to_string()).unwrap_or_default())
+                belegfeld2_art = (match p.belegfeld2 {
+                    datev::Belegfeld2::Leer => "",
+                    datev::Belegfeld2::Faelligkeit => "Fälligkeit",
+                    datev::Belegfeld2::NichtGenutzt => "nicht genutzt",
+                    datev::Belegfeld2::Zahlungssteuerung => "Zahlungssteuerung",
+                    datev::Belegfeld2::Ausschluss => "Ausschluss",
+                    datev::Belegfeld2::Ungueltig => "ungültig",
+                    datev::Belegfeld2::Belegnummer => "Belegnummer",
+                })
+            })
+        })
+        .collect();
+    gleich("posten", &Value::Array(ist), e.get("posten").ok_or("posten")?)?;
+    let fragen: Vec<Value> = p
+        .iter()
+        .filter(|p| p.frage())
+        .map(|p| Value::String(p.belegfeld1.clone()))
+        .collect();
+    gleich(
+        "rueckfragen",
+        Value::Array(fragen),
+        e.get("rueckfragen").cloned().unwrap_or(Value::Array(vec![])),
+    )?;
+    if let Some(w) = e.get("offen") {
+        let ist: Vec<Value> = datev::offen(&p)
+            .into_iter()
+            .map(|(k, b, rest, fa)| {
+                Value::Table(toml::toml! {
+                    personenkonto = k
+                    belegfeld1 = b
+                    rest = (format!("{rest:.2}"))
+                    faelligkeit = (fa.map(|d| d.to_string()).unwrap_or_default())
+                })
+            })
+            .collect();
+        gleich("offen", &Value::Array(ist), w)?;
+    }
+    Ok(())
+}
+
+/// Debitoren/Kreditoren (datev-stamm-*): the contacts read and the questions, or the refusal.
+fn stamm(f: &Value, g: &Value) -> Result<(), String> {
+    let n = datev::KONTAKT_FELDER;
+    let breiten: Vec<usize> = liste(g, "spalten_je_zeile")
+        .iter()
+        .filter_map(|x| x.as_integer().map(|i| i as usize))
+        .collect();
+    let mut text = vec![
+        vorlauf(f, g),
+        (1..=n).map(|i| format!("Feld {i}")).collect::<Vec<_>>().join(";"),
+    ];
+    for (i, z) in liste(g, "zeilen").iter().enumerate() {
+        let mut felder = vec![String::new(); breiten.get(i).copied().unwrap_or(n)];
+        for (k, v) in z.as_table().into_iter().flatten() {
+            felder[k.parse::<usize>().unwrap() - 1] = v.as_str().unwrap_or_default().into();
+        }
+        text.push(felder.join(";"));
+    }
+    let bytes: Vec<u8> = text
+        .iter()
+        .flat_map(|z| [datev::kodieren(z).expect("sample in Windows-1252"), b"\r\n".to_vec()])
+        .flatten()
+        .collect();
+    let r = datev::kontakte_lesen("EXTF_Stamm.csv", &bytes);
+    if f.get("erwartet_ablehnung").is_some() {
+        return match r {
+            Err(_) => Ok(()),
+            Ok(_) => Err("read, expected a refusal".into()),
+        };
+    }
+    let (kontakte, fragen) = r.map_err(|e| e.message)?;
+    let ist_fragen: Vec<(String, String)> = fragen.iter().map(|q| (q.konto.clone(), q.frage.clone())).collect();
+    if s(f, "erwartet_status") == Some("nicht_berechenbar") {
+        // datev-stamm-008: the contact is taken, its payment term is not and is asked for.
+        let k = kontakte.first().ok_or("no contact")?;
+        gleich("zahlungsziel", k.zahlungsziel_tage, None)?;
+        return gleich(
+            "rueckfragen",
+            ist_fragen,
+            vec![(k.konto.clone(), "zahlungsziel".to_string())],
+        );
+    }
+    let e = f.get("erwartet").ok_or("erwartet")?;
+    let ist: Vec<Value> = kontakte
+        .iter()
+        .map(|k| {
+            let banken: Vec<Value> = k
+                .bankverbindungen
+                .iter()
+                .map(|b| Value::Table(toml::toml! { iban = (b.iban.clone()) bic = (b.bic.clone()) haupt = (b.haupt) }))
+                .collect();
+            let mut t = toml::toml! {
+                konto = (k.konto.clone())
+                rolle = (match k.rolle { Some(datev::Partnerart::Debitor) => "Debitor", Some(datev::Partnerart::Kreditor) => "Kreditor", None => "" })
+                name = (k.name.clone())
+                adressatentyp = (match k.adressatentyp { 0 => "keine Angabe", 1 => "natürliche Person", _ => "Unternehmen" })
+                ust_idnr = (k.ust_idnr.clone())
+                strasse = (k.strasse.clone())
+                plz = (k.plz.clone())
+                ort = (k.ort.clone())
+                land = (k.land.clone())
+                email = (k.email.clone())
+                kundennummer = (k.kundennummer.clone())
+                steuernummer = (k.steuernummer.clone())
+                bankverbindungen = (Value::Array(banken))
+            };
+            t.insert(
+                "zahlungsziel_tage".into(),
+                k.zahlungsziel_tage.map_or(Value::String(String::new()), |x| Value::Integer(x.into())),
+            );
+            t.insert(
+                "skonto_prozent".into(),
+                Value::String(k.skonto_prozent.map(|x| format!("{x:.2}")).unwrap_or_default()),
+            );
+            Value::Table(t)
+        })
+        .collect();
+    gleich("kontakte", &Value::Array(ist), e.get("kontakte").ok_or("kontakte")?)?;
+    let soll: Vec<(String, String)> = liste(e, "rueckfragen")
+        .iter()
+        .map(|q| {
+            (
+                s(q, "konto").unwrap_or_default().into(),
+                s(q, "frage").unwrap_or_default().to_lowercase(),
+            )
+        })
+        .collect();
+    gleich("rueckfragen", ist_fragen, soll)
+}
+
+/// A ZIP file as the case describes it: document.xml files at the top (the case's own
+/// `document_xml_inhalt`, or written after Document_v060.xsd: `document` elements with a `guid`
+/// and an extension of type File naming the file), sub folders, documents. Every file a given
+/// document.xml names (File and datafile) is in the package.
+fn zip_bauen(p: &Value) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    let o = zip::write::SimpleFileOptions::default();
+    let ordner = if p.get("unterordner").and_then(Value::as_bool) == Some(true) {
+        "belege/"
+    } else {
+        ""
+    };
+    let mut dateien: Vec<String> = vec![];
+    let xml = match s(p, "document_xml_inhalt") {
+        Some(x) => {
+            for w in x.split(['"', '\'']).collect::<Vec<_>>().windows(2) {
+                if (w[0].ends_with("name=") || w[0].ends_with("datafile=")) && !dateien.contains(&w[1].to_string()) {
+                    dateien.push(w[1].to_string());
+                }
+            }
+            x.to_string()
+        }
+        None => {
+            let mut xml = String::from(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?><archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\"><content>",
+            );
+            for d in liste(p, "dokumente") {
+                let datei = s(d, "datei").unwrap();
+                dateien.push(datei.to_string());
+                if let Some(g) = s(d, "guid").filter(|g| !g.is_empty()) {
+                    xml +=
+                        &format!("<document guid=\"{g}\"><extension xsi:type=\"File\" name=\"{datei}\"/></document>");
+                }
+            }
+            xml + "</content></archive>"
+        }
+    };
+    for datei in dateien.iter().filter(|d| d.contains('.')) {
+        z.start_file(format!("{ordner}{datei}"), o).unwrap();
+        z.write_all(format!("%PDF-1.4\n% Muster {datei}\n%%EOF\n").as_bytes())
+            .unwrap();
+    }
+    for _ in 0..p.get("document_xml").and_then(Value::as_integer).unwrap_or(1) {
+        z.start_file("document.xml", o).unwrap();
+        z.write_all(xml.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+/// Belege (datev-beleg-*): a package by GUID, single files by name, or the refusal of a ZIP file.
+fn belege(f: &Value, g: &Value) -> Result<(), String> {
+    let paket = match g.get("paket") {
+        Some(p) => match datev::belegpaket("belege.zip", &zip_bauen(p)) {
+            Ok(d) => d.into_iter().map(|(g, n, _)| (g, n)).collect::<Vec<_>>(),
+            Err(_) if f.get("erwartet_ablehnung").is_some() => return Ok(()),
+            Err(e) => return Err(e.message),
+        },
+        None => vec![],
+    };
+    if f.get("erwartet_ablehnung").is_some() {
+        return Err("package read, expected a refusal".into());
+    }
+    let e = f.get("erwartet").ok_or("erwartet")?;
+    let st = datev::lesen("EXTF_Test.csv", &datei(f, g, liste(g, "zeilen"))).map_err(|e| e.message)?;
+    let einzeln: Vec<String> = liste(g, "einzelbelege")
+        .iter()
+        .filter_map(|x| x.as_str().map(String::from))
+        .collect();
+    let z = datev::belege_zuordnen(&st.zeilen, st.vorlauf.sachkontenlaenge, &paket, &einzeln);
+    if let Some(k) = e.get("keine_belegdatei") {
+        for n in k.as_array().into_iter().flatten().filter_map(Value::as_str) {
+            if paket.iter().any(|(_, d)| d == n) {
+                return Err(format!("{n} read as a Beleg"));
+            }
+        }
+    }
+    // One entry per document and Belegfeld 1, with the numbers of its lines.
+    let mut ist: Vec<(String, String, &str, Vec<i64>)> = vec![];
+    for (d, b, w, nr) in &z.zuordnung {
+        match ist.iter_mut().find(|x| &x.0 == d && &x.1 == b && x.2 == *w) {
+            Some(x) => x.3.push(*nr as i64 - 2),
+            None => ist.push((d.clone(), b.clone(), w, vec![*nr as i64 - 2])),
+        }
+    }
+    let ist: Vec<Value> = ist
+        .into_iter()
+        .map(|(d, b, w, n)| {
+            Value::Table(toml::toml! { datei = d belegfeld1 = b weg = (if w == "guid" { "GUID" } else { "Dateiname" }) zeilen = n })
+        })
+        .collect();
+    gleich("zuordnung", &Value::Array(ist), e.get("zuordnung").ok_or("zuordnung")?)?;
+    let strs = |v: &[String]| Value::Array(v.iter().cloned().map(Value::String).collect());
+    gleich("eingang", &strs(&z.eingang), e.get("eingang").ok_or("eingang")?)?;
+    if let Some(w) = e.get("buchungen_ohne_beleg") {
+        gleich("buchungen_ohne_beleg", &strs(&z.ohne_beleg), w)?;
+    }
+    Ok(())
 }

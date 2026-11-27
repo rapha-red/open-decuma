@@ -15,7 +15,9 @@ use serde_json::Value;
 
 pub mod abzuege;
 pub mod anlagen;
+pub mod betriebsausgaben;
 pub mod formular;
+pub mod taetigkeit;
 pub mod tarif;
 pub mod veranlagung;
 

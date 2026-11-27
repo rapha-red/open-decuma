@@ -25,6 +25,10 @@ app/vite.config.ts shell mandant screens
 app/svelte.config *
 app/tsconfig.json -
 app/src/lib/api.gen.ts -
+# The Privat screens (routes /privat/est/...) are visited by privat.spec only.
+app/src/screens/Privat privat
+app/src/screens/EstFreigabe privat
+app/src/lib/strings/estbescheid.ts privat
 app/scripts/ -
 
 sdk/ -
