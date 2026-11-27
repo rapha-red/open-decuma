@@ -84,7 +84,7 @@
         eigenbeleg: belegId ? undefined : { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
           ...weitereAngaben(beleg?.belegdaten?.felder),
-          aussteller: f.aussteller.trim() || undefined,
+          issuer: f.aussteller.trim() || undefined,
           belegdatum: f.belegdatum,
           leistungsdatum: f.leistungsdatum || undefined,
           rechnungsnummer: f.rechnungsnummer.trim() || undefined,

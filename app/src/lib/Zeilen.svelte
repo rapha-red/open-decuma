@@ -17,8 +17,9 @@
    *  booking keeps them and their origin). */
   export function weitereAngaben(fd: Belegdaten['felder'] | null | undefined) {
     const f = (fd ?? {}) as Record<string, { wert: unknown } | null | undefined>
-    const keys = ['belegart', 'aussteller_anschrift', 'aussteller_steuernummer', 'issuer_ust_idnr', 'empfaenger', 'empfaenger_anschrift', 'leistung', 'skonto'] as const
-    return Object.fromEntries(keys.filter((k) => f[k]?.wert != null).map((k) => [k, f[k]!.wert])) as Record<(typeof keys)[number], never>
+    // read field (stored Belegdaten keep their keys) -> payload field
+    const keys = { belegart: 'belegart', aussteller_anschrift: 'issuer_postal_address', aussteller_steuernummer: 'issuer_steuernummer', issuer_ust_idnr: 'issuer_ust_idnr', empfaenger: 'empfaenger', empfaenger_anschrift: 'recipient_postal_address', leistung: 'leistung', skonto: 'skonto' } as const
+    return Object.fromEntries(Object.entries(keys).filter(([k]) => f[k]?.wert != null).map(([k, p]) => [p, f[k]!.wert])) as Record<(typeof keys)[keyof typeof keys], never>
   }
   /** The lines with the Kategorie the Vorschlag proposes where the reading named none. */
   export function mitVorschlag(z: Zeile[], vorschlag: { category?: string | null }[] | null | undefined): Zeile[] {

@@ -151,12 +151,12 @@
   function eingabeDaten() {
     return {
       ...weitereAngaben(bd?.felder),
-      aussteller: f.aussteller.trim() || undefined,
+      issuer: f.aussteller.trim() || undefined,
       belegdatum: f.belegdatum || undefined,
       leistungsdatum: f.leistungsdatum || undefined,
       rechnungsnummer: f.rechnungsnummer.trim() || undefined,
       // The currency as read: a foreign amount is converted at the official monthly rate.
-      waehrung: text(fe.waehrung) || undefined,
+      currency: text(fe.waehrung) || undefined,
       rechnung_erhalten_am: f.erhalten || undefined,
       rows: zeilen.map(zeileEingabe),
     }

@@ -18,7 +18,8 @@
   const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
   const PFLICHT = ['buchungstag', 'betrag']
   /** The API name of a column field. */
-  const api = (k: string) => (k === 'betrag' ? 'amount' : k)
+  const API: Record<string, string> = { betrag: 'amount', buchungstag: 'posting_date', valuta: 'value_date', verwendungszweck: 'remittance_info', bankreferenz: 'bank_reference' }
+  const api = (k: string) => API[k] ?? k
   // The order of DATUMSFORMATE in crates/decuma-buchhaltung/src/bankformat.rs; the type is generated from it.
   const DATUMSFORMATE: Profil['datumsformat'][] = ['TT.MM.JJJJ', 'JJJJ-MM-TT', 'TT.MM.JJ', 'TT-MM-JJJJ', 'TT-MM-JJ', 'TT/MM/JJJJ', 'TT/MM/JJ', 'JJJJ/MM/TT', 'JJJJ.MM.TT', 'MM/TT/JJJJ']
   /** The profile being edited: `id` empty for a new one (a copy). */

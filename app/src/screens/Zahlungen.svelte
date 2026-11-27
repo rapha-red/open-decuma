@@ -47,7 +47,7 @@
     if (!route.query.sort) untrack(() => setQuery({ sort: '-posting_date' }))
   })
   function zaehlePassende() {
-    query('bank_transaction.list', { filter: { state: ['offen'] }, per_page: 500 }).then((r) => (passend = (r as unknown as { rows: Umsatzzeile[] }).rows.filter((u) => u.passt).length), () => {})
+    query('bank_transaction.list', { filter: { state: ['offen'] }, per_page: 500 }).then((r) => (passend = (r as unknown as { rows: Umsatzzeile[] }).rows.filter((u) => u.matches).length), () => {})
   }
   $effect(() => {
     // Back from the Abgleich: the list shows what changed there.
@@ -92,13 +92,13 @@
     {#snippet cell(u, c)}
       {#if c.key === 'name'}<a href={offen_(u.bank_transaction_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.remittance_info}</span>{/if}
       {:else if c.key === 'amount'}<span class="betrag">{c.value(u)}</span>
-      {:else if c.key === 'state'}<span class="status" class:attn={u.state !== 'zugeordnet'}>{c.value(u)}{u.state === 'offen' && u.passt ? ` · ${t('umsatz.passt')}` : ''}</span>
+      {:else if c.key === 'state'}<span class="status" class:attn={u.state !== 'zugeordnet'}>{c.value(u)}{u.state === 'offen' && u.matches ? ` · ${t('umsatz.passt')}` : ''}</span>
       {:else}<Glosse text={c.value(u)} />{/if}
     {/snippet}
     {#snippet foot(p)}
       {@const r = p.roh as Umsatzsummen}
-      <tr class="summe"><td colspan="3">{t('zahlungen.summe.eingang', { n: p.gefiltert })}</td><td class="betrag" data-testid="summe-eingang">{geld(r.summe_eingang)}</td></tr>
-      <tr class="summe"><td colspan="3">{t('zahlungen.summe.ausgang')}</td><td class="betrag" data-testid="summe-ausgang">{geld(r.summe_ausgang)}</td></tr>
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.eingang', { n: p.gefiltert })}</td><td class="betrag" data-testid="summe-eingang">{geld(r.total_incoming)}</td></tr>
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.ausgang')}</td><td class="betrag" data-testid="summe-ausgang">{geld(r.total_outgoing)}</td></tr>
       <tr class="summe"><td colspan="3">{t('zahlungen.summe.offen')}</td><td class="betrag" data-testid="summe-offen">{geld(r.total_open)}</td></tr>
     {/snippet}
   </Table>
