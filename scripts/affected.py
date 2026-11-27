@@ -92,11 +92,14 @@ def old_text(f):
 # ---- Cargo ---------------------------------------------------------------------------------------
 meta = json.loads(sh("cargo", "metadata", "--no-deps", "--format-version", "1"))
 pkgs = {p["name"]: p for p in meta["packages"]}
+# A dev-dependency edge selects the dependent's tests but does not carry on: what depends on that
+# crate uses its library, which did not change.
 dependents_of = {n: set() for n in pkgs}
+dev_dependents_of = {n: set() for n in pkgs}
 for n, p in pkgs.items():
     for d in p["dependencies"]:
         if d["name"] in pkgs:
-            dependents_of[d["name"]].add(n)
+            (dev_dependents_of if d["kind"] == "dev" else dependents_of)[d["name"]].add(n)
 pdir = {n: Path(p["manifest_path"]).parent.relative_to(ROOT).as_posix() for n, p in pkgs.items()}
 # Integration test targets: (crate, target) -> its file, or its directory when the target is a main.rs.
 targets = {}
@@ -165,6 +168,7 @@ while todo:
     for d in dependents_of[todo.popleft()] - tested:
         tested.add(d)
         todo.append(d)
+tested |= {d for c in tested for d in dev_dependents_of[c]}
 binaries = {b for b in binaries if b[0] not in tested}
 cases = any(f.startswith("tests/cases/") or rule_data(f) for f in files) or "decuma-meldung" in tested or ("decuma-meldung", "cases") in binaries
 katalog = "decuma-einkommensteuer" in tested or ("decuma-einkommensteuer", "katalog") in binaries
