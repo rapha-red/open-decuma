@@ -1683,7 +1683,9 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         // The Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz
         // settles that Posten with the difference as answered.
         e.bezahlt = Some(Bezahlt::NochOffen);
-        let r = erfassung::erfassen(ctx, e, None, None, None).await.map_err(|e| e.nest("erfassung"))?;
+        let r = erfassung::erfassen(ctx, e, None, None, None)
+            .await
+            .map_err(|e| e.nest("erfassung"))?;
         let id = r.buchung_id.ok_or_else(|| {
             validation(
                 "the capture became a Rückfrage, not a Buchung; answer it first",

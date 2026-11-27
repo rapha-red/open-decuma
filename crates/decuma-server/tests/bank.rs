@@ -307,10 +307,7 @@ async fn one_statement_in_three_formats_yields_the_same_bankumsaetze() {
         let profil = (format == "csv").then(|| beispiel["profile_id"].clone());
         let (s, r) = i.import(&t, &m, &k, name, profil.as_ref()).await;
         assert_eq!(s, 200, "{name}: {r}");
-        assert_eq!(
-            (r["format"].as_str(), r["rows_new"].as_u64()),
-            (Some(format), Some(2))
-        );
+        assert_eq!((r["format"].as_str(), r["rows_new"].as_u64()), (Some(format), Some(2)));
         assert_eq!(r["saldo"], json!({ "amount": "10800.00", "date": "2026-01-15" }));
         let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": r["beleg_id"] })).await;
         assert_eq!(beleg["belegdaten"]["felder"]["belegart"]["wert"], "kontoauszug");
@@ -355,10 +352,7 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
     assert_eq!(r["rows_new"], 2);
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!(
-        (r["rows_new"].as_u64(), r["rows_known"].as_u64()),
-        (Some(0), Some(2))
-    );
+    assert_eq!((r["rows_new"].as_u64(), r["rows_known"].as_u64()), (Some(0), Some(2)));
     assert_eq!(codes(&r), ["zeilen_bekannt"]);
     assert!(r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;
@@ -855,7 +849,8 @@ async fn csv_without_balance_column() {
     let konto = |l: Value| l["bank_accounts"][0].clone();
     let offen = konto(i.q(&t, &m, "bank_account.list", json!({})).await)["balance_not_checked"].clone();
     assert_eq!(offen.as_array().unwrap().len(), 1);
-    let pruefung = |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "closing_balance": e });
+    let pruefung =
+        |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "closing_balance": e });
     let (s, r) = i.cmd(&t, &m, "bank_import.check_balance", pruefung("9990.00")).await;
     assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
     de_texte(&r, &mut texte);
@@ -903,7 +898,7 @@ async fn csv_without_balance_column() {
             entscheid(json!([{ "nr": 1, "uebernehmen": false }, { "nr": 2, "uebernehmen": true }])),
         )
         .await;
-    assert_eq!(r["umsatz_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(r["bank_transaction_ids"].as_array().unwrap().len(), 1);
     assert_eq!(
         konto(i.q(&t, &m, "bank_account.list", json!({})).await)["saldo"]["amount"],
         "10583.00"
@@ -1033,7 +1028,7 @@ async fn mt940_without_opening_date_asks_once() {
         .await;
     assert_eq!(
         (
-            a["umsatz_ids"].as_array().unwrap().len(),
+            a["bank_transaction_ids"].as_array().unwrap().len(),
             a["question_ids"].as_array().unwrap().len()
         ),
         (1, 1),

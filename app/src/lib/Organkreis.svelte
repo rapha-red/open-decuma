@@ -57,7 +57,7 @@
 {:else if m.organkreis === 'wechsel'}
   <section class="note attn organ" aria-labelledby="organ-wechsel">
     <p id="organ-wechsel" class="status attn"><Glosse text={t('organ.rueckfrage')} /></p>
-    <p>{m.freigabe_fehlt?.text} <button type="button" class="link-btn" onclick={() => (nochmal = true)}>{t('organ.aendern')}</button></p>
+    <p>{m.release_missing?.text} <button type="button" class="link-btn" onclick={() => (nochmal = true)}>{t('organ.aendern')}</button></p>
   </section>
 {:else if m.organkreis === 'ja'}
   <section class="note organ" aria-labelledby="organ-ja">

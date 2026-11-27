@@ -134,8 +134,12 @@ async fn erlaubt(ctx: &mut Ctx, name: &str) -> Result<bool, Error> {
 fn freigabe_grund(sp: Sprache, lesen: &str) -> String {
     t(
         sp,
-        format!("A person of the Mandant releases exactly the values shown (bound to their hash); read them with {lesen} and ask the person."),
-        format!("Eine Person des Mandanten gibt genau die angezeigten Werte frei (an ihren Hash gebunden); lies sie mit {lesen} und bitte die Person darum."),
+        format!(
+            "A person of the Mandant releases exactly the values shown (bound to their hash); read them with {lesen} and ask the person."
+        ),
+        format!(
+            "Eine Person des Mandanten gibt genau die angezeigten Werte frei (an ihren Hash gebunden); lies sie mit {lesen} und bitte die Person darum."
+        ),
     )
 }
 
@@ -492,8 +496,14 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                 AttentionKind::BankTransaction,
                 t(
                     sp,
-                    format!("{} not resolved (all periods), {passt} of them with exactly one fitting candidate", zahl(n, "Bankumsatz", "Bankumsätze")),
-                    format!("{} nicht geklärt (alle Zeiträume), {passt} davon mit genau einem passenden Gegenstück", zahl(n, "Bankumsatz", "Bankumsätze")),
+                    format!(
+                        "{} not resolved (all periods), {passt} of them with exactly one fitting candidate",
+                        zahl(n, "Bankumsatz", "Bankumsätze")
+                    ),
+                    format!(
+                        "{} nicht geklärt (alle Zeiträume), {passt} davon mit genau einem passenden Gegenstück",
+                        zahl(n, "Bankumsatz", "Bankumsätze")
+                    ),
                 ),
                 "bank_transaction.assign_matching",
                 Some(json!({})),
@@ -504,7 +514,10 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                 t(
                     sp,
                     format!("{} not resolved (all periods)", zahl(n, "Bankumsatz", "Bankumsätze")),
-                    format!("{} nicht geklärt (alle Zeiträume)", zahl(n, "Bankumsatz", "Bankumsätze")),
+                    format!(
+                        "{} nicht geklärt (alle Zeiträume)",
+                        zahl(n, "Bankumsatz", "Bankumsätze")
+                    ),
                 ),
                 "bank_transaction.list",
                 Some(json!({ "filter": { "state": ["offen"] } })),
@@ -534,7 +547,14 @@ async fn eingang_queues(
             t(
                 sp,
                 format!("{n} open {}", if n == 1 { "Rückfrage" } else { "Rückfragen" }),
-                format!("{n} {}", if n == 1 { "offene Rückfrage" } else { "offene Rückfragen" }),
+                format!(
+                    "{n} {}",
+                    if n == 1 {
+                        "offene Rückfrage"
+                    } else {
+                        "offene Rückfragen"
+                    }
+                ),
             ),
             "inbox.list",
             Some(eingang(&["rueckfrage"])),

@@ -71,7 +71,7 @@
       const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,
         case_id: e!.case_id ?? undefined,
-        belegdaten: { ...weitereAngaben(gelesen), aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, rows: zeilen },
+        belegdaten: { ...weitereAngaben(gelesen), issuer: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, rows: zeilen },
         paid: bezahlt,
       })
       nach = r

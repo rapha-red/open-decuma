@@ -112,6 +112,7 @@ pub struct Zahlung {
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     /// The Bankumsätze linked to the payment Buchung.
+    #[serde(rename = "bank_transaction_ids", alias = "umsatz_ids")]
     pub umsatz_ids: Vec<Uuid>,
     /// Its Buchung was reversed; it no longer counts.
     pub storniert: bool,

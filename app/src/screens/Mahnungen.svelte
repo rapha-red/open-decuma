@@ -79,7 +79,7 @@
     error = null
     warnungen = []
     laden()
-    query('invoice.get', { invoice_id: fall }).then((r) => (posten = r.posten_id ?? null), () => {})
+    query('invoice.get', { invoice_id: fall }).then((r) => (posten = r.open_item_id ?? null), () => {})
   })
   async function tun(f: () => Promise<unknown>, ok: string) {
     error = null

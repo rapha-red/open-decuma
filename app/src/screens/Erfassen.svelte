@@ -99,7 +99,7 @@
         prepaid_period: vorab,
       }
       if (umsatzId) {
-        const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
+        const z = await command('bank_transaction.assign', { bank_transaction_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
         zaehlen()
         toast([t('abgleich.zugeordnet'), ...(z.warnings ?? []).map((w) => w.text)].join(' '))
         go(schliessen.slice(1))

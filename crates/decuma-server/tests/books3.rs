@@ -2211,9 +2211,11 @@ async fn anzahlungsrechnung_ohne_zahlung() {
                 "closing_balance": { "amount": "2380.00", "date": "2026-06-05" },
                 "umsaetze": [{ "posting_date": "2026-06-05", "amount": "2380.00", "name": "Beispiel AG", "remittance_info": a["number"] }] }),
         )
-        .await["umsatz_ids"][0]
+        .await["bank_transaction_ids"][0]
         .clone();
-    let l = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u })).await;
+    let l = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u }))
+        .await;
     let kd = &l["candidates"][0];
     assert_eq!(
         (kd["open_item_id"].as_str(), l["candidates"].as_array().unwrap().len()),

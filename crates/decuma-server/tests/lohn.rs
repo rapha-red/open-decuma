@@ -1821,7 +1821,7 @@ async fn zahlungen_januar_und_sepa() {
                     { "posting_date": "2026-01-30", "amount": "-3059.68", "name": "Anna Beispiel", "remittance_info": "Lohn/Gehalt Januar 2026" } ] }),
         )
         .await;
-    let ids = u["umsatz_ids"].as_array().unwrap().clone();
+    let ids = u["bank_transaction_ids"].as_array().unwrap().clone();
     let z = i.q(&t, &m, "payroll.payments", jan.clone()).await.1;
     assert_eq!(
         posten(&z, "beitraege")["candidate"]["bank_transaction_id"],

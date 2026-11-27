@@ -873,7 +873,8 @@
   "wirksam_am": "effective_on",
   "format_gueltig": "format_valid",
   "einheit": "unit",
-  "laeuft_ab_am": "expires_at"
+  "laeuft_ab_am": "expires_at",
+  "umsatz_ids": "bank_transaction_ids"
  },
  "keep_paths": [
   "crates/decuma-einkommensteuer/",

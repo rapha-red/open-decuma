@@ -239,7 +239,7 @@ impl I {
                 "umsaetze": zeilen.iter().map(|z| json!({ "posting_date": z.0, "amount": z.1, "name": z.2, "remittance_info": z.3 })).collect::<Vec<_>>() }),
             )
             .await;
-        r["umsatz_ids"]
+        r["bank_transaction_ids"]
             .as_array()
             .unwrap()
             .iter()
@@ -1021,9 +1021,14 @@ async fn anzahlung_under_soll() {
         .await;
     let bel = i.beleg(&t, &m, "RE-2026-0020").await;
     let r = i
-        .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
             "belegart": "rechnung", "issuer": "Muster GmbH", "belegdatum": "2026-05-29", "leistungsdatum": "2026-05-22",
-            "rechnungsnummer": "RE-2026-0020", "rows": [{ "category": "erloes_inland_19", "netto": "6000.00" }] } }))
+            "rechnungsnummer": "RE-2026-0020", "rows": [{ "category": "erloes_inland_19", "netto": "6000.00" }] } }),
+        )
         .await;
     let posten = r["buchung_id"].clone();
     let z = i
@@ -1530,7 +1535,9 @@ async fn fixkosten_by_the_clock() {
     i.zustellen().await;
     // Requirements: a payment that fits two open rates (April and May) is never linked by itself;
     // the month in the reference text only puts May first.
-    let a = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] })).await;
+    let a = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] }))
+        .await;
     let termine: Vec<_> = a["candidates"]
         .as_array()
         .unwrap()
@@ -1900,7 +1907,9 @@ async fn fixkosten_betrag_weicht_ab() {
         )
         .await;
     assert_eq!(f["laeufe"][0]["state"], "erwartet");
-    let ul = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] })).await;
+    let ul = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] }))
+        .await;
     assert_eq!(
         ul["umsatz"]["state"].as_str().or(ul["state"].as_str()),
         Some("offen"),
@@ -2313,7 +2322,10 @@ async fn vorsteuer_aus_einer_anzahlung() {
             json!({ "konto": "1180", "bis": "2026-04-30" }),
         )
         .await;
-    assert_eq!(b["closing_balance"], "2000.00", "Geleistete Anzahlungen auf Vorräte: {b}");
+    assert_eq!(
+        b["closing_balance"], "2000.00",
+        "Geleistete Anzahlungen auf Vorräte: {b}"
+    );
     i.ende().await;
 }
 
@@ -2340,7 +2352,9 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
             )],
         )
         .await;
-    let a = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] })).await;
+    let a = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await;
     let vorgang = a["case_id"].clone();
     assert!(vorgang.is_string(), "{a}");
     let r = i

@@ -107,7 +107,7 @@
         <span>{t('manuell.beleg')}</span>
         <select bind:value={f.beleg} disabled={f.eigen}>
           <option value="">{t('manuell.beleg.waehlen')}</option>
-          {#each belege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.number })}{b.aussteller ? ` · ${b.aussteller}` : ''}{b.brutto ? ` · ${geld(b.brutto)}` : ''}</option>{/each}
+          {#each belege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.number })}{b.issuer ? ` · ${b.issuer}` : ''}{b.brutto ? ` · ${geld(b.brutto)}` : ''}</option>{/each}
         </select>
       </label>
       <label class="check"><input type="checkbox" bind:checked={f.eigen} /><span>{t('manuell.eigenbeleg')}</span></label>

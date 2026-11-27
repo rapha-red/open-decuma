@@ -566,7 +566,7 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     for part in [
         "(required)",
         "TT-MM-JJJJ",
-        "kodierung: utf-8 | iso-8859-1",
+        "encoding: utf-8 | iso-8859-1",
         "11 second factor required",
     ] {
         assert!(help.contains(part), "{part} missing in:\n{help}");

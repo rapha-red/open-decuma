@@ -1345,7 +1345,7 @@ impl I {
             )
             .await;
         self.zustellen().await;
-        let u = r["umsatz_ids"][0].clone();
+        let u = r["bank_transaction_ids"][0].clone();
         let mut db = self.admin().await;
         let v: Uuid = sqlx::query_scalar("select vorgang_id from bankumsatz_vorgang where umsatz_id = $1")
             .bind(u.as_str().unwrap().parse::<Uuid>().unwrap())
@@ -2866,7 +2866,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         &t,
         &m,
         "bank_transaction.assign",
-        json!({ "bank_transaction_id": u["umsatz_ids"][0], "posten": [bank] }),
+        json!({ "bank_transaction_id": u["bank_transaction_ids"][0], "posten": [bank] }),
     )
     .await;
     // rn-15, rn-16: April is transmitted; rn-21: June is freigegeben, not transmitted.
@@ -3283,7 +3283,7 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
         "offen"
     );
     let lebend: i64 = sqlx::query_scalar("select count(*) from zuordnung o where o.umsatz_id::text = $1 and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)")
-        .bind(u["umsatz_ids"][0].as_str().unwrap()).fetch_one(&mut db).await.unwrap();
+        .bind(u["bank_transaction_ids"][0].as_str().unwrap()).fetch_one(&mut db).await.unwrap();
     assert_eq!(lebend, 0, "the Bankumsatz is open again");
     // rn-27: a Folgeregel pays every Posten the Kontierungsregel books.
     let e = i

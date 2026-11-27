@@ -31,7 +31,7 @@
   let busy = $state(false)
   let warnungen = $state<Warnung[]>([])
   const neu = () => (form = { id: '', name: '', iban: '', konto: '1800', anfangssaldo: eingabe(0), eroeffnet_am: heute(), waehrung: 'EUR', anfangssaldo_eur: '' })
-  const aendern = (k: Bankkonto) => (form = { id: k.bank_account_id, name: k.name, iban: k.iban, konto: k.konto, anfangssaldo: eingabe(cent(String(k.anfangssaldo))), eroeffnet_am: k.eroeffnet_am, waehrung: k.waehrung, anfangssaldo_eur: '' })
+  const aendern = (k: Bankkonto) => (form = { id: k.bank_account_id, name: k.name, iban: k.iban, konto: k.konto, anfangssaldo: eingabe(cent(String(k.opening_balance))), eroeffnet_am: k.opened_on, waehrung: k.currency, anfangssaldo_eur: '' })
   async function speichern(e: SubmitEvent) {
     e.preventDefault()
     if (!form) return
@@ -44,7 +44,7 @@
       let r: { warnings?: Warnung[] }
       const w = form.waehrung.trim().toUpperCase() || 'EUR'
       const fremd = w !== 'EUR' && cent(form.anfangssaldo_eur) !== null ? { anfangssaldo_eur: dezimal(cent(form.anfangssaldo_eur) ?? 0) } : {}
-      if (!form.id) r = await command('bank_account.create', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, anfangssaldo: saldo, eroeffnet_am: form.eroeffnet_am, waehrung: w, ...fremd })
+      if (!form.id) r = await command('bank_account.create', { name: form.name.trim(), iban, konto: form.konto.trim() || undefined, opening_balance: saldo, opened_on: form.eroeffnet_am, currency: w, ...fremd })
       else {
         const k = konten.find((x) => x.bank_account_id === form!.id)!
         r = await command('bank_account.update', {
@@ -52,8 +52,8 @@
           name: form.name.trim() !== k.name ? form.name.trim() : undefined,
           iban: iban !== k.iban ? iban : undefined,
           konto: form.konto.trim() !== k.konto ? form.konto.trim() : undefined,
-          anfangssaldo: saldo !== dezimal(cent(String(k.anfangssaldo)) ?? 0) ? saldo : undefined,
-          eroeffnet_am: form.eroeffnet_am !== k.eroeffnet_am ? form.eroeffnet_am : undefined,
+          opening_balance: saldo !== dezimal(cent(String(k.opening_balance)) ?? 0) ? saldo : undefined,
+          opened_on: form.eroeffnet_am !== k.opened_on ? form.eroeffnet_am : undefined,
         })
       }
       toast(t('toast.gespeichert'))
@@ -71,7 +71,7 @@
   let zu = $state(false)
   let am = $state(heute())
   async function schliessenBestaetigt() {
-    await command('bank_account.close', { bank_account_id: schliessen!.bank_account_id, geschlossen_am: am })
+    await command('bank_account.close', { bank_account_id: schliessen!.bank_account_id, closed_on: am })
     toast(t('bank.geschlossen'))
     await laden()
   }
@@ -83,7 +83,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('bank_import.check_balance', { bank_account_id: konto, delivery_id: id, endsaldo: dezimal(cent(endsaldo[id] ?? '') ?? 0) })
+      await command('bank_import.check_balance', { bank_account_id: konto, delivery_id: id, closing_balance: dezimal(cent(endsaldo[id] ?? '') ?? 0) })
       toast(t('bank.geprueft'))
       await laden()
     } catch (err) {
@@ -108,10 +108,10 @@
     {#each konten as k (k.bank_account_id)}
       <li class="konto" data-testid="bankkonto">
         <div>
-          <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.geschlossen_am}{' · '}<span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.geschlossen_am) })}</span>{/if}<br />
+          <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.closed_on}{' · '}<span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.closed_on) })}</span>{/if}<br />
           <span class="mono small">{k.iban}</span><br />
-          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.amount, k.waehrung), datum: datum(k.saldo.date) })}{#if k.euro_saldo != null}{' · '}<span use:tip={t('b6.euro_saldo.tip')}>{t('b6.euro_saldo', { betrag: geld(k.euro_saldo) })}</span>{/if}{#if profilName(k.profile_id)}{' · '}{t('bank.profil', { name: profilName(k.profile_id)! })}{/if}</span>
-          {#each k.saldo_nicht_geprueft as o (o.delivery_id)}
+          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.amount, k.currency), datum: datum(k.saldo.date) })}{#if k.euro_saldo != null}{' · '}<span use:tip={t('b6.euro_saldo.tip')}>{t('b6.euro_saldo', { betrag: geld(k.euro_saldo) })}</span>{/if}{#if profilName(k.profile_id)}{' · '}{t('bank.profil', { name: profilName(k.profile_id)! })}{/if}</span>
+          {#each k.balance_not_checked as o (o.delivery_id)}
             <form class="pruefung" data-testid="saldo-nicht-geprueft" onsubmit={(e) => pruefen(e, k.bank_account_id, o.delivery_id)}>
               <p><span class="mark attn">{t('bank.saldo_nicht_geprueft', { von: datum(o.von ?? ''), bis: datum(o.bis ?? '') })}</span></p>
               <label class="field"><span>{t('bank.endsaldo', { datum: datum(o.bis ?? '') })}</span><input bind:value={endsaldo[o.delivery_id]} inputmode="decimal" required /></label>
@@ -119,7 +119,7 @@
             </form>
           {/each}
         </div>
-        {#if !k.geschlossen_am}
+        {#if !k.closed_on}
           <div class="actions">
             <button type="button" class="link-btn" onclick={() => aendern(k)}>{t('bank.aendern')}<span class="sr"> {k.name}</span></button>
             <button type="button" class="link-btn" onclick={() => ((schliessen = k), (zu = true))}>{t('bank.schliessen')}<span class="sr"> {k.name}</span></button>

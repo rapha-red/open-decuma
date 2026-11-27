@@ -36,7 +36,7 @@
     { key: 'zeile', label: t('eingang.was'), value: (z) => z.zeile },
     { key: 'category', label: t('eingang.kategorie'), combo: true, options: kats.map((k) => [k.schluessel, k.satz] as [string, string]), value: (z) => kat(z.category) },
     { key: 'source', label: t('eingang.quelle'), options: QUELLEN.map((x) => [x, t(`eingang.quelle.${x}` as Key)]), value: (z) => (z.quelle ? t(`eingang.quelle.${z.quelle}` as Key) : '') },
-    { key: 'amount', label: t('eingang.betrag'), sort: true, num: true, value: (z) => geld(z.amount, z.waehrung) },
+    { key: 'amount', label: t('eingang.betrag'), sort: true, num: true, value: (z) => geld(z.amount, z.currency) },
     { key: 'state', label: t('eingang.stand'), sort: true, options: ZUSTAENDE.map((x) => [x, t(`zustand.${x}` as Key)]), value: (z) => t(`zustand.${z.state}` as Key) },
     { key: 'created_at', label: t('eingang.eingegangen'), sort: true, date: true, value: (z) => datum(z.created_at) },
   ])

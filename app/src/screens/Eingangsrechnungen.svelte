@@ -23,7 +23,7 @@
     { key: 'belegdatum', label: t('er.datum'), sort: true, date: true, value: (z) => datum(z.belegdatum) },
     { key: 'check', label: t('er.pruefung'), tip: t('er.pruefung.tip'), options: PRUEFUNG.map((x) => [x, t(`er.pruefung.${x}` as Key)]), value: (z) => t(`er.pruefung.${z.check}` as Key) },
     { key: 'payment', label: t('er.zahlung'), options: ZAHLUNG.map((x) => [x, t(`er.zahlung.${x}` as Key)]), value: (z) => t(`er.zahlung.${z.payment}` as Key) },
-    { key: 'brutto', label: t('er.betrag'), sort: true, num: true, value: (z) => geld(z.brutto, z.waehrung) },
+    { key: 'brutto', label: t('er.betrag'), sort: true, num: true, value: (z) => geld(z.brutto, z.currency) },
   ]
   let reload = $state(0)
   $effect(() => {

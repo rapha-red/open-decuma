@@ -104,7 +104,7 @@
   const kommende = $derived(
     fristen
       .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.state ?? ''))
-      .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis)),
+      .sort((a, b) => a.due_on.localeCompare(b.due_on)),
   )
   /** Passed and still open: the consequence of filing late is said once above the list, not on every row. */
   const verspaetet = $derived(kommende.filter((f) => f.tage < 0 && f.folge && !zeile(f)?.transferticket && zeile(f)?.state !== 'entfaellt'))
@@ -130,7 +130,7 @@
   const sort = $derived(route.query.sort ?? '')
   const SORT: Record<string, (z: Meldungszeile) => string | number> = {
     meldung: (z) => z.von,
-    frist: (z) => z.frist?.abgabe_bis ?? '',
+    frist: (z) => z.frist?.due_on ?? '',
     zustand: (z) => stand(z),
     betrag: (z) => Number(z.amount),
   }
@@ -182,7 +182,7 @@
         {#each gezeigt as f, i (fristKey(f))}
           {@const z = zeile(f)}
           <li data-testid="frist-{fristKey(f)}">
-            <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
+            <div class="wann"><strong>{datum(f.due_on)}</strong><span class="quiet">{wann(f)}</span></div>
             <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.state !== 'uebermittelt' && z.state !== 'entfaellt'}></div>
             <div class="was">
               <div>
@@ -279,7 +279,7 @@
                 {#each zu[j] ? [] : g as z (z.meldung)}
                   <tr data-testid="zeile-{z.meldung}">
                     <td class="first"><a href={`#/steuern/${z.meldung}`}>{z.name}</a></td>
-                    <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist.abgabe_bis) : ''}</td>
+                    <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist.due_on) : ''}</td>
                     <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
                     <td class="num amount" data-label={t('meldungen.betrag')}>{geld(z.amount)}</td>
                     <td class="act">

@@ -1215,13 +1215,21 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         };
         if let Err(e) = crate::erechnung::pruefen(&beleg, syntax) {
             // The payload fields the e-invoice still needs, by the names the check quotes.
-            let felder: Vec<&str> = [("sender.phone", "sender.phone)"), ("sender.email", "email)"), ("sender.iban", "iban)")]
-                .into_iter()
-                .filter(|(_, q)| e.message.contains(&format!("Rechnungsangaben, {q}")))
-                .map(|(f, _)| f)
-                .collect();
+            let felder: Vec<&str> = [
+                ("sender.phone", "sender.phone)"),
+                ("sender.email", "email)"),
+                ("sender.iban", "iban)"),
+            ]
+            .into_iter()
+            .filter(|(_, q)| e.message.contains(&format!("Rechnungsangaben, {q}")))
+            .map(|(f, _)| f)
+            .collect();
             fehlend_.push(FehlendeAngabe {
-                feld: if felder.is_empty() { "e_rechnung".into() } else { felder.join(", ") },
+                feld: if felder.is_empty() {
+                    "e_rechnung".into()
+                } else {
+                    felder.join(", ")
+                },
                 text: e.detail(ctx.sprache).to_string(),
                 next_command: e.next_command().map(Into::into),
             });

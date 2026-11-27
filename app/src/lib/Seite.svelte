@@ -29,19 +29,19 @@
       <p>{k.name}<br />{k.street ?? ''}<br />{[k.postal_code, k.city].filter(Boolean).join(' ')}{#if k.land !== 'DE'}<br />{k.land}{/if}</p>
       <dl>
         <div><dt>{t('seite.nummer')}</dt><dd>{#if r.number}{r.number}{:else}<span class="entwurf">{t('seite.entwurf')}</span>{/if}</dd></div>
-        <div><dt>{t('seite.datum')}</dt><dd>{datum(r.rechnungsdatum) || '–'}</dd></div>
+        <div><dt>{t('seite.datum')}</dt><dd>{datum(r.invoice_date) || '–'}</dd></div>
         {#if r.leistungsdatum}<div><dt>{leistung}</dt><dd>{datum(r.leistungsdatum)}</dd></div>{/if}
-        {#if r.leistungszeitraum}<div><dt>{leistung}</dt><dd>{datum(r.leistungszeitraum.von)} – {datum(r.leistungszeitraum.bis)}</dd></div>{/if}
+        {#if r.supply_period}<div><dt>{leistung}</dt><dd>{datum(r.supply_period.von)} – {datum(r.supply_period.bis)}</dd></div>{/if}
         {#if k.ust_idnr}<div><dt>{t('seite.ustid_kunde')}</dt><dd>{k.ust_idnr}</dd></div>{/if}
       </dl>
     </div>
     <p class="a4-titel">{titel} {r.number ?? ''}</p>
     {#if r.kind === 'anzahlung'}<p>{t(r.service_time_not_agreed ? 'seite.leistung.offen' : 'seite.anzahlung.satz')}</p>{/if}
     {#if r.kind === 'anzahlung' && r.received_on}<p data-testid="erhalten">{t('seite.anzahlung.erhalten', { datum: datum(r.received_on) })}</p>{/if}
-    {#if r.bezug}<p class="a4-bezug" data-testid="bezug">{t(r.kind === 'storno' ? 'seite.bezug.storno' : r.kind === 'berichtigung' ? 'seite.bezug.berichtigung' : 'seite.bezug.korrektur', { nr: r.bezug.number, datum: datum(r.bezug.rechnungsdatum) })}</p>{/if}
+    {#if r.bezug}<p class="a4-bezug" data-testid="bezug">{t(r.kind === 'storno' ? 'seite.bezug.storno' : r.kind === 'berichtigung' ? 'seite.bezug.berichtigung' : 'seite.bezug.korrektur', { nr: r.bezug.number, datum: datum(r.bezug.invoice_date) })}</p>{/if}
     <table>
       <tbody>
-        {#each r.positionen as p (p.pos)}<tr><td>{p.menge} {p.einheit} × {p.name}</td><td>{geld(p.netto)}</td></tr>{/each}
+        {#each r.line_items as p (p.pos)}<tr><td>{p.quantity} {p.unit} × {p.name}</td><td>{geld(p.netto)}</td></tr>{/each}
         <tr class="sub"><td>{t('seite.netto')}</td><td>{geld(r.totals.netto)}</td></tr>
         {#each r.totals.steuer as s (s.satz)}{#if Number(s.satz) > 0}<tr><td>{t('seite.ust', { satz: String(s.satz) })}</td><td>{geld(s.steuer)}</td></tr>{/if}{/each}
         <tr class="tot"><td>{t('seite.summe')}</td><td>{geld(r.totals.brutto)}</td></tr>

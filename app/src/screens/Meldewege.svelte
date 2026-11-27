@@ -59,11 +59,11 @@
       <table aria-label={t('du.benachrichtigungen')}>
         <thead><tr><th scope="col">{t('kn.wann')}</th><th scope="col">{t('kn.email')}</th>{#if mitPush}<th scope="col">{t('kn.push')}</th>{/if}</tr></thead>
         <tbody>
-          {#each e.anlaesse as a (a.anlass)}
+          {#each e.anlaesse as a (a.occasion)}
             <tr>
-              <th scope="row"><span use:tip={t(`nt.anlass.${a.anlass}.tip` as Key)}>{t(`nt.anlass.${a.anlass}` as Key)}</span></th>
-              <td><label class="switch"><input type="checkbox" role="switch" bind:checked={a.email} aria-label={`${t(`nt.anlass.${a.anlass}` as Key)}: ${t('kn.email')}`} /></label></td>
-              {#if mitPush}<td><label class="switch"><input type="checkbox" role="switch" bind:checked={a.push} disabled={stand !== 'erlaubt'} aria-label={`${t(`nt.anlass.${a.anlass}` as Key)}: ${t('kn.push')}`} /></label></td>{/if}
+              <th scope="row"><span use:tip={t(`nt.anlass.${a.occasion}.tip` as Key)}>{t(`nt.anlass.${a.occasion}` as Key)}</span></th>
+              <td><label class="switch"><input type="checkbox" role="switch" bind:checked={a.email} aria-label={`${t(`nt.anlass.${a.occasion}` as Key)}: ${t('kn.email')}`} /></label></td>
+              {#if mitPush}<td><label class="switch"><input type="checkbox" role="switch" bind:checked={a.push} disabled={stand !== 'erlaubt'} aria-label={`${t(`nt.anlass.${a.occasion}` as Key)}: ${t('kn.push')}`} /></label></td>{/if}
             </tr>
           {/each}
         </tbody>

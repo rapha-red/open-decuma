@@ -213,11 +213,11 @@
   // without Beleg is answered in its Abgleich (`bank_transaction.clarify`).
   let grund = $state('')
   const mitGrund = $derived(!!offen?.kind.startsWith('kleinunternehmer_'))
-  const umsatz = $derived(offen?.kind === 'bankumsatz_ohne_beleg' ? (v?.umsatz_id ?? null) : null)
+  const umsatz = $derived(offen?.kind === 'bankumsatz_ohne_beleg' ? (v?.bank_transaction_id ?? null) : null)
   // "Der Beleg folgt" needs no further data: answered right here; the rest is the Abgleich.
   const folgt = () =>
     tun(async () => {
-      await command('bank_transaction.clarify', { umsatz_id: umsatz!, answer: 'beleg_folgt' })
+      await command('bank_transaction.clarify', { bank_transaction_id: umsatz!, answer: 'beleg_folgt' })
       toast(t('toast.beantwortet'))
       zaehlen()
       await laden()
@@ -241,7 +241,7 @@
     })
   const datieren = () =>
     tun(async () => {
-      await command('bank_transaction.set_posting_date', { question_id: offen!.question_id, rows: (offen!.rows ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
+      await command('bank_transaction.set_posting_date', { question_id: offen!.question_id, rows: (offen!.rows ?? []).map((z) => ({ nr: z.nr, posting_date: tage[z.nr] })) })
       zaehlen()
       await laden()
     })
@@ -279,7 +279,7 @@
   const kursEintragen = (e: SubmitEvent) => (
     e.preventDefault(),
     tun(async () => {
-      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, month: offen!.month!, exchange_rate: typedNumber(kurs.kurs), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
+      const r = await command('exchange_rate.record', { currency: offen!.currency!, month: offen!.month!, exchange_rate: typedNumber(kurs.kurs), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
       zaehlen()
       if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
       await laden()
@@ -402,7 +402,7 @@
                 {#each offen.rows ?? [] as z (z.nr)}
                   <li>
                     <fieldset>
-                      <legend>{datum(z.buchungstag ?? '')} · {z.name ?? ''} · {z.verwendungszweck} · <span class="betrag">{geld(String(z.amount))}</span></legend>
+                      <legend>{datum(z.posting_date ?? '')} · {z.name ?? ''} · {z.remittance_info} · <span class="betrag">{geld(String(z.amount))}</span></legend>
                       <label class="check"><input type="radio" name={`vl-${z.nr}`} checked={wahl[z.nr] === true} onchange={() => (wahl[z.nr] = true)} /><span>{t('vorgang.vorgelegt.neu')}</span></label>
                       <label class="check"><input type="radio" name={`vl-${z.nr}`} checked={wahl[z.nr] === false} onchange={() => (wahl[z.nr] = false)} /><span>{t('vorgang.vorgelegt.doppelt')}</span></label>
                     </fieldset>
@@ -420,7 +420,7 @@
                 <ul class="plain" data-testid="ohne-buchungstag">
                   {#each offen.rows ?? [] as z (z.nr)}
                     <li>
-                      <label class="field"><span>{z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.amount))}</span> · {t('vorgang.valuta', { datum: datum(z.valuta ?? '') })}</span><input type="date" bind:value={tage[z.nr]} required /></label>
+                      <label class="field"><span>{z.name ?? z.remittance_info} · <span class="betrag">{geld(String(z.amount))}</span> · {t('vorgang.valuta', { datum: datum(z.value_date ?? '') })}</span><input type="date" bind:value={tage[z.nr]} required /></label>
                     </li>
                   {/each}
                 </ul>
@@ -452,7 +452,7 @@
               <form class="kurs" onsubmit={kursEintragen}>
                 <p class="quiet small">{t('fxq.line')}</p>
                 <div class="satz zwei">
-                  <label class="field"><span>{t('fxq.kurs', { cur: offen.waehrung ?? '' })}</span><input inputmode="decimal" bind:value={kurs.kurs} required /></label>
+                  <label class="field"><span>{t('fxq.kurs', { cur: offen.currency ?? '' })}</span><input inputmode="decimal" bind:value={kurs.kurs} required /></label>
                   <label class="field"><span>{t('fxq.am')}</span><input type="date" bind:value={kurs.am} required /></label>
                 </div>
                 <label class="field"><span>{t('fxq.quelle')}</span><input bind:value={kurs.fundstelle} placeholder={t('fxq.quelle.ph')} required /></label>
@@ -511,7 +511,7 @@
             <p><span class="label"><Glosse text={t('vorgang.rueckfrage')} /></span> {r.question}</p>
             <p>{t('vorgang.deine_antwort', { antwort: antwortText(r) })}</p>
             {#if (r.rows ?? []).some((z) => z.uebernommen != null)}
-              <ul class="plain">{#each r.rows ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · {geld(String(z.amount))} · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
+              <ul class="plain">{#each r.rows ?? [] as z (z.nr)}<li>{datum(z.posting_date ?? '')} · {z.name ?? z.remittance_info} · {geld(String(z.amount))} · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
             {:else if !v.buchungen.length}<p class="quiet">{t('vorgang.antwort.ohne_buchung')}</p>{/if}
           </div>
         {/each}

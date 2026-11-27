@@ -234,7 +234,7 @@ impl I {
                 "umsaetze": zeilen.iter().map(|z| json!({ "posting_date": z.0, "amount": z.1, "name": z.2, "remittance_info": z.3 })).collect::<Vec<_>>() }),
             )
             .await;
-        r["umsatz_ids"]
+        r["bank_transaction_ids"]
             .as_array()
             .unwrap()
             .iter()
@@ -390,21 +390,27 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
             ],
         )
         .await;
-    let a = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] })).await;
+    let a = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await;
     assert_eq!(
         (a["candidates"].as_array().unwrap().len(), a["matches"].as_bool()),
         (1, Some(true)),
         "{a}"
     );
     // The balance after each line: the opening balance 10000.00 and the lines up to it.
-    let nach = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[1] })).await;
+    let nach = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[1] }))
+        .await;
     assert_eq!(
         (a["balance_after"].as_str(), nach["balance_after"].as_str()),
         (Some("8810.00"), Some("8572.00"))
     );
     let p = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
     assert_eq!(p["count"], 2, "{p}");
-    let r = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[1] })).await;
+    let r = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[1] }))
+        .await;
     assert_eq!(
         r["assignments"][0]["eigene_buchung"], false,
         "the hand payment is linked, not booked again"
@@ -554,7 +560,12 @@ async fn two_posten_a_partial_payment_and_loesen() {
         .await;
     assert_eq!((s, r["next_step"].as_str()), (409, Some("Zuordnung lösen")), "{r}");
     let g = i
-        .ok(&t, &m, "bank_transaction.unassign", json!({ "bank_transaction_id": u[0] }))
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[0] }),
+        )
         .await;
     assert_eq!(g["storno_ids"].as_array().unwrap().len(), 1);
     assert_eq!(
@@ -562,7 +573,8 @@ async fn two_posten_a_partial_payment_and_loesen() {
         b("1190.00")
     );
     assert_eq!(
-        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] })).await["state"],
+        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+            .await["state"],
         "offen"
     );
     i.ende().await;
@@ -614,7 +626,8 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
         "{beleg}"
     );
     assert_eq!(
-        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] })).await["state"],
+        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+            .await["state"],
         "zugeordnet"
     );
     i.ende().await;
@@ -963,7 +976,12 @@ async fn loesen_in_a_festgeschriebenen_period() {
     )
     .await;
     let g = i
-        .ok(&t, &m, "bank_transaction.unassign", json!({ "bank_transaction_id": u[0] }))
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[0] }),
+        )
         .await;
     assert_eq!(codes(&g), ["period_already_filed"]);
     assert_eq!(i.q(&t, &m, "filing.get", mel).await["state"], "berichtigung_noetig");
@@ -1778,7 +1796,12 @@ async fn unresolved_bankumsaetze_need_a_reason_at_the_freigabe() {
         .await;
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert_eq!(l["release_missing"]["code"], "bankumsaetze_bestaetigen", "{l}");
-    let (s, r) = freigeben(t.clone(), m.clone(), json!([{ "bank_transaction_id": u[0], "reason": " " }])).await;
+    let (s, r) = freigeben(
+        t.clone(),
+        m.clone(),
+        json!([{ "bank_transaction_id": u[0], "reason": " " }]),
+    )
+    .await;
     assert_eq!(s, 409, "a reason is required: {r}");
     let (s, r) = freigeben(
         t.clone(),
@@ -1881,7 +1904,7 @@ async fn the_end_to_end_reference_matches_before_the_reference_text() {
             &t,
             &m,
             "bank_transaction.get",
-            json!({ "bank_transaction_id": r["umsatz_ids"][0] }),
+            json!({ "bank_transaction_id": r["bank_transaction_ids"][0] }),
         )
         .await;
     let gruende: Vec<&str> = a["candidates"][0]["reasons"]

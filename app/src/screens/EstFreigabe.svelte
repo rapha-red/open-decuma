@@ -120,7 +120,7 @@
         {#if fertig}<div class="fact"><dt><span class="term" use:tip={t('hand.ticket.tip')}>{t('fertig.ticket')}</span></dt><dd class="mono" data-testid="transferticket">{fertig.transferticket}</dd></div>
           <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(fertig.transmitted_on)}</dd></div>{/if}
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{m.weg}</dd></div>
-        {#if m.schaetzung}<div class="fact"><dt>{t(Number(m.schaetzung.erstattung) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</dt><dd><strong>{eur(String(m.schaetzung.erstattung).replace('-', ''))}</strong> <span class="small quiet">{m.schaetzung.notice}</span></dd></div>{/if}
+        {#if m.schaetzung}<div class="fact"><dt>{t(Number(m.schaetzung.refund) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</dt><dd><strong>{eur(String(m.schaetzung.refund).replace('-', ''))}</strong> <span class="small quiet">{m.schaetzung.notice}</span></dd></div>{/if}
       </dl>
       {#if fertig}<section><h2 class="label">{t('ef.weiter')}</h2><p>{fertig.wie_es_weitergeht}</p></section>{/if}
       {#each m.deviations as a (a.schluessel)}<p class="note attn">{t('ef.abweichung', { was: a.schluessel, alt: a.transmitted ?? '', neu: a.berechnet ?? '' })}</p>{/each}
@@ -155,7 +155,7 @@
       <section class="schaetzung">
         <h2 class="label">{t('ef.schaetzung')}</h2>
         {#if m.schaetzung}
-          <p><strong>{eur(String(m.schaetzung.erstattung).replace('-', ''))}</strong> {t(Number(m.schaetzung.erstattung) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</p>
+          <p><strong>{eur(String(m.schaetzung.refund).replace('-', ''))}</strong> {t(Number(m.schaetzung.refund) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</p>
           <p class="small quiet">{m.schaetzung.notice}</p>
         {:else}<p class="small">{t('ef.schaetzung.zurueck')}</p>{/if}
       </section>

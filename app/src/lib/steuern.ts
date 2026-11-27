@@ -35,7 +35,7 @@ export function meldungVon(f: Frist): string | undefined {
   if (f.meldungsart === 'umsatzsteuer_voranmeldung') return 'ustva-' + f.period.kennung
 }
 /** A key unique among the Fristen of every kind. */
-export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.period.kennung}-${f.abgabe_bis}`
+export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.period.kennung}-${f.due_on}`
 
 /** The page of a Frist of the Verwaltung; none for a Meldung. */
 export const fristZiel = (f: Frist) =>

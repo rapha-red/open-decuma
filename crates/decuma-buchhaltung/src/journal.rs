@@ -2254,8 +2254,7 @@ pub struct KontenplanLesen;
 
 impl Command for KontenplanLesen {
     const NAME: &'static str = "chart_of_accounts.get";
-    const DESCRIPTION: &'static str =
-        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown).";
+    const DESCRIPTION: &'static str = "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown).";
     const KIND: Kind = Kind::Query;
     type Payload = KontenplanPayload;
     type Output = Kontenplan;
@@ -2265,9 +2264,14 @@ impl Command for KontenplanLesen {
         let plan = plan(ctx, betrieb, bis, false).await?;
         let salden = salden(ctx, betrieb, None, Some(bis)).await?;
         let mut klassen: BTreeMap<u8, Klasse> = BTreeMap::new();
-        let q = p.query.as_deref().map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty());
+        let q = p
+            .query
+            .as_deref()
+            .map(|q| q.trim().to_lowercase())
+            .filter(|q| !q.is_empty());
         for (_, mut k) in plan.konten {
-            if q.as_deref().is_some_and(|q| !k.nummer.starts_with(q) && !k.bezeichnung.to_lowercase().contains(q))
+            if q.as_deref()
+                .is_some_and(|q| !k.nummer.starts_with(q) && !k.bezeichnung.to_lowercase().contains(q))
                 || p.role.as_deref().is_some_and(|r| k.rolle.as_deref() != Some(r))
             {
                 continue;

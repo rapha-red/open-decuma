@@ -1173,7 +1173,10 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
         .await;
     assert_eq!(codes(&r), ["period_already_filed"], "{r}");
     let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
-    assert_eq!(april["without_buchungen"], true, "the Storno counts in March, not April");
+    assert_eq!(
+        april["without_buchungen"], true,
+        "the Storno counts in March, not April"
+    );
     let l = i.q(&t, &m, "filing.get", mel.clone()).await;
     assert_eq!(
         (
@@ -1690,7 +1693,10 @@ async fn attention_ranks_by_urgency_and_names_the_next_command() {
         ],
         "{a}"
     );
-    assert!(items[0]["person_reason"].as_str().unwrap().contains("Hash") && items[0]["needs_person"] == true, "{a}");
+    assert!(
+        items[0]["person_reason"].as_str().unwrap().contains("Hash") && items[0]["needs_person"] == true,
+        "{a}"
+    );
     assert_eq!(
         (items[2]["amount"].as_str(), items[3]["count"].as_i64()),
         (Some("190.00"), Some(1)),

@@ -23,7 +23,7 @@
   const cols = $derived<Col<Rechnungszeile>[]>([
     { key: 'number', label: t('re.nummer'), sort: true, value: (r) => r.number ?? t('re.ohne_nummer') },
     { key: 'kunde', label: t('re.kunde'), main: false, value: (r) => r.customer + (r.kind !== 'rechnung' ? ` · ${t(`re.art.${r.kind}` as Key)}` : '') },
-    { key: 'rechnungsdatum', label: t('re.datum'), sort: true, date: true, value: (r) => datum(r.rechnungsdatum) },
+    { key: 'rechnungsdatum', label: t('re.datum'), sort: true, date: true, value: (r) => datum(r.invoice_date) },
     { key: 'due_on', label: t('re.faellig'), sort: true, value: (r) => datum(r.due_on) },
     { key: 'state', label: t('re.stand'), options: ZUSTAENDE.map((z) => [z, t(`re.zustand.${z}` as Key)]), value: (r) => t(`re.zustand.${r.state}` as Key) },
     { key: 'customer_id', label: t('re.kunde'), hidden: true, combo: kunden.length > 12, options: kunden.map((k) => [k.business_partner_id, k.name] as [string, string]), value: () => '' },

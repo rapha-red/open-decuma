@@ -787,6 +787,7 @@ pub struct Import {
     pub endsaldo: Option<Saldo>,
     /// The Bankkonto after the import.
     pub saldo: Saldo,
+    #[serde(rename = "bank_transaction_ids", alias = "umsatz_ids")]
     pub umsatz_ids: Vec<Uuid>,
     /// The Rückfragen the import opened.
     #[serde(rename = "question_ids")]
@@ -2030,6 +2031,7 @@ pub struct VorgelegtEntscheidung {
 pub struct VorgelegtEntschieden {
     #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
+    #[serde(rename = "bank_transaction_ids", alias = "umsatz_ids")]
     pub umsatz_ids: Vec<Uuid>,
     /// Further Rückfragen the answer opened (lines still without booking day).
     #[serde(rename = "question_ids")]

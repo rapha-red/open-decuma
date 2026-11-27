@@ -48,7 +48,7 @@
     <ul class="rows meldungen">
       {#each liste as n (n.notification_id)}
         <li class:ungelesen={!n.read} data-testid="benachrichtigung">
-          <span class="status" class:attn={!n.read} use:tip={t(`nt.anlass.${n.anlass}.tip` as Key)}>{t(`nt.anlass.${n.anlass}` as Key)}</span>
+          <span class="status" class:attn={!n.read} use:tip={t(`nt.anlass.${n.occasion}.tip` as Key)}>{t(`nt.anlass.${n.occasion}` as Key)}</span>
           <span class="was"><button type="button" class="link-btn" onclick={() => oeffnen(n)}>{n.text}</button><span class="quiet wann"><span class="sep">&nbsp;·&nbsp;</span>{datum(n.created_at, true)}</span>{#if !n.read}<span class="sr"> ({t('nt.ungelesen')})</span>{/if}</span>
           <button type="button" class="btn" onclick={() => oeffnen(n)}>{t('nt.oeffnen')}<span class="sr"> {n.text}</span></button>
         </li>

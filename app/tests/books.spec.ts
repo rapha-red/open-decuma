@@ -10,7 +10,7 @@ const heute = () => new Date().toLocaleDateString('sv-SE')
 
 /** Two Kategorien of expenses with different rates (19 and 7 percent), from the rule data. */
 async function zweiSaetze(page: Page): Promise<[Kat, string, Kat, string]> {
-  const k: Kat[] = (await api(page.request, 'queries', 'category.list', { date: heute(), direction: 'ausgabe' })).body.eintraege
+  const k: Kat[] = (await api(page.request, 'queries', 'category.list', { date: heute(), direction: 'ausgabe' })).body.entries
   const mit = (p: string) => {
     for (const x of k) for (const s of Object.keys(x.steuerschluessel)) if (Number(s) === Number(p)) return [x, s] as const
     throw new Error(`no Kategorie with ${p} %`)
@@ -192,7 +192,7 @@ test('Beleg in fremder Währung: Beträge in USD, die Währung geht mit der Buch
   await expect(sheet.locator('.summen')).toContainText('100,00 USD')
   const gesendet = page.waitForRequest((r) => r.url().endsWith('/v1/commands/buchung.record'))
   await sheet.getByRole('button', { name: 'Passt, buchen' }).click()
-  expect((await gesendet).postDataJSON().payload.belegdaten.waehrung).toBe('USD')
+  expect((await gesendet).postDataJSON().payload.belegdaten.currency).toBe('USD')
   await keinQuerscrollen(page)
 })
 

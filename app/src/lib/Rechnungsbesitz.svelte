@@ -48,7 +48,7 @@
           <label class="check">
             <input type="checkbox" bind:checked={wahl[b.beleg_id]} />
             <span>
-              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {[b.receipt_asked ? t('besitz.eingang') : '', b.supply_date_proposal ? t('besitz.leistung') : '', b.card_payment_day ? t('besitz.karte') : ''].filter(Boolean).join(', ')} {datum(b.proposal)} · {t('besitz.zeitraum')} {zeitraumName(b.period)}
+              {[b.issuer, b.rechnungsnummer].filter(Boolean).join(' · ')} · {[b.receipt_asked ? t('besitz.eingang') : '', b.supply_date_proposal ? t('besitz.leistung') : '', b.card_payment_day ? t('besitz.karte') : ''].filter(Boolean).join(', ')} {datum(b.proposal)} · {t('besitz.zeitraum')} {zeitraumName(b.period)}
               {#if b.next_step}<br /><span class="quiet small">{b.next_step}</span>{/if}
             </span>
           </label>

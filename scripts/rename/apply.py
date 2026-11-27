@@ -283,8 +283,9 @@ def quoted_all(text):
 
 
 # A field renamed together with its enum values (`seite: soll` -> `side: debit`), where the key and
-# a literal value stand together: quoted keys in Rust, Python and JSON, bare keys in TypeScript and
-# Svelte, and comparisons of a read value. A value held in a variable is left to the compilers.
+# a literal value stand together: quoted keys, and comparisons of a read value (`.side === 'debit'` in
+# TypeScript). Bare keys in TypeScript and values held in variables are left to svelte-check (local
+# state of a screen may keep its own words and map them at the call).
 VALUES = [
     (k, v['key'], v['values'], re.compile(r'''(["'])''' + re.escape(k) + r'''\1(\s*:\s*)(["'])(''' + alt(v['values']) + r''')\3'''),
      re.compile(r'''(?<![A-Za-z0-9_])''' + re.escape(k) + r'''(\s*:\s*)(["'])(''' + alt(v['values']) + r''')\2'''),
@@ -296,8 +297,6 @@ VALUES = [
 def values(rel, t):
     for k, key, vals, quoted, bare, cmp in VALUES:
         t = quoted.sub(lambda m: m.group(1) + key + m.group(1) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
-        if rel.endswith(('.ts', '.svelte')):
-            t = bare.sub(lambda m: key + m.group(1) + m.group(2) + vals[m.group(3)] + m.group(2), t)
         # `.seite == "soll"` in Rust is a field of a Rust value, not of JSON: only `["seite"]` there
         t = cmp.sub(lambda m: m.group(0) if m.group(1).startswith('.') and not rel.endswith(('.ts', '.svelte'))
                     else m.group(1).replace(k, key) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)

@@ -2276,7 +2276,8 @@ pub struct OhneBuchungErledigen;
 
 impl Command for OhneBuchungErledigen {
     const NAME: &'static str = "case.resolve_without_buchung";
-    const DESCRIPTION: &'static str = "Close a case without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.";
+    const DESCRIPTION: &'static str =
+        "Close a case without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ErledigenPayload;
     type Output = VorgangZustand;

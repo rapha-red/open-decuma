@@ -38,7 +38,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('cash_box.create', { name: neu.name.trim(), anfangsbestand: dezimal(cent(neu.anfang) ?? 0), eroeffnet_am: neu.am })
+      await command('cash_box.create', { name: neu.name.trim(), anfangsbestand: dezimal(cent(neu.anfang) ?? 0), opened_on: neu.am })
       await laden()
     } catch (err) {
       error = err
@@ -72,14 +72,14 @@
     }
   }
 
-  let storno = $state<Schemas['Kassenbuch']['eintraege'][number] | null>(null)
+  let storno = $state<Schemas['Kassenbuch']['entries'][number] | null>(null)
   let stornoFrage = $state(false)
   async function stornieren() {
     await command('cash_book.storno', { eintrag_id: storno!.eintrag_id })
     toast(t('kb.storno.done'))
     await laden()
   }
-  const storniert = (id: string) => !!buch?.eintraege.some((x) => x.storno_von === id)
+  const storniert = (id: string) => !!buch?.entries.some((x) => x.storno_von === id)
 
   // Kassensturz: the proposal first, then the entry of the difference.
   const k = $state({ datum: heute(), gezaehlt: '' })
@@ -119,13 +119,13 @@
   {:else if buch}
     <p class="label">{buch.kasse.name}</p>
     <p class="hero-betrag" data-testid="kassenbestand">{geld(buch.endbestand)}</p>
-    <p class="quiet small">{t('kb.anfang')} {geld(buch.kasse.anfangsbestand)} · {datum(buch.kasse.eroeffnet_am)}</p>
+    <p class="quiet small">{t('kb.anfang')} {geld(buch.kasse.anfangsbestand)} · {datum(buch.kasse.opened_on)}</p>
     <p class="actions left"><a class="btn" href="#/ausgaben/kasse/kassensturz">{t('kb.ks')}</a><a class="btn" href="#/eingang/neu">{t('kb.mit_beleg')}</a></p>
     <div class="tabelle-rahmen">
       <table class="kassenbuch">
         <thead><tr><th scope="col" use:tip={t('kb.nr.tip')}>{t('kb.nr')}</th><th scope="col" use:tip={t('kb.datum.tip')}>{t('re.datum')}</th><th scope="col" class="erfasst" use:tip={t('kb.erfasst.tip')}>{t('kb.erfasst')}</th><th scope="col">{t('kb.eintrag')}</th><th scope="col" class="betrag">{t('kb.betrag')}</th><th scope="col" class="betrag">{t('kb.bestand')}</th><th scope="col" class="storno-spalte"><span class="sr">{t('kb.storno')}</span></th></tr></thead>
         <tbody>
-          {#each [...buch.eintraege].reverse() as x (x.eintrag_id)}
+          {#each [...buch.entries].reverse() as x (x.eintrag_id)}
             <tr class:storniert={storniert(x.eintrag_id)} data-testid="kassenbuch-eintrag">
               <td class="mono">{x.number}</td>
               <td>{datum(x.date)}{#if x.spaet}<br /><span class="attn small" use:tip={t('kb.nachgetragen.tip')}>{t('kb.nachgetragen')}</span>{/if}</td>

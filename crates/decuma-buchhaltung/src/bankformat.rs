@@ -193,10 +193,10 @@ impl schemars::JsonSchema for Datumsformat {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Spalten {
-    #[serde(rename = "posting_date", alias = "buchungstag")]
+    #[serde(rename = "posting_date", alias = "posting_date")]
     pub buchungstag: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "value_date", alias = "valuta")]
+    #[serde(rename = "value_date", alias = "value_date")]
     pub valuta: Option<usize>,
     #[serde(rename = "amount")]
     pub betrag: usize,
@@ -208,10 +208,10 @@ pub struct Spalten {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
+    #[serde(rename = "remittance_info", alias = "remittance_info")]
     pub verwendungszweck: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "bank_reference", alias = "bankreferenz")]
+    #[serde(rename = "bank_reference", alias = "bank_reference")]
     pub bankreferenz: Option<usize>,
 }
 

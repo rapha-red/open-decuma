@@ -63,7 +63,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr class="unterzeile"><td colspan="5">{t('kontoblatt.anfang')}</td><td class="betrag">{geld(blatt.anfangssaldo)}</td></tr>
+          <tr class="unterzeile"><td colspan="5">{t('kontoblatt.anfang')}</td><td class="betrag">{geld(blatt.opening_balance)}</td></tr>
           {#each blatt.rows as z, i (i)}
             <tr>
               <td>{datum(z.date)}</td>
@@ -77,7 +77,7 @@
             <tr><td colspan="6" class="quiet">{t('dr.k.none')}</td></tr>
           {/each}
         </tbody>
-        <tfoot><tr class="summe"><td colspan="5">{t('kontoblatt.ende')}</td><td class="betrag" data-testid="endsaldo">{geld(blatt.endsaldo)}</td></tr></tfoot>
+        <tfoot><tr class="summe"><td colspan="5">{t('kontoblatt.ende')}</td><td class="betrag" data-testid="endsaldo">{geld(blatt.closing_balance)}</td></tr></tfoot>
       </table>
     {/if}
   </Sheet>

@@ -34,7 +34,7 @@
           },
           "dauerfristverlaengerung": {
             "default": null,
-            "description": "Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.",
+            "description": "Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets\nit (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).",
             "type": [
               "boolean",
               "null"
@@ -236,7 +236,7 @@
       "AbgangPayload": {
         "additionalProperties": false,
         "properties": {
-          "anlage_id": {
+          "asset_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -266,7 +266,7 @@
           }
         },
         "required": [
-          "anlage_id",
+          "asset_id",
           "date",
           "erloes"
         ],
@@ -368,6 +368,14 @@
             },
             "type": "array"
           },
+          "balance_after": {
+            "description": "The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up\nto it in the order of the bank (booking day, file, position in the file).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "bank_account": {
             "$ref": "#/components/schemas/KontoKurz"
           },
@@ -384,15 +392,15 @@
               "null"
             ]
           },
+          "matches": {
+            "type": "boolean"
+          },
           "offen": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
-          },
-          "passt": {
-            "type": "boolean"
           },
           "question": {
             "anyOf": [
@@ -402,14 +410,6 @@
               {
                 "type": "null"
               }
-            ]
-          },
-          "saldo_danach": {
-            "description": "The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up\nto it in the order of the bank (booking day, file, position in the file).",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
             ]
           },
           "state": {
@@ -425,10 +425,10 @@
           "state",
           "assigned",
           "offen",
-          "passt",
+          "matches",
           "candidates",
           "assignments",
-          "saldo_danach"
+          "balance_after"
         ],
         "type": "object"
       },
@@ -459,6 +459,10 @@
       },
       "AbgleichGeklaert": {
         "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "beleg_id": {
             "format": "uuid",
             "type": [
@@ -476,14 +480,10 @@
           "question_id": {
             "format": "uuid",
             "type": "string"
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "question_id"
         ],
         "type": "object"
@@ -509,6 +509,10 @@
         "properties": {
           "answer": {
             "$ref": "#/components/schemas/Antwort"
+          },
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
           },
           "category": {
             "default": null,
@@ -548,37 +552,44 @@
               "number",
               "null"
             ]
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "answer"
         ],
         "type": "object"
       },
       "AbgleichZugeordnet": {
         "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "buchung_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookedDifference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The difference to the Posten the Buchung booked (an exchange difference, a bank fee, a\nSkonto); none when the payment settles the Posten exactly or the rest stays open."
           },
           "posten": {
             "items": {
               "$ref": "#/components/schemas/PostenStand"
             },
             "type": "array"
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "buchung_id",
           "posten"
         ],
@@ -587,6 +598,10 @@
       "AbgleichZuordnenPayload": {
         "additionalProperties": false,
         "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "difference": {
             "anyOf": [
               {
@@ -629,17 +644,13 @@
               "null"
             ]
           },
-          "umbuchung_umsatz_id": {
+          "transfer_bank_transaction_id": {
             "default": null,
             "format": "uuid",
             "type": [
               "string",
               "null"
             ]
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
           },
           "zahlung_buchung_id": {
             "default": null,
@@ -651,13 +662,17 @@
           }
         },
         "required": [
-          "umsatz_id"
+          "bank_transaction_id"
         ],
         "type": "object"
       },
       "AbgleichenPayload": {
         "additionalProperties": false,
         "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "konto": {
             "default": null,
             "type": [
@@ -684,10 +699,6 @@
           "schluessel": {
             "type": "string"
           },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
-          },
           "year": {
             "format": "int32",
             "type": "integer"
@@ -696,7 +707,7 @@
         "required": [
           "year",
           "schluessel",
-          "umsatz_id"
+          "bank_transaction_id"
         ],
         "type": "object"
       },
@@ -2926,18 +2937,15 @@
       },
       "AnlageAngelegt": {
         "properties": {
-          "anlage_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "anschaffungskosten": {
+          "acquisition_cost": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
           },
-          "behandlung": {
+          "asset_id": {
+            "format": "uuid",
             "type": "string"
           },
           "origin": {
@@ -2950,6 +2958,9 @@
               }
             ]
           },
+          "treatment": {
+            "type": "string"
+          },
           "years": {
             "format": "uint32",
             "minimum": 0,
@@ -2960,9 +2971,9 @@
           }
         },
         "required": [
-          "anlage_id",
-          "behandlung",
-          "anschaffungskosten"
+          "asset_id",
+          "treatment",
+          "acquisition_cost"
         ],
         "type": "object"
       },
@@ -3222,6 +3233,13 @@
               "null"
             ]
           },
+          "acquisition_cost": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "afa_konto": {
             "default": null,
             "description": "The Konto of its Abschreibung (the kind's); none: Abschreibungen auf Sachanlagen.",
@@ -3230,18 +3248,8 @@
               "null"
             ]
           },
-          "anlage_id": {
+          "asset_id": {
             "format": "uuid",
-            "type": "string"
-          },
-          "anschaffungskosten": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "behandlung": {
             "type": "string"
           },
           "buchung_id": {
@@ -3331,6 +3339,9 @@
               "null"
             ]
           },
+          "treatment": {
+            "type": "string"
+          },
           "umgebucht_am": {
             "default": null,
             "description": "Left this position by an Umbuchung on this day (the Anlage im Bau after completion).",
@@ -3367,12 +3378,12 @@
           }
         },
         "required": [
-          "anlage_id",
+          "asset_id",
           "buchung_id",
           "name",
           "konto",
-          "behandlung",
-          "anschaffungskosten",
+          "treatment",
+          "acquisition_cost",
           "lieferung",
           "plan"
         ],
@@ -3494,17 +3505,6 @@
             },
             "type": "array"
           },
-          "freigabe_fehlt": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LstaSchritt"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What keeps the Freigabe, or none."
-          },
           "frist": {
             "description": "Last day for filing and payment (Fristen engine); none where no Fristen rule data cover it.",
             "format": "date",
@@ -3556,6 +3556,17 @@
                 "type": "null"
               }
             ]
+          },
+          "release_missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LstaSchritt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What keeps the Freigabe, or none."
           },
           "rueckfrage_zahl_arbeitnehmer": {
             "anyOf": [
@@ -4455,11 +4466,8 @@
             "$ref": "#/components/schemas/AttentionKind"
           },
           "needs_person": {
-            "description": "Set when only a person takes this step (a program is answered `needs_human`): why.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "A person of the Mandant takes or answers this step (a program is answered `needs_human`\nfor a release, or asks the person before it records an answer that is theirs).",
+            "type": "boolean"
           },
           "next_command": {
             "description": "The Command or query to call next.",
@@ -4471,6 +4479,13 @@
           "overdue": {
             "description": "`due_on` has passed.",
             "type": "boolean"
+          },
+          "person_reason": {
+            "description": "Why a person takes it; none when `needs_person` is false.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reference": {
             "description": "The Meldung (`ustva-2026-01`), the year (`2025`) or the code of a Hinweis it concerns; none\nfor a queue.",
@@ -4509,7 +4524,8 @@
           "kind",
           "text",
           "overdue",
-          "next_command"
+          "next_command",
+          "needs_person"
         ],
         "type": "object"
       },
@@ -4744,7 +4760,7 @@
             "format": "date",
             "type": "string"
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -4753,7 +4769,7 @@
           }
         },
         "required": [
-          "posten_id",
+          "open_item_id",
           "date",
           "reason"
         ],
@@ -4899,7 +4915,7 @@
             "format": "int64",
             "type": "integer"
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           }
@@ -4907,7 +4923,7 @@
         "required": [
           "buchung_id",
           "number",
-          "posten_id"
+          "open_item_id"
         ],
         "type": "object"
       },
@@ -5201,17 +5217,17 @@
       "AusstellenPayload": {
         "additionalProperties": false,
         "properties": {
-          "invoice_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "rechnungsdatum": {
+          "invoice_date": {
             "default": null,
             "format": "date",
             "type": [
               "string",
               "null"
             ]
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "type": "string"
           },
           "unrelated_anzahlungen": {
             "default": false,
@@ -5582,7 +5598,7 @@
               "number"
             ]
           },
-          "bankreferenz": {
+          "bank_reference": {
             "type": [
               "string",
               "null"
@@ -5712,14 +5728,6 @@
       },
       "Bankkonto": {
         "properties": {
-          "anfangssaldo": {
-            "description": "The balance at the start of `eroeffnet_am`.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "anfangssaldo_eur": {
             "description": "An account in another currency: the euro value of the opening balance.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -5729,6 +5737,13 @@
               "null"
             ]
           },
+          "balance_not_checked": {
+            "description": "Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance\nis entered (bank_import.check_balance).",
+            "items": {
+              "$ref": "#/components/schemas/OffeneSaldenpruefung"
+            },
+            "type": "array"
+          },
           "bank_account_id": {
             "format": "uuid",
             "type": "string"
@@ -5737,8 +5752,15 @@
             "format": "uuid",
             "type": "string"
           },
-          "eroeffnet_am": {
+          "closed_on": {
             "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "description": "The currency the account is kept in (ISO 4217); balances and lines in it, each line also in\neuro.",
             "type": "string"
           },
           "euro_saldo": {
@@ -5747,13 +5769,6 @@
             "type": [
               "string",
               "number",
-              "null"
-            ]
-          },
-          "geschlossen_am": {
-            "format": "date",
-            "type": [
-              "string",
               "null"
             ]
           },
@@ -5767,6 +5782,18 @@
           "name": {
             "type": "string"
           },
+          "opened_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "opening_balance": {
+            "description": "The balance at the start of `eroeffnet_am`.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "profile_id": {
             "description": "The mapping profile remembered for CSV files.",
             "format": "uuid",
@@ -5778,17 +5805,6 @@
           "saldo": {
             "$ref": "#/components/schemas/Saldo",
             "description": "After the last Bankumsatz held (its booking day), else the opening balance."
-          },
-          "saldo_nicht_geprueft": {
-            "description": "Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance\nis entered (bank_import.check_balance).",
-            "items": {
-              "$ref": "#/components/schemas/OffeneSaldenpruefung"
-            },
-            "type": "array"
-          },
-          "waehrung": {
-            "description": "The currency the account is kept in (ISO 4217); balances and lines in it, each line also in\neuro.",
-            "type": "string"
           }
         },
         "required": [
@@ -5797,39 +5813,20 @@
           "name",
           "iban",
           "konto",
-          "anfangssaldo",
-          "eroeffnet_am",
+          "opening_balance",
+          "opened_on",
           "saldo",
-          "saldo_nicht_geprueft",
-          "waehrung"
+          "balance_not_checked",
+          "currency"
         ],
         "type": "object"
       },
       "BankkontoAenderung": {
         "additionalProperties": false,
         "properties": {
-          "anfangssaldo": {
-            "default": null,
-            "description": "Only while no Bankumsatz exists.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number",
-              "null"
-            ]
-          },
           "bank_account_id": {
             "format": "uuid",
             "type": "string"
-          },
-          "eroeffnet_am": {
-            "default": null,
-            "description": "Only while no Bankumsatz exists.",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "iban": {
             "default": null,
@@ -5849,6 +5846,25 @@
             "default": null,
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "opened_on": {
+            "default": null,
+            "description": "Only while no Bankumsatz exists.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opening_balance": {
+            "default": null,
+            "description": "Only while no Bankumsatz exists.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
               "null"
             ]
           },
@@ -5869,14 +5885,6 @@
       "BankkontoNeu": {
         "additionalProperties": false,
         "properties": {
-          "anfangssaldo": {
-            "description": "The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of\nthe day before).",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "anfangssaldo_eur": {
             "default": null,
             "description": "An account in another currency with an opening balance: its euro value (as booked on the\nKonto at the opening).",
@@ -5895,10 +5903,13 @@
               "null"
             ]
           },
-          "eroeffnet_am": {
-            "description": "The first day Decuma holds the statements of this account for: Bankumsätze start on it and\nnone before it can be imported. Not the day the bank opened the account; when the books start\nmid-year, the day of the first statement line kept here.",
-            "format": "date",
-            "type": "string"
+          "currency": {
+            "default": null,
+            "description": "The currency the account is kept in (ISO 4217), default EUR.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iban": {
             "type": "string"
@@ -5914,20 +5925,25 @@
           "name": {
             "type": "string"
           },
-          "waehrung": {
-            "default": null,
-            "description": "The currency the account is kept in (ISO 4217), default EUR.",
+          "opened_on": {
+            "description": "The first day Decuma holds the statements of this account for: Bankumsätze start on it and\nnone before it can be imported. Not the day the bank opened the account; when the books start\nmid-year, the day of the first statement line kept here.",
+            "format": "date",
+            "type": "string"
+          },
+          "opening_balance": {
+            "description": "The balance on the bank statement at the start of `eroeffnet_am` (the closing balance of\nthe day before).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
-              "null"
+              "number"
             ]
           }
         },
         "required": [
           "name",
           "iban",
-          "anfangssaldo",
-          "eroeffnet_am"
+          "opening_balance",
+          "opened_on"
         ],
         "type": "object"
       },
@@ -5970,18 +5986,18 @@
             "format": "uuid",
             "type": "string"
           },
-          "bankreferenz": {
+          "bank_reference": {
             "type": [
               "string",
               "null"
             ]
           },
-          "beleg_id": {
+          "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
           },
-          "buchungstag": {
-            "format": "date",
+          "beleg_id": {
+            "format": "uuid",
             "type": "string"
           },
           "delivery_id": {
@@ -6036,30 +6052,30 @@
             "format": "int32",
             "type": "integer"
           },
-          "umsatz_id": {
-            "format": "uuid",
+          "posting_date": {
+            "format": "date",
             "type": "string"
           },
-          "valuta": {
+          "remittance_info": {
+            "type": "string"
+          },
+          "value_date": {
             "format": "date",
             "type": [
               "string",
               "null"
             ]
-          },
-          "verwendungszweck": {
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "bank_account_id",
           "delivery_id",
           "beleg_id",
           "position",
-          "buchungstag",
+          "posting_date",
           "amount",
-          "verwendungszweck"
+          "remittance_info"
         ],
         "type": "object"
       },
@@ -6824,29 +6840,6 @@
         "additionalProperties": false,
         "description": "The Belegdaten as a person or a caller types them.",
         "properties": {
-          "aussteller": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "aussteller_anschrift": {
-            "default": null,
-            "description": "Invoice datum: full address of the issuer.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "aussteller_steuernummer": {
-            "default": null,
-            "description": "Invoice datum: the issuer's Steuernummer.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "belegart": {
             "anyOf": [
               {
@@ -6876,6 +6869,14 @@
               "null"
             ]
           },
+          "currency": {
+            "default": null,
+            "description": "ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line\nwith the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "empfaenger": {
             "default": null,
             "description": "Invoice datum: the recipient's name.",
@@ -6884,9 +6885,24 @@
               "null"
             ]
           },
-          "empfaenger_anschrift": {
+          "issuer": {
             "default": null,
-            "description": "Invoice datum: the recipient's address.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer_postal_address": {
+            "default": null,
+            "description": "Invoice datum: full address of the issuer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer_steuernummer": {
+            "default": null,
+            "description": "Invoice datum: the issuer's Steuernummer.",
             "type": [
               "string",
               "null"
@@ -6932,6 +6948,14 @@
               "null"
             ]
           },
+          "recipient_postal_address": {
+            "default": null,
+            "description": "Invoice datum: the recipient's address.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rows": {
             "default": [],
             "items": {
@@ -6950,14 +6974,6 @@
             ],
             "default": null,
             "description": "The agreed cash discount of the invoice (Zahlungsbedingung)."
-          },
-          "waehrung": {
-            "default": null,
-            "description": "ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line\nwith the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "type": "object"
@@ -7074,12 +7090,6 @@
               "null"
             ]
           },
-          "aussteller": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -7136,6 +7146,12 @@
             "format": "date-time",
             "type": "string"
           },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "next_steps": {
             "description": "For ohne_buchung: buchen, zuordnen, nicht_relevant.",
             "items": {
@@ -7184,9 +7200,6 @@
       },
       "Benachrichtigung": {
         "properties": {
-          "anlass": {
-            "type": "string"
-          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -7201,6 +7214,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "occasion": {
+            "type": "string"
+          },
           "read": {
             "type": "boolean"
           },
@@ -7210,7 +7226,7 @@
         },
         "required": [
           "notification_id",
-          "anlass",
+          "occasion",
           "text",
           "created_at",
           "read"
@@ -7381,10 +7397,6 @@
       },
       "Bereitschaft": {
         "properties": {
-          "abzugeben": {
-            "description": "Whether the Mandant files it at all.",
-            "type": "boolean"
-          },
           "meldung": {
             "description": "The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss.",
             "type": "string"
@@ -7394,6 +7406,13 @@
               "$ref": "#/components/schemas/Fehlend"
             },
             "type": "array"
+          },
+          "next_command": {
+            "description": "The Command that takes the first missing value.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "next_step": {
             "description": "One sentence: the first missing value, or that nothing is missing.",
@@ -7408,11 +7427,15 @@
               "string",
               "null"
             ]
+          },
+          "to_file": {
+            "description": "Whether the Mandant files it at all.",
+            "type": "boolean"
           }
         },
         "required": [
           "meldung",
-          "abzugeben",
+          "to_file",
           "ready",
           "missing",
           "next_step"
@@ -8644,10 +8667,10 @@
       "Bewirtung": {
         "additionalProperties": false,
         "properties": {
-          "anlass": {
+          "occasion": {
             "type": "string"
           },
-          "teilnehmer": {
+          "participants": {
             "items": {
               "type": "string"
             },
@@ -8655,8 +8678,8 @@
           }
         },
         "required": [
-          "anlass",
-          "teilnehmer"
+          "occasion",
+          "participants"
         ],
         "type": "object"
       },
@@ -8853,14 +8876,7 @@
       },
       "Blatt": {
         "properties": {
-          "anfangssaldo": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "endsaldo": {
+          "closing_balance": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -8869,6 +8885,13 @@
           },
           "konto": {
             "$ref": "#/components/schemas/Konto"
+          },
+          "opening_balance": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
           },
           "rows": {
             "items": {
@@ -8879,9 +8902,9 @@
         },
         "required": [
           "konto",
-          "anfangssaldo",
+          "opening_balance",
           "rows",
-          "endsaldo"
+          "closing_balance"
         ],
         "type": "object"
       },
@@ -8984,6 +9007,30 @@
           "haben",
           "saldo",
           "beleg_ids"
+        ],
+        "type": "object"
+      },
+      "BookedDifference": {
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AbgleichDifferenz"
+          },
+          "konto": {
+            "description": "The Konto of the difference (the first line booked for it).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "amount",
+          "konto"
         ],
         "type": "object"
       },
@@ -9279,14 +9326,14 @@
           "konto": {
             "type": "string"
           },
-          "seite": {
-            "description": "\"soll\" or \"haben\".",
-            "type": "string"
+          "side": {
+            "$ref": "#/components/schemas/Side",
+            "description": "debit or credit (stored as soll or haben)."
           }
         },
         "required": [
           "konto",
-          "seite",
+          "side",
           "amount"
         ],
         "type": "object"
@@ -9376,7 +9423,7 @@
               }
             ]
           },
-          "seite": {
+          "side": {
             "$ref": "#/components/schemas/Seite"
           },
           "steuerschluessel": {
@@ -9396,7 +9443,7 @@
         "required": [
           "pos",
           "konto",
-          "seite",
+          "side",
           "amount",
           "bei_zahlung"
         ],
@@ -9969,12 +10016,7 @@
             "format": "uuid",
             "type": "string"
           },
-          "content": {
-            "contentEncoding": "base64",
-            "description": "The file, base64. Not written to the Command-Log.",
-            "type": "string"
-          },
-          "endsaldo": {
+          "closing_balance": {
             "default": null,
             "description": "For a CSV file without a balance column: the closing balance of the statement, which\ncompletes the balance check at once (a file that does not lead to it is refused).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -9984,7 +10026,12 @@
               "null"
             ]
           },
-          "kodierung": {
+          "content": {
+            "contentEncoding": "base64",
+            "description": "The file, base64. Not written to the Command-Log.",
+            "type": "string"
+          },
+          "encoding": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Kodierung"
@@ -10225,20 +10272,20 @@
       "Datierung": {
         "additionalProperties": false,
         "properties": {
-          "buchungstag": {
-            "description": "A day of the statement, from the day after its opening balance to its closing balance.",
-            "format": "date",
-            "type": "string"
-          },
           "nr": {
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "posting_date": {
+            "description": "A day of the statement, from the day after its opening balance to its closing balance.",
+            "format": "date",
+            "type": "string"
           }
         },
         "required": [
           "nr",
-          "buchungstag"
+          "posting_date"
         ],
         "type": "object"
       },
@@ -11325,6 +11372,13 @@
             },
             "type": "array"
           },
+          "currency": {
+            "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nexchange_rate.record and this rueckfrage_id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "type": "string"
           },
@@ -11362,13 +11416,6 @@
           "state": {
             "description": "offen, beantwortet or zurueckgezogen.",
             "type": "string"
-          },
-          "waehrung": {
-            "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nexchange_rate.record and this rueckfrage_id.",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -11546,20 +11593,23 @@
             "description": "ok, fehlgeschlagen, nicht_geprueft.",
             "type": "string"
           },
+          "currency": {
+            "type": "string"
+          },
           "ohne_belegdaten": {
             "description": "A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its\ntext stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.",
             "type": "boolean"
           },
-          "payment": {
-            "description": "offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).",
-            "type": "string"
-          },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": [
               "string",
               "null"
             ]
+          },
+          "payment": {
+            "description": "offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).",
+            "type": "string"
           },
           "question_open": {
             "type": "boolean"
@@ -11588,9 +11638,6 @@
               "null"
             ]
           },
-          "waehrung": {
-            "type": "string"
-          },
           "wartet_auf_berichtigung": {
             "description": "Booked without Vorsteuer, waiting for the corrected invoice: what is missing.",
             "type": [
@@ -11601,7 +11648,7 @@
         },
         "required": [
           "state",
-          "waehrung",
+          "currency",
           "payment",
           "check",
           "question_open",
@@ -11611,12 +11658,12 @@
       },
       "Eingeladen": {
         "properties": {
-          "invitation_id": {
-            "format": "uuid",
+          "expires_at": {
+            "format": "date-time",
             "type": "string"
           },
-          "laeuft_ab_am": {
-            "format": "date-time",
+          "invitation_id": {
+            "format": "uuid",
             "type": "string"
           },
           "link": {
@@ -11631,7 +11678,7 @@
         "required": [
           "invitation_id",
           "link",
-          "laeuft_ab_am",
+          "expires_at",
           "per_mail"
         ],
         "type": "object"
@@ -11878,12 +11925,12 @@
             "description": "The invited address, prefilled and fixed in sign-in and registration.",
             "type": "string"
           },
-          "kind": {
-            "$ref": "#/components/schemas/Zugriffsart"
-          },
-          "laeuft_ab_am": {
+          "expires_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Zugriffsart"
           },
           "mandant_anzeigename": {
             "type": "string"
@@ -11903,7 +11950,7 @@
           "email",
           "permissions",
           "kind",
-          "laeuft_ab_am"
+          "expires_at"
         ],
         "type": "object"
       },
@@ -13102,10 +13149,14 @@
       "Erfassung": {
         "additionalProperties": false,
         "properties": {
-          "auf_berichtigung_warten": {
-            "default": false,
-            "description": "The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked\nwithout Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked \"wartet auf\nberichtigte Rechnung\" until incoming_invoice.receive_amendment.",
-            "type": "boolean"
+          "amendment_received_on": {
+            "default": null,
+            "description": "Set by incoming_invoice.receive_amendment when the correction does not work back: the\nday it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "beleg_id": {
             "default": null,
@@ -13118,15 +13169,6 @@
           },
           "belegdaten": {
             "$ref": "#/components/schemas/BelegdatenEingabe"
-          },
-          "berichtigung_zugang": {
-            "default": null,
-            "description": "Set by incoming_invoice.receive_amendment when the correction does not work back: the\nday it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "betrieb_id": {
             "default": null,
@@ -13198,18 +13240,6 @@
             ],
             "default": null
           },
-          "erstattet": {
-            "default": null,
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "erstattung": {
-            "default": false,
-            "description": "Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has\nthe opposite sign.",
-            "type": "boolean"
-          },
           "gesellschafter_id": {
             "default": null,
             "description": "Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to \"Wird\nder Betrag erstattet?\" (false: Einlage; true is refused).",
@@ -13267,6 +13297,18 @@
               "null"
             ]
           },
+          "refund": {
+            "default": false,
+            "description": "Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has\nthe opposite sign.",
+            "type": "boolean"
+          },
+          "refunded": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "refunded_on": {
             "default": null,
             "description": "With `erstattung`: the day the money went back, which decides the period of the change of\nthe base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.",
@@ -13282,6 +13324,11 @@
               "string",
               "null"
             ]
+          },
+          "wait_for_amendment": {
+            "default": false,
+            "description": "The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked\nwithout Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked \"wartet auf\nberichtigte Rechnung\" until incoming_invoice.receive_amendment.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -13755,13 +13802,13 @@
             "description": "Verbindlichkeit: the person confirms that the supplier waived the rest.",
             "type": "boolean"
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "posten_id",
+          "open_item_id",
           "date"
         ],
         "type": "object"
@@ -14011,13 +14058,13 @@
           "konto": {
             "type": "string"
           },
-          "seite": {
+          "side": {
             "$ref": "#/components/schemas/Seite"
           }
         },
         "required": [
           "konto",
-          "seite",
+          "side",
           "amount"
         ],
         "type": "object"
@@ -14805,16 +14852,6 @@
             },
             "type": "array"
           },
-          "freigabe_fehlt": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EstMeldungSchritt"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "haftung": {
             "type": [
               "string",
@@ -14843,6 +14880,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EstFreigabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release_missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstMeldungSchritt"
               },
               {
                 "type": "null"
@@ -15543,6 +15590,13 @@
           "feld": {
             "type": "string"
           },
+          "next_command": {
+            "description": "The Command that takes it, where one does.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "text": {
             "type": "string"
           }
@@ -15795,7 +15849,7 @@
       "FertigstellenPayload": {
         "additionalProperties": false,
         "properties": {
-          "anlage_id": {
+          "asset_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -15857,7 +15911,7 @@
           }
         },
         "required": [
-          "anlage_id",
+          "asset_id",
           "date",
           "kind"
         ],
@@ -16155,6 +16209,24 @@
         ],
         "type": "object"
       },
+      "FilingGetPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "meldung": {
+            "description": "ustva-2026-12 or ustva-2026-Q4.",
+            "type": "string"
+          },
+          "only_nonzero": {
+            "default": false,
+            "description": "Only the Kennzahlen with a value (exact or reported); the hash and the checks still cover all.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "meldung"
+        ],
+        "type": "object"
+      },
       "FinanzamtVazNotice": {
         "additionalProperties": false,
         "properties": {
@@ -16448,21 +16520,6 @@
         "additionalProperties": false,
         "description": "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung (§ 14\nAbs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG). A statement the contract does not show stays empty.",
         "properties": {
-          "aussteller_anschrift": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "aussteller_steuernummer": {
-            "default": null,
-            "description": "The Lieferant's Steuernummer or USt-IdNr..",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "empfaenger": {
             "default": null,
             "type": [
@@ -16470,8 +16527,16 @@
               "null"
             ]
           },
-          "empfaenger_anschrift": {
+          "issuer_postal_address": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer_steuernummer": {
+            "default": null,
+            "description": "The Lieferant's Steuernummer or USt-IdNr..",
             "type": [
               "string",
               "null"
@@ -16488,6 +16553,13 @@
           "rechnungsnummer": {
             "default": null,
             "description": "The contract's unique number (contract, object or tenant number).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient_postal_address": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -16558,12 +16630,12 @@
           "angaben": {
             "$ref": "#/components/schemas/FixkostenAngaben",
             "default": {
-              "aussteller_anschrift": null,
-              "aussteller_steuernummer": null,
               "empfaenger": null,
-              "empfaenger_anschrift": null,
+              "issuer_postal_address": null,
+              "issuer_steuernummer": null,
               "leistung": null,
-              "rechnungsnummer": null
+              "rechnungsnummer": null,
+              "recipient_postal_address": null
             },
             "description": "What else the contract states, with the fields of an Eingangsrechnung."
           },
@@ -16928,9 +17000,6 @@
       },
       "FormularKennzahl": {
         "properties": {
-          "einheit": {
-            "type": "string"
-          },
           "kennzahl": {
             "type": [
               "string",
@@ -16958,6 +17027,9 @@
           "schluessel": {
             "type": "string"
           },
+          "unit": {
+            "type": "string"
+          },
           "zeile": {
             "format": "uint32",
             "minimum": 0,
@@ -16968,7 +17040,7 @@
           "schluessel",
           "zeile",
           "kind",
-          "einheit",
+          "unit",
           "label",
           "name",
           "quelle"
@@ -17399,6 +17471,9 @@
               "number"
             ]
           },
+          "currency": {
+            "type": "string"
+          },
           "exchange_rate": {
             "description": "Units of the currency per euro.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -17414,13 +17489,10 @@
           "kurstag": {
             "format": "date",
             "type": "string"
-          },
-          "waehrung": {
-            "type": "string"
           }
         },
         "required": [
-          "waehrung",
+          "currency",
           "amount",
           "exchange_rate",
           "kursquelle",
@@ -17430,11 +17502,6 @@
       },
       "Frist": {
         "properties": {
-          "abgabe_bis": {
-            "description": "Last day for filing, after the shift.",
-            "format": "date",
-            "type": "string"
-          },
           "anlagen": {
             "description": "The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.",
             "items": {
@@ -17466,6 +17533,11 @@
           },
           "dauerfristverlaengerung": {
             "type": "boolean"
+          },
+          "due_on": {
+            "description": "Last day for filing, after the shift.",
+            "format": "date",
+            "type": "string"
           },
           "feiertagspruefung": {
             "$ref": "#/components/schemas/Feiertagspruefung"
@@ -17508,10 +17580,17 @@
           "period": {
             "$ref": "#/components/schemas/ZeitraumInfo"
           },
+          "postponed": {
+            "description": "The days the end of the filing Frist moved past.",
+            "items": {
+              "$ref": "#/components/schemas/Verschiebung"
+            },
+            "type": "array"
+          },
           "quelle_url": {
             "type": "string"
           },
-          "schonfrist_bis": {
+          "schonfrist_until": {
             "description": "The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no\nSäumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.",
             "format": "date",
             "type": [
@@ -17523,21 +17602,14 @@
             "description": "Days from today to `abgabe_bis`, negative when passed.",
             "format": "int64",
             "type": "integer"
-          },
-          "verschoben": {
-            "description": "The days the end of the filing Frist moved past.",
-            "items": {
-              "$ref": "#/components/schemas/Verschiebung"
-            },
-            "type": "array"
           }
         },
         "required": [
           "meldungsart",
           "period",
           "dauerfristverlaengerung",
-          "abgabe_bis",
-          "verschoben",
+          "due_on",
+          "postponed",
           "feiertagspruefung",
           "notice",
           "lage",
@@ -17784,6 +17856,10 @@
       },
       "Geloest": {
         "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "posten": {
             "items": {
               "format": "uuid",
@@ -17797,14 +17873,10 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "storno_ids",
           "posten"
         ],
@@ -17883,7 +17955,17 @@
             "format": "date-time",
             "type": "string"
           },
-          "e_rechnung": {
+          "customer_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kundenart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "e_invoice": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EFormat"
@@ -17899,16 +17981,6 @@
             "type": [
               "string",
               "null"
-            ]
-          },
-          "kundenart": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Kundenart"
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "land": {
@@ -18023,7 +18095,18 @@
               "null"
             ]
           },
-          "e_rechnung": {
+          "customer_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kundenart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "e_invoice": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EFormat"
@@ -18040,17 +18123,6 @@
               "string",
               "null"
             ]
-          },
-          "kundenart": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Kundenart"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
           },
           "land": {
             "default": null,
@@ -19589,30 +19661,22 @@
       },
       "Import": {
         "properties": {
-          "anfangssaldo": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Saldo"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`)."
-          },
           "bank_account_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "bank_transaction_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
           },
           "beleg_id": {
             "format": "uuid",
             "type": "string"
           },
-          "delivery_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "endsaldo": {
+          "closing_balance": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Saldo"
@@ -19623,9 +19687,24 @@
             ],
             "description": "As the file states it."
           },
+          "delivery_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "format": {
             "description": "camt.053.001.08, mt940, csv or api.",
             "type": "string"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Saldo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`)."
           },
           "question_ids": {
             "description": "The Rückfragen the import opened.",
@@ -19635,32 +19714,25 @@
             },
             "type": "array"
           },
-          "saldo": {
-            "$ref": "#/components/schemas/Saldo",
-            "description": "The Bankkonto after the import."
-          },
-          "umsatz_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "zeilen_bekannt": {
+          "rows_known": {
             "format": "uint",
             "minimum": 0,
             "type": "integer"
           },
-          "zeilen_neu": {
+          "rows_new": {
             "format": "uint",
             "minimum": 0,
             "type": "integer"
           },
-          "zeilen_vorgelegt": {
+          "rows_presented": {
             "description": "Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "saldo": {
+            "$ref": "#/components/schemas/Saldo",
+            "description": "The Bankkonto after the import."
           }
         },
         "required": [
@@ -19668,11 +19740,11 @@
           "beleg_id",
           "bank_account_id",
           "format",
-          "zeilen_neu",
-          "zeilen_bekannt",
-          "zeilen_vorgelegt",
+          "rows_new",
+          "rows_known",
+          "rows_presented",
           "saldo",
-          "umsatz_ids",
+          "bank_transaction_ids",
           "question_ids"
         ],
         "type": "object"
@@ -19696,7 +19768,7 @@
             "description": "The CSV file, base64 (not written to the Command-Log).",
             "type": "string"
           },
-          "kundenart": {
+          "customer_kind": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Kundenart"
@@ -20753,7 +20825,7 @@
             "$ref": "#/components/schemas/AngabenPayload",
             "description": "The amounts answered for the year before."
           },
-          "eintraege": {
+          "entries": {
             "items": {
               "$ref": "#/components/schemas/KalenderEintrag"
             },
@@ -20766,7 +20838,7 @@
         },
         "required": [
           "year",
-          "eintraege",
+          "entries",
           "angaben",
           "angaben_vorjahr"
         ],
@@ -20853,18 +20925,18 @@
       "Kanaele": {
         "additionalProperties": false,
         "properties": {
-          "anlass": {
-            "type": "string"
-          },
           "email": {
             "type": "boolean"
+          },
+          "occasion": {
+            "type": "string"
           },
           "push": {
             "type": "boolean"
           }
         },
         "required": [
-          "anlass",
+          "occasion",
           "email",
           "push"
         ],
@@ -20884,6 +20956,13 @@
             "type": [
               "string",
               "number"
+            ]
+          },
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "buchung_id": {
@@ -20909,10 +20988,10 @@
               "null"
             ]
           },
-          "passt": {
+          "matches": {
             "type": "boolean"
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": [
               "string",
@@ -20927,13 +21006,6 @@
           },
           "text": {
             "type": "string"
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -20942,7 +21014,7 @@
           "text",
           "amount",
           "reasons",
-          "passt"
+          "matches"
         ],
         "type": "object"
       },
@@ -21019,10 +21091,6 @@
               "number"
             ]
           },
-          "eroeffnet_am": {
-            "format": "date",
-            "type": "string"
-          },
           "kasse_id": {
             "format": "uuid",
             "type": "string"
@@ -21032,6 +21100,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "opened_on": {
+            "format": "date",
+            "type": "string"
           }
         },
         "required": [
@@ -21039,7 +21111,7 @@
           "name",
           "konto",
           "anfangsbestand",
-          "eroeffnet_am",
+          "opened_on",
           "bestand"
         ],
         "type": "object"
@@ -21168,10 +21240,6 @@
               "null"
             ]
           },
-          "eroeffnet_am": {
-            "format": "date",
-            "type": "string"
-          },
           "konto": {
             "default": null,
             "description": "The Konto of the Kasse (default the Kasse Konto of the Kontenplan, SKR04 1600; a further Kasse needs an own Konto of kind aktiv).",
@@ -21182,12 +21250,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "opened_on": {
+            "format": "date",
+            "type": "string"
           }
         },
         "required": [
           "name",
           "anfangsbestand",
-          "eroeffnet_am"
+          "opened_on"
         ],
         "type": "object"
       },
@@ -21200,18 +21272,18 @@
               "number"
             ]
           },
-          "eintraege": {
-            "items": {
-              "$ref": "#/components/schemas/KasseEintrag"
-            },
-            "type": "array"
-          },
           "endbestand": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/KasseEintrag"
+            },
+            "type": "array"
           },
           "kasse": {
             "$ref": "#/components/schemas/Kasse"
@@ -21220,7 +21292,7 @@
         "required": [
           "kasse",
           "anfangsbestand",
-          "eintraege",
+          "entries",
           "endbestand"
         ],
         "type": "object"
@@ -21492,9 +21564,6 @@
               "number"
             ]
           },
-          "einheit": {
-            "type": "string"
-          },
           "exakt": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -21536,6 +21605,9 @@
           "schluessel": {
             "type": "string"
           },
+          "unit": {
+            "type": "string"
+          },
           "zeile": {
             "format": "uint32",
             "minimum": 0,
@@ -21549,7 +21621,7 @@
           "label",
           "name",
           "quelle",
-          "einheit",
+          "unit",
           "exakt",
           "gemeldet",
           "difference",
@@ -21835,6 +21907,22 @@
             "default": null,
             "description": "Balances up to this day (default today).",
             "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "default": null,
+            "description": "Only Konten whose number starts with it or whose name contains it (any case).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "default": null,
+            "description": "Only Konten of this role (`vorsteuer`, `bank`, ...).",
             "type": [
               "string",
               "null"
@@ -22689,6 +22777,9 @@
       "Kurs": {
         "description": "A rate found for a currency and month.",
         "properties": {
+          "currency": {
+            "type": "string"
+          },
           "exchange_rate": {
             "description": "Units of the currency per euro.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -22720,13 +22811,10 @@
               "string",
               "null"
             ]
-          },
-          "waehrung": {
-            "type": "string"
           }
         },
         "required": [
-          "waehrung",
+          "currency",
           "month",
           "exchange_rate",
           "quelle",
@@ -22778,6 +22866,9 @@
       "KursEingabe": {
         "additionalProperties": false,
         "properties": {
+          "currency": {
+            "type": "string"
+          },
           "exchange_rate": {
             "description": "Units of the currency per euro, as the official publication states it.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -22806,13 +22897,10 @@
           "veroeffentlicht_am": {
             "format": "date",
             "type": "string"
-          },
-          "waehrung": {
-            "type": "string"
           }
         },
         "required": [
-          "waehrung",
+          "currency",
           "month",
           "exchange_rate",
           "veroeffentlicht_am",
@@ -22829,6 +22917,9 @@
               "null"
             ]
           },
+          "currency": {
+            "type": "string"
+          },
           "exchange_rate": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -22838,13 +22929,10 @@
           },
           "month": {
             "type": "string"
-          },
-          "waehrung": {
-            "type": "string"
           }
         },
         "required": [
-          "waehrung",
+          "currency",
           "month",
           "exchange_rate"
         ],
@@ -22853,7 +22941,7 @@
       "KursListePayload": {
         "additionalProperties": false,
         "properties": {
-          "waehrung": {
+          "currency": {
             "default": null,
             "type": [
               "string",
@@ -22972,14 +23060,14 @@
       "Lieferung": {
         "additionalProperties": false,
         "properties": {
-          "anfangssaldo": {
-            "$ref": "#/components/schemas/Saldo"
-          },
           "bank_account_id": {
             "format": "uuid",
             "type": "string"
           },
-          "endsaldo": {
+          "closing_balance": {
+            "$ref": "#/components/schemas/Saldo"
+          },
+          "opening_balance": {
             "$ref": "#/components/schemas/Saldo"
           },
           "umsaetze": {
@@ -22991,8 +23079,8 @@
         },
         "required": [
           "bank_account_id",
-          "anfangssaldo",
-          "endsaldo",
+          "opening_balance",
+          "closing_balance",
           "umsaetze"
         ],
         "type": "object"
@@ -24530,14 +24618,14 @@
             "description": "Why, with the next step.",
             "type": "string"
           },
-          "schluessel": {
-            "type": "string"
-          },
-          "verwendungszweck": {
+          "remittance_info": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "schluessel": {
+            "type": "string"
           }
         },
         "required": [
@@ -24602,14 +24690,14 @@
             "format": "uuid",
             "type": "string"
           },
-          "buchungstag": {
+          "posting_date": {
             "format": "date",
             "type": "string"
           }
         },
         "required": [
           "bank_transaction_id",
-          "buchungstag"
+          "posting_date"
         ],
         "type": "object"
       },
@@ -24901,6 +24989,13 @@
               }
             ]
           },
+          "remittance_info": {
+            "description": "The proposed purpose; the transfer file takes another one per item.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rule": {
             "description": "The rule behind the day, in words with its norm.",
             "type": "string"
@@ -24908,13 +25003,6 @@
           "schluessel": {
             "description": "Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,\n`beitraege-<Einzugsstelle>`.",
             "type": "string"
-          },
-          "verwendungszweck": {
-            "description": "The proposed purpose; the transfer file takes another one per item.",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -26938,17 +27026,17 @@
       "MarkPayoutPayload": {
         "additionalProperties": false,
         "properties": {
-          "payment_provider_id": {
+          "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
           },
-          "umsatz_id": {
+          "payment_provider_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "payment_provider_id"
         ],
         "type": "object"
@@ -27020,16 +27108,6 @@
           "formular": {
             "$ref": "#/components/schemas/Formular"
           },
-          "freigabe_fehlt": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MeldungSchritt"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "frist": {
             "anyOf": [
               {
@@ -27067,21 +27145,18 @@
             },
             "type": "array"
           },
-          "offene_bankumsaetze": {
+          "open_bank_transactions": {
             "description": "Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe.",
             "items": {
               "$ref": "#/components/schemas/OffenerBankumsatz"
             },
             "type": "array"
           },
-          "offene_vorgaenge": {
+          "open_cases": {
             "items": {
               "$ref": "#/components/schemas/OffenerVorgang"
             },
             "type": "array"
-          },
-          "ohne_buchungen": {
-            "type": "boolean"
           },
           "organkreis": {
             "type": "string"
@@ -27093,6 +27168,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Freigabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release_missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeldungSchritt"
               },
               {
                 "type": "null"
@@ -27146,6 +27231,9 @@
               "$ref": "#/components/schemas/MeldungWeg"
             },
             "type": "array"
+          },
+          "without_buchungen": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -27165,14 +27253,14 @@
           "stand_hash",
           "formular",
           "rules",
-          "offene_vorgaenge",
-          "offene_bankumsaetze",
+          "open_cases",
+          "open_bank_transactions",
           "versions",
           "deviations",
           "organkreis",
           "wege",
           "next_step",
-          "ohne_buchungen",
+          "without_buchungen",
           "notices"
         ],
         "type": "object"
@@ -28308,7 +28396,7 @@
       },
       "NaechsteFrist": {
         "properties": {
-          "abgabe_bis": {
+          "due_on": {
             "format": "date",
             "type": "string"
           },
@@ -28322,7 +28410,7 @@
         "required": [
           "meldung",
           "name",
-          "abgabe_bis"
+          "due_on"
         ],
         "type": "object"
       },
@@ -28519,7 +28607,7 @@
       "NutzungsdauerAendern": {
         "additionalProperties": false,
         "properties": {
-          "anlage_id": {
+          "asset_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -28536,7 +28624,7 @@
           }
         },
         "required": [
-          "anlage_id",
+          "asset_id",
           "years",
           "origin",
           "rationale"
@@ -28669,12 +28757,6 @@
       "Offener": {
         "description": "One Beleg whose day of receipt decides its period.",
         "properties": {
-          "aussteller": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -28695,6 +28777,12 @@
             "description": "The day the Beleg came into Decuma.",
             "format": "date",
             "type": "string"
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "leistungsdatum": {
             "format": "date",
@@ -28764,12 +28852,12 @@
               "number"
             ]
           },
-          "buchungstag": {
-            "format": "date",
+          "bank_transaction_id": {
+            "format": "uuid",
             "type": "string"
           },
-          "umsatz_id": {
-            "format": "uuid",
+          "posting_date": {
+            "format": "date",
             "type": "string"
           },
           "zeile": {
@@ -28777,8 +28865,8 @@
           }
         },
         "required": [
-          "umsatz_id",
-          "buchungstag",
+          "bank_transaction_id",
+          "posting_date",
           "amount",
           "zeile"
         ],
@@ -28881,6 +28969,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "open_item_id": {
+            "description": "The buchung_id of the Buchung that created it.",
+            "format": "uuid",
+            "type": "string"
+          },
           "paid": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -28893,11 +28986,6 @@
               "$ref": "#/components/schemas/Zahlung"
             },
             "type": "array"
-          },
-          "posten_id": {
-            "description": "The buchung_id of the Buchung that created it.",
-            "format": "uuid",
-            "type": "string"
           },
           "rechnungsnummer": {
             "type": [
@@ -28924,7 +29012,7 @@
           }
         },
         "required": [
-          "posten_id",
+          "open_item_id",
           "kind",
           "buchung_id",
           "number",
@@ -29083,17 +29171,17 @@
       "OhneBankumsatz": {
         "additionalProperties": false,
         "properties": {
-          "reason": {
-            "description": "Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).",
+          "bank_transaction_id": {
+            "format": "uuid",
             "type": "string"
           },
-          "umsatz_id": {
-            "format": "uuid",
+          "reason": {
+            "description": "Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).",
             "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "reason"
         ],
         "type": "object"
@@ -29400,7 +29488,17 @@
             "format": "date-time",
             "type": "string"
           },
-          "e_rechnung": {
+          "customer_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kundenart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "e_invoice": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EFormat"
@@ -29423,16 +29521,6 @@
               "$ref": "#/components/schemas/Rechnungszeile"
             },
             "type": "array"
-          },
-          "kundenart": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Kundenart"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "land": {
             "type": "string"
@@ -29754,6 +29842,10 @@
       },
       "PayoutMarked": {
         "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "payment_provider_id": {
             "format": "uuid",
             "type": "string"
@@ -29765,14 +29857,10 @@
               "string",
               "null"
             ]
-          },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "payment_provider_id"
         ],
         "type": "object"
@@ -30144,24 +30232,18 @@
       },
       "Position": {
         "properties": {
-          "behandlung": {
-            "type": "string"
-          },
           "category": {
             "type": "string"
           },
-          "einheit": {
+          "name": {
             "type": "string"
           },
-          "menge": {
+          "net_price": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
-          },
-          "name": {
-            "type": "string"
           },
           "netto": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -30175,18 +30257,18 @@
             "minimum": 0,
             "type": "integer"
           },
-          "preis_netto": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "produkt_id": {
+          "product_id": {
             "format": "uuid",
             "type": [
               "string",
               "null"
+            ]
+          },
+          "quantity": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
             ]
           },
           "steuersatz": {
@@ -30198,19 +30280,25 @@
           },
           "steuerschluessel": {
             "type": "string"
+          },
+          "treatment": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
           }
         },
         "required": [
           "pos",
           "name",
-          "menge",
-          "einheit",
-          "preis_netto",
+          "quantity",
+          "unit",
+          "net_price",
           "netto",
           "category",
           "steuersatz",
           "steuerschluessel",
-          "behandlung"
+          "treatment"
         ],
         "type": "object"
       },
@@ -30224,21 +30312,6 @@
               "null"
             ]
           },
-          "einheit": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "menge": {
-            "default": "1",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "name": {
             "default": null,
             "type": [
@@ -30246,7 +30319,7 @@
               "null"
             ]
           },
-          "preis_netto": {
+          "net_price": {
             "default": null,
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -30255,12 +30328,20 @@
               "null"
             ]
           },
-          "produkt_id": {
+          "product_id": {
             "default": null,
             "format": "uuid",
             "type": [
               "string",
               "null"
+            ]
+          },
+          "quantity": {
+            "default": "1",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
             ]
           },
           "steuersatz": {
@@ -30269,6 +30350,13 @@
             "type": [
               "string",
               "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "default": null,
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -30319,26 +30407,26 @@
               "null"
             ]
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "posten_id"
+          "open_item_id"
         ],
         "type": "object"
       },
       "PostenId": {
         "additionalProperties": false,
         "properties": {
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "posten_id"
+          "open_item_id"
         ],
         "type": "object"
       },
@@ -30433,7 +30521,7 @@
               "number"
             ]
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -30446,7 +30534,7 @@
           }
         },
         "required": [
-          "posten_id",
+          "open_item_id",
           "amount",
           "remainder"
         ],
@@ -30770,6 +30858,13 @@
             "description": "What to do next.",
             "type": "string"
           },
+          "retry_payload": {
+            "description": "Fields that complete the refused call when the refusal carries a proposal: merged into its payload, the same call goes through.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "status": {
             "type": "integer"
           },
@@ -30810,23 +30905,20 @@
               "null"
             ]
           },
-          "einheit": {
-            "type": "string"
-          },
           "kind": {
             "$ref": "#/components/schemas/ProduktArt"
           },
           "name": {
             "type": "string"
           },
-          "preis_netto": {
+          "net_price": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
           },
-          "produkt_id": {
+          "product_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -30837,13 +30929,16 @@
               "number",
               "null"
             ]
+          },
+          "unit": {
+            "type": "string"
           }
         },
         "required": [
-          "produkt_id",
+          "product_id",
           "name",
-          "einheit",
-          "preis_netto",
+          "unit",
+          "net_price",
           "category",
           "kind",
           "created_at"
@@ -30874,13 +30969,6 @@
               "null"
             ]
           },
-          "einheit": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "kind": {
             "anyOf": [
               {
@@ -30899,7 +30987,7 @@
               "null"
             ]
           },
-          "preis_netto": {
+          "net_price": {
             "default": null,
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -30908,7 +30996,7 @@
               "null"
             ]
           },
-          "produkt_id": {
+          "product_id": {
             "default": null,
             "description": "Only for product.update.",
             "format": "uuid",
@@ -30925,6 +31013,13 @@
               "number",
               "null"
             ]
+          },
+          "unit": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -30932,13 +31027,13 @@
       "ProduktId": {
         "additionalProperties": false,
         "properties": {
-          "produkt_id": {
+          "product_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "produkt_id"
+          "product_id"
         ],
         "type": "object"
       },
@@ -30964,14 +31059,14 @@
             "minLength": 1,
             "type": "string"
           },
+          "encoding": {
+            "$ref": "#/components/schemas/Kodierung"
+          },
           "fusszeilen": {
             "default": 0,
             "format": "uint",
             "minimum": 0,
             "type": "integer"
-          },
-          "kodierung": {
-            "$ref": "#/components/schemas/Kodierung"
           },
           "kopfzeilen": {
             "format": "uint",
@@ -31011,7 +31106,7 @@
         },
         "required": [
           "trennzeichen",
-          "kodierung",
+          "encoding",
           "kopfzeilen",
           "datumsformat",
           "dezimaltrenner",
@@ -31614,6 +31709,13 @@
               "null"
             ]
           },
+          "effective_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "eigene_nummer": {
             "type": "boolean"
           },
@@ -31633,6 +31735,13 @@
           "format": {
             "$ref": "#/components/schemas/EFormat",
             "description": "pdf, zugferd or xrechnung: the file issued (for an Entwurf: the file it would get)."
+          },
+          "invoice_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "invoice_id": {
             "format": "uuid",
@@ -31662,15 +31771,11 @@
               "null"
             ]
           },
-          "leistungszeitraum": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Leistungszeitraum"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "line_items": {
+            "items": {
+              "$ref": "#/components/schemas/Position"
+            },
+            "type": "array"
           },
           "missing": {
             "items": {
@@ -31700,24 +31805,18 @@
               "number"
             ]
           },
+          "open_item_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paid": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
-            ]
-          },
-          "positionen": {
-            "items": {
-              "$ref": "#/components/schemas/Position"
-            },
-            "type": "array"
-          },
-          "posten_id": {
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
             ]
           },
           "quelle": {
@@ -31741,13 +31840,6 @@
             ]
           },
           "received_on": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "rechnungsdatum": {
             "format": "date",
             "type": [
               "string",
@@ -31791,6 +31883,16 @@
               "null"
             ]
           },
+          "supply_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Leistungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "teilleistungen": {
             "type": "boolean"
           },
@@ -31809,13 +31911,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "wirksam_am": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "zahlungstermin_vereinbart": {
             "type": "boolean"
@@ -31836,7 +31931,7 @@
           "eigene_nummer",
           "customer",
           "sender",
-          "positionen",
+          "line_items",
           "totals",
           "notices",
           "offen",
@@ -31860,17 +31955,17 @@
       "RechnungBezug": {
         "description": "The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it.",
         "properties": {
-          "number": {
+          "invoice_date": {
+            "format": "date",
             "type": "string"
           },
-          "rechnungsdatum": {
-            "format": "date",
+          "number": {
             "type": "string"
           }
         },
         "required": [
           "number",
-          "rechnungsdatum"
+          "invoice_date"
         ],
         "type": "object"
       },
@@ -31950,18 +32045,7 @@
               "null"
             ]
           },
-          "leistungszeitraum": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Leistungszeitraum"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "positionen": {
+          "line_items": {
             "items": {
               "$ref": "#/components/schemas/PositionEingabe"
             },
@@ -31988,6 +32072,17 @@
             "default": false,
             "description": "anzahlung: the time of the supply is not agreed yet (Abschnitt 14.8 Abs. 4 UStAE).",
             "type": "boolean"
+          },
+          "supply_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Leistungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "teilleistungen": {
             "default": false,
@@ -32018,7 +32113,7 @@
         },
         "required": [
           "customer_id",
-          "positionen"
+          "line_items"
         ],
         "type": "object"
       },
@@ -32052,6 +32147,10 @@
               "null"
             ]
           },
+          "invoice_date": {
+            "format": "date",
+            "type": "string"
+          },
           "leistungsdatum": {
             "default": null,
             "format": "date",
@@ -32060,16 +32159,15 @@
               "null"
             ]
           },
-          "leistungszeitraum": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Leistungszeitraum"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+          "line_items": {
+            "default": null,
+            "items": {
+              "$ref": "#/components/schemas/PositionEingabe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "netto": {
             "default": null,
@@ -32094,16 +32192,6 @@
               "null"
             ]
           },
-          "positionen": {
-            "default": null,
-            "items": {
-              "$ref": "#/components/schemas/PositionEingabe"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "quelle": {
             "default": null,
             "description": "The source system (\"Shop\"); default hochgeladen (an own Rechnung uploaded).",
@@ -32111,10 +32199,6 @@
               "string",
               "null"
             ]
-          },
-          "rechnungsdatum": {
-            "format": "date",
-            "type": "string"
           },
           "steuersatz": {
             "default": null,
@@ -32124,6 +32208,17 @@
               "number",
               "null"
             ]
+          },
+          "supply_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Leistungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "text": {
             "default": null,
@@ -32136,7 +32231,7 @@
         "required": [
           "customer_id",
           "number",
-          "rechnungsdatum"
+          "invoice_date"
         ],
         "type": "object"
       },
@@ -32546,6 +32641,13 @@
               "null"
             ]
           },
+          "invoice_date": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "invoice_id": {
             "format": "uuid",
             "type": "string"
@@ -32574,13 +32676,6 @@
             ]
           },
           "quelle": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "rechnungsdatum": {
-            "format": "date",
             "type": [
               "string",
               "null"
@@ -33528,19 +33623,19 @@
             "format": "uuid",
             "type": "string"
           },
-          "offen": {
-            "description": "Still unbooked.",
+          "matches": {
+            "description": "The Regel as it now stands matches it.",
             "type": "boolean"
           },
-          "passt": {
-            "description": "The Regel as it now stands matches it.",
+          "offen": {
+            "description": "Still unbooked.",
             "type": "boolean"
           }
         },
         "required": [
           "case_id",
           "offen",
-          "passt"
+          "matches"
         ],
         "type": "object"
       },
@@ -33867,24 +33962,24 @@
             "format": "uuid",
             "type": "string"
           },
-          "delivery_id": {
-            "description": "The import without balances (`saldo_nicht_geprueft` of the Bankkonto).",
-            "format": "uuid",
-            "type": "string"
-          },
-          "endsaldo": {
+          "closing_balance": {
             "description": "The closing balance the bank statement states for the file's last booking day.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
+          },
+          "delivery_id": {
+            "description": "The import without balances (`saldo_nicht_geprueft` of the Bankkonto).",
+            "format": "uuid",
+            "type": "string"
           }
         },
         "required": [
           "bank_account_id",
           "delivery_id",
-          "endsaldo"
+          "closing_balance"
         ],
         "type": "object"
       },
@@ -33944,13 +34039,6 @@
       },
       "Schaetzung": {
         "properties": {
-          "erstattung": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "festzusetzende_einkommensteuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -33969,6 +34057,13 @@
           "notice": {
             "type": "string"
           },
+          "refund": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "solidaritaetszuschlag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -33980,7 +34075,7 @@
         "required": [
           "festzusetzende_einkommensteuer",
           "solidaritaetszuschlag",
-          "erstattung",
+          "refund",
           "notice"
         ],
         "type": "object"
@@ -33992,14 +34087,14 @@
             "format": "uuid",
             "type": "string"
           },
-          "geschlossen_am": {
+          "closed_on": {
             "format": "date",
             "type": "string"
           }
         },
         "required": [
           "bank_account_id",
-          "geschlossen_am"
+          "closed_on"
         ],
         "type": "object"
       },
@@ -34062,11 +34157,18 @@
         ]
       },
       "Seite": {
-        "enum": [
-          "soll",
-          "haben"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "const": "debit",
+            "description": "Soll.",
+            "type": "string"
+          },
+          {
+            "const": "credit",
+            "description": "Haben.",
+            "type": "string"
+          }
+        ]
       },
       "SeiteInfo": {
         "properties": {
@@ -34154,6 +34256,12 @@
               "null"
             ]
           },
+          "line_items": {
+            "items": {
+              "$ref": "#/components/schemas/PositionEingabe"
+            },
+            "type": "array"
+          },
           "naechste_termine": {
             "items": {
               "format": "date",
@@ -34177,12 +34285,6 @@
               "string",
               "null"
             ]
-          },
-          "positionen": {
-            "items": {
-              "$ref": "#/components/schemas/PositionEingabe"
-            },
-            "type": "array"
           },
           "recurring_invoice_id": {
             "format": "uuid",
@@ -34213,7 +34315,7 @@
           "betrieb_id",
           "customer_id",
           "customer",
-          "positionen",
+          "line_items",
           "intervall",
           "erster_lauf",
           "ausstellen",
@@ -34295,7 +34397,7 @@
               "null"
             ]
           },
-          "positionen": {
+          "line_items": {
             "default": null,
             "items": {
               "$ref": "#/components/schemas/PositionEingabe"
@@ -34412,6 +34514,14 @@
         ],
         "type": "object"
       },
+      "Side": {
+        "description": "The schema of the field: debit or credit.",
+        "enum": [
+          "debit",
+          "credit"
+        ],
+        "type": "string"
+      },
       "Sitz": {
         "enum": [
           "inland",
@@ -34448,7 +34558,7 @@
           "diese": {
             "type": "boolean"
           },
-          "laeuft_ab_am": {
+          "expires_at": {
             "format": "date-time",
             "type": "string"
           },
@@ -34460,7 +34570,7 @@
         "required": [
           "session_id",
           "created_at",
-          "laeuft_ab_am",
+          "expires_at",
           "diese"
         ],
         "type": "object"
@@ -34471,7 +34581,7 @@
             "format": "uuid",
             "type": "string"
           },
-          "laeuft_ab_am": {
+          "expires_at": {
             "format": "date-time",
             "type": "string"
           },
@@ -34488,7 +34598,7 @@
           "account_id",
           "session_id",
           "token",
-          "laeuft_ab_am"
+          "expires_at"
         ],
         "type": "object"
       },
@@ -34664,18 +34774,13 @@
             "minimum": 0,
             "type": "integer"
           },
-          "bankreferenz": {
+          "bank_reference": {
             "format": "uint",
             "minimum": 0,
             "type": [
               "integer",
               "null"
             ]
-          },
-          "buchungstag": {
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
           },
           "iban": {
             "format": "uint",
@@ -34693,6 +34798,19 @@
               "null"
             ]
           },
+          "posting_date": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "remittance_info": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "saldo": {
             "description": "The balance after the line; without it the import cannot check the balances of the file.",
             "format": "uint",
@@ -34702,15 +34820,7 @@
               "null"
             ]
           },
-          "valuta": {
-            "format": "uint",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "verwendungszweck": {
+          "value_date": {
             "format": "uint",
             "minimum": 0,
             "type": [
@@ -34720,7 +34830,7 @@
           }
         },
         "required": [
-          "buchungstag",
+          "posting_date",
           "amount"
         ],
         "type": "object"
@@ -37311,6 +37421,13 @@
           "email": {
             "type": "string"
           },
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -37318,13 +37435,6 @@
           "kind": {
             "description": "inhaber, teammitglied, berater or einladung.",
             "type": "string"
-          },
-          "laeuft_ab_am": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "name": {
             "type": "string"
@@ -37853,13 +37963,13 @@
             "format": "int64",
             "type": "integer"
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "posten_id",
+          "open_item_id",
           "buchung_id",
           "number",
           "konto",
@@ -37939,17 +38049,17 @@
       },
       "UmsatzBuchung": {
         "properties": {
-          "buchung_id": {
+          "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
           },
-          "umsatz_id": {
+          "buchung_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "buchung_id"
         ],
         "type": "object"
@@ -37965,16 +38075,12 @@
               "number"
             ]
           },
-          "bankreferenz": {
+          "bank_reference": {
             "default": null,
             "type": [
               "string",
               "null"
             ]
-          },
-          "buchungstag": {
-            "format": "date",
-            "type": "string"
           },
           "ende_zu_ende_referenz": {
             "default": null,
@@ -37998,16 +38104,20 @@
               "null"
             ]
           },
-          "valuta": {
-            "default": null,
+          "posting_date": {
             "format": "date",
+            "type": "string"
+          },
+          "remittance_info": {
+            "default": null,
             "type": [
               "string",
               "null"
             ]
           },
-          "verwendungszweck": {
+          "value_date": {
             "default": null,
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -38015,7 +38125,7 @@
           }
         },
         "required": [
-          "buchungstag",
+          "posting_date",
           "amount"
         ],
         "type": "object"
@@ -38023,26 +38133,26 @@
       "UmsatzId": {
         "additionalProperties": false,
         "properties": {
-          "umsatz_id": {
+          "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "umsatz_id"
+          "bank_transaction_id"
         ],
         "type": "object"
       },
       "UmsatzPayload": {
         "additionalProperties": false,
         "properties": {
-          "umsatz_id": {
+          "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "umsatz_id"
+          "bank_transaction_id"
         ],
         "type": "object"
       },
@@ -38089,27 +38199,27 @@
             },
             "type": "array"
           },
-          "summe_ausgang": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "summe_eingang": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "total": {
             "description": "Rows after the filters.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
           },
+          "total_incoming": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "total_open": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "total_outgoing": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -38123,8 +38233,8 @@
           "all",
           "page",
           "per_page",
-          "summe_eingang",
-          "summe_ausgang",
+          "total_incoming",
+          "total_outgoing",
           "total_open"
         ],
         "type": "object"
@@ -38188,18 +38298,18 @@
             "format": "uuid",
             "type": "string"
           },
-          "bankreferenz": {
+          "bank_reference": {
             "type": [
               "string",
               "null"
             ]
           },
-          "beleg_id": {
+          "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
           },
-          "buchungstag": {
-            "format": "date",
+          "beleg_id": {
+            "format": "uuid",
             "type": "string"
           },
           "case_id": {
@@ -38249,6 +38359,9 @@
               "null"
             ]
           },
+          "matches": {
+            "type": "boolean"
+          },
           "name": {
             "description": "Of the other side.",
             "type": [
@@ -38256,45 +38369,42 @@
               "null"
             ]
           },
-          "passt": {
-            "type": "boolean"
-          },
           "position": {
             "description": "The line's place in its file.",
             "format": "int32",
             "type": "integer"
           },
+          "posting_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "remittance_info": {
+            "type": "string"
+          },
           "state": {
             "description": "offen, zugeordnet, rueckfrage.",
             "type": "string"
           },
-          "umsatz_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "valuta": {
+          "value_date": {
             "format": "date",
             "type": [
               "string",
               "null"
             ]
-          },
-          "verwendungszweck": {
-            "type": "string"
           }
         },
         "required": [
-          "umsatz_id",
+          "bank_transaction_id",
           "bank_account_id",
           "delivery_id",
           "beleg_id",
           "position",
-          "buchungstag",
+          "posting_date",
           "amount",
-          "verwendungszweck",
+          "remittance_info",
           "state",
           "assigned",
-          "passt"
+          "matches"
         ],
         "type": "object"
       },
@@ -38815,7 +38925,7 @@
               "null"
             ]
           },
-          "format_gueltig": {
+          "format_valid": {
             "default": null,
             "description": "The offline format check against the table per member state (no check digit exists).",
             "type": [
@@ -39103,13 +39213,13 @@
             "format": "date",
             "type": "string"
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "posten_id",
+          "open_item_id",
           "date"
         ],
         "type": "object"
@@ -39777,6 +39887,14 @@
               "null"
             ]
           },
+          "bank_transaction_id": {
+            "description": "The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "belege": {
             "description": "Its Belege, and further Belege of its Buchungen.",
             "items": {
@@ -39848,14 +39966,6 @@
           },
           "umrechnung": {
             "description": "The conversion of its current Buchung from a foreign currency, else null."
-          },
-          "umsatz_id": {
-            "description": "The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.",
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -39932,6 +40042,13 @@
             "type": "string"
           },
           "created_by": true,
+          "currency": {
+            "description": "ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "next_step": {
             "$ref": "#/components/schemas/EingangSchritt"
           },
@@ -39947,13 +40064,6 @@
           },
           "state": {
             "type": "string"
-          },
-          "waehrung": {
-            "description": "ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "zeile": {
             "description": "One line: Aussteller and Belegdatum, or the day the Beleg arrived.",
@@ -39996,6 +40106,13 @@
       },
       "VorgelegtEntschieden": {
         "properties": {
+          "bank_transaction_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "question_id": {
             "format": "uuid",
             "type": "string"
@@ -40007,18 +40124,11 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "umsatz_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
           }
         },
         "required": [
           "question_id",
-          "umsatz_ids",
+          "bank_transaction_ids",
           "question_ids"
         ],
         "type": "object"
@@ -40033,15 +40143,7 @@
               "number"
             ]
           },
-          "bankreferenz": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "buchungstag": {
-            "description": "None: the file names none (the value date is a hint only).",
-            "format": "date",
+          "bank_reference": {
             "type": [
               "string",
               "null"
@@ -40084,6 +40186,17 @@
             "format": "int32",
             "type": "integer"
           },
+          "posting_date": {
+            "description": "None: the file names none (the value date is a hint only).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remittance_info": {
+            "type": "string"
+          },
           "uebernommen": {
             "default": null,
             "description": "After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as\nread already; None while open.",
@@ -40092,22 +40205,19 @@
               "null"
             ]
           },
-          "valuta": {
+          "value_date": {
             "format": "date",
             "type": [
               "string",
               "null"
             ]
-          },
-          "verwendungszweck": {
-            "type": "string"
           }
         },
         "required": [
           "nr",
           "position",
           "amount",
-          "verwendungszweck"
+          "remittance_info"
         ],
         "type": "object"
       },
@@ -40611,6 +40721,14 @@
           "code": {
             "description": "Stable code, named in the ticket that introduces the warning.",
             "type": "string"
+          },
+          "next_command": {
+            "default": null,
+            "description": "The Command the warning names as the way to act on it, whatever the language of the text.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "type": "string"
@@ -41349,6 +41467,14 @@
               "null"
             ]
           },
+          "bank_transaction_ids": {
+            "description": "The Bankumsätze linked to the payment Buchung.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "buchung_id": {
             "description": "The payment Buchung.",
             "format": "uuid",
@@ -41370,14 +41496,6 @@
             "description": "Its Buchung was reversed; it no longer counts.",
             "type": "boolean"
           },
-          "umsatz_ids": {
-            "description": "The Bankumsätze linked to the payment Buchung.",
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "type": "array"
-          },
           "weg": {
             "type": "string"
           }
@@ -41389,7 +41507,7 @@
           "date",
           "amount",
           "weg",
-          "umsatz_ids",
+          "bank_transaction_ids",
           "storniert"
         ],
         "type": "object"
@@ -41438,13 +41556,6 @@
             "default": null,
             "description": "`skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,\npaid within their period; the Posten is settled and the Skonto booked with its tax."
           },
-          "erstattet": {
-            "default": null,
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "gesellschafter_id": {
             "default": null,
             "description": "Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to \"Wird der Betrag\nerstattet?\" (false: Einlage; true is refused).",
@@ -41459,6 +41570,13 @@
               "$ref": "#/components/schemas/PostenBetrag"
             },
             "type": "array"
+          },
+          "refunded": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "text": {
             "default": null,
@@ -41705,6 +41823,10 @@
               "null"
             ]
           },
+          "remittance_info": {
+            "description": "Steuernummer, Steuerart and period, as every transfer needs them.",
+            "type": "string"
+          },
           "schluessel": {
             "description": "Stable key of the row, to record it as paid.",
             "type": "string"
@@ -41725,10 +41847,6 @@
           "steuerart": {
             "type": "string"
           },
-          "verwendungszweck": {
-            "description": "Steuernummer, Steuerart and period, as every transfer needs them.",
-            "type": "string"
-          },
           "year": {
             "description": "The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).",
             "format": "int32",
@@ -41743,7 +41861,7 @@
           "name",
           "empfaenger",
           "lastschrift",
-          "verwendungszweck",
+          "remittance_info",
           "state"
         ],
         "type": "object"
@@ -41771,7 +41889,7 @@
               "null"
             ]
           },
-          "posten_id": {
+          "open_item_id": {
             "format": "uuid",
             "type": [
               "string",
@@ -41800,10 +41918,10 @@
               "number"
             ]
           },
-          "betrag_ist": {
+          "amount_is": {
             "$ref": "#/components/schemas/BetragIst",
             "default": "netto",
-            "description": "Whether `betrag` of a base line is net (default) or gross."
+            "description": "Whether `amount` of a base line is netto (default) or brutto."
           },
           "cost_center_id": {
             "default": null,
@@ -41817,8 +41935,9 @@
           "konto": {
             "type": "string"
           },
-          "seite": {
-            "$ref": "#/components/schemas/Seite"
+          "side": {
+            "$ref": "#/components/schemas/Seite",
+            "description": "debit or credit."
           },
           "steuer": {
             "default": null,
@@ -41849,7 +41968,7 @@
         },
         "required": [
           "konto",
-          "seite",
+          "side",
           "amount"
         ],
         "type": "object"
@@ -43301,16 +43420,6 @@
               "null"
             ]
           },
-          "freigabe_fehlt": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ZmSchritt"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "frist": {
             "anyOf": [
               {
@@ -43352,6 +43461,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ZmFreigabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release_missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZmSchritt"
               },
               {
                 "type": "null"
@@ -43953,7 +44072,7 @@
             "cookie": []
           }
         ],
-        "summary": "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.",
+        "summary": "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history.",
         "tags": [
           "access"
         ],
@@ -46821,7 +46940,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt).",
+        "summary": "Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one question buchungstag_fehlt).",
         "tags": [
           "bank_import"
         ],
@@ -47248,7 +47367,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).",
+        "summary": "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).",
         "tags": [
           "bank_transaction"
         ],
@@ -47328,7 +47447,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer.",
+        "summary": "Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the question needs an answer.",
         "tags": [
           "bank_transaction"
         ],
@@ -47586,7 +47705,7 @@
             "cookie": []
           }
         ],
-        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
+        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a question asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
         "tags": [
           "bank_transaction"
         ],
@@ -47666,7 +47785,7 @@
             "cookie": []
           }
         ],
-        "summary": "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).",
+        "summary": "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln).",
         "tags": [
           "bank_transaction"
         ],
@@ -47746,7 +47865,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.",
+        "summary": "Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.",
         "tags": [
           "bank_transaction"
         ],
@@ -47915,7 +48034,7 @@
             "cookie": []
           }
         ],
-        "summary": "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.",
+        "summary": "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed.",
         "tags": [
           "beleg"
         ],
@@ -48004,7 +48123,7 @@
             "cookie": []
           }
         ],
-        "summary": "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.",
+        "summary": "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.",
         "tags": [
           "beleg"
         ],
@@ -48164,7 +48283,7 @@
             "cookie": []
           }
         ],
-        "summary": "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed.",
+        "summary": "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their cases are closed.",
         "tags": [
           "beleg"
         ],
@@ -48244,7 +48363,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag.",
+        "summary": "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.",
         "tags": [
           "beleg"
         ],
@@ -49080,7 +49199,7 @@
             "cookie": []
           }
         ],
-        "summary": "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.",
+        "summary": "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.",
         "tags": [
           "buchung"
         ],
@@ -49169,7 +49288,7 @@
             "cookie": []
           }
         ],
-        "summary": "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\").",
+        "summary": "Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also \"Rückgängig\").",
         "tags": [
           "buchung"
         ],
@@ -49658,7 +49777,7 @@
             "cookie": []
           }
         ],
-        "summary": "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).",
+        "summary": "Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln).",
         "tags": [
           "case"
         ],
@@ -49738,7 +49857,7 @@
             "cookie": []
           }
         ],
-        "summary": "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.",
+        "summary": "Close a case without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.",
         "tags": [
           "case"
         ],
@@ -51925,7 +52044,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.",
+        "summary": "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, question) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.",
         "tags": [
           "dunning_notice"
         ],
@@ -52565,7 +52684,7 @@
             "cookie": []
           }
         ],
-        "summary": "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.",
+        "summary": "A message for the e-mail address of the Mandant (the receiver of the installation only): one delivery with a Beleg per attachment, or a refusal with its reason.",
         "tags": [
           "email"
         ],
@@ -53765,7 +53884,7 @@
             "cookie": []
           }
         ],
-        "summary": "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.",
+        "summary": "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it.",
         "tags": [
           "exchange_rate"
         ],
@@ -54085,7 +54204,7 @@
             "cookie": []
           }
         ],
-        "summary": "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.",
+        "summary": "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.",
         "tags": [
           "filing"
         ],
@@ -55214,7 +55333,7 @@
             "cookie": []
           }
         ],
-        "summary": "A request of the inbound webhook becomes an Einlieferung (the route of the installation only).",
+        "summary": "A request of the inbound webhook becomes a delivery (the route of the installation only).",
         "tags": [
           "inbox"
         ],
@@ -57209,7 +57328,7 @@
             "cookie": []
           }
         ],
-        "summary": "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
+        "summary": "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
         "tags": [
           "invoice_receipt"
         ],
@@ -58569,7 +58688,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.",
+        "summary": "Answers the question on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.",
         "tags": [
           "lohnsteuer_anmeldung"
         ],
@@ -59608,7 +59727,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.",
+        "summary": "Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.",
         "tags": [
           "migration"
         ],
@@ -59688,7 +59807,7 @@
             "cookie": []
           }
         ],
-        "summary": "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.",
+        "summary": "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a question, a difference or a period is open, or when the analysis changed.",
         "tags": [
           "migration"
         ],
@@ -59768,7 +59887,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.",
+        "summary": "Answer a mapping question of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.",
         "tags": [
           "migration"
         ],
@@ -61286,7 +61405,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.",
+        "summary": "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.",
         "tags": [
           "organkreis"
         ],
@@ -61704,7 +61823,7 @@
             "cookie": []
           }
         ],
-        "summary": "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused.",
+        "summary": "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused.",
         "tags": [
           "payment_provider"
         ],
@@ -63051,7 +63170,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.",
+        "summary": "Answer a question with one of its typed answers; an answer that completes the proposal books it at once.",
         "tags": [
           "question"
         ],
@@ -63131,7 +63250,7 @@
             "cookie": []
           }
         ],
-        "summary": "Withdraw an open Rückfrage; the Vorgang returns to the state before it.",
+        "summary": "Withdraw an open question; the case returns to the state before it.",
         "tags": [
           "question"
         ],
@@ -63700,7 +63819,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.",
+        "summary": "Answer the question fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.",
         "tags": [
           "recurring_expense"
         ],
@@ -63860,7 +63979,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.",
+        "summary": "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the question fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.",
         "tags": [
           "recurring_expense"
         ],
@@ -64100,7 +64219,7 @@
             "cookie": []
           }
         ],
-        "summary": "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.",
+        "summary": "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the question fixkosten_angabe_fehlt is settled when nothing is missing any more.",
         "tags": [
           "recurring_expense"
         ],
@@ -64340,7 +64459,7 @@
             "cookie": []
           }
         ],
-        "summary": "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.",
+        "summary": "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the question serie_unvollstaendig when it cannot be made.",
         "tags": [
           "recurring_invoice"
         ],
@@ -64900,7 +65019,7 @@
             "cookie": []
           }
         ],
-        "summary": "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang.",
+        "summary": "Apply the Regel as it now stands to the cases one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. cases the condition no longer matches stay in the inbox.",
         "tags": [
           "rule"
         ],
@@ -65149,7 +65268,7 @@
             "cookie": []
           }
         ],
-        "summary": "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.",
+        "summary": "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the cases back in the inbox, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.",
         "tags": [
           "rule"
         ],
@@ -67367,7 +67486,7 @@
             "cookie": []
           }
         ],
-        "summary": "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.",
+        "summary": "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one question. The stated period stays.",
         "tags": [
           "voranmeldungszeitraum"
         ],
@@ -69314,7 +69433,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.",
+        "summary": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.",
         "tags": [
           "advisor_firm"
         ],
@@ -69963,7 +70082,7 @@
             "cookie": []
           }
         ],
-        "summary": "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.",
+        "summary": "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.",
         "tags": [
           "attention"
         ],
@@ -70372,7 +70491,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.",
+        "summary": "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its question.",
         "tags": [
           "bank_transaction"
         ],
@@ -70532,7 +70651,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.",
+        "summary": "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.",
         "tags": [
           "beleg"
         ],
@@ -71255,7 +71374,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.",
+        "summary": "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.",
         "tags": [
           "case"
         ],
@@ -71568,7 +71687,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.",
+        "summary": "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown).",
         "tags": [
           "chart_of_accounts"
         ],
@@ -72774,7 +72893,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.",
+        "summary": "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting question.",
         "tags": [
           "dunning_case"
         ],
@@ -73414,7 +73533,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
+        "summary": "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
         "tags": [
           "ertragsteuer"
         ],
@@ -74250,7 +74369,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "payload": {
-                    "$ref": "#/components/schemas/MeldungPayload"
+                    "$ref": "#/components/schemas/FilingGetPayload"
                   },
                   "rationale": {
                     "description": "Why the Actor issues this; stored in the Command-Log.",
@@ -75156,7 +75275,7 @@
             "cookie": []
           }
         ],
-        "summary": "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.",
+        "summary": "One entry of the history with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.",
         "tags": [
           "history"
         ],
@@ -75236,7 +75355,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.",
+        "summary": "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.",
         "tags": [
           "history"
         ],
@@ -75316,7 +75435,7 @@
             "cookie": []
           }
         ],
-        "summary": "The count of the Eingang: open Vorgänge and those with an open Rückfrage.",
+        "summary": "The count of the inbox: open cases and those with an open question.",
         "tags": [
           "inbox"
         ],
@@ -75396,7 +75515,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.",
+        "summary": "The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each.",
         "tags": [
           "inbox"
         ],
@@ -75476,7 +75595,7 @@
             "cookie": []
           }
         ],
-        "summary": "The settings of the Eingang: what happens to the same file sent twice.",
+        "summary": "The settings of the inbox: what happens to the same file sent twice.",
         "tags": [
           "inbox"
         ],
@@ -75643,7 +75762,7 @@
             "cookie": []
           }
         ],
-        "summary": "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.",
+        "summary": "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open questions per case; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.",
         "tags": [
           "incoming_invoice"
         ],
@@ -76566,7 +76685,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
+        "summary": "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
         "tags": [
           "invoice_receipt"
         ],
@@ -76886,7 +77005,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.",
+        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open question, and its consequences.",
         "tags": [
           "kleinunternehmer"
         ],
@@ -78161,7 +78280,7 @@
             "cookie": []
           }
         ],
-        "summary": "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.",
+        "summary": "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping questions, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.",
         "tags": [
           "migration"
         ],
@@ -81261,7 +81380,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.",
+        "summary": "The Kontierungsregel a booked case suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create.",
         "tags": [
           "rule"
         ],
@@ -81667,7 +81786,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again).",
+        "summary": "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned cases with whether the Regel as it now stands matches each (the preview of rule.apply_again).",
         "tags": [
           "rule"
         ],
@@ -82133,7 +82252,7 @@
             "cookie": []
           }
         ],
-        "summary": "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.",
+        "summary": "One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.",
         "tags": [
           "search"
         ],

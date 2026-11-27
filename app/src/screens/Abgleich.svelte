@@ -35,23 +35,23 @@
 
   async function laden() {
     try {
-      a = await query('bank_transaction.get', { umsatz_id: umsatzId })
+      a = await query('bank_transaction.get', { bank_transaction_id: umsatzId })
       // The Eigenbeleg starts from the bank line: the payee of an outgoing payment and the purpose.
       if (!eb.empfaenger && Number(a.umsatz.amount) < 0) eb.empfaenger = a.umsatz.name ?? ''
-      if (!eb.zweck) eb.zweck = a.umsatz.verwendungszweck ?? ''
+      if (!eb.zweck) eb.zweck = a.umsatz.remittance_info ?? ''
       // The one candidate that fits is preselected; the person still confirms it.
-      wahl = a.passt ? a.candidates.filter((k) => k.passt).map(schluessel) : []
+      wahl = a.matches ? a.candidates.filter((k) => k.matches).map(schluessel) : []
       // A proposed answer of the decision port is preselected; the person still confirms it.
       const vs = a.question?.state === 'offen' ? a.question.proposal : null
       if (vs?.answer === 'kein_beleg' && !antwort) {
         antwort = 'kein_beleg'
-        kats = (await kategorien(a.umsatz.buchungstag)).filter((x) => x.richtung === 'ausgabe')
+        kats = (await kategorien(a.umsatz.posting_date)).filter((x) => x.richtung === 'ausgabe')
         eb.kategorie = vs.category
         eb.satz = saetze.length === 1 ? saetze[0] : ''
       }
       if (Number(a.offen) !== 0 && !a.question) {
         const art = Number(a.umsatz.amount) > 0 ? 'forderung' : 'verbindlichkeit'
-        liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.candidates.some((k) => k.posten_id === x.posten_id))), () => {})
+        liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.candidates.some((k) => k.open_item_id === x.open_item_id))), () => {})
         liste<Schemas['Belegzeile']>('beleg.list', { filter: { status: 'ohne_buchung' }, sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
       }
     } catch (e) {
@@ -61,7 +61,7 @@
   laden()
 
   const schluessel = (k: Kandidat) =>
-    k.kind === 'fixkosten' ? `fixkosten:${k.lauf_id}` : `${k.kind === 'zahlung' ? 'zahlung' : k.kind === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.kind === 'zahlung' ? k.buchung_id : k.kind === 'umbuchung' ? k.umsatz_id : k.posten_id}`
+    k.kind === 'fixkosten' ? `fixkosten:${k.lauf_id}` : `${k.kind === 'zahlung' ? 'zahlung' : k.kind === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.kind === 'zahlung' ? k.buchung_id : k.kind === 'umbuchung' ? k.bank_transaction_id : k.open_item_id}`
   function waehlen(key: string, an: boolean) {
     // A payment or a transfer is the one link; Posten may be several.
     if (!an) wahl = wahl.filter((x) => x !== key)
@@ -72,7 +72,7 @@
   const betrag = $derived(a ? (cent(String(a.umsatz.amount)) ?? 0) : 0)
   const offen = $derived(a ? Math.abs(cent(String(a.offen)) ?? 0) : 0)
   const zugeordnet = $derived(a?.assignments.filter((z) => !z.resolved_at) ?? [])
-  const reste = $derived(new Map([...(a?.candidates ?? []).filter((k) => k.posten_id).map((k) => [k.posten_id!, Math.abs(cent(String(k.amount)) ?? 0)] as const), ...andere.map((p) => [p.posten_id, Math.abs(cent(String(p.remainder)) ?? 0)] as const)]))
+  const reste = $derived(new Map([...(a?.candidates ?? []).filter((k) => k.open_item_id).map((k) => [k.open_item_id!, Math.abs(cent(String(k.amount)) ?? 0)] as const), ...andere.map((p) => [p.open_item_id, Math.abs(cent(String(p.remainder)) ?? 0)] as const)]))
   const posten = $derived(wahl.filter((x) => x.startsWith('posten:')).map((x) => x.slice(7)))
   /** Positive: less than the remainders (the rest stays open or is a fee); negative: more. */
   const diff = $derived(posten.length ? posten.reduce((s, p) => s + (reste.get(p) ?? 0), 0) - offen : 0)
@@ -84,13 +84,13 @@
     try {
       const [art, id] = wahl[0].split(':')
       const p: Parameters<typeof command<'bank_transaction.assign'>>[1] =
-        art === 'fixkosten' ? { umsatz_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, difference: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
+        art === 'fixkosten' ? { bank_transaction_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { bank_transaction_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { bank_transaction_id: umsatzId, transfer_bank_transaction_id: id } : { bank_transaction_id: umsatzId, posten, difference: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
       const r = await command('bank_transaction.assign', p, { idempotencyKey: crypto.randomUUID() })
       // Rest erlassen: the payment leaves the rest open, then the rest is waived for good. A
       // refused waiver leaves the payment linked and the rest open; its refusal is shown.
       let erlass: unknown = null
       if (diff > 0 && differenz === 'rest_erlassen') {
-        await command('open_item.write_off_remainder', { posten_id: posten[0], date: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
+        await command('open_item.write_off_remainder', { open_item_id: posten[0], date: a!.umsatz.posting_date, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
       }
       toast(t('abgleich.zugeordnet'))
       zaehlen()
@@ -107,7 +107,7 @@
   let loesenFrage = $state(false)
   let begruendung = $state('')
   async function loesen() {
-    const r = await command('bank_transaction.unassign', { umsatz_id: umsatzId }, { begruendung: begruendung.trim(), idempotencyKey: crypto.randomUUID() })
+    const r = await command('bank_transaction.unassign', { bank_transaction_id: umsatzId }, { begruendung: begruendung.trim(), idempotencyKey: crypto.randomUUID() })
     toast(t('abgleich.geloest'))
     zaehlen()
     begruendung = ''
@@ -127,7 +127,7 @@
   function frage(code: string) {
     if (code === 'beleg_folgt') return klaeren('beleg_folgt')
     antwort = code as 'kein_beleg' | 'privat' | 'anzahlung'
-    if (code === 'kein_beleg' && !kats.length) kategorien(a!.umsatz.buchungstag).then((k) => (kats = k.filter((x) => x.richtung === (betrag > 0 ? 'einnahme' : 'ausgabe'))), (e) => (error = e))
+    if (code === 'kein_beleg' && !kats.length) kategorien(a!.umsatz.posting_date).then((k) => (kats = k.filter((x) => x.richtung === (betrag > 0 ? 'einnahme' : 'ausgabe'))), (e) => (error = e))
   }
   async function klaeren(code: string, e?: SubmitEvent) {
     e?.preventDefault()
@@ -136,7 +136,7 @@
     try {
       const folgt = code === 'beleg_folgt' || code === 'anzahlung'
       const r = await command('bank_transaction.clarify', {
-        umsatz_id: umsatzId,
+        bank_transaction_id: umsatzId,
         answer: (code === 'anzahlung' ? 'beleg_folgt' : code) as 'beleg_folgt',
         category: code === 'kein_beleg' ? eb.kategorie : undefined,
         steuersatz: code === 'kein_beleg' && eb.satz ? eb.satz : undefined,
@@ -158,7 +158,7 @@
   const von = () => location.hash.slice(1)
 </script>
 
-<Sheet title={a?.umsatz.name || a?.umsatz.verwendungszweck || t('abgleich.titel')} sub={a ? `${t(`umsatz.${a.state}` as Key)} · ${t('abgleich.bankumsatz')} · ${datum(a.umsatz.buchungstag)}` : undefined} {close} {trail}>
+<Sheet title={a?.umsatz.name || a?.umsatz.remittance_info || t('abgleich.titel')} sub={a ? `${t(`umsatz.${a.state}` as Key)} · ${t('abgleich.bankumsatz')} · ${datum(a.umsatz.posting_date)}` : undefined} {close} {trail}>
   {#if a}
     <p class="hero betrag" data-testid="umsatz-betrag">{geld(a.umsatz.amount)}</p>
 
@@ -237,7 +237,7 @@
               <label class="kandidat">
                 <input type="checkbox" checked={wahl.includes(key)} onchange={(e) => waehlen(key, e.currentTarget.checked)} />
                 <span>
-                  <span class="strong">{k.text}</span>{#if k.passt}<span class="pill">{t('umsatz.passt')}</span>{/if}<br />
+                  <span class="strong">{k.text}</span>{#if k.matches}<span class="pill">{t('umsatz.passt')}</span>{/if}<br />
                   <span class="quiet small">{t(ART[k.kind] ?? 'abgleich.art.posten')} · {datum(k.date)} · {k.reasons.map((g) => g.text).join(' · ')}</span>
                 </span>
                 <span class="betrag">{geld(k.amount)}</span>
@@ -249,8 +249,8 @@
           <details open={!a.candidates.length}>
             <summary>{t('abgleich.andere', { n: andere.length })}</summary>
             <ul class="rows kandidaten">
-              {#each andere as p (p.posten_id)}
-                {@const key = `posten:${p.posten_id}`}
+              {#each andere as p (p.open_item_id)}
+                {@const key = `posten:${p.open_item_id}`}
                 <li>
                   <label class="kandidat">
                     <input type="checkbox" checked={wahl.includes(key)} onchange={(e) => waehlen(key, e.currentTarget.checked)} />
@@ -267,7 +267,7 @@
             <summary>{t('abgleich.beleg', { n: belege.length })}</summary>
             <ul class="rows">
               {#each belege as b (b.beleg_id)}
-                <li><a class="row" href={href('/eingang/neu', { beleg: b.beleg_id, vorgang: b.case_id ?? undefined, umsatz: umsatzId, von: von() })}><span>{b.aussteller || t('beleg.nummer', { n: b.number })}</span><span class="quiet">{datum(b.eingang_am)}</span><span class="betrag">{b.brutto != null ? geld(String(b.brutto)) : ''}</span></a></li>
+                <li><a class="row" href={href('/eingang/neu', { beleg: b.beleg_id, vorgang: b.case_id ?? undefined, umsatz: umsatzId, von: von() })}><span>{b.issuer || t('beleg.nummer', { n: b.number })}</span><span class="quiet">{datum(b.eingang_am)}</span><span class="betrag">{b.brutto != null ? geld(String(b.brutto)) : ''}</span></a></li>
               {/each}
             </ul>
           </details>
@@ -292,10 +292,10 @@
     <Refusal {error} />
 
     <dl class="facts kv">
-      <div class="fact"><dt>{t('abgleich.zweck')}</dt><dd>{a.umsatz.verwendungszweck}</dd></div>
+      <div class="fact"><dt>{t('abgleich.zweck')}</dt><dd>{a.umsatz.remittance_info}</dd></div>
       {#if a.umsatz.iban}<div class="fact"><dt>{t('abgleich.iban')}</dt><dd class="mono">{a.umsatz.iban}</dd></div>{/if}
       <div class="fact"><dt>{t('abgleich.bankkonto')}</dt><dd>{a.bank_account.name}</dd></div>
-      <div class="fact"><dt>{t('import.saldo')}</dt><dd class="betrag" data-testid="saldo-danach">{geld(a.saldo_danach)}</dd></div>
+      <div class="fact"><dt>{t('import.saldo')}</dt><dd class="betrag" data-testid="saldo-danach">{geld(a.balance_after)}</dd></div>
       {#if Number(a.assigned) !== 0 && Number(a.offen) !== 0}<div class="fact"><dt>{t('abgleich.offen')}</dt><dd class="betrag">{geld(a.offen)}</dd></div>{/if}
     </dl>
     <p class="quiet small">{t('abgleich.wie')}</p>

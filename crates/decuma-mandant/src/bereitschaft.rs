@@ -147,7 +147,10 @@ async fn jahresabschluss(ctx: &mut Ctx) -> Result<Option<Bereitschaft>, Error> {
         .filter(|(f, ..)| leer(if *f == "registergericht" { &gericht } else { &nummer }))
         .collect();
     Ok(Some(Bereitschaft {
-        next_command: fehlt.first().and_then(|(_, _, _, en, _)| decuma_commands::named_command(en)).map(Into::into),
+        next_command: fehlt
+            .first()
+            .and_then(|(_, _, _, en, _)| decuma_commands::named_command(en))
+            .map(Into::into),
         meldung: "jahresabschluss".into(),
         abzugeben: true,
         grund: None,
@@ -278,7 +281,10 @@ fn bereitschaft(
         ),
         |(_, _, _, en, de)| s.pick(en, de),
     );
-    let next_command = fehlt.first().and_then(|(_, _, _, en, _)| decuma_commands::named_command(en)).map(Into::into);
+    let next_command = fehlt
+        .first()
+        .and_then(|(_, _, _, en, _)| decuma_commands::named_command(en))
+        .map(Into::into);
     Bereitschaft {
         next_command,
         meldung: "umsatzsteuer_voranmeldung".into(),

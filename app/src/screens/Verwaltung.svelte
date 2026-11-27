@@ -42,7 +42,7 @@
     if (teil === '' || teil === 'zahlungen') query('tax_payment.plan', { year: jahr }).then((r) => (plan = r), (e) => (error = e))
     if (teil === 'ausschuettung' && !id) query('distribution.available', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
     if (teil === 'ausschuettung' && id) query('distribution.get_resolution', { id }).then((r) => (beschluss = r), (e) => (error = e))
-    if (teil === 'ausschuettung') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
+    if (teil === 'ausschuettung') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
     if (teil === '' || teil === 'gruendung') query('formation.checklist', {}).then((r) => (gruendung = r), (e) => (error = e))
     if (teil === 'gruendung') query('opening_balance_sheet.get', { form: ebForm }).then((r) => (eb = r), () => (eb = null))
     if (teil === 'gruendung' && fb) query('submission.get', { id: fb.einreichung.id }).then((r) => fb && (fb.einreichung = r), () => {})
@@ -62,7 +62,7 @@
           for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
       }, (e) => (error = e))
     if (teil === 'zahlungen') query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: schwelleGesetzt.replace(/\./g, '').replace(',', '.') } : {}) }).then((r) => (ausblick = r), () => {})
-    if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
+    if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
 
   async function tun(f: () => Promise<unknown>, ok?: string) {
@@ -103,7 +103,7 @@
   let konten = $state<Schemas['Bankkonto'][]>([])
   let konto = $state('')
   const vermerken = (schluessel: string) => tun(() => command('tax_payment.record', { year: jahr, schluessel: schluessel, paid_on: bezahlt[schluessel] || heute(), bank_account_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
-  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { year: jahr, schluessel: schluessel, umsatz_id, ...(offen ? { paid_on: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
+  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('tax_payment.reconcile', { year: jahr, schluessel: schluessel, bank_transaction_id: umsatz_id, ...(offen ? { paid_on: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
   let ausblick = $state<Schemas['Ausblick'] | null>(null)
   let schwelle = $state('')
@@ -189,7 +189,7 @@
     error = null
     query('antrag.catalog', {}).then((r) => (katalog = r), (e) => (error = e))
     if (!id) query('submission.list', {}).then((r) => (eingaben_ = r.filter((x) => x.kind === 'antrag')), () => {})
-    if (id === 'bank') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
+    if (id === 'bank') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), () => {})
     const e = route.query.e
     if (e) query('submission.get', { id: e }).then((r) => (einr = r), (x) => (error = x))
     else einr = null
@@ -449,7 +449,7 @@
     {#if kalender}
       <h2 class="titel" id="vw-kalender">{t('vw.kal', { jahr })}</h2>
       <ul class="rows kal">
-        {#each kalender.eintraege as e (e.id)}
+        {#each kalender.entries as e (e.id)}
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
               <span class="strong">{e.pflicht}</span>
@@ -727,7 +727,7 @@
             <label class="field"><span>{t('vw.eb.neu.beleg')}</span>
               <select bind:value={ebBeleg} disabled={!!ebDatei?.length} required={!ebDatei?.length}>
                 <option value="">{t('manuell.beleg.waehlen')}</option>
-                {#each ebBelege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.number })}{b.aussteller ? ` · ${b.aussteller}` : ''}</option>{/each}
+                {#each ebBelege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.number })}{b.issuer ? ` · ${b.issuer}` : ''}</option>{/each}
               </select>
             </label>
             <label class="field"><span>{t('vw.eb.neu.datei')}</span><input type="file" accept="application/pdf,image/*" bind:files={ebDatei} /></label>
@@ -844,7 +844,7 @@
           <li data-testid="zahlung-{z.schluessel}">
             <div class="was">
               <span class="strong">{z.name}</span>
-              <p class="quiet">{z.due ? datum(z.due) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
+              <p class="quiet">{z.due ? datum(z.due) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.remittance_info}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
             </div>
             <div class="tun">
               <span class="amount">{z.amount ? geld(z.amount) : t('vw.zahl.ohne_betrag')}</span>

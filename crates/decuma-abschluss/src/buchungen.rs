@@ -52,7 +52,11 @@ pub enum Markierung {
 pub struct Zeile {
     pub konto: String,
     /// debit or credit (stored as soll or haben).
-    #[serde(rename = "side", serialize_with = "decuma_core::side::serialize", deserialize_with = "decuma_core::side::deserialize")]
+    #[serde(
+        rename = "side",
+        serialize_with = "decuma_core::side::serialize",
+        deserialize_with = "decuma_core::side::deserialize"
+    )]
     #[schemars(with = "decuma_core::side::Side")]
     pub seite: String,
     #[serde(rename = "amount")]
