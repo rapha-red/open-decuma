@@ -170,7 +170,7 @@ impl Command for ChecklistQuery {
         let gf: bool = sqlx::query_scalar(
             "select exists(select 1 from arbeitnehmer a join lateral (select daten from arbeitnehmer_stand
                where arbeitnehmer_id = a.id order by gueltig_ab desc limit 1) s on true
-               where a.betrieb_id = $1 and s.daten->>'art' = 'geschaeftsfuehrer')",
+               where a.betrieb_id = $1 and s.daten->>'kind' = 'geschaeftsfuehrer')",
         )
         .bind(b)
         .fetch_one(ctx.db())

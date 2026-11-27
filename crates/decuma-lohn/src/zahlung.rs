@@ -360,7 +360,7 @@ pub(crate) async fn posten(
     let mut werke: std::collections::BTreeMap<String, Decimal> = Default::default();
     for a in e["abrechnungen"].as_array().into_iter().flatten() {
         if let Some(n) = a["versorgungswerk"]["name"].as_str() {
-            *werke.entry(n.into()).or_default() += d(&a["versorgungswerk"]["betrag"]);
+            *werke.entry(n.into()).or_default() += d(&a["versorgungswerk"]["amount"]);
         }
     }
     for (name, betrag) in werke {
