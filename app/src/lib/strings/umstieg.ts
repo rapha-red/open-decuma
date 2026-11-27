@@ -34,7 +34,6 @@ export const UMSTIEG = {
   'um.b.laufend.line': { de: 'Du übernimmst die Eröffnungswerte und alle Buchungen des Jahres bis zum Ende eines Voranmeldungszeitraums.', en: 'You bring the opening balances and every Buchung of the year up to the end of a Voranmeldungszeitraum.' },
   'um.b.monat': { de: 'Letzter Monat im alten Programm', en: 'Last month in the old program' },
   'um.b.monat.tip': { de: 'Der Schnitt liegt am Ende eines Voranmeldungszeitraums. Ab dem Tag danach buchst du in Decuma.', en: 'The cut is at the end of a Voranmeldungszeitraum. From the day after you book in Decuma.' },
-  'um.b.angelegt': { de: 'Umstieg angelegt. Stichtag: {date}.', en: 'Switch started. Stichtag: {date}.' },
   'um.b.laeuft': { de: 'Dein Umstieg läuft: Stichtag {date}.', en: 'Your switch is under way: Stichtag {date}.' },
   'um.c.h': { de: 'Dateien hochladen', en: 'Upload the files' },
   'um.c.drop': { de: 'Wähle die Dateien aus deinem alten Programm.', en: 'Choose the files from your old program.' },

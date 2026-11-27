@@ -174,7 +174,6 @@ export const EST = {
   'es.pe.keine': { de: 'Decuma rechnet immer beide Wege und zeigt den Unterschied als Hinweis; die Wahl trefft ihr.', en: 'Decuma always computes both ways and shows the difference as a Hinweis; the choice is yours.' },
   'es.pe.getrennt': { de: 'Ob ihr dauernd getrennt lebt, etwa im Jahr einer Trennung, entscheidet Decuma nicht.', en: 'Whether you live permanently apart, for example in the year of a separation, is not decided by Decuma.' },
   'es.pe.ausserhalb': { de: 'Trifft etwas davon auf euch zu?', en: 'Does any of this apply to you?' },
-  'es.pe.ausserhalb.du': { de: 'Trifft etwas davon auf dich zu?', en: 'Does any of this apply to you?' },
   'es.pe.unvollstaendig': { de: 'Diesen Fall rechnet Decuma nicht. Das Ergebnis ist dann unvollständig; die Werte bis hierher stehen im Eingabeblatt, den Rest ergänzt ihr in Mein ELSTER.', en: 'Decuma does not compute this case. The result is then incomplete; the values so far are on the input sheet, the rest you add in Mein ELSTER.' },
   'es.ar.abgelegt': { de: 'Lohnsteuerbescheinigung abgelegt', en: 'Lohnsteuerbescheinigung filed' },
   'es.ar.gelesen': { de: 'Lohnsteuerbescheinigung gelesen', en: 'Lohnsteuerbescheinigung read' },
