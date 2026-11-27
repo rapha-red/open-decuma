@@ -360,6 +360,7 @@ fn sv_fall(w: &Werte, id: &str, g: &Value, f: &Value) -> Result<(), String> {
                                 wert: Some(v?.to_string()),
                                 status: decuma_lohn::werte::Status::Endgueltig,
                                 norm: None,
+                                kandidaten: vec![],
                             },
                         ))
                     })
