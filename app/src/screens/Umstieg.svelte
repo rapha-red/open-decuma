@@ -224,7 +224,7 @@
       {#if a.files.length}
         <p class="state">{t('um.c.ok')}</p>
         <dl class="kv">
-          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.files as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link" onclick={() => tun(() => command('migration.remove_file', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
+          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.files as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link-btn" onclick={() => tun(() => command('migration.remove_file', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
           <div><dt>{t('um.c.zeitraum')}</dt><dd>{datum(a.files[0].von)} – {datum(a.files[a.files.length - 1].bis)}</dd></div>
           <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
           <div><dt>{t('um.c.kontenrahmen')}</dt><dd>{a.kontenrahmen}</dd></div>
@@ -340,7 +340,7 @@
       </dl>
       {#if angewendet}
         <p class="note ok"><strong>{t('um.f.ergebnis', { n: a.buchungen })}</strong></p>
-        <p class="quiet">{t('um.f.undo.line1')} <button class="link" onclick={() => (zurueckFrage = true)}>{t('um.f.undo')}</button></p>
+        <p class="quiet">{t('um.f.undo.line1')} <button class="link-btn" onclick={() => (zurueckFrage = true)}>{t('um.f.undo')}</button></p>
       {:else if !a.ready}
         <p class="note attn">{t('um.f.fehlt')} {#if a.questions.length || a.problems.length}<a href={`#${BASIS}/hochladen`}>{t('um.s.hochladen')}</a>{/if} {#if offen || !a.salden.length}<a href={`#${BASIS}/salden`}>{t('um.s.salden')}</a>{/if} {#if fehlt}<a href={`#${BASIS}/meldungen`}>{t('um.s.meldungen')}</a>{/if}</p>
       {:else}
