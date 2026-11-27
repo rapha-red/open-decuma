@@ -249,7 +249,7 @@
           <section class="ob-quellen" aria-live="polite" data-testid="taetigkeit-hinweise">
             <h2 class="small">{t('ob.taetigkeit.quellen')}</h2>
             {#each guide.hints as h (h.reference + h.statement)}
-              <p>{#if h.statement}{h.statement} {/if}<a href={h.url} target="_blank" rel="noopener noreferrer">{h.reference}<span aria-hidden="true">&nbsp;↗</span></a></p>
+              <p>{#if h.statement}{h.statement}{' '}{/if}<a href={h.url} target="_blank" rel="noopener noreferrer">{h.reference}<span aria-hidden="true">&nbsp;↗</span></a></p>
             {/each}
             {#if guide.notice}<p>{guide.notice}</p>{/if}
           </section>
