@@ -1198,6 +1198,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("kuerzung_zuwendungen", "Kürzung für Spenden", "Reduction for donations"),
     (
+        "verbleibender_zuwendungsvortrag",
+        "Verbleibender Zuwendungsvortrag",
+        "Donations carried forward remaining",
+    ),
+    (
         "massgebender_gewerbeertrag",
         "Maßgebender Gewerbeertrag",
         "Relevant trade income",

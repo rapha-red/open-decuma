@@ -182,6 +182,14 @@ impl Plan {
     }
 
     pub fn regel(&self, key: &str) -> Result<&SchluesselRegel, Error> {
+        if self.schluessel.is_empty() {
+            return Err(validation(
+                format!("no Steuerschlüssel is valid on the day of this Buchung ({key})"),
+                format!("Für den Tag dieser Buchung gilt kein Steuerschlüssel ({key})."),
+            )
+            .next("Book the lines of that day without a Steuerschlüssel, or update Decuma to a release with the rules of that year.")
+            .next_de("Buche die Zeilen dieses Tags ohne Steuerschlüssel oder aktualisiere Decuma auf eine Version mit den Regeln dieses Jahres."));
+        }
         self.schluessel.iter().find(|s| s.schluessel == key).ok_or_else(|| {
             let gueltig: Vec<_> = self.schluessel.iter().map(|s| s.schluessel.as_str()).collect();
             validation(
@@ -324,13 +332,19 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
             },
         );
     }
-    let (sv, schluessel) = regeln::schluessel(ctx, datum).await?;
+    // A day without Steuerschlüssel (a year before the rule data of the keys, #193) still books
+    // lines without a key; a line with one is refused (`regel`).
+    let (schluessel_ab, schluessel) = match regeln::schluessel(ctx, datum).await {
+        Ok((sv, s)) => (sv.gueltig_ab, s),
+        Err(e) if e.code == decuma_commands::Code::Validation => (datum, vec![]),
+        Err(e) => return Err(e),
+    };
     Ok(Plan {
         betrieb,
         version,
         gliederung,
         konten,
-        schluessel_ab: sv.gueltig_ab,
+        schluessel_ab,
         schluessel,
     })
 }
