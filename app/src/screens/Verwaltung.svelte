@@ -574,7 +574,7 @@
             <label class="field"><span>{t('vw.ab2.nummer')}</span><input inputmode="numeric" bind:value={x.number} required /></label>
             <label class="field"><span>{t('vw.ab2.anteil')}</span><input inputmode="decimal" bind:value={x.nominal} required={n === 0} /></label>
           {/each}
-          <button type="button" class="link quiet" onclick={() => gf.shares.push({ number: String(Math.max(0, ...gf.shares.map((x) => Number(x.number) || 0)) + 1), nominal: '' })}>+ {t('vw.ab2.anteil')}</button>
+          <button type="button" class="link-btn quiet" onclick={() => gf.shares.push({ number: String(Math.max(0, ...gf.shares.map((x) => Number(x.number) || 0)) + 1), nominal: '' })}>+ {t('vw.ab2.anteil')}</button>
           <label class="field"><span>{t('vw.ab2.ab')}</span><input type="date" bind:value={gf.valid_from} required /></label>
           {#if gf.kind === 'natuerliche_person'}
             <label class="field"><span>{t('vw.ab2.wohnort')}</span><input bind:value={gf.wohnort} /></label>
