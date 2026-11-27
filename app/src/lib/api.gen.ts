@@ -2163,6 +2163,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/feststellungserklaerung.mark_as_transmitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount). */
+        post: operations["feststellungserklaerung.mark_as_transmitted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/feststellungserklaerung.record_external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        post: operations["feststellungserklaerung.record_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/feststellungserklaerung.release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support. */
+        post: operations["feststellungserklaerung.release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/feststellungserklaerung.transmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket. */
+        post: operations["feststellungserklaerung.transmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/file.store": {
         parameters: {
             query?: never;
@@ -4679,6 +4747,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/sonderbereich.cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancels an entry of the Sonderbereich (the entry stays in the history, marked as cancelled); record the corrected entry anew. */
+        post: operations["sonderbereich.cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/sonderbereich.record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a Sonderbetriebseinnahme or Sonderbetriebsausgabe of one Gesellschafter of a Personengesellschaft (his Sonderbereich, kept apart from the Journal of the company): day, kind, positive amount, text and optionally the Beleg. It enters the Feststellungserklärung of its year (Anlage FE-G Zeile 106, FE-S Zeile 76). A Sondervergütung booked as expense of the company is not entered here: classify that payment in the Feststellungserklärung instead. */
+        post: operations["sonderbereich.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/sondervorauszahlung.record": {
         parameters: {
             query?: never;
@@ -6481,6 +6583,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/feststellungserklaerung.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Feststellungserklärung of a Personengesellschaft (GbR, OHG, KG) of a year as a Meldung: the laufende Einkünfte of the company (Einnahmenüberschussrechnung or stored Jahresabschluss), Vorab first and the rest by the key, the Sonderbereich per Gesellschafter (Sondervergütungen booked as expense come back as Sonderbetriebseinnahme), Zeilen 103 to 106 of the Anlage FE-G or 73 to 76 of the Anlage FE-S per Beteiligter, the sum equal to the company, the share of the Gewerbesteuer-Messbetrag in percent and the Messbetrag and Gewerbesteuer from the recorded Bescheide; the open questions (filing.set_input: gewinnverteilung, zahlung.<buchung_id>, schuldzinsen, ergaenzungsbilanz, gesellschafterwechsel) and every case outside the core path as nicht_unterstuetzt with its next step. */
+        post: operations["feststellungserklaerung.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/file.get": {
         parameters: {
             query?: never;
@@ -8226,6 +8345,23 @@ export interface paths {
         put?: never;
         /** List the open sessions of your Account: filter, sort, page; no CSV export. */
         post: operations["session.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/sonderbereich.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The entries of the Sonderbereich of every Gesellschafter in a year (cancelled ones marked) and the saldo per Gesellschafter that enters the Feststellungserklärung. */
+        post: operations["sonderbereich.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20026,6 +20162,63 @@ export interface components {
             vorsorge: string | number;
         };
         /** @enum {string} */
+        SonderbereichArt: "sonderbetriebseinnahme" | "sonderbetriebsausgabe";
+        SonderbereichCancelPayload: {
+            /** Format: uuid */
+            id: string;
+        };
+        SonderbereichListPayload: {
+            /** Format: int32 */
+            year: number;
+        };
+        SonderbereichListe: {
+            entries: components["schemas"]["SonderbereichZeile"][];
+            /** @description Saldo per gesellschafter_id of the entries not cancelled. */
+            saldo: {
+                [key: string]: string | number;
+            };
+        };
+        SonderbereichRecordPayload: {
+            amount: string | number;
+            /**
+             * Format: uuid
+             * @description The Beleg of the entry.
+             * @default null
+             */
+            beleg_id?: string | null;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            gesellschafter_id: string;
+            kind: components["schemas"]["SonderbereichArt"];
+            text: string;
+        };
+        SonderbereichRecorded: {
+            /** Format: uuid */
+            id: string;
+        };
+        /** @description One entry of the Sonderbereich of a Gesellschafter. */
+        SonderbereichZeile: {
+            /** @description Positive, in Euro. */
+            amount: string | number;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            beleg_id?: string | null;
+            /** @default false */
+            cancelled?: boolean;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            gesellschafter_id: string;
+            /** Format: uuid */
+            id: string;
+            /** @description sonderbetriebseinnahme or sonderbetriebsausgabe. */
+            kind: components["schemas"]["SonderbereichArt"];
+            text: string;
+        };
+        /** @enum {string} */
         Spalte: "teammitglied" | "regel" | "agent" | "api_schluessel";
         Spalten: {
             /** Format: uint */
@@ -28167,6 +28360,166 @@ export interface operations {
             };
         };
     };
+    "feststellungserklaerung.mark_as_transmitted": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["JahrMeldungVermerkenPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JahrMeldungVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "feststellungserklaerung.record_external": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["JahrMeldungExternPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JahrMeldungExternErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "feststellungserklaerung.release": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JahrMeldungFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "feststellungserklaerung.transmit": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["JahrMeldungJahrPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JahrMeldungBegonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "file.store": {
         parameters: {
             query?: never;
@@ -34077,6 +34430,86 @@ export interface operations {
             };
         };
     };
+    "sonderbereich.cancel": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SonderbereichCancelPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SonderbereichRecorded"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "sonderbereich.record": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SonderbereichRecordPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SonderbereichRecorded"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "sondervorauszahlung.record": {
         parameters: {
             query?: never;
@@ -38298,6 +38731,46 @@ export interface operations {
             };
         };
     };
+    "feststellungserklaerung.get": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["JahrMeldungJahrPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Jahresmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "file.get": {
         parameters: {
             query?: never;
@@ -42366,6 +42839,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListeSitzungInfo"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "sonderbereich.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SonderbereichListPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SonderbereichListe"];
                 };
             };
             /** @description Problem */

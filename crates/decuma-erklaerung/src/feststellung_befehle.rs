@@ -563,6 +563,7 @@ impl Eintrag {
 
 #[derive(Clone, Copy, Deserialize, Serialize, schemars::JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "SonderbereichArt")]
 pub enum Art {
     Sonderbetriebseinnahme,
     Sonderbetriebsausgabe,

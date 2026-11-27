@@ -417,6 +417,16 @@ Commands:
           The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
   exchange_rate.record
           Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.
+  feststellungserklaerung.get
+          The Feststellungserklärung of a Personengesellschaft (GbR, OHG, KG) of a year as a Meldung: the laufende Einkünfte of the company (Einnahmenüberschussrechnung or stored Jahresabschluss), Vorab first and the rest by the key, the Sonderbereich per Gesellschafter (Sondervergütungen booked as expense come back as Sonderbetriebseinnahme), Zeilen 103 to 106 of the Anlage FE-G or 73 to 76 of the Anlage FE-S per Beteiligter, the sum equal to the company, the share of the Gewerbesteuer-Messbetrag in percent and the Messbetrag and Gewerbesteuer from the recorded Bescheide; the open questions (filing.set_input: gewinnverteilung, zahlung.<buchung_id>, schuldzinsen, ergaenzungsbilanz, gesellschafterwechsel) and every case outside the core path as nicht_unterstuetzt with its next step.
+  feststellungserklaerung.mark_as_transmitted
+          Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
+  feststellungserklaerung.record_external
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
+  feststellungserklaerung.release
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
+  feststellungserklaerung.transmit
+          Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   file.get
           Read a stored file of this Mandant by its SHA-256, with its content (base64).
   file.store
@@ -913,6 +923,12 @@ Commands:
           Sign in with e-mail, password and, if on, the second factor; returns a session token.
   session.sign_out
           Sign out: end the session this call comes with.
+  sonderbereich.cancel
+          Cancels an entry of the Sonderbereich (the entry stays in the history, marked as cancelled); record the corrected entry anew.
+  sonderbereich.list
+          The entries of the Sonderbereich of every Gesellschafter in a year (cancelled ones marked) and the saldo per Gesellschafter that enters the Feststellungserklärung.
+  sonderbereich.record
+          Records a Sonderbetriebseinnahme or Sonderbetriebsausgabe of one Gesellschafter of a Personengesellschaft (his Sonderbereich, kept apart from the Journal of the company): day, kind, positive amount, text and optionally the Beleg.
   sondervorauszahlung.record
           Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year.
   steuerschluessel.valid
