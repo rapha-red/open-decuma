@@ -2921,7 +2921,7 @@ fn merkmale(f: &Value) -> Result<(), String> {
     let eingaben = g.get("eingaben").and_then(Value::as_array).cloned().unwrap_or_default();
     let inland = kunde("inland", "unternehmer", None);
     let stnr_fehlt = |a: &decuma_buchhaltung::rechnung::Absender| {
-        fehlt(a, &inland, "erloes_inland_19", true, false).contains(&"absender.steuernummer".to_string())
+        fehlt(a, &inland, "erloes_inland_19", true, false).contains(&"sender.steuernummer".to_string())
     };
     match id {
         // Each identifier at its holder, each with its day and source (the payload schemas).
