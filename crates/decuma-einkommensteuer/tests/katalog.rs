@@ -18,6 +18,9 @@ use decuma_einkommensteuer::{Offen, Parameter, tarif};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
 
+#[path = "katalog_betrieb/mod.rs"]
+mod katalog_betrieb;
+
 type R = Result<Ist, String>;
 
 #[derive(Default)]
@@ -501,6 +504,11 @@ fn lohn(brutto: Decimal) -> Vec<Lohnsteuerbescheinigung> {
 /// One case: the engine's values for the keys the case names, and the open points it raised.
 fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
     let id = c["id"].as_str().unwrap();
+    if matches!(datei, "arbeitszimmer" | "kfz" | "betriebsausgaben")
+        || (datei == "offene-punkte" && id >= "est-offen-018")
+    {
+        return katalog_betrieb::fall(datei, c, alle);
+    }
     let j = jahr(c);
     let p = parameter(if j == 2026 { 2026 } else { 2025 });
     let mut ist = Ist::default();
@@ -1447,6 +1455,13 @@ fn vergleiche(pfad: &str, soll: &Map<String, Value>, ist: &Map<String, Value>, o
         match (s, ist.get(k)) {
             (_, None) => diff.push(format!("{p}: expected {s}, engine gave nothing")),
             (Value::Object(so), Some(Value::Object(io))) => vergleiche(&format!("{p}."), so, io, offen, diff),
+            (Value::Array(sa), Some(Value::Array(ia))) if sa.iter().all(Value::is_object) && sa.len() == ia.len() => {
+                for (n, (a, b)) in sa.iter().zip(ia).enumerate() {
+                    if let (Some(so), Some(io)) = (a.as_object(), b.as_object()) {
+                        vergleiche(&format!("{p}.{n}."), so, io, offen, diff);
+                    }
+                }
+            }
             (Value::Array(sa), Some(Value::Array(ia))) => {
                 if sa.len() != ia.len() || sa.iter().zip(ia).any(|(a, b)| !gleich(a, b) && a != b) {
                     diff.push(format!("{p}: expected {s}, engine {}", Value::Array(ia.clone())));
@@ -1481,6 +1496,17 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-015", "altersentlastungsbetrag"),
     ("est-offen-016", "verlust_uebrig"),
     ("est-offen-017", "ausserhalb_des_umfangs"),
+    ("est-az-008", "home_office_combination"),
+    ("est-az-010", "home_office_center"),
+    ("est-kfz-011", "car_one_percent_not_allowed"),
+    ("est-kfz-012", "car_assignment"),
+    ("est-offen-018", "home_office_betriebsraum"),
+    ("est-offen-019", "home_office_private_costs"),
+    ("est-offen-020", "home_office_brief_visit"),
+    ("est-offen-022", "car_fraction_price_limit"),
+    ("est-offen-023", "car_months"),
+    ("est-offen-024", "expense_reasonableness"),
+    ("est-offen-025", "per_diem_abroad"),
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
@@ -1520,6 +1546,8 @@ fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(),
     }
     let mut diff = vec![];
     let mut soll = c["erwartet"].as_object().cloned().unwrap_or_default();
+    // A remark is prose, never an expected value.
+    soll.remove("anmerkung");
     // Rounding variants: the configured rule of the rule data names the variant that must match
     // completely.
     if soll.keys().any(|k| k.starts_with("variante_")) {

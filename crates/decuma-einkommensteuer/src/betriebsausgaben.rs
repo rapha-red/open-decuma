@@ -1,0 +1,861 @@
+//! Betriebsausgaben with limits of a natürliche Person with a Betrieb (Einnahmenüberschussrechnung):
+//! home office (kb `einkommensteuer/arbeitszimmer-und-tagespauschale.md`), the car of an
+//! Einzelunternehmer (kb `einkommensteuer/kfz-nutzung-einzelunternehmer.md`) and the other limits
+//! of § 4 Abs. 5 and § 12 EStG (kb `einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md`).
+//!
+//! Pure functions over the person's statements and the rule data (`einkommensteuer
+//! betriebsausgaben` plus the entry `arbeitnehmer` of `einkommensteuer veranlagung`, read as one
+//! [`Parameter`]). Whether a room is the Mittelpunkt, the business use of a car, the assignment to
+//! gewillkürtes Betriebsvermögen, typical work clothing: always a statement of the person, never
+//! decided here. A missing statement or a point the rules leave open is an [`Offen`] of kind
+//! Rückfrage; the part it touches is not computed.
+
+use chrono::{Datelike, Months, NaiveDate, NaiveDateTime};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use crate::abzuege::entfernungspauschale;
+use crate::{Fehlt, Offen, OffenArt, Parameter, cent, dec, offen};
+
+const Z: Decimal = Decimal::ZERO;
+const HUNDERT: Decimal = Decimal::ONE_HUNDRED;
+
+fn rueckfrage(code: &'static str, de: &'static str, en: &'static str) -> Offen {
+    offen(code, OffenArt::Rueckfrage, de, en)
+}
+
+// --- Home office --------------------------------------------------------------------------------
+
+/// What the room is, as the person states it (BMF vom 15.08.2023 Rn. 3 to 6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Room {
+    /// No room of its own: a desk somewhere or no place at all.
+    #[default]
+    None,
+    /// A corner of a room also used privately (Arbeitsecke).
+    Arbeitsecke,
+    /// A separate room used (nearly) only for the business (häusliches Arbeitszimmer).
+    Arbeitszimmer,
+    /// A room that is no office by its furnishing and function (store, workshop, practice).
+    Betriebsraum,
+}
+
+/// Whether the Arbeitszimmer is the Mittelpunkt of the whole professional activity.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Center {
+    #[default]
+    Unknown,
+    No,
+    /// The whole year.
+    Yes,
+    /// From this day to the end of the year.
+    From(NaiveDate),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeOfficeChoice {
+    ActualCosts,
+    Jahrespauschale,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct HomeOffice {
+    pub year: i32,
+    pub room: Room,
+    pub center: Center,
+    pub choice: Option<HomeOfficeChoice>,
+    /// Costs of the room booked as expenses of the year (rent share, energy, AfA, interest,
+    /// furnishing of the room).
+    pub booked_costs: Decimal,
+    /// The share computed from the area instead: (area of the room, living area including the room,
+    /// costs of the flat in the year), BMF Rn. 9.
+    pub area: Option<(Decimal, Decimal, Decimal)>,
+    /// Costs of the flat paid privately and never booked (asked how to declare them).
+    pub private_unbooked_costs: Decimal,
+    /// Recorded days with the work mostly at home and no erste Tätigkeitsstätte visited, in the
+    /// months without Mittelpunkt.
+    pub days: i64,
+    /// Days recorded in months for which room costs or the Jahrespauschale are claimed.
+    pub days_in_center_months: i64,
+    /// Days also worked away, counted only when no other workplace is available permanently.
+    pub days_also_away: i64,
+    pub no_other_workplace: bool,
+    /// Days in a flat whose Unterkunftskosten are deductible (doppelte Haushaltsführung): none.
+    pub days_second_home: i64,
+    /// Days of a person with an own Betriebsstätte outside on which she briefly visited it.
+    pub days_brief_visit_betriebsstaette: i64,
+    /// Tagespauschale of the same person already claimed for other activities (employment, another
+    /// Betrieb) in the year: the cap applies once per person.
+    pub claimed_elsewhere: Decimal,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct HomeOfficeResult {
+    /// Zeile 66 "abziehbar": room costs or the Jahrespauschale; None: the line stays empty.
+    pub room_deductible: Option<Decimal>,
+    /// Zeile 66 "nicht abziehbar": actual costs not deducted.
+    pub room_not_deductible: Option<Decimal>,
+    pub area_share_percent: Option<Decimal>,
+    pub full_months_without_center: u32,
+    pub days_counted: i64,
+    /// Days times the Tagespauschale before the cap.
+    pub tagespauschale_computed: Decimal,
+    /// Zeile 67.
+    pub tagespauschale: Option<Decimal>,
+    /// Above the cap: computed but not deductible.
+    pub tagespauschale_not_deductible: Decimal,
+    pub days_not_deductible: i64,
+    /// Days of the Mittelpunkt period that do not count.
+    pub days_excluded: i64,
+    pub jahrespauschale_possible: bool,
+    pub questions: Vec<Offen>,
+}
+
+/// Refusals of the engine: a combination the law excludes.
+#[derive(Debug)]
+pub enum Refused {
+    Rule(Fehlt),
+    /// Code, English, German.
+    Combination(&'static str, &'static str, &'static str),
+}
+
+impl From<Fehlt> for Refused {
+    fn from(f: Fehlt) -> Self {
+        Refused::Rule(f)
+    }
+}
+
+/// Zeilen 66 and 67 (§ 4 Abs. 5 Satz 1 Nr. 6b and 6c EStG; BMF vom 15.08.2023).
+pub fn home_office(p: &Parameter, h: &HomeOffice) -> Result<HomeOfficeResult, Refused> {
+    let rate = p.d("arbeitnehmer", "tagespauschale")?;
+    let cap = p.d("arbeitnehmer", "tagespauschale_hoechstens")?;
+    let jp = p.d("arbeitszimmer", "jahrespauschale")?;
+    let mut r = HomeOfficeResult::default();
+    let ist_zimmer = h.room == Room::Arbeitszimmer;
+    // Full calendar months without Mittelpunkt (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG): a month
+    // that starts with the Mittelpunkt counts as one with it, a partly covered month too (BMF Rn. 21).
+    let center = if ist_zimmer { h.center } else { Center::No };
+    let ohne = match center {
+        Center::Yes => 0,
+        Center::From(d) if d.year() == h.year => d.month() - 1,
+        Center::From(d) if d.year() < h.year => 0,
+        _ => 12,
+    };
+    r.full_months_without_center = ohne;
+    r.jahrespauschale_possible = ist_zimmer;
+    if h.room == Room::Betriebsraum {
+        r.questions.push(rueckfrage(
+            "home_office_betriebsraum",
+            "Ein Raum, der nach Ausstattung und Funktion kein Büro ist, fällt nicht unter die Regeln für das Arbeitszimmer. Gib an, in welcher Zeile der Anlage EÜR die anteiligen Kosten stehen sollen.",
+            "A room that is no office by its furnishing and function is not subject to the rules for a home office. State the line of the Anlage EÜR for its share of the costs.",
+        ));
+    }
+    if h.private_unbooked_costs > Z && center == Center::No {
+        r.questions.push(rueckfrage(
+            "home_office_private_costs",
+            "Kosten der Wohnung, die du privat gezahlt und nie als Betriebsausgabe gebucht hast: Gib an, ob sie in der Anlage EÜR als nicht abziehbar erscheinen sollen.",
+            "Costs of the flat paid privately and never booked: state whether they appear in the Anlage EÜR as not deductible.",
+        ));
+    }
+    if h.days_brief_visit_betriebsstaette > 0 {
+        r.questions.push(rueckfrage(
+            "home_office_brief_visit",
+            "Tage, an denen du überwiegend zu Hause gearbeitet, aber kurz deine eigene Betriebsstätte aufgesucht hast: Gib an, ob sie für die Tagespauschale zählen.",
+            "Days mostly worked at home with a brief visit of your own Betriebsstätte: state whether they count for the Tagespauschale.",
+        ));
+    }
+    let kosten = match h.area {
+        Some((raum, wohnung, k)) if wohnung > Z => {
+            let anteil = raum / wohnung;
+            r.area_share_percent = Some((anteil * HUNDERT).normalize());
+            cent(k * anteil)
+        }
+        _ => h.booked_costs,
+    };
+    if ist_zimmer {
+        match center {
+            Center::Unknown => {
+                r.questions.push(rueckfrage(
+                    "home_office_center",
+                    "Ein eigener Raum allein reicht nicht. Raumkosten sind nur abziehbar, wenn dort der qualitative Schwerpunkt deiner gesamten Tätigkeit liegt. Gib an, ob das Arbeitszimmer der Mittelpunkt deiner gesamten betrieblichen und beruflichen Betätigung ist, und ab wann.",
+                    "A room of its own is not enough. Room costs are deductible only where the qualitative focus of your whole activity lies. State whether the room is the Mittelpunkt of your whole professional activity, and from when.",
+                ));
+            }
+            Center::No => {
+                if kosten > Z {
+                    r.room_not_deductible = Some(kosten);
+                }
+            }
+            Center::Yes | Center::From(_) => match h.choice {
+                None => r.questions.push(rueckfrage(
+                    "home_office_choice",
+                    "Das Arbeitszimmer ist der Mittelpunkt: Wähle für das ganze Jahr die tatsächlichen Kosten oder die Jahrespauschale.",
+                    "The room is the Mittelpunkt: choose the actual costs or the Jahrespauschale for the whole year.",
+                )),
+                Some(HomeOfficeChoice::Jahrespauschale) => {
+                    r.room_deductible = Some(cent(jp * dec(i64::from(12 - ohne)) / dec(12)));
+                    r.room_not_deductible = Some(kosten);
+                }
+                Some(HomeOfficeChoice::ActualCosts) if ohne > 0 => r.questions.push(rueckfrage(
+                    "home_office_costs_part_year",
+                    "Das Arbeitszimmer ist nur für einen Teil des Jahres der Mittelpunkt: Gib die Kosten dieses Zeitraums an.",
+                    "The room is the Mittelpunkt for part of the year only: state the costs of that period.",
+                )),
+                Some(HomeOfficeChoice::ActualCosts) => {
+                    r.room_deductible = Some(kosten);
+                    r.room_not_deductible = Some(Z);
+                }
+            },
+        }
+    }
+    let ganzjaehrig = ist_zimmer && center == Center::Yes;
+    if h.days_in_center_months > 0 && ganzjaehrig && r.room_deductible.is_some() {
+        return Err(Refused::Combination(
+            "home_office_combination",
+            "the Mittelpunkt covers the whole year: no Tagespauschale for days of a period with room costs or the Jahrespauschale (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG)",
+            "Das Arbeitszimmer ist das ganze Jahr Mittelpunkt: Für Tage eines Zeitraums mit Raumkosten oder Jahrespauschale gibt es keine Tagespauschale (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG).",
+        ));
+    }
+    // Days of months with room costs or the Jahrespauschale never count (Nr. 6c Satz 3, BMF Rn. 39).
+    r.days_excluded = h.days_in_center_months;
+    let tage = h.days + if h.no_other_workplace { h.days_also_away } else { 0 } - h.days_second_home;
+    let tage = tage.max(0);
+    r.days_counted = tage;
+    r.tagespauschale_computed = dec(tage) * rate;
+    if tage > 0 {
+        let frei = (cap - h.claimed_elsewhere).max(Z);
+        let ab = r.tagespauschale_computed.min(frei);
+        r.tagespauschale = Some(ab);
+        r.tagespauschale_not_deductible = r.tagespauschale_computed - ab;
+        // Whole days above the cap (a partly used day counts as deductible).
+        r.days_not_deductible = ((r.tagespauschale_not_deductible / rate).floor())
+            .try_into()
+            .unwrap_or(0);
+    }
+    Ok(r)
+}
+
+// --- Car ----------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Drive {
+    #[default]
+    Combustion,
+    /// Without CO2 emission.
+    Electric,
+    /// Externally chargeable hybrid.
+    Hybrid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CarMethod {
+    OnePercent,
+    Fahrtenbuch,
+}
+
+/// The assignment the person documented for a use of 10 to 50 percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Assignment {
+    /// Gewillkürtes Betriebsvermögen, dedication documented.
+    Gewillkuert,
+    Privatvermoegen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetClass {
+    NotwendigesBetriebsvermoegen,
+    GewillkuertesBetriebsvermoegen,
+    /// 10 to 50 percent without a stated assignment.
+    Asked,
+    Privatvermoegen,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Car {
+    pub year: i32,
+    /// Business use in percent, including the ways to the Betriebsstätte (person's statement).
+    pub business_use_percent: Option<Decimal>,
+    pub assignment: Option<Assignment>,
+    /// Assigned to gewillkürtes Betriebsvermögen in an earlier year (stays after a drop below 10).
+    pub assigned_earlier: bool,
+    pub method: Option<CarMethod>,
+    pub drive: Drive,
+    pub acquired: Option<NaiveDate>,
+    /// Gross list price at first registration, with Umsatzsteuer.
+    pub list_price: Decimal,
+    pub special_equipment: Decimal,
+    pub co2_g_per_km: Option<Decimal>,
+    pub electric_range_km: Option<Decimal>,
+    /// Full months in the Betriebsvermögen in the year; None: from the acquisition date.
+    pub months: Option<u32>,
+    /// One-way distance to the erste Betriebsstätte in full km and the days driven there.
+    pub distance_km: i64,
+    pub commute_days: i64,
+    /// Total costs of the car in the year (Zeilen 69 to 71, its AfA and interest).
+    pub total_costs: Decimal,
+    /// Fahrtenbuch: total, private and Wohnung-Betriebsstätte kilometres.
+    pub logbook_km: Option<(i64, i64, i64)>,
+    /// A car in Privatvermögen: kilometres driven on business trips.
+    pub business_km: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct CarResult {
+    pub asset_class: AssetClass,
+    pub fraction: Option<&'static str>,
+    pub list_price_used: Option<Decimal>,
+    pub months: u32,
+    /// Zeile 20: private use (1 percent, Fahrtenbuch share or share of the costs).
+    pub private_use: Option<Decimal>,
+    /// The Entnahme per month of the 1 percent rule (before a Kostendeckelung).
+    pub private_use_month: Option<Decimal>,
+    /// Zeile 72: a car in Privatvermögen on business trips.
+    pub private_car_trips: Option<Decimal>,
+    /// Zeile 73: the ways to the Betriebsstätte (deducted).
+    pub commute_costs: Option<Decimal>,
+    /// Zeile 74: Entfernungspauschale (added).
+    pub entfernungspauschale: Option<Decimal>,
+    pub cost_cap: bool,
+    /// Zeile 73 minus Zeile 74: not deductible for the ways.
+    pub commute_not_deductible: Option<Decimal>,
+    pub withdrawal_of_car: bool,
+    pub questions: Vec<Offen>,
+}
+
+/// Rounded down to full hundreds (BMF vom 18.11.2009 Rdnr. 10).
+fn hunderter(x: Decimal, auf: Decimal) -> Decimal {
+    (x / auf).floor() * auf
+}
+
+fn datum(v: &serde_json::Value, k: &str) -> Option<NaiveDate> {
+    v[k].as_str()?.parse().ok()
+}
+
+fn zahl(v: &serde_json::Value, k: &str) -> Option<Decimal> {
+    v[k].as_str()?.parse().ok()
+}
+
+/// The fraction of the list price: (factor, label), or an open point.
+fn bruchteil(p: &Parameter, c: &Car) -> Result<Result<(Decimal, &'static str), Offen>, Fehlt> {
+    if c.drive == Drive::Combustion {
+        return Ok(Ok((Decimal::ONE, "keiner")));
+    }
+    let Some(tag) = c.acquired else {
+        return Ok(Err(rueckfrage(
+            "car_acquired",
+            "Gib das Anschaffungsdatum des Fahrzeugs an.",
+            "State the day the car was acquired.",
+        )));
+    };
+    let preis = c.list_price + c.special_equipment;
+    let im =
+        |e: &serde_json::Value| datum(e, "ab").is_some_and(|a| a <= tag) && datum(e, "bis").is_some_and(|b| tag <= b);
+    let viertel = p.wert("kfz_bruchteil", "viertel")?;
+    if c.drive == Drive::Electric
+        && let Some(e) = viertel.as_array().into_iter().flatten().find(|e| im(e))
+    {
+        match zahl(e, "hoechstens") {
+            None => {
+                return Ok(Err(rueckfrage(
+                    "car_fraction_price_limit",
+                    "Für ein Elektrofahrzeug, das in diesem Zeitraum angeschafft wurde, hängt der Ansatz zu einem Viertel von einer Preisgrenze ab, die für diesen Fall nicht berechnet wird. Gib den angesetzten Listenpreis an.",
+                    "For an electric car acquired in this period the quarter depends on a price limit that is not computed for this case. State the list price used.",
+                )));
+            }
+            Some(h) if preis <= h => return Ok(Ok((Decimal::new(25, 2), "ein Viertel"))),
+            _ => {}
+        }
+    }
+    let haelfte = p.wert("kfz_bruchteil", "haelfte")?;
+    if let Some(e) = haelfte.as_array().into_iter().flatten().find(|e| im(e)) {
+        let co2 = c
+            .co2_g_per_km
+            .unwrap_or(if c.drive == Drive::Electric { Z } else { Decimal::MAX });
+        let ok = match (zahl(e, "co2"), zahl(e, "reichweite")) {
+            (None, None) => true,
+            (g, r) => g.is_some_and(|g| co2 <= g) || r.is_some_and(|r| c.electric_range_km.is_some_and(|x| x >= r)),
+        };
+        if ok {
+            return Ok(Ok((
+                Decimal::new(5, 1),
+                match e["nummer"].as_str() {
+                    Some("2") => "die Hälfte (Nr. 2)",
+                    Some("4") => "die Hälfte (Nr. 4)",
+                    _ => "die Hälfte (Nr. 5)",
+                },
+            )));
+        }
+    }
+    if tag < NaiveDate::from_ymd_opt(2023, 1, 1).unwrap_or_default() {
+        // § 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 EStG (battery deduction) is not computed.
+        return Ok(Err(rueckfrage(
+            "car_battery_deduction",
+            "Für dieses Fahrzeug kann der Listenpreis um die Batteriekosten gemindert sein. Gib den angesetzten Listenpreis an.",
+            "For this car the list price may be reduced by the battery costs. State the list price used.",
+        )));
+    }
+    Ok(Ok((Decimal::ONE, "keiner")))
+}
+
+/// Zuordnung of a movable asset by its business use (R 4.2 Abs. 1 Satz 4 to 6 EStR).
+pub fn asset_class(p: &Parameter, prozent: Decimal, a: Option<Assignment>) -> Result<AssetClass, Fehlt> {
+    Ok(if prozent > p.d("nutzung", "notwendig_ueber")? {
+        AssetClass::NotwendigesBetriebsvermoegen
+    } else if prozent < p.d("nutzung", "gewillkuert_ab")? {
+        AssetClass::Privatvermoegen
+    } else {
+        match a {
+            Some(Assignment::Gewillkuert) => AssetClass::GewillkuertesBetriebsvermoegen,
+            Some(Assignment::Privatvermoegen) => AssetClass::Privatvermoegen,
+            None => AssetClass::Asked,
+        }
+    })
+}
+
+/// The Umsatzsteuer allows the assignment to the company from 10 percent (§ 15 Abs. 1 Satz 2 UStG),
+/// independent of the Ertragsteuer.
+pub fn vat_assignment_allowed(p: &Parameter, prozent: Decimal) -> Result<bool, Fehlt> {
+    Ok(prozent >= p.d("nutzung", "umsatzsteuer_ab")?)
+}
+
+/// Zeilen 20 and 72 to 74 of a car (§ 6 Abs. 1 Nr. 4, § 4 Abs. 5 Satz 1 Nr. 6 EStG; BMF vom
+/// 18.11.2009). Refuses the 1 percent rule at a business use of 50 percent or less.
+pub fn car(p: &Parameter, c: &Car) -> Result<CarResult, Refused> {
+    let k = |f| p.d("kfz", f);
+    let mut r = CarResult {
+        asset_class: AssetClass::Asked,
+        fraction: None,
+        list_price_used: None,
+        months: 0,
+        private_use: None,
+        private_use_month: None,
+        private_car_trips: None,
+        commute_costs: None,
+        entfernungspauschale: None,
+        cost_cap: false,
+        commute_not_deductible: None,
+        withdrawal_of_car: false,
+        questions: vec![],
+    };
+    let Some(prozent) = c.business_use_percent else {
+        r.questions.push(rueckfrage(
+            "car_business_use",
+            "Gib den betrieblichen Anteil an der Nutzung des Fahrzeugs in Prozent an, einschließlich der Fahrten zwischen Wohnung und Betriebsstätte.",
+            "State the business share of the car's use in percent, including the ways between home and Betriebsstätte.",
+        ));
+        return Ok(r);
+    };
+    let pauschale = || -> Result<Option<Decimal>, Fehlt> {
+        Ok((c.commute_days > 0 && c.distance_km > 0)
+            .then(|| entfernungspauschale(p, c.distance_km, c.commute_days, true))
+            .transpose()?
+            .map(cent))
+    };
+    r.asset_class = asset_class(p, prozent, c.assignment)?;
+    // A car assigned earlier stays in the Betriebsvermögen when its use drops (H 4.2 (1) EStH).
+    if c.assigned_earlier && r.asset_class != AssetClass::NotwendigesBetriebsvermoegen {
+        r.asset_class = AssetClass::GewillkuertesBetriebsvermoegen;
+    }
+    let mehr_als_haelfte = r.asset_class == AssetClass::NotwendigesBetriebsvermoegen;
+    if c.method == Some(CarMethod::OnePercent) && !mehr_als_haelfte {
+        return Err(Refused::Combination(
+            "car_one_percent_not_allowed",
+            "the 1 percent rule applies only to a business use of more than 50 percent; the private share of the actual total costs is used instead",
+            "Die 1-Prozent-Regel gilt nur bei mehr als 50 Prozent betrieblicher Nutzung; angesetzt wird der private Anteil an den tatsächlichen Gesamtkosten.",
+        ));
+    }
+    match r.asset_class {
+        AssetClass::Asked => {
+            r.questions.push(rueckfrage(
+                "car_assignment",
+                "Das Fahrzeug wird zu 10 bis 50 Prozent betrieblich genutzt: Gib an, ob du es dem Betriebsvermögen gewidmet hast (mit dokumentierter Widmung) oder ob es Privatvermögen bleibt.",
+                "The car is used 10 to 50 percent for the business: state whether you dedicated it to the Betriebsvermögen (documented) or it stays in Privatvermögen.",
+            ));
+            return Ok(r);
+        }
+        AssetClass::Privatvermoegen => {
+            if c.business_km > 0 {
+                r.private_car_trips = Some(cent(dec(c.business_km) * k("kilometersatz_pkw")?));
+            }
+            r.entfernungspauschale = pauschale()?;
+            return Ok(r);
+        }
+        AssetClass::GewillkuertesBetriebsvermoegen => {
+            if c.total_costs > Z {
+                r.private_use = Some(cent(c.total_costs * (HUNDERT - prozent) / HUNDERT));
+            }
+            return Ok(r);
+        }
+        AssetClass::NotwendigesBetriebsvermoegen => {}
+    }
+    let Some(methode) = c.method else {
+        r.questions.push(rueckfrage(
+            "car_method",
+            "Wähle für das Wirtschaftsjahr die 1-Prozent-Regel oder das Fahrtenbuch.",
+            "Choose the 1 percent rule or the Fahrtenbuch for the Wirtschaftsjahr.",
+        ));
+        return Ok(r);
+    };
+    r.entfernungspauschale = pauschale()?;
+    if methode == CarMethod::Fahrtenbuch {
+        let Some((gesamt, privat, wege)) = c.logbook_km.filter(|x| x.0 > 0) else {
+            r.questions.push(rueckfrage(
+                "car_logbook_km",
+                "Gib aus dem Fahrtenbuch die gesamten, die privaten und die Kilometer zwischen Wohnung und Betriebsstätte an.",
+                "State from the Fahrtenbuch the total, the private and the home-to-Betriebsstätte kilometres.",
+            ));
+            return Ok(r);
+        };
+        r.private_use = Some(cent(c.total_costs * dec(privat) / dec(gesamt)));
+        if wege > 0 {
+            r.commute_costs = Some(cent(c.total_costs * dec(wege) / dec(gesamt)));
+        }
+    } else {
+        let monate = match (c.months, c.acquired) {
+            (Some(m), _) => m,
+            (None, Some(a)) if a.year() < c.year => 12,
+            (None, Some(a)) if a.year() == c.year && a.day() == 1 => 13 - a.month(),
+            (None, None) => 12,
+            _ => {
+                r.questions.push(rueckfrage(
+                    "car_months",
+                    "Das Fahrzeug kam im Laufe eines Monats in den Betrieb: Gib die Zahl der Monate an, für die die private Nutzung angesetzt wird.",
+                    "The car came into the business during a month: state the number of months the private use is counted for.",
+                ));
+                return Ok(r);
+            }
+        };
+        r.months = monate;
+        let (f, label) = match bruchteil(p, c)? {
+            Ok(x) => x,
+            Err(o) => {
+                r.questions.push(o);
+                return Ok(r);
+            }
+        };
+        r.fraction = Some(label);
+        let lp = hunderter((c.list_price + c.special_equipment) * f, k("listenpreis_runden_auf")?);
+        r.list_price_used = Some(lp);
+        let monat = cent(lp * k("privatnutzung_monat")?);
+        r.private_use_month = Some(monat);
+        r.private_use = Some(monat * dec(i64::from(monate)));
+        if c.distance_km > 0 {
+            r.commute_costs = Some(cent(
+                lp * k("wege_monat_km")? * dec(c.distance_km) * dec(i64::from(monate)),
+            ));
+        }
+        // Kostendeckelung (BMF Rdnr. 18, 20; Anleitung zu Zeile 20): 1 percent value and ways at most
+        // the total costs; the Entfernungspauschale stays deductible.
+        let wege = r.commute_costs.unwrap_or(Z);
+        if c.total_costs > Z && r.private_use.unwrap_or(Z) + wege > c.total_costs {
+            r.cost_cap = true;
+            r.private_use = Some((c.total_costs - wege).max(Z));
+        }
+    }
+    if let Some(w) = r.commute_costs {
+        r.commute_not_deductible = Some((w - r.entfernungspauschale.unwrap_or(Z)).max(Z));
+    }
+    Ok(r)
+}
+
+/// One trip of a Fahrtenbuch.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Trip {
+    pub date: Option<NaiveDate>,
+    pub km_start: Option<i64>,
+    pub km_end: Option<i64>,
+    pub destination: String,
+    pub purpose: String,
+    pub partner: String,
+}
+
+/// Defects of a Fahrtenbuch: missing mandatory fields and gaps in the odometer (BMF vom 18.11.2009
+/// Rdnr. 24). Whether the book is ordnungsgemäß is never decided here. (trip index from 1, German text).
+pub fn logbook_defects(trips: &[Trip]) -> Vec<(usize, String)> {
+    let mut out = vec![];
+    let mut vorher: Option<i64> = None;
+    for (i, t) in trips.iter().enumerate() {
+        let n = i + 1;
+        for (fehlt, was) in [
+            (t.date.is_none(), "Datum fehlt"),
+            (t.km_start.is_none() || t.km_end.is_none(), "Kilometerstand fehlt"),
+            (t.destination.trim().is_empty(), "Reiseziel fehlt"),
+            (t.purpose.trim().is_empty(), "Reisezweck fehlt"),
+            (t.partner.trim().is_empty(), "Geschäftspartner fehlt"),
+        ] {
+            if fehlt {
+                out.push((n, was.to_string()));
+            }
+        }
+        if let (Some(v), Some(a)) = (vorher, t.km_start)
+            && a != v
+        {
+            out.push((n, format!("Kilometerstand nicht lückenlos: {v} bis {a} ohne Eintrag")));
+        }
+        vorher = t.km_end.or(vorher);
+    }
+    out
+}
+
+// --- Gifts, Verpflegung, other limits ------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Gift {
+    /// Empty: not named.
+    pub recipient: String,
+    /// Net with Vorsteuer deduction, gross without (R 4.10 Abs. 3 EStR): see [`gift_amount`].
+    pub amount: Decimal,
+    /// On a Konto of its own (§ 4 Abs. 7 EStG).
+    pub separately_booked: bool,
+    /// Low-value give-aways booked together without names (R 4.11 Abs. 2 EStR).
+    pub scatter_items: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct GiftOutcome {
+    pub deductible: bool,
+    /// German reason when not deductible.
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Gifts {
+    /// Zeile 63 "abziehbar" and "nicht abziehbar".
+    pub deductible: Decimal,
+    pub not_deductible: Decimal,
+    pub per_gift: Vec<GiftOutcome>,
+}
+
+/// The amount a gift counts with: net when the Vorsteuer is deductible, gross otherwise.
+pub fn gift_amount(net: Decimal, vat: Decimal, vorsteuer_deductible: bool) -> Decimal {
+    if vorsteuer_deductible { net } else { net + vat }
+}
+
+/// Zeile 63: all gifts to the same recipient in the Wirtschaftsjahr; above the Freigrenze none is
+/// deductible (§ 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG; R 4.10, R 4.11 EStR).
+pub fn gifts(p: &Parameter, g: &[Gift]) -> Result<Gifts, Fehlt> {
+    let grenze = p.d("geschenke", "freigrenze")?;
+    let summe = |name: &str| -> Decimal {
+        g.iter()
+            .filter(|x| x.recipient.trim().eq_ignore_ascii_case(name.trim()))
+            .map(|x| x.amount)
+            .sum()
+    };
+    let mut out = Gifts::default();
+    for x in g {
+        let grund = if !x.separately_booked {
+            Some("Aufwendung nach § 4 Abs. 5 Satz 1 Nr. 1 EStG auf allgemeinem Konto".to_string())
+        } else if x.recipient.trim().is_empty() && !x.scatter_items {
+            Some("Empfänger fehlt".to_string())
+        } else if !x.recipient.trim().is_empty() && summe(&x.recipient) > grenze {
+            Some(format!(
+                "Geschenke an {} im Wirtschaftsjahr über der Freigrenze",
+                x.recipient.trim()
+            ))
+        } else {
+            None
+        };
+        if grund.is_some() {
+            out.not_deductible += x.amount;
+        } else {
+            out.deductible += x.amount;
+        }
+        out.per_gift.push(GiftOutcome {
+            deductible: grund.is_none(),
+            reason: grund,
+        });
+    }
+    Ok(out)
+}
+
+/// A business trip of the Unternehmer within Germany.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct BusinessTrip {
+    pub departure: NaiveDateTime,
+    pub return_at: NaiveDateTime,
+    pub overnight: bool,
+    pub abroad: bool,
+    /// First day at the same place of a longer activity there (three-month limit).
+    pub activity_since: Option<NaiveDate>,
+}
+
+/// Verpflegungspauschalen per calendar day (§ 4 Abs. 5 Satz 1 Nr. 5, § 9 Abs. 4a EStG); restaurant
+/// bills of the own meals are no Betriebsausgabe. A trip abroad is asked (other amounts apply).
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct PerDiemDay {
+    pub date: NaiveDate,
+    pub amount: Decimal,
+    /// German reason when the day counts nothing for the three-month limit.
+    pub reason: Option<&'static str>,
+}
+
+pub fn per_diem(p: &Parameter, t: &BusinessTrip) -> Result<Result<Vec<PerDiemDay>, Offen>, Fehlt> {
+    if t.abroad {
+        return Ok(Err(rueckfrage(
+            "per_diem_abroad",
+            "Für eine Reise ins Ausland gelten eigene Pauschalen je Land. Gib den Betrag der Verpflegungspauschalen dieser Reise an.",
+            "A trip abroad has amounts of its own per country. State the Verpflegungspauschalen of this trip.",
+        )));
+    }
+    let v = |f| p.d("verpflegung", f);
+    let (ab, bis) = (t.departure.date(), t.return_at.date());
+    let monate = Months::new(v("hoechstens_monate")?.try_into().unwrap_or(3));
+    let grenze = t.activity_since.and_then(|s| s.checked_add_months(monate));
+    let mut out = vec![];
+    for tag in ab.iter_days().take_while(|d| *d <= bis) {
+        let betrag = if ab == bis {
+            let minuten = (t.return_at - t.departure).num_minutes();
+            if !t.overnight && dec(minuten) > v("eintaegig_mehr_als_stunden")? * dec(60) {
+                v("eintaegig")?
+            } else {
+                Z
+            }
+        } else if tag == ab || tag == bis {
+            v("an_und_abreise")?
+        } else {
+            v("ganzer_tag")?
+        };
+        let vorbei = grenze.is_some_and(|g| tag >= g);
+        out.push(PerDiemDay {
+            date: tag,
+            amount: if vorbei { Z } else { betrag },
+            reason: vorbei.then_some("mehr als drei Monate an derselben Tätigkeitsstätte"),
+        });
+    }
+    Ok(Ok(out))
+}
+
+/// Kinds of expense whose treatment the law fixes (kb, table "Abzugsbeschränkungen und Zeilen").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ExpenseKind {
+    Gewerbesteuer,
+    GewerbesteuerNebenleistung,
+    /// Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and their Nebenleistungen.
+    Personensteuer,
+    UmsatzsteuerZinsen,
+    UmsatzsteuerZuschlag,
+    /// Geldbuße, Ordnungsgeld, Verwarnungsgeld of a German or EU authority or court.
+    GeldbusseInlandEu,
+    GeldbusseDrittstaat,
+    Geldstrafe,
+    /// Jagd, Fischerei, Segel- or Motorjacht and Bewirtung there.
+    JagdJacht,
+    /// Clothing: whether it is typical work clothing is the person's statement.
+    Kleidung,
+    /// Overnight stays and other travel costs (Zeile 45).
+    Uebernachtung,
+    /// Arbeitsmittel such as office supplies and specialist literature (Zeile 52).
+    Arbeitsmittel,
+    /// Telephone and internet, business share (Zeile 44).
+    Telekommunikation,
+}
+
+/// Where an expense goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Treatment {
+    /// A line of the Anlage EÜR in full.
+    Line(u32),
+    /// Zeile 68 "nicht abziehbar".
+    NotDeductible68,
+    /// No Betriebsausgabe: paid from the business account it is an Entnahme.
+    Entnahme,
+    /// A Betriebsausgabe whose line the person names.
+    Deductible,
+    Asked,
+}
+
+/// The treatment of a kind (§ 4 Abs. 5 Satz 1 Nr. 4 and 8, Abs. 5b, § 12 Nr. 1, 3, 4 EStG; Anleitung
+/// zur Anlage EÜR 2026, Zeilen 44, 45, 52, 57, 61, 68). `typical_work_clothing` only for clothing.
+pub fn treatment(kind: ExpenseKind, typical_work_clothing: Option<bool>) -> Treatment {
+    use ExpenseKind::*;
+    match kind {
+        Gewerbesteuer | GewerbesteuerNebenleistung | GeldbusseInlandEu | JagdJacht => Treatment::NotDeductible68,
+        Personensteuer | Geldstrafe => Treatment::Entnahme,
+        UmsatzsteuerZinsen => Treatment::Line(57),
+        UmsatzsteuerZuschlag => Treatment::Line(61),
+        Uebernachtung => Treatment::Line(45),
+        Arbeitsmittel => Treatment::Line(52),
+        Telekommunikation => Treatment::Line(44),
+        GeldbusseDrittstaat => Treatment::Deductible,
+        Kleidung => match typical_work_clothing {
+            Some(true) => Treatment::Deductible,
+            Some(false) => Treatment::Entnahme,
+            None => Treatment::Asked,
+        },
+    }
+}
+
+/// The question for clothing.
+pub fn clothing_question() -> Offen {
+    rueckfrage(
+        "clothing_typical",
+        "Kleidung ist nur abziehbar, wenn sie typische Berufskleidung ist, die nicht auch privat getragen werden kann. Gib an, ob das zutrifft; sonst ist es eine Privatentnahme.",
+        "Clothing is deductible only as typical work clothing that cannot be worn privately as well. State whether that applies; otherwise it is a private withdrawal.",
+    )
+}
+
+/// The question for expenses touching the Lebensführung (§ 4 Abs. 5 Satz 1 Nr. 7 EStG): never a
+/// proposed amount.
+pub fn unreasonable_question() -> Offen {
+    rueckfrage(
+        "expense_reasonableness",
+        "Diese Ausgabe berührt die Lebensführung. Soweit sie nach allgemeiner Verkehrsauffassung unangemessen ist, ist sie nicht abziehbar. Gib den unangemessenen Teil an, oder 0.",
+        "This expense touches the private sphere. As far as it is unreasonable by general opinion it is not deductible. State the unreasonable part, or 0.",
+    )
+}
+
+/// A mixed expense with the business share the person documented (BMF vom 06.07.2010 Rn. 11, 12):
+/// below 10 percent business nothing, below 10 percent private everything, otherwise the share.
+pub fn mixed_expense(p: &Parameter, betrag: Decimal, betrieblich_prozent: Decimal) -> Result<Decimal, Fehlt> {
+    let u = p.d("nutzung", "untergeordnet_unter")?;
+    Ok(if betrieblich_prozent < u {
+        Z
+    } else if HUNDERT - betrieblich_prozent < u {
+        betrag
+    } else {
+        cent(betrag * betrieblich_prozent / HUNDERT)
+    })
+}
+
+/// An asset in Privatvermögen used for the business: the business share of AfA and running costs
+/// (R 4.7 Abs. 1 Satz 2 EStR).
+pub fn private_asset_business_share(afa: Decimal, kosten: Decimal, betrieblich_prozent: Decimal) -> Decimal {
+    cent((afa + kosten) * betrieblich_prozent / HUNDERT)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FlatRateActivity {
+    /// Hauptberuflich schriftstellerisch or journalistisch.
+    MainWriting,
+    /// Wissenschaftliche, künstlerische, schriftstellerische Nebentätigkeit, nebenamtliche Lehr- und
+    /// Prüfungstätigkeit.
+    SideActivity,
+    Kindertagespflege,
+}
+
+/// Zeile 24: Betriebsausgabenpauschale instead of the actual expenses (Anleitung zu Zeile 24).
+pub fn flat_rate_expenses(
+    p: &Parameter,
+    a: FlatRateActivity,
+    einnahmen: Decimal,
+    kind_monate: i64,
+) -> Result<Decimal, Fehlt> {
+    let b = |f| p.d("betriebsausgabenpauschale", f);
+    Ok(match a {
+        FlatRateActivity::MainWriting => {
+            cent(einnahmen * b("hauptberuflich_satz")?).min(b("hauptberuflich_hoechstens")?)
+        }
+        FlatRateActivity::SideActivity => cent(einnahmen * b("neben_satz")?).min(b("neben_hoechstens")?),
+        FlatRateActivity::Kindertagespflege => dec(kind_monate) * b("kindertagespflege_monat")?,
+    })
+}

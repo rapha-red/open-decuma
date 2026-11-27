@@ -1,0 +1,296 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/betriebsausgaben.toml of the knowledge base
+# (decuma-plugin 553cfc2). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Betriebsausgaben des Einzelunternehmers und ihre Abzugsbeschränkungen 2026 (Anlage EÜR Zeilen 24, 45, 57, 61, 63 bis 68).
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Betriebliche Veranlassung, Unangemessenheit, Aufteilungsmaßstab, Berufskleidung und Widmung sind Angaben der Person;
+# „Entnahme“ heißt: keine Zeile der Anlage EÜR, Zahlung vom Betriebskonto als Privatentnahme.
+
+[[fall]]
+id = "est-ba-001"
+klasse = "Beispiel der kb (Kleinunternehmerin, brutto): Geschenke unter und über der Freigrenze je Empfänger, Verpflegungspauschalen, Gewerbesteuer, Verwarnungsgeld, Einkommensteuer, Kleidung, Fachbuch; Summen je Zeile."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Anwendung“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1, 5, 8, Abs. 5b, Abs. 7, § 12 Nr. 1 und 3 EStG; Anleitung zur Anlage EÜR 2026, Zeilen 45, 52, 63, 65, 68"
+[fall.gegeben]
+jahr = 2026
+mandant = { art = "Einzelunternehmen, Gewerbe", gewinnermittlung = "Einnahmenüberschussrechnung", besteuerung = "Kleinunternehmer (§ 19 UStG)" }
+belege = [
+  { nr = 1, art = "Geschenk", empfaenger = "Kunde A", betrag = "40.00", gesondert_gebucht = true },
+  { nr = 2, art = "Geschenk", empfaenger = "Kunde B", betrag = "30.00", gesondert_gebucht = true },
+  { nr = 3, art = "Geschenk", empfaenger = "Kunde B", betrag = "30.00", gesondert_gebucht = true },
+  { nr = 4, art = "Geschäftsreise, Abreise Montag, Rückkehr Dienstag, eine Übernachtung", restaurantbelege = "63.00" },
+  { nr = 5, art = "Hotel dieser Reise", betrag = "100.00" },
+  { nr = 6, art = "Gewerbesteuer-Vorauszahlung", betrag = "400.00" },
+  { nr = 7, art = "Verwarnungsgeld einer deutschen Behörde", betrag = "30.00" },
+  { nr = 8, art = "Einkommensteuer-Vorauszahlung vom Geschäftskonto", betrag = "1000.00" },
+  { nr = 9, art = "Wintermantel, nur bei Kundenterminen getragen", betrag = "200.00" },
+  { nr = 10, art = "Fachbuch", betrag = "50.00" },
+]
+[fall.erwartet]
+zeile_63 = { nicht_abziehbar = "60.00", abziehbar = "40.00" }
+zeile_65 = "28.00"
+zeile_45 = "100.00"
+zeile_68 = { nicht_abziehbar = "430.00" }
+zeile_52 = "50.00"
+entnahmen = [8, 9]
+
+[[fall]]
+id = "est-ba-002"
+klasse = "Geschenke an denselben Empfänger zusammen genau 50 Euro: die Freigrenze ist nicht überschritten, abziehbar."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Geschenke)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 Satz 2 EStG („nicht übersteigen“)"
+[fall.gegeben]
+jahr = 2026
+mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }
+belege = [
+  { nr = 1, art = "Geschenk", empfaenger = "Kunde C", betrag = "20.00", gesondert_gebucht = true },
+  { nr = 2, art = "Geschenk", empfaenger = "Kunde C", betrag = "30.00", gesondert_gebucht = true },
+]
+[fall.erwartet]
+zeile_63 = { nicht_abziehbar = "0.00", abziehbar = "50.00" }
+
+[[fall]]
+id = "est-ba-003"
+klasse = "Freigrenze netto bei Vorsteuerabzug, brutto beim Kleinunternehmer: dasselbe Geschenk ist beim einen abziehbar, beim anderen nicht."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „EStR und EStH 2025“ (R 4.10 Abs. 3) und „Folgen für die Software“ (Geschenke)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 EStG; R 4.10 Abs. 3 EStR"
+[fall.gegeben]
+jahr = 2026
+geschenk = { empfaenger = "Kunde D", netto = "50.00", umsatzsteuer = "9.50", brutto = "59.50", gesondert_gebucht = true }
+eingaben = [
+  { nr = 1, besteuerung = "Regelbesteuerung, Vorsteuerabzug" },
+  { nr = 2, besteuerung = "Kleinunternehmer (§ 19 UStG)" },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, bemessung = "50.00", zeile_63 = { nicht_abziehbar = "0.00", abziehbar = "50.00" } },
+  { nr = 2, bemessung = "59.50", zeile_63 = { nicht_abziehbar = "59.50", abziehbar = "0.00" } },
+]
+
+[[fall]]
+id = "est-ba-004"
+klasse = "Geschenk ohne Empfänger: kein Abzug; als Sammelbuchung geringwertiger Streuartikel markiert: abziehbar ohne Namen."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „EStR und EStH 2025“ (R 4.11 Abs. 2) und „Folgen für die Software“ (Geschenke)"
+norm = "§ 4 Abs. 7 EStG; R 4.11 Abs. 2 EStR; Anleitung zur Anlage EÜR 2026 zu Zeile 63"
+[fall.gegeben]
+jahr = 2026
+mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }
+belege = [
+  { nr = 1, art = "Geschenk, Weinflasche", empfaenger = "", betrag = "15.00", gesondert_gebucht = true, streuartikel_markiert = false },
+  { nr = 2, art = "Kugelschreiber mit Werbeaufdruck, 200 Stück", empfaenger = "", betrag = "120.00", gesondert_gebucht = true, streuartikel_markiert = true },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, abziehbar = "0.00", hinweis = "Empfänger fehlt" },
+  { nr = 2, abziehbar = "120.00" },
+]
+
+[[fall]]
+id = "est-ba-005"
+klasse = "Geschenk auf einem allgemeinen Aufwandskonto statt gesondert gebucht: beanstandet, ohne besondere Aufzeichnung kein Abzug."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Ergebnis“ (Prüfreihenfolge Nr. 4), „EStR und EStH 2025“ (H 4.11) und „Folgen für die Software“"
+norm = "§ 4 Abs. 7 Satz 2 EStG; R 4.11 Abs. 1 EStR; H 4.11 EStH"
+[fall.gegeben]
+jahr = 2026
+mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }
+belege = [{ nr = 1, art = "Geschenk", empfaenger = "Kunde A", betrag = "40.00", gesondert_gebucht = false, konto = "sonstige betriebliche Aufwendungen" }]
+[fall.erwartet]
+beanstandung = "Aufwendung nach § 4 Abs. 5 Satz 1 Nr. 1 EStG auf allgemeinem Konto"
+zeile_63 = { abziehbar = "0.00" }
+
+[[fall]]
+id = "est-ba-006"
+klasse = "Verpflegung bei mehrtägiger Reise: An- und Abreisetag je 14 Euro, volle Abwesenheitstage 28 Euro; Restaurantbelege der eigenen Verpflegung zählen nicht."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Verpflegung) und „Folgen für die Software“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 5 EStG; § 9 Abs. 4a Satz 3 Nr. 1 und 2 EStG; Anleitung zur Anlage EÜR 2026 zu Zeile 65"
+[fall.gegeben]
+jahr = 2026
+reise = { abreise = "2026-05-04T07:00", rueckkehr = "2026-05-07T19:00", uebernachtungen = 3, restaurantbelege = "210.00" }
+[fall.erwartet]
+tage = [
+  { datum = "2026-05-04", pauschale = "14.00" },
+  { datum = "2026-05-05", pauschale = "28.00" },
+  { datum = "2026-05-06", pauschale = "28.00" },
+  { datum = "2026-05-07", pauschale = "14.00" },
+]
+zeile_65 = "84.00"
+restaurantbelege_als_betriebsausgabe = "0.00"
+
+[[fall]]
+id = "est-ba-007"
+klasse = "Eintägige Reise ohne Übernachtung: 14 Euro nur bei mehr als 8 Stunden Abwesenheit; genau 8 Stunden ergeben nichts."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Verpflegung)"
+norm = "§ 9 Abs. 4a Satz 3 Nr. 3 EStG („mehr als 8 Stunden“)"
+[fall.gegeben]
+jahr = 2026
+eingaben = [
+  { nr = 1, abwesenheit = "9 Stunden", uebernachtung = false },
+  { nr = 2, abwesenheit = "8 Stunden", uebernachtung = false },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, zeile_65 = "14.00" },
+  { nr = 2, zeile_65 = "0.00" },
+]
+
+[[fall]]
+id = "est-ba-008"
+klasse = "Längerfristige Tätigkeit an derselben auswärtigen Tätigkeitsstätte: Verpflegungspauschalen nur für die ersten drei Monate."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Verpflegung) und „Folgen für die Software“ (Drei-Monats-Grenze)"
+norm = "§ 9 Abs. 4a Satz 6 EStG"
+[fall.gegeben]
+jahr = 2026
+taetigkeitsstaette = { ort = "Projekt beim Kunden in Stadt X", beginn = "2026-02-02" }
+eingaben = [
+  { nr = 1, datum = "2026-04-15", abwesenheit = "10 Stunden", uebernachtung = false },
+  { nr = 2, datum = "2026-05-12", abwesenheit = "10 Stunden", uebernachtung = false },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, zeile_65 = "14.00" },
+  { nr = 2, zeile_65 = "0.00", hinweis = "mehr als drei Monate an derselben Tätigkeitsstätte" },
+]
+anmerkung = "Beide Tage liegen eindeutig vor und nach dem Ende der drei Monate (2026-05-01); den genauen letzten Tag behandelt die kb nicht."
+
+[[fall]]
+id = "est-ba-009"
+klasse = "Steuern und Nebenleistungen: Gewerbesteuer und ihre Säumniszuschläge Zeile 68 nicht abziehbar; Einkommensteuer, Solidaritätszuschlag, Kirchensteuer und ihre Säumniszuschläge Entnahme; Zinsen zur Umsatzsteuer Zeile 57, Säumniszuschlag zur Umsatzsteuer Zeile 61."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ und „Folgen für die Software“"
+norm = "§ 4 Abs. 5b, § 12 Nr. 3 EStG; H 12.4 EStH; Anleitung zur Anlage EÜR 2026, Zeilen 57, 59, 61, 68"
+[fall.gegeben]
+jahr = 2026
+belege = [
+  { nr = 1, art = "Gewerbesteuer-Nachzahlung", betrag = "800.00" },
+  { nr = 2, art = "Säumniszuschlag zur Gewerbesteuer", betrag = "8.00" },
+  { nr = 3, art = "Solidaritätszuschlag-Vorauszahlung", betrag = "55.00" },
+  { nr = 4, art = "Säumniszuschlag zur Einkommensteuer", betrag = "10.00" },
+  { nr = 5, art = "Zinsen zur Umsatzsteuer (§ 233a AO)", betrag = "36.00" },
+  { nr = 6, art = "Säumniszuschlag zur Umsatzsteuer", betrag = "12.00" },
+]
+[fall.erwartet]
+zeile_68 = { nicht_abziehbar = "808.00" }
+zeile_57 = "36.00"
+zeile_61 = "12.00"
+entnahmen = [3, 4]
+
+[[fall]]
+id = "est-ba-010"
+klasse = "Sanktionen: Geldbuße einer deutschen Behörde Zeile 68 nicht abziehbar; Geldbuße eines Drittstaats fällt nicht unter das Verbot; Geldstrafe aus einem Strafverfahren ist Entnahme."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Geldbußen, Geldstrafen)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 8, § 12 Nr. 4 EStG; Anleitung zur Anlage EÜR 2026 zu Zeile 68"
+[fall.gegeben]
+jahr = 2026
+belege = [
+  { nr = 1, art = "Bußgeld einer deutschen Behörde", betrag = "150.00" },
+  { nr = 2, art = "Geldbuße einer Behörde der Schweiz (kein EU-Mitgliedstaat)", betrag = "100.00" },
+  { nr = 3, art = "Geldstrafe aus einem Strafverfahren", betrag = "500.00" },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, zeile_68 = { nicht_abziehbar = "150.00" } },
+  { nr = 2, abzugsverbot_nr_8 = false },
+  { nr = 3, entnahme = true },
+]
+anmerkung = "Die Zeile der abziehbaren ausländischen Geldbuße nennt die kb nicht; der Fall prüft nur, dass kein Abzugsverbot angewandt wird."
+
+[[fall]]
+id = "est-ba-011"
+klasse = "Jagd, Fischerei, Jachten und Bewirtung dabei: ganz nicht abziehbar, Zeile 68."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Jagd, Jachten)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 4 EStG"
+[fall.gegeben]
+jahr = 2026
+belege = [{ nr = 1, art = "Chartergebühr einer Segeljacht für einen Kundenausflug", betrag = "2000.00", gesondert_gebucht = true }]
+[fall.erwartet]
+zeile_68 = { nicht_abziehbar = "2000.00" }
+
+[[fall]]
+id = "est-ba-012"
+klasse = "Bürgerliche Kleidung, auch wenn nur beruflich getragen: keine Betriebsausgabe, Entnahme; ob typische Berufskleidung vorliegt, ist Angabe der Person."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Kleidung) und „Folgen für die Software“ (Nur Hinweis)"
+norm = "§ 12 Nr. 1 EStG; H 4.7 „Berufskleidung“, H 12.1 „Kleidung und Schuhe“ EStH"
+[fall.gegeben]
+jahr = 2026
+belege = [{ nr = 1, art = "Anzug für Kundentermine", betrag = "400.00" }]
+angaben_der_person = { typische_berufskleidung = false }
+[fall.erwartet]
+entnahme = true
+zeile = "keine"
+
+[[fall]]
+id = "est-ba-013"
+klasse = "Betriebsvermögen eines beweglichen Wirtschaftsguts nach der Nutzungsquote (Ertragsteuer) getrennt vom Zuordnungsverbot der Umsatzsteuer: über 50 Prozent notwendiges Betriebsvermögen, 10 bis 50 Prozent Rückfrage nach der Widmung, unter 10 Prozent Privatvermögen und keine Vorsteuer."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Welcher Prozentsatz gilt wofür“ und „Folgen für die Software“"
+norm = "R 4.2 Abs. 1 Satz 4 bis 6 EStR; § 15 Abs. 1 Satz 2 UStG"
+[fall.gegeben]
+jahr = 2026
+wirtschaftsgut = "Notebook"
+mandant = { besteuerung = "Regelbesteuerung" }
+eingaben = [
+  { nr = 1, betriebliche_nutzung_prozent = "60" },
+  { nr = 2, betriebliche_nutzung_prozent = "50" },
+  { nr = 3, betriebliche_nutzung_prozent = "10" },
+  { nr = 4, betriebliche_nutzung_prozent = "9" },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, ertragsteuer = "notwendiges Betriebsvermögen", umsatzsteuer_zuordnung_zulaessig = true },
+  { nr = 2, ertragsteuer = "Rückfrage nach der Widmung", umsatzsteuer_zuordnung_zulaessig = true },
+  { nr = 3, ertragsteuer = "Rückfrage nach der Widmung", umsatzsteuer_zuordnung_zulaessig = true },
+  { nr = 4, ertragsteuer = "notwendiges Privatvermögen", umsatzsteuer_zuordnung_zulaessig = false },
+]
+
+[[fall]]
+id = "est-ba-014"
+klasse = "Gemischt genutztes Wirtschaftsgut im Privatvermögen: der betriebliche Anteil der AfA und der laufenden Kosten ist Betriebsausgabe."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Welcher Prozentsatz gilt wofür“ (R 4.7 Abs. 1) und „Anwendung“ (Variante Notebook)"
+norm = "R 4.7 Abs. 1 Satz 2 EStR"
+[fall.gegeben]
+jahr = 2026
+wirtschaftsgut = "Notebook"
+angaben_der_person = { betriebliche_nutzung_prozent = "30", zuordnung = "Privatvermögen" }
+afa_des_jahres = "250.00"
+laufende_kosten = "100.00"
+[fall.erwartet]
+betriebsausgabe = "105.00"
+
+[[fall]]
+id = "est-ba-015"
+klasse = "Gemischt veranlasste Aufwendungen an den 10-Prozent-Grenzen: betriebliche Mitveranlassung unter 10 Prozent ganz nicht abziehbar, private Mitveranlassung unter 10 Prozent ganz abziehbar."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Welcher Prozentsatz gilt wofür“ und „BMF-Schreiben vom 06.07.2010“ (Rn. 11, 12)"
+norm = "BMF vom 06.07.2010 Rn. 11, 12"
+[fall.gegeben]
+jahr = 2026
+eingaben = [
+  { nr = 1, art = "Reise, betrieblich veranlasst nach Angabe der Person", betrag = "1000.00", betrieblicher_anteil_prozent = "5" },
+  { nr = 2, art = "Reise, betrieblich veranlasst nach Angabe der Person", betrag = "1000.00", betrieblicher_anteil_prozent = "95" },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, abziehbar = "0.00" },
+  { nr = 2, abziehbar = "1000.00" },
+]
+
+[[fall]]
+id = "est-ba-016"
+klasse = "Betriebsausgabenpauschale statt tatsächlicher Ausgaben (Zeile 24): 30 Prozent höchstens 3.600 Euro bei hauptberuflich schriftstellerischer oder journalistischer Tätigkeit, 25 Prozent höchstens 900 Euro bei Nebentätigkeit, 400 Euro je Kind und Monat in der Kindertagespflege."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (Betriebsausgabenpauschale) und „Anleitung zur Anlage EÜR 2026 (August 2026)“ (Zeile 24)"
+norm = "Anleitung zur Anlage EÜR 2026 zu Zeile 24; BMF vom 06.04.2023, BStBl I S. 671"
+[fall.gegeben]
+jahr = 2026
+eingaben = [
+  { nr = 1, taetigkeit = "hauptberuflich journalistisch", betriebseinnahmen = "10000.00" },
+  { nr = 2, taetigkeit = "hauptberuflich journalistisch", betriebseinnahmen = "15000.00" },
+  { nr = 3, taetigkeit = "nebenberuflich schriftstellerisch", betriebseinnahmen = "3000.00" },
+  { nr = 4, taetigkeit = "nebenberuflich schriftstellerisch", betriebseinnahmen = "4000.00" },
+  { nr = 5, taetigkeit = "Kindertagespflege", kinder_monate = 24 },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, zeile_24 = "3000.00" },
+  { nr = 2, zeile_24 = "3600.00" },
+  { nr = 3, zeile_24 = "750.00" },
+  { nr = 4, zeile_24 = "900.00" },
+  { nr = 5, zeile_24 = "9600.00" },
+]
+weitere_betriebsausgaben_vor_zeile_76 = false

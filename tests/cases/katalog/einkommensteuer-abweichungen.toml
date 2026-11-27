@@ -1,0 +1,7 @@
+# Cases of the Einkommensteuer catalog whose expectation the engine does not meet, each with its
+# verdict and our derivation (skill domain-tests). The case keeps its expectation.
+
+[[abweichung]]
+id = "est-offen-021"
+urteil = "nicht_vergleichbar"
+herleitung = "The Einnahmenüberschussrechnung is produced as lines of the Anlage EÜR 2026 with both columns of Zeilen 63 to 68; no Kennzahl of the electronic record is emitted, so there is no column-to-Kennzahl assignment the engine could withhold. It becomes a case once the record of the Anlage EÜR is written."
