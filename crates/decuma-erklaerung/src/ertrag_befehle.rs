@@ -107,7 +107,7 @@ pub struct AngabeSetzen;
 impl Command for AngabeSetzen {
     const NAME: &'static str = "filing.set_input";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
-    const DESCRIPTION: &'static str = "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.";
+    const DESCRIPTION: &'static str = "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.";
     type Payload = AngabePayload;
     type Output = AngabeGesetzt;
     async fn handle(p: AngabePayload, ctx: &mut Ctx) -> Result<AngabeGesetzt, Error> {
@@ -121,7 +121,9 @@ impl Command for AngabeSetzen {
             && (p.zeile.strip_prefix("zeile.").is_some_and(|k| !k.is_empty())
                 || p.zeile
                     .strip_prefix("gruppe.")
-                    .is_some_and(|k| k.parse::<Uuid>().is_ok()));
+                    .is_some_and(|k| k.parse::<Uuid>().is_ok())
+                // Home office and car (`home_office.*`, `car.*`), each value checked by its kind.
+                || crate::euer_abzug::pruefen(&p.zeile, &p.wert)?);
         if !erlaubt.contains(&p.zeile.as_str()) && !euer {
             return Err(Error::new(
                 Code::Validation,

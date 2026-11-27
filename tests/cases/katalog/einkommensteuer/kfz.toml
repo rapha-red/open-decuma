@@ -1,0 +1,266 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/kfz.toml of the knowledge base
+# (decuma-plugin 553cfc2). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Kraftfahrzeug des Einzelunternehmers: Zuordnung, private Nutzung, Fahrten zur ersten Betriebsstätte, Privatwagen (Anlage EÜR 2026 Zeilen 20, 72 bis 74).
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Betriebliche Nutzungsquote, Widmung, Methode und erste Betriebsstätte sind Angaben der Person (gegeben.angaben_der_person).
+# Monate sind volle Kalendermonate im Betriebsvermögen; der angebrochene Monat ist offen (est-offen-023).
+
+[[fall]]
+id = "est-kfz-001"
+klasse = "Verbrenner im Betriebsvermögen, mehr als 50 Prozent betrieblich, 1-Prozent-Regel 2026: Privatnutzung 1 Prozent je Monat, Kürzung 0,03 Prozent je Monat und Entfernungskilometer, Entfernungspauschale 0,38 Euro ab dem ersten Kilometer; keine Kostendeckelung."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Fahrzeug im Betriebsvermögen, mehr als 50 Prozent betrieblich“, „Anlage EÜR 2026“ und „Anwendung“"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2, § 4 Abs. 5 Satz 1 Nr. 6 Satz 3, § 9 Abs. 1 Satz 3 Nr. 4 Satz 2 EStG (Fassung 2026); BMF vom 18.11.2009 Rdnr. 10, 18"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Verbrennungsmotor", bruttolistenpreis = "40000.00", monate_im_betriebsvermoegen = 12 }
+entfernung_km = 10
+tage_zur_ersten_betriebsstaette = 200
+tatsaechliche_kfz_kosten = "8000.00"
+[fall.erwartet]
+zeile_20 = "4800.00"
+zeile_73 = "1440.00"
+zeile_74 = "760.00"
+kostendeckelung = false
+nicht_abziehbar_fuer_die_fahrten = "680.00"
+
+[[fall]]
+id = "est-kfz-002"
+klasse = "Dieselbe Rechnung für 2025 bei höchstens 20 km: Entfernungspauschale 0,30 Euro je km."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Fahrzeug im Betriebsvermögen, mehr als 50 Prozent betrieblich“ (Entfernungspauschale) und „Anwendung“ (2025)"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 und 8 EStG (Fassung EStH 2025); § 4 Abs. 5 Satz 1 Nr. 6 EStG"
+[fall.gegeben]
+jahr = 2025
+basis = "Eingaben wie est-kfz-001"
+[fall.erwartet]
+zeile_20 = "4800.00"
+kuerzung_0_03_prozent = "1440.00"
+entfernungspauschale = "600.00"
+nicht_abziehbar_fuer_die_fahrten = "840.00"
+
+[[fall]]
+id = "est-kfz-003"
+klasse = "2025 bei mehr als 20 km: 0,30 Euro für die ersten 20 km, 0,38 Euro ab dem 21. km."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Fahrzeug im Betriebsvermögen, mehr als 50 Prozent betrieblich“ (Entfernungspauschale) und „Fahrten zwischen Wohnung und Betriebsstätte“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 Satz 8 EStG (Fassung EStH 2025); § 4 Abs. 5 Satz 1 Nr. 6 Satz 3 EStG"
+[fall.gegeben]
+jahr = 2025
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Verbrennungsmotor", bruttolistenpreis = "40000.00", monate_im_betriebsvermoegen = 12 }
+entfernung_km = 30
+tage_zur_ersten_betriebsstaette = 200
+tatsaechliche_kfz_kosten = "12000.00"
+[fall.erwartet]
+zeile_20 = "4800.00"
+kuerzung_0_03_prozent = "4320.00"
+entfernungspauschale = "1960.00"
+kostendeckelung = false
+nicht_abziehbar_fuer_die_fahrten = "2360.00"
+
+[[fall]]
+id = "est-kfz-004"
+klasse = "Listenpreis einschließlich Sonderausstattung wird auf volle hundert Euro abgerundet, bevor 1 Prozent und 0,03 Prozent gerechnet werden."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Fahrzeug im Betriebsvermögen, mehr als 50 Prozent betrieblich“ (1-Prozent-Regel)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 EStG; BMF vom 18.11.2009 Rdnr. 10"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Verbrennungsmotor", listenpreis_ohne_sonderausstattung = "38500.00", sonderausstattung = "1680.00", monate_im_betriebsvermoegen = 12 }
+entfernung_km = 10
+tage_zur_ersten_betriebsstaette = 200
+tatsaechliche_kfz_kosten = "9000.00"
+[fall.erwartet]
+listenpreis_angesetzt = "40100.00"
+zeile_20 = "4812.00"
+zeile_73 = "1443.60"
+zeile_74 = "760.00"
+
+[[fall]]
+id = "est-kfz-005"
+klasse = "Kostendeckelung: 1-Prozent-Wert und Kürzung übersteigen die tatsächlichen Kosten; Zeile 20 = Kosten minus Zeile 73, die Entfernungspauschale bleibt als Aufwand."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Kostendeckelung“ und „Anwendung“ (Abwandlung Kostendeckelung)"
+norm = "BMF vom 18.11.2009 Rdnr. 18, 20; Anleitung zur Anlage EÜR 2026 zu Zeile 20"
+[fall.gegeben]
+jahr = 2026
+basis = "Eingaben wie est-kfz-001"
+zusaetzlich = { tatsaechliche_kfz_kosten = "5000.00" }
+[fall.erwartet]
+kostendeckelung = true
+zeile_20 = "3560.00"
+zeile_73 = "1440.00"
+zeile_74 = "760.00"
+aufwand_nach_allen_zeilen = "760.00"
+
+[[fall]]
+id = "est-kfz-006"
+klasse = "Reines Elektrofahrzeug, angeschafft im März 2026, Listenpreis bis 100.000 Euro: ein Viertel, Abrundung auf volle hundert Euro erst nach dem Bruchteil; derselbe Wert für die 0,03 Prozent; 10 Monate."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Bruchteil des Listenpreises für Elektro- und extern aufladbare Hybridfahrzeuge“ und „Anwendung“ (Abwandlung Elektrofahrzeug)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 3, § 52 Abs. 12 Satz 6, § 4 Abs. 5 Satz 1 Nr. 6 Satz 3 EStG; BMF vom 05.11.2021 Rdnr. 12"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Elektro, keine CO2-Emission", anschaffung = "2026-03-01", bruttolistenpreis = "60250.00", monate_im_betriebsvermoegen = 10 }
+entfernung_km = 10
+[fall.erwartet]
+bruchteil = "ein Viertel"
+listenpreis_angesetzt = "15000.00"
+zeile_20 = "1500.00"
+zeile_73 = "450.00"
+
+[[fall]]
+id = "est-kfz-007"
+klasse = "Reines Elektrofahrzeug, angeschafft nach dem 30.06.2025: genau 100.000 Euro noch ein Viertel, darüber die Hälfte nach Nr. 5 (CO2 höchstens 50 g)."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Bruchteil des Listenpreises für Elektro- und extern aufladbare Hybridfahrzeuge“"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 3 und Nr. 5, § 52 Abs. 12 Satz 6 EStG"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+eingaben = [
+  { nr = 1, antrieb = "Elektro, keine CO2-Emission", anschaffung = "2025-08-01", bruttolistenpreis = "100000.00", monate_im_betriebsvermoegen = 12 },
+  { nr = 2, antrieb = "Elektro, keine CO2-Emission", anschaffung = "2026-01-02", bruttolistenpreis = "120000.00", monate_im_betriebsvermoegen = 12 },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, bruchteil = "ein Viertel", listenpreis_angesetzt = "25000.00", zeile_20 = "3000.00" },
+  { nr = 2, bruchteil = "die Hälfte", listenpreis_angesetzt = "60000.00", zeile_20 = "7200.00" },
+]
+
+[[fall]]
+id = "est-kfz-008"
+klasse = "Extern aufladbares Hybridfahrzeug: die Hälfte nur bei höchstens 50 g CO2 oder Mindestreichweite des Anschaffungszeitraums (2022 bis 2024: 60 km, ab 2025: 80 km); sonst voller Listenpreis."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Bruchteil des Listenpreises für Elektro- und extern aufladbare Hybridfahrzeuge“"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 4 und Nr. 5 EStG"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+eingaben = [
+  { nr = 1, antrieb = "Hybrid, extern aufladbar", anschaffung = "2025-09-01", co2_g_je_km = 60, elektrische_reichweite_km = 85, bruttolistenpreis = "50000.00", monate_im_betriebsvermoegen = 12 },
+  { nr = 2, antrieb = "Hybrid, extern aufladbar", anschaffung = "2025-09-01", co2_g_je_km = 60, elektrische_reichweite_km = 70, bruttolistenpreis = "50000.00", monate_im_betriebsvermoegen = 12 },
+  { nr = 3, antrieb = "Hybrid, extern aufladbar", anschaffung = "2023-05-01", co2_g_je_km = 60, elektrische_reichweite_km = 65, bruttolistenpreis = "50000.00", monate_im_betriebsvermoegen = 12 },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, bruchteil = "die Hälfte (Nr. 5)", zeile_20 = "3000.00" },
+  { nr = 2, bruchteil = "keiner", zeile_20 = "6000.00" },
+  { nr = 3, bruchteil = "die Hälfte (Nr. 4)", zeile_20 = "3000.00" },
+]
+
+[[fall]]
+id = "est-kfz-009"
+klasse = "Fahrtenbuch: Privatnutzung und Fahrten zur ersten Betriebsstätte mit ihrem Anteil an den belegten Gesamtkosten statt 1 und 0,03 Prozent; die Entfernungspauschale bleibt."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Fahrzeug im Betriebsvermögen, mehr als 50 Prozent betrieblich“ (Fahrtenbuch, Fahrten) und „Fahrtenbuch“"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 3, § 4 Abs. 5 Satz 1 Nr. 6 Satz 3 Halbsatz 2 EStG; BMF vom 18.11.2009 Rdnr. 21, 32"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "Fahrtenbuch" }
+gesamtkosten = "9000.00"
+fahrtenbuch = { gesamt_km = 30000, privat_km = 6000, wohnung_betriebsstaette_km = 4000, pflichtfelder_vollstaendig = true }
+entfernung_km = 10
+tage_zur_ersten_betriebsstaette = 200
+[fall.erwartet]
+zeile_20 = "1800.00"
+zeile_73 = "1200.00"
+zeile_74 = "760.00"
+
+[[fall]]
+id = "est-kfz-010"
+klasse = "Betriebliche Nutzung 10 bis 50 Prozent, Person widmet das Fahrzeug dem Betriebsvermögen: Entnahme mit dem privaten Anteil der Gesamtkosten, keine 1-Prozent-Regel."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Zuordnung nach dem Umfang der betrieblichen Nutzung“"
+norm = "R 4.2 Abs. 1 Satz 6 EStR; § 6 Abs. 1 Nr. 4 Satz 1 EStG; BMF vom 18.11.2009 Rdnr. 31"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung_prozent = "40", zuordnung = "gewillkürtes Betriebsvermögen, Widmung dokumentiert" }
+gesamtkosten = "6000.00"
+[fall.erwartet]
+zuordnung = "gewillkürtes Betriebsvermögen"
+eins_prozent_regel_zulaessig = false
+privatanteil = "3600.00"
+
+[[fall]]
+id = "est-kfz-011"
+klasse = "Betriebliche Nutzung 10 bis 50 Prozent und 1-Prozent-Regel gewählt: abgelehnt."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Zuordnung nach dem Umfang der betrieblichen Nutzung“ und „Folgen für die Software“"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 EStG; BMF vom 18.11.2009 Rdnr. 31"
+erwartet_ablehnung = "Die 1-Prozent-Regel gilt nur bei mehr als 50 Prozent betrieblicher Nutzung; das Produkt rechnet sie nicht und bietet den Anteil der tatsächlichen Gesamtkosten an."
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung_prozent = "40", zuordnung = "gewillkürtes Betriebsvermögen, Widmung dokumentiert", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Verbrennungsmotor", bruttolistenpreis = "40000.00", monate_im_betriebsvermoegen = 12 }
+
+[[fall]]
+id = "est-kfz-012"
+klasse = "Betriebliche Nutzung 10 bis 50 Prozent ohne Angabe zur Zuordnung: Rückfrage, das Produkt wählt nicht zwischen gewillkürtem Betriebsvermögen und Privatvermögen; an den Grenzen 50 Prozent (nicht mehr als 50) und 10 Prozent (mindestens 10) dasselbe."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Zuordnung nach dem Umfang der betrieblichen Nutzung“ und „Offene Punkte“ (StB-Frage Wahl); kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Welcher Prozentsatz gilt wofür“"
+norm = "R 4.2 Abs. 1 Satz 4 bis 6 EStR; H 4.2 (1) EStH „Gewillkürtes Betriebsvermögen“"
+erwartet_ablehnung = "Für jede der drei Nutzungsquoten fragt das Produkt, ob das Fahrzeug dem Betriebsvermögen gewidmet ist (mit dokumentierter Widmung) oder Privatvermögen bleibt; bis zur Antwort keine Entnahme und keine Zeile 72."
+[fall.gegeben]
+jahr = 2026
+eingaben = [
+  { nr = 1, betriebliche_nutzung_prozent = "30" },
+  { nr = 2, betriebliche_nutzung_prozent = "50" },
+  { nr = 3, betriebliche_nutzung_prozent = "10" },
+]
+
+[[fall]]
+id = "est-kfz-013"
+klasse = "Betriebliche Nutzung unter 10 Prozent: notwendiges Privatvermögen; betriebliche Fahrten 0,30 Euro je km in Zeile 72, Fahrten zur ersten Betriebsstätte nur mit der Entfernungspauschale in Zeile 74; Zeilen 20 und 73 leer."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Zuordnung nach dem Umfang der betrieblichen Nutzung“, „Privatwagen auf betrieblichen Fahrten“ und „Anwendung“ (Abwandlung Privatwagen)"
+norm = "R 4.2 Abs. 1 Satz 5 EStR; § 9 Abs. 1 Satz 3 Nr. 4a Satz 2 EStG; § 5 Abs. 2 BRKG; BMF vom 25.11.2020 Rz. 37; BMF vom 18.11.2009 Rdnr. 3; Anleitung zur Anlage EÜR 2026 zu den Zeilen 69 bis 74"
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung_prozent = "8" }
+fahrzeug = { art = "Pkw" }
+km_zu_kunden = 3000
+entfernung_km = 10
+tage_zur_ersten_betriebsstaette = 200
+[fall.erwartet]
+zuordnung = "notwendiges Privatvermögen"
+zeile_72 = "900.00"
+zeile_74 = "760.00"
+zeile_20 = "leer"
+zeile_73 = "leer"
+
+[[fall]]
+id = "est-kfz-014"
+klasse = "Gewillkürt zugeordnetes Fahrzeug, Nutzung fällt im Folgejahr unter 10 Prozent: bleibt Betriebsvermögen, keine Entnahme des Fahrzeugs."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Zuordnung nach dem Umfang der betrieblichen Nutzung“ (Nutzungsänderung)"
+norm = "H 4.2 (1) EStH 2025 „Nutzungsänderung“; BFH vom 21.08.2012, VIII R 11/11"
+[fall.gegeben]
+jahr = 2026
+zuordnung_2025 = "gewillkürtes Betriebsvermögen, Widmung dokumentiert"
+angaben_der_person = { betriebliche_nutzung_prozent_2026 = "7" }
+[fall.erwartet]
+zuordnung_2026 = "gewillkürtes Betriebsvermögen"
+entnahme_des_fahrzeugs = false
+
+[[fall]]
+id = "est-kfz-015"
+klasse = "Mehrere Fahrten zur ersten Betriebsstätte am selben Tag: die 0,03-Prozent-Kürzung gilt je Kalendermonat, die Entfernungspauschale je Arbeitstag; beide vervielfachen sich nicht."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Fahrten zwischen Wohnung und Betriebsstätte“ und „Folgen für die Software“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6 Satz 3 EStG; BMF vom 18.11.2009 Rdnr. 33"
+[fall.gegeben]
+jahr = 2026
+basis = "Eingaben wie est-kfz-001"
+zusaetzlich = { fahrten_hin_und_zurueck_je_tag = 2 }
+[fall.erwartet]
+zeile_73 = "1440.00"
+zeile_74 = "760.00"
+
+[[fall]]
+id = "est-kfz-016"
+klasse = "Fahrtenbuch mit fehlendem Pflichtfeld und Lücke im Kilometerstand: das Produkt meldet die Mängel; es urteilt nicht über die Ordnungsmäßigkeit."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Fahrtenbuch“ und „Folgen für die Software“ (Nur Hinweis)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 3 EStG; BMF vom 18.11.2009 Rdnr. 21, 24, 30"
+[fall.gegeben]
+jahr = 2026
+fahrten = [
+  { nr = 1, datum = "2026-03-02", km_beginn = 10000, km_ende = 10120, ziel = "Kunde A", zweck = "Besprechung", geschaeftspartner = "A" },
+  { nr = 2, datum = "2026-03-03", km_beginn = 10150, km_ende = 10200, ziel = "Kunde B", zweck = "", geschaeftspartner = "B" },
+]
+[fall.erwartet]
+maengel = [
+  { fahrt = 2, mangel = "Reisezweck fehlt" },
+  { fahrt = 2, mangel = "Kilometerstand nicht lückenlos: 10120 bis 10150 ohne Eintrag" },
+]
+urteil_ordnungsmaessigkeit_durch_das_produkt = false

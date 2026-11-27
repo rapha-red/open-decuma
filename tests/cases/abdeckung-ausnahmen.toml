@@ -24,3 +24,11 @@ grund = "open point without an input in the product (case lohn-offen-015, record
 [[ausnahme]]
 item = "lohn.sv.zuschuss_ueber_hoechstbetrag"
 grund = "open point without an input in the product (case lohn-offen-012, recorded as not expressible)"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.6610"
+grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 (decuma-einkommensteuer katalog) and the EÜR path of decuma-server tests/jahreserklaerung.rs home_office_car_and_gifts_in_the_euer"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.7610"
+grund = "Gewerbesteuer in Zeile 68 nicht abziehbar: catalog est-ba-001 and est-ba-009 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"

@@ -1,0 +1,29 @@
+# Nachtrag to kontenrahmen-skr03 2026 (regelwerk/README.md, "Nachtrag"; issue #213): SKR03 4630, the
+# counterpart of SKR04 6610 (kontenrahmen skr04_nachtrag_7), gifts to persons who are not employees,
+# deductible, without Pauschalierung nach § 37b EStG (kb accounting/konten-je-funktion-skr03-skr04.md).
+art = "kontenrahmen"
+kennung = "skr03_nachtrag_8"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "4630"
+bezeichnung = "Geschenke, abziehbar, ohne Pauschalierung nach § 37b EStG"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG"
+skr04 = "6610"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-27

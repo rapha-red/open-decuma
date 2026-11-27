@@ -1,0 +1,101 @@
+# Limits on Betriebsausgaben of a natürliche Person with a Betrieb (Einnahmenüberschussrechnung),
+# 2025 and 2026, read by the pure engine decuma_einkommensteuer::betriebsausgaben together with the
+# entry `arbeitnehmer` of `einkommensteuer veranlagung` (Tagespauschale, Entfernungspauschale).
+# Sources: kb einkommensteuer/arbeitszimmer-und-tagespauschale.md, kfz-nutzung-einzelunternehmer.md,
+# betriebsausgaben-abzugsbeschraenkungen.md and the primary sources they cite (URL per entry); the
+# kb states every value as equal for 2025 and 2026. Case catalog: testfaelle/einkommensteuer
+# arbeitszimmer.toml, kfz.toml, betriebsausgaben.toml (est-az, est-kfz, est-ba).
+art = "einkommensteuer"
+kennung = "betriebsausgaben"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # every value read from the primary source through the kb documents named above
+zweite_ableitung = true # the independent case catalog testfaelle/einkommensteuer (est-az, est-kfz, est-ba)
+golden_tests = true
+
+# Jahrespauschale for a häusliches Arbeitszimmer that is the Mittelpunkt, reduced by one twelfth per
+# full calendar month without Mittelpunkt. The Tagespauschale and its cap are those of
+# `einkommensteuer veranlagung`, entry `arbeitnehmer` (same norm, one cap per person).
+[[eintrag]]
+schluessel = "arbeitszimmer"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3 und 4 EStG; BMF vom 15.08.2023 Rn. 1, 21"
+wert = { jahrespauschale = "1260" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-27
+
+# Private use of a car: 1 percent per month of the list price, rounded down to full hundreds after
+# the fraction; 0.03 percent per month and Entfernungskilometer for the way to the erste
+# Betriebsstätte; a car in Privatvermögen on business trips at 0.30 Euro per km.
+[[eintrag]]
+schluessel = "kfz"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2, § 4 Abs. 5 Satz 1 Nr. 6 Satz 3 EStG; BMF vom 18.11.2009 Rdnr. 10; § 5 Abs. 2 BRKG; BMF vom 25.11.2020 Rz. 37"
+wert = { privatnutzung_monat = "0.01", wege_monat_km = "0.0003", listenpreis_runden_auf = "100", kilometersatz_pkw = "0.30" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__6.html"
+abgerufen_am = 2026-11-27
+
+# Fractions of the list price (§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 2 to 5 EStG, § 52 Abs. 12 Satz 5 and 6
+# EStG) by acquisition date. viertel: a car without CO2 emission at a quarter while the list price
+# does not exceed the limit; a period with limit "offen" is asked, never computed. haelfte: an electric
+# or externally chargeable hybrid car at half; co2 (at most, g/km) or reichweite (at least, km) as
+# alternative conditions, none: no condition. Rounded to full hundreds after the fraction (BMF vom
+# 05.11.2021 Rdnr. 12).
+[[eintrag]]
+schluessel = "kfz_bruchteil"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 2 bis 5, § 52 Abs. 12 Satz 4 bis 6 EStG; BMF vom 05.11.2021 Übersicht und Rdnr. 12"
+wert = { viertel = [{ ab = "2019-01-01", bis = "2023-12-31", hoechstens = "60000" }, { ab = "2024-01-01", bis = "2025-06-30", hoechstens = "offen" }, { ab = "2025-07-01", bis = "2030-12-31", hoechstens = "100000" }], haelfte = [{ ab = "2019-01-01", bis = "2021-12-31", nummer = "2" }, { ab = "2022-01-01", bis = "2024-12-31", nummer = "4", co2 = "50", reichweite = "60" }, { ab = "2025-01-01", bis = "2030-12-31", nummer = "5", co2 = "50", reichweite = "80" }] }
+[eintrag.quelle]
+url = "https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-24/IV/IV-6/inhalt.html"
+abgerufen_am = 2026-11-27
+
+# Betriebsvermögen of a movable asset by its business use (Ertragsteuer): more than 50 percent
+# notwendig, at least 10 percent gewillkürt possible (asked), below 10 percent Privatvermögen; the
+# Umsatzsteuer allows the assignment to the company from 10 percent. Mixed expenses: a business or
+# private share below 10 percent decides the whole amount.
+[[eintrag]]
+schluessel = "nutzung"
+norm = "R 4.2 Abs. 1 Satz 4 bis 6 EStR; § 15 Abs. 1 Satz 2 UStG; BMF vom 06.07.2010 Rn. 11, 12"
+wert = { notwendig_ueber = "50", gewillkuert_ab = "10", umsatzsteuer_ab = "10", untergeordnet_unter = "10" }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-4/inhalt.html"
+abgerufen_am = 2026-11-27
+
+# Gifts to persons who are not employees: deductible only while all gifts to the same recipient in
+# the Wirtschaftsjahr do not exceed the Freigrenze; above it nothing is deductible.
+[[eintrag]]
+schluessel = "geschenke"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 EStG; R 4.10 Abs. 3 EStR"
+wert = { freigrenze = "50" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-27
+
+# Verpflegungsmehraufwand of the Unternehmer at home: 28 Euro for 24 hours away, 14 Euro for the
+# day of departure and return with an overnight stay, 14 Euro for more than 8 hours without one;
+# only the first three months at the same place of activity.
+[[eintrag]]
+schluessel = "verpflegung"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 5 EStG; § 9 Abs. 4a Satz 3 und 6 EStG"
+wert = { ganzer_tag = "28", an_und_abreise = "14", eintaegig = "14", eintaegig_mehr_als_stunden = "8", hoechstens_monate = "3" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__9.html"
+abgerufen_am = 2026-11-27
+
+# Betriebsausgabenpauschale instead of actual expenses (Anleitung zur Anlage EÜR 2026 zu Zeile 24,
+# BMF vom 06.04.2023): hauptberuflich schriftstellerisch or journalistisch 30 percent of the
+# Betriebseinnahmen up to 3,600 Euro; Nebentätigkeit 25 percent up to 900 Euro; Kindertagespflege
+# 400 Euro per child and month.
+[[eintrag]]
+schluessel = "betriebsausgabenpauschale"
+norm = "Anleitung zur Anlage EÜR 2026 zu Zeile 24; BMF vom 06.04.2023, BStBl I S. 671"
+wert = { hauptberuflich_satz = "0.30", hauptberuflich_hoechstens = "3600", neben_satz = "0.25", neben_hoechstens = "900", kindertagespflege_monat = "400" }
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-27

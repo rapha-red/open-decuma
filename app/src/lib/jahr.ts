@@ -132,5 +132,16 @@ export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknow
 /** What `filing.set_input` takes as true or false instead of an amount. */
 export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'einlagen_paid_by_year_end', 'steuerfrei']
 
+/** Rückfragen of the EÜR answered by a choice (home office, car); a Betrieb other than the main one suffixes its id. */
+const AUSWAHL: Record<string, string[]> = {
+  'home_office.room': ['arbeitszimmer', 'arbeitsecke', 'betriebsraum', 'none'],
+  'home_office.center': ['yes', 'no'],
+  'home_office.choice': ['actual_costs', 'jahrespauschale'],
+  'car.assignment': ['gewillkuert', 'privatvermoegen'],
+  'car.method': ['one_percent', 'fahrtenbuch'],
+  'car.drive': ['combustion', 'electric', 'hybrid'],
+}
+export const auswahl = (schluessel: string): string[] | undefined => AUSWAHL[schluessel.replace(/\.[0-9a-f-]{36}$/, '')]
+
 /** Line 8 of the Anlage EÜR is the code of the Einkunftsart (2 Gewerbebetrieb, 3 selbständige Arbeit), no amount. */
 export const einkunftsart = (art: Art, z: { nr: number | null; wert: string | null }) => (art === 'euer' && z.nr === 8 && z.wert !== null ? Number(z.wert) : null)
