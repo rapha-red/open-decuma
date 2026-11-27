@@ -1174,8 +1174,8 @@ pub(crate) async fn erfassen(
     if sofort && !ausgabe && !e.erstattung && d.leistungsdatum.is_some_and(|l| l > belegdatum) {
         ctx.warn(
             "payment_before_supply",
-            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, book this one by hand (buchung.post). That depends on your case. Decuma does not decide it.",
-            "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, buche diese von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht.",
+            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); book this payment by hand (buchung.post). That depends on your case. Decuma does not decide it.",
+            "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); buche diese Zahlung von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht.",
         );
     }
     if status.ist && sofort && !ausgabe {

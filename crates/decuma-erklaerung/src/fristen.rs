@@ -122,12 +122,12 @@ pub async fn jahreserklaerungen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<Frist>, 
             Frage::Verein(felder) => ctx.warn(
                 "annual_return_question",
                 &format!("Whether the Verein is steuerbegünstigt, the receipts of its wirtschaftliche Geschäftsbetriebe and whether it is Unternehmer decide its yearly returns; state {} with master_data.set_from.", felder.join(", ")),
-                &format!("Ob der Verein steuerbegünstigt ist, die Einnahmen seiner wirtschaftlichen Geschäftsbetriebe und ob er Unternehmer ist, entscheiden über seine Jahreserklärungen; gib {} mit master_data.set_from an.", felder.join(", ")),
+                "Ob der Verein steuerbegünstigt ist, die Einnahmen seiner wirtschaftlichen Geschäftsbetriebe und ob er Unternehmer ist, entscheiden über seine Jahreserklärungen; gib diese Angaben zum Verein an.",
             ),
             Frage::Taetigkeit => ctx.warn(
                 "annual_return_question",
                 "Is the activity gewerblich or freiberuflich? It decides the Gewerbesteuererklärung; state taetigkeitsart with betrieb.set_activity.",
-                "Ist die Tätigkeit gewerblich oder freiberuflich? Davon hängt die Gewerbesteuererklärung ab; gib taetigkeitsart mit betrieb.set_activity an.",
+                "Ist die Tätigkeit gewerblich oder freiberuflich? Davon hängt die Gewerbesteuererklärung ab; gib die Tätigkeitsart des Betriebs an.",
             ),
         }
     }

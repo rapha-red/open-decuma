@@ -974,12 +974,13 @@ impl Ctx {
     pub fn heute(&self) -> chrono::NaiveDate {
         self.zeitzone().tag(self.now)
     }
-    /// Adds a warning to the result (`warnungen` on REST, CLI and MCP), in the caller's language.
+    /// Adds a warning to the result (`warnings` on REST, CLI and MCP), in the caller's language.
     pub fn warn(&mut self, code: &str, en: &str, de: &str) {
         self.warnungen.push(Warnung {
             code: code.into(),
             text: self.sprache.pick(en, de).into(),
-            next_command: None,
+            // From the English text: the German one names no Command (it is read by people).
+            next_command: befehl_in(en).map(Into::into),
         });
     }
     /// Emits an Event, written to the outbox with the log entry.
@@ -1810,7 +1811,20 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
         out["warnings"] = Value::Array(Vec::new());
     }
     if let Some(alle) = out.get_mut("warnings").and_then(Value::as_array_mut) {
-        alle.extend(neu);
+        // A warning the result carries already (a query that returns its warnings as a field) is
+        // not repeated.
+        for w in neu {
+            match alle
+                .iter_mut()
+                .find(|e| e["code"] == w["code"] && e["text"] == w["text"])
+            {
+                Some(e) if e.get("next_command").is_none() && w.get("next_command").is_some() => {
+                    e["next_command"] = w["next_command"].clone()
+                }
+                Some(_) => {}
+                None => alle.push(w),
+            }
+        }
         for w in alle.iter_mut().filter(|w| w.get("next_command").is_none()) {
             if let Some(n) = w["text"].as_str().and_then(befehl_in) {
                 w["next_command"] = n.into();

@@ -574,8 +574,8 @@ fn gehalt_warnung(ctx: &mut Ctx, s: &Stand, vorher: Option<&Stand>) {
     }
     ctx.warn(
         "gesellschafter_geschaeftsfuehrer_salary",
-        "Hinweis: the amount of the salary of a Gesellschafter-Geschäftsführer and a clear agreement made in advance are a judgment topic; a part found inadequate counts as verdeckte Gewinnausschüttung and does not reduce the income (§ 8 Abs. 3 Satz 2 KStG). The product does not assess the salary.",
-        "Hinweis: Die Höhe des Gehalts eines Gesellschafter-Geschäftsführers und eine klare, im Voraus getroffene Vereinbarung sind eine Frage der Beurteilung; ein unangemessener Teil gilt als verdeckte Gewinnausschüttung und mindert das Einkommen nicht (§ 8 Abs. 3 Satz 2 KStG). Das Produkt beurteilt das Gehalt nicht.",
+        "The amount of the salary of a Gesellschafter-Geschäftsführer and a clear agreement made in advance are a judgment topic; a part found inadequate counts as verdeckte Gewinnausschüttung and does not reduce the income (§ 8 Abs. 3 Satz 2 KStG). Decuma does not assess the salary.",
+        "Die Höhe des Gehalts eines Gesellschafter-Geschäftsführers und eine klare, im Voraus getroffene Vereinbarung sind eine Frage der Beurteilung; ein unangemessener Teil gilt als verdeckte Gewinnausschüttung und mindert das Einkommen nicht (§ 8 Abs. 3 Satz 2 KStG). Decuma beurteilt das Gehalt nicht.",
     );
 }
 
