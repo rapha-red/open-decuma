@@ -1,0 +1,60 @@
+# Nachtrag to sozialversicherung 2027 (regelwerk/README.md, "Nachtrag"; kb lohn/werte-2027.md, rechecked
+# 27.11.2026; issue #184).
+# Supersedes sv.rv_satz: 18,6 percent is final for the whole of 2027. No act changes the rate; the Bundesregierung
+# stated on 18.11.2026 that it stays at 18,6 percent in 2027 (Rentenversicherungsbericht 2026), so status entwurf
+# was wrong for the whole range.
+# Adds kandidaten (the values a limit not yet promulgated can still take, from the drafts in the kb) to the
+# limits, and the limit of the Pflegeversicherung as its own entry: in 2027 it is either the
+# Jahresarbeitsentgeltgrenze of § 6 Abs. 7 SGB V (law in force, 72.900) or the limit of the Krankenversicherung
+# (Regierungsentwurf Pflegeneuordnungsgesetz, 76.500). In 2027 sv.bbg_kv_pv_jahr is the limit of the
+# Krankenversicherung alone. A calculation uses a limit that is not final only where the pay lies at or below
+# every candidate (crates/decuma-lohn sv::kappen); it never caps at a value that is not final.
+art = "lohn"
+kennung = "sozialversicherung_nachtrag_1"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://dserver.bundestag.de/brd/2026/0576-26.pdf"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "sv.rv_satz"
+supersedes = true
+wert = "18.6"
+status = "endgueltig"
+norm = "§ 158 SGB VI; kein Änderungsakt für 2027, Bundesregierung 18.11.2026"
+
+[eintrag.quelle]
+url = "https://www.bmas.de/DE/Service/Presse/Pressemitteilungen/2026/bundeskabinett-beschliesst-rentenversicherungsbericht-2026.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "sv.bbg_kv_pv_jahr.kandidaten"
+ergaenzt = "sv.bbg_kv_pv_jahr"
+kandidaten = ["76500"]
+
+[[eintrag]]
+schluessel = "sv.bbg_rv_alv_jahr.kandidaten"
+ergaenzt = "sv.bbg_rv_alv_jahr"
+kandidaten = ["106200"]
+
+[[eintrag]]
+schluessel = "sv.versicherungspflichtgrenze_jahr.kandidaten"
+ergaenzt = "sv.versicherungspflichtgrenze_jahr"
+kandidaten = ["84150"]
+
+[[eintrag]]
+schluessel = "sv.bbg_pv_jahr"
+status = "entwurf"
+kandidaten = ["72900", "76500"]
+norm = "§ 55 Abs. 2 SGB XI: geltend § 6 Abs. 7 SGB V (72.900), Regierungsentwurf Pflegeneuordnungsgesetz § 223 Abs. 4 SGB V (76.500)"
+
+[eintrag.quelle]
+url = "https://www.bundesrat.de/drs.html?id=587-26%28neu%29"
+abgerufen_am = 2026-11-27

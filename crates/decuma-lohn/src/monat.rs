@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lohnsteuer::{self, Merkmale};
 use crate::sv::{self, Krankenversicherung};
-use crate::werte::Werte;
+use crate::werte::{OpenPart, Werte, teil};
 
 // Internal: the functions as the kb names them; rule data `regelwerk/lohn-konten-*.toml`.
 /// The account of a Buchungssatz by its function; the Konto comes from the Kategorie of the
@@ -223,6 +223,11 @@ pub struct Monat {
     /// Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
     /// gesetzlich pflichtversichert (warning; the status is not changed).
     pub ueber_versicherungspflichtgrenze: Vec<u32>,
+    /// Parts a value not final yet would change, per person: not computed (0.00), and the month is
+    /// neither posted nor announced while one is open; a Beitragsnachweis is stated only for an
+    /// Einzugsstelle without one.
+    #[serde(rename = "open_parts")]
+    pub offen: Vec<OpenPart>,
 }
 
 /// Settles one month for every person. `land` is the Land of the Betriebsstätte (its Kirchensteuer
@@ -231,7 +236,8 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
     if w.s("kirchensteuer.land")? != "betriebsstaette" {
         return Err(crate::werte::fehlt(w.jahr, "kirchensteuer.land"));
     }
-    let vpg = w.d("sv.versicherungspflichtgrenze_jahr")?;
+    // A limit not final yet: its lowest candidate (warns rather more often, never less).
+    let vpg = w.untergrenze("sv.versicherungspflichtgrenze_jahr")?;
     let ueber_versicherungspflichtgrenze = personen
         .iter()
         .filter(|p| p.sv.krankenversicherung == Krankenversicherung::Pflicht && p.arbeitslohn * Decimal::from(12) > vpg)
@@ -239,7 +245,11 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         .collect();
     let mut abrechnungen = Vec::new();
     let mut minijob_zeilen = Vec::new();
+    let mut offen: Vec<OpenPart> = Vec::new();
+    // Personalnummern whose contributions are not complete (their Einzugsstelle states none).
+    let mut beitraege_offen = Vec::new();
     for p in personen {
+        let vorher = offen.len();
         if p.art == Art::Minijob {
             let m = crate::minijob::minijob(
                 w,
@@ -250,6 +260,10 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
                     u1_pflichtig: p.umlagen.u1_pflichtig,
                 },
             )?;
+            if !m.offen.is_empty() {
+                beitraege_offen.push(p.nr);
+            }
+            offen.extend(m.offen.iter().cloned().map(|o| OpenPart { person: Some(p.nr), ..o }));
             minijob_zeilen.extend(minijob_buchungen(&m, p.arbeitslohn));
             abrechnungen.push(Abrechnung {
                 nr: p.nr,
@@ -280,7 +294,6 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         if p.lohnsteuer.kirchensteuer_kappung {
             lohnsteuer::kappung_pruefen(w)?;
         }
-        let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
         // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the Geringfügigkeitsgrenze the pay is a
         // Minijob; above it up to the upper limit it lies in the Übergangsbereich (Midijob).
         let grenze = w.d("minijob.geringfuegigkeitsgrenze")?;
@@ -337,6 +350,8 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             .next("Settle this person outside the product for now.")
             .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
         }
+        let steuer = (|| {
+        let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
         let jahr = w.jahr;
         let alter = lohnsteuer::altersentlastung(w, p.geburtsdatum, jahr)?;
         let e = lohnsteuer::eingabe_monat(&p.lohnsteuer, &v, p.arbeitslohn, alter);
@@ -362,14 +377,39 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             }
             None => Decimal::ZERO,
         };
+        Ok((a, lst, solz, bk, kist))
+        })();
+        let steuer = teil("Lohnsteuer", steuer, &mut offen)?;
         let mut sv_m = p.sv.clone();
         sv_m.geschaeftsfuehrer = p.art == Art::Geschaeftsfuehrer;
-        let (b, uebergangsbereich) = if midijob {
-            let (b, u) = midijob_beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn)?;
-            (b, Some(u))
+        let (mut b, uebergangsbereich) = if midijob {
+            match teil(
+                "Übergangsbereich",
+                midijob_beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn),
+                &mut offen,
+            )? {
+                Some((b, u)) => (b, Some(u)),
+                None => (
+                    sv::Beitraege {
+                        beitragsgruppe: sv::beitragsgruppe(&sv_m),
+                        ..Default::default()
+                    },
+                    None,
+                ),
+            }
         } else {
             (sv::beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn, 30)?, None)
         };
+        offen.append(&mut b.offen);
+        for o in &mut offen[vorher..] {
+            o.person = Some(p.nr);
+        }
+        let steuer_offen = steuer.is_none();
+        let beitraege_fehlen = offen[vorher..].iter().any(|o| o.part != "Lohnsteuer");
+        if beitraege_fehlen {
+            beitraege_offen.push(p.nr);
+        }
+        let (a, lst, solz, bk, kist) = steuer.unwrap_or_default();
         let an = b.summe_arbeitnehmer();
         let ag = b.summe_arbeitgeber_beitraege();
         let um = b.summe_umlagen();
@@ -389,7 +429,12 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             Some((z, _)) => z,
             None => Decimal::ZERO,
         };
-        let netto = p.arbeitslohn - lst - solz - kist - an;
+        // A total over a part left open would be wrong: none is stated.
+        let netto = if steuer_offen || beitraege_fehlen {
+            Decimal::ZERO
+        } else {
+            p.arbeitslohn - lst - solz - kist - an
+        };
         // Firmenzahler (kb lohnkonten-skr03-skr04.md, "Folgen für die Software"): the employer pays
         // the whole contribution to the Versorgungswerk and withholds the person's share from the
         // net pay; Selbstzahler: the Zuschuss is paid out with the net pay.
@@ -419,8 +464,16 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             arbeitgeberanteil: ag,
             umlagen: um,
             nettolohn: netto,
-            auszahlung,
-            gesamtkosten: p.arbeitslohn + ag + um + versorgung,
+            auszahlung: if steuer_offen || beitraege_fehlen {
+                Decimal::ZERO
+            } else {
+                auszahlung
+            },
+            gesamtkosten: if beitraege_fehlen {
+                Decimal::ZERO
+            } else {
+                p.arbeitslohn + ag + um + versorgung
+            },
             beitraege: b,
             minijob: None,
             uebergangsbereich,
@@ -428,9 +481,14 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         });
     }
     let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();
+    let offene_stellen: Vec<&String> = personen
+        .iter()
+        .filter(|p| beitraege_offen.contains(&p.nr))
+        .filter_map(|p| p.einzugsstelle.as_ref())
+        .collect();
     for (p, a) in personen.iter().zip(&abrechnungen) {
         let Some(es) = &p.einzugsstelle else { continue };
-        if a.beitraege.zeilen.is_empty() {
+        if a.beitraege.zeilen.is_empty() || offene_stellen.contains(&es) {
             continue;
         }
         let felder = beitragsnachweise.entry(es.clone()).or_default();
@@ -443,8 +501,14 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             }
         }
     }
+    let minijob_offen = abrechnungen
+        .iter()
+        .any(|a| a.minijob.as_ref().is_some_and(|m| !m.offen.is_empty()));
     for a in &abrechnungen {
         let Some(m) = &a.minijob else { continue };
+        if minijob_offen {
+            continue;
+        }
         let felder = beitragsnachweise.entry("Minijob-Zentrale".into()).or_default();
         let rv = if m.rentenversicherung_arbeitnehmer.is_zero() {
             (
@@ -586,12 +650,19 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
     z(2, true, Funktion::VerbindlichkeitenLohnGehalt, anteil, t);
     z(2, false, Funktion::VerbindlichkeitenSozialeSicherheit, anteil, t);
     buchungen.extend(minijob_zeilen);
+    // Nothing is posted or announced from a month with an open part.
+    let (lohnsteuer_anmeldung, buchungen) = if offen.is_empty() {
+        (lohnsteuer_anmeldung, buchungen)
+    } else {
+        (vec![], vec![])
+    };
     Ok(Monat {
         abrechnungen,
         beitragsnachweise,
         lohnsteuer_anmeldung,
         buchungen,
         ueber_versicherungspflichtgrenze,
+        offen,
     })
 }
 

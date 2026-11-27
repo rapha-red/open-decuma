@@ -6,7 +6,7 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 
 use crate::sv::{self, runden};
-use crate::werte::Werte;
+use crate::werte::{OpenPart, Werte, teil};
 
 fn pz(x: Decimal) -> Decimal {
     x / Decimal::ONE_HUNDRED
@@ -37,6 +37,9 @@ pub struct MinijobErgebnis {
     pub gesamtkosten: Decimal,
     pub beitragsgruppe: String,
     pub personengruppe: String,
+    /// Parts a value not final yet would change: 0.00, the totals too; the refusal names the value.
+    #[serde(rename = "open_parts", skip_serializing_if = "Vec::is_empty")]
+    pub offen: Vec<OpenPart>,
 }
 
 pub fn minijob(w: &Werte, m: &Minijob) -> Result<MinijobErgebnis, Error> {
@@ -58,24 +61,39 @@ pub fn minijob(w: &Werte, m: &Minijob) -> Result<MinijobErgebnis, Error> {
     } else {
         Decimal::ZERO
     };
-    let rv_ag = runden(ae * pz(w.d("minijob.rv_arbeitgeber")?));
-    // § 163 Abs. 8 SGB VI, § 2 Abs. 1 Satz 5 BVV: the whole rate on at least 175 euro, minus the
-    // employer's share.
-    let (rv_gesamt, rv_an) = if m.von_rv_befreit {
-        (rv_ag, Decimal::ZERO)
-    } else {
-        let g = runden(ae.max(w.d("minijob.rv_mindestbemessung")?) * pz(w.d("sv.rv_satz")?));
-        (g, g - rv_ag)
-    };
-    let u1 = if m.u1_pflichtig {
-        runden(ae * pz(w.d("minijob.u1")?))
-    } else {
-        Decimal::ZERO
-    };
-    let u2 = runden(ae * pz(w.d("minijob.u2")?));
+    let mut offen = Vec::new();
+    let rv = (|| {
+        let rv_ag = runden(ae * pz(w.d("minijob.rv_arbeitgeber")?));
+        // § 163 Abs. 8 SGB VI, § 2 Abs. 1 Satz 5 BVV: the whole rate on at least 175 euro, minus
+        // the employer's share.
+        Ok(if m.von_rv_befreit {
+            (rv_ag, rv_ag, Decimal::ZERO)
+        } else {
+            let g = runden(ae.max(w.d("minijob.rv_mindestbemessung")?) * pz(w.d("sv.rv_satz")?));
+            (rv_ag, g, g - rv_ag)
+        })
+    })();
+    let (rv_ag, rv_gesamt, rv_an) = teil("Rentenversicherung", rv, &mut offen)?.unwrap_or_default();
+    let umlagen = (|| {
+        let u1 = if m.u1_pflichtig {
+            runden(ae * pz(w.d("minijob.u1")?))
+        } else {
+            Decimal::ZERO
+        };
+        Ok((u1, runden(ae * pz(w.d("minijob.u2")?))))
+    })();
+    let (u1, u2) = teil("Umlagen U1 und U2", umlagen, &mut offen)?.unwrap_or_default();
     let ins = runden(ae * pz(w.d("sv.insolvenzgeld_satz")?));
-    let st = runden(ae * pz(w.d("minijob.pauschsteuer")?));
-    let summe_ag = kv + rv_ag + u1 + u2 + ins + st;
+    let st = teil(
+        "Pauschsteuer",
+        w.d("minijob.pauschsteuer").map(|p| runden(ae * pz(p))),
+        &mut offen,
+    )?
+    .unwrap_or_default();
+    let personengruppe = teil("Personengruppe", w.s("minijob.personengruppe"), &mut offen)?.unwrap_or_default();
+    // A total over a part left open would be wrong: none is stated.
+    let summe_ag = if offen.is_empty() { kv + rv_ag + u1 + u2 + ins + st } else { Decimal::ZERO };
+    let ganz = |x: Decimal| if offen.is_empty() { x } else { Decimal::ZERO };
     Ok(MinijobErgebnis {
         krankenversicherung_pauschal: kv,
         rentenversicherung_gesamt: rv_gesamt,
@@ -86,11 +104,12 @@ pub fn minijob(w: &Werte, m: &Minijob) -> Result<MinijobErgebnis, Error> {
         insolvenzgeldumlage: ins,
         pauschsteuer: st,
         summe_arbeitgeber: summe_ag,
-        auszahlung: ae - rv_an,
-        an_die_minijob_zentrale: summe_ag + rv_an,
-        gesamtkosten: ae + summe_ag,
+        auszahlung: ganz(ae - rv_an),
+        an_die_minijob_zentrale: ganz(summe_ag + rv_an),
+        gesamtkosten: ganz(ae + summe_ag),
         beitragsgruppe: beitragsgruppe(m.gesetzlich_krankenversichert, m.von_rv_befreit),
-        personengruppe: w.s("minijob.personengruppe")?,
+        personengruppe,
+        offen,
     })
 }
 
@@ -119,8 +138,15 @@ pub fn uebergangsbereich(w: &Werte, ae: Decimal, auszubildender: bool) -> Result
         return Ok((runden(f * ae), Decimal::ZERO, true));
     }
     let be = f * g + (o / (o - g) - g / (o - g) * f) * (ae - g);
-    let be_an = o / (o - g) * (ae - g);
-    Ok((runden(be), runden(be_an), true))
+    Ok((runden(be), einnahme_arbeitnehmeranteil(w, ae)?, true))
+}
+
+/// The beitragspflichtige Einnahme of the employee's share in the Übergangsbereich, BE_AN
+/// (§ 20 Abs. 2a Satz 6 SGB IV): it needs no Faktor F, so it stands while F is not published.
+pub fn einnahme_arbeitnehmeranteil(w: &Werte, ae: Decimal) -> Result<Decimal, Error> {
+    let g = w.d("minijob.geringfuegigkeitsgrenze")?;
+    let o = w.d("midijob.obergrenze")?;
+    Ok(runden(o / (o - g) * (ae - g)))
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]

@@ -9,7 +9,7 @@ use decuma_commands::Error;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
-use crate::werte::Werte;
+use crate::werte::{OpenPart, Werte, teil};
 
 pub fn runden(x: Decimal) -> Decimal {
     x.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
@@ -193,6 +193,9 @@ pub struct Beitraege {
     pub zuschuss_versorgung: Option<(Decimal, Decimal)>,
     pub zuschuss: Option<Zuschuss>,
     pub beitragsgruppe: String,
+    /// Branches a value not final yet would change: no line, the refusal names the value.
+    #[serde(rename = "open_parts", skip_serializing_if = "Vec::is_empty")]
+    pub offen: Vec<OpenPart>,
 }
 
 impl Beitraege {
@@ -265,28 +268,57 @@ fn pv_saetze(w: &Werte, m: &Merkmale) -> Result<(Decimal, Decimal), Error> {
     Ok((an, ag))
 }
 
+/// The base capped at the anteilige limit `schluessel`. A limit not final yet caps nothing: the
+/// pay at or below each of its candidates is the base, above one of them it is refused, naming the
+/// limit.
+pub fn kappen(w: &Werte, schluessel: &str, entgelt: Decimal, tage: u32) -> Result<(Decimal, bool), Error> {
+    if w.endgueltig(schluessel) {
+        let g = grenze(w.d(schluessel)?, tage);
+        return Ok((entgelt.min(g), entgelt > g));
+    }
+    if entgelt <= grenze(w.untergrenze(schluessel)?, tage) {
+        Ok((entgelt, false))
+    } else {
+        Err(crate::werte::fehlt(w.jahr, schluessel))
+    }
+}
+
+/// The limit of the Pflegeversicherung: its own entry where the year has one (2027), else the one of
+/// the Krankenversicherung.
+fn pv_grenze(w: &Werte) -> &'static str {
+    if w.eintraege.contains_key("sv.bbg_pv_jahr") {
+        "sv.bbg_pv_jahr"
+    } else {
+        "sv.bbg_kv_pv_jahr"
+    }
+}
+
 /// The contributions of a month from the Arbeitsentgelt subject to contributions (laufend) and the
-/// Sozialversicherungstage.
+/// Sozialversicherungstage. A branch a value not final yet would change is left open.
 pub fn beitraege(w: &Werte, m: &Merkmale, u: &Umlagen, entgelt: Decimal, tage: u32) -> Result<Beitraege, Error> {
-    let g = grenzen(w, tage)?;
     auf_basis(
         w,
         m,
         u,
-        (entgelt.min(g.kranken_pflege), entgelt > g.kranken_pflege),
-        (entgelt.min(g.renten_arbeitslosen), entgelt > g.renten_arbeitslosen),
+        kappen(w, "sv.bbg_kv_pv_jahr", entgelt, tage),
+        kappen(w, pv_grenze(w), entgelt, tage),
+        kappen(w, "sv.bbg_rv_alv_jahr", entgelt, tage),
     )
 }
 
-/// The lines from bases already capped per branch group.
+/// The lines from bases already capped per branch group (Krankenversicherung, Pflegeversicherung,
+/// Renten- and Arbeitslosenversicherung); a base refused for a value not final yet leaves its
+/// branches open.
 pub fn auf_basis(
     w: &Werte,
     m: &Merkmale,
     u: &Umlagen,
-    (kv_basis, kv_gekappt): (Decimal, bool),
-    (rv_basis, rv_gekappt): (Decimal, bool),
+    kv: Result<(Decimal, bool), Error>,
+    pv: Result<(Decimal, bool), Error>,
+    rv: Result<(Decimal, bool), Error>,
 ) -> Result<Beitraege, Error> {
     let mut zeilen = Vec::new();
+    let mut offen = Vec::new();
     let mut zuschuss = None;
     // A Geschäftsführer who is no Beschäftigter pays no contributions (his own insurance is his);
     // only the Umlagen lines follow, at 0.00.
@@ -302,7 +334,7 @@ pub fn auf_basis(
     };
     let kv_satz = w.d("sv.kv_satz")?;
     let (pv_an, pv_ag) = pv_saetze(w, m)?;
-    let zuschlag = w.d("sv.pv_zuschlag")?;
+    let zuschlag = || w.d("sv.pv_zuschlag");
     let zeile = |zweig, satz, basis, gekappt, an, ag| Zeile {
         zweig,
         satz,
@@ -313,6 +345,7 @@ pub fn auf_basis(
     };
     match m.krankenversicherung {
         Krankenversicherung::Pflicht => {
+            if let Some((kv_basis, kv_gekappt)) = teil(Zweig::Krankenversicherung.name(), kv, &mut offen)? {
             let kv = halbe(kv_basis, kv_satz);
             zeilen.push(zeile(Zweig::Krankenversicherung, kv_satz, kv_basis, kv_gekappt, kv, kv));
             // The Zusatzbeitrag is computed and rounded on its own (§ 2 Abs. 1 BVV; GKV-Spitzenverband,
@@ -326,42 +359,47 @@ pub fn auf_basis(
                 zb,
                 zb,
             ));
+            }
+            // The Zuschlag is read only for a person who owes it (a value not final yet changes
+            // nothing for the others).
+            let pv_teil = pv.and_then(|(b, g)| {
+                Ok((b, g, if m.kinderlos_ueber_23 { zuschlag()? } else { Decimal::ZERO }))
+            });
+            if let Some((pv_basis, pv_gekappt, zuschlag)) = teil(Zweig::Pflegeversicherung.name(), pv_teil, &mut offen)? {
             let pv_satz = w.d("sv.pv_satz")?;
             zeilen.push(zeile(
                 Zweig::Pflegeversicherung,
                 pv_satz,
-                kv_basis,
-                kv_gekappt,
-                runden(kv_basis * pz(pv_an)),
-                runden(kv_basis * pz(pv_ag)),
+                pv_basis,
+                pv_gekappt,
+                runden(pv_basis * pz(pv_an)),
+                runden(pv_basis * pz(pv_ag)),
             ));
-            let z = if m.kinderlos_ueber_23 {
-                runden(kv_basis * pz(zuschlag))
-            } else {
-                Decimal::ZERO
-            };
             zeilen.push(zeile(
                 Zweig::ZuschlagKinderlose,
                 zuschlag,
-                kv_basis,
-                kv_gekappt,
-                z,
+                pv_basis,
+                pv_gekappt,
+                runden(pv_basis * pz(zuschlag)),
                 Decimal::ZERO,
             ));
+            }
         }
         Krankenversicherung::FreiwilligFirmenzahler | Krankenversicherung::FreiwilligSelbstzahler => {
+            let (kv_basis, _) = kv?;
+            let (pv_basis, _) = pv?;
             // § 257 Abs. 1 SGB V, § 61 Abs. 1 SGB XI: the Zuschuss is what the employer would bear
             // under duty (the half rounded, § 2 BVV). The member's own contribution is per rate the
             // rounded product of the income and the full rate (RS 2014/254, Abschnitt 1.12;
             // Beitragsverfahrensgrundsätze Selbstzahler § 9), also for a Firmenzahler.
             let k = halbe(kv_basis, kv_satz);
             let zb = halbe(kv_basis, m.zusatzbeitragssatz);
-            let pv = runden(kv_basis * pz(pv_ag));
-            let pv_mitglied_satz = w.d("sv.pv_satz")? + if m.kinderlos_ueber_23 { zuschlag } else { Decimal::ZERO }
+            let pv = runden(pv_basis * pz(pv_ag));
+            let pv_mitglied_satz = w.d("sv.pv_satz")? + if m.kinderlos_ueber_23 { zuschlag()? } else { Decimal::ZERO }
                 - Decimal::from(m.pv_abschlaege()) * w.d("sv.pv_abschlag")?;
             let mk = runden(kv_basis * pz(kv_satz));
             let mzb = runden(kv_basis * pz(m.zusatzbeitragssatz));
-            let mpv = runden(kv_basis * pz(pv_mitglied_satz));
+            let mpv = runden(pv_basis * pz(pv_mitglied_satz));
             zuschuss = Some(Zuschuss {
                 krankenversicherung: k,
                 zusatzbeitrag: zb,
@@ -379,9 +417,11 @@ pub fn auf_basis(
         Krankenversicherung::Privat => {
             // § 257 Abs. 2 SGB V: half the allgemeiner Beitragssatz plus half the durchschnittlicher
             // Zusatzbeitragssatz on the Entgelt up to the limit, at most half the premium.
+            let (kv_basis, _) = kv?;
+            let (pv_basis, _) = pv?;
             let dzb = w.d("sv.durchschnittlicher_zusatzbeitragssatz")?;
             let hoechst_kv = runden(kv_basis * pz(kv_satz + dzb) / Decimal::TWO);
-            let hoechst_pv = runden(kv_basis * pz(pv_ag));
+            let hoechst_pv = runden(pv_basis * pz(pv_ag));
             let k = hoechst_kv.min(runden(m.beitrag_private_kv / Decimal::TWO));
             let pv = hoechst_pv.min(runden(m.beitrag_private_pv / Decimal::TWO));
             zuschuss = Some(Zuschuss {
@@ -396,12 +436,13 @@ pub fn auf_basis(
         }
         Krankenversicherung::Keine => {}
     }
-    if m.rentenversicherung {
+    let rv_basis = teil("Renten- und Arbeitslosenversicherung, Umlagen", rv, &mut offen)?;
+    if let (true, Some((rv_basis, rv_gekappt))) = (m.rentenversicherung, rv_basis) {
         let s = w.d("sv.rv_satz")?;
         let x = halbe(rv_basis, s);
         zeilen.push(zeile(Zweig::Rentenversicherung, s, rv_basis, rv_gekappt, x, x));
     }
-    if m.arbeitslosenversicherung {
+    if let (true, Some((rv_basis, rv_gekappt))) = (m.arbeitslosenversicherung, rv_basis) {
         let s = w.d("sv.alv_satz")?;
         let x = halbe(rv_basis, s);
         zeilen.push(zeile(Zweig::Arbeitslosenversicherung, s, rv_basis, rv_gekappt, x, x));
@@ -431,7 +472,7 @@ pub fn auf_basis(
             }
         }
     }
-    {
+    if let Some((rv_basis, rv_gekappt)) = rv_basis {
         let u1 = if u.u1_pflichtig {
             runden(rv_basis * pz(u.satz_u1))
         } else {
@@ -468,17 +509,19 @@ pub fn auf_basis(
             z.arbeitgeber = Decimal::ZERO;
         }
     }
-    let zuschuss_versorgung = if m.berufsstaendisch && !m.rentenversicherung && !m.ohne_sv() {
-        let z = halbe(rv_basis, w.d("sv.rv_satz")?);
-        Some((z, z.min(runden(m.beitrag_versorgungseinrichtung / Decimal::TWO))))
-    } else {
-        None
+    let zuschuss_versorgung = match rv_basis {
+        Some((rv_basis, _)) if m.berufsstaendisch && !m.rentenversicherung && !m.ohne_sv() => {
+            let z = halbe(rv_basis, w.d("sv.rv_satz")?);
+            Some((z, z.min(runden(m.beitrag_versorgungseinrichtung / Decimal::TWO))))
+        }
+        _ => None,
     };
     Ok(Beitraege {
         zeilen,
         zuschuss,
         zuschuss_versorgung,
         beitragsgruppe: beitragsgruppe(m),
+        offen,
     })
 }
 
@@ -573,7 +616,14 @@ pub fn beitraege_einmalzahlung(
     pflichtig_kv: Decimal,
     pflichtig_rv: Decimal,
 ) -> Result<Vec<Zeile>, Error> {
-    let mut b = auf_basis(w, m, u, (pflichtig_kv, false), (pflichtig_rv, false))?;
+    let mut b = auf_basis(
+        w,
+        m,
+        u,
+        Ok((pflichtig_kv, false)),
+        Ok((pflichtig_kv, false)),
+        Ok((pflichtig_rv, false)),
+    )?;
     for z in b.zeilen.iter_mut().filter(|z| z.zweig == Zweig::UmlageU1) {
         z.bemessungsgrundlage = Decimal::ZERO;
         z.arbeitgeber = Decimal::ZERO;
