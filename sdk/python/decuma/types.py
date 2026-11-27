@@ -2841,6 +2841,7 @@ class ErtragsteuerErgebnis(TypedDict):
     questions: list[ErtragsteuerRueckfrage]
     rows: list[ErtragsteuerZeile]
     ruecktrag: Decimal | str
+    ruecktrag_second_prior_year: Decimal | str
     steuer: NotRequired[Steuer | None]
     summe_der_einkuenfte: Decimal | str
     verlustabzug: Decimal | str
@@ -5398,6 +5399,7 @@ class ManuelleBuchung(TypedDict):
     date: str
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     leistungsdatum: NotRequired[str | None]
+    nachschuss_beschluss: NotRequired[NachschussBeschluss | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rows: list[ZeileEingabe]
     text: str
@@ -5658,6 +5660,13 @@ class MonatZeile(TypedDict):
     nr: int
     soll: bool
     text: str
+
+
+class NachschussBeschluss(TypedDict):
+    "§ 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the\nGesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected."
+    abandonrecht: bool
+    payment_expected: bool
+    resolved_on: str
 
 
 class Nachtrag(TypedDict):

@@ -694,6 +694,51 @@ async fn no_buchung_before_the_opening_values() {
     assert_eq!(i.buchen(&t, &m, "2026-07-01", "6815", "1800", "10.00").await.0, 200);
 }
 
+/// Called-up Nachschüsse (ja-bilanz-028; kb jahresabschluss/gliederung-bilanz-und-guv.md, "Kapitalrücklage und
+/// eingeforderte Nachschüsse in beiden Kontenrahmen"): the first Buchung on 1299 asks for the
+/// Gesellschafterbeschluss and posts nothing without it; an Abandonrecht is refused; with the Beschluss it posts
+/// (kept with the Buchung); the next one asks no more. The Bilanz shows the own Posten and the Vermerk.
+#[tokio::test]
+async fn the_first_nachschuss_asks_for_the_gesellschafterbeschluss() {
+    let i = start("2026-08-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let (s, r) = i.buchen(&t, &m, "2026-07-01", "1299", "2929", "3000.00").await;
+    assert_eq!(
+        (
+            s,
+            r["detail"]
+                .as_str()
+                .is_some_and(|x| x.contains("Gesellschafterbeschluss"))
+        ),
+        (422, true),
+        "{r}"
+    );
+    let mit = |abandonrecht: bool| {
+        json!({ "date": "2026-07-01", "text": "Nachschuss eingefordert", "rows": [
+            { "konto": "1299", "seite": "soll", "amount": "3000.00" },
+            { "konto": "2929", "seite": "haben", "amount": "3000.00" }],
+            "eigenbeleg": { "rationale": "Gesellschafterbeschluss", "empfaenger": "Muster GmbH", "zweck": "Nachschuss" },
+            "nachschuss_beschluss": { "resolved_on": "2026-06-30", "abandonrecht": abandonrecht, "payment_expected": true } })
+    };
+    assert_eq!(i.cmd(&t, &m, "buchung.post", mit(true)).await.0, 422);
+    i.ok(&t, &m, "buchung.post", mit(false)).await;
+    assert_eq!(i.buchen(&t, &m, "2026-07-02", "1299", "2929", "500.00").await.0, 200);
+    let b = i
+        .q(
+            &t,
+            &m,
+            "report.balance_sheet",
+            json!({ "von": "2026-01-01", "bis": "2026-12-31", "form": "gross" }),
+        )
+        .await
+        .to_string();
+    assert!(
+        b.contains(r#""position":"aktiva.B.II.eingeforderte_nachschuesse""#)
+            && b.contains("davon eingefordertes Nachschusskapital"),
+        "{b}"
+    );
+}
+
 // ---------- The year change: reports across a Saldenvortrag (Bilanzidentität, § 252 Abs. 1 Nr. 1 HGB) ----------
 //
 // A locked 2026 and two movements in 2027 (revenue 10.000,00 on 2027-01-15, rent 2.000,00 on 2027-02-10). On every

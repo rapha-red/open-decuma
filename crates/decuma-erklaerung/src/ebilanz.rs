@@ -125,6 +125,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             haben: x["haben"].as_str()?.into(),
             auffang: x["auffang"].as_bool() == Some(true),
             unzulaessig: false,
+            vermerk: x["vermerk"].as_str().map(Into::into),
         });
     }
     // Posten not permitted for tax (kb, Regel 3): a balance in their range is refused.
@@ -137,6 +138,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             haben: p,
             auffang: false,
             unzulaessig: true,
+            vermerk: None,
         });
     }
     let mut positionen = vec![];
@@ -195,6 +197,9 @@ pub struct Zuordnung {
     /// The row names a Posten not permitted for tax (`notPermittedFor` steuerlich): a balance
     /// there needs a tax balance sheet that differs, which is not supported.
     pub unzulaessig: bool,
+    /// A Davon-Vermerk without calculation relation (cashRequGmbh): the value the Konto adds to its
+    /// position is added to this position as well, never upward.
+    pub vermerk: Option<String>,
 }
 
 fn trifft(z: &Zuordnung, s: &Saldo) -> bool {
@@ -269,6 +274,7 @@ pub fn lauf(
     let mut ohne = vec![];
     let mut unzulaessig = vec![];
     let mut blatt: Vec<(&Saldo, &Position, bool)> = vec![];
+    let mut vermerke: Vec<(&str, &Saldo, &Position)> = vec![];
     for s in salden.iter().filter(|s| !s.saldo.is_zero()) {
         // The most specific row wins: a key before the plain Konto before a range.
         let z = zuordnung
@@ -291,7 +297,12 @@ pub fn lauf(
             continue;
         }
         match ziel.and_then(|n| pos.get(n.as_str())) {
-            Some(p) => blatt.push((s, p, z.is_some_and(|z| z.auffang))),
+            Some(p) => {
+                if let Some(v) = z.and_then(|z| z.vermerk.as_deref()).filter(|v| pos.contains_key(v)) {
+                    vermerke.push((v, s, p));
+                }
+                blatt.push((s, p, z.is_some_and(|z| z.auffang)))
+            }
             None => ohne.push(s.konto.clone()),
         }
     }
@@ -341,6 +352,9 @@ pub fn lauf(
     let leaves: Vec<(String, Betrag)> = werte.iter().map(|(k, v)| (k.clone(), *v)).collect();
     for (name, v) in leaves {
         hoch(&mut werte, &name, v);
+    }
+    for (v, s, p) in vermerke {
+        *werte.entry(v.into()).or_default() += if p.soll { s.saldo } else { -s.saldo };
     }
     // The result of the GuV stands in the Eigenkapital of the Bilanz (no Konto carries it before
     // the resolution). With a Konto of the Ergebnisverwendung it enters the Ergebnisverwendung, and

@@ -322,3 +322,10 @@ quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Wirtsc
 norm = "§ 5b Abs. 1, § 52 Abs. 11 EStG; BMF vom 27.05.2024 und 10.06.2025"
 gegeben = { wirtschaftsjahr = { beginn = "2025-01-01", ende = "2025-12-31", erzeugt_am = "2026-11-27" }, zuordnung_vorhanden_fuer = ["6.9"] }
 erwartet = { zulaessig = ["6.8", "6.9"], vorschlag = "6.9", kontennachweis = "Pflicht" }
+
+[[fall]]
+id = "ja-ebilanz-046"
+quelle_kb = "kb/jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Abschnitt „Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)“"
+norm = "§ 5b EStG; § 42 Abs. 2 GmbHG; § 272 Abs. 1 Satz 3 HGB; Taxonomie 6.9 (Bezeichnungen, Rechenstruktur, Referenz: Anforderung, legalFormKSt)"
+gegeben = { rechtsform = "GmbH", konten = [{ nr = 1, skr04 = "1299", skr03 = "0839", saldo = "3000.00" }, { nr = 2, skr04 = "1298", skr03 = "0830", saldo = "2500.00" }, { nr = 3, skr04 = "2929", skr03 = "0845", saldo = "-3000.00" }, { nr = 4, skr04 = "2925", skr03 = "0841", saldo = "-5000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, position = "bs.ass.currAss.receiv.other.unpaidSupplementaryCalls", summand_von = "bs.ass.currAss.receiv", wert = "3000.00" }, { nr = 2, position = "bs.ass.currAss.receiv.other.unpaidCapital", summand_von = "bs.ass.currAss.receiv", wert = "2500.00" }, { nr = 3, position = "bs.eqLiab.equity.capRes", davon = { position = "bs.eqLiab.equity.capRes.cashRequGmbh", wert = "3000.00" } }, { nr = 4, position = "bs.eqLiab.equity.capRes" }], kapitalruecklage = "8000.00", nicht_in = ["bs.ass.currAss.receiv.other"] }

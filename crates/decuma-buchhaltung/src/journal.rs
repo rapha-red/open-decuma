@@ -863,6 +863,42 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
     }
 }
 
+/// Whether a Nachschuss is resolved, without Abandonrecht and expected to be paid is not in the books
+/// (kb jahresabschluss/gliederung-bilanz-und-guv.md, "Kapitalrücklage und eingeforderte Nachschüsse in
+/// beiden Kontenrahmen"): the first Buchung on the claim (SKR04 1299) asks for the
+/// Gesellschafterbeschluss and is not posted without it.
+async fn nachschuss_pruefen(ctx: &mut Ctx, plan: &Plan, neu: &Neu) -> Result<(), Error> {
+    let Ok(konto) = plan.konto_der_regel("1299") else {
+        return Ok(());
+    };
+    if !neu.zeilen.iter().any(|z| z.konto == konto)
+        || neu
+            .erfassung
+            .as_ref()
+            .is_some_and(|e| e.get("nachschuss_beschluss").is_some())
+    {
+        return Ok(());
+    }
+    let frueher: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b join buchungszeile l on l.buchung_id = b.id
+          where b.betrieb_id = $1 and l.konto = $2 and b.storno_von is null
+            and not exists (select 1 from buchung s where s.storno_von = b.id))",
+    )
+    .bind(neu.betrieb)
+    .bind(&konto)
+    .fetch_one(ctx.db())
+    .await?;
+    if frueher {
+        return Ok(());
+    }
+    Err(validation(
+        format!("Konto {konto} holds called-up Nachschüsse: the first Buchung on it needs the Gesellschafterbeschluss"),
+        format!("Auf dem Konto {konto} stehen eingeforderte Nachschüsse: Die erste Buchung darauf braucht den Gesellschafterbeschluss."),
+    )
+    .next("Book it with buchung.post and nachschuss_beschluss { resolved_on, abandonrecht, payment_expected }.")
+    .next_de("Gib den Tag des Gesellschafterbeschlusses an und bestätige, dass kein Abandonrecht besteht und mit der Zahlung zu rechnen ist."))
+}
+
 pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.storno_von.is_none() {
         let mut ist = BTreeMap::new();
@@ -881,6 +917,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     }
     if neu.storno_von.is_none() {
         rechtsform_pruefen(ctx, plan, &neu.zeilen).await?;
+        nachschuss_pruefen(ctx, plan, &neu).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
     let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();
@@ -1346,6 +1383,22 @@ pub struct ManuelleBuchung {
     #[serde(default)]
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
+    /// The answer to the question on the first Buchung on the claim of called-up Nachschüsse
+    /// (SKR04 1299, SKR03 0839): the Gesellschafterbeschluss that calls them in.
+    #[serde(default)]
+    pub nachschuss_beschluss: Option<NachschussBeschluss>,
+}
+
+/// § 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the
+/// Gesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NachschussBeschluss {
+    /// The day of the Gesellschafterbeschluss.
+    pub resolved_on: NaiveDate,
+    /// The Gesellschafter may free themselves by abandoning their share (§ 27 GmbHG).
+    pub abandonrecht: bool,
+    pub payment_expected: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1386,6 +1439,17 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
+    if p.nachschuss_beschluss
+        .as_ref()
+        .is_some_and(|n| n.abandonrecht || !n.payment_expected)
+    {
+        return Err(validation(
+            "a Nachschuss with an Abandonrecht or without an expected payment is not shown as a claim (§ 42 Abs. 2 GmbHG)",
+            "Ein Nachschuss mit Abandonrecht oder ohne erwartete Zahlung wird nicht als Forderung gezeigt (§ 42 Abs. 2 GmbHG).",
+        )
+        .next("Do not book the call-in on the claim Konto.")
+        .next_de("Die Einforderung nicht auf das Forderungskonto buchen"));
+    }
     let betrieb = betrieb(ctx, p.betrieb_id).await?;
     let plan = plan(ctx, betrieb, p.datum, true).await?;
     let mut belege = p.belege.clone();
@@ -1504,7 +1568,10 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             vorgang,
             storno_von: None,
             korrektur_von,
-            erfassung: None,
+            erfassung: p
+                .nachschuss_beschluss
+                .as_ref()
+                .map(|n| json!({ "nachschuss_beschluss": n })),
         },
     )
     .await?;

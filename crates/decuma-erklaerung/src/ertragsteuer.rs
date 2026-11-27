@@ -164,6 +164,11 @@ pub struct Eingaben {
     pub zuwendungsvortrag: Betrag,
     /// The Gesamtbetrag der Einkünfte of the previous year (for a carry-back).
     pub gesamtbetrag_vorjahr: Option<Betrag>,
+    /// The same of the second previous year, which takes the rest (§ 10d Abs. 1 Satz 2 EStG).
+    pub gesamtbetrag_vorvorjahr: Option<Betrag>,
+    /// The person's answer to the Rückfrage `verlustruecktrag_hoechstbetrag`: the carry-back into
+    /// the second previous year, between the results of both readings.
+    pub ruecktrag_vorvorjahr: Option<Betrag>,
     pub verzicht_ruecktrag: bool,
     /// Triggers of a verdeckte Gewinnausschüttung found in Buchungen with Gesellschafter, managing
     /// directors and related persons (text with the Buchung).
@@ -201,6 +206,9 @@ pub struct Ergebnis {
     pub gesamtbetrag_der_einkuenfte: Betrag,
     pub verlustabzug: Betrag,
     pub ruecktrag: Betrag,
+    /// Into the second previous year; zero while its Rückfrage is open.
+    #[serde(rename = "ruecktrag_second_prior_year")]
+    pub ruecktrag_vorvorjahr: Betrag,
     /// Carried to the next year as a proposal the person confirms against the notice.
     pub verlustvortrag: Betrag,
     pub einkommen: Betrag,
@@ -392,6 +400,7 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
         });
     }
     let (mut abzug, mut ruecktrag, mut rest) = (Betrag::ZERO, Betrag::ZERO, Betrag::ZERO);
+    let mut ruecktrag2 = Betrag::ZERO;
     let mut blockiert = !rueckfragen.is_empty();
     match e.verlustvortrag {
         None => {
@@ -405,14 +414,39 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
         Some(v) if gesamt < Betrag::ZERO => {
             // Carry-back without an application, only waived in full (§ 10d Abs. 1 EStG).
             let verlust = -gesamt;
-            ruecktrag = if e.verzicht_ruecktrag {
-                Betrag::ZERO
-            } else {
-                verlust
-                    .min(r.ruecktrag)
-                    .min(e.gesamtbetrag_vorjahr.unwrap_or_default().max(Betrag::ZERO))
-            };
-            rest = v + verlust - ruecktrag;
+            let positiv = |x: Option<Betrag>| x.unwrap_or_default().max(Betrag::ZERO);
+            if !e.verzicht_ruecktrag {
+                ruecktrag = verlust.min(r.ruecktrag).min(positiv(e.gesamtbetrag_vorjahr));
+                // The rest goes into the second previous year (Satz 2). Whether the Höchstbetrag
+                // holds for both years together or again for the second is open (kb
+                // koerperschaftsteuer-erklaerung.md, Offene Punkte; gate D-262): equal results
+                // are computed, different ones asked (ja-steuer-054, -055).
+                let zweites = (verlust - ruecktrag).min(positiv(e.gesamtbetrag_vorvorjahr));
+                let (insgesamt, je_jahr) = (zweites.min(r.ruecktrag - ruecktrag), zweites.min(r.ruecktrag));
+                ruecktrag2 = match e.ruecktrag_vorvorjahr {
+                    _ if insgesamt == je_jahr => insgesamt,
+                    Some(x) if insgesamt <= x && x <= je_jahr => x,
+                    _ => {
+                        markierungen.push(Markierung {
+                            schluessel: "verlustruecktrag_hoechstbetrag",
+                            norm: "§ 10d Abs. 1 Satz 1 und 2 EStG",
+                            ausloeser: vec![],
+                            varianten: vec![
+                                ("hoechstbetrag_insgesamt", insgesamt),
+                                ("hoechstbetrag_je_jahr", je_jahr),
+                            ],
+                        });
+                        rueckfragen.push(Rueckfrage {
+                            schluessel: "verlustruecktrag_hoechstbetrag",
+                            norm: "§ 10d Abs. 1 Satz 1 und 2 EStG",
+                            index: None,
+                        });
+                        blockiert = true;
+                        Betrag::ZERO
+                    }
+                };
+            }
+            rest = v + verlust - ruecktrag - ruecktrag2;
         }
         Some(v) => match mindestabzug(v, gesamt, r.mindest_sockel, r.mindest_prozent) {
             Some(a) => {
@@ -467,6 +501,7 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
         gesamtbetrag_der_einkuenfte: gesamt,
         verlustabzug: abzug,
         ruecktrag,
+        ruecktrag_vorvorjahr: ruecktrag2,
         verlustvortrag: rest,
         einkommen,
         steuer,

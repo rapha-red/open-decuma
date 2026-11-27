@@ -37,6 +37,8 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
                 "nebenleistungen",
                 "steuerfrei",
                 "gesamtbetrag_vorjahr",
+                "gesamtbetrag_second_prior_year",
+                "ruecktrag_second_prior_year",
                 "verzicht_ruecktrag",
                 "anteilsuebertragung",
                 "beteiligungen",
@@ -142,7 +144,12 @@ impl Command for AngabeSetzen {
         let betrag = |w: &Value| w.as_str().is_some_and(|x| x.parse::<Betrag>().is_ok());
         if matches!(
             p.zeile.as_str(),
-            "kapitalanpassung" | "betriebsvermoegen_vorjahr" | "nebenleistungen" | "nachschuss"
+            "kapitalanpassung"
+                | "betriebsvermoegen_vorjahr"
+                | "nebenleistungen"
+                | "nachschuss"
+                | "gesamtbetrag_second_prior_year"
+                | "ruecktrag_second_prior_year"
         ) && !betrag(&p.wert)
         {
             return Err(Error::new(Code::Validation, "state an amount").de("Gib einen Betrag an."));
@@ -539,6 +546,8 @@ async fn rechnen_mit(
             verlustvortrag: betrag(&kst_a, "verlustvortrag").or(vortrag[0]),
             zuwendungsvortrag: betrag(&kst_a, "zuwendungsvortrag").unwrap_or_default(),
             gesamtbetrag_vorjahr: betrag(&kst_a, "gesamtbetrag_vorjahr"),
+            gesamtbetrag_vorvorjahr: betrag(&kst_a, "gesamtbetrag_second_prior_year"),
+            ruecktrag_vorvorjahr: betrag(&kst_a, "ruecktrag_second_prior_year"),
             verzicht_ruecktrag: ja(&kst_a, "verzicht_ruecktrag"),
             vga_ausloeser: ausloeser,
             anteilsuebertragung: ja(&kst_a, "anteilsuebertragung"),
@@ -701,6 +710,10 @@ fn frage(k: &str, sp: decuma_commands::Sprache) -> String {
             "Deductible Säumniszuschläge decide whether the Finanzierungsanteile exceed the Freibetrag of § 8 Nr. 1 GewStG: are they Entgelte für Schulden (GewSt 1 A Zeile 50)?",
             "Abziehbare Säumniszuschläge entscheiden, ob die Finanzierungsanteile den Freibetrag des § 8 Nr. 1 GewStG übersteigen: Sind sie Entgelte für Schulden (GewSt 1 A Zeile 50)?",
         ),
+        "verlustruecktrag_hoechstbetrag" => (
+            "How much of the loss is carried back into the second previous year? State it (ruecktrag_second_prior_year); the possible amounts stand with the marker of the same key.",
+            "Wie viel des Verlusts wird in das vorletzte Jahr zurückgetragen? Gib den Betrag an; die möglichen Beträge stehen bei der Markierung.",
+        ),
         "nachschuss" => (
             "A Nachschuss was credited to the Nachschusskapital: how much of it was paid in the financial year?",
             "Auf das Nachschusskapital wurde ein Nachschuss gebucht: Wie viel davon ist im Wirtschaftsjahr gezahlt worden?",
@@ -716,6 +729,7 @@ fn markierung_titel(k: &str) -> &'static str {
         "anteilsuebertragung" => "Übertragung von Anteilen im Jahr",
         "rechteueberlassung" => "Einordnung von Software- und Lizenzentgelten",
         "beteiligungserwerb_im_jahr" => "Beteiligung im Jahr erworben",
+        "verlustruecktrag_hoechstbetrag" => "Rücktrag in das vorletzte Jahr",
         _ => "Markierung",
     }
 }

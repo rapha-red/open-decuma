@@ -130,16 +130,7 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
     let e = f.get("erwartet").unwrap_or(&leer);
     let jahr = g.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar") || f.get("erwartet_ablehnung").is_some();
-    // ja-steuer-030 reads the Mindestbesteuerung and the rates of 2028 (abschluss ertragsteuern 2028); the
-    // entries of abschluss erklaerung (additions, Zuwendungen) take no part with its given facts, and their
-    // version ends in 2026, so the case takes the last one (the product refuses the return of 2028 until a
-    // version of erklaerung covers it).
-    let r = match id {
-        "ja-steuer-030" => Saetze::aus(&abschluss("ertragsteuern", jahr).unwrap_or_default())
-            .and_then(|st| Regeln::aus(st, &abschluss("erklaerung", 2026)?)),
-        _ => regeln(jahr),
-    };
-    let Some(r) = r else {
+    let Some(r) = regeln(jahr) else {
         // A year without the rule data of its scheme is refused for that Meldungsart.
         return if offen {
             Ok(())
@@ -149,9 +140,15 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
     };
     let mut diff = vec![];
     match id {
-        "ja-steuer-013" | "ja-steuer-014" | "ja-steuer-015" => {
+        "ja-steuer-013" | "ja-steuer-014" | "ja-steuer-015" | "ja-steuer-053" => {
             let mut x = kst_basis(g);
-            if id != "ja-steuer-013" {
+            if id == "ja-steuer-053" {
+                let d = &g["dividende"];
+                x.beteiligungen = vec![Beteiligung {
+                    dividende: b(d, "betrag").unwrap(),
+                    ..holding(d, b(d, "beteiligung_zu_jahresbeginn_prozent").unwrap())
+                }];
+            } else if id != "ja-steuer-013" {
                 let h = fall_von("ja-steuer-014");
                 let hg = &h["gegeben"];
                 x = kst_basis(&fall_von("ja-steuer-013")["gegeben"]);
@@ -381,6 +378,62 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                 &r,
             );
             gleich(&mut diff, e, "vortragsfaehiger_gewerbeverlust", gew.fehlbetrag);
+        }
+        // Carry-back into both previous years: computed while both readings of the Höchstbetrag agree
+        // (054), asked when they differ (055), and the answer between them is taken.
+        "ja-steuer-054" | "ja-steuer-055" => {
+            let mut x = Eingaben {
+                jahresueberschuss: b(g, "negativer_gesamtbetrag_der_einkuenfte").unwrap(),
+                verlustvortrag: Some(Betrag::ZERO),
+                gesamtbetrag_vorjahr: b(g, &format!("gesamtbetrag_der_einkuenfte_{}", jahr - 1)),
+                gesamtbetrag_vorvorjahr: b(g, &format!("gesamtbetrag_der_einkuenfte_{}", jahr - 2)),
+                ..Default::default()
+            };
+            let erg = est::koerperschaftsteuer(&x, &r);
+            if offen {
+                let gefragt = erg
+                    .rueckfragen
+                    .iter()
+                    .any(|q| q.schluessel == "verlustruecktrag_hoechstbetrag");
+                let varianten = erg.markierungen.iter().find_map(|m| {
+                    Some(m.varianten.clone()).filter(|_| m.schluessel == "verlustruecktrag_hoechstbetrag")
+                });
+                if erg.steuer.is_some()
+                    || !gefragt
+                    || erg.ruecktrag != Betrag::from(800000)
+                    || !erg.ruecktrag_vorvorjahr.is_zero()
+                {
+                    diff.push(format!(
+                        "engine {:?} {} {}",
+                        erg.rueckfragen, erg.ruecktrag, erg.ruecktrag_vorvorjahr
+                    ));
+                }
+                // The catalog's two candidates (kandidaten, prose): 200.000 and 700.000; an answer
+                // between them is taken, one outside is asked again.
+                let soll = Some(vec![
+                    ("hoechstbetrag_insgesamt", Betrag::from(200000)),
+                    ("hoechstbetrag_je_jahr", Betrag::from(700000)),
+                ]);
+                if varianten != soll {
+                    diff.push(format!("variants {varianten:?}"));
+                }
+                for (antwort, ok) in [(500000, true), (700001, false)] {
+                    x.ruecktrag_vorvorjahr = Some(Betrag::from(antwort));
+                    let a = est::koerperschaftsteuer(&x, &r);
+                    if a.steuer.is_some() != ok || ok && a.verlustvortrag != Betrag::from(200000) {
+                        diff.push(format!("answer {antwort}: {:?} {}", a.rueckfragen, a.verlustvortrag));
+                    }
+                }
+            } else {
+                gleich(&mut diff, e, &format!("ruecktrag_nach_{}", jahr - 1), erg.ruecktrag);
+                gleich(
+                    &mut diff,
+                    e,
+                    &format!("ruecktrag_nach_{}", jahr - 2),
+                    erg.ruecktrag_vorvorjahr,
+                );
+                gleich(&mut diff, e, "verlustvortrag_koerperschaftsteuer", erg.verlustvortrag);
+            }
         }
         // Without the assessment notice: asked, separately for both taxes.
         "ja-steuer-028" => {
@@ -2957,6 +3010,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 haben: "bs.ass.currAss.cashEquiv.bank".into(),
                 auffang: false,
                 unzulaessig: false,
+                vermerk: None,
             }];
             let l = eb::lauf(&sa, &z, &flach(&z, &[false]), eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
@@ -3240,6 +3294,92 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 {
                     diff.push(format!("Arelle: {a}"));
                 }
+            }
+        }
+        // Called-up Einlagen and Nachschüsse: own summands of the Forderungen, the Nachschusskapital in the
+        // Kapitalrücklage with its Vermerk, in both charts (a bank balance closes the Bilanz); then the file of
+        // the Muster GmbH with the three balances (pre-check and Arelle).
+        "ja-ebilanz-046" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
+            for (kr, bank) in [("skr04", "1800"), ("skr03", "1200")] {
+                let rd = eb::regeldaten(&alle, kr).ok_or("rule data")?;
+                let mut sa: Vec<Saldo> = arr(g, "konten")
+                    .iter()
+                    .map(|k| saldo(s(k, kr).unwrap(), b(k, "saldo").unwrap(), None))
+                    .collect();
+                sa.push(saldo(bank, sa.iter().map(|x| -x.saldo).sum(), None));
+                let l = eb::lauf(&sa, &rd.zuordnung, &rd.positionen, eb::Vorzeichen::Position)
+                    .map_err(|x| format!("{kr}: {x:?}"))?;
+                let w = |n: &str| l.werte.get(n).copied();
+                for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                    let nr = s(k, kr).unwrap();
+                    let ist = l
+                        .kontennachweis
+                        .iter()
+                        .find(|n| n.konto == nr)
+                        .map(|n| n.position.as_str());
+                    if ist != s(soll, "position") {
+                        diff.push(format!("{kr} {nr}: engine {ist:?}"));
+                    }
+                    let pos = s(soll, "position").unwrap();
+                    if let Some(x) = b(soll, "wert")
+                        && w(pos) != Some(x)
+                    {
+                        diff.push(format!("{kr} {pos}: engine {:?}", w(pos)));
+                    }
+                    if let Some(sv) = s(soll, "summand_von")
+                        && rd
+                            .positionen
+                            .iter()
+                            .find(|p| p.name == pos)
+                            .and_then(|p| p.eltern.as_deref())
+                            != Some(sv)
+                    {
+                        diff.push(format!("{pos}: no summand of {sv}"));
+                    }
+                    if let Some(d) = soll.get("davon")
+                        && w(s(d, "position").unwrap()) != b(d, "wert")
+                    {
+                        diff.push(format!("{kr} Vermerk: engine {:?}", w(s(d, "position").unwrap())));
+                    }
+                }
+                if w("bs.eqLiab.equity.capRes") != b(e, "kapitalruecklage") {
+                    diff.push(format!("{kr} capRes: engine {:?}", w("bs.eqLiab.equity.capRes")));
+                }
+                for n in arr(e, "nicht_in").iter().filter_map(Value::as_str) {
+                    if w(n).is_some() {
+                        diff.push(format!("{kr}: a value in {n}"));
+                    }
+                }
+            }
+            let mut sa = muster_nach_abschluss();
+            // Both claims out of the bank, the Nachschusskapital out of the Gewinnvortrag: the Bilanzsumme, the
+            // equity and its Betriebsvermögensvergleich stay those of the Muster GmbH.
+            for (k, v) in [("1800", -5500), ("2970", 3000)] {
+                sa.iter_mut().find(|x| x.konto == k).ok_or(k)?.saldo += Betrag::from(v);
+            }
+            for (k, v) in [("1298", 2500), ("1299", 3000), ("2929", -3000)] {
+                sa.push(saldo(k, Betrag::from(v), None));
+            }
+            let l = eb::lauf(
+                &sa,
+                &muster_zuordnung(),
+                &taxonomie().ok_or("positions")?,
+                eb::Vorzeichen::Position,
+            )
+            .map_err(|x| format!("run: {x:?}"))?;
+            let xml = instanz_aus(r, erzeugt(), &l, &muster_anlagen(), Sofortart::Regular, false, "GMBH");
+            if !xml.contains(r#"<de-gaap-ci:bs.eqLiab.equity.capRes.cashRequGmbh contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">3000.00<"#) {
+                diff.push("cashRequGmbh not in the file".into());
+            }
+            let befunde = decuma_erklaerung::ebilanz_xbrl::vorabpruefung(&xml);
+            if !befunde.is_empty() {
+                diff.push(format!("pre-check {befunde:?}"));
+            }
+            if let Some(a) = arelle("046", &xml)
+                && !a.starts_with("OK")
+            {
+                diff.push(format!("Arelle: {a}"));
             }
         }
         // A Konto outside the list takes the catch-all of its Posten, or refuses.
@@ -3573,7 +3713,7 @@ pub fn fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
         return Some(ust_fall(r, f));
     }
     let n: u32 = id.strip_prefix("ja-steuer-").and_then(|n| n.parse().ok()).unwrap_or(0);
-    if (13..=32).contains(&n) {
+    if (13..=32).contains(&n) || (53..=55).contains(&n) {
         return Some(steuer_fall(f));
     }
     None

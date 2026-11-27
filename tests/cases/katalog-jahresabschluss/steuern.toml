@@ -367,6 +367,27 @@ erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { gewinn_zeile_39 = "-20000.00", zuwendungen_des_jahres = "0.00", umsaetze_und_loehne = "1000000.00", zuwendungsvortrag_vorjahr = "6000.00" } }
 
 [[fall]]
+id = "ja-steuer-053"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Werte der Rechenschemata für 2027 und später (Stand 27.11.2026)“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 und 2 EStG; § 8b Abs. 1, 4 und 5, § 10 Nr. 2, § 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG; § 4 SolzG; § 36 Abs. 2 Nr. 2 Buchst. b EStG"
+gegeben = { jahr = 2027, jahresueberschuss = "300000.00", gebucht = { koerperschaftsteuer = "40000.00", solidaritaetszuschlag = "2200.00", gewerbesteuer = "36000.00", bewirtung = "5000.00", geschenke_ueber_50_euro = "1000.00" }, vorauszahlungen = { koerperschaftsteuer = "40000.00", solidaritaetszuschlag = "2200.00" }, dividende = { betrag = "100000.00", beteiligung_zu_jahresbeginn_prozent = "100", einbehaltene_kapitalertragsteuer = "25000.00", einbehaltener_solidaritaetszuschlag = "1375.00", steuerbescheinigung = true } }
+erwartet = { hinzurechnung_bewirtung = "1500.00", hinzurechnung_geschenke = "1000.00", kuerzung_dividende = "100000.00", nicht_abziehbar_5_prozent = "5000.00", zu_versteuerndes_einkommen = "285700.00", koerperschaftsteuer = "42855", solidaritaetszuschlag = "2357.02", abschlusszahlung_koerperschaftsteuer = "-22145.00", abschlusszahlung_solidaritaetszuschlag = "-1217.98" }
+
+[[fall]]
+id = "ja-steuer-054"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitte „Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG“ (Rücktrag) und „Werte der Rechenschemata für 2027 und später (Stand 27.11.2026)“"
+norm = "§ 10d Abs. 1 Satz 1, 2 und 6 EStG; § 52 Abs. 18b Satz 2 EStG; § 8 Abs. 1 KStG"
+gegeben = { jahr = 2027, negativer_gesamtbetrag_der_einkuenfte = "-300000.00", gesamtbetrag_der_einkuenfte_2026 = "200000.00", gesamtbetrag_der_einkuenfte_2025 = "250000.00", verzicht_auf_ruecktrag = false }
+erwartet = { ruecktrag_nach_2026 = "200000.00", ruecktrag_nach_2025 = "100000.00", verlustvortrag_koerperschaftsteuer = "0.00" }
+
+[[fall]]
+id = "ja-steuer-055"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG“ (Rücktrag) und Offene Punkte"
+norm = "§ 10d Abs. 1 Satz 1 und 2 EStG; § 8 Abs. 1 KStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahr = 2027, negativer_gesamtbetrag_der_einkuenfte = "-1500000.00", gesamtbetrag_der_einkuenfte_2026 = "800000.00", gesamtbetrag_der_einkuenfte_2025 = "900000.00", verzicht_auf_ruecktrag = false }
+
+[[fall]]
 id = "ja-steuer-056"
 quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliches Einlagekonto, § 27 KStG“ (Stichtag der Zeilen 17 bis 20)"
 norm = "§ 27 Abs. 1 Satz 3 und 5 KStG; BMF vom 04.06.2003, BStBl I S. 366, Rn. 14, 15, 21; § 252 Abs. 1 Nr. 1 HGB"
