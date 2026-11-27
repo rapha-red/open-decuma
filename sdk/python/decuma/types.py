@@ -5861,6 +5861,7 @@ class Pausiert(TypedDict):
 class PayrollDocument(TypedDict):
     employee_id: str
     file: PayrollDocumentFile
+    incomplete: bool
     kind: str
     name: str
     period: str

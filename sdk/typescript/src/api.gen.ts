@@ -18036,6 +18036,11 @@ export interface components {
             /** Format: uuid */
             employee_id: string;
             file: components["schemas"]["PayrollDocumentFile"];
+            /**
+             * @description An Entgeltbescheinigung lacking an item of § 1 EBV: kept as stored, not to be handed out
+             *     (entgeltbescheinigung.get refuses it with the next step).
+             */
+            incomplete: boolean;
             /** @description entgeltbescheinigung or lohnkonto. */
             kind: string;
             name: string;
@@ -21287,7 +21292,10 @@ export interface components {
             created_at: string;
             created_by: unknown;
             next_step: components["schemas"]["EingangSchritt"];
-            /** @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook). */
+            /**
+             * @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
+             *     webhook), created (made in Decuma itself, such as an issued Rechnung).
+             */
             quelle?: string | null;
             question_open: boolean;
             state: string;
