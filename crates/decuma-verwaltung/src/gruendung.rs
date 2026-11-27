@@ -177,8 +177,8 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
                 )
             } else {
                 sp.pick(
-                    "Confirm the values: contributions paid and outstanding, founding costs. They become the first Buchung, and the E-Bilanz is made from it.",
-                    "Bestätige die Werte: eingezahlte und ausstehende Einlagen, Gründungskosten. Sie werden die erste Buchung, und daraus entsteht die E-Bilanz.",
+                    "Enter the values below: contributions paid and outstanding, founding costs. They become the first Buchung, and the E-Bilanz is made from it.",
+                    "Trag unten die Werte ein: eingezahlte und ausstehende Einlagen, Gründungskosten. Daraus wird die erste Buchung, und aus ihr entsteht die E-Bilanz.",
                 )
             }
             .into(),

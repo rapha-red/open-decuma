@@ -120,4 +120,10 @@ export const VERWALTUNG2 = {
   'vw.eb.pdf': { de: 'PDF herunterladen', en: 'Download PDF' },
   'vw.eb.xbrl': { de: 'E-Bilanz als XBRL-Datei laden', en: 'Load the E-Bilanz as XBRL file' },
   'vw.eb.xbrl.tip': { de: 'Die Eröffnungsbilanz als E-Bilanz, zum Abgeben mit einem Programm mit amtlicher Schnittstelle.', en: 'The Eröffnungsbilanz as E-Bilanz, to hand in with a program that has the official interface.' },
+  'vw.eb.neu.lead': { de: 'Trag die Werte ein: eingezahlte und ausstehende Einlagen, Gründungskosten. Daraus wird die erste Buchung.', en: 'Enter the values: contributions paid and outstanding, founding costs. They become the first Buchung.' },
+  'vw.eb.neu.tag': { de: 'Stichtag', en: 'Stichtag (as of)' },
+  'vw.eb.neu.tag.tip': { de: 'Der Tag der Eröffnungsbilanz. Welcher Tag das ist, hängt von deinem Fall ab.', en: 'The day of the Eröffnungsbilanz. Which day it is depends on your case.' },
+  'vw.eb.neu.beleg': { de: 'Gründungsunterlage', en: 'Founding document' },
+  'vw.eb.neu.datei': { de: 'oder hochladen', en: 'or upload' },
+  'vw.eb.neu.buchen': { de: 'Eröffnungsbilanz buchen', en: 'Book the Eröffnungsbilanz' },
 } satisfies Record<string, { de: string; en: string }>

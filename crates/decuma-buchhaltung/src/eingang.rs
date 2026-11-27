@@ -1261,7 +1261,8 @@ pub struct Vorgangszeile {
     /// names it).
     #[serde(rename = "category")]
     pub kategorie: Option<String>,
-    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
+    /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     pub quelle: Option<String>,
 }
 
@@ -1296,7 +1297,16 @@ type VorgangRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<Betrag>,
 );
+
+/// The gross amount of the booked Vorgang `v` where its Belegdaten carry none (lines typed net):
+/// the lines of its first standing Buchung without a tax role are the Gegenkonto, the amount owed
+/// or paid (also under reverse charge); a Buchung without roles counts its Soll side.
+const GEBUCHT_BRUTTO: &str = "case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
+      else sum(z.betrag) filter (where z.seite = 'soll') end
+    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
+      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1)";
 
 impl Felder {
     /// The gross amount: as read for the whole Beleg, else the sum of its lines.
@@ -1340,7 +1350,7 @@ fn rang(zustand: &str) -> u8 {
 }
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
-    let rows: Vec<VorgangRow> = sqlx::query_as(
+    let rows: Vec<VorgangRow> = sqlx::query_as(&format!(
         "select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
            (select array_agg(b.id order by b.nummer) from beleg b where b.vorgang_id = v.id),
            (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
@@ -1350,11 +1360,13 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
            (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
-             (select case e.kanal when 'app' then 'upload' when 'email' then 'email' when 'datei_import' then 'bank' else 'api' end
-              from beleg b join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
-           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie')
-         from vorgang v order by v.erstellt_am desc, v.id",
-    )
+             (select case when e.id is null then 'created' when e.kanal = 'app' then 'upload' when e.kanal = 'email' then 'email'
+                when e.kanal = 'datei_import' then 'bank' else 'api' end
+              from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
+           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'),
+           (select {GEBUCHT_BRUTTO})
+         from vorgang v order by v.erstellt_am desc, v.id"
+    ))
     .fetch_all(ctx.db())
     .await?;
     let s = ctx.sprache;
@@ -1375,6 +1387,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 buchungstext,
                 quelle,
                 vorgeschlagen,
+                gebucht_brutto,
             )| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
@@ -1403,7 +1416,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     zeile,
                     betrag: f
                         .brutto_gesamt()
-                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
+                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok()))
+                        .or(gebucht_brutto),
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,

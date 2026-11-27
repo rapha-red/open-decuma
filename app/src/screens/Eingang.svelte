@@ -27,7 +27,7 @@
   type Z = Schemas['Vorgangszeile']
   const s = $derived(seg())
   const ZUSTAENDE = ['neu', 'gelesen', 'vorgeschlagen', 'rueckfrage', 'gebucht', 'erledigt_ohne_buchung']
-  const QUELLEN = ['upload', 'email', 'bank', 'api']
+  const QUELLEN = ['upload', 'email', 'bank', 'api', 'created']
   const schritt = (z: Z) => (typeof z.next_step === 'string' ? z.next_step : (z.next_step as { code: string }).code)
   let kats = $state<Schemas['Kategorie'][]>([])
   kategorien().then((k) => (kats = k), () => {})

@@ -341,7 +341,7 @@ export const EST = {
   'anl.r.zeile': { de: 'Der steuerpflichtige Teil der Renten', en: 'The taxable part of the pensions' },
   'anl.r.satz': { de: 'Aus den Renten werden {betrag} besteuert.', en: '{betrag} of the pensions are taxed.' },
   'anl.keine': { de: 'nicht dabei', en: 'not included' },
-  'anl.keine.lang': { de: 'Diese Anlage gehört nicht zu dieser Erklärung.', en: 'This Anlage is not part of this return.' },
+  'anl.keine.lang': { de: 'Noch keine Angaben für diese Anlage. Sobald du unten etwas erfasst, gehört sie zur Erklärung.', en: 'No details for this Anlage yet. Once you enter something below, it is part of the return.' },
   'anl.erfassen': { de: 'Erfassen', en: 'Enter' },
   'anl.e.v.titel': { de: 'Mietobjekte', en: 'Let properties' },
   'anl.e.r.titel': { de: 'Renten', en: 'Pensions' },

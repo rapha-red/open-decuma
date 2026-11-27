@@ -232,8 +232,8 @@ impl Command for Berechnen {
 fn kirchensteuer_warnung(ctx: &mut Ctx) {
     ctx.warn(
         "kirchensteuer_without_cap",
-        "Kirchensteuer: the rate of the Land on the Lohnsteuer. A Kappung and a Mindestkirchensteuer are not taken into account.",
-        "Kirchensteuer: Satz des Bundeslands auf die Lohnsteuer. Eine Kappung und eine Mindestkirchensteuer sind nicht berücksichtigt.",
+        "Kirchensteuer: the rate of the Land on the Lohnsteuer, without Kappung and Mindestkirchensteuer.",
+        "Kirchensteuer: Satz des Bundeslands auf die Lohnsteuer, ohne Kappung und Mindestkirchensteuer.",
     );
 }
 
