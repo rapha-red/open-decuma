@@ -1275,11 +1275,6 @@ mod tests {
             None
         );
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     /// The answer path of the Rückfrage `nachschuss` (ja-steuer-042): the paid part counts in
     /// Zeile 95; no answer, or one outside zero to the credit, keeps the Rückfrage.
