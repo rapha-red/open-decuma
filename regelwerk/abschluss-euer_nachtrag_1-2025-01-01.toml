@@ -1,0 +1,36 @@
+# Nachtrag to `abschluss euer` 2025 (issues #222, #213): the 2025 counterpart of
+# abschluss-euer_nachtrag_1-2026-01-01.toml. Gifts (SKR04 6610, kb accounting/konten-je-funktion-
+# skr03-skr04.md) feed Zeile 62 of the Anlage EÜR 2025, split per recipient into "abziehbar" and
+# "nicht abziehbar" (§ 4 Abs. 5 Satz 1 Nr. 1 EStG); the Gewerbesteuer (SKR04 7610) is no
+# Betriebsausgabe and stands in Zeile 67 "nicht abziehbar" (§ 4 Abs. 5b EStG). kb
+# jahresabschluss/euer-und-anlage-aveuer.md, "Anlage EÜR und Anlage AVEÜR 2025": Geschenke 2025
+# Zeile 62 (2026: 63), sonstige beschränkt abziehbare 2025 Zeile 67 (2026: 68).
+art = "abschluss"
+kennung = "euer_nachtrag_1"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-08-29-anlage-EUER-2025.pdf?__blob=publicationFile&v=1"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # line numbers of the Anlage EÜR 2025 through the kb mapping table; Konten as in 2026
+zweite_ableitung = true # catalog case ja-euer-021 (gift, Zeile 62)
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr04.6610"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6610"
+zeile = 62
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 62 (Geschenke); § 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG; Konto Geschenke"
+
+[[eintrag]]
+schluessel = "skr04.7610"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "7610"
+zeile = 67
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 67 (Gewerbesteuer, Spalte nicht abziehbar); § 4 Abs. 5b EStG"
