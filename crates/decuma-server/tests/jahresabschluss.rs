@@ -619,8 +619,8 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
     assert!(w["bestaetigung"]["checks"].to_string().contains("3760"));
 }
 
-/// A year before the rule data of the year-end (2025) was closed outside Decuma: its balances come
-/// in as one opening Buchung of 2026 against the Vortragskonto; the Jahresabschluss 2025 is refused neutrally with the next step, 2026 opens.
+/// A year before the rule data of the year-end (2024) was closed outside Decuma: its balances come
+/// in as one opening Buchung of 2025 against the Vortragskonto; the Jahresabschluss 2024 is refused neutrally with the next step, 2025 opens.
 #[tokio::test]
 async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
     let i = start("2027-02-15T10:00:00Z").await;
@@ -630,18 +630,18 @@ async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
             &t,
             &m,
             "buchung.post",
-            json!({ "date": "2026-01-01", "text": "Eröffnungswerte aus der Schlussbilanz 2025", "rows": [
+            json!({ "date": "2025-01-01", "text": "Eröffnungswerte aus der Schlussbilanz 2024", "rows": [
                 { "konto": "1800", "seite": "soll", "amount": "25000.00" },
                 { "konto": "9000", "seite": "haben", "amount": "25000.00" },
                 { "konto": "9000", "seite": "soll", "amount": "25000.00" },
                 { "konto": "2900", "seite": "haben", "amount": "25000.00" }],
-                "eigenbeleg": { "rationale": "Schlussbilanz 2025", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
+                "eigenbeleg": { "rationale": "Schlussbilanz 2024", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
         )
         .await;
     assert_eq!(s, 200, "{r}");
     for (name, p) in [
-        ("closing.workbook", json!({ "year": 2025 })),
-        ("year.festschreiben", json!({ "year": 2025 })),
+        ("closing.workbook", json!({ "year": 2024 })),
+        ("year.festschreiben", json!({ "year": 2024 })),
     ] {
         let (s, r) = if name == "year.festschreiben" {
             i.cmd(&t, &m, name, p).await
@@ -650,13 +650,13 @@ async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
         };
         assert_eq!(s, 409, "{name}: {r}");
         let text = r.to_string();
-        assert!(text.contains("Eröffnungswerte für 2026 eintragen"), "{name}: {r}");
+        assert!(text.contains("Eröffnungswerte für 2025 eintragen"), "{name}: {r}");
         for wort in ["Steuerberater", "nicht verifiziert", "Regeln", "Aktualisiere"] {
             assert!(!text.contains(wort), "{name}: {wort} in {r}");
         }
     }
-    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
-    assert_eq!(w["year"], 2026);
+    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2025 })).await;
+    assert_eq!(w["year"], 2025);
 }
 
 /// No Buchung before the day of the opening values (requirements answer 1 of train 14): opening

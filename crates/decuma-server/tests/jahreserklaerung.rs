@@ -757,7 +757,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     }
 
     // 2025 (D-286): not refused as a year. The scheme answers 200 and waits for a Jahresabschluss
-    // that Decuma cannot set up (its rule data starts 2026: a neutral conflict with the opening values as next step; 2033 is not loaded); a return
+    // that Decuma cannot set up for 2024 (its rule data starts 2025: a neutral conflict with the opening values as next step; 2033 is not loaded); a return
     // filed elsewhere is recorded with its values.
     let (s, r) = i
         .query(&t, &m, "gewerbesteuererklaerung.get", json!({ "year": 2025 }))
@@ -767,7 +767,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         (200, Some("wartet_auf_jahresabschluss")),
         "{r}"
     );
-    for (jahr, text) in [(2025, "führt die Bücher ab 2026"), (2033, "nicht geladen")] {
+    for (jahr, text) in [(2024, "führt die Bücher ab 2025"), (2033, "nicht geladen")] {
         let (s, r) = i.query(&t, &m, "jahresabschluss.get", json!({ "year": jahr })).await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
         assert!(r["detail"].as_str().is_some_and(|m| m.contains(text)), "{jahr}: {r}");

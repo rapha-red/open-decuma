@@ -1345,12 +1345,16 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     assert_eq!(
         jahr,
         [
+            // The year-end 2025 (rule data from 2025, #193) falls into 2026.
+            ("transparenzregister", "2026-08-31"),
+            ("feststellung", "2026-08-31"),
+            ("offenlegung", "2026-12-31"),
             ("umsatzsteuererklaerung", "2027-08-02"),
             ("koerperschaftsteuererklaerung", "2027-08-02"),
             ("gewerbesteuererklaerung", "2027-08-02")
         ]
     );
-    assert_eq!(f.len(), 15);
+    assert_eq!(f.len(), 18);
     assert!(f.iter().all(|f| f["feiertagspruefung"] == "ohne_feiertagspruefung"));
     // Today is 2026-04-02: February ended on 10.03.2026, March ends on 10.04.2026.
     assert_eq!(
