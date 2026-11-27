@@ -23,18 +23,20 @@ fn ablage() -> decuma_belege::Ablage {
 }
 
 async fn seeded() -> DevDatabase {
-    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let (db, dir, vars) =
+        decuma_server::seeded_database(&admin_url(), "muster-gmbh", "2026-01-01T00:00:00Z".parse().unwrap())
+            .await
+            .unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
     let app = App::open(
         pool.clone(),
         clock,
         decuma_server::registry("").unwrap(),
-        ablage(),
+        decuma_belege::Ablage::new(&format!("file:{}", dir.display())).unwrap(),
         true,
     )
     .unwrap();
-    let vars = decuma_server::seed(&app, "muster-gmbh").await.unwrap();
     // A download reference, so the isolation suite probes datei_ref with a row.
     app.exec
         .execute(decuma_commands::Call {

@@ -12,7 +12,8 @@ use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -48,30 +49,22 @@ impl Uebermittlungsweg for Skript {
 }
 
 async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let mut app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    seeded(zeit, skript, None).await
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed`, or on an empty database.
+async fn seeded(zeit: &str, skript: Option<Arc<Skript>>, seed: Option<&str>) -> I {
+    let o = common::open(zeit, seed).await;
+    let mut app = o.app;
     if let Some(s) = skript {
         app = app.mit_weg(s);
     }
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
-        ablage_dir,
-        db,
-        url,
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
         app,
-        clock,
+        clock: o.clock,
         http: reqwest::Client::new(),
         geheimnisse: Default::default(),
     }
@@ -256,8 +249,7 @@ fn codes(r: &Value) -> Vec<String> {
 /// Transferticket; an independent script recomputes the stored hash; the export holds it all.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seeded_muster_gmbh_end_to_end() {
-    let i = start("2026-06-15T09:00:00Z", None).await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = seeded("2026-06-15T09:00:00Z", None, Some("muster-gmbh")).await;
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
         .await

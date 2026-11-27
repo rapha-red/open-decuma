@@ -29,7 +29,7 @@ pub mod ratenbegrenzung;
 pub mod referenzkurse;
 mod run;
 mod web;
-pub use run::run;
+pub use run::{run, seeded_database};
 
 pub use decuma_mandant::Mcp;
 
@@ -1018,7 +1018,7 @@ fn seed_text(name: &str) -> Result<&'static str> {
 }
 
 /// The names of every seed `seed` loads; each is loaded by at least one integration test
-/// (`decuma_server::seed` in crates/decuma-server/tests).
+/// (`Some("<seed>")` in crates/decuma-server/tests, a copy of its seeded template).
 pub const SEEDS: [&str; 6] = [
     "muster-gmbh",
     "muster-haushalt",
@@ -1388,7 +1388,7 @@ mod seed_tests {
         for s in super::SEEDS {
             super::seed_zugang(s).unwrap();
             assert!(
-                tests.contains(&format!("seed(&i.app, \"{s}\")")) || tests.contains(&format!("seed(&app, \"{s}\")")),
+                tests.contains(&format!("Some(\"{s}\")")),
                 "no test loads the seed {s}"
             );
         }

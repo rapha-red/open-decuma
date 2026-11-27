@@ -288,9 +288,27 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
     Ok(0)
 }
 
-/// `decuma dev --seed <name> --clock <at>` starts from a copy of a seeded template, one per binary,
-/// seed, clock, flags and DECUMA_ setting (seeding takes about 30 s, a copy about 1 s). Its
-/// Belegablage is the folder of the same name in the temporary directory.
+/// A throwaway database with the seed `name` replayed at `at` (the open build, no flags), copied from
+/// the seeded template; its own copy of the template's Belegablage; the seed variables. For tests:
+/// seeding takes about 30 s, a copy about 1 s.
+pub async fn seeded_database(
+    url: &str,
+    name: &str,
+    at: chrono::DateTime<chrono::Utc>,
+) -> Result<(decuma_store::DevDatabase, std::path::PathBuf, std::collections::BTreeMap<String, String>)> {
+    let migrator = crate::Open.migrator();
+    let template = seeded_template(&crate::Open, url, &migrator, "", name, at).await?;
+    let db = decuma_store::DevDatabase::copy_of(url, &template, &migrator).await?;
+    let ablage = std::env::temp_dir().join(&db.name);
+    copy_dir(&std::env::temp_dir().join(&template), &ablage)?;
+    let vars = std::fs::read(std::env::temp_dir().join(format!("{template}.json")))?;
+    Ok((db, ablage, serde_json::from_slice(&vars)?))
+}
+
+/// `decuma dev --seed <name> --clock <at>` and [`seeded_database`] start from a copy of a seeded
+/// template, one per seed, clock, flags and DECUMA_ setting, and per binary, or per run under
+/// cargo nextest (NEXTEST_RUN_ID: every test binary of one run shares it). Its Belegablage is the
+/// folder of the same name in the temporary directory, its seed variables the `.json` file beside.
 async fn seeded_template(
     build: &dyn Build,
     url: &str,
@@ -302,8 +320,14 @@ async fn seeded_template(
     use sqlx::Connection;
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
-    let exe = std::fs::metadata(std::env::current_exe()?)?;
-    (exe.len(), exe.modified()?, name, flags, at).hash(&mut h);
+    match std::env::var("NEXTEST_RUN_ID") {
+        Ok(run) => run.hash(&mut h),
+        Err(_) => {
+            let exe = std::fs::metadata(std::env::current_exe()?)?;
+            (exe.len(), exe.modified()?).hash(&mut h);
+        }
+    }
+    (name, flags, at).hash(&mut h);
     let mut env: Vec<_> = std::env::vars()
         .filter(|(k, _)| k.starts_with("DECUMA_") && k != "DECUMA_DEV_POSTGRES_URL")
         .collect();
@@ -312,6 +336,7 @@ async fn seeded_template(
     let key = h.finish();
     let template = format!("decuma_seed_{key:016x}");
     let dir = std::env::temp_dir().join(&template);
+    let vars = std::env::temp_dir().join(format!("{template}.json"));
     let mut conn = sqlx::PgConnection::connect(url).await?;
     // Workers starting at once build it once.
     sqlx::query("select pg_advisory_lock($1)")
@@ -323,7 +348,7 @@ async fn seeded_template(
             .bind(&template)
             .fetch_one(&mut conn)
             .await?;
-        if exists && dir.is_dir() {
+        if exists && dir.is_dir() && vars.is_file() {
             return Ok(());
         }
         sqlx::query(sqlx::AssertSqlSafe(format!("drop database if exists {template}")))
@@ -342,7 +367,8 @@ async fn seeded_template(
                 ablage,
                 true,
             )?;
-            crate::seed(&app, name).await?;
+            let v = crate::seed(&app, name).await?;
+            std::fs::write(&vars, serde_json::to_vec(&v)?)?;
             pool.close().await;
             anyhow::Ok(())
         }

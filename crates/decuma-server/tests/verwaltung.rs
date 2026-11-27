@@ -8,7 +8,8 @@ use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -21,30 +22,23 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now())
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    I {
-        ablage_dir,
-        db,
-        url,
-        app,
-        clock,
+    seeded(zeit, None).await.0
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed` (with the seed's variables),
+/// or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>) -> (I, std::collections::BTreeMap<String, String>) {
+    let o = common::open(zeit, seed).await;
+    let i = I {
+        url: common::serve(&o.app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app: o.app,
+        clock: o.clock,
         http: reqwest::Client::new(),
         geheimnisse: Default::default(),
-    }
+    };
+    (i, o.vars)
 }
 
 impl I {
@@ -1425,8 +1419,7 @@ async fn est_frist(i: &I, t: &str, m: &str) -> Value {
 /// Einkommensteuererklärung of the seeded household ends on that day and names the Antrag.
 #[tokio::test(flavor = "multi_thread")]
 async fn fristverlaengerung_wirkt_bei_bewilligung() {
-    let i = start("2026-06-01T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-haushalt").await.unwrap();
+    let (i, vars) = seeded("2026-06-01T09:00:00Z", Some("muster-haushalt")).await;
     let (_, r) = i
         .post(
             "/v1/commands/session.sign_in",
@@ -2141,8 +2134,7 @@ async fn rund_um_den_abschluss() {
 /// deviation and its Einspruchsfrist, and the Neu Muster GmbH in Gründung with the days of the kb example.
 #[tokio::test]
 async fn seed_der_verwaltung() {
-    let i = start("2027-03-10T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-gmbh-verwaltung").await.unwrap();
+    let (i, vars) = seeded("2027-03-10T09:00:00Z", Some("muster-gmbh-verwaltung")).await;
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
         .post(
