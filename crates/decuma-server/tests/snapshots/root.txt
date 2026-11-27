@@ -445,6 +445,8 @@ Commands:
           Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister.
   gesellschafter.status
           The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.
+  gesellschafterliste.record_filed
+          Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs.
   gesellschaftsvertrag.record
           Records from a day what the product reads of the Gesellschaftsvertrag of a GmbH or UG: the Stammkapital in whole Euro (a GmbH at least the amount of § 5 Abs.
   gewerbesteuererklaerung.get

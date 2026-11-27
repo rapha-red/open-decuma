@@ -7691,6 +7691,13 @@
           },
           "gesellschafter": {
             "type": "string"
+          },
+          "religionsgemeinschaft": {
+            "description": "From the Kirchensteuermerkmal of the resolution, where recorded.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -17717,6 +17724,20 @@
         ],
         "type": "object"
       },
+      "GesellschafterlisteFiled": {
+        "additionalProperties": false,
+        "properties": {
+          "filed_on": {
+            "description": "The day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filed_on"
+        ],
+        "type": "object"
+      },
       "Gesellschaftsvertrag": {
         "additionalProperties": false,
         "description": "The Gesellschaftsvertrag as far as the product reads it, from a day.",
@@ -20932,6 +20953,13 @@
       "Kirchensteuermerkmal": {
         "additionalProperties": false,
         "properties": {
+          "religionsgemeinschaft": {
+            "description": "The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the\nSteuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "satz": {
             "description": "8 or 9 (percent), as the Bundeszentralamt für Steuern returned it.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -34242,7 +34270,7 @@
           },
           "religionsgemeinschaft": {
             "default": null,
-            "description": "Needed when Kirchensteuer was withheld.",
+            "description": "Needed when Kirchensteuer was withheld; default the one stored with the Kirchensteuermerkmal\nof the Gesellschafter.",
             "type": [
               "string",
               "null"
@@ -35867,7 +35895,15 @@
             "type": "boolean"
           },
           "gesellschafterliste": {
-            "description": "Set after a change of the Gesellschafter without a notary: the Geschäftsführer file the new\nGesellschafterliste (§ 40 Abs. 1 GmbHG).",
+            "description": "Set after a change of the Gesellschafter without a notary until the day the new\nGesellschafterliste was filed is recorded (gesellschafterliste.record_filed): the\nGeschäftsführer file it (§ 40 Abs. 1 GmbHG).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gesellschafterliste_filed_on": {
+            "description": "The day the Geschäftsführer last filed the Gesellschafterliste, as recorded.",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -52565,6 +52601,86 @@
         "summary": "Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check.",
         "tags": [
           "gesellschafter"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/gesellschafterliste.record_filed": {
+      "post": {
+        "operationId": "gesellschafterliste.record_filed",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/GesellschafterlisteFiled"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anteilsstand"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs. 1 GmbHG); the reminder after a change of the Gesellschafter without a notary ends once the day is on or after the change. Not a day in the future. Returns the Stand of today.",
+        "tags": [
+          "gesellschafterliste"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",

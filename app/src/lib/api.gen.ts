@@ -2282,6 +2282,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/gesellschafterliste.record_filed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs. 1 GmbHG); the reminder after a change of the Gesellschafter without a notary ends once the day is on or after the change. Not a day in the future. Returns the Stand of today. */
+        post: operations["gesellschafterliste.record_filed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/gesellschaftsvertrag.record": {
         parameters: {
             query?: never;
@@ -10821,6 +10838,8 @@ export interface components {
         Bescheinigung: {
             daten: components["schemas"]["Bescheinigungsdaten"];
             gesellschafter: string;
+            /** @description From the Kirchensteuermerkmal of the resolution, where recorded. */
+            religionsgemeinschaft?: string | null;
         };
         BescheinigungPayload: {
             /**
@@ -14183,6 +14202,13 @@ export interface components {
             /** @default null */
             wohnort?: string | null;
         };
+        GesellschafterlisteFiled: {
+            /**
+             * Format: date
+             * @description The day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister.
+             */
+            filed_on: string;
+        };
         /** @description The Gesellschaftsvertrag as far as the product reads it, from a day. */
         Gesellschaftsvertrag: {
             /**
@@ -15133,6 +15159,11 @@ export interface components {
         /** @enum {string} */
         Kind: "command" | "query";
         Kirchensteuermerkmal: {
+            /**
+             * @description The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
+             *     Steuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.
+             */
+            religionsgemeinschaft?: string | null;
             /** @description 8 or 9 (percent), as the Bundeszentralamt für Steuern returned it. */
             satz: string | number;
             /**
@@ -19496,7 +19527,8 @@ export interface components {
             /** @description The Gesellschafter as named in the distribution. */
             gesellschafter: string;
             /**
-             * @description Needed when Kirchensteuer was withheld.
+             * @description Needed when Kirchensteuer was withheld; default the one stored with the Kirchensteuermerkmal
+             *     of the Gesellschafter.
              * @default null
              */
             religionsgemeinschaft?: string | null;
@@ -20079,10 +20111,16 @@ export interface components {
              */
             fictitious: boolean;
             /**
-             * @description Set after a change of the Gesellschafter without a notary: the Geschäftsführer file the new
-             *     Gesellschafterliste (§ 40 Abs. 1 GmbHG).
+             * @description Set after a change of the Gesellschafter without a notary until the day the new
+             *     Gesellschafterliste was filed is recorded (gesellschafterliste.record_filed): the
+             *     Geschäftsführer file it (§ 40 Abs. 1 GmbHG).
              */
             gesellschafterliste?: string | null;
+            /**
+             * Format: date
+             * @description The day the Geschäftsführer last filed the Gesellschafterliste, as recorded.
+             */
+            gesellschafterliste_filed_on?: string | null;
             /**
              * Format: date
              * @description The day of the last notification filed (an Einreichung of kind registermitteilung).
@@ -27389,6 +27427,46 @@ export interface operations {
             content: {
                 "application/json": {
                     payload?: components["schemas"]["Angaben"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anteilsstand"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "gesellschafterliste.record_filed": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["GesellschafterlisteFiled"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
