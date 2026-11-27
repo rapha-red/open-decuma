@@ -71,6 +71,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
         )),
         // The line of a Konto (`zeile.<Konto>`) and the group of an asset (`gruppe.<Anlage>`).
         crate::jahr_meldung::EUER => Some((&[], &[])),
+        crate::feststellung_befehle::FESTSTELLUNG => Some((crate::feststellung_befehle::ANGABEN, &[])),
         _ => None,
     }
 }
@@ -120,7 +121,11 @@ impl Command for AngabeSetzen {
                 || p.zeile
                     .strip_prefix("gruppe.")
                     .is_some_and(|k| k.parse::<Uuid>().is_ok()));
-        if !erlaubt.contains(&p.zeile.as_str()) && !euer {
+        let feststellung = p.meldungsart == crate::feststellung_befehle::FESTSTELLUNG
+            && ["zahlung.", "ergaenzung."]
+                .iter()
+                .any(|x| p.zeile.strip_prefix(x).is_some_and(|k| k.parse::<Uuid>().is_ok()));
+        if !erlaubt.contains(&p.zeile.as_str()) && !euer && !feststellung {
             return Err(Error::new(
                 Code::Validation,
                 format!("{} is computed from the books, not declared", p.zeile),
@@ -138,6 +143,9 @@ impl Command for AngabeSetzen {
         }
         if p.grund.trim().is_empty() {
             return Err(Error::new(Code::Validation, "give a reason").de("Gib einen Grund an."));
+        }
+        if p.meldungsart == crate::feststellung_befehle::FESTSTELLUNG {
+            crate::feststellung_befehle::angabe_pruefen(&p.zeile, &p.wert)?;
         }
         let betrag = |w: &Value| w.as_str().is_some_and(|x| x.parse::<Betrag>().is_ok());
         if matches!(
@@ -640,7 +648,7 @@ async fn rechnen_mit(
     }
 }
 
-fn wartet(jahr: i32) -> Error {
+pub(crate) fn wartet(jahr: i32) -> Error {
     Error::new(
         Code::Conflict,
         format!("the Jahresabschluss {jahr} is not aufgestellt yet; the return rests on it"),

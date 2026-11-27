@@ -1278,3 +1278,101 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
     assert_eq!(l.len(), 2, "{l:?}");
     assert!(!w.contains("annual_return_question"), "{w}");
 }
+
+/// The Feststellungserklärung of a GbR (#182; kb jahresabschluss/feststellung-gewinnverteilung-
+/// personengesellschaft.md, catalog ja-fest-002 and -003 through the Commands): the questions of
+/// the year, a Tätigkeitsvergütung booked as expense and classified as Sondervergütung comes back
+/// with A, a Sonderbetriebsausgabe of B lowers only B; the sum equals the company; the share of
+/// the Messbetrag in percent and the Messbetrag from the recorded Bescheid; a change of
+/// Gesellschafter is a neutral refusal; Freigabe, input sheet with the lines of the Anlage FE-G 2025
+/// and Transferticket.
+#[tokio::test]
+async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.konto("gbr@example.org").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Muster GbR", "mandantenart": "personengesellschaft", "rechtsform": "gbr" }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    i.ok(&t, &m, "betrieb.set_activity", json!({ "betrieb_id": r["betrieb_id"], "taetigkeitsart": "gewerbebetrieb" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    let mut ids = vec![];
+    for n in ["Gesellschafterin A", "Gesellschafter B"] {
+        ids.push(i.ok(&t, &m, "gesellschafter.create", json!({ "name": n, "haftung": "vollhafter" })).await["gesellschafter_id"].clone());
+    }
+    let jahr = json!({ "year": 2025 });
+    let fragen = |e: &Value| -> Vec<String> {
+        e["questions"].as_array().unwrap().iter().map(|q| q["schluessel"].as_str().unwrap().to_string()).collect()
+    };
+    let (s, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert_eq!(s, 200, "{e}");
+    assert_eq!(fragen(&e), ["ergaenzungsbilanz", "gesellschafterwechsel", "schuldzinsen", "gewinnverteilung"], "{e}");
+
+    // Revenue, and a Tätigkeitsvergütung to A booked as expense of the company.
+    let (ir, tr, mr) = (&i, t.as_str(), m.as_str());
+    let buchen = |p: Value| async move { ir.ok(tr, mr, "buchung.record", p).await };
+    buchen(json!({ "paid": "bank", "text": "Leistung", "eigenbeleg": { "rationale": "Beleg fehlt", "empfaenger": "Kunde", "zweck": "Leistung" },
+        "belegdaten": { "belegdatum": "2025-06-02", "rows": [{ "category": "erloes_inland_19", "netto": "100000.00", "steuersatz": "19" }] } }))
+    .await;
+    let a = i
+        .ok(&t, &m, "business_partner.create", json!({ "roles": ["lieferant"], "name": "Gesellschafterin A", "street": "Weg 1", "postal_code": "12345", "city": "Musterstadt", "beziehung": "gesellschafter" }))
+        .await["business_partner_id"]
+        .clone();
+    let v = buchen(json!({ "business_partner_id": a, "paid": "bank", "text": "Tätigkeitsvergütung", "eigenbeleg": { "rationale": "Vertrag", "empfaenger": "Gesellschafterin A", "zweck": "Tätigkeit" },
+        "belegdaten": { "belegdatum": "2025-12-01", "rows": [{ "category": "buerobedarf", "brutto": "24000.00", "steuersatz": "19", "steuerschluessel": "VST_KEINE" }] } }))
+    .await;
+    let angabe = |zeile: String, wert: Value| async move {
+        ir.ok(tr, mr, "filing.set_input", json!({ "meldungsart": "feststellungserklaerung", "year": 2025, "zeile": zeile, "wert": wert, "reason": "Gesellschaftsvertrag" })).await;
+    };
+    angabe("gewinnverteilung".into(), json!({ "origin": "gesellschaftsvertrag", "shares": { ids[0].as_str().unwrap(): "50", ids[1].as_str().unwrap(): "50" } })).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    let zahlung = format!("zahlung.{}", v["buchung_id"].as_str().unwrap());
+    assert!(fragen(&e).contains(&zahlung), "{e}");
+    angabe(zahlung, json!({ "gesellschafter_id": ids[0], "classification": "sonderverguetung" })).await;
+    angabe("schuldzinsen".into(), json!("0")).await;
+    angabe("ergaenzungsbilanz".into(), json!(false)).await;
+    angabe("gesellschafterwechsel".into(), json!(true)).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert!(e["nicht_unterstuetzt"].as_str().unwrap().contains("ein- oder ausgetreten"), "{e}");
+    angabe("gesellschafterwechsel".into(), json!(false)).await;
+    i.ok(&t, &m, "sonderbereich.record", json!({ "gesellschafter_id": ids[1], "date": "2025-09-01", "kind": "sonderbetriebsausgabe", "amount": "1000.00", "text": "Fahrtkosten" })).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert_eq!(fragen(&e), ["messbescheid", "gewerbesteuerbescheid"], "{e}");
+    for (kind, rows) in [
+        ("jahresbescheid", json!({ "steuermessbetrag": "1890.00" })),
+        ("gemeinde", json!({ "gewerbesteuer": "7560.00" })),
+    ] {
+        i.ok(&t, &m, "bescheid.record", json!({ "steuerart": "gewerbesteuer", "year": 2025, "kind": kind, "date": "2026-02-02", "bekanntgabeweg": "post",
+            "angaben": { "rows": rows, "rechtsbehelf": "Widerspruch", "rechtsbehelf_bis": "2026-03-04" } }))
+        .await;
+    }
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert!(fragen(&e).is_empty() && e["nicht_unterstuetzt"].is_null(), "{e}");
+    let w = |k: &str| e["rows"].as_array().unwrap().iter().find(|z| z["schluessel"] == k).unwrap_or_else(|| panic!("{k} {e}"))["wert"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+    // Laufende Einkünfte after the expense, by the key; the Sondervergütung back with A.
+    let laufend = w("gesellschaft.zeile_3");
+    assert_eq!(w("beteiligter_1.laufend") + w("beteiligter_2.laufend"), laufend);
+    assert_eq!((w("beteiligter_1.sonder").to_string(), w("beteiligter_2.sonder").to_string()), ("24000.00".into(), "-1000.00".into()));
+    assert_eq!(w("beteiligter_1.einkuenfte") + w("beteiligter_2.einkuenfte"), w("gesellschaft.einkuenfte"));
+    assert_eq!(w("gesellschaft.einkuenfte"), laufend + w("gesellschaft.zeile_7"));
+    assert_eq!((w("beteiligter_1.prozent").to_string(), w("gesellschaft.messbetrag").to_string()), ("50.00".into(), "1890.00".into()));
+
+    i.ok(&t, &m, "feststellungserklaerung.release", json!({ "year": 2025, "hash": e["stand_hash"], "checked": true })).await;
+    let b = i.ok(&t, &m, "feststellungserklaerung.transmit", jahr.clone()).await;
+    assert_eq!(b["eingabeblatt"][0]["formularzeile"], "Anlage FE-G, Zeile 3", "{b}");
+    assert!(b["eingabeblatt"].to_string().contains("Anlage FE-G, Zeile 106 (Beteiligter 2)"), "{b}");
+    i.ok(&t, &m, "feststellungserklaerung.mark_as_transmitted", json!({ "year": 2025, "transferticket": "et-fe" })).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr).await;
+    assert_eq!(e["state"], "uebermittelt", "{e}");
+}
