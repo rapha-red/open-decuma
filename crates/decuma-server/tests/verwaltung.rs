@@ -156,13 +156,6 @@ impl I {
             .await;
         k["token"].as_str().unwrap().to_string()
     }
-    /// A PDF in the Belegablage as a Beleg; its id.
-    async fn beleg(&self, t: &str, m: &str, text: &str) -> String {
-        self.einliefern(t, m, text).await["beleg_id"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    }
     /// The result of beleg.deliver (beleg_id, case_id).
     async fn einliefern(&self, t: &str, m: &str, text: &str) -> Value {
         let d: Value = self
