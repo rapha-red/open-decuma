@@ -723,6 +723,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "tracing",
+ "zip",
 ]
 
 [[package]]
@@ -899,6 +900,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "toml",
+ "zip",
 ]
 
 [[package]]

@@ -34,6 +34,7 @@ decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 decuma-verwaltung = { version = "0.1.0", path = "../decuma-verwaltung" }
 toml = "1.2.2"
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 # The domain test kit prints its own summary lines (ADR 0038).
 [[test]]

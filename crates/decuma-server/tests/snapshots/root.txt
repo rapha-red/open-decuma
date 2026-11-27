@@ -666,9 +666,9 @@ Commands:
   migration.accept_difference
           Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
   migration.add_beleg
-          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg.
+          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV).
   migration.add_contacts
-          Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import.
+          Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it).
   migration.add_file
           Add a DATEV-Format Buchungsstapel to an Umstieg.
   migration.analysis
@@ -676,7 +676,7 @@ Commands:
   migration.answer_filing
           Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).
   migration.answer_row
-          Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.
+          Answer the question of one line of an Umstieg: which account bears the net amount, the tax of a gross amount that does not divide evenly, or the due date of an invoice.
   migration.apply
           Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before.
   migration.assign

@@ -1,0 +1,32 @@
+# Ported by scripts/katalog-port.py from `testfaelle/datev-format/belege.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+grundvorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261127120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\""
+[[fall]]
+id = "datev-beleg-001"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was Quellprogramme für Belege und Kontakte ausgeben“ (Folgen für die Übernahme von Belegen)"
+norm = "DATEV-Format: Buchungsstapel Feld 20; DATEV XML-Schnittstelle online (document.xml); RFC 4122 Abschnitt 3"
+gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0503", 11 = "\"ER-101\"", 20 = "\"BEDI \"\"0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9\"\"\"" }, { 1 = "59,50", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0603", 11 = "\"ER-102\"" }], paket = { document_xml = 1, unterordner = false, dokumente = [{ guid = "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9", datei = "beleg-a.pdf" }] } }
+erwartet = { paket_angenommen = true, zuordnung = [{ datei = "beleg-a.pdf", belegfeld1 = "ER-101", weg = "GUID" }], eingang = [] }
+
+[[fall]]
+id = "datev-beleg-002"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was Quellprogramme für Belege und Kontakte ausgeben“ (Folgen für die Übernahme von Belegen)"
+norm = "DATEV-Format: Buchungsstapel Feld 20"
+gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0503", 11 = "\"ER-103\"", 20 = "\"BEDI \"\"11111111-2222-4333-8444-555555555555\"\"\"" }], paket = { document_xml = 1, unterordner = false, dokumente = [{ guid = "66666666-7777-4888-9999-AAAAAAAAAAAA", datei = "beleg-b.pdf" }] } }
+erwartet = { paket_angenommen = true, zuordnung = [], eingang = ["beleg-b.pdf"], buchungen_ohne_beleg = ["ER-103"] }
+
+[[fall]]
+id = "datev-beleg-003"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Belege: Beleglink und Belegpaket“ und „Was Quellprogramme für Belege und Kontakte ausgeben“"
+norm = "DATEV XML-Schnittstelle online: ZIP ohne Verschachtelung mit genau einer document.xml; DATEV-Hilfedokument 1038124"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", art = "Belege", zeilen = [], paket = { document_xml = 0, unterordner = false, dokumente = [{ guid = "", datei = "scan-001.pdf" }, { guid = "", datei = "scan-002.pdf" }] } }
+
+[[fall]]
+id = "datev-beleg-004"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was Quellprogramme für Belege und Kontakte ausgeben“ (Folgen für die Übernahme von Belegen)"
+norm = "DATEV-Format: Buchungsstapel Feld 11 (Belegfeld 1); Regel des Produkts"
+gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0503", 11 = "\"ER-104\"" }, { 1 = "50,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0603", 11 = "\"ER-105\"" }, { 1 = "60,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0703", 11 = "\"ER-105\"" }], einzelbelege = ["ER-104.pdf", "ER-105.pdf", "ER-999.jpg"] }
+erwartet = { zuordnung = [{ datei = "ER-104.pdf", belegfeld1 = "ER-104", weg = "Dateiname" }], eingang = ["ER-105.pdf", "ER-999.jpg"] }

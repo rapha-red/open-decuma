@@ -212,6 +212,15 @@ pub struct Zeile {
     /// Field 119: the rate for the keys that take it from the line.
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
+    /// Field 12: a due date, a key or a document number, by the kind of line (see `posten`).
+    #[serde(default)]
+    pub belegfeld2: String,
+    /// Field 117 (Fälligkeit, day, month, year), for Offene Posten.
+    #[serde(default, rename = "due_date")]
+    pub faelligkeit: Option<NaiveDate>,
+    /// Field 20 (Beleglink): the GUID in it, lower case, or empty.
+    #[serde(default)]
+    pub beleglink_guid: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -300,10 +309,9 @@ fn lesen_vorlauf(datei: &str, z: &str) -> Result<Vorlauf, Error> {
             &format!("the file is of the kind {art}, not a Buchungsstapel; no Buchung is read from it"),
             &format!("Die Datei ist der Art {art}, kein Buchungsstapel; aus ihr wird keine Buchung gelesen."),
         );
-        // The master data file's fields are not read (#204): contacts come as a CSV list.
         return Err(if f[2] == "16" {
-            e.next("Export the Kunden and Lieferanten of the previous program as a CSV list and add it as contacts (migration.add_contacts).")
-                .next_de("Exportiere die Kunden und Lieferanten im bisherigen Programm als CSV-Liste und füge sie als Kontakte hinzu.")
+            e.next("Add the file as contacts (migration.add_contacts).")
+                .next_de("Füge die Datei als Kontakte hinzu.")
         } else {
             e
         });
@@ -489,6 +497,29 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
                 "Belegfeld 1 steht nicht in Anführungszeichen.",
             )
         })?;
+        let belegfeld2 = text(f[11]).ok_or_else(|| {
+            err(
+                12,
+                "Belegfeld 2 not quoted",
+                "Belegfeld 2 steht nicht in Anführungszeichen.",
+            )
+        })?;
+        let beleglink_guid = guid(&text(f[19]).unwrap_or_default()).unwrap_or_default();
+        let faelligkeit = match f.get(116).copied().unwrap_or_default() {
+            "" => None,
+            x => Some(
+                NaiveDate::parse_from_str(x, "%d%m%Y")
+                    .ok()
+                    .filter(|_| x.len() == 8)
+                    .ok_or_else(|| {
+                        err(
+                            117,
+                            "Fälligkeit is no date (day, month, year)",
+                            "Fälligkeit ist kein Datum (Tag, Monat, Jahr).",
+                        )
+                    })?,
+            ),
+        };
         // Field 13: a Skonto is checked by its own pattern; a line that carries one is not taken
         // over (the import books the Umsatz only, it would drop the Skonto).
         match skonto(f[12]) {
@@ -573,6 +604,9 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
             festschreibung,
             sachverhalt,
             steuersatz,
+            belegfeld2,
+            faelligkeit,
+            beleglink_guid,
         });
     }
     Ok(Stapel {
@@ -871,6 +905,9 @@ impl Offen {
 pub struct Antwort {
     pub nettokonto: Option<String>,
     pub steuer: Option<Betrag>,
+    /// The due date of an invoice line whose Belegfeld 2 gives none.
+    #[serde(default)]
+    pub due_date: Option<NaiveDate>,
 }
 
 /// A rate as a key of field 119 and of the table: "19", "7", "16".
@@ -1381,6 +1418,535 @@ fn kodieren_datei(s: &str) -> Vec<u8> {
                 .map_or(b'?', |i| 0x80 + i as u8),
         })
         .collect()
+}
+
+// ---------- Offene Posten, Debitoren/Kreditoren and Belegpaket (#216) ----------
+// kb accounting/datev-format-export-und-import.md, sections "Fälligkeit und Zahlungsbedingungen im
+// Buchungsstapel", "Debitoren/Kreditoren: Feldpositionen für die Übernahme von Kontakten" and "Was
+// Quellprogramme für Belege und Kontakte ausgeben" (read 2026-11-27); cases datev-opos-*,
+// datev-stamm-*, datev-beleg-*.
+
+/// The GUID in a Beleglink (`BEDI "<guid>"`, quotes already undoubled), lower case: GUIDs compare
+/// without regard to case (RFC 4122, section 3).
+pub fn guid(link: &str) -> Option<String> {
+    let g = link.split('"').nth(1).unwrap_or(link).trim();
+    let teile: Vec<usize> = g.split('-').map(str::len).collect();
+    (teile == [8, 4, 4, 4, 12] && g.chars().all(|c| c == '-' || c.is_ascii_hexdigit())).then(|| g.to_ascii_lowercase())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Partnerart {
+    Debitor,
+    Kreditor,
+}
+
+/// Debitor or Kreditor by the number of a Personenkonto: only with Sachkontenlänge 4 are the ranges
+/// known (Debitoren 10000 to 69999, Kreditoren 70000 to 99999); otherwise `None`, the product asks.
+pub fn partnerart(konto: &str, laenge: usize) -> Option<Partnerart> {
+    (laenge == 4 && konto.len() == 5 && ziffern(konto) && konto >= "10000").then(|| {
+        if konto < "70000" {
+            Partnerart::Debitor
+        } else {
+            Partnerart::Kreditor
+        }
+    })
+}
+
+/// What Belegfeld 2 of a line on a Personenkonto means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Belegfeld2 {
+    Leer,
+    /// A due date (six digits, day, month, year).
+    Faelligkeit,
+    /// Field 117 is filled: Belegfeld 2 does not count for the due date.
+    NichtGenutzt,
+    /// A key of one to four digits (payment term, bank): no due date without its payment term.
+    Zahlungssteuerung,
+    /// `9`: excluded from payments and dunning.
+    Ausschluss,
+    /// Neither a date nor a key.
+    Ungueltig,
+    /// On a payment or credit line: a document number.
+    Belegnummer,
+}
+
+/// A line on a Personenkonto: an invoice (Debitor in Soll, Kreditor in Haben) or a payment or
+/// credit (the other side). A Generalumkehr turns the side.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Posten {
+    pub nr: usize,
+    #[serde(rename = "payment")]
+    pub zahlung: bool,
+    pub personenkonto: String,
+    pub partnerart: Partnerart,
+    pub belegfeld1: String,
+    #[serde(rename = "amount")]
+    pub betrag: Betrag,
+    pub faelligkeit: Option<NaiveDate>,
+    pub belegfeld2: Belegfeld2,
+}
+
+impl Posten {
+    /// An invoice whose Belegfeld 2 says something other than a due date: the product asks for it.
+    pub fn frage(&self) -> bool {
+        !self.zahlung
+            && matches!(
+                self.belegfeld2,
+                Belegfeld2::Zahlungssteuerung | Belegfeld2::Ausschluss | Belegfeld2::Ungueltig
+            )
+    }
+}
+
+fn belegfeld2_datum(b: &str) -> Option<NaiveDate> {
+    if b.len() != 6 || !ziffern(b) {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(
+        2000 + b[4..].parse::<i32>().ok()?,
+        b[2..4].parse().ok()?,
+        b[..2].parse().ok()?,
+    )
+}
+
+/// The lines of a batch on a Personenkonto of known kind, as invoice or payment.
+pub fn posten(zeilen: &[Zeile], laenge: usize) -> Vec<Posten> {
+    zeilen
+        .iter()
+        .filter_map(|z| {
+            let (konto, art, im_soll) = [(&z.soll, true), (&z.haben, false)]
+                .into_iter()
+                .find_map(|(k, soll)| Some((k.clone(), partnerart(k, laenge)?, soll != z.generalumkehr)))?;
+            let zahlung = im_soll != (art == Partnerart::Debitor);
+            let b = z.belegfeld2.as_str();
+            let (faelligkeit, belegfeld2) = match (zahlung, z.faelligkeit) {
+                (true, _) if b.is_empty() => (None, Belegfeld2::Leer),
+                (true, _) => (None, Belegfeld2::Belegnummer),
+                (false, Some(f)) => (
+                    Some(f),
+                    if b.is_empty() {
+                        Belegfeld2::Leer
+                    } else {
+                        Belegfeld2::NichtGenutzt
+                    },
+                ),
+                (false, None) if b.is_empty() => (None, Belegfeld2::Leer),
+                (false, None) => match belegfeld2_datum(b) {
+                    Some(d) => (Some(d), Belegfeld2::Faelligkeit),
+                    None if b == "9" => (None, Belegfeld2::Ausschluss),
+                    None if b.len() <= 4 && ziffern(b) => (None, Belegfeld2::Zahlungssteuerung),
+                    None => (None, Belegfeld2::Ungueltig),
+                },
+            };
+            Some(Posten {
+                nr: z.nr,
+                zahlung,
+                personenkonto: konto,
+                partnerart: art,
+                belegfeld1: z.belegfeld1.clone(),
+                betrag: z.betrag,
+                faelligkeit,
+                belegfeld2,
+            })
+        })
+        .collect()
+}
+
+/// What stays open per Personenkonto and Belegfeld 1: the invoices less the payments with the same
+/// key (kb: Belegfeld 1 is the key of the settlement). Settled keys are left out.
+pub fn offen(posten: &[Posten]) -> Vec<(String, String, Betrag, Option<NaiveDate>)> {
+    let mut m: BTreeMap<(String, String), (Betrag, Option<NaiveDate>)> = BTreeMap::new();
+    for p in posten.iter().filter(|p| !p.zahlung) {
+        let e = m.entry((p.personenkonto.clone(), p.belegfeld1.clone())).or_default();
+        e.0 += p.betrag;
+        e.1 = e.1.or(p.faelligkeit);
+    }
+    for p in posten.iter().filter(|p| p.zahlung) {
+        if let Some(e) = m.get_mut(&(p.personenkonto.clone(), p.belegfeld1.clone())) {
+            e.0 -= p.betrag;
+        }
+    }
+    m.into_iter()
+        .filter(|(_, (rest, _))| *rest > Betrag::ZERO)
+        .map(|((k, b), (rest, f))| (k, b, rest, f))
+        .collect()
+}
+
+/// Fields of a data line of Debitoren/Kreditoren, format version 5.
+pub const KONTAKT_FELDER: usize = 254;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Bankverbindung {
+    pub iban: String,
+    pub bic: String,
+    pub haupt: bool,
+}
+
+/// A business partner of a Debitoren/Kreditoren file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Kontakt {
+    pub konto: String,
+    /// `None`: the file does not settle it (Sachkontenlänge other than 4); asked.
+    #[serde(rename = "role")]
+    pub rolle: Option<Partnerart>,
+    pub name: String,
+    /// Field 7: 0 none given, 1 natural person, 2 company (also when empty).
+    pub adressatentyp: u8,
+    pub ust_idnr: String,
+    #[serde(rename = "street")]
+    pub strasse: String,
+    #[serde(rename = "postal_code")]
+    pub plz: String,
+    #[serde(rename = "city")]
+    pub ort: String,
+    pub land: String,
+    pub email: String,
+    pub kundennummer: String,
+    pub steuernummer: String,
+    pub bankverbindungen: Vec<Bankverbindung>,
+    pub zahlungsziel_tage: Option<u32>,
+    pub skonto_prozent: Option<Betrag>,
+}
+
+/// A question of the contacts import: `rolle` or `zahlungsziel` of one Konto.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct KontaktFrage {
+    pub konto: String,
+    #[serde(rename = "question")]
+    pub frage: String,
+    pub en: String,
+    pub de: String,
+}
+
+/// Reads a Debitoren/Kreditoren file (category 16, version 5). A line with another number of
+/// fields refuses the whole file; another kind of DATEV file is refused with its name.
+pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<KontaktFrage>), Error> {
+    let Some((inhalt, _)) = dekodieren(bytes) else {
+        return Err(fehler(
+            datei,
+            1,
+            None,
+            "the text is neither UTF-8 with a byte order mark nor Windows-1252",
+            "Der Text ist weder UTF-8 mit Byte-Order-Mark noch Windows-1252.",
+        ));
+    };
+    let zeilen: Vec<&str> = inhalt
+        .split('\n')
+        .map(|z| z.strip_suffix('\r').unwrap_or(z))
+        .filter(|z| !z.is_empty())
+        .collect();
+    let v = felder(zeilen.first().copied().unwrap_or_default());
+    if v.len() != HEADER_FELDER || !matches!(text(v[0]).as_deref(), Some("EXTF" | "DTVF")) {
+        return Err(fehler(
+            datei,
+            1,
+            None,
+            "this is no DATEV-Format file",
+            "Das ist keine Datei im DATEV-Format.",
+        ));
+    }
+    if v[2] == "21" {
+        return Err(Error::new(Code::Validation, format!("{datei}: the file is a Buchungsstapel, not a list of Debitoren and Kreditoren"))
+            .de(format!("{datei}: Die Datei ist ein Buchungsstapel, keine Liste von Debitoren und Kreditoren."))
+            .next("Add the file to the Umstieg as Buchungen (migration.add_file), or export the master data of Kunden and Lieferanten.")
+            .next_de("Verwende die Datei in der Übernahme der Buchungen oder exportiere die Stammdaten der Kunden und Lieferanten."));
+    }
+    if v[1] != "700" || v[2] != "16" || text(v[3]).as_deref() != Some("Debitoren/Kreditoren") || v[4] != "5" {
+        return Err(fehler(
+            datei,
+            1,
+            Some(3),
+            "no Debitoren/Kreditoren file of header version 700 and format version 5",
+            "Keine Datei Debitoren/Kreditoren der Vorlaufversion 700 und Formatversion 5.",
+        ));
+    }
+    let laenge: usize = v[13].parse().unwrap_or(0);
+    if v[13].len() != 1 || !(4..=8).contains(&laenge) {
+        return Err(fehler(
+            datei,
+            1,
+            Some(14),
+            &format!("Sachkontenlänge {} outside 4 to 8", v[13]),
+            &format!("Sachkontenlänge {} liegt nicht zwischen 4 und 8.", v[13]),
+        ));
+    }
+    let (mut out, mut fragen) = (vec![], vec![]);
+    for (i, z) in zeilen.iter().enumerate().skip(2) {
+        let nr = i + 1;
+        let f = felder(z);
+        if f.len() != KONTAKT_FELDER {
+            return Err(fehler(
+                datei,
+                nr,
+                None,
+                &format!(
+                    "{} fields; format version 5 has 254; no contact was taken over",
+                    f.len()
+                ),
+                &format!(
+                    "{} Felder; die Formatversion 5 hat 254. Kein Kontakt wurde übernommen.",
+                    f.len()
+                ),
+            ));
+        }
+        let t = |n: usize| text(f[n - 1]).unwrap_or_default().trim().to_string();
+        let konto = f[0].to_string();
+        if konto.len() != laenge + 1 || !ziffern(&konto) || konto.bytes().all(|b| b == b'0') {
+            return Err(fehler(
+                datei,
+                nr,
+                Some(1),
+                "Konto is no Personenkonto (Sachkontenlänge plus one digit)",
+                "Konto ist kein Personenkonto (Sachkontenlänge plus eine Stelle).",
+            ));
+        }
+        let typ = t(7);
+        let name = match typ.as_str() {
+            "1" => [t(5), t(4)]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join(" "),
+            "0" => t(6),
+            _ => t(2),
+        };
+        let rolle = partnerart(&konto, laenge);
+        if rolle.is_none() {
+            fragen.push(KontaktFrage {
+                konto: konto.clone(),
+                frage: "rolle".into(),
+                en: format!("Personenkonto {konto}: with Sachkontenlänge {laenge} the file does not say whether it is a Kunde or a Lieferant"),
+                de: format!("Personenkonto {konto}: Bei Sachkontenlänge {laenge} sagt die Datei nicht, ob es ein Kunde oder ein Lieferant ist."),
+            });
+        }
+        let zahl = |n: usize| f[n - 1].trim_matches('"').parse::<u32>().ok().filter(|x| *x > 0);
+        let prozent = |n: usize| {
+            f[n - 1]
+                .trim_matches('"')
+                .replace(',', ".")
+                .parse::<Betrag>()
+                .ok()
+                .filter(|x| !x.is_zero())
+        };
+        let bedingung = zahl(109);
+        let (mut ziel, mut skonto) = (None, None);
+        let mut frage_ziel = |en: String, de: String| {
+            fragen.push(KontaktFrage {
+                konto: konto.clone(),
+                frage: "zahlungsziel".into(),
+                en,
+                de,
+            })
+        };
+        if let Some(b) = bedingung {
+            frage_ziel(
+                format!(
+                    "Konto {konto}: payment term {b} is defined in a file of payment terms that was not added; give the payment term"
+                ),
+                format!(
+                    "Konto {konto}: Die Zahlungsbedingung {b} steht in einer Datei Zahlungsbedingungen, die nicht vorliegt; gib das Zahlungsziel an."
+                ),
+            );
+        } else if rolle == Some(Partnerart::Debitor) {
+            ziel = zahl(110);
+            skonto = prozent(111);
+        } else if (112..=120).any(|n| zahl(n).is_some()) {
+            frage_ziel(
+                format!("Konto {konto}: the file gives several payment targets of a Kreditor; give the payment term"),
+                format!(
+                    "Konto {konto}: Die Datei nennt mehrere Zahlungsziele eines Kreditors; gib das Zahlungsziel an."
+                ),
+            );
+        }
+        let mut banken = vec![];
+        for start in (41..=85).step_by(11).chain((165..=209).step_by(11)) {
+            let iban = t(start + 4);
+            if !iban.is_empty() {
+                banken.push(Bankverbindung {
+                    iban,
+                    bic: t(start + 6),
+                    haupt: t(start + 8) == "1",
+                });
+            }
+        }
+        let land = t(20);
+        out.push(Kontakt {
+            konto,
+            rolle,
+            name,
+            adressatentyp: match typ.as_str() {
+                "0" => 0,
+                "1" => 1,
+                _ => 2,
+            },
+            ust_idnr: if t(10).is_empty() { String::new() } else { t(9) + &t(10) },
+            strasse: t(16),
+            plz: t(18),
+            ort: t(19),
+            land: if land.is_empty() { "DE".into() } else { land },
+            email: t(33),
+            kundennummer: t(99),
+            steuernummer: t(100),
+            bankverbindungen: banken,
+            zahlungsziel_tage: ziel,
+            skonto_prozent: skonto,
+        });
+    }
+    Ok((out, fragen))
+}
+
+/// A document of a Belegpaket: its GUID (lower case), file name and bytes.
+pub type Paketdokument = (String, String, Vec<u8>);
+
+fn kein_paket(datei: &str) -> Error {
+    Error::new(
+        Code::Validation,
+        format!("{datei}: the ZIP file is no Belegpaket and carries no link to Buchungen"),
+    )
+    .de(format!(
+        "{datei}: Die ZIP-Datei ist kein Belegpaket und trägt keine Zuordnung zu Buchungen."
+    ))
+    .next("Unpack the file and add each Beleg on its own.")
+    .next_de("Entpacke die Datei und füge jeden Beleg einzeln hinzu.")
+}
+
+/// Reads a Belegpaket: a ZIP file without folders with exactly one `document.xml` at its top. Each
+/// `document` element of it with a `guid` attribute names its file by the `name` attribute of a
+/// descendant element. Any other ZIP file is refused.
+pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| kein_paket(datei))?;
+    let namen: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).collect();
+    if namen.iter().any(|n| n.contains('/') || n.contains('\\'))
+        || namen.iter().filter(|n| *n == "document.xml").count() != 1
+    {
+        return Err(kein_paket(datei));
+    }
+    let mut lies = |n: &str| -> Result<Vec<u8>, Error> {
+        let mut b = vec![];
+        zip.by_name(n)
+            .map_err(|_| kein_paket(datei))?
+            .take(20 * 1024 * 1024 + 1)
+            .read_to_end(&mut b)
+            .map_err(|_| kein_paket(datei))?;
+        Ok(b)
+    };
+    let xml = lies("document.xml")?;
+    let mut r = quick_xml::Reader::from_reader(xml.as_slice());
+    let (mut buf, mut out, mut aktuell): (Vec<u8>, Vec<(String, String)>, Option<String>) = (vec![], vec![], None);
+    loop {
+        let ev = r.read_event_into(&mut buf).map_err(|_| kein_paket(datei))?;
+        let (e, leer) = match &ev {
+            quick_xml::events::Event::Start(e) => (e.clone(), false),
+            quick_xml::events::Event::Empty(e) => (e.clone(), true),
+            quick_xml::events::Event::End(e) if e.local_name().as_ref() == b"document" => {
+                aktuell = None;
+                buf.clear();
+                continue;
+            }
+            quick_xml::events::Event::Eof => break,
+            _ => {
+                buf.clear();
+                continue;
+            }
+        };
+        let attr = |k: &[u8]| {
+            e.attributes()
+                .flatten()
+                .find(|a| a.key.local_name().as_ref().eq_ignore_ascii_case(k))
+                .map(|a| String::from_utf8_lossy(&a.value).to_string())
+        };
+        if e.local_name().as_ref() == b"document" {
+            aktuell = attr(b"guid").and_then(|g| guid(&g));
+            if leer {
+                aktuell = None;
+            }
+        } else if let (Some(g), Some(n)) = (&aktuell, attr(b"name"))
+            && namen.contains(&n)
+        {
+            out.push((g.clone(), n));
+        }
+        buf.clear();
+    }
+    out.into_iter()
+        .map(|(g, n)| {
+            let b = lies(&n)?;
+            if b.len() > 20 * 1024 * 1024 {
+                return Err(kein_paket(datei));
+            }
+            Ok((g, n, b))
+        })
+        .collect()
+}
+
+/// How a document came to a Buchung.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Belegzuordnung {
+    /// (file name, Belegfeld 1 of the Buchung, `guid` or `dateiname`).
+    pub zuordnung: Vec<(String, String, &'static str)>,
+    /// Files that go to the Eingang with a question.
+    pub eingang: Vec<String>,
+    /// Belegfeld 1 of Buchungen whose Beleglink names a GUID no document of the package carries.
+    pub ohne_beleg: Vec<String>,
+}
+
+/// Lines that carry a Belegfeld 1 a single document belongs to: the one invoice with that number
+/// and the payments of it, or the one line with it. Two invoices (or two lines without a
+/// Personenkonto) with the number: none (the document goes to the Eingang).
+pub fn zeilen_zum_beleg<'a>(zeilen: &'a [Zeile], laenge: usize, belegfeld1: &str) -> Vec<&'a Zeile> {
+    let treffer: Vec<&Zeile> = zeilen
+        .iter()
+        .filter(|z| !belegfeld1.is_empty() && z.belegfeld1 == belegfeld1)
+        .collect();
+    let zahlungen: BTreeSet<usize> = posten(&treffer.iter().map(|z| (*z).clone()).collect::<Vec<_>>(), laenge)
+        .into_iter()
+        .filter(|p| p.zahlung)
+        .map(|p| p.nr)
+        .collect();
+    if treffer.iter().filter(|z| !zahlungen.contains(&z.nr)).count() == 1 || treffer.len() == 1 {
+        treffer
+    } else {
+        vec![]
+    }
+}
+
+/// Links documents to the lines of a batch: those of a package by the GUID of the Beleglink, single
+/// files by their name without extension equal to Belegfeld 1 (`zeilen_zum_beleg`).
+pub fn belege_zuordnen(
+    zeilen: &[Zeile],
+    laenge: usize,
+    paket: &[(String, String)],
+    einzeln: &[String],
+) -> Belegzuordnung {
+    let mut z = Belegzuordnung {
+        zuordnung: vec![],
+        eingang: vec![],
+        ohne_beleg: vec![],
+    };
+    for (g, datei) in paket {
+        let t: Vec<&Zeile> = zeilen.iter().filter(|x| &x.beleglink_guid == g).collect();
+        if t.is_empty() {
+            z.eingang.push(datei.clone());
+        }
+        z.zuordnung
+            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "guid")));
+    }
+    z.ohne_beleg = zeilen
+        .iter()
+        .filter(|x| !x.beleglink_guid.is_empty() && !paket.iter().any(|p| p.0 == x.beleglink_guid))
+        .map(|x| x.belegfeld1.clone())
+        .collect();
+    for datei in einzeln {
+        let stamm = datei.rsplit_once('.').map_or(datei.as_str(), |x| x.0);
+        let t = zeilen_zum_beleg(zeilen, laenge, stamm);
+        if t.is_empty() {
+            z.eingang.push(datei.clone());
+        }
+        z.zuordnung
+            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname")));
+    }
+    z
 }
 
 #[cfg(test)]
