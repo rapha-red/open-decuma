@@ -310,7 +310,10 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
             Code::NotAllowed,
             "the Feststellungserklärung is the return of a Personengesellschaft",
         )
-        .de("Die Feststellungserklärung gibt eine Personengesellschaft ab."));
+        .de("Die Feststellungserklärung gibt eine Personengesellschaft ab.")
+        // Without it the default next step of not_allowed speaks of access rights.
+        .next("This Mandant files the other returns listed under Steuern.")
+        .next_de("Dieser Mandant gibt die anderen Erklärungen unter Steuern ab."));
     }
     let bis = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
@@ -494,7 +497,8 @@ fn zeilen(
                  f: Vec<(String, Betrag)>| Zeile {
         formularzeile: f.first().map(|x| x.0.clone()),
         schluessel: k,
-        nr,
+        // The line number only where the form lines of the year are known.
+        nr: nr.filter(|_| !f.is_empty()),
         bezeichnung: tx(sp, en, de),
         formular: f,
         herkunft: herkunft.into(),
@@ -545,8 +549,8 @@ fn zeilen(
         v.push(zeile(
             "gesellschaft.messbetrag".into(),
             Some(27),
-            "Gewerbesteuer-Messbetrag per Messbescheid".into(),
-            "Gewerbesteuer-Messbetrag laut Messbescheid".into(),
+            "Gewerbesteuer-Messbetrag".into(),
+            "Gewerbesteuer-Messbetrag".into(),
             "bescheid",
             r.messbetrag,
             r.messbetrag.map(|w| linie(27, None, w)).unwrap_or_default(),
@@ -554,8 +558,8 @@ fn zeilen(
         v.push(zeile(
             "gesellschaft.gewerbesteuer".into(),
             None,
-            "Gewerbesteuer actually to pay per Gewerbesteuerbescheid".into(),
-            "Tatsächlich zu zahlende Gewerbesteuer laut Gewerbesteuerbescheid".into(),
+            "Gewerbesteuer actually to pay".into(),
+            "Tatsächlich zu zahlende Gewerbesteuer".into(),
             "bescheid",
             r.gewerbesteuer,
             vec![],
