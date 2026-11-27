@@ -1,0 +1,88 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 9 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; year-end7): the claims on called-up capital
+# and on called-up Nachschüsse (kontenrahmen skr04_nachtrag_5, skr03_nachtrag_6) as own summands of
+# bs.ass.currAss.receiv, not of receiv.other (kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md,
+# "Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)"; case ja-ebilanz-046): unpaidCapital (Mussfeld,
+# already a position) and unpaidSupplementaryCalls (new; "rechnerisch notwendig, soweit vorhanden"). The
+# Nachschusskapital stays on bs.eqLiab.equity.capRes (Nachtrag 7 and 8); its Davon-Vermerk cashRequGmbh, a position
+# without calculation relation, carries the balance of the claim on the Nachschuss (row key vermerk: the value the
+# Konto adds to its position is added to that position as well, never upward).
+art = "abschluss"
+kennung = "ebilanz_nachtrag_9"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-ebilanz-046
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.unpaidSupplementaryCalls"
+typ = "position"
+eltern = "bs.ass.currAss.receiv"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.cashRequGmbh"
+typ = "position"
+seite = "haben"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "skr04.1298"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1298"
+soll = "bs.ass.currAss.receiv.other.unpaidCapital"
+haben = "bs.ass.currAss.receiv.other.unpaidCapital"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1299"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1299"
+soll = "bs.ass.currAss.receiv.other.unpaidSupplementaryCalls"
+haben = "bs.ass.currAss.receiv.other.unpaidSupplementaryCalls"
+vermerk = "bs.eqLiab.equity.capRes.cashRequGmbh"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0830-0838"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0830-0838"
+soll = "bs.ass.currAss.receiv.other.unpaidCapital"
+haben = "bs.ass.currAss.receiv.other.unpaidCapital"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0839"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0839"
+soll = "bs.ass.currAss.receiv.other.unpaidSupplementaryCalls"
+haben = "bs.ass.currAss.receiv.other.unpaidSupplementaryCalls"
+vermerk = "bs.eqLiab.equity.capRes.cashRequGmbh"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }

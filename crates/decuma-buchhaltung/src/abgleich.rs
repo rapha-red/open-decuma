@@ -2053,6 +2053,7 @@ impl Command for Klaeren {
                         leistungsdatum: None,
                         rechnung_erhalten_am: None,
                         vorgang_id: Some(vorgang),
+                        nachschuss_beschluss: None,
                     },
                     None,
                 )

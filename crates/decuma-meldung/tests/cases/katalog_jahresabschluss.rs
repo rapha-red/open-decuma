@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_abschluss::afa::{self, Herkunft, Linear, Zeitanteil};
 use decuma_abschluss::buchungen::{self, Markierung, Zeile as BZeile};
 use decuma_abschluss::groesse::{self, Klasse, Merkmale};
@@ -333,6 +333,11 @@ fn werte(k: &[Knoten], out: &mut BTreeMap<String, (Betrag, Betrag, String)>) {
         out.insert(n.position.clone(), (n.wert, n.vergleich, n.bezeichnung.clone()));
         werte(&n.kinder, out);
     }
+}
+
+/// A node and every node below it.
+fn alle_knoten(k: &Knoten) -> Vec<&Knoten> {
+    std::iter::once(k).chain(k.kinder.iter().flat_map(alle_knoten)).collect()
 }
 
 /// The key of a position in the catalog's text: "A.II. Sachanlagen" -> "A.II", "6 a) ..." -> "6.a".
@@ -1985,6 +1990,73 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             if ergebnis != Betrag::new(4219401, 2) {
                 diff.push(format!("result {ergebnis}"));
+            }
+        }
+        // Kapitalrücklage and called-up Nachschüsse in both charts: the pairs, the Bilanz of each chart
+        // (Form::Gross, where the own Posten and the Vermerk stand).
+        "ja-bilanz-028" => {
+            let e = e.ok_or("erwartet")?;
+            let st = tag(g, "stichtag").ok_or("stichtag")?;
+            let p03 = plan("skr03");
+            for (nr03, nr04) in e["paare"].as_table().ok_or("paare")? {
+                let ist = p03.konten.get(nr03.as_str()).and_then(|k| k.skr04.clone());
+                if ist.as_deref() != nr04.as_str() {
+                    diff.push(format!("{nr03}: engine {ist:?}"));
+                }
+            }
+            for kr in ["skr03", "skr04"] {
+                let mut p = plan(kr);
+                let zeilen = arr(g, "salden")
+                    .iter()
+                    .map(|z| {
+                        let (konto, saldo) = (s(z, kr).unwrap(), b(z, "saldo").unwrap());
+                        konto_aufnehmen(&mut p, konto);
+                        Zeile {
+                            datum: st,
+                            konto: konto.into(),
+                            soll: saldo.max(Betrag::ZERO),
+                            haben: (-saldo).max(Betrag::ZERO),
+                            kostenstelle: None,
+                            eb: false,
+                            sv: false,
+                            posten: None,
+                        }
+                    })
+                    .collect();
+                let basis = Basis {
+                    betrieb: Uuid::nil(),
+                    plan: p,
+                    zeilen,
+                    wj_monat: 1,
+                    z: Zeitraum {
+                        von: NaiveDate::from_ymd_opt(st.year(), 1, 1).unwrap(),
+                        bis: st,
+                    },
+                    v: None,
+                    kostenstelle: None,
+                    einzelunternehmen: false,
+                };
+                let t = decuma_auswertung::bilanz(&basis, Form::Gross);
+                let alle: Vec<&Knoten> = t.aktiva.iter().chain(&t.passiva).flat_map(alle_knoten).collect();
+                let knoten = |k: &str| alle.iter().find(|n| n.position == k).copied();
+                let [kr_, ns] = &arr(e, "ausweis_beide_kontenrahmen")[..] else {
+                    return Err("ausweis".into());
+                };
+                let a2 = knoten("passiva.A.II");
+                let ist = (a2.map(|n| n.wert), a2.and_then(|n| n.davon.as_ref()).map(|d| d.wert));
+                if ist != (b(kr_, "betrag"), b(kr_, "davon_eingefordertes_nachschusskapital")) {
+                    diff.push(format!("{kr} A.II: engine {ist:?}"));
+                }
+                let n = knoten("aktiva.B.II.eingeforderte_nachschuesse").map(|n| n.wert);
+                if n != b(ns, "betrag") {
+                    diff.push(format!("{kr} eingeforderte Nachschüsse: engine {n:?}"));
+                }
+                for x in arr(e, "nicht_in").iter().filter_map(Value::as_str) {
+                    let k = format!("aktiva.{}", x.trim_start_matches("Aktiva ").replace(' ', "").trim_end_matches('.'));
+                    if knoten(&k).is_some_and(|n| !n.wert.is_zero()) {
+                        diff.push(format!("{kr}: a value in {k}"));
+                    }
+                }
             }
         }
         id if id.starts_with("ja-bilanz-") => {

@@ -1,0 +1,64 @@
+# The rules of the calculation schemes of the Körperschaftsteuer- and Gewerbesteuererklärung beyond
+# the rates for the Veranlagungs- and Erhebungszeiträume 2027 to 2032 (crate decuma-erklaerung, modules
+# kst and gewst): the same entries as the version of 2025 and 2026. kb jahresabschluss/
+# koerperschaftsteuer-erklaerung.md, "Werte der Rechenschemata für 2027 und später (Stand 27.11.2026)":
+# read at the statutes in force on 2026-11-27, no application rule (§ 52 EStG, § 34 KStG, § 36 GewStG)
+# limits any of them to years before 2027 and no promulgated law changes them; valid until 2032, the
+# last year whose Körperschaftsteuer rate § 23 KStG states. Loss carry-back: § 52 Abs. 18b Satz 2 EStG
+# applies § 10d Abs. 1 EStG from 2022 without an end; Article 6 of the law of 2024-03-27 changes only
+# Absatz 2 (the rate of the Mindestbesteuerung, in `abschluss` `ertragsteuern` of each year). Read
+# again before the first return of a year after 2032.
+art = "abschluss"
+kennung = "erklaerung"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2032-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # read at the statutes through the kb
+zweite_ableitung = true # the catalog recomputes the kb's figures (ja-steuer-053, -054)
+golden_tests = true
+
+# § 10d Abs. 1 Satz 1 EStG: negative income carried back up to 1 million euro.
+[[eintrag]]
+schluessel = "verlustruecktrag"
+betrag = "1000000"
+norm = "§ 10d Abs. 1 Satz 1, 2 und 6 EStG; § 52 Abs. 18b Satz 2 EStG"
+
+# § 4 Abs. 5 Satz 1 Nr. 2 EStG: 30 percent of the Bewirtung not deductible; Nr. 1: gifts above the
+# limit in full (the Konto carries only those); § 10 Nr. 4 KStG: half of supervisory board fees.
+[[eintrag]]
+schluessel = "nicht_abziehbar"
+bewirtung = "0.3"
+aufsichtsrat = "0.5"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 und 2 EStG; § 10 Nr. 2 und 4 KStG; § 4 Abs. 5b EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-27
+
+# § 8b Abs. 1, 4 und 5 KStG: from 10 percent at the beginning of the calendar year the dividend
+# stays out of account, 5 percent count as non-deductible; § 9 Nr. 2a GewStG from 15 percent at the
+# beginning of the Erhebungszeitraum, else § 8 Nr. 5 GewStG adds it back.
+[[eintrag]]
+schluessel = "beteiligung"
+quote_koerperschaftsteuer = "10"
+quote_gewerbesteuer = "15"
+nicht_abziehbar = "0.05"
+norm = "§ 8b Abs. 1, 4 und 5 KStG; § 8 Nr. 5, § 9 Nr. 2a GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__8b.html"
+abgerufen_am = 2026-11-27
+
+# § 9 Abs. 1 Nr. 2 KStG: deductible up to the higher of 20 percent of the income and 4 per mille of
+# turnover plus wages; the rest is carried forward (Satz 9).
+[[eintrag]]
+schluessel = "zuwendungen"
+prozent_einkommen = "20"
+promille_umsaetze_und_loehne = "4"
+norm = "§ 9 Abs. 1 Nr. 2, Abs. 2 Satz 1 KStG; § 9 Nr. 5 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__9.html"
+abgerufen_am = 2026-11-27

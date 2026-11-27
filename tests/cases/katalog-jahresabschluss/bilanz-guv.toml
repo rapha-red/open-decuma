@@ -190,3 +190,10 @@ quelle_kb = "kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Abgle
 norm = "§ 246 Abs. 2 Satz 1, § 266 Abs. 2 B. II. 4. und Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG; Kontenrahmenliste SKR04 2026, Seite 12"
 gegeben = { mandant = { art = "GmbH" }, stichtag = "2026-12-31", salden = [{ konto = "3500", funktion = "sonstige Verbindlichkeiten, Erstattung an Arbeitnehmerin (zu viel erstattet)", saldo = "40.00" }, { konto = "3510", funktion = "Verbindlichkeiten gegenüber Gesellschaftern, Gesellschafter A (zu viel erstattet)", saldo = "250.00" }, { konto = "3510", funktion = "Verbindlichkeiten gegenüber Gesellschaftern, Gesellschafter B", saldo = "-300.00" }] }
 erwartet = { ausweis = [{ posten = "Aktiva B.II.4", betrag = "290.00", davon_gegen_gesellschafter = "250.00" }, { posten = "Passiva C.8", betrag = "300.00", davon_gegenueber_gesellschaftern = "300.00" }] }
+
+[[fall]]
+id = "ja-bilanz-028"
+quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Kapitalrücklage und eingeforderte Nachschüsse in beiden Kontenrahmen“"
+norm = "§ 266 Abs. 2 B. II. und Abs. 3 A. II., § 272 Abs. 2 HGB; § 42 Abs. 2 GmbHG; Kontenrahmenlisten 2026 SKR03 Seite 3, SKR04 Seiten 4 und 10"
+gegeben = { mandant = { art = "GmbH" }, stichtag = "2026-12-31", nachschuss = { beschluss = true, abandonrecht = false, zahlung_erwartet = true }, salden = [{ skr03 = "0841", skr04 = "2925", saldo = "-5000.00" }, { skr03 = "0842", skr04 = "2926", saldo = "-1000.00" }, { skr03 = "0843", skr04 = "2927", saldo = "-2000.00" }, { skr03 = "0844", skr04 = "2928", saldo = "-500.00" }, { skr03 = "0845", skr04 = "2929", saldo = "-3000.00" }, { skr03 = "0839", skr04 = "1299", saldo = "3000.00" }] }
+erwartet = { paare = { 0840 = "2920", 0841 = "2925", 0842 = "2926", 0843 = "2927", 0844 = "2928", 0845 = "2929", 0839 = "1299" }, ausweis_beide_kontenrahmen = [{ posten = "Passiva A. II. Kapitalrücklage", betrag = "11500.00", davon_eingefordertes_nachschusskapital = "3000.00" }, { posten = "Aktiva B. II. Eingeforderte Nachschüsse (eigener Posten nach B. II. 3.)", betrag = "3000.00" }], nicht_in = ["Aktiva B. II. 3.", "Aktiva B. II. 4."] }
