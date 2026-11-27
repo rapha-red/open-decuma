@@ -1,0 +1,482 @@
+//! Betriebsausgaben with limits in the Einnahmenüberschussrechnung of a Betrieb (issues #211,
+//! #212, #213): home office (Zeilen 66, 67), the car (Zeilen 20, 72 to 74), gifts (Zeile 63) and the
+//! not deductible expenses of Zeile 68. The computation is the pure engine
+//! `decuma_einkommensteuer::betriebsausgaben`; this module reads the person's Angaben of the EÜR
+//! (`home_office.*`, `car.*`; for a Betrieb other than the main one suffixed `.<betrieb id>`) and
+//! the Buchungen on the Konten of Zeilen 63, 66 and 68, and turns every missing statement into a
+//! Rückfrage. Nothing is decided for the person: room, Mittelpunkt, business use, assignment and
+//! method are always her Angaben.
+
+use std::collections::BTreeMap;
+
+use decuma_commands::{Code, Ctx, Error, Sprache};
+use decuma_core::{Betrag, Uuid};
+use decuma_einkommensteuer::betriebsausgaben as ba;
+use decuma_einkommensteuer::{Offen, Parameter};
+use decuma_meldung::tx;
+use serde_json::{Value, json};
+
+use crate::euer as eu;
+use crate::jahr_meldung::Frage;
+
+/// A payment of the year on a Konto of Zeile 63, 66 or 68, with the capture data of its Buchung.
+pub struct Sonder {
+    pub zeile: u32,
+    pub betrag: Betrag,
+    pub erfassung: Option<Value>,
+}
+
+#[derive(Default)]
+pub struct Abzug {
+    pub weitere: Vec<(u32, Betrag)>,
+    pub nicht_abziehbar: BTreeMap<u32, Betrag>,
+    pub fragen: Vec<Frage>,
+    pub bericht: serde_json::Map<String, Value>,
+    pub warnungen: Vec<(&'static str, String, String)>,
+}
+
+/// The Angaben keys of the EÜR this module reads, with the kind of value (for filing.set_input).
+pub const ANGABEN: &[(&str, &str)] = &[
+    ("home_office.room", "none|arbeitsecke|arbeitszimmer|betriebsraum"),
+    ("home_office.center", "yes|no|<date from which>"),
+    ("home_office.choice", "actual_costs|jahrespauschale"),
+    ("home_office.days", "days"),
+    ("home_office.costs_center_period", "amount"),
+    ("home_office.share", "amount"),
+    ("car.business_use_percent", "amount"),
+    ("car.assignment", "gewillkuert|privatvermoegen"),
+    ("car.method", "one_percent|fahrtenbuch"),
+    ("car.drive", "combustion|electric|hybrid"),
+    ("car.acquired", "date"),
+    ("car.list_price", "amount"),
+    ("car.special_equipment", "amount"),
+    ("car.list_price_used", "amount"),
+    ("car.co2_g_per_km", "amount"),
+    ("car.electric_range_km", "amount"),
+    ("car.months", "days"),
+    ("car.distance_km", "days"),
+    ("car.commute_days", "days"),
+    ("car.total_costs", "amount"),
+    ("car.logbook_total_km", "days"),
+    ("car.logbook_private_km", "days"),
+    ("car.logbook_commute_km", "days"),
+    ("car.business_km", "days"),
+];
+
+/// Refuses a value that does not fit its key (filing.set_input). Ok(false): not a key of this module.
+pub fn pruefen(zeile: &str, wert: &Value) -> Result<bool, Error> {
+    let basis = match zeile.rsplit_once('.') {
+        Some((b, s)) if s.parse::<Uuid>().is_ok() => b,
+        _ => zeile,
+    };
+    let Some((_, art)) = ANGABEN.iter().find(|(k, _)| *k == basis) else {
+        return Ok(false);
+    };
+    let text = wert.as_str().map(str::trim).unwrap_or_default();
+    let ok = match *art {
+        "amount" => text.parse::<Betrag>().is_ok_and(|b| b >= Betrag::ZERO) || wert.as_f64().is_some_and(|x| x >= 0.0),
+        "days" => wert.as_i64().is_some_and(|x| x >= 0) || text.parse::<i64>().is_ok_and(|x| x >= 0),
+        "date" => text.parse::<chrono::NaiveDate>().is_ok(),
+        "yes|no|<date from which>" => matches!(text, "yes" | "no") || text.parse::<chrono::NaiveDate>().is_ok(),
+        werte => werte.split('|').any(|w| w == text),
+    };
+    if ok {
+        Ok(true)
+    } else {
+        Err(Error::new(Code::Validation, format!("{basis} takes {art}"))
+            .de(format!(
+                "Für diese Angabe ist nur zulässig: {}.",
+                art.replace('|', ", ")
+            ))
+            .next(format!("Send {basis} as {art}."))
+            .next_de(format!("Den Wert als {} angeben", art.replace('|', ", "))))
+    }
+}
+
+fn param(e: Vec<Value>, jahr: i32) -> Parameter {
+    Parameter::aus_inhalt(jahr, &Value::Array(e))
+}
+
+fn zahl(v: Option<&Value>) -> Option<Betrag> {
+    let v = v?;
+    v.as_str()
+        .and_then(|s| s.trim().parse().ok())
+        .or_else(|| v.as_f64().and_then(|x| Betrag::try_from(x).ok()))
+}
+
+fn ganz(v: Option<&Value>) -> Option<i64> {
+    let v = v?;
+    v.as_i64().or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+fn text(v: Option<&Value>) -> Option<&str> {
+    v?.as_str().map(str::trim)
+}
+
+/// The Rückfrage of an open point of the engine, keyed by the Angabe that answers it.
+fn frage(sp: Sprache, o: &Offen, schluessel: String, norm: &str) -> Frage {
+    Frage {
+        schluessel,
+        frage: tx(sp, o.text_en, o.text),
+        norm: norm.into(),
+    }
+}
+
+fn fehlt(e: decuma_einkommensteuer::Fehlt) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+/// The lines of Zeilen 63, 66, 67, 68, 20 and 72 to 74 of one Betrieb and year.
+#[allow(clippy::too_many_arguments)]
+pub async fn rechnen(
+    ctx: &mut Ctx,
+    jahr: i32,
+    betrieb: Uuid,
+    angaben: &BTreeMap<String, Value>,
+    sonder: &[Sonder],
+    basis: &eu::Ergebnis,
+    aveuer: &eu::Aveuer,
+) -> Result<Abzug, Error> {
+    let sp = ctx.sprache;
+    let mut out = Abzug::default();
+    let (haupt, person): (bool, Option<Uuid>) = sqlx::query_as("select haupt, person_id from betrieb where id = $1")
+        .bind(betrieb)
+        .fetch_one(ctx.db())
+        .await?;
+    // The Angabe of this Betrieb: suffixed by its id, the main Betrieb also without.
+    let a = |k: &str| -> Option<&Value> {
+        angaben
+            .get(&format!("{k}.{betrieb}"))
+            .or_else(|| if haupt { angaben.get(k) } else { None })
+    };
+    let schl = |k: &str| if haupt { k.to_string() } else { format!("{k}.{betrieb}") };
+    let summe = |z: u32| sonder.iter().filter(|s| s.zeile == z).map(|s| s.betrag).sum::<Betrag>();
+    let mit = |p: &str| ANGABEN.iter().any(|(k, _)| k.starts_with(p) && a(k).is_some());
+
+    // Zeile 68: not deductible in full (Gewerbesteuer, Geldbußen, Jagd und Jachten).
+    let n68 = summe(68);
+    if !n68.is_zero() {
+        out.nicht_abziehbar.insert(68, n68);
+    }
+
+    let home = !summe(66).is_zero() || mit("home_office.");
+    let auto = mit("car.") || (69..=71).any(|z| basis.zeilen.contains_key(&z)) || aveuer.gruppen.contains_key("kfz");
+    let gifts = sonder.iter().any(|s| s.zeile == 63);
+    if !(home || auto || gifts) {
+        return Ok(out);
+    }
+    let bis = chrono::NaiveDate::from_ymd_opt(jahr, 12, 31)
+        .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
+    let mut inhalt = vec![];
+    for k in ["veranlagung", "betriebsausgaben"] {
+        let v = decuma_buchhaltung::regeln::version(ctx, "einkommensteuer", k, bis)
+            .await
+            .map_err(|_| decuma_abschluss::regeln::ohne_regeln(jahr, "euer"))?;
+        inhalt.extend(v.inhalt);
+    }
+    let p = param(inhalt, jahr);
+
+    if gifts {
+        let g: Vec<ba::Gift> = sonder
+            .iter()
+            .filter(|s| s.zeile == 63)
+            .map(|s| {
+                let e = s.erfassung.as_ref().map(|e| &e["gift"]);
+                ba::Gift {
+                    recipient: e.and_then(|g| g["recipient"].as_str()).unwrap_or_default().into(),
+                    amount: s.betrag,
+                    separately_booked: true,
+                    scatter_items: e.and_then(|g| g["scatter_items"].as_bool()) == Some(true),
+                }
+            })
+            .collect();
+        let r = ba::gifts(&p, &g).map_err(fehlt)?;
+        out.weitere.push((63, r.deductible));
+        out.nicht_abziehbar.insert(63, r.not_deductible);
+        if g.iter().any(|x| x.recipient.is_empty() && !x.scatter_items) {
+            out.warnungen.push((
+                "gift_recipient_missing",
+                "A gift without its recipient is not deductible; record the recipient with the Buchung or mark low-value give-aways booked together.".into(),
+                "Ein Geschenk ohne Empfänger ist nicht abziehbar; erfasse den Empfänger zur Buchung oder kennzeichne geringwertige Streuartikel als Sammelbuchung.".into(),
+            ));
+        }
+        out.bericht.insert("gifts".into(), json!(r));
+    }
+
+    if home {
+        let rate = p.d("arbeitnehmer", "tagespauschale").map_err(fehlt)?;
+        let cap = p.d("arbeitnehmer", "tagespauschale_hoechstens").map_err(fehlt)?;
+        let room = match text(a("home_office.room")) {
+            Some("arbeitsecke") => Some(ba::Room::Arbeitsecke),
+            Some("arbeitszimmer") => Some(ba::Room::Arbeitszimmer),
+            Some("betriebsraum") => Some(ba::Room::Betriebsraum),
+            Some("none") => Some(ba::Room::None),
+            _ => None,
+        };
+        let norm = "§ 4 Abs. 5 Satz 1 Nr. 6b und 6c EStG; Anleitung zur Anlage EÜR 2026, Zeilen 66 und 67";
+        let days = ganz(a("home_office.days")).unwrap_or(0);
+        match room {
+            None => {
+                out.fragen.push(Frage {
+                    schluessel: schl("home_office.room"),
+                    frage: tx(
+                        sp,
+                        "Where do you work at home: a separate room used for the business (arbeitszimmer), a corner of a room also used privately (arbeitsecke), a room that is no office such as a store (betriebsraum), or no place of its own (none)?",
+                        "Wo arbeitest du zu Hause: in einem abgetrennten, betrieblich genutzten Raum (arbeitszimmer), in einer Ecke eines auch privat genutzten Raums (arbeitsecke), in einem Raum, der kein Büro ist, etwa einem Lager (betriebsraum), oder ohne eigenen Platz (none)?",
+                    ),
+                    norm: norm.into(),
+                });
+                // Until the answer no room cost reduces the profit.
+                if !summe(66).is_zero() {
+                    out.nicht_abziehbar.insert(66, summe(66));
+                }
+            }
+            Some(room) => {
+                let center = match text(a("home_office.center")) {
+                    Some("yes") => ba::Center::Yes,
+                    Some("no") => ba::Center::No,
+                    Some(d) => d.parse().map(ba::Center::From).unwrap_or_default(),
+                    None => ba::Center::Unknown,
+                };
+                let choice = match text(a("home_office.choice")) {
+                    Some("actual_costs") => Some(ba::HomeOfficeChoice::ActualCosts),
+                    Some("jahrespauschale") => Some(ba::HomeOfficeChoice::Jahrespauschale),
+                    _ => None,
+                };
+                // The cap applies once per person: home-office days of an employment (Anlage N of
+                // the same person) count first; other Betriebe of the person split the rest by the
+                // share each states.
+                let mut angestellt = 0i64;
+                if let Some(pid) = person {
+                    let w: Vec<Value> = sqlx::query_scalar(
+                        "select werte from est_angabe where jahr = $1 and art = 'arbeit' and bezug = $2",
+                    )
+                    .bind(jahr)
+                    .bind(pid)
+                    .fetch_all(ctx.db())
+                    .await?;
+                    angestellt = w.iter().filter_map(|x| x["tage_zu_hause"].as_i64()).sum();
+                }
+                let andere: Vec<(Uuid, bool)> = match person {
+                    Some(pid) => {
+                        sqlx::query_as("select id, haupt from betrieb where person_id = $1 and id <> $2")
+                            .bind(pid)
+                            .bind(betrieb)
+                            .fetch_all(ctx.db())
+                            .await?
+                    }
+                    None => vec![],
+                };
+                let von = |b: Uuid, h: bool, k: &str| {
+                    angaben
+                        .get(&format!("{k}.{b}"))
+                        .or_else(|| if h { angaben.get(k) } else { None })
+                };
+                let andere_betraege: Betrag = andere
+                    .iter()
+                    .map(|(b, h)| {
+                        zahl(von(*b, *h, "home_office.share"))
+                            .unwrap_or_else(|| Betrag::from(ganz(von(*b, *h, "home_office.days")).unwrap_or(0)) * rate)
+                    })
+                    .sum();
+                let arbeit = (Betrag::from(angestellt) * rate).min(cap);
+                let eigen = Betrag::from(days) * rate;
+                let mut elsewhere = arbeit + andere_betraege;
+                let mut ohne_67 = false;
+                if andere_betraege > Betrag::ZERO && eigen + elsewhere > cap {
+                    match zahl(a("home_office.share")) {
+                        Some(s) if s + elsewhere <= cap => elsewhere = cap - s,
+                        _ => {
+                            ohne_67 = true;
+                            out.fragen.push(Frage {
+                                schluessel: schl("home_office.share"),
+                                frage: tx(
+                                    sp,
+                                    format!(
+                                        "The Tagespauschale of at most {} applies once for all your activities; the other ones claim {}. State the amount of the Tagespauschale for this Betrieb.",
+                                        sp.eur(cap),
+                                        sp.eur(elsewhere)
+                                    ),
+                                    format!(
+                                        "Die Tagespauschale von höchstens {} gilt einmal für alle deine Tätigkeiten; die anderen beanspruchen {}. Gib den Betrag der Tagespauschale für diesen Betrieb an.",
+                                        Sprache::De.eur(cap),
+                                        Sprache::De.eur(elsewhere)
+                                    ),
+                                ),
+                                norm: "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG; BMF vom 15.08.2023 Rn. 29, 36".into(),
+                            });
+                        }
+                    }
+                }
+                let ganzjaehrig = room == ba::Room::Arbeitszimmer && center == ba::Center::Yes;
+                let h = ba::HomeOffice {
+                    year: jahr,
+                    room,
+                    center,
+                    choice,
+                    booked_costs: summe(66),
+                    costs_center_period: zahl(a("home_office.costs_center_period")),
+                    // With the Mittelpunkt the whole year no day is without it.
+                    days: if ganzjaehrig { 0 } else { days },
+                    days_in_center_months: if ganzjaehrig { days } else { 0 },
+                    claimed_elsewhere: elsewhere,
+                    ..Default::default()
+                };
+                match ba::home_office(&p, &h) {
+                    Ok(r) => {
+                        for o in &r.questions {
+                            let k = match o.code {
+                                "home_office_center" => "home_office.center",
+                                "home_office_choice" => "home_office.choice",
+                                "home_office_costs_part_year" => "home_office.costs_center_period",
+                                _ => "home_office.room",
+                            };
+                            out.fragen.push(frage(sp, o, schl(k), norm));
+                        }
+                        if let Some(x) = r.room_deductible {
+                            out.weitere.push((66, x));
+                        }
+                        match r.room_not_deductible {
+                            Some(x) => {
+                                out.nicht_abziehbar.insert(66, x);
+                            }
+                            // Booked room costs never reduce the profit while asked.
+                            None if r.room_deductible.is_none() && !h.booked_costs.is_zero() => {
+                                out.nicht_abziehbar.insert(66, h.booked_costs);
+                            }
+                            None => {}
+                        }
+                        if let Some(t) = r.tagespauschale.filter(|_| !ohne_67) {
+                            out.weitere.push((67, t));
+                        }
+                        if r.tagespauschale_not_deductible > Betrag::ZERO && !ohne_67 {
+                            out.warnungen.push((
+                                "tagespauschale_cap",
+                                format!(
+                                    "{} home-office days give {}; deductible are {}, so {} ({} days) are not deductible (cap {} per person and year).",
+                                    r.days_counted,
+                                    sp.eur(r.tagespauschale_computed),
+                                    sp.eur(r.tagespauschale.unwrap_or_default()),
+                                    sp.eur(r.tagespauschale_not_deductible),
+                                    r.days_not_deductible,
+                                    sp.eur(cap)
+                                ),
+                                format!(
+                                    "{} Homeoffice-Tage ergeben {}; abziehbar sind {}, also sind {} ({} Tage) nicht abziehbar (höchstens {} je Person und Jahr).",
+                                    r.days_counted,
+                                    Sprache::De.eur(r.tagespauschale_computed),
+                                    Sprache::De.eur(r.tagespauschale.unwrap_or_default()),
+                                    Sprache::De.eur(r.tagespauschale_not_deductible),
+                                    r.days_not_deductible,
+                                    Sprache::De.eur(cap)
+                                ),
+                            ));
+                        }
+                        out.bericht.insert("home_office".into(), json!(r));
+                    }
+                    Err(ba::Refused::Combination(_, en, de)) => {
+                        if !h.booked_costs.is_zero() {
+                            out.nicht_abziehbar.insert(66, h.booked_costs);
+                        }
+                        out.warnungen.push(("home_office_combination", en.into(), de.into()));
+                        let mut h2 = h.clone();
+                        h2.days_in_center_months = 0;
+                        if let Ok(r) = ba::home_office(&p, &h2) {
+                            if let Some(x) = r.room_deductible {
+                                out.weitere.push((66, x));
+                            }
+                            if let Some(x) = r.room_not_deductible {
+                                out.nicht_abziehbar.insert(66, x);
+                            }
+                        }
+                    }
+                    Err(ba::Refused::Rule(f)) => return Err(fehlt(f)),
+                }
+            }
+        }
+    }
+
+    if auto {
+        let norm =
+            "§ 6 Abs. 1 Nr. 4, § 4 Abs. 5 Satz 1 Nr. 6 EStG; Anleitung zur Anlage EÜR 2026, Zeilen 20 und 69 bis 74";
+        let zeile = |z: u32| basis.zeilen.get(&z).copied().unwrap_or_default();
+        // Total costs: Zeilen 69 to 71 and the AfA of the group Kfz (interest: state the total).
+        let gesamt = zahl(a("car.total_costs")).unwrap_or_else(|| {
+            zeile(69) + zeile(70) + zeile(71) + aveuer.gruppen.get("kfz").map_or(Betrag::ZERO, |g| g.afa)
+        });
+        let km = |k: &str| ganz(a(k));
+        let c = ba::Car {
+            year: jahr,
+            business_use_percent: zahl(a("car.business_use_percent")),
+            assignment: match text(a("car.assignment")) {
+                Some("gewillkuert") => Some(ba::Assignment::Gewillkuert),
+                Some("privatvermoegen") => Some(ba::Assignment::Privatvermoegen),
+                _ => None,
+            },
+            assigned_earlier: false,
+            method: match text(a("car.method")) {
+                Some("one_percent") => Some(ba::CarMethod::OnePercent),
+                Some("fahrtenbuch") => Some(ba::CarMethod::Fahrtenbuch),
+                _ => None,
+            },
+            drive: match text(a("car.drive")) {
+                Some("electric") => ba::Drive::Electric,
+                Some("hybrid") => ba::Drive::Hybrid,
+                _ => ba::Drive::Combustion,
+            },
+            acquired: text(a("car.acquired")).and_then(|d| d.parse().ok()),
+            list_price: zahl(a("car.list_price")).unwrap_or_default(),
+            special_equipment: zahl(a("car.special_equipment")).unwrap_or_default(),
+            list_price_used: zahl(a("car.list_price_used")),
+            co2_g_per_km: zahl(a("car.co2_g_per_km")),
+            electric_range_km: zahl(a("car.electric_range_km")),
+            months: km("car.months").map(|m| m.clamp(0, 12) as u32),
+            distance_km: km("car.distance_km").unwrap_or(0),
+            commute_days: km("car.commute_days").unwrap_or(0),
+            total_costs: gesamt,
+            logbook_km: km("car.logbook_total_km").map(|t| {
+                (
+                    t,
+                    km("car.logbook_private_km").unwrap_or(0),
+                    km("car.logbook_commute_km").unwrap_or(0),
+                )
+            }),
+            business_km: km("car.business_km").unwrap_or(0),
+        };
+        match ba::car(&p, &c) {
+            Ok(r) => {
+                for o in &r.questions {
+                    let k = match o.code {
+                        "car_business_use" => "car.business_use_percent",
+                        "car_assignment" => "car.assignment",
+                        "car_method" => "car.method",
+                        "car_logbook_km" => "car.logbook_total_km",
+                        "car_months" => "car.months",
+                        "car_list_price" => "car.list_price",
+                        "car_acquired" => "car.acquired",
+                        _ => "car.list_price_used",
+                    };
+                    out.fragen.push(frage(sp, o, schl(k), norm));
+                }
+                for (z, x) in [
+                    (20, r.private_use),
+                    (72, r.private_car_trips),
+                    (73, r.commute_costs),
+                    (74, r.entfernungspauschale),
+                ] {
+                    if let Some(x) = x.filter(|x| !x.is_zero()) {
+                        out.weitere.push((z, x));
+                    }
+                }
+                out.bericht.insert("car".into(), json!(r));
+            }
+            Err(ba::Refused::Combination(_, en, de)) => out.fragen.push(Frage {
+                schluessel: schl("car.method"),
+                frage: tx(sp, en, de),
+                norm: norm.into(),
+            }),
+            Err(ba::Refused::Rule(f)) => return Err(fehlt(f)),
+        }
+    }
+    Ok(out)
+}

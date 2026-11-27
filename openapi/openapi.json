@@ -13219,6 +13219,18 @@
               "null"
             ]
           },
+          "gift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GiftCapture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked\ntogether (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient."
+          },
           "paid": {
             "anyOf": [
               {
@@ -13280,6 +13292,14 @@
             "default": null,
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "typical_work_clothing": {
+            "default": null,
+            "description": "Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing\nthat cannot be worn privately (H 4.7 EStH); without it the capture asks.",
+            "type": [
+              "boolean",
               "null"
             ]
           }
@@ -18644,6 +18664,20 @@
           "einnahmenueberschuss"
         ],
         "type": "string"
+      },
+      "GiftCapture": {
+        "additionalProperties": false,
+        "properties": {
+          "recipient": {
+            "default": "",
+            "type": "string"
+          },
+          "scatter_items": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "GrenzenQuelle": {
         "properties": {
@@ -54164,7 +54198,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.",
+        "summary": "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.",
         "tags": [
           "filing"
         ],

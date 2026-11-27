@@ -861,6 +861,156 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
 }
 
+/// Home office, car and gifts of the Einnahmenüberschussrechnung (#211, #212, #213; catalog
+/// est-az-006, est-kfz-001, est-ba-001): a room of her own is asked for the Mittelpunkt first; not the
+/// Mittelpunkt, 230 days give 1.380 Euro of which 1.260 Euro stand in Zeile 67 and the rest is shown
+/// as not deductible. A car at 70 percent business use is asked for its method; the 1 percent rule
+/// gives 400 Euro per month in Zeile 20, 0,03 percent in Zeile 73 (deducted) and the
+/// Entfernungspauschale in Zeile 74. A gift needs its recipient; two gifts to one recipient above the
+/// Freigrenze stand in Zeile 63 "nicht abziehbar", one below it "abziehbar".
+#[tokio::test]
+async fn home_office_car_and_gifts_in_the_euer() {
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
+    let m = vars["freib"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "mia.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let setzen = |k: &'static str, w: Value| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            i.ok(
+                &t,
+                &m,
+                "filing.set_input",
+                json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": k, "wert": w, "reason": "Angabe der Inhaberin" }),
+            )
+            .await
+        }
+    };
+    let euer = || async {
+        let (s, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+        assert_eq!(s, 200, "{e}");
+        e
+    };
+    let zeile = |e: &Value, k: &str| -> Option<String> {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .map(|z| z["wert"].as_str().unwrap().to_string())
+    };
+    let fragen = |e: &Value| -> Vec<String> {
+        e["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["schluessel"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // A value that does not fit its key is refused.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "filing.set_input",
+            json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": "home_office.room", "wert": "keller", "reason": "x" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+
+    setzen("home_office.room", json!("arbeitszimmer")).await;
+    let e = euer().await;
+    assert!(fragen(&e).contains(&"home_office.center".to_string()), "{e}");
+    setzen("home_office.center", json!("no")).await;
+    setzen("home_office.days", json!(230)).await;
+    let e = euer().await;
+    assert_eq!(zeile(&e, "zeile_67").as_deref(), Some("1260.00"), "{e}");
+    assert!(fragen(&e).is_empty(), "{e}");
+    let w = e["warnings"].as_array().unwrap();
+    assert!(
+        w.iter()
+            .any(|x| x["code"] == "tagespauschale_cap" && x["text"].as_str().unwrap().contains("120,00")),
+        "{e}"
+    );
+
+    setzen("car.business_use_percent", json!("70")).await;
+    let e = euer().await;
+    assert!(fragen(&e).contains(&"car.method".to_string()), "{e}");
+    for (k, w) in [
+        ("car.method", json!("one_percent")),
+        ("car.list_price", json!("40000.00")),
+        ("car.distance_km", json!(10)),
+        ("car.commute_days", json!(200)),
+        ("car.total_costs", json!("8000.00")),
+    ] {
+        setzen(k, w).await;
+    }
+    let e = euer().await;
+    assert_eq!(
+        ["zeile_20", "zeile_73", "zeile_74"].map(|k| zeile(&e, k)),
+        [Some("4800.00".into()), Some("1440.00".into()), Some("760.00".into())],
+        "{e}"
+    );
+    assert_eq!(
+        e["bericht"]["limited_expenses"]["car"]["private_use_month"], "400.00",
+        "{e}"
+    );
+
+    // Gifts: the recipient is required; Kunde B gets 60 Euro in the year, Kunde A 40 Euro.
+    let geschenk = |nr: &'static str, betrag: &'static str, an: Option<&'static str>| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/files", i.url))
+                .bearer_auth(&t)
+                .header("decuma-mandant", &m)
+                .header("content-type", "application/pdf")
+                .body(format!("%PDF-1.4\n% {nr}\n%%EOF\n").into_bytes())
+                .send()
+                .await
+                .unwrap();
+            let d: Value = r.json().await.unwrap();
+            let bel = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+            let mut e = json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "belegdaten": {
+                "belegart": "kleinbetragsrechnung", "aussteller": "Muster Laden", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+                "leistung": "Präsentkorb", "belegdatum": "2026-12-01", "leistungsdatum": "2026-12-01", "rechnung_erhalten_am": "2026-12-01",
+                "rows": [{ "category": "geschenk", "netto": betrag, "steuersatz": "0" }] } });
+            if let Some(a) = an {
+                e["gift"] = json!({ "recipient": a });
+            }
+            i.cmd(&t, &m, "buchung.record", e).await
+        }
+    };
+    let (s, r) = geschenk("G-0", "30.00", None).await;
+    assert_eq!(s, 422, "{r}");
+    for (nr, b, a) in [
+        ("G-1", "30.00", "Kunde B"),
+        ("G-2", "30.00", "Kunde B"),
+        ("G-3", "40.00", "Kunde A"),
+    ] {
+        let (s, r) = geschenk(nr, b, Some(a)).await;
+        assert_eq!(s, 200, "{r}");
+    }
+    let e = euer().await;
+    assert_eq!(
+        (zeile(&e, "zeile_63"), zeile(&e, "zeile_63_nicht_abziehbar")),
+        (Some("40.00".into()), Some("60.00".into())),
+        "{e}"
+    );
+}
+
 /// An unset Gewinnermittlung is asked with the proposal, never read as a balance sheet (kb
 /// jahresabschluss/euer-und-anlage-aveuer.md, "Wer die Einnahmenüberschussrechnung nutzen darf"):
 /// a Freiberufler gets the Rückfrage with the Einnahmenüberschussrechnung as proposal. The first

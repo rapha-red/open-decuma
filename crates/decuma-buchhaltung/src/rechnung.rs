@@ -2264,6 +2264,8 @@ async fn buchen_mit_beleg(
         text: Some(format!("Rechnung {nummer} an {}", kunde.name)),
         geschaeftspartner_id: Some(kunde.geschaeftspartner_id),
         bewirtung: None,
+        gift: None,
+        typical_work_clothing: None,
         gesellschafter_id: None,
         erstattet: None,
         prepaid_period: None,

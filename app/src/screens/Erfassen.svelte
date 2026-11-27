@@ -32,7 +32,7 @@
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
   // A Beleg not read yet leaves the Belegdatum empty: today would be a guess that looks like a reading.
-  const f = $state({ aussteller: '', belegdatum: belegId ? '' : heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '' })
+  const f = $state({ aussteller: '', belegdatum: belegId ? '' : heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '', geschenkAn: '', streu: false, berufskleidung: null as boolean | null })
   let zeilen = $state<Zeile[]>([leereZeile()])
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
@@ -97,6 +97,8 @@
         prepayment_for: belegId && f.anzahlung ? f.bestellt : undefined,
         deducted_on_invoice: cent(f.abgesetzt) ? dezimal(cent(f.abgesetzt)!) : undefined,
         prepaid_period: vorab,
+        gift: zeilen.some((z) => z.kategorie === 'geschenk') ? { recipient: f.geschenkAn.trim(), scatter_items: f.streu } : undefined,
+        typical_work_clothing: zeilen.some((z) => z.kategorie === 'kleidung') ? (f.berufskleidung ?? undefined) : undefined,
       }
       if (umsatzId) {
         const z = await command('bank_transaction.assign', { umsatz_id: umsatzId, erfassung }, { idempotencyKey: crypto.randomUUID() })
@@ -162,6 +164,16 @@
       {/if}
       <label class="field"><span>{t('beleg.feld.rechnungsnummer')}</span><input bind:value={f.rechnungsnummer} autocomplete="off" /></label>
       <Zeilen bind:zeilen {liste} id="erf" />
+      {#if zeilen.some((z) => z.kategorie === 'geschenk')}
+        <label class="field" data-testid="geschenk-empfaenger"><span title={t('erfassen.geschenk.empfaenger.tip')}>{t('erfassen.geschenk.empfaenger')}</span><input bind:value={f.geschenkAn} disabled={f.streu} required={!f.streu} autocomplete="off" /></label>
+        <label class="check"><input type="checkbox" bind:checked={f.streu} /><span>{t('erfassen.geschenk.streu')}</span></label>
+      {/if}
+      {#if zeilen.some((z) => z.kategorie === 'kleidung')}
+        <fieldset class="field" data-testid="berufskleidung"><legend>{t('erfassen.kleidung')}</legend>
+          <label class="check"><input type="radio" name="berufskleidung" checked={f.berufskleidung === true} onchange={() => (f.berufskleidung = true)} required /><span>{t('je.angabe.ja')}</span></label>
+          <label class="check"><input type="radio" name="berufskleidung" checked={f.berufskleidung === false} onchange={() => (f.berufskleidung = false)} /><span>{t('je.angabe.nein')}</span></label>
+        </fieldset>
+      {/if}
       <label class="check"><input type="checkbox" bind:checked={f.erstattung} /><span>{t('erfassen.erstattung')}</span></label>
       <p class="quiet">{t('erfassen.erstattung.zeile')}</p>
       <WieBezahlt bind:value={f.bezahlt} disabled={!!umsatzId} />

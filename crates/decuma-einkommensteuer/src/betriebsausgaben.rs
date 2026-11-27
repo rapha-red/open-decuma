@@ -73,6 +73,8 @@ pub struct HomeOffice {
     /// The share computed from the area instead: (area of the room, living area including the room,
     /// costs of the flat in the year), BMF Rn. 9.
     pub area: Option<(Decimal, Decimal, Decimal)>,
+    /// Actual costs of the period with Mittelpunkt when it covers part of the year only.
+    pub costs_center_period: Option<Decimal>,
     /// Costs of the flat paid privately and never booked (asked how to declare them).
     pub private_unbooked_costs: Decimal,
     /// Recorded days with the work mostly at home and no erste Tätigkeitsstätte visited, in the
@@ -199,6 +201,11 @@ pub fn home_office(p: &Parameter, h: &HomeOffice) -> Result<HomeOfficeResult, Re
                     r.room_deductible = Some(cent(jp * dec(i64::from(12 - ohne)) / dec(12)));
                     r.room_not_deductible = Some(kosten);
                 }
+                Some(HomeOfficeChoice::ActualCosts) if ohne > 0 && h.costs_center_period.is_some() => {
+                    let k = h.costs_center_period.unwrap_or(Z).min(kosten);
+                    r.room_deductible = Some(k);
+                    r.room_not_deductible = Some(kosten - k);
+                }
                 Some(HomeOfficeChoice::ActualCosts) if ohne > 0 => r.questions.push(rueckfrage(
                     "home_office_costs_part_year",
                     "Das Arbeitszimmer ist nur für einen Teil des Jahres der Mittelpunkt: Gib die Kosten dieses Zeitraums an.",
@@ -291,6 +298,8 @@ pub struct Car {
     /// Gross list price at first registration, with Umsatzsteuer.
     pub list_price: Decimal,
     pub special_equipment: Decimal,
+    /// The list price used, stated by the person where the fraction is not computed.
+    pub list_price_used: Option<Decimal>,
     pub co2_g_per_km: Option<Decimal>,
     pub electric_range_km: Option<Decimal>,
     /// Full months in the Betriebsvermögen in the year; None: from the acquisition date.
@@ -533,15 +542,28 @@ pub fn car(p: &Parameter, c: &Car) -> Result<CarResult, Refused> {
             }
         };
         r.months = monate;
-        let (f, label) = match bruchteil(p, c)? {
-            Ok(x) => x,
-            Err(o) => {
-                r.questions.push(o);
-                return Ok(r);
+        if c.list_price.is_zero() && c.list_price_used.is_none() {
+            r.questions.push(rueckfrage(
+                "car_list_price",
+                "Gib den inländischen Bruttolistenpreis bei Erstzulassung samt Sonderausstattung an.",
+                "State the gross list price at first registration in Germany, with special equipment.",
+            ));
+            return Ok(r);
+        }
+        let lp = match c.list_price_used {
+            Some(x) => hunderter(x, k("listenpreis_runden_auf")?),
+            None => {
+                let (f, label) = match bruchteil(p, c)? {
+                    Ok(x) => x,
+                    Err(o) => {
+                        r.questions.push(o);
+                        return Ok(r);
+                    }
+                };
+                r.fraction = Some(label);
+                hunderter((c.list_price + c.special_equipment) * f, k("listenpreis_runden_auf")?)
             }
         };
-        r.fraction = Some(label);
-        let lp = hunderter((c.list_price + c.special_equipment) * f, k("listenpreis_runden_auf")?);
         r.list_price_used = Some(lp);
         let monat = cent(lp * k("privatnutzung_monat")?);
         r.private_use_month = Some(monat);
@@ -858,4 +880,34 @@ pub fn flat_rate_expenses(
         FlatRateActivity::SideActivity => cent(einnahmen * b("neben_satz")?).min(b("neben_hoechstens")?),
         FlatRateActivity::Kindertagespflege => dec(kind_monate) * b("kindertagespflege_monat")?,
     })
+}
+
+/// The cap of the Tagespauschale applies once per person (BMF vom 15.08.2023 Rn. 29, 36): what an
+/// employment or another Betrieb already claims is not available again; the rest above the cap is
+/// shown as not deductible.
+#[test]
+fn the_cap_is_applied_once_per_person() {
+    let mut e = vec![];
+    for f in [
+        "einkommensteuer-veranlagung-2026-01-01.toml",
+        "einkommensteuer-betriebsausgaben-2025-01-01.toml",
+    ] {
+        let pfad = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../regelwerk")
+            .join(f);
+        let t: toml::Table = std::fs::read_to_string(pfad).unwrap().parse().unwrap();
+        e.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
+    }
+    let p = Parameter::aus_inhalt(2026, &serde_json::Value::Array(e));
+    let h = HomeOffice {
+        year: 2026,
+        days: 150,
+        claimed_elsewhere: Decimal::from(600),
+        ..Default::default()
+    };
+    let r = home_office(&p, &h).unwrap();
+    assert_eq!(
+        (r.tagespauschale, r.tagespauschale_not_deductible, r.days_not_deductible),
+        (Some(Decimal::from(660)), Decimal::from(240), 40)
+    );
 }

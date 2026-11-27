@@ -163,6 +163,9 @@ pub struct Ergebnis {
     pub umsatzsteuer_effekt: Betrag,
     /// Payments of the year on a Konto without a line (a loan, a transfer): asked, never counted.
     pub offen: Vec<(NaiveDate, Betrag)>,
+    /// The column "nicht abziehbar" of Zeilen 63 to 68; it does not reduce the profit.
+    #[serde(rename = "not_deductible")]
+    pub nicht_abziehbar: BTreeMap<u32, Betrag>,
 }
 
 /// Lines 23 (income), 76 (expenses) and 98 (profit; the adjustments of lines 77 to 97 are not
@@ -200,7 +203,9 @@ pub fn berechnen(jahr: i32, posten: &[Posten], weitere: &[(u32, Betrag)]) -> Erg
     e.zeilen = zeilen;
     let summe = |r: std::ops::RangeInclusive<u32>| e.zeilen.range(r).map(|(_, b)| *b).sum::<Betrag>();
     let einnahmen = summe(12..=22);
-    let ausgaben = summe(24..=75);
+    // Zeile 73 is deducted from the expenses (Anleitung zur Anlage EÜR 2026, Zeilen 69 bis 74).
+    let g73 = e.zeilen.get(&73).copied().unwrap_or_default();
+    let ausgaben = summe(24..=75) - g73 - g73;
     let g = |z| e.zeilen.get(&z).copied().unwrap_or_default();
     e.umsatzsteuer_effekt = g(17) + g(18) - g(58) - g(59);
     e.zeilen.insert(23, einnahmen);

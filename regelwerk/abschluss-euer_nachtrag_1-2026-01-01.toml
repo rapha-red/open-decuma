@@ -1,0 +1,37 @@
+# Nachtrag to `abschluss euer` 2026 (issue #213): the Konten of limited Betriebsausgaben. Gifts
+# (SKR04 6610, kb accounting/konten-je-funktion-skr03-skr04.md) feed Zeile 63, split per recipient
+# into "abziehbar" and "nicht abziehbar" (§ 4 Abs. 5 Satz 1 Nr. 1 EStG, the Freigrenze of rule data
+# `einkommensteuer betriebsausgaben`); the Gewerbesteuer (SKR04 7610) is no Betriebsausgabe and stands
+# in Zeile 68 "nicht abziehbar" (§ 4 Abs. 5b EStG). Every Konto the person assigns to Zeile 68 counts
+# there as not deductible, a Konto of Zeile 66 as room costs of the home office (kb
+# einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md and arbeitszimmer-und-tagespauschale.md,
+# Anlage EÜR 2026).
+art = "abschluss"
+kennung = "euer_nachtrag_1"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # line numbers of the Anlage EÜR 2026 and the Konten through the kb documents named above
+zweite_ableitung = true # catalog cases est-ba-001 to est-ba-005 and est-ba-009
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.6610"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6610"
+zeile = 63
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 63 (Geschenke); § 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG; Konto Geschenke"
+
+[[eintrag]]
+schluessel = "skr04.7610"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "7610"
+zeile = 68
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 68 (Gewerbesteuer, Spalte nicht abziehbar); § 4 Abs. 5b EStG"

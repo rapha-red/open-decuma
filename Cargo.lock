@@ -800,6 +800,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-einkommensteuer",
  "decuma-mandant",
  "decuma-meldung",
  "decuma-regelwerk",

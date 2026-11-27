@@ -395,6 +395,14 @@ pub struct Erfassung {
     /// Satz 2 und 3 EStG); stored with the Buchung.
     #[serde(default)]
     pub bewirtung: Option<Bewirtung>,
+    /// A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
+    /// together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+    #[serde(default)]
+    pub gift: Option<GiftCapture>,
+    /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
+    /// that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+    #[serde(default)]
+    pub typical_work_clothing: Option<bool>,
     /// Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to "Wird
     /// der Betrag erstattet?" (false: Einlage; true is refused).
     #[serde(default)]
@@ -439,6 +447,15 @@ pub struct Erfassung {
 pub struct Bewirtung {
     pub anlass: String,
     pub teilnehmer: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GiftCapture {
+    #[serde(default)]
+    pub recipient: String,
+    #[serde(default)]
+    pub scatter_items: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1007,6 +1024,7 @@ pub(crate) async fn erfassen(
         if z.kategorie.as_deref() == Some("bewirtung") {
             bewirtung_aufteilen(&e, &mut a.zeilen, plan.konto_der_regel("6644")?)?;
         }
+        begrenzt_pruefen(&e, z.kategorie.as_deref())?;
         if let Some((_, konto)) = anlage {
             // kb hardware-gwg-nutzungsdauer.md, "Konten und Buchung": the stock Konto of the treatment;
             // an activated asset the Konto of its kind (anlagenverzeichnis-und-afa.md).
@@ -2574,6 +2592,37 @@ fn mitbenutzung_aufteilen(zeilen: &mut Vec<Zeile>, m: crate::ausgaben::Mitbenutz
                 zeilen.push(x);
             }
         }
+    }
+}
+
+/// Gifts and clothing (kb einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, "Folgen für die
+/// Software"): a gift names its recipient or is marked as give-aways booked together (§ 4 Abs. 7 EStG,
+/// R 4.11 Abs. 2 EStR); clothing books only as typical work clothing, civil clothing is private
+/// (§ 12 Nr. 1 EStG, H 12.1 EStH).
+fn begrenzt_pruefen(e: &Erfassung, kategorie: Option<&str>) -> Result<(), Error> {
+    match kategorie {
+        Some("geschenk") if !e.gift.as_ref().is_some_and(|g| !g.recipient.trim().is_empty() || g.scatter_items) => Err(validation(
+            "a gift needs its recipient (gift: recipient), or the mark of low-value give-aways booked together (gift: scatter_items)",
+            "Ein Geschenk braucht seinen Empfänger (gift: recipient) oder die Kennzeichnung geringwertiger Streuartikel als Sammelbuchung (gift: scatter_items).",
+        )
+        .next("Enter the recipient; a gift without a recipient is not deductible.")
+        .next_de("Trag den Empfänger ein; ein Geschenk ohne Empfänger ist nicht abziehbar.")),
+        Some("kleidung") => match e.typical_work_clothing {
+            Some(true) => Ok(()),
+            Some(false) => Err(validation(
+                "civil clothing is a private expense, even when worn only at work (§ 12 Nr. 1 EStG)",
+                "Bürgerliche Kleidung ist privat, auch wenn du sie nur bei der Arbeit trägst (§ 12 Nr. 1 EStG).",
+            )
+            .next("Close the Vorgang with grund privat; paid from the business account it is an Entnahme.")
+            .next_de("Erledige den Vorgang mit grund privat; vom Geschäftskonto gezahlt ist es eine Entnahme.")),
+            None => Err(validation(
+                "state whether it is typical work clothing that cannot be worn privately (typical_work_clothing)",
+                "Gib an, ob es typische Berufskleidung ist, die nicht auch privat getragen werden kann (typical_work_clothing).",
+            )
+            .next("Answer typical_work_clothing with true or false.")
+            .next_de("typical_work_clothing mit true oder false beantworten")),
+        },
+        _ => Ok(()),
     }
 }
 

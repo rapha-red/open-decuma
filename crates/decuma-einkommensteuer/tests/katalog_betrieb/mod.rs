@@ -116,6 +116,7 @@ fn home_office_aus(g: &Value, jahr: i32) -> HomeOffice {
                 d(&g["wohnungskosten_jahr"]),
             )
         }),
+        costs_center_period: None,
         private_unbooked_costs: d(&g["anteilige_wohnungskosten_privat_gezahlt"]),
         days: i(&g["aufgezeichnete_tage_ueberwiegend_zu_hause"])
             + i(&g["aufgezeichnete_tage_ueberwiegend_zu_hause_bis_2026_05_31"])
@@ -236,6 +237,7 @@ fn car_aus(g: &Value, f: &Value, jahr: i32) -> Car {
         acquired: tag(&f["anschaffung"]).or(tag(&f["zugang"])),
         list_price: d(&f["bruttolistenpreis"]) + d(&f["listenpreis_ohne_sonderausstattung"]),
         special_equipment: d(&f["sonderausstattung"]),
+        list_price_used: None,
         co2_g_per_km: f["co2_g_je_km"].as_i64().map(Decimal::from),
         electric_range_km: f["elektrische_reichweite_km"].as_i64().map(Decimal::from),
         months: f["monate_im_betriebsvermoegen"].as_u64().map(|m| m as u32),

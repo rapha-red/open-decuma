@@ -6,7 +6,7 @@
   // table. The Umsatzsteuererklärung adds the Abstimmung with the Voranmeldungen.
   import { t, datum } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
-  import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, JANEIN, type Sicht } from '../lib/jahr'
+  import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, JANEIN, auswahl, type Sicht } from '../lib/jahr'
   import { zustandText, zustandKlasse } from '../lib/steuern'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
@@ -91,6 +91,8 @@
     }
   }
 
+  /** Home office or car: the first question shown before anything is recorded. */
+  let weitere = $state<'' | 'home' | 'car'>('')
   // An Angabe: an amount or a value; a yes/no question as two buttons.
   let eingaben = $state<Record<string, { wert: string; grund: string }>>({})
   let busy = $state(false)
@@ -105,6 +107,7 @@
     try {
       await angabeSetzen(j.art, j.jahr, k, wert, feld(k).grund.trim() || t('je.angabe.standard'))
       delete eingaben[k]
+      weitere = ''
       await laden()
     } catch (e) {
       error = e
@@ -158,6 +161,16 @@
                 <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, true)}>{t('je.angabe.ja')}</button>
                 <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, false)}>{t('je.angabe.nein')}</button>
               </div>
+            {:else if auswahl(q.schluessel)}
+              <div class="actions left wrap">
+                {#each auswahl(q.schluessel) ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
+              </div>
+              {#if q.schluessel.startsWith('home_office.center')}
+                <div class="felder">
+                  <label class="field"><span>{t('je.wahl.oder')}</span><input type="date" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} /></label>
+                  <button class="btn" disabled={busy || !feld(q.schluessel).wert}>{t('je.angabe.setzen')}</button>
+                </div>
+              {/if}
             {:else if q.schluessel === 'beteiligungen'}
               <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, [])}>{t('je.angabe.keine')}</button></div>
               <p class="small quiet">{t('je.angabe.liste')}</p>
@@ -170,6 +183,27 @@
             {/if}
           </form>
         {/each}
+      </section>
+    {/if}
+
+    {#if j.art === 'euer' && !blockiert && m.zustand !== 'uebermittelt'}
+      <section class="block" data-testid="euer-weitere">
+        <h3 class="label">{t('je.euer.weitere')}</h3>
+        <p class="small quiet">{t('je.euer.weitere.text')}</p>
+        <div class="actions left wrap">
+          <button type="button" class="btn" aria-pressed={weitere === 'home'} onclick={() => (weitere = 'home')}>{t('je.euer.homeoffice')}</button>
+          <button type="button" class="btn" aria-pressed={weitere === 'car'} onclick={() => (weitere = 'car')}>{t('je.euer.auto')}</button>
+        </div>
+        {#if weitere === 'home'}
+          <div class="actions left wrap" data-testid="home-office-room">
+            {#each auswahl('home_office.room') ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen('home_office.room', w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
+          </div>
+        {:else if weitere === 'car'}
+          <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen('car.business_use_percent', feld('car.business_use_percent').wert.trim()))}>
+            <label class="field"><span>{t('je.euer.nutzung')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld('car.business_use_percent').wert} oninput={(e) => eintragen('car.business_use_percent', 'wert', e.currentTarget.value)} required /></label>
+            <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+          </form>
+        {/if}
       </section>
     {/if}
 

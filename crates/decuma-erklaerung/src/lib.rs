@@ -11,6 +11,7 @@ pub mod eroeffnung;
 pub mod ertrag_befehle;
 pub mod ertragsteuer;
 pub mod euer;
+pub mod euer_abzug;
 pub mod euer_befehle;
 pub mod fristen;
 pub mod jahr_meldung;
