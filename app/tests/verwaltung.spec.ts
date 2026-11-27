@@ -175,10 +175,18 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   await expect(page.getByText('Inhalt prüfen und freigeben')).toBeVisible()
   // D-300 without a transmission way: the person sends the Fragebogen in Mein ELSTER
   await expect(page.getByTestId('fb-weg')).toContainText('Übertrage die Angaben und sende ab.')
-  // the Eröffnungsbilanz: shown once booked, as PDF and as E-Bilanz file
+  // the Eröffnungsbilanz: booked from the form (founding document uploaded there), shown as PDF and E-Bilanz file
   await expect(page.getByTestId('eroeffnungsbilanz-keine')).toBeVisible()
-  const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  ok(await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', seite: 'soll', amount: '25000.00' }, { konto: '2900', seite: 'haben', amount: '25000.00' }] }, h))
+  const eb = page.getByTestId('eb-form')
+  await eb.getByLabel('Stichtag').fill('2027-01-04')
+  await eb.getByLabel('oder hochladen').setInputFiles({ name: 'gruendung.pdf', mimeType: 'application/pdf', buffer: pdf() })
+  await eb.getByLabel('Konto').nth(0).fill('1800')
+  await eb.getByLabel('Betrag').nth(0).fill('25000,00')
+  await eb.getByLabel('Konto').nth(1).fill('2900')
+  await expect(eb.getByRole('button', { name: 'Eröffnungsbilanz buchen' })).toBeDisabled()
+  await eb.getByLabel('Betrag').nth(1).fill('25000,00')
+  await eb.getByRole('button', { name: 'Eröffnungsbilanz buchen' }).click()
+  await expect(page.getByTestId('eb-pdf')).toBeVisible()
   // without a Steuernummer no file yet: the refusal stands beside the button (ja-ebilanz-040)
   await page.reload()
   await page.getByTestId('eb-xbrl').click()

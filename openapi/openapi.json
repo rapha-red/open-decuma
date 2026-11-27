@@ -29170,6 +29170,10 @@
           "file": {
             "$ref": "#/components/schemas/PayrollDocumentFile"
           },
+          "incomplete": {
+            "description": "An Entgeltbescheinigung lacking an item of § 1 EBV: kept as stored, not to be handed out\n(entgeltbescheinigung.get refuses it with the next step).",
+            "type": "boolean"
+          },
           "kind": {
             "description": "entgeltbescheinigung or lohnkonto.",
             "type": "string"
@@ -29204,6 +29208,7 @@
           "period",
           "run_month",
           "replaced",
+          "incomplete",
           "file"
         ],
         "type": "object"
@@ -38983,7 +38988,7 @@
             "$ref": "#/components/schemas/EingangSchritt"
           },
           "quelle": {
-            "description": "How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).",
+            "description": "How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or\nwebhook), created (made in Decuma itself, such as an issued Rechnung).",
             "type": [
               "string",
               "null"

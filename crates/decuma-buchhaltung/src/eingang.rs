@@ -1300,14 +1300,6 @@ type VorgangRow = (
     Option<Betrag>,
 );
 
-/// The gross amount of the booked Vorgang `v` where its Belegdaten carry none (lines typed net):
-/// the lines of its first standing Buchung without a tax role are the Gegenkonto, the amount owed
-/// or paid (also under reverse charge); a Buchung without roles counts its Soll side.
-const GEBUCHT_BRUTTO: &str = "case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
-      else sum(z.betrag) filter (where z.seite = 'soll') end
-    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
-      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1)";
-
 impl Felder {
     /// The gross amount: as read for the whole Beleg, else the sum of its lines.
     pub(crate) fn brutto_gesamt(&self) -> Option<Betrag> {
@@ -1350,7 +1342,7 @@ fn rang(zustand: &str) -> u8 {
 }
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
-    let rows: Vec<VorgangRow> = sqlx::query_as(&format!(
+    let rows: Vec<VorgangRow> = sqlx::query_as(
         "select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
            (select array_agg(b.id order by b.nummer) from beleg b where b.vorgang_id = v.id),
            (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
@@ -1364,9 +1356,15 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 when e.kanal = 'datei_import' then 'bank' else 'api' end
               from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
            coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'),
-           (select {GEBUCHT_BRUTTO})
-         from vorgang v order by v.erstellt_am desc, v.id"
-    ))
+           -- The gross amount where the Belegdaten carry none (lines typed net): the lines of the first
+           -- standing Buchung without a tax role are the Gegenkonto, the amount owed or paid (also under
+           -- reverse charge); a Buchung without roles counts its Soll side.
+           (select case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
+      else sum(z.betrag) filter (where z.seite = 'soll') end
+    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
+      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1))
+         from vorgang v order by v.erstellt_am desc, v.id",
+    )
     .fetch_all(ctx.db())
     .await?;
     let s = ctx.sprache;
