@@ -747,7 +747,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Rechnungsangaben festgelegt",
     ),
     (
-        "invoice_details.set_bank_and_tax_ids",
+        "invoice_details.set_sender_identity",
         "Bank details and tax numbers of the invoices set",
         "Bankverbindung und Steuernummern der Rechnungen festgelegt",
     ),

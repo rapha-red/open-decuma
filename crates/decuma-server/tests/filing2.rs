@@ -173,7 +173,14 @@ impl I {
             &t,
             &m,
             "invoice_details.set",
-            json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com" } }),
+            json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt" } }),
+        )
+        .await;
+        self.ok(
+            &t,
+            &m,
+            "invoice_details.set_sender_identity",
+            json!({ "email": "rechnung@example.com" }),
         )
         .await;
         (t, m)

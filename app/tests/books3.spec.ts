@@ -43,7 +43,8 @@ async function mandant(page: Page) {
   const h: H = { 'Decuma-Mandant': mandant! }
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt', email: 'rechnung@example.com' } }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' } }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set_sender_identity', { email: 'rechnung@example.com' }, h))
   return { email, h }
 }
 const KUNDE = { roles: ['kunde'], name: 'Beispiel AG', street: 'Beispielweg 2', postal_code: '54321', city: 'Beispielstadt', kundenart: 'unternehmer', email_invoice: 'buchhaltung@example.com' }

@@ -1373,25 +1373,10 @@
       },
       "AbsenderEingabe": {
         "additionalProperties": false,
-        "description": "The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax\nnumbers, which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them.",
+        "description": "The sender of invoice_details.set: the fields of [`Absender`] but the bank details, tax\nnumbers, register entry and e-mail (the Reply-To of a sent Rechnung), which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them.",
         "properties": {
           "city": {
             "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "email": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "handelsregister": {
-            "default": null,
-            "description": "Register court and number (\"Amtsgericht Musterstadt HRB 12345\"): BT-30 of an e-invoice.",
             "type": [
               "string",
               "null"
@@ -2656,7 +2641,7 @@
               }
             ],
             "default": null,
-            "description": "Merged field by field: fields left out stay. The bank details and tax numbers of the sender\nare set with invoice_details.set_bank_and_tax_ids."
+            "description": "Merged field by field: fields left out stay. The bank details and tax numbers of the sender\nare set with invoice_details.set_sender_identity."
           },
           "zahlungsziel_tage": {
             "default": null,
@@ -5611,7 +5596,7 @@
       },
       "BankUndSteuerSetzen": {
         "additionalProperties": false,
-        "description": "The bank details and tax numbers of the sender of the Rechnungen of a Betrieb.",
+        "description": "Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and\nthe e-mail answers go to.",
         "properties": {
           "betrieb_id": {
             "default": null,
@@ -5623,6 +5608,22 @@
           },
           "bic": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "default": null,
+            "description": "The address replies to a sent Rechnung or Mahnung go to (Reply-To); also BT-43.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handelsregister": {
+            "default": null,
+            "description": "Register court and number (\"Amtsgericht Musterstadt HRB 12345\"): BT-30 of an e-invoice.",
             "type": [
               "string",
               "null"
@@ -51609,7 +51610,7 @@
           "dunning"
         ],
         "x-decuma": {
-          "approvalClass": "ledger_write",
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -57063,9 +57064,9 @@
         }
       }
     },
-    "/v1/commands/invoice_details.set_bank_and_tax_ids": {
+    "/v1/commands/invoice_details.set_sender_identity": {
       "post": {
-        "operationId": "invoice_details.set_bank_and_tax_ids",
+        "operationId": "invoice_details.set_sender_identity",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -57128,7 +57129,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay.",
+        "summary": "Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay. Administration: the IBAN is where customers pay, the e-mail where they answer.",
         "tags": [
           "invoice_details"
         ],

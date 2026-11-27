@@ -215,7 +215,9 @@ pub struct Einstellen;
 impl Command for Einstellen {
     const NAME: &'static str = "dunning.configure";
     const DESCRIPTION: &'static str = "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.";
-    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    // Administration (security review of api-fix): it sets what the installation later mails
+    // customers by itself, with its text and Reply-To.
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = MahnEinstellungen;
     type Output = Mahnwesen;
     async fn handle(e: MahnEinstellungen, ctx: &mut Ctx) -> Result<Mahnwesen, Error> {

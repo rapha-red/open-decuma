@@ -702,6 +702,13 @@ pub struct Entry {
     run: Run,
 }
 
+impl Entry {
+    /// Reads `payload` as this entry's payload, without running it (guards and dry runs).
+    pub fn payload_lesen(&self, payload: &Value) -> Result<(), Error> {
+        (self.validate)(payload)
+    }
+}
+
 /// The refusal for a payload serde cannot read, with a German sentence generated from the shape of the
 /// message (never one per message); used by every surface for every payload.
 pub fn aus_serde(e: serde_json::Error) -> Error {
@@ -1007,6 +1014,7 @@ impl Ctx {
                     .de(format!("Diesen Befehl gibt es nicht: {name}"))
             })?;
         (entry.validate)(&payload)?;
+        run_by_pruefen(entry, &self.actor)?;
         if entry.human_inhaber_only {
             return Err(Error::new(
                 Code::NotAllowed,
@@ -1609,6 +1617,28 @@ async fn datei_anfuegen(
     Ok(v)
 }
 
+/// Who executes it whatever the policy says (RUN_BY), enforced for every policy and surface and
+/// inside another Command, not only in the handlers (security review of api-fix).
+fn run_by_pruefen(entry: &Entry, actor: &Actor) -> Result<(), Error> {
+    if entry.run_by.admits(actor) {
+        return Ok(());
+    }
+    Err(match entry.run_by {
+        RunBy::Person => Error::new(
+            Code::NeedsHuman,
+            format!("{} needs a person of the Mandant", entry.name),
+        )
+        .de("Das braucht einen Menschen des Mandanten.")
+        .next("A person of the Mandant does it in the app.")
+        .next_de("Ein Mensch des Mandanten erledigt das in der App."),
+        _ => Error::new(
+            Code::NotAllowed,
+            format!("{} is run by the installation only", entry.name),
+        )
+        .de("Das führt nur die Installation selbst aus."),
+    })
+}
+
 /// Steps 3 and 4 of execution for a Command: the mark "human Inhaber only", the second factor,
 /// the Freigaberichtlinie's refusal, then validate, then its decision, and the Begründung an Agent owes for every write. Shared by
 /// [`Executor::execute`] and the dry run `command.check`, so both always answer alike.
@@ -1638,24 +1668,7 @@ pub(crate) async fn pruefen(
     {
         return Err(zweiter_faktor_fehlt(entry));
     }
-    // Who executes it whatever the policy says (RUN_BY), enforced here for every policy and
-    // surface, not only in the handlers (security review of api-fix).
-    if !entry.run_by.admits(&call.actor) {
-        return Err(match entry.run_by {
-            RunBy::Person => Error::new(
-                Code::NeedsHuman,
-                format!("{} needs a person of the Mandant", entry.name),
-            )
-            .de("Das braucht einen Menschen des Mandanten.")
-            .next("A person of the Mandant does it in the app.")
-            .next_de("Ein Mensch des Mandanten erledigt das in der App."),
-            _ => Error::new(
-                Code::NotAllowed,
-                format!("{} is run by the installation only", entry.name),
-            )
-            .de("Das führt nur die Installation selbst aus."),
-        });
-    }
+    run_by_pruefen(entry, &call.actor)?;
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy

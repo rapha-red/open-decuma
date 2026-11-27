@@ -2861,7 +2861,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/commands/invoice_details.set_bank_and_tax_ids": {
+    "/v1/commands/invoice_details.set_sender_identity": {
         parameters: {
             query?: never;
             header?: never;
@@ -2870,8 +2870,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay. */
-        post: operations["invoice_details.set_bank_and_tax_ids"];
+        /** Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay. Administration: the IBAN is where customers pay, the e-mail where they answer. */
+        post: operations["invoice_details.set_sender_identity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9028,20 +9028,13 @@ export interface components {
             ust_idnr?: string | null;
         };
         /**
-         * @description The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax
-         *     numbers, which are administration (security review of api-fix: an invoice's IBAN is where the
+         * @description The sender of invoice_details.set: the fields of [`Absender`] but the bank details, tax
+         *     numbers, register entry and e-mail (the Reply-To of a sent Rechnung), which are administration (security review of api-fix: an invoice's IBAN is where the
          *     customer pays). Sent anyway, they are refused with the Command that takes them.
          */
         AbsenderEingabe: {
             /** @default null */
             city?: string | null;
-            /** @default null */
-            email?: string | null;
-            /**
-             * @description Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
-             * @default null
-             */
-            handelsregister?: string | null;
             /** @default null */
             land?: string | null;
             /** @default null */
@@ -9488,7 +9481,7 @@ export interface components {
             sample?: string | null;
             /**
              * @description Merged field by field: fields left out stay. The bank details and tax numbers of the sender
-             *     are set with invoice_details.set_bank_and_tax_ids.
+             *     are set with invoice_details.set_sender_identity.
              * @default null
              */
             sender?: components["schemas"]["AbsenderEingabe"] | null;
@@ -10445,7 +10438,10 @@ export interface components {
             amount: string | number;
             bankreferenz?: string | null;
         };
-        /** @description The bank details and tax numbers of the sender of the Rechnungen of a Betrieb. */
+        /**
+         * @description Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
+         *     the e-mail answers go to.
+         */
         BankUndSteuerSetzen: {
             /**
              * Format: uuid
@@ -10454,6 +10450,16 @@ export interface components {
             betrieb_id?: string | null;
             /** @default null */
             bic?: string | null;
+            /**
+             * @description The address replies to a sent Rechnung or Mahnung go to (Reply-To); also BT-43.
+             * @default null
+             */
+            email?: string | null;
+            /**
+             * @description Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+             * @default null
+             */
+            handelsregister?: string | null;
             /**
              * @description The account customers pay to (BT-84).
              * @default null
@@ -29804,7 +29810,7 @@ export interface operations {
             };
         };
     };
-    "invoice_details.set_bank_and_tax_ids": {
+    "invoice_details.set_sender_identity": {
         parameters: {
             query?: never;
             header?: {

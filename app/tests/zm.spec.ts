@@ -31,7 +31,8 @@ async function zmMandant(page: Page) {
   const h = { 'Decuma-Mandant': mandant! }
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-10-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false }, h))
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
-  ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt', email: 'rechnung@example.com' } }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' } }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set_sender_identity', { email: 'rechnung@example.com' }, h))
   for (const [land, id, tag, netto] of [['FR', FR, '2026-10-15', '9100.00'], ['FR', FR, '2026-12-01', '3300.00'], ['NL', NL, '2026-11-05', '16600.00']]) {
     const k = await api(page.request, 'commands', 'business_partner.create', { roles: ['kunde'], name: `Kunde ${land} ${tag}`, street: 'Beispielweg 2', postal_code: '54321', city: 'Beispielstadt', land, sitz: 'eu', kundenart: 'unternehmer', ust_idnr: id, email_invoice: 'buchhaltung@example.com' }, h)
     ok(k)
