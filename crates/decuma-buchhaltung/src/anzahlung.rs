@@ -529,9 +529,9 @@ pub(crate) async fn verrechnungen(ctx: &mut Ctx, posten: Uuid) -> Result<Vec<Uui
 /// belong to it (kb Abschnitt 5, Regel 4)?
 pub(crate) const ZUGEHOERIG: &str = "anzahlung_zugehoerig";
 
+// Internal: kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung, welches Konto"
 /// What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-/// on until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung,
-/// welches Konto"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+/// on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PrepaymentFor {

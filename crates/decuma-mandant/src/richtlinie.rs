@@ -121,9 +121,9 @@ fn not_found() -> Error {
     Error::new(Code::NotFound, "no such Mandant or Account").de("Diesen Mandanten oder Account gibt es nicht.")
 }
 
-/// The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
-/// and working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;
-/// "Nur lesen" switches it off.
+// Internal: ADR 0030, prototype version 10 "team right Verwalten"
+/// The rights of a team member. Seeing and working on the books (Belege, Buchungen, Rechnungen,
+/// exports) is always part of a Zugriff; "Nur lesen" switches it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rechte {
@@ -214,6 +214,12 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
         return r;
     }
     match entry.freigabeklasse {
+        // Preparing an Einreichung is administration; its release and "eingereicht am" the Freigabe.
+        Some(Freigabeklasse::Einreichung)
+            if !(entry.name.ends_with(".release") || entry.name.ends_with(".mark_as_submitted")) =>
+        {
+            r.push("verwalten")
+        }
         Some(Freigabeklasse::Filing | Freigabeklasse::Einreichung) => r.push("freigabe"),
         Some(Freigabeklasse::Administration) => r.push("verwalten"),
         Some(_) => r.push("bearbeiten"),

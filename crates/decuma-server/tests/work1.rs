@@ -2300,7 +2300,7 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
             &t,
             &m,
             "api_key.create",
-            json!({ "name": "Alles", "approval_classes": ["ledger_write", "external_communication"] }),
+            json!({ "name": "Alles", "approval_classes": ["ledger_write", "external_communication", "administration"] }),
         )
         .await,
     );

@@ -214,7 +214,8 @@ pub enum Belegart {
     Vertrag,
     Sonstiges,
     Eigenbeleg,
-    /// A bank statement file or an API delivery of Bankumsätze (Books 2).
+    // Internal: Books 2
+    /// A bank statement file or an API delivery of Bankumsätze.
     Kontoauszug,
     // The kinds of a household's Belege (Privat 1); `sonstiges` holds the further ones.
     Lohnsteuerbescheinigung,
@@ -298,8 +299,9 @@ pub struct Felder {
     pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
-    /// A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
-    /// "4", "22a", ...).
+    // Internal: Privat 1
+    /// A Lohnsteuerbescheinigung: the amounts by their number on the printout ("3", "4", "22a",
+    /// ...).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
 }
@@ -1125,8 +1127,9 @@ pub struct Vorschlag {
     #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub erfassung: Erfassung,
-    /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
-    /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
+    // Internal: decision port, ADR 0045
+    /// Where the Kategorie of each line came from (decision port); `grund` is written from it in
+    /// the reader's language. Empty for a Vorschlag from the reading alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde(rename = "origin")]
     pub herkunft: Vec<Herkunft>,
@@ -1631,8 +1634,9 @@ pub struct Rueckfrage {
     pub waehrung: Option<String>,
     #[serde(rename = "month")]
     pub monat: Option<String>,
-    /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
-    /// 0045) with its reason in the reader's language; it takes effect only when the person
+    // Internal: the decision port of ADR 0045.
+    /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes
+    /// with its reason in the reader's language; it takes effect only when the person
     /// answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "proposal")]
@@ -1765,7 +1769,8 @@ pub struct Vorgang {
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     pub umsatz_id: Option<Uuid>,
-    /// The conversion of its current Buchung from a foreign currency (Books 4), else null.
+    // Internal: Books 4
+    /// The conversion of its current Buchung from a foreign currency, else null.
     pub umrechnung: Option<Value>,
     /// What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the
     /// Bankumsatz it asks about; null while nothing is known (an unread Beleg).
@@ -2166,7 +2171,7 @@ pub struct ErledigenPayload {
     #[serde(default)]
     #[serde(rename = "reason")]
     pub grund: Option<Grund>,
-    /// Required with grund sonstiges.
+    /// Required with reason sonstiges.
     #[serde(default)]
     #[serde(rename = "note")]
     pub notiz: Option<String>,
@@ -2232,10 +2237,10 @@ impl Command for OhneBuchungErledigen {
         betrieb(ctx, None).await?;
         let Some(grund) = p.grund else {
             return Err(validation(
-                "say why the Vorgang is closed without a Buchung (grund)",
-                "Sag, warum der Vorgang ohne Buchung erledigt wird (grund).",
+                "say why the Vorgang is closed without a Buchung (reason)",
+                "Sag, warum der Vorgang ohne Buchung erledigt wird (reason).",
             )
-            .next("Give grund: kein_geschaeftsvorfall, privat, doppelt, kein_beleg or sonstiges with a notiz.")
+            .next("Give reason: kein_geschaeftsvorfall, privat, doppelt, kein_beleg or sonstiges with a note.")
             .next_de(
                 "Gib einen Grund an: kein_geschaeftsvorfall, privat, doppelt, kein_beleg oder sonstiges mit Notiz.",
             ));
@@ -2243,7 +2248,7 @@ impl Command for OhneBuchungErledigen {
         let notiz = p.notiz.as_deref().map(str::trim).filter(|n| !n.is_empty());
         if grund == Grund::Sonstiges && notiz.is_none() {
             return Err(validation(
-                "with grund sonstiges, a notiz says why",
+                "with reason sonstiges, a note says why",
                 "Beim Grund sonstiges sagt eine Notiz, warum.",
             ));
         }

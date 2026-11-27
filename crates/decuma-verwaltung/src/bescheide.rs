@@ -648,7 +648,7 @@ pub struct EinspruchVorbereiten;
 
 impl Command for EinspruchVorbereiten {
     const NAME: &'static str = "einspruch.prepare";
-    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.";
     type Payload = EinspruchPayload;
     type Output = Einspruch;

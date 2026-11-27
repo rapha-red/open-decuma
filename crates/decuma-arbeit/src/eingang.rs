@@ -57,8 +57,7 @@ pub struct WebhookAnlegen;
 
 impl Command for WebhookAnlegen {
     const NAME: &'static str = "inbox_webhook.create";
-    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
-        Some(decuma_commands::Freigabeklasse::Administration);
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Create or rotate the inbound webhook of the Mandant; the secret is shown once.";
     const SECRET: &'static [&'static str] = &["secret"];
     type Payload = Leer;
@@ -574,8 +573,7 @@ pub struct AdresseAnlegen;
 
 impl Command for AdresseAnlegen {
     const NAME: &'static str = "email_inbound.create_address";
-    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
-        Some(decuma_commands::Freigabeklasse::Administration);
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.";
     type Payload = AdressePayload;
     type Output = Adresse;
@@ -637,8 +635,7 @@ pub struct AbsenderSetzen;
 
 impl Command for AbsenderSetzen {
     const NAME: &'static str = "email_inbound.set_sender";
-    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
-        Some(decuma_commands::Freigabeklasse::Administration);
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str =
         "Set the senders whose mail the address accepts (addresses or @domain); empty means everyone.";
     type Payload = AbsenderPayload;

@@ -25,7 +25,7 @@ pub struct Quelle {
     pub abgerufen_am: NaiveDate,
 }
 
-/// A loaded version: its range, source and Verifikationsstatus, and its entries.
+/// A loaded version: its range, source and entries.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "RegelnVersion")]
 pub struct Version {
@@ -255,8 +255,9 @@ pub struct SchluesselRegel {
     /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.
     #[serde(default)]
     pub anzahlung_bei_zahlung: bool,
+    // Internal: ADR 0039 gate
     /// Whether a payment before the performance decides the period is open in the sources: such a
-    /// payment is refused (ADR 0039 gate).
+    /// payment is refused.
     #[serde(default)]
     pub anzahlung_offen: bool,
     pub zusammenfassende_meldung: bool,

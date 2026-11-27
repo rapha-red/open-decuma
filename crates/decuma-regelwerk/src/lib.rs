@@ -29,28 +29,37 @@ pub enum Art {
     Grenze,
     Gliederung,
     Bwa,
-    /// Year values, open points and parameters of payroll (Lohn 1, ADR 0040).
+    // Internal: Lohn 1, ADR 0040
+    /// Year values, open points and parameters of payroll.
     Lohn,
-    /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
+    // Internal: Basiszinssatz, Books 3
+    /// Interest rates with their valid-from days (Basiszinssatz).
     Zins,
-    /// Versions and identifiers of the e-invoice formats (Books 3).
+    // Internal: Books 3
+    /// Versions and identifiers of the e-invoice formats.
     ERechnung,
-    /// Formats of the USt-IdNr. per member state (Books 3).
+    // Internal: Books 3
+    /// Formats of the USt-IdNr. per member state.
     Ustid,
     Einkommensteuer,
-    /// BMF monthly exchange rates for the Umsatzsteuer (Books 4).
+    // Internal: Books 4
+    /// BMF monthly exchange rates for the Umsatzsteuer.
     Kurs,
-    /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
-    /// presence lets a Rücknahme include transmitted periods (ADR 0041).
+    // Internal: Work 1b; ADR 0041
+    /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect: its presence
+    /// lets a Rücknahme include transmitted periods.
     Storno,
+    // Internal: Year-end 1
     /// The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the
-    /// Steuerrückstellungen, size classes, useful lives (Year-end 1).
+    /// Steuerrückstellungen, size classes, useful lives.
     Abschluss,
+    // Internal: Verwaltung 1, #134
     /// Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,
-    /// disclosure, further duties (Verwaltung 1, #134).
+    /// disclosure, further duties.
     Verwaltung,
+    // Internal: Migration 1, ADR 0035
     /// The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with
-    /// the own Steuerschlüssel of each (Migration 1, ADR 0035).
+    /// the own Steuerschlüssel of each.
     Datev,
 }
 
@@ -669,7 +678,8 @@ pub async fn ersetzen(owner: &PgPool, files: &[Datei], now: DateTime<Utc>) -> an
     Ok(ersetzt)
 }
 
-/// A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).
+// Its verification state is internal (ADR 0039).
+/// A loaded version with its source.
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct VersionInfo {
     #[sqlx(try_from = "String")]
@@ -693,7 +703,8 @@ pub struct GueltigeVersion {
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub version: VersionInfo,
-    /// The entries, each with its `schluessel`; internal fields removed (ADR 0039).
+    // Internal: ADR 0039
+    /// The entries, each with its `schluessel`; internal fields removed.
     #[serde(serialize_with = "ohne_interne")]
     pub inhalt: Value,
 }

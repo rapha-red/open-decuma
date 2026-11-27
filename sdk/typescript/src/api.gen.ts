@@ -2989,7 +2989,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change. */
+        /** Choose the Kontenrahmen of a Betrieb that has none recorded yet (an older Betrieb before its first Buchung). A new Betrieb records it at creation (kontenrahmen in mandant.create or betrieb.create, default skr04); once recorded it cannot change. */
         post: operations["kontenrahmen.select"];
         delete?: never;
         options?: never;
@@ -6457,7 +6457,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -8405,7 +8405,7 @@ export interface components {
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /**
              * @description The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid
-             *     leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).
+             *     leaves the Finanzamt out.
              * @default null
              */
             bundesfinanzamtsnummer?: string | null;
@@ -8427,8 +8427,8 @@ export interface components {
              */
             gesamtumsatz_vorjahr?: string | number | null;
             /**
-             * @description How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung
-             *     (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
+             * @description How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung. A
+             *     juristische Person always keeps books.
              * @default null
              */
             gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
@@ -8868,8 +8868,8 @@ export interface components {
              */
             rechtstexte_offen: components["schemas"]["Rechtstext"][];
             /**
-             * @description What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app
-             *     speaks of "dein Unternehmen". It decides the wording only (D-290), never what exists.
+             * @description What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app speaks
+             *     of "dein Unternehmen". It decides the wording only, never what exists.
              */
             usage?: components["schemas"]["Nutzung"] | null;
             zweiter_faktor_aktiv: boolean;
@@ -8991,8 +8991,8 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
             /**
-             * @description Remembered answers that differ from the table of the year: they stay in force and are
-             *     listed for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).
+             * @description Remembered answers that differ from the table of the year: they stay in force and are listed
+             *     for confirmation.
              */
             zur_bestaetigung: components["schemas"]["UmstiegBestaetigung"][];
         };
@@ -9228,7 +9228,10 @@ export interface components {
             next_number?: number | null;
             /** @default null */
             sample?: string | null;
-            /** @default null */
+            /**
+             * @description Merged field by field: fields left out stay.
+             * @default null
+             */
             sender?: components["schemas"]["Absender"] | null;
             /**
              * Format: int32
@@ -9478,9 +9481,8 @@ export interface components {
             zeitanteil?: components["schemas"]["Zeitanteil"] | null;
         };
         /**
-         * @description A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,
-         *     "Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"): its Konto and Konto of
-         *     the Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.
+         * @description A kind of asset of the rule data `abschluss` `anlagearten`: its Konto and Konto of the
+         *     Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.
          */
         Anlageart: {
             /**
@@ -9549,7 +9551,7 @@ export interface components {
             release?: components["schemas"]["LstaFreigabe"] | null;
             /** @description Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number. */
             rueckfrage_zahl_arbeitnehmer?: components["schemas"]["LstaRueckfrageKz86"] | null;
-            /** @description The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md). */
+            /** @description The Meldungsstand the Freigabe binds. */
             stand: unknown;
             stand_hash: string;
             /** @description entwurf, freigegeben, uebermittelt, berichtigung_noetig. */
@@ -10135,8 +10137,8 @@ export interface components {
             kind: components["schemas"]["RegelArt"];
             name: string;
             /**
-             * @description Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
-             *     unchanged and `aktiv` is false; `automation.resume` switches it on again.
+             * @description Why the Regel is paused by the installation (`downgrade`), else null. The Regel is unchanged
+             *     and `aktiv` is false; `automation.resume` switches it on again.
              */
             paused_by?: string | null;
             /** @description null, von_hand or schleife. */
@@ -10207,7 +10209,7 @@ export interface components {
             saldo_nicht_geprueft: components["schemas"]["OffeneSaldenpruefung"][];
             /**
              * @description The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
-             *     euro (kb umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung").
+             *     euro.
              */
             waehrung: string;
         };
@@ -10540,12 +10542,12 @@ export interface components {
             /** @default null */
             aussteller?: string | null;
             /**
-             * @description Invoice datum (Books 4): full address of the issuer.
+             * @description Invoice datum: full address of the issuer.
              * @default null
              */
             aussteller_anschrift?: string | null;
             /**
-             * @description Invoice datum (Books 4): the issuer's Steuernummer.
+             * @description Invoice datum: the issuer's Steuernummer.
              * @default null
              */
             aussteller_steuernummer?: string | null;
@@ -10562,12 +10564,12 @@ export interface components {
              */
             brutto?: string | number | null;
             /**
-             * @description Invoice datum (Books 4): the recipient's name.
+             * @description Invoice datum: the recipient's name.
              * @default null
              */
             empfaenger?: string | null;
             /**
-             * @description Invoice datum (Books 4): the recipient's address.
+             * @description Invoice datum: the recipient's address.
              * @default null
              */
             empfaenger_anschrift?: string | null;
@@ -10578,7 +10580,7 @@ export interface components {
              */
             issuer_ust_idnr?: string | null;
             /**
-             * @description Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.
+             * @description Invoice datum: quantity and kind of the goods, or extent and kind of the service.
              * @default null
              */
             leistung?: string | null;
@@ -10839,7 +10841,7 @@ export interface components {
             von?: string | null;
         };
         /**
-         * @description The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.
+         * @description The Beruf a Berater states: shown on the Prüfvermerk as self-declared, limits nothing.
          * @enum {string}
          */
         Beruf: "steuerberater" | "wirtschaftspruefer" | "rechtsanwalt" | "buchhalter";
@@ -11214,9 +11216,9 @@ export interface components {
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
         Bezahlt: ("bank" | "bar") | "noch_offen" | "privat_ausgelegt";
         /**
-         * @description How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
-         *     (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
-         *     a Buchung with such a partner is a trigger the person looks at, never an amount.
+         * @description How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung (§
+         *     8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022): a Buchung with such a partner is a trigger the person
+         *     looks at, never an amount.
          */
         Beziehung: ("gesellschafter" | "geschaeftsfuehrer" | "nahestehende_person") | "keine";
         /** @description The fields every report result carries. */
@@ -11386,7 +11388,7 @@ export interface components {
         };
         Buchungszeile: {
             amount: string | number;
-            /** @description Posted at payment under Istversteuerung (Books 2). */
+            /** @description Posted at payment under Istversteuerung. */
             bei_zahlung: boolean;
             /** Format: uuid */
             cost_center_id?: string | null;
@@ -12104,8 +12106,8 @@ export interface components {
             kind: string;
             month?: string | null;
             /**
-             * @description bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
-             *     0045) with its reason in the reader's language; it takes effect only when the person
+             * @description bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes
+             *     with its reason in the reader's language; it takes effect only when the person
              *     answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
              */
             proposal?: components["schemas"]["AntwortVorschlag"] | null;
@@ -12135,8 +12137,8 @@ export interface components {
         EingangVorschlag: {
             erfassung: components["schemas"]["Erfassung"];
             /**
-             * @description Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
-             *     from it in the reader's language. Empty for a Vorschlag from the reading alone.
+             * @description Where the Kategorie of each line came from (decision port); `grund` is written from it in
+             *     the reader's language. Empty for a Vorschlag from the reading alone.
              */
             origin?: components["schemas"]["Herkunft"][];
             /** @description Why this is proposed, in one plain line; none for a Vorschlag from the reading alone. */
@@ -12518,7 +12520,7 @@ export interface components {
             /** @default null */
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /**
-             * @description Betriebseinnahme and Betriebsausgabe: the capture (section Books 1), paid "bar".
+             * @description Betriebseinnahme and Betriebsausgabe: the capture, paid "bar".
              * @default null
              */
             erfassung?: components["schemas"]["Erfassung"] | null;
@@ -12768,7 +12770,7 @@ export interface components {
             bewirtung?: components["schemas"]["Bewirtung"] | null;
             /**
              * Format: uuid
-             * @description The Kunde or Lieferant of the Buchung (Books 3), optional.
+             * @description The Kunde or Lieferant of the Buchung, optional.
              * @default null
              */
             business_partner_id?: string | null;
@@ -12817,8 +12819,8 @@ export interface components {
             prepaid_period?: components["schemas"]["PrepaidPeriod"] | null;
             /**
              * @description A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-             *     amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie
-             *     (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
+             *     amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
+             *     Kategorie.
              * @default null
              */
             prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
@@ -13000,7 +13002,7 @@ export interface components {
             /** Format: uuid */
             case_id: string;
             /**
-             * @description Required with grund sonstiges.
+             * @description Required with reason sonstiges.
              * @default null
              */
             note?: string | null;
@@ -13037,7 +13039,7 @@ export interface components {
         };
         /**
          * @description The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus
-         *     Haben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero).
+         *     Haben) and whether they cancel out.
          */
         Eroeffnung: {
             /** Format: uint */
@@ -13160,7 +13162,7 @@ export interface components {
             norm: string;
             /**
              * Format: uint8
-             * @description The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.
+             * @description The number of the step in R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or in the Rechenweg.
              */
             nr?: number | null;
             origin: components["schemas"]["ErtragsteuerHerkunft"];
@@ -13412,7 +13414,7 @@ export interface components {
             transmitted_on: string;
             /** Format: uuid */
             uebermittlung_id: string;
-            /** @description What happens next, as the kb states it. */
+            /** @description What happens next. */
             wie_es_weitergeht: string;
         };
         EstVorschlag: {
@@ -13503,8 +13505,8 @@ export interface components {
             leistung?: components["schemas"]["Belegfeldstring"] | null;
             leistungsdatum?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /**
-             * @description A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
-             *     "4", "22a", ...).
+             * @description A Lohnsteuerbescheinigung: the amounts by their number on the printout ("3", "4", "22a",
+             *     ...).
              */
             lohnsteuerbescheinigung?: {
                 [key: string]: components["schemas"]["BelegfeldDecimal"];
@@ -13768,9 +13770,8 @@ export interface components {
             zeitraum_je_rate?: boolean | null;
         };
         /**
-         * @description The statements of a contract besides its amounts, with the fields of an Eingangsrechnung
-         *     (§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je
-         *     Angabe"). A statement the contract does not show stays empty.
+         * @description The statements of a contract besides its amounts, with the fields of an Eingangsrechnung (§ 14
+         *     Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG). A statement the contract does not show stays empty.
          */
         FixkostenAngaben: {
             /** @default null */
@@ -13994,8 +13995,6 @@ export interface components {
              * @description 0 Person A, 1 Person B; none for a joint form.
              */
             person?: number | null;
-            /** @description kb document the line is read from. */
-            quelle: string;
             /** @description Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`. */
             schluessel: string;
             /** @description As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text. */
@@ -14090,7 +14089,7 @@ export interface components {
             without_cases: string[];
         };
         /** @description How much consent a Command needs. */
-        Freigabeklasse: ("ledger_write" | "filing" | "money" | "external_communication") | "bulk_correction" | "submission";
+        Freigabeklasse: ("ledger_write" | "filing" | "money" | "external_communication") | "bulk_correction" | "submission" | "administration";
         /** @description The currency side of a line of an account in another currency. */
         Fremd: {
             /** @description Credit positive, debit negative, in the currency of the account. */
@@ -14149,8 +14148,7 @@ export interface components {
             /**
              * Format: date
              * @description The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
-             *     Säumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,
-             *     "Folgen für die Software"); none without a payment or for cash and cheque.
+             *     Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
              */
             schonfrist_bis?: string | null;
             /**
@@ -14181,8 +14179,8 @@ export interface components {
             url: string;
         };
         /**
-         * @description The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the
-         *     Kategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).
+         * @description The account of a Buchungssatz by its function; the Konto comes from the Kategorie of the
+         *     Kontenrahmen.
          * @enum {string}
          */
         Funktion: "gehaelter" | "geschaeftsfuehrergehalt" | "gesetzliche_soziale_aufwendungen" | "verbindlichkeiten_lohnsteuer" | "verbindlichkeiten_soziale_sicherheit" | "verbindlichkeiten_lohn_gehalt" | "loehne_geringfuegig" | "pauschsteuer_geringfuegig" | "soziale_abgaben_geringfuegig" | "bank";
@@ -14280,7 +14278,7 @@ export interface components {
             kundenart?: components["schemas"]["Kundenart"] | null;
             land: string;
             /**
-             * @description BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+             * @description BT-10 of an XRechnung for a public buyer.
              * @default null
              */
             leitweg_id?: string | null;
@@ -14603,7 +14601,7 @@ export interface components {
             eintraege: components["schemas"]["Steuerschluessel"][];
             version: components["schemas"]["RegelnVersion"];
         };
-        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
+        /** @description A loaded version with its source. */
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
@@ -14617,7 +14615,7 @@ export interface components {
              * @description Inclusive; none means open-ended.
              */
             gueltig_bis?: string | null;
-            /** @description The entries, each with its `schluessel`; internal fields removed (ADR 0039). */
+            /** @description The entries, each with its `schluessel`; internal fields removed. */
             inhalt: unknown;
             kennung: string;
             quelle_url: string;
@@ -14727,9 +14725,8 @@ export interface components {
             ust_idnr?: string | null;
         };
         /**
-         * @description An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb
-         *     anlagenverzeichnis-und-afa.md, "Anlagen im Bau und geleistete Anzahlungen"): it entered its
-         *     position by an Umbuchung on the day of completion (`lieferung`).
+         * @description An Anlage im Bau or an Anzahlung completed into the Konto of its kind: it entered its position
+         *     by an Umbuchung on the day of completion (`lieferung`).
          */
         ImBau: {
             /** @description The Konto im Bau or of the Anzahlung. */
@@ -14848,7 +14845,7 @@ export interface components {
              */
             gehostet: boolean;
             impressum?: string | null;
-            /** @description Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival. */
+            /** @description Whether a reading port for Belege is configured: Belege are read on arrival. */
             lesung: boolean;
             /** @description The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps). */
             mcp: components["schemas"]["Mcp"];
@@ -15200,7 +15197,7 @@ export interface components {
             konto: string;
             name: string;
         };
-        /** @description The fixed kinds of an entry (kb, "Feste Vorgangsarten"). */
+        /** @description The fixed kinds of an entry. */
         KasseArt: ("betriebseinnahme" | "betriebsausgabe" | "privateinlage" | "kassendifferenz" | "storno") | "privatentnahme" | "geldtransit" | "tagesabschluss";
         KasseEintrag: {
             amount: string | number;
@@ -15390,8 +15387,8 @@ export interface components {
         Knoten: {
             /**
              * @description The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
-             *     Satz 2 HGB; kb abschlussbuchungen.md, section 10): "davon Gewinnvortrag" or "davon
-             *     Verlustvortrag" with the amount; not in the Kleinst form.
+             *     Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; not in the
+             *     Kleinst form.
              */
             davon?: components["schemas"]["KontoWert"] | null;
             kinder: components["schemas"]["Knoten"][];
@@ -16906,8 +16903,8 @@ export interface components {
             verzugszinsen: boolean;
             vor_dem_senden_bestaetigen: boolean;
             /**
-             * @description Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
-             *     from the day after the Mahnung was received (false) or from that day (true).
+             * @description A convention the law leaves open: interest from the day after the Mahnung was received
+             *     (false, the default) or from that day (true).
              * @default false
              */
             zinsbeginn_am_zugangstag?: boolean;
@@ -17048,8 +17045,8 @@ export interface components {
             verzugszinsen: boolean;
             vor_dem_senden_bestaetigen: boolean;
             /**
-             * @description Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
-             *     from the day after the Mahnung was received (false) or from that day (true).
+             * @description A convention the law leaves open: interest from the day after the Mahnung was received
+             *     (false, the default) or from that day (true).
              * @default false
              */
             zinsbeginn_am_zugangstag?: boolean;
@@ -17114,7 +17111,7 @@ export interface components {
             betriebe: components["schemas"]["BetriebInfo"][];
             /** @description Betriebsnummer of the Bundesagentur für Arbeit (§ 18i SGB IV). */
             betriebsnummer?: string | null;
-            /** @description The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1). */
+            /** @description The Mandant keeps a balance sheet today: Bilanz and GuV exist. */
             bilanz: boolean;
             /** @description The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one). */
             bilanzbericht: boolean;
@@ -17236,7 +17233,7 @@ export interface components {
             name: string;
             next_step: components["schemas"]["MeldungSchritt"];
             notices: components["schemas"]["MeldungHinweis"][];
-            /** @description Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe. */
+            /** @description Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe. */
             offene_bankumsaetze: components["schemas"]["OffenerBankumsatz"][];
             offene_vorgaenge: components["schemas"]["OffenerVorgang"][];
             ohne_buchungen: boolean;
@@ -17263,8 +17260,7 @@ export interface components {
         MeldungBlattzeile: {
             /**
              * @description Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
-             *     lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
-             *     rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+             *     lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only.
              */
             eingeben: boolean;
             kennzahl?: string | null;
@@ -17531,7 +17527,7 @@ export interface components {
         };
         Monat: {
             abrechnungen: components["schemas"]["Abrechnung"][];
-            /** @description Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb. */
+            /** @description Beitragsnachweis per Einzugsstelle: field and amount in the order of the form. */
             beitragsnachweise: {
                 [key: string]: [
                     string,
@@ -17570,10 +17566,9 @@ export interface components {
             text: string;
         };
         /**
-         * @description Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, "Nicht selbständig nutzbares
-         *     Teil"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3
-         *     EStR), the AfA is the book value at the beginning plus the amount over the remaining useful life
-         *     the person confirmed (H 7.4).
+         * @description Nachträgliche Anschaffungskosten: from the Wirtschaftsjahr they arise in, as if spent at its
+         *     beginning (R 7.4 Abs. 9 Satz 3 EStR), the AfA is the book value at the beginning plus the amount
+         *     over the remaining useful life the person confirmed (H 7.4).
          */
         Nachtrag: {
             amount: string | number;
@@ -17667,10 +17662,7 @@ export interface components {
         NutzungPayload: {
             usage: components["schemas"]["Nutzung"];
         };
-        /**
-         * @description What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
-         *     "Zwei Arten von Eingangsleistungen").
-         */
+        /** @description What is used partly privately. */
         Nutzungsart: "laufend" | "gegenstand";
         NutzungsdauerAendern: {
             /** Format: uuid */
@@ -17681,8 +17673,8 @@ export interface components {
             years: number;
         };
         /**
-         * @description A point the engine does not decide. The texts describe the household's case and never the
-         *     state of our sources (ADR 0039).
+         * @description A point the engine does not decide. The texts describe the household's case and never the state
+         *     of our sources.
          */
         Offen: {
             art: components["schemas"]["OffenArt"];
@@ -17756,10 +17748,10 @@ export interface components {
             vorsteuer_tag: string;
         };
         /**
-         * @description A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
-         *     it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
-         *     turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
-         *     under Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
+         * @description A Bankumsatz of the period that is not resolved: its effect on the Meldung is unknown, it can
+         *     hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received turnover.
+         *     Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and under
+         *     Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
          *     resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
          */
         OffenerBankumsatz: {
@@ -17787,7 +17779,7 @@ export interface components {
             /** @description bis_30, 31_60, 61_90, ueber_90 (a classification of the product). */
             altersklasse: string;
             amount: string | number;
-            /** @description The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null. */
+            /** @description The write-off of the remainder: {buchung_id, datum, grund, betrag}, else null. */
             ausfall?: unknown;
             beleg_ids: string[];
             buchung?: components["schemas"]["Buchung"] | null;
@@ -17960,7 +17952,7 @@ export interface components {
             kundenart?: components["schemas"]["Kundenart"] | null;
             land: string;
             /**
-             * @description BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+             * @description BT-10 of an XRechnung for a public buyer.
              * @default null
              */
             leitweg_id?: string | null;
@@ -18235,8 +18227,7 @@ export interface components {
         PrepaidPeriod: "payment" | "supply";
         /**
          * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-         *     on until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung,
-         *     welches Konto"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+         *     on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
          */
         PrepaymentFor: ("building" | "machinery" | "equipment") | "goods" | "intangible_asset" | "land" | "service";
         PrivatAngabePayload: {
@@ -18750,8 +18741,8 @@ export interface components {
             invoice_id: string;
         };
         /**
-         * @description Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
-         *     "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
+         * @description Why an issued Rechnung is reversed or corrected: the one question that decides when the
+         *     Storno or the Berichtigung takes effect.
          */
         RechnungGrund: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         RechnungHinweis: {
@@ -18876,9 +18867,8 @@ export interface components {
             state: string;
         };
         /**
-         * @description The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
-         *     and working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;
-         *     "Nur lesen" switches it off.
+         * @description The rights of a team member. Seeing and working on the books (Belege, Buchungen, Rechnungen,
+         *     exports) is always part of a Zugriff; "Nur lesen" switches it off.
          */
         Rechte: {
             /**
@@ -18907,9 +18897,9 @@ export interface components {
         };
         /**
          * @description The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,
-         *     Mandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17
-         *     Abs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
-         *     Personengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).
+         *     Mandant). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17 Abs. 1 GenG)
+         *     and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
+         *     Personengesellschaften (GmbH & Co. KG: a KG).
          * @enum {string}
          */
         Rechtsform: "gmbh" | "ug" | "gbr" | "partg" | "partg_mbb" | "ohg" | "kg" | "gmbh_co_kg" | "ag" | "eg" | "ev";
@@ -19106,7 +19096,7 @@ export interface components {
             /** Format: uuid */
             rule_id: string;
         };
-        /** @description A loaded version: its range, source and Verifikationsstatus, and its entries. */
+        /** @description A loaded version: its range, source and entries. */
         RegelnVersion: {
             /** Format: date */
             abgerufen_am: string;
@@ -19121,7 +19111,7 @@ export interface components {
             access_id: string;
             /** Format: uuid */
             account_id: string;
-            /** @description Always true: the invitation link proved the address (D-257). */
+            /** @description Always true: the invitation link proved the address. */
             email_bestaetigt: boolean;
             /** Format: uuid */
             mandant_id: string;
@@ -19632,10 +19622,9 @@ export interface components {
             wirtschaftsjahr_beginn_monat?: number | null;
         };
         /**
-         * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-         *     USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
-         *     formal checks (decuma_mandant::steuernummer).
-         *     The Mandantenart is not among them; it is fixed at creation.
+         * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-
+         *     IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal
+         *     checks. The Mandantenart is not among them; it is fixed at creation.
          */
         StammdatenGesetzt: {
             /**
@@ -19691,10 +19680,9 @@ export interface components {
             zugegangen_am?: string | null;
         };
         /**
-         * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-         *     USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
-         *     formal checks (decuma_mandant::steuernummer).
-         *     The Mandantenart is not among them; it is fixed at creation.
+         * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-
+         *     IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal
+         *     checks. The Mandantenart is not among them; it is fixed at creation.
          */
         StammdatenPayload: {
             /**
@@ -19817,7 +19805,7 @@ export interface components {
             status_origin?: string | null;
             /**
              * @description For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid
-             *     as Beleg (kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung").
+             *     as Beleg.
              * @default null
              */
             statusfeststellung?: components["schemas"]["Statusfeststellung"] | null;
@@ -19917,7 +19905,7 @@ export interface components {
             anzahlung_bei_zahlung?: boolean;
             /**
              * @description Whether a payment before the performance decides the period is open in the sources: such a
-             *     payment is refused (ADR 0039 gate).
+             *     payment is refused.
              * @default false
              */
             anzahlung_offen?: boolean;
@@ -20347,7 +20335,7 @@ export interface components {
         };
         /**
          * @description Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche
-         *     Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).
+         *     Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR.
          * @enum {string}
          */
         Taetigkeitsart: "gewerbebetrieb" | "freiberuflich";
@@ -21100,7 +21088,7 @@ export interface components {
             /** @description sonnabend, sonntag or feiertag. */
             reason: string;
         };
-        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
+        /** @description A loaded version with its source. */
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
@@ -21136,7 +21124,7 @@ export interface components {
             anlagen: components["schemas"]["AnlageZeile"][];
             anlagenspiegel: components["schemas"]["Spiegelzeile"][];
             grenzen: unknown;
-            /** @description Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture). */
+            /** @description Purchases on Konten of the Anlagevermögen without an entry. */
             offene_kaeufe: components["schemas"]["OffenerKauf"][];
             /**
              * @description Over the assets delivered by the year (`lieferung` in it or before): cost, AfA of the year,
@@ -21256,7 +21244,7 @@ export interface components {
              *     Bankumsatz it asks about; null while nothing is known (an unread Beleg).
              */
             title?: string | null;
-            /** @description The conversion of its current Buchung from a foreign currency (Books 4), else null. */
+            /** @description The conversion of its current Buchung from a foreign currency, else null. */
             umrechnung?: unknown;
             /**
              * Format: uuid
@@ -21922,7 +21910,7 @@ export interface components {
             betrag_ist?: components["schemas"]["BetragIst"];
             /**
              * Format: uuid
-             * @description The Kostenstelle of the line (Reports 1).
+             * @description The Kostenstelle of the line.
              * @default null
              */
             cost_center_id?: string | null;
@@ -21957,7 +21945,7 @@ export interface components {
             category?: string | null;
             /**
              * Format: uuid
-             * @description The Kostenstelle of the line (Reports 1).
+             * @description The Kostenstelle of the line.
              * @default null
              */
             cost_center_id?: string | null;
@@ -21970,14 +21958,16 @@ export interface components {
             leistungsdatum?: string | null;
             /**
              * @description Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-             *     an object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md).
+             *     an object, its assignment.
              * @default null
              */
             mitbenutzung?: components["schemas"]["MitbenutzungEingabe"] | null;
             /** @default null */
             netto?: string | number | null;
             /**
-             * @description As the invoice states it; computed per line to the cent when absent.
+             * @description The tax amount as the invoice shows it. Above the small-amount limit the check of the
+             *     invoice reads it as "the invoice shows the tax amount": give it when the invoice does. When
+             *     absent it is computed per line to the cent, and that check warns.
              * @default null
              */
             steuer?: string | number | null;
@@ -21994,7 +21984,7 @@ export interface components {
             /**
              * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
              *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-             *     for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
+             *     for the Anlagenverzeichnis.
              * @default null
              */
             wirtschaftsgut?: components["schemas"]["WirtschaftsgutEingabe"] | null;
@@ -22310,7 +22300,7 @@ export interface components {
             access_id: string;
         };
         /**
-         * @description The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same
+         * @description The kind of a Zugriff: a team member, or a Berater from outside who works with the same
          *     switches, never with the Freigabe, and can record a Prüfvermerk.
          * @enum {string}
          */

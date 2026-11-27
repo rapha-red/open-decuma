@@ -34,7 +34,7 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default)]
     pub steuerschluessel: Option<String>,
-    /// The Kostenstelle of the line (Reports 1).
+    /// The Kostenstelle of the line.
     #[serde(default)]
     #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
@@ -42,13 +42,15 @@ pub struct ZeileErfassung {
     /// Leistungsdatum of the Beleg.
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
+    // Internal: kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md
     /// Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-    /// an object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md).
+    /// an object, its assignment.
     #[serde(default)]
     pub mitbenutzung: Option<MitbenutzungEingabe>,
+    // Internal: kb buchfuehrung/hardware-gwg-nutzungsdauer.md
     /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
     /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-    /// for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
+    /// for the Anlagenverzeichnis.
     #[serde(default)]
     pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
 }
@@ -131,23 +133,28 @@ pub struct BelegdatenEingabe {
     /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
     #[serde(default)]
     pub waehrung: Option<String>,
-    /// Invoice datum (Books 4): full address of the issuer.
+    // Internal: Books 4
+    /// Invoice datum: full address of the issuer.
     #[serde(default)]
     pub aussteller_anschrift: Option<String>,
-    /// Invoice datum (Books 4): the issuer's Steuernummer.
+    // Internal: Books 4
+    /// Invoice datum: the issuer's Steuernummer.
     #[serde(default)]
     pub aussteller_steuernummer: Option<String>,
     /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
     /// warning, never a refusal.
     #[serde(default)]
     pub issuer_ust_idnr: Option<String>,
-    /// Invoice datum (Books 4): the recipient's name.
+    // Internal: Books 4
+    /// Invoice datum: the recipient's name.
     #[serde(default)]
     pub empfaenger: Option<String>,
-    /// Invoice datum (Books 4): the recipient's address.
+    // Internal: Books 4
+    /// Invoice datum: the recipient's address.
     #[serde(default)]
     pub empfaenger_anschrift: Option<String>,
-    /// Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.
+    // Internal: Books 4
+    /// Invoice datum: quantity and kind of the goods, or extent and kind of the service.
     #[serde(default)]
     pub leistung: Option<String>,
     /// The agreed cash discount of the invoice (Zahlungsbedingung).
@@ -217,7 +224,7 @@ pub enum PrepaidPeriod {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Bezahlt {
-    /// Against Verbindlichkeiten (an expense) or Forderungen (revenue); settled by Books 2.
+    /// Against Verbindlichkeiten (an expense) or Forderungen (revenue); settled by the bank reconciliation.
     NochOffen,
     Bank,
     Bar,
@@ -248,7 +255,8 @@ pub struct Erfassung {
     pub bezahlt: Option<Bezahlt>,
     #[serde(default)]
     pub text: Option<String>,
-    /// The Kunde or Lieferant of the Buchung (Books 3), optional.
+    // Internal: Books 3
+    /// The Kunde or Lieferant of the Buchung, optional.
     #[serde(default)]
     #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Option<Uuid>,
@@ -275,9 +283,10 @@ pub struct Erfassung {
     /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
     #[serde(default)]
     pub berichtigung_zugang: Option<NaiveDate>,
+    // Internal: kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1
     /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie
-    /// (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
+    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
+    /// Kategorie.
     #[serde(default)]
     pub prepayment_for: Option<crate::anzahlung::PrepaymentFor>,
     /// A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it

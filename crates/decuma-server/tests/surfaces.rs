@@ -828,3 +828,84 @@ fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() 
         );
     }
 }
+
+/// The internal reference a text carries (kb paths, decision and ticket ids, ADRs, code paths,
+/// verification state), if any; ADR 0039.
+fn intern(text: &str) -> Option<String> {
+    let t = text.replace('\n', " ");
+    let woerter: Vec<&str> = t.split(|c: char| c.is_whitespace() || "(),;:\"".contains(c)).collect();
+    for (i, w) in woerter.iter().enumerate() {
+        let next = woerter.get(i + 1).copied().unwrap_or_default();
+        let zahl = |s: &str| s.chars().next().is_some_and(|c| c.is_ascii_digit());
+        let treffer = *w == "kb"
+            || w.ends_with(".md")
+            || w.starts_with("docs/")
+            || w.starts_with("regelwerk/")
+            || w.contains("::")
+            || (w.starts_with("D-") && zahl(&w[2..]))
+            || (w.starts_with('#') && w.len() > 2 && zahl(&w[1..]))
+            || (*w == "ADR" && zahl(next))
+            || ([
+                "Books",
+                "Reports",
+                "Work",
+                "Filing",
+                "Migration",
+                "Foundation",
+                "Lohn",
+                "Verwaltung",
+                "Privat",
+                "Year-end",
+                "SDKs",
+            ]
+            .contains(w)
+                && zahl(next));
+        if treffer {
+            return Some(format!("{w} {next}"));
+        }
+    }
+    [
+        "Verifikationsstatus",
+        "nicht verifiziert",
+        "StB-Frage",
+        "nicht amtlich belegt",
+    ]
+    .into_iter()
+    .find(|x| t.contains(x))
+    .map(String::from)
+}
+
+fn texte_pruefen(v: &Value, wo: &str, funde: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                if let (true, Value::String(s)) = (["description", "title", "summary"].contains(&k.as_str()), x)
+                    && let Some(f) = intern(s)
+                {
+                    funde.push(format!("{wo}: {f}: {}", s.chars().take(120).collect::<String>()));
+                }
+                texte_pruefen(x, wo, funde);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| texte_pruefen(x, wo, funde)),
+        _ => {}
+    }
+}
+
+/// Trust rule (ADR 0039, api-run H9): no agent-facing text of a schema, Command or tool names an
+/// internal reference: the OpenAPI document and the MCP tool list.
+#[test]
+fn no_schema_or_tool_text_names_an_internal_reference() {
+    assert!(intern("leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).").is_some());
+    assert!(intern("(Books 4)").is_some() && intern("§ 14 Abs. 4 Satz 1 Nr. 8 UStG").is_none());
+    // Every flag on: a flagged Command's texts count too.
+    let flags = decuma_server::declared_flags();
+    let on: Vec<&str> = flags.iter().map(|f| f.name).collect();
+    let r = Registry::new(decuma_server::entries(), &flags, &on);
+    let mut funde = vec![];
+    texte_pruefen(&decuma_api::openapi(&r), "openapi", &mut funde);
+    for t in decuma_mcp::tools(&r, None) {
+        texte_pruefen(&t, t["name"].as_str().unwrap_or_default(), &mut funde);
+    }
+    assert!(funde.is_empty(), "{} texts:\n{}", funde.len(), funde.join("\n"));
+}

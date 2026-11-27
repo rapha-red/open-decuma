@@ -77,7 +77,7 @@ pub enum Herkunft {
 #[schemars(rename = "ErtragsteuerZeile")]
 pub struct Zeile {
     pub schluessel: &'static str,
-    /// The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.
+    /// The number of the step in R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or in the Rechenweg.
     pub nr: Option<u8>,
     pub norm: &'static str,
     #[serde(rename = "origin")]

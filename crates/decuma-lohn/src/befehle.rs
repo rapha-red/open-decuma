@@ -380,8 +380,9 @@ pub struct Stand {
     /// Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).
     #[serde(default)]
     pub identifikationsnummer: Option<String>,
+    // Internal: kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung"
     /// For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid
-    /// as Beleg (kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung").
+    /// as Beleg.
     #[serde(default)]
     pub statusfeststellung: Option<Statusfeststellung>,
 }

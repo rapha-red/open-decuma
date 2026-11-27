@@ -37,7 +37,8 @@ fn rechte_text(r: &Rechte, nur_lesen: bool, s: Sprache) -> String {
     w.join(", ")
 }
 
-/// The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same
+// Internal: D-282
+/// The kind of a Zugriff: a team member, or a Berater from outside who works with the same
 /// switches, never with the Freigabe, and can record a Prüfvermerk.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -63,7 +64,8 @@ impl Zugriffsart {
     }
 }
 
-/// The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.
+// Internal: D-132
+/// The Beruf a Berater states: shown on the Prüfvermerk as self-declared, limits nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Beruf {
@@ -1418,7 +1420,8 @@ pub struct Registriert {
     pub mandant_id: MandantId,
     #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
-    /// Always true: the invitation link proved the address (D-257).
+    // Internal: D-257
+    /// Always true: the invitation link proved the address.
     pub email_bestaetigt: bool,
 }
 

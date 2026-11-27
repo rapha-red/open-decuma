@@ -233,8 +233,9 @@ pub struct Regel {
     /// null, von_hand or schleife.
     #[serde(rename = "paused_reason")]
     pub pausiert_grund: Option<String>,
-    /// Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
-    /// unchanged and `aktiv` is false; `automation.resume` switches it on again.
+    // Internal: `downgrade`, D-285
+    /// Why the Regel is paused by the installation (`downgrade`), else null. The Regel is unchanged
+    /// and `aktiv` is false; `automation.resume` switches it on again.
     #[serde(rename = "paused_by")]
     pub pausiert_durch: Option<String>,
     pub pruefsumme: String,

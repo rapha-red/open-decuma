@@ -267,8 +267,7 @@ pub struct KontenrahmenWaehlen;
 
 impl Command for KontenrahmenWaehlen {
     const NAME: &'static str = "kontenrahmen.select";
-    const DESCRIPTION: &'static str =
-        "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.";
+    const DESCRIPTION: &'static str = "Choose the Kontenrahmen of a Betrieb that has none recorded yet (an older Betrieb before its first Buchung). A new Betrieb records it at creation (kontenrahmen in mandant.create or betrieb.create, default skr04); once recorded it cannot change.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KontenrahmenWahl;
     type Output = KontenrahmenGewaehlt;
@@ -302,11 +301,17 @@ impl Command for KontenrahmenWaehlen {
         if jetzt.is_some() || gebucht {
             return Err(Error::new(
                 Code::Conflict,
-                "the Kontenrahmen of this Betrieb is fixed; it cannot change",
+                match &jetzt {
+                    Some(k) => format!("the Kontenrahmen of this Betrieb is {k}, recorded when it was created; it cannot change"),
+                    None => "the Kontenrahmen of this Betrieb is fixed by its Buchungen; it cannot change".into(),
+                },
             )
-            .de("Der Kontenrahmen dieses Betriebs steht fest; er lässt sich nicht mehr ändern.")
-            .next("Changing the Kontenrahmen means migrating the data: export, a new Betrieb, import (Migration 1).")
-            .next_de("Kontenrahmen wechseln heißt Daten migrieren: Export, neuer Betrieb, Import (Migration 1)."));
+            .de(match &jetzt {
+                Some(k) => format!("Der Kontenrahmen dieses Betriebs ist {k}, festgelegt beim Anlegen; er lässt sich nicht mehr ändern."),
+                None => "Der Kontenrahmen dieses Betriebs steht durch seine Buchungen fest; er lässt sich nicht mehr ändern.".into(),
+            })
+            .next("Another Kontenrahmen needs another Betrieb: betrieb.create with kontenrahmen (without Buchungen yet), or move the data there: export, then import.")
+            .next_de("Ein anderer Kontenrahmen braucht einen anderen Betrieb: neuen Betrieb mit diesem Kontenrahmen anlegen, oder die Daten dorthin bringen: Export, dann Import."));
         }
         let (m, heute, now) = (ctx.target.id(), ctx.heute(), ctx.now);
         kontenrahmen_festlegen(ctx.db(), m, b, &p.kontenrahmen, heute, now).await?;

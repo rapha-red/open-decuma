@@ -1356,7 +1356,23 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     let fristen = |jahr: i32| i.q(&t, &m, "frist.list", json!({ "year": jahr }));
     let r2026 = fristen(2026).await;
     let f = r2026["fristen"].as_array().unwrap();
-    assert_eq!(f.len(), 12);
+    // api-run H8: twelve Voranmeldungen, then the yearly returns of a GmbH for 2026, seven months
+    // after the year, 31.07.2027 a Saturday (§ 149 Abs. 2 Satz 1, § 108 Abs. 3 AO; kb
+    // jahresabschluss/umsatzsteuererklaerung-jahr.md, "Pflicht und Frist").
+    let jahr: Vec<(&str, &str)> = f
+        .iter()
+        .filter(|f| f["meldungsart"] != "umsatzsteuer_voranmeldung")
+        .map(|f| (f["meldungsart"].as_str().unwrap(), f["abgabe_bis"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        jahr,
+        [
+            ("umsatzsteuererklaerung", "2027-08-02"),
+            ("koerperschaftsteuererklaerung", "2027-08-02"),
+            ("gewerbesteuererklaerung", "2027-08-02")
+        ]
+    );
+    assert_eq!(f.len(), 15);
     assert!(f.iter().all(|f| f["feiertagspruefung"] == "ohne_feiertagspruefung"));
     // Today is 2026-04-02: February ended on 10.03.2026, March ends on 10.04.2026.
     assert_eq!(

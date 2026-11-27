@@ -81,8 +81,9 @@ pub struct Bankkonto {
     /// Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
     /// is entered (bank_import.check_balance).
     pub saldo_nicht_geprueft: Vec<OffeneSaldenpruefung>,
+    // Internal: kb umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung"
     /// The currency the account is kept in (ISO 4217); balances and lines in it, each line also in
-    /// euro (kb umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung").
+    /// euro.
     pub waehrung: String,
     /// An account in another currency: the euro value of the opening balance.
     pub anfangssaldo_eur: Option<Betrag>,

@@ -350,6 +350,26 @@ async fn mcp_over_http_with_an_api_schluessel() {
     let (key_id, ka) = i.key(&sa, &ma, json!(["ledger_write"])).await;
     let (_, kb) = i.key(&sb, &mb, json!([])).await;
 
+    // api-run M2: a refusal over /mcp names the Command of its next step, as REST does.
+    let r = i
+        .tool(
+            &ka,
+            "kontenrahmen_select",
+            json!({ "payload": { "kontenrahmen": "skr03" }, "rationale": "Test" }),
+        )
+        .await;
+    assert_eq!(r["structuredContent"]["next_command"], "betrieb.create", "{r}");
+    // M11: a payload refusal points to the tool's input schema, not to the CLI and OpenAPI.
+    let r = i
+        .tool(
+            &ka,
+            "kontenrahmen_select",
+            json!({ "payload": {}, "rationale": "Test" }),
+        )
+        .await;
+    let next = r["structuredContent"]["next_step"].as_str().unwrap_or_default();
+    assert!(next.contains("inputSchema") && !next.contains("openapi"), "{r}");
+
     // Wrong or missing credentials: 401 with a challenge. A session is no MCP credential.
     let falsch = format!("{}x", &ka[..ka.len() - 1]);
     for t in [None, Some(falsch.as_str()), Some(sa.as_str())] {

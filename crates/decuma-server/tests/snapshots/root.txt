@@ -442,7 +442,7 @@ Commands:
   formation.start
           Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
   frist.list
-          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
+          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today.
   gesellschafter.create
           Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
   gesellschafter.list
@@ -584,7 +584,7 @@ Commands:
   koerperschaftsteuererklaerung.transmit
           Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   kontenrahmen.select
-          Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.
+          Choose the Kontenrahmen of a Betrieb that has none recorded yet (an older Betrieb before its first Buchung).
   konto.create
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
   konto.ledger_sheet

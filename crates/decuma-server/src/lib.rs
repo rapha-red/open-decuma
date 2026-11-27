@@ -1352,6 +1352,7 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
+        v.extend(decuma_erklaerung::fristen::jahreserklaerungen(ctx, jahr).await?);
         // Payroll is a right of its own (Work 1): a member without it sees no payroll Fristen.
         if decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
             v.extend(decuma_lohn::fristen::fristen(ctx, jahr).await?);

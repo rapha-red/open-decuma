@@ -746,7 +746,8 @@ pub struct Anmeldung {
     #[serde(rename = "state")]
     pub zustand: String,
     pub kennzahlen: Vec<Kennzahl>,
-    /// The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md).
+    // Internal: docs/meldungsstand-format.md
+    /// The Meldungsstand the Freigabe binds.
     pub stand: Value,
     pub stand_hash: String,
     /// Last day for filing and payment (Fristen engine); none where no Fristen rule data cover it.

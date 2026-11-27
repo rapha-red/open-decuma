@@ -75,10 +75,11 @@ impl Clock for SettableClock {
     }
 }
 
+// Internal: domain model, Mandant; D-273; GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md
 /// The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,
-/// Mandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17
-/// Abs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
-/// Personengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).
+/// Mandant). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17 Abs. 1 GenG)
+/// and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
+/// Personengesellschaften (GmbH & Co. KG: a KG).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Rechtsform {

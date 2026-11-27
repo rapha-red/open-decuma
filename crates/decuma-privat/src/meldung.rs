@@ -700,7 +700,7 @@ pub struct Vermerkt {
     pub transferticket: String,
     #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
-    /// What happens next, as the kb states it.
+    /// What happens next.
     pub wie_es_weitergeht: String,
 }
 

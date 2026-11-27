@@ -41,8 +41,9 @@ pub struct MahnEinstellungen {
     pub absender_email: Option<String>,
     pub vor_dem_senden_bestaetigen: bool,
     pub automatisch_erstellen: bool,
-    /// Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
-    /// from the day after the Mahnung was received (false) or from that day (true).
+    // Internal: kb mahnung-und-verzug.md, its convention as default.
+    /// A convention the law leaves open: interest from the day after the Mahnung was received
+    /// (false, the default) or from that day (true).
     #[serde(default)]
     pub zinsbeginn_am_zugangstag: bool,
     /// 365 days also in a leap year (default: 366 in a leap year).

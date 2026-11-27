@@ -954,6 +954,12 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
         .cmd(&t, &m, "kontenrahmen.select", json!({ "kontenrahmen": "skr04" }))
         .await;
     assert_eq!(s, 200, "the same is no change: {r}");
+    // api-run M5: another one names the recorded Kontenrahmen and the way (a new Betrieb).
+    let (s, r) = i
+        .cmd(&t, &m, "kontenrahmen.select", json!({ "kontenrahmen": "skr03" }))
+        .await;
+    assert_eq!((s, r["next_command"].as_str()), (409, Some("betrieb.create")), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("skr04"), "{r}");
     let mut buchung = json!({ "date": "2026-06-02", "text": "Werbung", "rows": [
         { "konto": "6600", "seite": "soll", "amount": "50.00", "cost_center_id": ks },
         { "konto": "1800", "seite": "haben", "amount": "50.00" }],

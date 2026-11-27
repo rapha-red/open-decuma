@@ -26,7 +26,7 @@
           },
           "bundesfinanzamtsnummer": {
             "default": null,
-            "description": "The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid\nleaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).",
+            "description": "The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid\nleaves the Finanzamt out.",
             "type": [
               "string",
               "null"
@@ -72,7 +72,7 @@
               }
             ],
             "default": null,
-            "description": "How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung\n(Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md)."
+            "description": "How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung. A\njuristische Person always keeps books."
           },
           "gwg_als_abgang": {
             "default": null,
@@ -1560,7 +1560,7 @@
                 "type": "null"
               }
             ],
-            "description": "What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app\nspeaks of \"dein Unternehmen\". It decides the wording only (D-290), never what exists."
+            "description": "What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app speaks\nof \"dein Unternehmen\". It decides the wording only, never what exists."
           },
           "zweiter_faktor_aktiv": {
             "type": "boolean"
@@ -1930,7 +1930,7 @@
             "type": "string"
           },
           "zur_bestaetigung": {
-            "description": "Remembered answers that differ from the table of the year: they stay in force and are\nlisted for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).",
+            "description": "Remembered answers that differ from the table of the year: they stay in force and are listed\nfor confirmation.",
             "items": {
               "$ref": "#/components/schemas/UmstiegBestaetigung"
             },
@@ -2534,7 +2534,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Merged field by field: fields left out stay."
           },
           "zahlungsziel_tage": {
             "default": null,
@@ -3272,7 +3273,7 @@
         "type": "object"
       },
       "Anlageart": {
-        "description": "A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,\n\"Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts\"): its Konto and Konto of\nthe Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.",
+        "description": "A kind of asset of the rule data `abschluss` `anlagearten`: its Konto and Konto of the\nAbschreibung in SKR04 numbers, how it is written off, the proposed useful life.",
         "properties": {
           "afa": {
             "description": "linear, gebaeude (§ 7 Abs. 4 EStG), keine (Grund und Boden, Finanzanlagen) or im_bau (none\nbefore completion).",
@@ -3462,7 +3463,7 @@
             "description": "Kennzahl 86 of a period whose staff changed: the proposal and the confirmed number."
           },
           "stand": {
-            "description": "The Meldungsstand the Freigabe binds (docs/meldungsstand-format.md)."
+            "description": "The Meldungsstand the Freigabe binds."
           },
           "stand_hash": {
             "type": "string"
@@ -5357,7 +5358,7 @@
             "type": "string"
           },
           "paused_by": {
-            "description": "Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is\nunchanged and `aktiv` is false; `automation.resume` switches it on again.",
+            "description": "Why the Regel is paused by the installation (`downgrade`), else null. The Regel is unchanged\nand `aktiv` is false; `automation.resume` switches it on again.",
             "type": [
               "string",
               "null"
@@ -5577,7 +5578,7 @@
             "type": "array"
           },
           "waehrung": {
-            "description": "The currency the account is kept in (ISO 4217); balances and lines in it, each line also in\neuro (kb umsatzsteuer/waehrungsumrechnung.md, \"Bankkonto in fremder Währung\").",
+            "description": "The currency the account is kept in (ISO 4217); balances and lines in it, each line also in\neuro.",
             "type": "string"
           }
         },
@@ -6499,7 +6500,7 @@
           },
           {
             "const": "kontoauszug",
-            "description": "A bank statement file or an API delivery of Bankumsätze (Books 2).",
+            "description": "A bank statement file or an API delivery of Bankumsätze.",
             "type": "string"
           },
           {
@@ -6603,7 +6604,7 @@
           },
           "aussteller_anschrift": {
             "default": null,
-            "description": "Invoice datum (Books 4): full address of the issuer.",
+            "description": "Invoice datum: full address of the issuer.",
             "type": [
               "string",
               "null"
@@ -6611,7 +6612,7 @@
           },
           "aussteller_steuernummer": {
             "default": null,
-            "description": "Invoice datum (Books 4): the issuer's Steuernummer.",
+            "description": "Invoice datum: the issuer's Steuernummer.",
             "type": [
               "string",
               "null"
@@ -6648,7 +6649,7 @@
           },
           "empfaenger": {
             "default": null,
-            "description": "Invoice datum (Books 4): the recipient's name.",
+            "description": "Invoice datum: the recipient's name.",
             "type": [
               "string",
               "null"
@@ -6656,7 +6657,7 @@
           },
           "empfaenger_anschrift": {
             "default": null,
-            "description": "Invoice datum (Books 4): the recipient's address.",
+            "description": "Invoice datum: the recipient's address.",
             "type": [
               "string",
               "null"
@@ -6672,7 +6673,7 @@
           },
           "leistung": {
             "default": null,
-            "description": "Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.",
+            "description": "Invoice datum: quantity and kind of the goods, or extent and kind of the service.",
             "type": [
               "string",
               "null"
@@ -7367,7 +7368,7 @@
         "type": "object"
       },
       "Beruf": {
-        "description": "The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.",
+        "description": "The Beruf a Berater states: shown on the Prüfvermerk as self-declared, limits nothing.",
         "enum": [
           "steuerberater",
           "wirtschaftspruefer",
@@ -8426,7 +8427,7 @@
           },
           {
             "const": "noch_offen",
-            "description": "Against Verbindlichkeiten (an expense) or Forderungen (revenue); settled by Books 2.",
+            "description": "Against Verbindlichkeiten (an expense) or Forderungen (revenue); settled by the bank reconciliation.",
             "type": "string"
           },
           {
@@ -8437,7 +8438,7 @@
         ]
       },
       "Beziehung": {
-        "description": "How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung\n(§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):\na Buchung with such a partner is a trigger the person looks at, never an amount.",
+        "description": "How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung (§\n8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022): a Buchung with such a partner is a trigger the person\nlooks at, never an amount.",
         "oneOf": [
           {
             "enum": [
@@ -9067,7 +9068,7 @@
             ]
           },
           "bei_zahlung": {
-            "description": "Posted at payment under Istversteuerung (Books 2).",
+            "description": "Posted at payment under Istversteuerung.",
             "type": "boolean"
           },
           "cost_center_id": {
@@ -11087,7 +11088,7 @@
                 "type": "null"
               }
             ],
-            "description": "bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR\n0045) with its reason in the reader's language; it takes effect only when the person\nanswers with it (bank_transaction.clarify with the Eigenbeleg, question.answer)."
+            "description": "bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes\nwith its reason in the reader's language; it takes effect only when the person\nanswers with it (bank_transaction.clarify with the Eigenbeleg, question.answer)."
           },
           "question": {
             "type": "string"
@@ -11161,7 +11162,7 @@
             "$ref": "#/components/schemas/Erfassung"
           },
           "origin": {
-            "description": "Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written\nfrom it in the reader's language. Empty for a Vorschlag from the reading alone.",
+            "description": "Where the Kategorie of each line came from (decision port); `grund` is written from it in\nthe reader's language. Empty for a Vorschlag from the reading alone.",
             "items": {
               "$ref": "#/components/schemas/Herkunft"
             },
@@ -12275,7 +12276,7 @@
               }
             ],
             "default": null,
-            "description": "Betriebseinnahme and Betriebsausgabe: the capture (section Books 1), paid \"bar\"."
+            "description": "Betriebseinnahme and Betriebsausgabe: the capture, paid \"bar\"."
           },
           "gesellschafter_id": {
             "default": null,
@@ -12894,7 +12895,7 @@
           },
           "business_partner_id": {
             "default": null,
-            "description": "The Kunde or Lieferant of the Buchung (Books 3), optional.",
+            "description": "The Kunde or Lieferant of the Buchung, optional.",
             "format": "uuid",
             "type": [
               "string",
@@ -12997,7 +12998,7 @@
               }
             ],
             "default": null,
-            "description": "A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the\namount stands on the Anzahlung Konto of that kind, not on the expense Konto of the Kategorie\n(kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1)."
+            "description": "A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the\namount stands on the Anzahlung Konto of that kind, not on the expense Konto of the\nKategorie."
           },
           "prepayments": {
             "default": null,
@@ -13510,7 +13511,7 @@
           },
           "note": {
             "default": null,
-            "description": "Required with grund sonstiges.",
+            "description": "Required with reason sonstiges.",
             "type": [
               "string",
               "null"
@@ -13643,7 +13644,7 @@
         "type": "object"
       },
       "Eroeffnung": {
-        "description": "The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus\nHaben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero).",
+        "description": "The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus\nHaben) and whether they cancel out.",
         "properties": {
           "buchungen": {
             "format": "uint",
@@ -14052,7 +14053,7 @@
             "type": "string"
           },
           "nr": {
-            "description": "The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.",
+            "description": "The number of the step in R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or in the Rechenweg.",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -15069,7 +15070,7 @@
             "type": "string"
           },
           "wie_es_weitergeht": {
-            "description": "What happens next, as the kb states it.",
+            "description": "What happens next.",
             "type": "string"
           }
         },
@@ -15452,7 +15453,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/BelegfeldDecimal"
             },
-            "description": "A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout (\"3\",\n\"4\", \"22a\", ...).",
+            "description": "A Lohnsteuerbescheinigung: the amounts by their number on the printout (\"3\", \"4\", \"22a\",\n...).",
             "type": "object"
           },
           "rechnungsnummer": {
@@ -16164,7 +16165,7 @@
       },
       "FixkostenAngaben": {
         "additionalProperties": false,
-        "description": "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung\n(§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table \"Der Vertrag als Rechnung: Prüfung je\nAngabe\"). A statement the contract does not show stays empty.",
+        "description": "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung (§ 14\nAbs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG). A statement the contract does not show stays empty.",
         "properties": {
           "aussteller_anschrift": {
             "default": null,
@@ -16785,10 +16786,6 @@
               "null"
             ]
           },
-          "quelle": {
-            "description": "kb document the line is read from.",
-            "type": "string"
-          },
           "schluessel": {
             "description": "Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`.",
             "type": "string"
@@ -16810,8 +16807,7 @@
           "schluessel",
           "anlage",
           "bezeichnung",
-          "wert",
-          "quelle"
+          "wert"
         ],
         "type": "object"
       },
@@ -17096,12 +17092,17 @@
           },
           {
             "const": "bulk_correction",
-            "description": "The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the\nFreigaberichtlinie; an API-Schlüssel needs ledger_write for it.",
+            "description": "The Rücknahme of a Regel: many Stornos in one Command. Its own row of the\nFreigaberichtlinie; an API-Schlüssel needs ledger_write for it.",
             "type": "string"
           },
           {
             "const": "submission",
-            "description": "An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register;\nVerwaltung 1, D-255): its Freigabe and \"eingereicht am\". Its own row of the\nFreigaberichtlinie, open to an API-Schlüssel or the Agent, never to a Regel. Not a Meldung:\nthe Freigabe of a Meldung stays a human's whatever this row says.",
+            "description": "An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register): its\nFreigabe and \"eingereicht am\". Its own row of the Freigaberichtlinie, open to an API-\nSchlüssel or the Agent, never to a Regel. Not a Meldung: the Freigabe of a Meldung stays a\nhuman's whatever this row says.",
+            "type": "string"
+          },
+          {
+            "const": "administration",
+            "description": "Administration: master data, the Betriebe, the Bankkonten and their bank\ndetails, settings, Regeln, webhooks and inbound channels. No row of the Freigaberichtlinie:\nan API-Schlüssel with this class runs them, a Regel or the Agent asks, a team member needs\nVerwalten.",
             "type": "string"
           }
         ]
@@ -17219,7 +17220,7 @@
             "type": "string"
           },
           "schonfrist_bis": {
-            "description": "The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no\nSäumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,\n\"Folgen für die Software\"); none without a payment or for cash and cheque.",
+            "description": "The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no\nSäumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.",
             "format": "date",
             "type": [
               "string",
@@ -17309,7 +17310,7 @@
         "type": "object"
       },
       "Funktion": {
-        "description": "The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the\nKategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).",
+        "description": "The account of a Buchungssatz by its function; the Konto comes from the Kategorie of the\nKontenrahmen.",
         "enum": [
           "gehaelter",
           "geschaeftsfuehrergehalt",
@@ -17588,7 +17589,7 @@
           },
           "leitweg_id": {
             "default": null,
-            "description": "BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).",
+            "description": "BT-10 of an XRechnung for a public buyer.",
             "type": [
               "string",
               "null"
@@ -18691,7 +18692,7 @@
         "type": "object"
       },
       "GueltigeVersion": {
-        "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
+        "description": "A loaded version with its source.",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -18717,7 +18718,7 @@
             ]
           },
           "inhalt": {
-            "description": "The entries, each with its `schluessel`; internal fields removed (ADR 0039)."
+            "description": "The entries, each with its `schluessel`; internal fields removed."
           },
           "kennung": {
             "type": "string"
@@ -19139,7 +19140,7 @@
         "type": "object"
       },
       "ImBau": {
-        "description": "An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb\nanlagenverzeichnis-und-afa.md, \"Anlagen im Bau und geleistete Anzahlungen\"): it entered its\nposition by an Umbuchung on the day of completion (`lieferung`).",
+        "description": "An Anlage im Bau or an Anzahlung completed into the Konto of its kind: it entered its position\nby an Umbuchung on the day of completion (`lieferung`).",
         "properties": {
           "konto": {
             "description": "The Konto im Bau or of the Anzahlung.",
@@ -19501,7 +19502,7 @@
             ]
           },
           "lesung": {
-            "description": "Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival.",
+            "description": "Whether a reading port for Belege is configured: Belege are read on arrival.",
             "type": "boolean"
           },
           "mcp": {
@@ -20615,7 +20616,7 @@
         "type": "object"
       },
       "KasseArt": {
-        "description": "The fixed kinds of an entry (kb, \"Feste Vorgangsarten\").",
+        "description": "The fixed kinds of an entry.",
         "oneOf": [
           {
             "enum": [
@@ -20629,7 +20630,7 @@
           },
           {
             "const": "privatentnahme",
-            "description": "Not for a Kapitalgesellschaft (kb: a GmbH has no Privatentnahme).",
+            "description": "Not for a Kapitalgesellschaft.",
             "type": "string"
           },
           {
@@ -21289,7 +21290,7 @@
                 "type": "null"
               }
             ],
-            "description": "The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1\nSatz 2 HGB; kb abschlussbuchungen.md, section 10): \"davon Gewinnvortrag\" or \"davon\nVerlustvortrag\" with the amount; not in the Kleinst form."
+            "description": "The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1\nSatz 2 HGB): \"davon Gewinnvortrag\" or \"davon Verlustvortrag\" with the amount; not in the\nKleinst form."
           },
           "kinder": {
             "items": {
@@ -25553,7 +25554,7 @@
           },
           "zinsbeginn_am_zugangstag": {
             "default": false,
-            "description": "Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest\nfrom the day after the Mahnung was received (false) or from that day (true).",
+            "description": "A convention the law leaves open: interest from the day after the Mahnung was received\n(false, the default) or from that day (true).",
             "type": "boolean"
           }
         },
@@ -26049,7 +26050,7 @@
           },
           "zinsbeginn_am_zugangstag": {
             "default": false,
-            "description": "Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest\nfrom the day after the Mahnung was received (false) or from that day (true).",
+            "description": "A convention the law leaves open: interest from the day after the Mahnung was received\n(false, the default) or from that day (true).",
             "type": "boolean"
           }
         },
@@ -26234,7 +26235,7 @@
             ]
           },
           "bilanz": {
-            "description": "The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).",
+            "description": "The Mandant keeps a balance sheet today: Bilanz and GuV exist.",
             "type": "boolean"
           },
           "bilanzbericht": {
@@ -26613,7 +26614,7 @@
             "type": "array"
           },
           "offene_bankumsaetze": {
-            "description": "Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe.",
+            "description": "Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe.",
             "items": {
               "$ref": "#/components/schemas/OffenerBankumsatz"
             },
@@ -26741,7 +26742,7 @@
       "MeldungBlattzeile": {
         "properties": {
           "eingeben": {
-            "description": "Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,\nlines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb\nrundung-und-berechnung-voranmeldung.md, \"Elektronischer Datensatz\").",
+            "description": "Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,\nlines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only.",
             "type": "boolean"
           },
           "kennzahl": {
@@ -27622,7 +27623,7 @@
               },
               "type": "array"
             },
-            "description": "Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.",
+            "description": "Beitragsnachweis per Einzugsstelle: field and amount in the order of the form.",
             "type": "object"
           },
           "buchungen": {
@@ -27743,7 +27744,7 @@
         "type": "object"
       },
       "Nachtrag": {
-        "description": "Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, \"Nicht selbständig nutzbares\nTeil\"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3\nEStR), the AfA is the book value at the beginning plus the amount over the remaining useful life\nthe person confirmed (H 7.4).",
+        "description": "Nachträgliche Anschaffungskosten: from the Wirtschaftsjahr they arise in, as if spent at its\nbeginning (R 7.4 Abs. 9 Satz 3 EStR), the AfA is the book value at the beginning plus the amount\nover the remaining useful life the person confirmed (H 7.4).",
         "properties": {
           "amount": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -28030,7 +28031,7 @@
         "type": "object"
       },
       "Nutzungsart": {
-        "description": "What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,\n\"Zwei Arten von Eingangsleistungen\").",
+        "description": "What is used partly privately.",
         "oneOf": [
           {
             "const": "laufend",
@@ -28072,7 +28073,7 @@
         "type": "object"
       },
       "Offen": {
-        "description": "A point the engine does not decide. The texts describe the household's case and never the\nstate of our sources (ADR 0039).",
+        "description": "A point the engine does not decide. The texts describe the household's case and never the state\nof our sources.",
         "properties": {
           "art": {
             "$ref": "#/components/schemas/OffenArt"
@@ -28275,7 +28276,7 @@
         "type": "object"
       },
       "OffenerBankumsatz": {
-        "description": "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).",
+        "description": "A Bankumsatz of the period that is not resolved: its effect on the Meldung is unknown, it can\nhide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received turnover.\nListed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and under\nIstversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).",
         "properties": {
           "amount": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -28360,7 +28361,7 @@
             ]
           },
           "ausfall": {
-            "description": "The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null."
+            "description": "The write-off of the remainder: {buchung_id, datum, grund, betrag}, else null."
           },
           "beleg_ids": {
             "items": {
@@ -28891,7 +28892,7 @@
           },
           "leitweg_id": {
             "default": null,
-            "description": "BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).",
+            "description": "BT-10 of an XRechnung for a public buyer.",
             "type": [
               "string",
               "null"
@@ -29847,7 +29848,7 @@
         ]
       },
       "PrepaymentFor": {
-        "description": "What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands\non until the supply (kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe \"Anzahlung,\nwelches Konto\"): never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).",
+        "description": "What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands\non until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).",
         "oneOf": [
           {
             "enum": [
@@ -31472,7 +31473,7 @@
         "type": "object"
       },
       "RechnungGrund": {
-        "description": "Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,\n\"Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung\" (Fälle a to e).",
+        "description": "Why an issued Rechnung is reversed or corrected: the one question that decides when the\nStorno or the Berichtigung takes effect.",
         "oneOf": [
           {
             "const": "entgelt_geaendert",
@@ -31923,7 +31924,7 @@
       },
       "Rechte": {
         "additionalProperties": false,
-        "description": "The rights of a team member (ADR 0030, prototype version 10 \"team right Verwalten\"). Seeing\nand working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;\n\"Nur lesen\" switches it off.",
+        "description": "The rights of a team member. Seeing and working on the books (Belege, Buchungen, Rechnungen,\nexports) is always part of a Zugriff; \"Nur lesen\" switches it off.",
         "properties": {
           "lohn": {
             "default": false,
@@ -31961,7 +31962,7 @@
         "type": "object"
       },
       "Rechtsform": {
-        "description": "The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,\nMandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17\nAbs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are\nPersonengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).",
+        "description": "The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,\nMandant). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17 Abs. 1 GenG)\nand eingetragener Verein (§ 21 BGB) are juristische Personen; the others are\nPersonengesellschaften (GmbH & Co. KG: a KG).",
         "enum": [
           "gmbh",
           "ug",
@@ -32555,7 +32556,7 @@
         "type": "object"
       },
       "RegelnVersion": {
-        "description": "A loaded version: its range, source and Verifikationsstatus, and its entries.",
+        "description": "A loaded version: its range, source and entries.",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -32598,47 +32599,47 @@
           },
           {
             "const": "lohn",
-            "description": "Year values, open points and parameters of payroll (Lohn 1, ADR 0040).",
+            "description": "Year values, open points and parameters of payroll.",
             "type": "string"
           },
           {
             "const": "zins",
-            "description": "Interest rates with their valid-from days (Basiszinssatz, Books 3).",
+            "description": "Interest rates with their valid-from days (Basiszinssatz).",
             "type": "string"
           },
           {
             "const": "e_rechnung",
-            "description": "Versions and identifiers of the e-invoice formats (Books 3).",
+            "description": "Versions and identifiers of the e-invoice formats.",
             "type": "string"
           },
           {
             "const": "ustid",
-            "description": "Formats of the USt-IdNr. per member state (Books 3).",
+            "description": "Formats of the USt-IdNr. per member state.",
             "type": "string"
           },
           {
             "const": "kurs",
-            "description": "BMF monthly exchange rates for the Umsatzsteuer (Books 4).",
+            "description": "BMF monthly exchange rates for the Umsatzsteuer.",
             "type": "string"
           },
           {
             "const": "storno",
-            "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its\npresence lets a Rücknahme include transmitted periods (ADR 0041).",
+            "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect: its presence\nlets a Rücknahme include transmitted periods.",
             "type": "string"
           },
           {
             "const": "abschluss",
-            "description": "The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the\nSteuerrückstellungen, size classes, useful lives (Year-end 1).",
+            "description": "The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the\nSteuerrückstellungen, size classes, useful lives.",
             "type": "string"
           },
           {
             "const": "verwaltung",
-            "description": "Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,\ndisclosure, further duties (Verwaltung 1, #134).",
+            "description": "Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,\ndisclosure, further duties.",
             "type": "string"
           },
           {
             "const": "datev",
-            "description": "The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with\nthe own Steuerschlüssel of each (Migration 1, ADR 0035).",
+            "description": "The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with\nthe own Steuerschlüssel of each.",
             "type": "string"
           }
         ]
@@ -32654,7 +32655,7 @@
             "type": "string"
           },
           "email_bestaetigt": {
-            "description": "Always true: the invitation link proved the address (D-257).",
+            "description": "Always true: the invitation link proved the address.",
             "type": "boolean"
           },
           "mandant_id": {
@@ -34286,7 +34287,7 @@
         "type": "object"
       },
       "StammdatenGesetzt": {
-        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation.",
+        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-\nIdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal\nchecks. The Mandantenart is not among them; it is fixed at creation.",
         "properties": {
           "betriebsnummer": {
             "default": null,
@@ -34408,7 +34409,7 @@
       },
       "StammdatenPayload": {
         "additionalProperties": false,
-        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation.",
+        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-\nIdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal\nchecks. The Mandantenart is not among them; it is fixed at creation.",
         "properties": {
           "betriebsnummer": {
             "default": null,
@@ -34640,7 +34641,7 @@
               }
             ],
             "default": null,
-            "description": "For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid\nas Beleg (kb lohn/geschaeftsfuehrer-gmbh.md, \"Anwendung\")."
+            "description": "For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid\nas Beleg."
           },
           "sv": {
             "$ref": "#/components/schemas/SvMerkmale"
@@ -34923,7 +34924,7 @@
           },
           "anzahlung_offen": {
             "default": false,
-            "description": "Whether a payment before the performance decides the period is open in the sources: such a\npayment is refused (ADR 0039 gate).",
+            "description": "Whether a payment before the performance decides the period is open in the sources: such a\npayment is refused.",
             "type": "boolean"
           },
           "behandlung": {
@@ -36138,7 +36139,7 @@
         "type": "object"
       },
       "Taetigkeitsart": {
-        "description": "Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche\nTätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).",
+        "description": "Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche\nTätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR.",
         "enum": [
           "gewerbebetrieb",
           "freiberuflich"
@@ -38475,7 +38476,7 @@
         "type": "object"
       },
       "VersionInfo": {
-        "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
+        "description": "A loaded version with its source.",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -38593,7 +38594,7 @@
           },
           "grenzen": true,
           "offene_kaeufe": {
-            "description": "Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).",
+            "description": "Purchases on Konten of the Anlagevermögen without an entry.",
             "items": {
               "$ref": "#/components/schemas/OffenerKauf"
             },
@@ -38894,7 +38895,7 @@
             ]
           },
           "umrechnung": {
-            "description": "The conversion of its current Buchung from a foreign currency (Books 4), else null."
+            "description": "The conversion of its current Buchung from a foreign currency, else null."
           },
           "umsatz_id": {
             "description": "The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.",
@@ -40854,7 +40855,7 @@
           },
           "cost_center_id": {
             "default": null,
-            "description": "The Kostenstelle of the line (Reports 1).",
+            "description": "The Kostenstelle of the line.",
             "format": "uuid",
             "type": [
               "string",
@@ -40941,7 +40942,7 @@
           },
           "cost_center_id": {
             "default": null,
-            "description": "The Kostenstelle of the line (Reports 1).",
+            "description": "The Kostenstelle of the line.",
             "format": "uuid",
             "type": [
               "string",
@@ -40967,7 +40968,7 @@
               }
             ],
             "default": null,
-            "description": "Also used privately (an Einzelunternehmer only): what is used, the business share and, for\nan object, its assignment (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md)."
+            "description": "Also used privately (an Einzelunternehmer only): what is used, the business share and, for\nan object, its assignment."
           },
           "netto": {
             "default": null,
@@ -40980,7 +40981,7 @@
           },
           "steuer": {
             "default": null,
-            "description": "As the invoice states it; computed per line to the cent when absent.",
+            "description": "The tax amount as the invoice shows it. Above the small-amount limit the check of the\ninvoice reads it as \"the invoice shows the tax amount\": give it when the invoice does. When\nabsent it is computed per line to the cent, and that check warns.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -41016,7 +41017,7 @@
               }
             ],
             "default": null,
-            "description": "The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its\ncost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset\nfor the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md)."
+            "description": "The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its\ncost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset\nfor the Anlagenverzeichnis."
           }
         },
         "type": "object"
@@ -42027,7 +42028,7 @@
         "type": "object"
       },
       "Zugriffsart": {
-        "description": "The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same\nswitches, never with the Freigabe, and can record a Prüfvermerk.",
+        "description": "The kind of a Zugriff: a team member, or a Berater from outside who works with the same\nswitches, never with the Freigabe, and can record a Prüfvermerk.",
         "enum": [
           "teammitglied",
           "berater"
@@ -44552,7 +44553,7 @@
           "antrag"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "submission",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -45272,7 +45273,7 @@
           "automation"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -45352,7 +45353,7 @@
           "automation"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -45432,7 +45433,7 @@
           "bank_account"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -45512,7 +45513,7 @@
           "bank_account"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -45592,7 +45593,7 @@
           "bank_account"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -45921,7 +45922,7 @@
           "bank_profile"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -46001,7 +46002,7 @@
           "bank_profile"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -46606,7 +46607,7 @@
           "bank_transaction"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -47353,7 +47354,7 @@
           "bescheid"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -47433,7 +47434,7 @@
           "bescheid"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -47513,7 +47514,7 @@
           "betrieb"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -47593,7 +47594,7 @@
           "betrieb"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -47673,7 +47674,7 @@
           "betrieb"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -48598,7 +48599,7 @@
           "case"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51265,7 +51266,7 @@
           "einspruch"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "submission",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51345,7 +51346,7 @@
           "elstam"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51505,7 +51506,7 @@
           "email_inbound"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51585,7 +51586,7 @@
           "email_inbound"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51665,7 +51666,7 @@
           "employee"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51745,7 +51746,7 @@
           "employee"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -51825,7 +51826,7 @@
           "employee"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -52945,7 +52946,7 @@
           "filing"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -53185,7 +53186,7 @@
           "formation"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "submission",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -53914,7 +53915,7 @@
           "inbox"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -53994,7 +53995,7 @@
           "inbox_webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -54154,7 +54155,7 @@
           "input"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -54243,7 +54244,7 @@
           "input"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
@@ -56704,7 +56705,7 @@
             "cookie": []
           }
         ],
-        "summary": "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.",
+        "summary": "Choose the Kontenrahmen of a Betrieb that has none recorded yet (an older Betrieb before its first Buchung). A new Betrieb records it at creation (kontenrahmen in mandant.create or betrieb.create, default skr04); once recorded it cannot change.",
         "tags": [
           "kontenrahmen"
         ],
@@ -56869,7 +56870,7 @@
           "krankenkasse"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -56949,7 +56950,7 @@
           "legal_form"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -57748,7 +57749,7 @@
           "master_data"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -57828,7 +57829,7 @@
           "master_data"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -58868,7 +58869,7 @@
           "notice"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -58948,7 +58949,7 @@
           "notice"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -59028,7 +59029,7 @@
           "notice"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -59108,7 +59109,7 @@
           "notice"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -59188,7 +59189,7 @@
           "notification"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -59826,7 +59827,7 @@
           "organkreis"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60164,7 +60165,7 @@
           "payroll"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60244,7 +60245,7 @@
           "payroll"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60484,7 +60485,7 @@
           "payroll"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60724,7 +60725,7 @@
           "person"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60804,7 +60805,7 @@
           "private"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -60893,7 +60894,7 @@
           "private"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
@@ -61213,7 +61214,7 @@
           "pruefvermerk"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63200,7 +63201,7 @@
           "rule"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63360,7 +63361,7 @@
           "rule"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63440,7 +63441,7 @@
           "rule"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63609,7 +63610,7 @@
           "rule"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63689,7 +63690,7 @@
           "rule"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -64206,7 +64207,7 @@
           "submission"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "submission",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -64286,7 +64287,7 @@
           "submission"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "submission",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -64446,7 +64447,7 @@
           "submission"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "submission",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -64929,7 +64930,7 @@
           "tax_return"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -65018,7 +65019,7 @@
           "tax_return"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
@@ -65098,7 +65099,7 @@
           "tax_return"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -65747,7 +65748,7 @@
           "voranmeldungszeitraum"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -65827,7 +65828,7 @@
           "webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -65907,7 +65908,7 @@
           "webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -65987,7 +65988,7 @@
           "webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -66067,7 +66068,7 @@
           "webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -66147,7 +66148,7 @@
           "webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -66307,7 +66308,7 @@
           "webhook"
         ],
         "x-decuma": {
-          "approvalClass": null,
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -72965,7 +72966,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.",
+        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today.",
         "tags": [
           "frist"
         ],

@@ -1295,7 +1295,7 @@ pub struct ZeileEingabe {
     /// Reverse charge and Erwerb: whether the Vorsteuer is deductible (default yes).
     #[serde(default)]
     pub vorsteuer_abziehbar: Option<bool>,
-    /// The Kostenstelle of the line (Reports 1).
+    /// The Kostenstelle of the line.
     #[serde(default)]
     #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
@@ -1786,7 +1786,8 @@ pub struct Buchungszeile {
     pub rolle: Option<Rolle>,
     /// The day that decides the Meldezeitraum.
     pub meldedatum: Option<NaiveDate>,
-    /// Posted at payment under Istversteuerung (Books 2).
+    // Internal: Books 2
+    /// Posted at payment under Istversteuerung.
     pub bei_zahlung: bool,
     /// For a line posted at payment: the deciding day of the Rechnung under Soll.
     pub leistung_meldedatum: Option<NaiveDate>,

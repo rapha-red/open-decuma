@@ -118,9 +118,9 @@ pub struct Frist {
     /// (Einkommensteuererklärung).
     #[serde(rename = "payment_until")]
     pub zahlung_bis: Option<NaiveDate>,
+    // Internal: kb fristen/feiertage-und-fristverschiebung.md, "Folgen für die Software"
     /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
-    /// Säumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,
-    /// "Folgen für die Software"); none without a payment or for cash and cheque.
+    /// Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
     pub schonfrist_bis: Option<NaiveDate>,
     /// The days the end of the filing Frist moved past.
     pub verschoben: Vec<Verschiebung>,
@@ -847,7 +847,7 @@ pub struct FristenListe {
 }
 
 /// Lines of a key a Kleinunternehmer declares too (reverse charge, Erwerb) in the period.
-async fn meldet_trotzdem(ctx: &mut Ctx, z: Zeitraum) -> Result<bool, Error> {
+pub async fn meldet_trotzdem(ctx: &mut Ctx, z: Zeitraum) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
         "select exists(select 1 from buchungszeile l where l.meldedatum between $1 and $2
            and l.steuerschluessel in (
@@ -864,7 +864,7 @@ pub struct Liste;
 
 impl Command for Liste {
     const NAME: &'static str = "frist.list";
-    const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.";
+    const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today.";
     const KIND: Kind = Kind::Query;
     type Payload = ListePayload;
     type Output = FristenListe;
@@ -924,6 +924,9 @@ async fn erledigt(ctx: &mut Ctx, f: &Frist) -> Result<bool, Error> {
         UMSATZSTEUER_VORANMELDUNG => "ustva",
         ZUSAMMENFASSENDE_MELDUNG => "zm",
         "einkommensteuer" => "est",
+        "umsatzsteuererklaerung" => "ust",
+        "koerperschaftsteuererklaerung" => "kst",
+        "gewerbesteuererklaerung" => "gewst",
         _ => return Ok(false),
     };
     Ok(sqlx::query_scalar(

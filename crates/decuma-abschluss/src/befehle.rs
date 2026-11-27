@@ -377,7 +377,8 @@ pub struct Verzeichnis {
     #[serde(rename = "year")]
     pub jahr: i32,
     pub anlagen: Vec<AnlageZeile>,
-    /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).
+    // Internal: Books 4 marks them on capture
+    /// Purchases on Konten of the Anlagevermögen without an entry.
     pub offene_kaeufe: Vec<OffenerKauf>,
     pub anlagenspiegel: Vec<Spiegelzeile>,
     pub wahl_des_jahres: Option<String>,

@@ -36,17 +36,20 @@ pub enum Freigabeklasse {
     Filing,
     Money,
     ExternalCommunication,
-    /// The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the
+    // Internal: Work 1b
+    /// The Rücknahme of a Regel: many Stornos in one Command. Its own row of the
     /// Freigaberichtlinie; an API-Schlüssel needs ledger_write for it.
     #[serde(rename = "bulk_correction")]
     Sammelkorrektur,
-    /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register;
-    /// Verwaltung 1, D-255): its Freigabe and "eingereicht am". Its own row of the
-    /// Freigaberichtlinie, open to an API-Schlüssel or the Agent, never to a Regel. Not a Meldung:
-    /// the Freigabe of a Meldung stays a human's whatever this row says.
+    // Internal: an Antrag, an Einspruch, the Fragebogen, a notification to a register; Verwaltung 1, D-255
+    /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register): its
+    /// Freigabe and "eingereicht am". Its own row of the Freigaberichtlinie, open to an API-
+    /// Schlüssel or the Agent, never to a Regel. Not a Meldung: the Freigabe of a Meldung stays a
+    /// human's whatever this row says.
     #[serde(rename = "submission")]
     Einreichung,
-    /// Administration (ADR 0052): master data, the Betriebe, the Bankkonten and their bank
+    // ADR 0052.
+    /// Administration: master data, the Betriebe, the Bankkonten and their bank
     /// details, settings, Regeln, webhooks and inbound channels. No row of the Freigaberichtlinie:
     /// an API-Schlüssel with this class runs them, a Regel or the Agent asks, a team member needs
     /// Verwalten.

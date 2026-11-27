@@ -3419,8 +3419,10 @@ impl Command for Ausstellen {
     }
 }
 
-/// Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,
-/// "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung" (Fälle a to e).
+// Internal: kb storno-und-14c.md, "Wirkungszeitraum von Storno und Berichtigung einer
+// Ausgangsrechnung" (Fälle a to e).
+/// Why an issued Rechnung is reversed or corrected: the one question that decides when the
+/// Storno or the Berichtigung takes effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "RechnungGrund")]
 #[serde(rename_all = "snake_case")]

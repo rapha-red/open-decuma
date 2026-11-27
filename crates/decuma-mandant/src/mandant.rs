@@ -445,7 +445,8 @@ pub struct MandantInfo {
     pub betriebe: Vec<BetriebInfo>,
     /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
     pub bilanzbericht: bool,
-    /// The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).
+    // Internal: Reports 1
+    /// The Mandant keeps a balance sheet today: Bilanz and GuV exist.
     pub bilanz: bool,
 }
 
@@ -567,10 +568,10 @@ impl Command for Lesen {
     }
 }
 
-/// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-/// USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
-/// formal checks (decuma_mandant::steuernummer).
-/// The Mandantenart is not among them; it is fixed at creation.
+// Internal: decuma_mandant::steuernummer
+/// Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-
+/// IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal
+/// checks. The Mandantenart is not among them; it is fixed at creation.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StammdatenPayload {
@@ -880,8 +881,9 @@ pub struct AbPayload {
     /// Abs. 3 UStAE).
     #[serde(default)]
     pub taetigkeit_beginn: Option<bool>,
-    /// How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung
-    /// (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
+    // Internal: Reports 1; kb jahresabschluss/euer-und-anlage-aveuer.md
+    /// How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung. A
+    /// juristische Person always keeps books.
     #[serde(default)]
     pub gewinnermittlung: Option<Gewinnermittlung>,
     /// Someone who advises the Mandant (§ 149 Abs. 3 AO) prepares the yearly returns from this
@@ -903,8 +905,9 @@ pub struct AbPayload {
     /// value and the result are the same either way.
     #[serde(default)]
     pub gwg_als_abgang: Option<bool>,
+    // Internal: kb foundation/steuernummer-elster-format.md
     /// The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid
-    /// leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).
+    /// leaves the Finanzamt out.
     #[serde(default)]
     pub bundesfinanzamtsnummer: Option<String>,
 }
@@ -1135,7 +1138,7 @@ impl Command for StammdatenAbSetzen {
                 "the Dauerfristverlängerung is set by its Antrag, not as a setting",
             )
             .de("Die Dauerfristverlängerung entsteht durch ihren Antrag, nicht durch eine Einstellung.")
-            .next("File the Antrag (dauerfristverlaengerung.get, then .freigeben), record one filed elsewhere (dauerfristverlaengerung.record_external), or end it (dauerfristverlaengerung.end).")
+            .next("File the Antrag (dauerfristverlaengerung.get, then dauerfristverlaengerung.release), record one filed elsewhere (dauerfristverlaengerung.record_external), or end it (dauerfristverlaengerung.end).")
             .next_de("Antrag unter Steuern > Verwaltung > Anträge stellen oder einen anderswo gestellten als extern abgegeben erfassen"));
         }
         // The Beginn is the Stammdatum of the Betrieb (one field); this shortcut sets it for the only one.
@@ -1428,8 +1431,9 @@ impl Command for StammdatenGueltig {
     }
 }
 
+// Internal: kb jahresabschluss/euer-und-anlage-aveuer.md
 /// Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche
-/// Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).
+/// Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Taetigkeitsart {

@@ -992,8 +992,9 @@ pub struct Analyse {
     /// The opening entries of the files (against a Vortragskonto).
     pub eroeffnung: Option<datev::Eroeffnung>,
     pub meldungen: Vec<MeldungZeile>,
-    /// Remembered answers that differ from the table of the year: they stay in force and are
-    /// listed for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).
+    // Internal: kb steuerschluessel-und-automatikkonten-im-datev-format.md
+    /// Remembered answers that differ from the table of the year: they stay in force and are listed
+    /// for confirmation.
     pub zur_bestaetigung: Vec<Bestaetigung>,
     #[serde(rename = "checklist")]
     pub checkliste: Vec<Punkt>,

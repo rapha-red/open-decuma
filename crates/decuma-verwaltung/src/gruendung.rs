@@ -619,7 +619,7 @@ pub struct FragebogenVorbereiten;
 
 impl Command for FragebogenVorbereiten {
     const NAME: &'static str = "formation.prepare_fragebogen";
-    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.";
     type Payload = FragebogenPayload;
     type Output = Fragebogen;
