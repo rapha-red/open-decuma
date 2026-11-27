@@ -103,6 +103,7 @@ pub struct AngabeSetzen;
 
 impl Command for AngabeSetzen {
     const NAME: &'static str = "filing.set_input";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.";
     type Payload = AngabePayload;
     type Output = AngabeGesetzt;
@@ -681,6 +682,10 @@ fn frage(k: &str, sp: decuma_commands::Sprache) -> String {
             "What is the Hebesatz of the Gemeinde for the year?",
             "Wie hoch ist der Hebesatz der Gemeinde für das Jahr?",
         ),
+        "nachschuss" => (
+            "A Nachschuss was credited to the Nachschusskapital: was it paid in the financial year?",
+            "Auf das Nachschusskapital wurde ein Nachschuss gebucht: Ist er im Wirtschaftsjahr gezahlt worden?",
+        ),
         _ => (k, k),
     };
     tx(sp, en, de)
@@ -787,18 +792,28 @@ pub async fn als_meldung(
             }
             // Einlagen in the Kapitalrücklage of the year, recorded outside the result (Anlage KSt 1 F;
             // kb koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung").
-            let einlagen = einlagen_kapitalruecklage(ctx, jahr).await?;
-            if !einlagen.is_zero() {
+            // A credit on the Nachschusskapital: whether it was paid in the year is a Rückfrage, and
+            // Zeile 95 shows nothing until then (ja-steuer-042).
+            let (einlagen, nachschuss) = einlagen_kapitalruecklage(ctx, jahr).await?;
+            if nachschuss.is_zero() && !einlagen.is_zero() {
                 b.zeilen.push(crate::jahr_meldung::Zeile {
                     herkunft: "berechnet".into(),
                     ..rechenzeile("einlagen_kapitalruecklage", einlagen, sp)
                 });
             }
             if linien.is_some() {
-                let z = kst_zusatz(ctx, jahr, &kst_a, einlagen).await?;
+                let mut z = kst_zusatz(ctx, jahr, &kst_a, einlagen).await?;
+                z.einlagekonto_offen |= !nachschuss.is_zero();
                 b.zeilen.extend(kst_zusatzzeilen(&x, &z, sp));
             }
             b.rueckfragen = fragen(&kst.rueckfragen);
+            if !nachschuss.is_zero() {
+                b.rueckfragen.push(Frage {
+                    schluessel: "nachschuss".into(),
+                    frage: frage("nachschuss", sp),
+                    norm: "§ 27 Abs. 1 Satz 1 KStG; § 42 Abs. 2 GmbHG".into(),
+                });
+            }
             b.markierungen = marken(&kst.markierungen);
             b.bericht = serde_json::to_value(kst).unwrap_or_default();
         }
@@ -889,8 +904,9 @@ pub struct KstZusatz {
     /// The steuerliches Einlagekonto at the end of the previous year, as stated.
     pub einlagekonto: Option<Betrag>,
     pub einlagen_geleistet: Option<bool>,
-    /// A distribution flowed out in the year (a Leistung, § 27 Abs. 1 Satz 3 KStG).
-    pub leistungen: bool,
+    /// A distribution flowed out in the year (a Leistung, § 27 Abs. 1 Satz 3 KStG), or a Nachschuss
+    /// of Zeile 95 is asked: the end of the Einlagekonto is not computed.
+    pub einlagekonto_offen: bool,
 }
 
 async fn kst_zusatz(
@@ -934,7 +950,7 @@ async fn kst_zusatz(
         nennkapital: knoten(&passiva, "passiva.A.I"),
         einlagekonto: betrag(a, "einlagekonto"),
         einlagen_geleistet: a.get("einlagen_paid_by_year_end").and_then(Value::as_bool),
-        leistungen,
+        einlagekonto_offen: leistungen,
     })
 }
 
@@ -984,7 +1000,7 @@ pub fn kst_zusatzzeilen(x: &Eingaben, z: &KstZusatz, sp: decuma_commands::Sprach
             (false, Some(true)) => Some(x.einlagen),
             (false, None) => None,
         };
-        if let Some(e) = einlagen.filter(|_| !z.leistungen && x.vga.is_zero()) {
+        if let Some(e) = einlagen.filter(|_| !z.einlagekonto_offen && x.vga.is_zero()) {
             v.push(zusatzzeile(
                 "einlagekonto_endbestand",
                 "rechenschritt",
@@ -1035,42 +1051,52 @@ pub fn gew_zusatzzeilen(
     v
 }
 
-/// The Konten whose Einlagen Anlage KSt 1 F Zeile 95 takes: the Kapitalrücklage (position
-/// passiva.A.II) only. Einlagen into the Nennkapital (gezeichnetes Kapital, passiva.A.I) never: the
-/// steuerliches Einlagekonto shows only the Einlagen not made into the Nennkapital (§ 27 Abs. 1 Satz 1
-/// KStG; kb koerperschaftsteuer-erklaerung.md, line table 2025, Zeile 95).
-pub fn einlage_konten(plan: &decuma_buchhaltung::journal::Plan) -> Vec<String> {
-    plan.konten
-        .values()
-        .filter(|k| k.position.as_deref() == Some("passiva.A.II"))
-        .map(|k| k.nummer.clone())
-        .collect()
+/// The Konten of Anlage KSt 1 F Zeile 95 in a Kontenrahmen: the Kapitalrücklage whose credits
+/// count, and the Nachschusskapital, credited when the Nachschuss is called in, whose payment the
+/// books do not show (kb koerperschaftsteuer-erklaerung.md, "Konten der Zeile 95"; § 27 Abs. 1
+/// Satz 1 KStG, § 42 Abs. 2 GmbHG). The gezeichnetes Kapital never counts.
+pub fn zeile_95_konten(kontenrahmen: &str) -> (&'static [&'static str], &'static str) {
+    match kontenrahmen {
+        "skr03" => (&["0840", "0841", "0842", "0843", "0844"], "0845"),
+        _ => (&["2920", "2925", "2926", "2927", "2928"], "2929"),
+    }
 }
 
-/// The Einlagen of the year in the Kapitalrücklage (`einlage_konten`): Haben minus Soll of the
-/// year, without the Saldenvortrag.
-async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
+/// Zeile 95 from the credits of the year per Konto (without the Saldenvortrag): the sum on the
+/// Kapitalrücklage, and the sum on the Nachschusskapital, which makes it a Rückfrage (ja-steuer-041/042).
+pub fn zeile_95(kontenrahmen: &str, gutschriften: &[(String, Betrag)]) -> (Betrag, Betrag) {
+    let (zaehlt, nachschuss) = zeile_95_konten(kontenrahmen);
+    let summe = |f: &dyn Fn(&str) -> bool| gutschriften.iter().filter(|(k, _)| f(k)).map(|(_, b)| *b).sum();
+    (summe(&|k| zaehlt.contains(&k)), summe(&|k| k == nachschuss))
+}
+
+/// The credits of the year on the Konten of Zeile 95, without the Saldenvortrag (`zeile_95`).
+async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, Betrag), Error> {
     let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
     let (von, bis) = (
         NaiveDate::from_ymd_opt(jahr, 1, 1).expect("date"),
         NaiveDate::from_ymd_opt(jahr, 12, 31).expect("date"),
     );
     let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, betrieb, bis, false).await else {
-        return Ok(Betrag::ZERO);
+        return Ok((Betrag::ZERO, Betrag::ZERO));
     };
-    let konten = einlage_konten(&plan);
-    Ok(sqlx::query_scalar(
-        "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+    let kr = plan.version.kennung.clone();
+    let (zaehlt, nachschuss) = zeile_95_konten(&kr);
+    let konten: Vec<&str> = zaehlt.iter().copied().chain([nachschuss]).collect();
+    let gutschriften: Vec<(String, Betrag)> = sqlx::query_as(
+        "select l.konto, sum(l.betrag)
            from buchungszeile l join buchung b on b.id = l.buchung_id
-          where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
-            and not coalesce(b.erfassung ? 'saldenvortrag', false)",
+          where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4) and l.seite = 'haben'
+            and not coalesce(b.erfassung ? 'saldenvortrag', false)
+          group by l.konto",
     )
     .bind(betrieb)
     .bind(von)
     .bind(bis)
     .bind(konten)
-    .fetch_one(ctx.db())
-    .await?)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(zeile_95(&kr, &gutschriften))
 }
 
 /// What the lines of the official forms depend on besides the values of the scheme (kb
@@ -1220,6 +1246,15 @@ mod tests {
             ),
             None
         );
-        assert_eq!(ende(&x, &KstZusatz { leistungen: true, ..z }), None);
+        assert_eq!(
+            ende(
+                &x,
+                &KstZusatz {
+                    einlagekonto_offen: true,
+                    ..z
+                }
+            ),
+            None
+        );
     }
 }

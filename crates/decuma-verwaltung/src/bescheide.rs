@@ -579,6 +579,7 @@ pub struct Erfassen;
 
 impl Command for Erfassen {
     const NAME: &'static str = "bescheid.record";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.";
     type Payload = ErfassenPayload;
     type Output = Bescheid;
@@ -672,6 +673,7 @@ pub struct Bestaetigen;
 
 impl Command for Bestaetigen {
     const NAME: &'static str = "bescheid.confirm";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.";
     type Payload = IdPayload;
     type Output = Bescheid;
@@ -735,6 +737,7 @@ pub struct EinspruchVorbereiten;
 
 impl Command for EinspruchVorbereiten {
     const NAME: &'static str = "einspruch.prepare";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.";
     type Payload = EinspruchPayload;
     type Output = Einspruch;
@@ -829,6 +832,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__355.html".into(),
             antrag_id: None,
             bescheid_id: Some(id),
+            anlagen: vec![],
+            conditional: false,
         });
     }
     Ok(out)

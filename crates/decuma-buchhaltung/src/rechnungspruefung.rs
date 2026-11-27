@@ -298,16 +298,38 @@ pub fn warnung(e: &Ergebnis) -> Option<(String, String)> {
         return None;
     }
     let de: Vec<String> = f.iter().map(|p| format!("{} ({})", p.angabe, p.norm)).collect();
+    // The fields of the Belegdaten that state them (api-run H6), so a caller knows what to add.
+    let mut felder: Vec<&str> = f.iter().flat_map(|p| feld(p.code)).copied().collect();
+    felder.dedup();
     Some((
         format!(
-            "The invoice lacks: {}. Vorsteuer is taken only as you decide: request a corrected invoice, or book without Vorsteuer.",
-            de.join("; ")
+            "Vorsteuer is booked from this invoice, but the Belegdaten lack: {}. If the invoice shows them, add {} with beleg_data.correct; if it does not, request a corrected invoice and correct the Buchung without Vorsteuer (buchung.correct).",
+            de.join("; "),
+            felder.join(", ")
         ),
         format!(
-            "Auf der Rechnung fehlt: {}. Ob du Vorsteuer abziehst, entscheidest du: korrigierte Rechnung anfordern oder ohne Vorsteuer buchen.",
+            "Die Vorsteuer aus dieser Rechnung ist gebucht, aber in den Belegdaten fehlt: {}. Zeigt die Rechnung es, ergänze es in den Belegdaten; sonst fordere eine korrigierte Rechnung an und korrigiere die Buchung ohne Vorsteuer.",
             de.join("; ")
         ),
     ))
+}
+
+/// The input fields of the Belegdaten (`buchung.record`, `beleg_data.correct`) a requirement reads.
+fn feld(code: &str) -> &'static [&'static str] {
+    match code {
+        "name_anschrift_leistender" => &["aussteller", "aussteller_anschrift"],
+        "name_anschrift_empfaenger" => &["empfaenger", "empfaenger_anschrift"],
+        "steuernummer_leistender" => &["aussteller_steuernummer or issuer_ust_idnr"],
+        "ausstellungsdatum" => &["belegdatum"],
+        "rechnungsnummer" => &["rechnungsnummer"],
+        "menge_art" => &["leistung"],
+        "leistungszeitpunkt" => &["leistungsdatum"],
+        "entgelt" => &["rows[].netto"],
+        "entgelt_und_steuer" => &["rows[].steuersatz", "rows[].brutto"],
+        "steuersatz_und_betrag" => &["rows[].steuersatz", "rows[].steuer"],
+        "steuer_nicht_zu_hoch" => &["rows[].steuer"],
+        _ => &[],
+    }
 }
 
 /// The Rückfrage when an incoming invoice names someone other than the Mandant as recipient
@@ -707,6 +729,24 @@ mod tests {
             }],
             ..Default::default()
         }
+    }
+
+    /// api-run H6: the warning says the Vorsteuer is booked and names the fields to add.
+    #[test]
+    fn warnung_sagt_was_gebucht_ist_und_welche_felder_fehlen() {
+        let f = Felder {
+            aussteller_anschrift: None,
+            leistung: None,
+            ..voll()
+        };
+        let (en, de) = warnung(&pruefen(&f, "119.00".parse().unwrap(), G)).unwrap();
+        assert!(
+            en.contains("Vorsteuer is booked")
+                && en.contains("aussteller, aussteller_anschrift, leistung")
+                && en.contains("beleg_data.correct"),
+            "{en}"
+        );
+        assert!(de.contains("ist gebucht") && !de.contains("entscheidest du"), "{de}");
     }
 
     /// Catalog rechnungen/eingangsrechnung re-eingang-001, -002, -003, -004, -006.

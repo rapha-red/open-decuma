@@ -78,9 +78,9 @@ url = "https://www.gesetze-im-internet.de/gewstg/__8.html"
 abgerufen_am = 2026-11-23
 
 # § 10d Abs. 2 Satz 1 EStG with § 8 Abs. 1 KStG: the loss carried forward is deducted up to 1 million
-# euro Gesamtbetrag der Einkünfte in full, above it up to 70 percent (kb jahresabschluss/
+# euro Gesamtbetrag der Einkünfte in full, above it up to 60 percent (kb jahresabschluss/
 # koerperschaftsteuer-erklaerung.md, "Verlustabzug": 60 percent from the Veranlagungszeitraum 2028, Art. 6 of
-# the law of 27.03.2024; the kb asks to read the statute again before the first use for 2028).
+# the law of 27.03.2024, in force 01.01.2028, checked against the statute on 27.11.2026, case ja-steuer-030).
 [[eintrag]]
 schluessel = "mindestbesteuerung"
 sockel = "1000000"
@@ -88,7 +88,7 @@ prozent = "60"
 norm = "§ 10d Abs. 2 Satz 1 EStG in der ab dem Veranlagungszeitraum 2028 geltenden Fassung; § 8 Abs. 1 KStG"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/estg/__10d.html"
-abgerufen_am = 2026-11-23
+abgerufen_am = 2026-11-27
 
 # § 10a Satz 1 und 2 GewStG: up to 1 million euro in full, above it 60 percent; no carry-back
 # (kb jahresabschluss/gewerbesteuer-erklaerung.md, "Gewerbeverlust, § 10a GewStG").

@@ -89,9 +89,9 @@ pub fn aufteilung_fehlt(linien: &[&str], grund_und_boden: Option<&str>, ohne_gru
     !ohne_grund_und_boden && !grund_und_boden.is_some_and(|l| linien.contains(&l))
 }
 
-/// An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb
-/// anlagenverzeichnis-und-afa.md, "Anlagen im Bau und geleistete Anzahlungen"): it entered its
-/// position by an Umbuchung on the day of completion (`lieferung`).
+// Internal: kb anlagenverzeichnis-und-afa.md, "Anlagen im Bau und geleistete Anzahlungen"
+/// An Anlage im Bau or an Anzahlung completed into the Konto of its kind: it entered its position
+/// by an Umbuchung on the day of completion (`lieferung`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ImBau {
     /// The Konto im Bau or of the Anzahlung.

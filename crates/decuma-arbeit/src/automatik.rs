@@ -105,6 +105,8 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "automation.pause";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.";
     type Payload = GrundPayload;
@@ -137,11 +139,27 @@ pub struct Fortsetzen;
 
 impl Command for Fortsetzen {
     const NAME: &'static str = "automation.resume";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.";
     type Payload = GrundPayload;
     type Output = Pausiert;
     async fn handle(p: GrundPayload, ctx: &mut Ctx) -> Result<Pausiert, Error> {
         grund_pruefen(&p.grund)?;
+        // The hook of an installation that limits functions (a downgrade gate): it may refuse.
+        if let Ok(h) = ctx.services.get::<FortsetzenPruefen>() {
+            (h.0)(ctx, &p.grund).await?;
+        }
+        // A key switches on only Regeln whose action is within its classes, as rule.activate.
+        let ids: Vec<decuma_core::Uuid> = sqlx::query_scalar("select id from regel where pausiert_durch = $1")
+            .bind(&p.grund)
+            .fetch_all(ctx.db())
+            .await?;
+        let registry = ctx.registry.clone();
+        for id in ids {
+            let r = crate::regel::lesen(ctx, id).await?;
+            crate::schluessel_klasse(ctx, r.regel.klasse(&registry)).await?;
+        }
         let posten = pausierte(ctx, Some(&p.grund)).await?;
         sqlx::query(
             "update regel set aktiv = true, pausiert_durch = null, pausiert_durch_am = null, geaendert_am = $2
@@ -157,6 +175,10 @@ impl Command for Fortsetzen {
         Ok(Pausiert { grund: p.grund, posten })
     }
 }
+
+/// A service an installation may register (ADR 0052): run before automation.resume switches on
+/// what a reason paused, with that reason; an error refuses the resume.
+pub struct FortsetzenPruefen(pub for<'a> fn(&'a mut Ctx, &'a str) -> decuma_commands::BoxFuture<'a, Result<(), Error>>);
 
 pub struct Liste;
 

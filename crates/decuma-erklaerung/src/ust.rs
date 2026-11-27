@@ -59,10 +59,11 @@ pub fn exakt(e: &Ergebnis) -> BTreeMap<String, Betrag> {
 
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Abstimmung {
+    // Internal: kb umsatzsteuererklaerung-jahr.md, "Harte Abstimmung"
     /// Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,
-    /// cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the
-    /// cents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, "Harte
-    /// Abstimmung"); a Voranmeldung that went out differently is in `differenzen`.
+    /// cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact:
+    /// the cents each Voranmeldung drops are no difference; a Voranmeldung that went out
+    /// differently is in `differenzen`.
     pub paare: Vec<(String, Betrag, Betrag)>,
     /// Every field of every transmitted Voranmeldung that differs from the books today.
     pub differenzen: Vec<Differenz>,

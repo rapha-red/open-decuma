@@ -113,9 +113,9 @@ pub fn buchwert(summe: Betrag, bildungsjahr: i32, jahr: i32, rundung: Rundung) -
             .sum::<Betrag>()
 }
 
-/// A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,
-/// "Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"): its Konto and Konto of
-/// the Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.
+// Internal: Books 6; kb anlagenverzeichnis-und-afa.md, "Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"
+/// A kind of asset of the rule data `abschluss` `anlagearten`: its Konto and Konto of the
+/// Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 pub struct Anlageart {
     pub schluessel: String,

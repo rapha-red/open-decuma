@@ -226,7 +226,8 @@ pub struct Meldung {
     #[serde(rename = "rules")]
     pub regeln: Vec<RegelVersion>,
     pub offene_vorgaenge: Vec<OffenerVorgang>,
-    /// Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe.
+    // Internal: #141
+    /// Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe.
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
@@ -1153,9 +1154,9 @@ pub struct Blattzeile {
     pub wert_roh: String,
     #[serde(rename = "kind")]
     pub art: String,
+    // Internal: kb rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz"
     /// Typed into the form: false for a field without a Kennzahl (the tax of lines 13, 14, 25, 26,
-    /// lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only (kb
-    /// rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz").
+    /// lines 37, 45 and 48), which the record does not carry; shown as a Kontrollwert only.
     pub eingeben: bool,
 }
 
@@ -2198,6 +2199,7 @@ pub struct Organkreis;
 
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.answer";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;

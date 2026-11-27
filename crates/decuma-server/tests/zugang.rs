@@ -41,11 +41,12 @@ sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Zahlen, "beispiel.zahlen", Freigabeklasse::Money, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
-/// A Command without a Freigabeklasse (administration, master data).
+/// Administration (master data; ADR 0052).
 struct Verwalten;
 impl Command for Verwalten {
     const NAME: &'static str = "beispiel.verwalten";
     const DESCRIPTION: &'static str = "Sample administration.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = Leer;
     type Output = Value;
     async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
@@ -963,8 +964,8 @@ async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocat
 }
 
 /// Least privilege (ADR 0047): an API-Schlüssel without Freigabeklassen only reads, and its tools
-/// (MCP tools/list, access.tools) are the queries; a key with classes keeps the Commands of its
-/// classes and the Commands without a class.
+/// (MCP tools/list, access.tools) are the queries; a key with classes lists the Commands of its
+/// classes only (ADR 0052: administration is a class of its own).
 #[tokio::test]
 async fn an_api_schluessel_without_freigabeklassen_only_reads() {
     let i = start().await;
@@ -991,7 +992,8 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
         .await
         .unwrap();
     assert_eq!(zip.status().as_u16(), 200);
-    assert_eq!(i.cmd("beispiel.verwalten", Some(&geld), None, json!({})).await.0, 200);
+    // A filing- or money-only key no longer changes master data (api-run H1).
+    assert_eq!(i.cmd("beispiel.verwalten", Some(&geld), None, json!({})).await.0, 403);
 
     let registry = &i.app.exec.registry;
     let tools = |key: &str| {
@@ -1037,7 +1039,7 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
     let mit = tools(&geld).await;
     for (name, da) in [
         ("beispiel.zahlen", true),
-        ("beispiel.verwalten", true),
+        ("beispiel.verwalten", false),
         ("beispiel.buchen", false),
         ("beispiel.freigeben", false),
     ] {
@@ -1046,25 +1048,229 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
     i.db.drop().await.unwrap();
 }
 
-/// Security guard: no Command of the registry, of any scope or class, runs for a key without
-/// Freigabeklassen, except the exports marked NUR_LESEND. Checked at the policy, where every surface (REST, CLI, MCP) arrives.
+/// Security guard (ADR 0052): every Command of the Mandant a program could run belongs to a
+/// Freigabeklasse; a Command without one is an export (reading) or marked for persons or the
+/// installation (human Inhaber only, for the team, run by a person or the installation).
+#[test]
+fn every_write_command_has_a_freigabeklasse_or_is_for_persons() {
+    let ohne: Vec<&str> = decuma_server::entries()
+        .iter()
+        .filter(|e| {
+            e.kind == decuma_commands::Kind::Command
+                && e.scope == decuma_commands::Scope::Mandant
+                && e.freigabeklasse.is_none()
+                && !e.nur_lesend
+                && !e.human_inhaber_only
+                && !e.fuer_team
+                && e.run_by == decuma_commands::RunBy::Anyone
+        })
+        .map(|e| e.name)
+        .collect();
+    assert!(ohne.is_empty(), "{ohne:?}");
+}
+
+/// The property names of a schema, at any depth.
+fn felder(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::Object(p)) = o.get("properties") {
+                out.extend(p.keys().cloned());
+            }
+            o.values().for_each(|x| felder(x, out));
+        }
+        Value::Array(a) => a.iter().for_each(|x| felder(x, out)),
+        _ => {}
+    }
+}
+
+/// Security guard (security review of api-fix, 1 and 2): bank details are where money goes (an
+/// invoice's IBAN, a payee of pain.001). A Command that takes an IBAN, BIC, Kontonummer or
+/// Gläubiger-ID, at the top of its payload or one level down, is administration or a person's.
+/// It probes what serde accepts (a field hidden from the schema still counts): a name the payload
+/// does not take is refused as unknown (deny_unknown_fields).
+#[test]
+fn every_command_that_takes_bank_details_is_administration() {
+    let bank = |n: &str| {
+        n == "iban"
+            || n == "bic"
+            || n.ends_with("_iban")
+            || n.ends_with("_bic")
+            || n == "kontonummer"
+            || n == "glaeubiger_id"
+    };
+    let mut namen: Vec<String> = ["iban", "bic", "kontonummer", "glaeubiger_id"]
+        .map(String::from)
+        .to_vec();
+    let alle = decuma_server::entries();
+    let mut f = vec![];
+    for e in &alle {
+        felder(&decuma_commands::inline_schema(e.payload_schema), &mut f);
+    }
+    namen.extend(f.into_iter().filter(|n| bank(n)));
+    namen.sort();
+    namen.dedup();
+    // Taken: read, or read past it to a missing other field.
+    let nimmt = |e: &decuma_commands::Entry, p: Value| {
+        e.payload_lesen(&p)
+            .err()
+            .is_none_or(|x| x.message.contains("missing field"))
+    };
+    // Read but refused by the handler with the administration Command that takes them (their
+    // own tests: books3 tax_shown / XRechnung, lohn muster).
+    let abgewiesen = [
+        "invoice_details.set sender.iban",
+        "invoice_details.set sender.bic",
+        "employee.create stand.iban",
+        "employee.update stand.iban",
+    ];
+    let falsch: Vec<String> = alle
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command && !e.nur_lesend)
+        .filter(|e| !e.human_inhaber_only && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone)
+        .filter(|e| e.freigabeklasse != Some(Freigabeklasse::Administration))
+        // Delivered Bankumsätze carry the counterparty's IBAN as a fact of a booked line, never a
+        // payee anything pays to.
+        .filter(|e| e.name != "bank_transaction.deliver")
+        .filter_map(|e| {
+            let schema = decuma_commands::inline_schema(e.payload_schema);
+            let oben: Vec<String> = schema["properties"]
+                .as_object()
+                .map(|o| o.keys().cloned().collect())
+                .unwrap_or_default();
+            let treffer: Vec<String> = namen
+                .iter()
+                .flat_map(|n| {
+                    let mut t = vec![];
+                    // Only where a made-up name is refused: a free map or a struct that ignores
+                    // unknown names (werte, data) holds no field of its own.
+                    let k = "zz_unbekannt";
+                    if nimmt(e, json!({ n.as_str(): "x" })) && !nimmt(e, json!({ k: "x" })) {
+                        t.push(n.clone());
+                    }
+                    for o in &oben {
+                        if nimmt(e, json!({ o.as_str(): { n.as_str(): "x" } }))
+                            && !nimmt(e, json!({ o.as_str(): { k: "x" } }))
+                        {
+                            t.push(format!("{o}.{n}"));
+                        }
+                    }
+                    t.retain(|x| !abgewiesen.contains(&format!("{} {x}", e.name).as_str()));
+                    t
+                })
+                .collect();
+            (!treffer.is_empty()).then(|| format!("{} {:?}: {treffer:?}", e.name, e.freigabeklasse))
+        })
+        .collect();
+    assert!(falsch.is_empty(), "{falsch:#?}");
+    // The instrument can fail: the probe sees the fields the schema hides.
+    for a in abgewiesen {
+        let (name, pfad) = a.split_once(' ').unwrap();
+        let (o, n) = pfad.split_once('.').unwrap();
+        let e = alle.iter().find(|e| e.name == name).unwrap();
+        assert!(nimmt(e, json!({ o: { n: "x" } })), "{a}");
+    }
+}
+
+/// Security review of api-fix (3, 4): where money goes and the numbers of the registers are
+/// administration, and a team member needs Verwalten for every administration Command.
+#[test]
+fn bank_details_and_register_numbers_need_administration_and_verwalten() {
+    let alle = decuma_server::entries();
+    for n in [
+        "invoice_details.set_sender_identity",
+        "employee.set_bank_details",
+        "krankenkasse.create",
+        "payroll.set_settings",
+        "payroll.record_checklist_step",
+        "bank_account.update",
+    ] {
+        let e = alle.iter().find(|e| e.name == n).unwrap_or_else(|| panic!("{n}"));
+        assert_eq!(e.freigabeklasse, Some(Freigabeklasse::Administration), "{n}");
+    }
+    for e in alle
+        .iter()
+        .filter(|e| e.freigabeklasse == Some(Freigabeklasse::Administration))
+    {
+        assert!(
+            decuma_mandant::richtlinie::rechte_fuer(e).contains(&"verwalten"),
+            "{}",
+            e.name
+        );
+    }
+}
+
+/// Security guard (review of api-fix, 7): a Command run by a person or by the installation
+/// (RUN_BY) is refused to a key and to the Agent by the executor itself, before any handler.
 #[tokio::test]
-async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
+async fn run_by_is_enforced_by_the_executor() {
+    let i = start().await;
+    let (_, t) = i.account("runby@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let mid = MandantId(m.parse().unwrap());
+    let (key, _) = i
+        .key(
+            &t,
+            &m,
+            json!(["ledger_write", "money", "external_communication", "administration"]),
+            None,
+        )
+        .await;
+    let key = Uuid::parse_str(&key).unwrap();
+    let mut geprueft = 0;
+    let namen: Vec<&str> = i
+        .app
+        .exec
+        .registry
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command && e.run_by != decuma_commands::RunBy::Anyone)
+        .filter(|e| e.scope == decuma_commands::Scope::Mandant)
+        .map(|e| e.name)
+        .collect();
+    for name in namen {
+        for actor in [Actor::ApiSchluessel { id: key }, Actor::Agent { id: Uuid::new_v4() }] {
+            let e = exec(&i, actor, mid, name).await.expect_err(name);
+            assert!(
+                e.message.contains("needs a person of the Mandant")
+                    || e.message.contains("run by the installation only"),
+                "{name}: {e:?}"
+            );
+            geprueft += 1;
+        }
+    }
+    assert!(geprueft >= 10, "{geprueft}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security guard (ADR 0047, 0052): a key runs only the Commands of its Freigabeklassen. For every
+/// class a key with that class alone; for every Command of the registry the policy refuses it
+/// unless the Command is of that class (bulk_correction also with ledger_write) or an export. A key
+/// without classes runs exports only. Checked at the policy, where every surface arrives.
+#[tokio::test]
+async fn a_key_runs_only_the_commands_of_its_freigabeklassen() {
+    use decuma_commands::Freigabeklasse as K;
     let i = start().await;
     let (acc, t) = i.account("waechter@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
     let mid = MandantId(m.parse().unwrap());
-    let (ohne, _) = i.key(&t, &m, json!([]), None).await;
-    let alle = json!([
-        "ledger_write",
-        "money",
-        "external_communication",
-        "bulk_correction",
-        "submission"
-    ]);
-    let (mit, _) = i.key(&t, &m, alle, None).await;
+    let klassen: [(Option<K>, &str); 8] = [
+        (None, ""),
+        (Some(K::LedgerWrite), "ledger_write"),
+        (Some(K::Filing), "filing"),
+        (Some(K::Money), "money"),
+        (Some(K::ExternalCommunication), "external_communication"),
+        (Some(K::Sammelkorrektur), "bulk_correction"),
+        (Some(K::Einreichung), "submission"),
+        (Some(K::Administration), "administration"),
+    ];
+    let mut keys = vec![];
+    for (k, name) in klassen {
+        let (id, _) = i
+            .key(&t, &m, if k.is_some() { json!([name]) } else { json!([]) }, None)
+            .await;
+        keys.push((k, Uuid::parse_str(&id).unwrap()));
+    }
     let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, mid).await.unwrap();
-    let (mut geprueft, mut erlaubt) = (0, 0);
+    let (mut abgelehnt, mut erlaubt) = (0, 0);
     for e in i
         .app
         .exec
@@ -1077,24 +1283,34 @@ async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
             decuma_commands::Scope::Account => Target::Account(AccountId(acc.parse().unwrap())),
             decuma_commands::Scope::Installation => Target::Installation,
         };
-        let mut entscheiden = async |id: &str| {
-            let actor = Actor::ApiSchluessel {
-                id: Uuid::parse_str(id).unwrap(),
-            };
-            i.app.exec.policy.decide(&mut tx, &actor, target, e, &json!({})).await
-        };
-        let r = entscheiden(&ohne).await;
-        if e.nur_lesend {
-            // An export only reads (ADR 0047): allowed, and never of a Freigabeklasse.
-            assert!(e.freigabeklasse.is_none() && r.is_ok(), "{}", e.name);
-            continue;
+        for (k, id) in &keys {
+            let r = i
+                .app
+                .exec
+                .policy
+                .decide(&mut tx, &Actor::ApiSchluessel { id: *id }, target, e, &json!({}))
+                .await;
+            let darf = e.nur_lesend
+                || (e.scope == decuma_commands::Scope::Mandant
+                    && e.freigabeklasse.is_some()
+                    && (e.freigabeklasse == *k
+                        || (e.freigabeklasse == Some(K::Sammelkorrektur) && *k == Some(K::LedgerWrite))));
+            if darf {
+                assert!(r.is_ok(), "{} for {k:?}: {:?}", e.name, r.err());
+                erlaubt += 1;
+            } else {
+                assert_eq!(
+                    r.as_ref().err().map(|x| x.code),
+                    Some(Code::NotAllowed),
+                    "{} for {k:?}",
+                    e.name
+                );
+                abgelehnt += 1;
+            }
         }
-        assert_eq!(r.as_ref().err().map(|x| x.code), Some(Code::NotAllowed), "{}", e.name);
-        geprueft += 1;
-        erlaubt += usize::from(matches!(entscheiden(&mit).await, Ok(decuma_commands::Decision::Allow)));
     }
-    // The instrument can fail: the same check lets a key with classes through.
-    assert!(geprueft > 100 && erlaubt > 10, "{geprueft} {erlaubt}");
+    // The instrument can fail both ways.
+    assert!(abgelehnt > 1000 && erlaubt > 100, "{abgelehnt} {erlaubt}");
     drop(tx);
     i.db.drop().await.unwrap();
 }

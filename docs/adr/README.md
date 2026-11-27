@@ -55,3 +55,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0049 | [Ports and hooks, no built-in AI features](0049-ports-and-hooks-no-built-in-ai-features.md) | accepted |
 | 0050 | [What needs attention in one query; Commands no program runs](0050-attention-list-and-run-by.md) | accepted |
 | 0051 | [Bank port and agent-runtime port](0051-bank-port-and-agent-runtime-port.md) | accepted |
+| 0052 | [Every write Command has a Freigabeklasse; administration is one](0052-every-write-has-a-freigabeklasse.md) | accepted |

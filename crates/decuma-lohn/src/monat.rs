@@ -13,8 +13,9 @@ use crate::lohnsteuer::{self, Merkmale};
 use crate::sv::{self, Krankenversicherung};
 use crate::werte::Werte;
 
-/// The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the
-/// Kategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).
+// Internal: the functions as the kb names them; rule data `regelwerk/lohn-konten-*.toml`.
+/// The account of a Buchungssatz by its function; the Konto comes from the Kategorie of the
+/// Kontenrahmen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Funktion {
@@ -214,7 +215,7 @@ fn midijob_beitraege(
 #[schemars(rename = "Monat")]
 pub struct Monat {
     pub abrechnungen: Vec<Abrechnung>,
-    /// Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.
+    /// Beitragsnachweis per Einzugsstelle: field and amount in the order of the form.
     pub beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>>,
     /// Lohnsteuer-Anmeldung: Kennzahl and value.
     pub lohnsteuer_anmeldung: Vec<(String, Decimal)>,

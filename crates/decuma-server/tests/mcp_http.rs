@@ -37,11 +37,12 @@ macro_rules! sample {
 sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
-/// Administration: a Command without a Freigabeklasse (like master_data.set, bank_account.create).
+/// Administration (like master_data.set, bank_account.create; ADR 0052).
 struct Verwalten;
 impl Command for Verwalten {
     const NAME: &'static str = "beispiel.verwalten";
     const DESCRIPTION: &'static str = "Sample.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = Leer;
     type Output = Value;
     async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
@@ -348,6 +349,30 @@ async fn mcp_over_http_with_an_api_schluessel() {
     i.zweiter_faktor(&sb).await;
     let (key_id, ka) = i.key(&sa, &ma, json!(["ledger_write"])).await;
     let (_, kb) = i.key(&sb, &mb, json!([])).await;
+
+    // api-run M2: a refusal over /mcp names the Command of its next step, as REST does.
+    let r = i
+        .tool(
+            &ka,
+            "buchung_post",
+            json!({ "payload": { "date": "2026-03-01", "text": "x", "rows": [
+                { "konto": "9998", "seite": "soll", "amount": "1.00" }, { "konto": "1800", "seite": "haben", "amount": "1.00" }],
+                "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Test" } }, "rationale": "Test" }),
+        )
+        .await;
+    let named = r["structuredContent"]["next_command"].as_str().unwrap_or_default();
+    let next = r["structuredContent"]["next_step"].as_str().unwrap_or_default();
+    assert!(!named.is_empty() && next.contains(named), "{r}");
+    // M11: a payload refusal points to the tool's input schema, not to the CLI and OpenAPI.
+    let r = i
+        .tool(
+            &ka,
+            "kontenrahmen_select",
+            json!({ "payload": {}, "rationale": "Test" }),
+        )
+        .await;
+    let next = r["structuredContent"]["next_step"].as_str().unwrap_or_default();
+    assert!(next.contains("inputSchema") && !next.contains("openapi"), "{r}");
 
     // Wrong or missing credentials: 401 with a challenge. A session is no MCP credential.
     let falsch = format!("{}x", &ka[..ka.len() - 1]);
@@ -868,8 +893,8 @@ impl I {
 }
 
 /// Audit finding: an app connected "Nur lesen" ran every Command without a Freigabeklasse
-/// (Stammdaten, Bankkonten, Arbeitnehmer, ...). Read only runs no Command; with a Freigabeklasse
-/// administration stays open as for any API-Schlüssel.
+/// (Stammdaten, Bankkonten, Arbeitnehmer, ...). Read only runs no Command; administration needs its
+/// own class (ADR 0052), ledger_write alone does not run it.
 #[tokio::test]
 async fn audit_read_only_app_runs_no_command() {
     let i = start(Mcp::Oauth).await;
@@ -896,7 +921,16 @@ async fn audit_read_only_app_runs_no_command() {
     );
     let buchen = i.verbinden(&client, &sa, &ma, json!(["ledger_write"])).await;
     let r = i
-        .tool(buchen["access_token"].as_str().unwrap(), "beispiel_verwalten", args)
+        .tool(
+            buchen["access_token"].as_str().unwrap(),
+            "beispiel_verwalten",
+            args.clone(),
+        )
+        .await;
+    assert_eq!(r["isError"], true, "{r}");
+    let verwalten = i.verbinden(&client, &sa, &ma, json!(["administration"])).await;
+    let r = i
+        .tool(verwalten["access_token"].as_str().unwrap(), "beispiel_verwalten", args)
         .await;
     assert_eq!(r["isError"], false, "{r}");
     i.db.drop().await.unwrap();

@@ -29,28 +29,37 @@ pub enum Art {
     Grenze,
     Gliederung,
     Bwa,
-    /// Year values, open points and parameters of payroll (Lohn 1, ADR 0040).
+    // Internal: Lohn 1, ADR 0040
+    /// Year values, open points and parameters of payroll.
     Lohn,
-    /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
+    // Internal: Basiszinssatz, Books 3
+    /// Interest rates with their valid-from days (Basiszinssatz).
     Zins,
-    /// Versions and identifiers of the e-invoice formats (Books 3).
+    // Internal: Books 3
+    /// Versions and identifiers of the e-invoice formats.
     ERechnung,
-    /// Formats of the USt-IdNr. per member state (Books 3).
+    // Internal: Books 3
+    /// Formats of the USt-IdNr. per member state.
     Ustid,
     Einkommensteuer,
-    /// BMF monthly exchange rates for the Umsatzsteuer (Books 4).
+    // Internal: Books 4
+    /// BMF monthly exchange rates for the Umsatzsteuer.
     Kurs,
-    /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
-    /// presence lets a Rücknahme include transmitted periods (ADR 0041).
+    // Internal: Work 1b; ADR 0041
+    /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect: its presence
+    /// lets a Rücknahme include transmitted periods.
     Storno,
+    // Internal: Year-end 1
     /// The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the
-    /// Steuerrückstellungen, size classes, useful lives (Year-end 1).
+    /// Steuerrückstellungen, size classes, useful lives.
     Abschluss,
+    // Internal: Verwaltung 1, #134
     /// Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,
-    /// disclosure, further duties (Verwaltung 1, #134).
+    /// disclosure, further duties.
     Verwaltung,
+    // Internal: Migration 1, ADR 0035
     /// The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with
-    /// the own Steuerschlüssel of each (Migration 1, ADR 0035).
+    /// the own Steuerschlüssel of each.
     Datev,
 }
 
@@ -583,6 +592,9 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     let mut tx = db.begin().await?;
     let mut neu = 0;
     for v in &versionen {
+        if v.kennung.contains(NACHTRAG) {
+            ersetzung_pruefen(&mut tx, v).await?;
+        }
         neu += sqlx::query(
             "insert into regelwerk_version (art, kennung, gueltig_ab, gueltig_bis, quelle_url, abgerufen_am,
                verifikation, inhalt, inhalt_hash, geladen_am)
@@ -625,6 +637,83 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     }
     tx.commit().await?;
     Ok(neu)
+}
+
+/// A Nachtrag not yet loaded whose entries carry `supersedes` changes what the reader returns for
+/// days a released Meldung may rest on: refused, like DECUMA_RULE_DATA_REPLACE, once a Freigabe of a
+/// Meldung was given since the version holding the superseded entry was loaded.
+async fn ersetzung_pruefen(tx: &mut sqlx::PgConnection, n: &Version) -> anyhow::Result<()> {
+    let ersetzt: Vec<&str> = n
+        .inhalt
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| e.get(SUPERSEDES).is_some())
+        .filter_map(|e| e["schluessel"].as_str())
+        .collect();
+    if ersetzt.is_empty() {
+        return Ok(());
+    }
+    let schon: bool = sqlx::query_scalar(
+        "select exists (select 1 from regelwerk_version where art = $1 and kennung = $2 and gueltig_ab = $3)",
+    )
+    .bind(n.art.as_str())
+    .bind(&n.kennung)
+    .bind(n.gueltig_ab)
+    .fetch_one(&mut *tx)
+    .await?;
+    if schon {
+        return Ok(());
+    }
+    let basis = n.kennung.split(NACHTRAG).next().unwrap_or_default();
+    for s in ersetzt {
+        let geladen_am: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "select min(geladen_am) from regelwerk_version
+             where art = $1 and (kennung = $2 or (kennung like $2 || '_nachtrag_%' and kennung < $3))
+               and gueltig_ab <= coalesce($5, 'infinity'::date) and $4 <= coalesce(gueltig_bis, 'infinity'::date)
+               and inhalt @> jsonb_build_array(jsonb_build_object('schluessel', $6::text))",
+        )
+        .bind(n.art.as_str())
+        .bind(basis)
+        .bind(&n.kennung)
+        .bind(n.gueltig_ab)
+        .bind(n.gueltig_bis)
+        .bind(s)
+        .fetch_one(&mut *tx)
+        .await?;
+        let Some(geladen_am) = geladen_am else { continue };
+        // The application role reads Freigaben one Mandant at a time (row-level security).
+        // ponytail: one round trip per Mandant, only when a superseding Nachtrag is new.
+        let mandanten: Vec<String> = sqlx::query_scalar("select id::text from mandant_verzeichnis")
+            .fetch_all(&mut *tx)
+            .await?;
+        let mut freigaben = 0i64;
+        for m in mandanten {
+            sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+                .bind(m)
+                .execute(&mut *tx)
+                .await?;
+            freigaben += sqlx::query_scalar::<_, i64>("select count(*) from meldung_freigabe where erstellt_am >= $1")
+                .bind(geladen_am)
+                .fetch_one(&mut *tx)
+                .await?;
+        }
+        sqlx::query("select set_config('decuma.mandant_id', '', true)")
+            .execute(&mut *tx)
+            .await?;
+        if freigaben > 0 {
+            bail!(
+                "{}: the Nachtrag {} {} supersedes {s}, and {freigaben} Freigabe(n) of a Meldung were given since the \
+                 version holding it was loaded on {geladen_am}: what was released may rest on it, it is not loaded.\n\
+                 FIX: restore the backup taken before the upgrade and run the release that was installed, or ask the \
+                 maintainers for the correction as a new version with its own gueltig_ab.",
+                n.datei,
+                n.art.as_str(),
+                n.kennung
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The operator switch DECUMA_RULE_DATA_REPLACE=1 of `decuma migrate` (ADR 0016): replaces every
@@ -770,7 +859,8 @@ pub async fn gueltig(
     }))
 }
 
-/// A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).
+// Its verification state is internal (ADR 0039).
+/// A loaded version with its source.
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct VersionInfo {
     #[sqlx(try_from = "String")]
@@ -794,7 +884,8 @@ pub struct GueltigeVersion {
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub version: VersionInfo,
-    /// The entries, each with its `schluessel`; internal fields removed (ADR 0039).
+    // Internal: ADR 0039
+    /// The entries, each with its `schluessel`; internal fields removed.
     #[serde(serialize_with = "ohne_interne")]
     pub inhalt: Value,
 }

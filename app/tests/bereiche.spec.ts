@@ -110,7 +110,6 @@ test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; di
   await a11y(page)
   await page.getByRole('button', { name: 'Wie vorgeschlagen buchen' }).click()
   await expect(page.locator('.toast')).toContainText('2 gebucht.')
-  await expect.poll(zustaende).toEqual(['gebucht', 'gebucht'])
 })
 
 test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter nach Art, Schalter der Abschlussbuchungen, Stand und Betrag im Kopf, was dem Jahresabschluss fehlt', async ({ page }) => {

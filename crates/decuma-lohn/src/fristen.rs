@@ -59,6 +59,8 @@ fn eintrag(
         quelle_url: String::new(),
         antrag_id: None,
         bescheid_id: None,
+        anlagen: vec![],
+        conditional: false,
     }
 }
 

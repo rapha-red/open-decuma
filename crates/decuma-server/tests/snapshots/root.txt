@@ -375,6 +375,8 @@ Commands:
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
   employee.record_departure
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him.
+  employee.set_bank_details
+          Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it.
   employee.update
           A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
   entgeltbescheinigung.get
@@ -450,7 +452,7 @@ Commands:
   formation.start
           Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
   frist.list
-          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
+          The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today.
   gesellschafter.create
           Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
   gesellschafter.list
@@ -559,6 +561,8 @@ Commands:
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
   invoice_details.set
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
+  invoice_details.set_sender_identity
+          Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay.
   invoice_receipt.confirm
           Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma).
   invoice_receipt.pending
@@ -596,7 +600,7 @@ Commands:
   koerperschaftsteuererklaerung.transmit
           Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   kontenrahmen.select
-          Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change.
+          Choose the Kontenrahmen of a Betrieb that has none recorded yet (an older Betrieb before its first Buchung).
   konto.create
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
   konto.ledger_sheet

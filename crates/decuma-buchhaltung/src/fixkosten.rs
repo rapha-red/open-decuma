@@ -171,9 +171,9 @@ pub struct FixkostenEingabe {
     pub zeitraum_je_rate: Option<bool>,
 }
 
-/// The statements of a contract besides its amounts, with the fields of an Eingangsrechnung
-/// (§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je
-/// Angabe"). A statement the contract does not show stays empty.
+// Internal: § 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je Angabe"
+/// The statements of a contract besides its amounts, with the fields of an Eingangsrechnung (§ 14
+/// Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG). A statement the contract does not show stays empty.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "FixkostenAngaben")]
 #[serde(deny_unknown_fields)]

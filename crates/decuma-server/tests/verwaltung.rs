@@ -150,8 +150,8 @@ impl I {
             .await;
         k["token"].as_str().unwrap().to_string()
     }
-    /// A PDF in the Belegablage as a Beleg; its id.
-    async fn beleg(&self, t: &str, m: &str, text: &str) -> String {
+    /// The result of beleg.deliver (beleg_id, case_id).
+    async fn einliefern(&self, t: &str, m: &str, text: &str) -> Value {
         let d: Value = self
             .http
             .post(format!("{}/v1/files", self.url))
@@ -165,10 +165,7 @@ impl I {
             .json()
             .await
             .unwrap();
-        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await["beleg_id"]
-            .as_str()
-            .unwrap()
-            .to_string()
+        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -1738,7 +1735,8 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         .post("/v1/queries/opening_balance_sheet.get", Some(&t), Some(&m), json!({}))
         .await;
     assert_eq!((s, e["code"].as_str()), (404, Some("not_found")), "{e}");
-    let beleg = i.beleg(&t, &m, "Gesellschaftsvertrag").await;
+    let geliefert = i.einliefern(&t, &m, "Gesellschaftsvertrag").await;
+    let beleg = geliefert["beleg_id"].as_str().unwrap().to_string();
     let zeilen = |b: &str| json!([{ "konto": "1800", "seite": "soll", "amount": b }, { "konto": "2900", "seite": "haben", "amount": "25000.00" }]);
     let (s, e) = i
         .cmd(
@@ -1758,6 +1756,19 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         )
         .await;
     assert!(b["buchung_id"].is_string());
+    // api-run H2: its Beleg's case is booked, so nobody captures the Beleg again.
+    let v = i
+        .q(&t, &m, "case.get", json!({ "case_id": geliefert["case_id"] }))
+        .await;
+    assert_eq!(v["state"], "gebucht", "{v}");
+    // api-run H3: assigning the Beleg to the Buchung it already is evidence of succeeds.
+    i.ok(
+        &t,
+        &m,
+        "beleg.assign",
+        json!({ "beleg_id": beleg, "buchung_id": b["buchung_id"] }),
+    )
+    .await;
     let (s, e) = i
         .cmd(
             &t,

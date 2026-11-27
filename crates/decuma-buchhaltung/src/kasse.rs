@@ -14,7 +14,8 @@ use crate::erfassung::{self, Bezahlt, Erfassung};
 use crate::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile};
 use crate::{DE, actor_json, betrieb, not_found, validation, zahlung};
 
-/// The fixed kinds of an entry (kb, "Feste Vorgangsarten").
+// Internal: kb, "Feste Vorgangsarten"
+/// The fixed kinds of an entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KasseArt")]
 #[serde(rename_all = "snake_case")]
@@ -22,7 +23,8 @@ pub enum Art {
     Betriebseinnahme,
     Betriebsausgabe,
     Privateinlage,
-    /// Not for a Kapitalgesellschaft (kb: a GmbH has no Privatentnahme).
+    // Internal: kb: a GmbH has no Privatentnahme
+    /// Not for a Kapitalgesellschaft.
     Privatentnahme,
     /// Cash paid into or taken from a bank account, through the Geldtransit Konto 1460.
     Geldtransit,
@@ -374,7 +376,8 @@ pub struct EintragNeu {
     /// Geldtransit: true when cash goes to the bank (Einzahlung), false when it comes from it.
     #[serde(default)]
     pub zur_bank: Option<bool>,
-    /// Betriebseinnahme and Betriebsausgabe: the capture (section Books 1), paid "bar".
+    // Internal: section Books 1
+    /// Betriebseinnahme and Betriebsausgabe: the capture, paid "bar".
     #[serde(default)]
     pub erfassung: Option<Erfassung>,
     /// Tagesabschluss: its number, its Beleg and the sums per rate.
@@ -535,8 +538,8 @@ impl Command for Eintragen {
                         "a Privateinlage or Privatentnahme is evidenced by an Eigenbeleg",
                         "Eine Privateinlage oder Privatentnahme belegt ein Eigenbeleg.",
                     )
-                    .next("Give eigenbeleg with begruendung, empfaenger and zweck.")
-                    .next_de("Gib eigenbeleg mit begruendung, empfaenger und zweck an.")
+                    .next("Give eigenbeleg with rationale, empfaenger and zweck.")
+                    .next_de("Gib eigenbeleg mit rationale, empfaenger und zweck an.")
                 })?;
                 let beleg = journal::eigenbeleg_anlegen(ctx, eb, p.datum, betrag, None).await?;
                 let einlage = p.art == Art::Privateinlage;

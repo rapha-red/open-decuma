@@ -46,7 +46,8 @@ test('Einrichtungslink: Account ohne Bestätigungsmail, zweiter Faktor, Onboardi
   await a11y(page)
 })
 
-test('Registrierung geschlossen: die Anmeldung nennt die Einladung, #/registrieren sagt, was los ist', async ({ page }) => {
+// Copy only: the screens at 390 px are walked by zugang.spec and gehostet.spec.
+test('Registrierung geschlossen: die Anmeldung nennt die Einladung, #/registrieren sagt, was los ist; ohne Account zeigt die Anmeldung den Einrichtungsbefehl @desktop', async ({ page }) => {
   await page.goto('/#/anmelden')
   await expect(page.getByText('Neue Personen kommen über eine Einladung des Inhabers dazu.', { exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Registrieren' })).toHaveCount(0)
@@ -60,14 +61,14 @@ test('Registrierung geschlossen: die Anmeldung nennt die Einladung, #/registrier
   await expect(page.getByText('Bitte den Inhaber um eine Einladung', { exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Zurück zur Anmeldung' })).toBeVisible()
   await a11y(page)
-})
 
-test('selbst gehostet ohne Account: die Anmeldung zeigt den Einrichtungsbefehl für den Server', async ({ page }) => {
+  // self-hosted without an Account: the sign-in shows the set-up command for the server
   await page.route('**/v1/queries/installation.links', async (route) => {
     const res = await route.fetch()
     await route.fulfill({ response: res, json: { ...(await res.json()), eingerichtet: false } })
   })
   await page.goto('/#/anmelden')
+  await page.reload()
   await expect(page.getByRole('heading', { name: 'Diese Installation hat noch keinen Account' })).toBeVisible()
   await expect(page.getByText('docker compose exec decuma decuma setup-link')).toBeVisible()
 })

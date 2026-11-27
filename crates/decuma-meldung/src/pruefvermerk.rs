@@ -96,6 +96,7 @@ pub struct Festhalten;
 
 impl Command for Festhalten {
     const NAME: &'static str = "pruefvermerk.record";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.";
     type Payload = FesthaltenPayload;
     type Output = Pruefvermerk;

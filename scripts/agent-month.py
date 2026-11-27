@@ -120,7 +120,7 @@ def run(url):
     person.mandant = person("commands", "mandant.create", {"display_name": "Beispiel Werkstatt GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh"})["mandant_id"]
     secret = person("commands", "account.second_factor.set_up", {"password": "beispiel-passwort-2026"})["secret"]  # leakguard: allow (synthetic)
     person("commands", "account.second_factor.confirm", {"code": totp(secret)})
-    key = person("commands", "api_key.create", {"name": "Agent Buchhaltung", "approval_classes": ["ledger_write", "external_communication", "filing"]})["token"]
+    key = person("commands", "api_key.create", {"name": "Agent Buchhaltung", "approval_classes": ["ledger_write", "external_communication", "filing", "administration"]})["token"]
     for klasse in ["ledger_write", "external_communication"]:
         person("commands", "approval_policy.set_cell", {"approval_class": klasse, "column": "api_schluessel", "entscheidung": "darf_allein"})
 

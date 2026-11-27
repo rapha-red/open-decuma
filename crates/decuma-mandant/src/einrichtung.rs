@@ -354,7 +354,8 @@ pub struct Installation {
     /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
     /// commands of a self-hosted installation.
     pub gehostet: bool,
-    /// Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival.
+    // Internal: ADR 0045
+    /// Whether a reading port for Belege is configured: Belege are read on arrival.
     pub lesung: bool,
     /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
     pub mcp: crate::Mcp,

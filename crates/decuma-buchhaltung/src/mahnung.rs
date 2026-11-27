@@ -41,8 +41,9 @@ pub struct MahnEinstellungen {
     pub absender_email: Option<String>,
     pub vor_dem_senden_bestaetigen: bool,
     pub automatisch_erstellen: bool,
-    /// Conventions the law leaves open (kb mahnung-und-verzug.md), the kb's as default: interest
-    /// from the day after the Mahnung was received (false) or from that day (true).
+    // Internal: kb mahnung-und-verzug.md, its convention as default.
+    /// A convention the law leaves open: interest from the day after the Mahnung was received
+    /// (false, the default) or from that day (true).
     #[serde(default)]
     pub zinsbeginn_am_zugangstag: bool,
     /// 365 days also in a leap year (default: 366 in a leap year).
@@ -214,7 +215,9 @@ pub struct Einstellen;
 impl Command for Einstellen {
     const NAME: &'static str = "dunning.configure";
     const DESCRIPTION: &'static str = "Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.";
-    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    // Administration (security review of api-fix): it sets what the installation later mails
+    // customers by itself, with its text and Reply-To.
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = MahnEinstellungen;
     type Output = Mahnwesen;
     async fn handle(e: MahnEinstellungen, ctx: &mut Ctx) -> Result<Mahnwesen, Error> {

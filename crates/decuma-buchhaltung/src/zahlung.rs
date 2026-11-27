@@ -149,7 +149,8 @@ pub struct OffenerPosten {
     pub altersklasse: String,
     #[serde(rename = "payments")]
     pub zahlungen: Vec<Zahlung>,
-    /// The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null.
+    // Internal: Books 4
+    /// The write-off of the remainder: {buchung_id, datum, grund, betrag}, else null.
     pub ausfall: Option<serde_json::Value>,
     /// A Verbindlichkeit: the debtor's correction of the Vorsteuer for uncollectability
     /// (payable.write_off; the debt stays open): {buchung_id, datum, grund, betrag}.

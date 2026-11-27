@@ -16,11 +16,12 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 41] = [
+pub const NAMEN: [&str; 42] = [
     "lohnsteuer.calculate",
     "krankenkasse.create",
     "employee.create",
     "employee.update",
+    "employee.set_bank_details",
     "employee.record_departure",
     "payroll.set_settings",
     "payroll_run.preview",
@@ -71,6 +72,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<KrankenkasseAnlegen>(),
         entry::<ArbeitnehmerAnlegen>(),
         entry::<ArbeitnehmerAendern>(),
+        entry::<BankverbindungSetzen>(),
         entry::<AustrittErfassen>(),
         entry::<EinstellungenSetzen>(),
         entry::<Vorschau>(),
@@ -275,8 +277,9 @@ pub struct KrankenkasseAnlegen;
 
 impl Command for KrankenkasseAnlegen {
     const NAME: &'static str = "krankenkasse.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.";
-    const FREIGABEKLASSE: Option<Freigabeklasse> = None;
     type Payload = KrankenkasseNeu;
     type Output = KrankenkasseId;
     async fn handle(p: KrankenkasseNeu, ctx: &mut Ctx) -> Result<KrankenkasseId, Error> {
@@ -349,8 +352,10 @@ pub struct Stand {
     /// Minijob: exempt from the pension insurance on application.
     #[serde(default)]
     pub von_rv_befreit: bool,
-    /// Bank account of the person for the transfer file of the net wages.
+    // Bank account of the person for the transfer file of the net wages: kept in the state, set
+    // only by employee.set_bank_details (administration; security review of api-fix).
     #[serde(default)]
+    #[schemars(skip)]
     pub iban: Option<String>,
     /// Personengruppenschlüssel of the reports to the Sozialversicherung, confirmed by the person;
     /// without it the reports propose 101 for confirmation (Minijob: from the run).
@@ -378,8 +383,9 @@ pub struct Stand {
     /// Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).
     #[serde(default)]
     pub identifikationsnummer: Option<String>,
+    // Internal: kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung"
     /// For a Geschäftsführer whose status comes from a Bescheid: its date and result, the Bescheid
-    /// as Beleg (kb lohn/geschaeftsfuehrer-gmbh.md, "Anwendung").
+    /// as Beleg.
     #[serde(default)]
     pub statusfeststellung: Option<Statusfeststellung>,
 }
@@ -618,10 +624,12 @@ pub struct ArbeitnehmerAnlegen;
 
 impl Command for ArbeitnehmerAnlegen {
     const NAME: &'static str = "employee.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.";
     type Payload = ArbeitnehmerNeu;
     type Output = ArbeitnehmerId;
     async fn handle(p: ArbeitnehmerNeu, ctx: &mut Ctx) -> Result<ArbeitnehmerId, Error> {
+        bankverbindung_eigen(&p.stand)?;
         let b = betrieb(ctx, p.betrieb_id).await?;
         stand_pruefen(ctx, &p.stand)?;
         if p.stand.art == Art::Minijob {
@@ -665,11 +673,13 @@ pub struct ArbeitnehmerAendern;
 
 impl Command for ArbeitnehmerAendern {
     const NAME: &'static str = "employee.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str =
         "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.";
     type Payload = ArbeitnehmerAenderung;
     type Output = ArbeitnehmerId;
-    async fn handle(p: ArbeitnehmerAenderung, ctx: &mut Ctx) -> Result<ArbeitnehmerId, Error> {
+    async fn handle(mut p: ArbeitnehmerAenderung, ctx: &mut Ctx) -> Result<ArbeitnehmerId, Error> {
+        bankverbindung_eigen(&p.stand)?;
         let nr: Option<i32> = sqlx::query_scalar("select personalnummer from arbeitnehmer where id = $1")
             .bind(p.arbeitnehmer_id)
             .fetch_optional(ctx.db())
@@ -680,6 +690,8 @@ impl Command for ArbeitnehmerAendern {
         stand_pruefen(ctx, &p.stand)?;
         let staende = staende(ctx, p.arbeitnehmer_id).await?;
         let vorher = staende.iter().rev().find(|(ab, _)| *ab <= p.gueltig_ab).map(|x| &x.1);
+        // The bank account stays as employee.set_bank_details set it.
+        p.stand.iban = vorher.and_then(|v| v.iban.clone());
         gehalt_warnung(ctx, &p.stand, vorher);
         stand_eintragen(ctx, p.arbeitnehmer_id, p.gueltig_ab, &p.stand).await?;
         if p.stand.art == Art::Minijob {
@@ -694,6 +706,69 @@ impl Command for ArbeitnehmerAendern {
                 minijob_warnung(ctx, n, grenze);
             }
         }
+        Ok(ArbeitnehmerId {
+            arbeitnehmer_id: p.arbeitnehmer_id,
+            personalnummer: nr,
+        })
+    }
+}
+
+/// The bank account of an Arbeitnehmer is administration (a payee of the transfer file): never in
+/// the state of employee.create or employee.update.
+fn bankverbindung_eigen(s: &Stand) -> Result<(), Error> {
+    if s.iban.is_none() {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::Validation,
+        "the bank account of an Arbeitnehmer is set by its own Command",
+    )
+    .de("Die Bankverbindung eines Arbeitnehmers setzt ein eigener Befehl.")
+    .next("Leave iban out and set it with employee.set_bank_details (Freigabeklasse administration).")
+    .next_de("Lass die IBAN weg und trag die Bankverbindung beim Arbeitnehmer eigens ein."))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Bankverbindung {
+    #[serde(rename = "employee_id")]
+    pub arbeitnehmer_id: Uuid,
+    /// The person's account for the transfer file of the net wages; null removes it.
+    pub iban: Option<String>,
+}
+
+/// The payee account of the net wages (security review of api-fix): administration, apart from
+/// the state a bookkeeping key may change. The next transfer file uses it.
+pub struct BankverbindungSetzen;
+
+impl Command for BankverbindungSetzen {
+    const NAME: &'static str = "employee.set_bank_details";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
+    const DESCRIPTION: &'static str = "Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it.";
+    type Payload = Bankverbindung;
+    type Output = ArbeitnehmerId;
+    async fn handle(p: Bankverbindung, ctx: &mut Ctx) -> Result<ArbeitnehmerId, Error> {
+        let iban = p.iban.as_deref().map(|i| crate::sepa::iban(i, "IBAN")).transpose()?;
+        let nr: Option<i32> = sqlx::query_scalar("select personalnummer from arbeitnehmer where id = $1")
+            .bind(p.arbeitnehmer_id)
+            .fetch_optional(ctx.db())
+            .await?;
+        let nr = nr.ok_or_else(|| {
+            Error::new(Code::NotFound, "no such Arbeitnehmer").de("Diesen Arbeitnehmer gibt es nicht.")
+        })?;
+        sqlx::query(
+            "insert into arbeitnehmer_bankverbindung (mandant_id, id, arbeitnehmer_id, iban, actor, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(p.arbeitnehmer_id)
+        .bind(iban)
+        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
         Ok(ArbeitnehmerId {
             arbeitnehmer_id: p.arbeitnehmer_id,
             personalnummer: nr,
@@ -716,6 +791,7 @@ pub struct AustrittErfassen;
 
 impl Command for AustrittErfassen {
     const NAME: &'static str = "employee.record_departure";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.";
     type Payload = Austritt;
@@ -846,6 +922,8 @@ pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
     const NAME: &'static str = "payroll.set_settings";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung.";
     type Payload = EinstellungenPayload;
     type Output = Ok_;
@@ -902,6 +980,7 @@ pub struct KirchensteuersatzBestaetigen;
 
 impl Command for KirchensteuersatzBestaetigen {
     const NAME: &'static str = "payroll.confirm_kirchensteuer_rate";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.";
     type Payload = KirchensteuersatzPayload;
     type Output = Ok_;
@@ -1645,6 +1724,8 @@ pub struct ArbeitnehmerZeile {
     pub name: String,
     /// Every state with its valid-from day, oldest first; the last is the newest.
     pub staende: Vec<StandAb>,
+    /// The account of the net wages (employee.set_bank_details).
+    pub iban: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1694,8 +1775,12 @@ impl Command for ArbeitnehmerListe {
                     personalnummer: nr,
                     name,
                     staende: vec![stand],
+                    iban: None,
                 }),
             }
+        }
+        for a in &mut arbeitnehmer {
+            a.iban = crate::zahlung::iban_person(ctx, a.arbeitnehmer_id).await?;
         }
         Ok(ArbeitnehmerListeAusgabe { arbeitnehmer })
     }

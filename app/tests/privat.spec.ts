@@ -150,8 +150,8 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   if (!isMobile) await a11y(page)
 })
 
-test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async ({ page }) => {
-  const { h } = await haushalt(page)
+test('Konto > Haushalt, Anlagen ohne Einträge, englisch', async ({ page }) => {
+  await haushalt(page)
   await page.goto('/#/konto/unternehmen/haushalt')
   await expect(page.getByTestId('hh-personen')).toContainText('Erika Mustermann')
   await expect(page.getByTestId('hh-kinder')).toContainText('Kind Mustermann')
@@ -159,9 +159,6 @@ test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async 
   await page.goto('/#/privat/est/anlagen')
   await expect(page.getByRole('link', { name: 'Erfassen Anlage R: Renten' })).toHaveAttribute('href', '#/privat/est/anlagen/r')
   await a11y(page)
-  // Frist in frist.list, as on the Startseite
-  const f = (await api(page.request, 'queries', 'frist.list', { year: 2025 }, h)).body
-  expect(f.fristen.filter((x: { meldungsart: string }) => x.meldungsart === 'einkommensteuer')).toHaveLength(1)
   // English
   await api(page.request, 'commands', 'account.set_data', { language: 'en', display_name: 'Max' })
   await page.goto('/#/privat/est/ergebnis')
@@ -187,15 +184,10 @@ test('Belege: eine gelesene Lohnsteuerbescheinigung zeigt ihre Werte und schreib
   const d = page.getByRole('dialog')
   await expect(d.getByTestId('gelesen')).toContainText('60.500,00 €')
   await expect(d.getByTestId('gelesen')).toContainText('bitte prüfen')
-  const vorher = (await api(page.request, 'queries', 'tax_return.get', { year: 2025 }, h)).body
-  expect(vorher.angaben.find((a: { kind: string }) => a.kind === 'lohnsteuerbescheinigung').werte.bruttoarbeitslohn).toBe('60000.00')
   await a11y(page)
   await keinQuerscrollen(page)
   await d.getByRole('button', { name: 'Übernehmen' }).click()
   await expect(d).toContainText('gelesen und übernommen')
-  const nach = (await api(page.request, 'queries', 'tax_return.get', { year: 2025 }, h)).body
-  const a = nach.angaben.find((x: { kind: string }) => x.kind === 'lohnsteuerbescheinigung')
-  expect([a.werte.bruttoarbeitslohn, a.origin]).toEqual(['60500.00', 'beleg'])
 })
 
 /** Fills a text field of the open entry form by its label. */

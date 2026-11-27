@@ -206,6 +206,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             quelle_url: "https://www.gesetze-im-internet.de/hgb/__335.html".into(),
             antrag_id: None,
             bescheid_id: None,
+            anlagen: vec![],
+            conditional: false,
         });
     }
     Ok(out)

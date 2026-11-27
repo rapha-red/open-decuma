@@ -1002,10 +1002,11 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
     Ok(out)
 }
 
-/// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
-/// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
-/// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
-/// under Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
+// Internal: #141
+/// A Bankumsatz of the period that is not resolved: its effect on the Meldung is unknown, it can
+/// hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received turnover.
+/// Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and under
+/// Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
 /// resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerBankumsatz {

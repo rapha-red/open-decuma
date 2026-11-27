@@ -41,6 +41,7 @@ pub struct Record;
 
 impl Command for Record {
     const NAME: &'static str = "elstam.record";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month).";
     type Payload = RecordPayload;
     type Output = Recorded;

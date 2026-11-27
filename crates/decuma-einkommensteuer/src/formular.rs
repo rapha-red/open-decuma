@@ -28,7 +28,9 @@ pub struct Formularwert {
     pub bezeichnung: &'static str,
     /// As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text.
     pub wert: String,
-    /// kb document the line is read from.
+    // The kb document the line is read from: internal (ADR 0039), never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub quelle: &'static str,
 }
 

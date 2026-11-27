@@ -1,0 +1,58 @@
+# Nachtrag to frist jahreserklaerung (regelwerk/README.md, "Nachtrag"): which yearly returns a
+# Mandant files by Rechtsform and the Frist of an Umsatzsteuererklärung whose activity ends in the
+# year. Read by decuma-erklaerung::fristen. kb fristen/jahreserklaerungen-nach-rechtsform.md
+# ("Eine Frist für alle Jahreserklärungen", "Welche Erklärungen je Rechtsform", "Folgen für die
+# Software"); catalog fristen-rform-001 to -016.
+art = "frist"
+kennung = "jahreserklaerung_nachtrag_1"
+gueltig_ab = 2025-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__149.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # catalog fristen-rform-001 to -016
+golden_tests = true
+
+# § 149 Abs. 3 AO does not apply to the Umsatzsteuererklärung of an activity ended before or with
+# the end of the year (§ 149 Abs. 5 AO); the part of the year is the Besteuerungszeitraum (§ 16 Abs. 3
+# UStG) and the return is due one month after it (§ 18 Abs. 3 Satz 2 UStG).
+[[eintrag]]
+schluessel = "taetigkeit_endet"
+monate_nach_ende = 1
+norm = "§ 149 Abs. 5 AO; § 16 Abs. 3, § 18 Abs. 3 Satz 2 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+abgerufen_am = 2026-11-27
+
+# Gewerbeertrag above which a natürliche Person or a Personengesellschaft files the
+# Gewerbesteuererklärung (also with a Fehlbetrag festgestellt at the end of the year before, or on
+# request: Nr. 6 and 7).
+[[eintrag]]
+schluessel = "gewerbesteuer_grenze"
+betrag = "24500"
+norm = "§ 25 Abs. 1 Nr. 1, 6, 7 GewStDV"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html"
+abgerufen_am = 2026-11-27
+
+# The same for the wirtschaftlicher Geschäftsbetrieb of a Verein, steuerbegünstigt or not.
+[[eintrag]]
+schluessel = "gewerbesteuer_grenze_verein"
+betrag = "5000"
+norm = "§ 25 Abs. 1 Nr. 3 Satz 2, Nr. 5 GewStDV"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html"
+abgerufen_am = 2026-11-27
+
+# Receipts including Umsatzsteuer of the wirtschaftliche Geschäftsbetriebe of a steuerbegünstigter
+# Verein up to which they are not taxed (no Körperschaftsteuer and Gewerbesteuer).
+[[eintrag]]
+schluessel = "besteuerungsgrenze_wirtschaftlicher_geschaeftsbetrieb"
+betrag = "50000"
+norm = "§ 64 Abs. 3 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__64.html"
+abgerufen_am = 2026-11-27

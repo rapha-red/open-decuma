@@ -161,6 +161,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<rechnung::AlsERechnungBerichtigen>(),
         entry::<rechnung::AngabenLesen>(),
         entry::<rechnung::AngabenSetzenCmd>(),
+        entry::<rechnung::BankUndSteuerSetzenCmd>(),
         entry::<rechnung::Senden>(),
         entry::<rechnung::AlsGesendetMarkieren>(),
         entry::<serie::AngebotAnlegen>(),

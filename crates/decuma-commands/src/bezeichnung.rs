@@ -108,6 +108,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("api_key.create", "API-Schlüssel created", "API-Schlüssel erstellt"),
     ("api_key.revoke", "API-Schlüssel revoked", "API-Schlüssel widerrufen"),
     ("employee.update", "Employee changed", "Arbeitnehmer geändert"),
+    (
+        "employee.set_bank_details",
+        "Bank account of the employee set",
+        "Bankverbindung des Arbeitnehmers festgelegt",
+    ),
     ("employee.create", "Employee added", "Arbeitnehmer angelegt"),
     (
         "employee.record_departure",
@@ -740,6 +745,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "invoice_details.set",
         "Invoice details set",
         "Rechnungsangaben festgelegt",
+    ),
+    (
+        "invoice_details.set_sender_identity",
+        "Bank details and tax numbers of the invoices set",
+        "Bankverbindung und Steuernummern der Rechnungen festgelegt",
     ),
     (
         "invoice_receipt.confirm",

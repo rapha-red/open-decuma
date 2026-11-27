@@ -1480,8 +1480,9 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
 /// Beginn and Ende der Tätigkeit are Stammdaten of the Betrieb (orchestrator 2026-11-24), one
 /// field for the Kleinunternehmer status and the founders' rule (§ 18 Abs. 2 Satz 4 UStG, R15):
 /// a stated Beginn decides both; without one the founders' rule counts from the year of the first
-/// Buchung (a Rückfrage), the Kleinunternehmer year of foundation is never guessed; recording an
-/// Ende computes nothing and says so in one line.
+/// Buchung (a Rückfrage), the Kleinunternehmer year of foundation is never guessed; an Ende in the
+/// year makes the Umsatzsteuererklärung due one month after it (§ 149 Abs. 5 AO, § 18 Abs. 3 Satz 2
+/// UStG; catalog fristen-rform-016) and says so in one line.
 #[tokio::test]
 async fn the_taetigkeit_of_the_betrieb_is_one_field() {
     let i = start("2027-03-01T10:00:00Z", None).await;
@@ -1510,7 +1511,7 @@ async fn the_taetigkeit_of_the_betrieb_is_one_field() {
         pruefen().await["question_id"].is_string(),
         "quarterly against the founders' rule"
     );
-    // An Ende is stored and computes nothing.
+    // An Ende is stored and moves the Frist of the Umsatzsteuererklärung of its year.
     let r = i
         .ok(
             &t,
@@ -1521,7 +1522,19 @@ async fn the_taetigkeit_of_the_betrieb_is_one_field() {
         .await;
     assert_eq!(
         r["notice"],
-        "Das Ende der Tätigkeit ist gespeichert; es ändert keine Berechnung."
+        "Das Ende der Tätigkeit ist gespeichert; die Umsatzsteuererklärung dieses Jahres ist einen Monat danach abzugeben (Fristen)."
+    );
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let ust = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["meldungsart"] == "umsatzsteuererklaerung")
+        .unwrap();
+    assert_eq!(
+        (&ust["abgabe_bis"], &ust["period"]["bis"]),
+        (&json!("2027-07-30"), &json!("2027-06-30")),
+        "{ust}"
     );
     let l = i.q(&t, &m, "mandant.get", json!({})).await;
     assert_eq!(
