@@ -1,0 +1,312 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 10 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; #193 item 4): the Konten of the
+# steuerliche Nebenleistungen (kontenrahmen skr03_nachtrag_7, skr04_nachtrag_6) on the catch-all position of
+# their GuV Posten (kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, "Regeln der
+# Zuordnung", Regel 6, and "Auffangposition je Posten der Gliederung": GuV 13 expenses.misc, GuV 8
+# otherCost.misc, GuV 11 income.misc), the position their ranges already take (Nachtrag 5); the kb names no
+# deeper position for them.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_10"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.7302"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7302"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2102"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2102"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7303"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7303"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2103"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2103"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7304"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7304"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2104"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2104"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7308"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7308"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2105"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2105"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7305"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7305"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2107"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2107"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7306"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7306"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2108"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2108"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7311"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7311"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2111"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2111"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.6436"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6436"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4396"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4396"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.6437"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6437"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4397"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4397"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7105"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7105"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2657"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2657"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7106"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7106"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2658"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2658"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7107"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7107"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2653"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2653"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }

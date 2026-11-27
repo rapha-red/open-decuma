@@ -548,6 +548,7 @@ async fn rechnen_mit(
                 .unwrap_or(vz(soli_b, &kn.solidaritaetszuschlag_rueckstellung)),
         };
         let kst = est::koerperschaftsteuer(&x, &r);
+        let position = |n: &str| plan.konten.get(n).and_then(|k| k.position.clone());
         let gx = GewEingaben {
             gewinn: kst.summe_der_einkuenfte,
             // Of the Nebenleistungen on Konten of Zinsen und ähnliche Aufwendungen, the non-deductible
@@ -555,13 +556,13 @@ async fn rechnen_mit(
             // Entgelte für Schulden; the deductible interest of §§ 233a to 237 AO counts in full (kb
             // gewerbesteuer-erklaerung.md, "Steuerliche Nebenleistungen in Zeile 50").
             finanzierungsentgelte: Finanzierungsentgelte {
-                zinsen: zinsen_und_saeumniszuschlaege(&kr, &plan.konten, &saldo).0,
+                zinsen: zinsen_und_saeumniszuschlaege(&kr, &s, &position).0,
                 miete_unbeweglich: k("6310"),
                 ..Default::default()
             },
             rechte_fraglich: k("6837"),
             rechte_einordnung: gew_a.get("rechte_einordnung").and_then(Value::as_bool),
-            saeumniszuschlaege: zinsen_und_saeumniszuschlaege(&kr, &plan.konten, &saldo).1,
+            saeumniszuschlaege: zinsen_und_saeumniszuschlaege(&kr, &s, &position).1,
             beteiligungen: x.beteiligungen.clone(),
             grundsteuer: betrag(&gew_a, "grundsteuer").unwrap_or_default(),
             zuwendungen: x.zuwendungen,
@@ -1170,16 +1171,17 @@ pub fn nebenleistungen_konten(kontenrahmen: &str) -> [&'static [&'static str]; 3
 /// Säumniszuschläge; and those Säumniszuschläge (`GewEingaben::saeumniszuschlaege`).
 pub fn zinsen_und_saeumniszuschlaege(
     kontenrahmen: &str,
-    konten: &BTreeMap<String, decuma_buchhaltung::journal::Konto>,
-    saldo: &dyn Fn(&str) -> Betrag,
+    salden: &BTreeMap<String, Betrag>,
+    position: &dyn Fn(&str) -> Option<String>,
 ) -> (Betrag, Betrag) {
     let [nicht_abziehbar, _, saeumnis] = nebenleistungen_konten(kontenrahmen);
-    let zinsen = konten
-        .values()
-        .filter(|x| x.position.as_deref() == Some("guv.13"))
-        .filter(|x| !nicht_abziehbar.contains(&x.nummer.as_str()) && !saeumnis.contains(&x.nummer.as_str()))
-        .map(|x| saldo(&x.nummer))
+    let zinsen = salden
+        .iter()
+        .filter(|(n, _)| position(n).as_deref() == Some("guv.13"))
+        .filter(|(n, _)| !nicht_abziehbar.contains(&n.as_str()) && !saeumnis.contains(&n.as_str()))
+        .map(|(_, s)| *s)
         .sum();
+    let saldo = |n: &str| salden.get(n).copied().unwrap_or_default();
     (zinsen, saeumnis.iter().map(|n| saldo(n)).sum())
 }
 

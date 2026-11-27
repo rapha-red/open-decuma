@@ -19,6 +19,11 @@ fn every_2026_part_of_the_year_end_sets_has_its_2025_twin() {
         "kontenrahmen-skr03",
         "kontenrahmen-skr04",
         "grenze-gwg",
+        // A 2025 Voranmeldung and the Belege of 2025 (#193 item 1).
+        "steuerschluessel-standard",
+        "formulardefinition-ustva",
+        "kategorie-dienstleistung",
+        "kategorie-ausgaben",
     ];
     let fehlt: Vec<&String> = namen
         .iter()

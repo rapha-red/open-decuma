@@ -2290,8 +2290,24 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         .filter_map(|x| b(x, "betrag"))
                         .sum()
                 };
+                // A Konto outside the rule data takes the position of its range (an own Konto).
                 let p = plan(kr);
-                let (zinsen, saeumnis) = eb::zinsen_und_saeumniszuschlaege(kr, &p.konten, &saldo);
+                let position = |n: &str| {
+                    p.konten.get(n).and_then(|k| k.position.clone()).or_else(|| {
+                        decuma_buchhaltung::regeln::position_der_nummer(&p.gliederung, kr, n)
+                            .map(|x| x.schluessel.clone())
+                    })
+                };
+                let je_konto: BTreeMap<String, Betrag> = salden
+                    .iter()
+                    .filter_map(|x| {
+                        Some((
+                            s(x, kr).or(s(x, "konto"))?.to_string(),
+                            saldo(s(x, kr).or(s(x, "konto"))?),
+                        ))
+                    })
+                    .collect();
+                let (zinsen, saeumnis) = eb::zinsen_und_saeumniszuschlaege(kr, &je_konto, &position);
                 let x = est::GewEingaben {
                     finanzierungsentgelte: decuma_abschluss::steuern::Finanzierungsentgelte {
                         zinsen,
@@ -4306,6 +4322,10 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         ],
         "ja-steuer-050" => &["abschluss.formularzeilen.gewst.zuwendungsvortrag"],
         "ja-steuer-047" => &["abschluss.formularzeilen.kst.nebenleistungen"],
+        "ja-steuer-056" => &[
+            "abschluss.formularzeilen.kst.einlagekonto_vorjahr",
+            "abschluss.formularzeilen.kst.ausschuettbarer_gewinn",
+        ],
         "ja-steuer-049" => &["abschluss.formularzeilen.kst.nennkapital"],
         "ja-steuer-005" => &["abschluss.ertragsteuern.koerperschaftsteuer"],
         "ja-steuer-006" => &["abschluss.ertragsteuern.solidaritaetszuschlag"],

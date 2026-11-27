@@ -1384,11 +1384,13 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
         erwartet_ablehnung: k.erwartet_ablehnung,
     };
     if let Some(satz) = &erster.kategorie {
-        let kat = r
-            .roh
+        // The Kategorien valid on the day of the supply (each rule set's newest version up to it).
+        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+        let kat = alle
             .iter()
-            .filter(|(a, _, _)| *a == decuma_regelwerk::Art::Kategorie)
-            .flat_map(|(_, _, e)| e.as_array().cloned().unwrap_or_default())
+            .filter(|v| v.0 == decuma_regelwerk::Art::Kategorie && v.2 <= am)
+            .filter(|v| !alle.iter().any(|w| w.0 == v.0 && w.1 == v.1 && w.2 > v.2 && w.2 <= am))
+            .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
             .find(|e| e["satz"] == satz.as_str())
             .ok_or(format!("no Kategorie {satz}"))?;
         let mut vorgaenge = vec![];
