@@ -32,8 +32,13 @@ test('Umstieg im laufenden Jahr: hochladen, Rückfragen, Salden mit Grund, früh
   await sheet.getByRole('button', { name: 'Weiter' }).click()
 
   await expect(page).toHaveURL(/umstieg\/hochladen/)
-  await sheet.locator('input[type=file]').setInputFiles([`${FIXTURES}/EXTF_Buchungsstapel_2026Q1.csv`, `${FIXTURES}/susa-2026-03-31.csv`])
+  await sheet.getByLabel('Dateien wählen').setInputFiles([`${FIXTURES}/EXTF_Buchungsstapel_2026Q1.csv`, `${FIXTURES}/susa-2026-03-31.csv`])
   await expect(sheet.getByText('Gelesen und geprüft. Noch ist nichts gebucht.')).toBeVisible()
+  // Contacts and Belege come along (#204): a Kunden list and one Beleg named by its Belegnummer.
+  await sheet.getByLabel('Kunden (CSV)').setInputFiles({ name: 'kunden.csv', mimeType: 'text/csv', buffer: Buffer.from('Name;Kundennummer;Kundenart\nMuster AG;10000;unternehmer\n') })
+  await expect(sheet.getByText('1 neu, 0 schon vorhanden')).toBeVisible()
+  await sheet.getByLabel('Belege wählen').setInputFiles({ name: 'AR2026-001.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% Muster\n%%EOF\n') })
+  await expect(sheet.getByText('1 zu ihren Buchungen, 0 in den Eingang mit Rückfrage')).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Weiter' })).toBeDisabled()
   await a11y(page)
   await bild('3-hochladen')
