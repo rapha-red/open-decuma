@@ -699,7 +699,12 @@ pub(crate) async fn erfassen(
                 saetze.join(", ")
             )));
         }
-        crate::zahlungsdienstleister::gebuehr_satz_pruefen(n, &k.schluessel, z.steuersatz, z.steuerschluessel.as_deref())?;
+        crate::zahlungsdienstleister::gebuehr_satz_pruefen(
+            n,
+            &k.schluessel,
+            z.steuersatz,
+            z.steuerschluessel.as_deref(),
+        )?;
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {

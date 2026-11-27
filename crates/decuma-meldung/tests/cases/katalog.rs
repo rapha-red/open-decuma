@@ -1469,7 +1469,12 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     // § 13b: captured under its Kategorie, the capture refuses it and asks for the kind of service.
     if k.id == "ustva-rc-satz-002" {
         let v = k.gegeben.vorgaenge.first().ok_or("Vorgang")?;
-        return match decuma_buchhaltung::zahlungsdienstleister::gebuehr_satz_pruefen(1, "plattform_eu", v.steuersatz.as_deref().and_then(|s| s.parse().ok()), None) {
+        return match decuma_buchhaltung::zahlungsdienstleister::gebuehr_satz_pruefen(
+            1,
+            "plattform_eu",
+            v.steuersatz.as_deref().and_then(|s| s.parse().ok()),
+            None,
+        ) {
             Err(e) if e.next_step_de.is_some() && k.erwartet_ablehnung == Some(true) => Ok(Gedeckt::new()),
             x => Err(format!("expected a refusal with a next step, the capture gives {x:?}")),
         };

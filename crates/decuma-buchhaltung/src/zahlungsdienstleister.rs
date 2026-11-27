@@ -37,7 +37,12 @@ const GEBUEHR_KATEGORIEN: [&str; 3] = ["plattform_eu", "plattform_drittland", "b
 /// tax or fraud detection service, so the tax owed under § 13b is 19 percent (§ 12 Abs. 1 UStG) and
 /// the payment service itself is tax-free or 19 percent, never 7. Line `n` of a capture under the
 /// Kategorie `kategorie` with the rate `satz` or the key `schluessel` the person stated.
-pub fn gebuehr_satz_pruefen(n: usize, kategorie: &str, satz: Option<Betrag>, schluessel: Option<&str>) -> Result<(), Error> {
+pub fn gebuehr_satz_pruefen(
+    n: usize,
+    kategorie: &str,
+    satz: Option<Betrag>,
+    schluessel: Option<&str>,
+) -> Result<(), Error> {
     // The platform Kategorien are § 13b by themselves; the bank fees only with a § 13b key.
     let sieben = match schluessel {
         Some(s) => matches!(s, "RC_EU_7" | "RC_AUSLAND_7"),

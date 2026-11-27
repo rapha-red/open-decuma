@@ -1006,8 +1006,13 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     diff.push(format!("line {zeile}: {ist}"));
                 }
                 if let Some(kz) = s(z, "kennzahl") {
-                    if d.felder.iter().any(|f| f.kennzahl.as_deref() == Some(kz) && f.zeile as i64 == zeile) {
-                        diff.push(format!("Kz {kz} on line {zeile} in 2026 too: the case does not tell the forms apart"));
+                    if d.felder
+                        .iter()
+                        .any(|f| f.kennzahl.as_deref() == Some(kz) && f.zeile as i64 == zeile)
+                    {
+                        diff.push(format!(
+                            "Kz {kz} on line {zeile} in 2026 too: the case does not tell the forms apart"
+                        ));
                     }
                     werte.insert(kz.to_string(), ist.to_string());
                 }
@@ -3196,14 +3201,27 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         "ja-ebilanz-043" => {
             let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
             let rd = eb::regeldaten(&alle, "skr04").ok_or("rule data")?;
-            let flat: Vec<eb::Position> = rd.positionen.into_iter().map(|p| eb::Position { eltern: None, ..p }).collect();
+            let flat: Vec<eb::Position> = rd
+                .positionen
+                .into_iter()
+                .map(|p| eb::Position { eltern: None, ..p })
+                .collect();
             for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
                 let nr = s(k, "skr04").unwrap();
-                let betrag = if s(k, "saldo") == Some("Soll") { Betrag::ONE_HUNDRED } else { -Betrag::ONE_HUNDRED };
+                let betrag = if s(k, "saldo") == Some("Soll") {
+                    Betrag::ONE_HUNDRED
+                } else {
+                    -Betrag::ONE_HUNDRED
+                };
                 let x = saldo(nr, betrag, None);
-                match (eb::lauf(&[x], &rd.zuordnung, &flat, eb::Vorzeichen::Position), s(soll, "position")) {
-                    (Err(Fehler::OhneZuordnung(o)), Some("keine")) if o == [nr] && s(soll, "naechster_schritt") == Some("Konto zuordnen") => {}
-                    (Err(Fehler::SteuerlichUnzulaessig(o)), Some("keine")) if o == [nr] && s(soll, "naechster_schritt").is_none() => {}
+                match (
+                    eb::lauf(&[x], &rd.zuordnung, &flat, eb::Vorzeichen::Position),
+                    s(soll, "position"),
+                ) {
+                    (Err(Fehler::OhneZuordnung(o)), Some("keine"))
+                        if o == [nr] && s(soll, "naechster_schritt") == Some("Konto zuordnen") => {}
+                    (Err(Fehler::SteuerlichUnzulaessig(o)), Some("keine"))
+                        if o == [nr] && s(soll, "naechster_schritt").is_none() => {}
                     (Ok(l), Some(p))
                         if l.kontennachweis.first().map(|n| n.position.as_str()) == Some(p)
                             && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}
