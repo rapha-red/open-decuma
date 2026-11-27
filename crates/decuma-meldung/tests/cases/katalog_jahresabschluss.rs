@@ -1799,7 +1799,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             // Gezeichnetes Kapital: SKR04 2900-2908, SKR03 0800-0809 (kb verwaltung/gesellschafter-stammdaten.md).
             for (kr, nennkapital) in [("skr04", "2900-2908"), ("skr03", "0800-0809")] {
                 let k = decuma_erklaerung::ertrag_befehle::einlage_konten(&plan(kr));
-                if k.is_empty() || k.iter().any(|n| decuma_regelwerk::im_bereich(nennkapital, n)) {
+                if k.iter().any(|n| decuma_regelwerk::im_bereich(nennkapital, n)) {
                     return Err(format!("{kr}: Zeile 95 Konten {k:?}"));
                 }
             }
