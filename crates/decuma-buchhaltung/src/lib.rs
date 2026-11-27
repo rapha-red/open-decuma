@@ -196,9 +196,7 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
 pub(crate) fn sha256(b: &[u8]) -> Vec<u8> {
     Sha256::digest(b).to_vec()
@@ -235,9 +233,7 @@ pub(crate) fn not_found(was: &str, de: &str) -> Error {
 /// `DE.monat`); a Betrag or NaiveDate never goes into a German text by `{}`.
 pub(crate) const DE: decuma_commands::Sprache = decuma_commands::Sprache::De;
 
-pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+pub(crate) use decuma_commands::validation;
 
 /// The Betrieb a Journal Command acts on: the given one, else the main Betrieb (`haupt`, the first one
 /// created; R-F-09). A natürliche Person keeps one Journal, Kontenplan and Gewinnermittlung per

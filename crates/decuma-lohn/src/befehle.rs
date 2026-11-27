@@ -111,9 +111,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
     ]
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
 pub(crate) fn monatsende(m: NaiveDate) -> NaiveDate {
     (m.with_day(1).unwrap() + Months::new(1)).pred_opt().unwrap()

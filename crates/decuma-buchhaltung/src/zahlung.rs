@@ -42,9 +42,7 @@ pub(crate) async fn regel_konto(ctx: &mut Ctx, datum: NaiveDate, skr04: &str) ->
     journal::plan(ctx, b, datum, false).await?.konto_der_regel(skr04)
 }
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "ZahlungArt")]
