@@ -2685,11 +2685,12 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
         let d: chrono::NaiveDate = s(b, &["bescheiddatum"]).ok_or("bescheiddatum")?.parse().map_err(|_| "date")?;
         bs::einspruchsfrist(d, true, None, &orte).map_err(|e| e.message)
     };
+    let at = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Table(Default::default()));
     let mut diff = vec![];
     let id = s(f, &["id"]).unwrap_or_default();
     match id {
         "est-bescheid-004" => {
-            let lohn: Vec<Lohnsteuerbescheinigung> = g["lohnsteuerbescheinigungen"]
+            let lohn: Vec<Lohnsteuerbescheinigung> = at(g, "lohnsteuerbescheinigungen")
                 .as_array()
                 .ok_or("lohnsteuerbescheinigungen")?
                 .iter()
@@ -2713,13 +2714,13 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
             {
                 diff.push(format!("declared {:?}, sum {summe}", erkl.get("anzurechnende_lohnsteuer")));
             }
-            let x = bs::est_vergleich(&est, &k, &erkl, &karte(&g["bescheid"]));
+            let x = bs::est_vergleich(&est, &k, &erkl, &karte(&at(g, "bescheid")));
             if x.zeilen.iter().any(|z| !z.abweichung.is_zero()) {
                 diff.push(format!("{:?}", x.zeilen));
             }
         }
         "est-bescheid-007" | "est-bescheid-011" => {
-            let fr = frist(&g["bescheid"])?;
+            let fr = frist(&at(g, "bescheid"))?;
             let soll = match id {
                 "est-bescheid-007" => {
                     let t = s(f, &["erwartet_ablehnung"]).ok_or("erwartet_ablehnung")?;
@@ -2731,7 +2732,7 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     t[i + 1..i + 11].to_string()
                 }
                 _ => {
-                    let bek = &e["bekanntgabe"];
+                    let bek = &at(e, "bekanntgabe");
                     if [s(bek, &["person_a"]), s(bek, &["person_b"])] != [Some(&*fr.bekanntgabe.to_string()); 2] {
                         diff.push(format!("Bekanntgabe {}", fr.bekanntgabe));
                     }
@@ -2743,8 +2744,8 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         "est-bescheid-009" => {
-            let x = bs::est_vergleich(&est, &k, &karte(&g["erklaert"]), &karte(&g["bescheid"]));
-            let soll = &e["kirchensteuer_person_a"];
+            let x = bs::est_vergleich(&est, &k, &karte(&at(g, "erklaert")), &karte(&at(g, "bescheid")));
+            let soll = &at(e, "kirchensteuer_person_a");
             if !x
                 .nur_im_bescheid
                 .iter()
@@ -2755,7 +2756,7 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         "est-bescheid-010" => {
-            let l = &g["lohnsteuerbescheinigung"];
+            let l = &at(g, "lohnsteuerbescheinigung");
             let h = Haushalt {
                 personen: vec![Person {
                     lohn: vec![Lohnsteuerbescheinigung {
@@ -2789,16 +2790,16 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     ("abrechnung_einkommensteuer", "abrechnung_einkommensteuer"),
                     ("abrechnung_solidaritaetszuschlag", "abrechnung_solidaritaetszuschlag"),
                 ] {
-                    if wert(&e[variante], soll) != erkl.get(ist).copied() {
+                    if wert(&at(e, variante), soll) != erkl.get(ist).copied() {
                         diff.push(format!("{variante} {soll}: {:?}", erkl.get(ist)));
                     }
                 }
             }
         }
         _ => {
-            let mut erkl = karte(&g["erklaert"]);
+            let mut erkl = karte(&at(g, "erklaert"));
             // The own value of the credited Vorauszahlungen: the payments of the year by the bank.
-            for (steuer, zahlungen) in g["gezahlte_vorauszahlungen_laut_bank"].as_table().into_iter().flatten() {
+            for (steuer, zahlungen) in at(g, "gezahlte_vorauszahlungen_laut_bank").as_table().into_iter().flatten() {
                 let summe: Betrag = zahlungen
                     .as_array()
                     .into_iter()
@@ -2807,10 +2808,10 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     .sum();
                 erkl.insert(format!("angerechnete_vorauszahlungen_{steuer}"), summe);
             }
-            let bes = karte(&g["bescheid"]);
+            let bes = karte(&at(g, "bescheid"));
             let x = bs::est_vergleich(&est, &k, &erkl, &bes);
             let abw: Vec<&bs::Zeile> = x.zeilen.iter().filter(|z| !z.abweichung.is_zero()).collect();
-            let soll_v = e["abweichungen"].as_array().cloned().unwrap_or_default();
+            let soll_v = at(e, "abweichungen").as_array().cloned().unwrap_or_default();
             if abw.len() != soll_v.len() {
                 diff.push(format!("{} deviations, expected {}", abw.len(), soll_v.len()));
             }
