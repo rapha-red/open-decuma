@@ -5,7 +5,8 @@
   // step above) and Einstellungen (sentences). Any other segment is one Meldung.
   import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
-  import { query } from '../lib/api'
+  import { query, type Warnung } from '../lib/api'
+  import Warnungen from '../lib/Warnungen.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { route, seg, setQuery } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -36,6 +37,7 @@
   let zeilen = $state<Meldungszeile[]>([])
   let zuerst = $state<Schritt | null>(null)
   let fristen = $state<Frist[]>([])
+  let fristWarnungen = $state<Warnung[]>([])
   let error = $state<unknown>(null)
   let zeilenGeladen = $state(false)
   let fristenGeladen = $state(false)
@@ -92,7 +94,12 @@
   $effect(() => {
     if (tab !== 'fristen') return
     // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
-    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { year: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
+    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { year: j }).catch(() => ({ fristen: [] as Frist[], warnings: [] })))).then((fs) => {
+      fristen = fs.flatMap((f) => f.fristen)
+      // A fact that decides a yearly return of both years is asked once.
+      fristWarnungen = [...new Map(fs.flatMap((f) => f.warnings ?? []).map((w) => [w.text, w])).values()]
+      fristenGeladen = true
+    })
   })
   // Back from the sheet "extern abgegeben": the list shows the new state.
   $effect(() => {
@@ -177,6 +184,7 @@
       {#if !(fristenGeladen && zeilenGeladen)}
         <p class="quiet" aria-live="polite" data-testid="fristen-laedt">{t('steuern.laedt')}</p>
       {:else}
+      <Warnungen warnungen={fristWarnungen} />
       {#if verspaetet.length}<p class="note attn" data-testid="verspaetet">{t('frist.ueberfaellig', { n: verspaetet.length })} {verspaetet[0].folge}</p>{/if}
       <ol class="achse" aria-label={t('steuern.fristen')}>
         {#each gezeigt as f, i (fristKey(f))}

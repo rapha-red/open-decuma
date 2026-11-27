@@ -23,7 +23,8 @@ export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 // A payload whose fields are all optional may be left out.
 type Args<P, O> = {} extends P ? [payload?: P, opts?: O] : [payload: P, opts?: O]
 
-export type Warning = { code: string; text: string }
+/** A warning of a Command or query: it never blocks; `next_command` is the Command its text names. */
+export type Warning = { code: string; text: string; next_command?: string }
 export type CommandOptions = { idempotencyKey?: string; rationale?: string }
 /** One delivery to a webhook, as `verifyWebhook` returns it; `type` stays a string so an Event type of a newer instance arrives. */
 export type Event = { id: string; type: string; at: string; data: Record<string, unknown> }
@@ -133,7 +134,8 @@ export class Decuma {
     return this.call('commands', name, payload, opts)
   }
 
-  query<N extends QueryName>(name: N, ...[payload]: Args<Payload<QryOp<N>>, never>): Promise<Result<QryOp<N>>> {
+  /** A query by name; the result carries `warnings` when there are any. */
+  query<N extends QueryName>(name: N, ...[payload]: Args<Payload<QryOp<N>>, never>): Promise<Result<QryOp<N>> & { warnings?: Warning[] }> {
     return this.call('queries', name, payload)
   }
 

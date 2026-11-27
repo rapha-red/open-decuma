@@ -11,8 +11,9 @@ OpenAPI document (`sdk/generate.py`); this file is the hand-written core.
     d.mandant = d.mandant_list()["rows"][0]["mandant_id"]
     d = Decuma.from_env()                                # a harness: DECUMA_URL and DECUMA_API_KEY
 
-Amounts arrive as decimal strings; send them as strings or `Decimal`, never as float. A Command's
-result carries `warnings` (code and text) when there are any.
+Amounts arrive as decimal strings; send them as strings or `Decimal`, never as float. The result of
+a Command or query carries `warnings` (code, text and `next_command` when the text names one) when
+there are any.
 """
 
 from __future__ import annotations

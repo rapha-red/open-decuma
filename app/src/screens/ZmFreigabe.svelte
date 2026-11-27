@@ -116,7 +116,7 @@
       <Naechster text={z.next_step.text} action={t('zm.zurueck')} href={zurueck} />
     {:else if z && z.state === 'freigegeben' && blatt}
       <h1>{t('hand.titel')}</h1>
-      <Warnungen {warnungen} />
+      <Warnungen warnungen={[...(z?.warnings ?? []), ...warnungen]} />
       <Naechster text={t('hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>

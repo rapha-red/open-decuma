@@ -82,7 +82,12 @@ impl Command for Lesen {
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Value;
-    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Value, Error> {
+        ctx.warn(
+            "beispiel.nur_gelesen",
+            "Nothing was changed; change it with beispiel.buchen.",
+            "Nichts wurde geändert; ändere es mit beispiel.buchen.",
+        );
         Ok(json!({ "read": true }))
     }
 }
@@ -549,6 +554,19 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     )
     .await;
     assert!(plain.get("warnings").is_none());
+    // A query carries its warnings the same way, by the one mechanism of the executor, with the
+    // Command its text names.
+    let expected = json!([{ "code": "beispiel.nur_gelesen", "text": "Nothing was changed; change it with beispiel.buchen.", "next_command": "beispiel.buchen" }]);
+    let (status, body) = post(&i.url, "/v1/queries/beispiel.lesen", &human(), json!({}), None).await;
+    assert_eq!((status, &body["warnings"]), (200, &expected), "{body}");
+    let res = decuma_mcp::handle(
+        &r,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "beispiel_lesen", "arguments": { "payload": {} } } }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res["result"]["structuredContent"]["result"]["warnings"], expected, "{res}");
     i.db.drop().await.unwrap();
 }
 

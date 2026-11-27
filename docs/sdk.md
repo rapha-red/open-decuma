@@ -37,6 +37,8 @@ Every change is a Command, every read a query; both are called by their name, or
 
 Every schema of the document has an explicit, stable name (`BefehlPruefung`, `JournalGebucht`, `ListeEreigniszeile`; a test refuses a name the generator would number). On top, per operation: `<Operation>Payload` and `<Operation>Output` in Python and Rust (`CommandCheckPayload`, `CommandCheckOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
 
+The result of a Command or query carries `warnings` (`{code, text, next_command?}`) when there are any; they never block, and `next_command` names the Command the text points to, the same in every language. In Rust every method returns `Outcome<T>` (`value` and `warnings`).
+
 Options of a Command call: `rationale` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
 
 ## Tools: what may I call, would this call work
