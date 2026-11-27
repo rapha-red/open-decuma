@@ -39,6 +39,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
                 "vorauszahlungen_kst",
                 "vorauszahlungen_soli",
                 "einlagekonto",
+                "nachschuss",
                 "verdeckte_gewinnausschuettung",
             ],
             &["verdeckte_gewinnausschuettung"],
@@ -134,7 +135,11 @@ impl Command for AngabeSetzen {
             return Err(Error::new(Code::Validation, "give a reason").de("Gib einen Grund an."));
         }
         let betrag = |w: &Value| w.as_str().is_some_and(|x| x.parse::<Betrag>().is_ok());
-        if matches!(p.zeile.as_str(), "kapitalanpassung" | "betriebsvermoegen_vorjahr") && !betrag(&p.wert) {
+        if matches!(
+            p.zeile.as_str(),
+            "kapitalanpassung" | "betriebsvermoegen_vorjahr" | "nachschuss"
+        ) && !betrag(&p.wert)
+        {
             return Err(Error::new(Code::Validation, "state an amount").de("Gib einen Betrag an."));
         }
         if p.zeile == "hebesatz" {
@@ -657,8 +662,8 @@ fn frage(k: &str, sp: decuma_commands::Sprache) -> String {
             "Wie hoch ist der Hebesatz der Gemeinde für das Jahr?",
         ),
         "nachschuss" => (
-            "A Nachschuss was credited to the Nachschusskapital: was it paid in the financial year?",
-            "Auf das Nachschusskapital wurde ein Nachschuss gebucht: Ist er im Wirtschaftsjahr gezahlt worden?",
+            "A Nachschuss was credited to the Nachschusskapital: how much of it was paid in the financial year?",
+            "Auf das Nachschusskapital wurde ein Nachschuss gebucht: Wie viel davon ist im Wirtschaftsjahr gezahlt worden?",
         ),
         _ => (k, k),
     };
@@ -753,17 +758,22 @@ pub async fn als_meldung(
             }
             // Einlagen in the Kapitalrücklage of the year, recorded outside the result (Anlage KSt 1 F;
             // kb koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung").
-            // A credit on the Nachschusskapital: whether it was paid in the year is a Rückfrage, and
-            // Zeile 95 shows nothing until then (ja-steuer-042).
+            // A credit on the Nachschusskapital: how much of it was paid in the year is a Rückfrage
+            // (Angabe `nachschuss`), and Zeile 95 shows nothing until then (ja-steuer-042); the
+            // paid part is an Einlage of the year (§ 27 Abs. 1 Satz 1 KStG).
             let (einlagen, nachschuss) = einlagen_kapitalruecklage(ctx, jahr).await?;
-            if nachschuss.is_zero() && !einlagen.is_zero() {
+            let angabe = angaben(ctx, KST, jahr).await?.remove("nachschuss");
+            let gezahlt = nachschuss_gezahlt(nachschuss, angabe.as_ref());
+            if let Some(g) = gezahlt
+                && !(einlagen + g).is_zero()
+            {
                 b.zeilen.push(crate::jahr_meldung::Zeile {
                     herkunft: "berechnet".into(),
-                    ..rechenzeile("einlagen_kapitalruecklage", einlagen, sp)
+                    ..rechenzeile("einlagen_kapitalruecklage", einlagen + g, sp)
                 });
             }
             b.rueckfragen = fragen(&kst.rueckfragen);
-            if !nachschuss.is_zero() {
+            if gezahlt.is_none() {
                 b.rueckfragen.push(Frage {
                     schluessel: "nachschuss".into(),
                     frage: frage("nachschuss", sp),
@@ -823,6 +833,17 @@ pub fn zeile_95(kontenrahmen: &str, gutschriften: &[(String, Betrag)]) -> (Betra
     (summe(&|k| zaehlt.contains(&k)), summe(&|k| k == nachschuss))
 }
 
+/// The part of the Nachschuss credited in the year that counts in Zeile 95: none credited, nothing;
+/// else the amount the Angabe `nachschuss` states as paid in the year, between zero and the credit.
+/// Without it, or with an amount outside that range, `None`: the Rückfrage stays.
+pub fn nachschuss_gezahlt(gutgeschrieben: Betrag, angabe: Option<&Value>) -> Option<Betrag> {
+    if gutgeschrieben.is_zero() {
+        return Some(Betrag::ZERO);
+    }
+    let g: Betrag = angabe?.as_str()?.parse().ok()?;
+    (g >= Betrag::ZERO && g <= gutgeschrieben).then_some(g)
+}
+
 /// The credits of the year on the Konten of Zeile 95, without the Saldenvortrag (`zeile_95`).
 async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, Betrag), Error> {
     let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
@@ -871,4 +892,29 @@ pub fn formularzeile(
         .iter()
         .find(|e| e["schluessel"] == format!("{art}.{schluessel}"))?;
     Some(format!("{}, Zeile {}", e["vordruck"].as_str()?, e["zeile"].as_i64()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The answer path of the Rückfrage `nachschuss` (ja-steuer-042): the paid part counts in
+    /// Zeile 95; no answer, or one outside zero to the credit, keeps the Rückfrage.
+    #[test]
+    fn the_paid_part_of_a_nachschuss_counts_once_answered() {
+        let b = |x: &str| x.parse::<Betrag>().unwrap();
+        assert_eq!(nachschuss_gezahlt(Betrag::ZERO, None), Some(Betrag::ZERO));
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), None), None);
+        assert_eq!(
+            nachschuss_gezahlt(b("3000.00"), Some(&json!("1000.00"))),
+            Some(b("1000.00"))
+        );
+        assert_eq!(
+            nachschuss_gezahlt(b("3000.00"), Some(&json!("0.00"))),
+            Some(Betrag::ZERO)
+        );
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), Some(&json!("3000.01"))), None);
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), Some(&json!("-1.00"))), None);
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), Some(&json!(true))), None);
+    }
 }

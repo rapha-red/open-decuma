@@ -8,12 +8,30 @@ use decuma_regelwerk::Art;
 
 fn eintraege<T: serde::de::DeserializeOwned>(art: Art, kennung: Option<&str>) -> Vec<T> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    // Every rule set of the art (Kategorien live in several, Books 4), or the one named.
-    let inhalt: Vec<serde_json::Value> = alle
-        .into_iter()
-        .filter(|v| v.0 == art && kennung.is_none_or(|k| v.1 == k))
-        .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
-        .collect();
+    let liste = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
+    // Every rule set of the art (Kategorien live in several, Books 4), or the one named as read:
+    // with its Nachträge applied in the order of n.
+    let inhalt: Vec<serde_json::Value> = match kennung {
+        None => alle.iter().filter(|v| v.0 == art).flat_map(|v| liste(&v.3)).collect(),
+        Some(k) => {
+            let mut n: Vec<_> = alle
+                .iter()
+                .filter(|v| v.0 == art)
+                .filter_map(|v| {
+                    let r = v.1.strip_prefix(k)?.strip_prefix(decuma_regelwerk::NACHTRAG)?;
+                    Some((r.parse::<u32>().ok()?, liste(&v.3)))
+                })
+                .collect();
+            n.sort_by_key(|x| x.0);
+            let basis = alle
+                .iter()
+                .filter(|v| v.0 == art && v.1 == k)
+                .flat_map(|v| liste(&v.3))
+                .collect();
+            n.into_iter()
+                .fold(basis, |b, (_, e)| decuma_regelwerk::nachtrag_anwenden(b, e))
+        }
+    };
     assert!(!inhalt.is_empty(), "a version of the art");
     serde_json::from_value(serde_json::Value::Array(inhalt)).expect("entries parse into their schema")
 }
@@ -64,6 +82,13 @@ fn skr03_konten_resolve_to_skr04_counterparts_of_the_same_position() {
         assert_eq!(k.nummer[..1].parse::<u8>().unwrap(), k.klasse, "{}", k.nummer);
     }
     assert!(skr04.iter().all(|k| k.skr04.is_none()));
+    // The Kapitalrücklage and the Nachschusskapital one to one (kb koerperschaftsteuer-erklaerung.md,
+    // "Konten der Zeile 95"), so that the Nachschusskapital of SKR03 stays one when read as SKR04.
+    let gegen = |n: &str| skr03.iter().find(|k| k.nummer == n).and_then(|k| k.skr04.clone());
+    assert_eq!(
+        ["0840", "0841", "0842", "0843", "0844", "0845"].map(gegen),
+        ["2920", "2925", "2926", "2927", "2928", "2929"].map(|n| Some(n.to_string()))
+    );
     // A side is decided per claim or netted only where the Konto has a second position.
     for k in skr04.iter().chain(&skr03) {
         if let Some(w) = &k.seitenwechsel {
