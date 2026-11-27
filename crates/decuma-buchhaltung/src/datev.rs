@@ -510,7 +510,13 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
                 NaiveDate::parse_from_str(x, "%d%m%Y")
                     .ok()
                     .filter(|_| x.len() == 8)
-                    .ok_or_else(|| err(117, "Fälligkeit is no date (day, month, year)", "Fälligkeit ist kein Datum (Tag, Monat, Jahr)."))?,
+                    .ok_or_else(|| {
+                        err(
+                            117,
+                            "Fälligkeit is no date (day, month, year)",
+                            "Fälligkeit ist kein Datum (Tag, Monat, Jahr).",
+                        )
+                    })?,
             ),
         };
         // Field 13: a Skonto is checked by its own pattern; a line that carries one is not taken
@@ -898,7 +904,7 @@ impl Offen {
 pub struct Antwort {
     pub nettokonto: Option<String>,
     pub steuer: Option<Betrag>,
-    /// The due date of an invoice line whose Belegfeld 2 gives none (#216).
+    /// The due date of an invoice line whose Belegfeld 2 gives none.
     #[serde(default)]
     pub due_date: Option<NaiveDate>,
 }
@@ -1514,7 +1520,14 @@ pub fn posten(zeilen: &[Zeile], laenge: usize) -> Vec<Posten> {
             let (faelligkeit, belegfeld2) = match (zahlung, z.faelligkeit) {
                 (true, _) if b.is_empty() => (None, Belegfeld2::Leer),
                 (true, _) => (None, Belegfeld2::Belegnummer),
-                (false, Some(f)) => (Some(f), if b.is_empty() { Belegfeld2::Leer } else { Belegfeld2::NichtGenutzt }),
+                (false, Some(f)) => (
+                    Some(f),
+                    if b.is_empty() {
+                        Belegfeld2::Leer
+                    } else {
+                        Belegfeld2::NichtGenutzt
+                    },
+                ),
                 (false, None) if b.is_empty() => (None, Belegfeld2::Leer),
                 (false, None) => match belegfeld2_datum(b) {
                     Some(d) => (Some(d), Belegfeld2::Faelligkeit),
@@ -1602,7 +1615,13 @@ pub struct KontaktFrage {
 /// fields refuses the whole file; another kind of DATEV file is refused with its name.
 pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<KontaktFrage>), Error> {
     let Some((inhalt, _)) = dekodieren(bytes) else {
-        return Err(fehler(datei, 1, None, "the text is neither UTF-8 with a byte order mark nor Windows-1252", "Der Text ist weder UTF-8 mit Byte-Order-Mark noch Windows-1252."));
+        return Err(fehler(
+            datei,
+            1,
+            None,
+            "the text is neither UTF-8 with a byte order mark nor Windows-1252",
+            "Der Text ist weder UTF-8 mit Byte-Order-Mark noch Windows-1252.",
+        ));
     };
     let zeilen: Vec<&str> = inhalt
         .split('\n')
@@ -1611,7 +1630,13 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
         .collect();
     let v = felder(zeilen.first().copied().unwrap_or_default());
     if v.len() != HEADER_FELDER || !matches!(text(v[0]).as_deref(), Some("EXTF" | "DTVF")) {
-        return Err(fehler(datei, 1, None, "this is no DATEV-Format file", "Das ist keine Datei im DATEV-Format."));
+        return Err(fehler(
+            datei,
+            1,
+            None,
+            "this is no DATEV-Format file",
+            "Das ist keine Datei im DATEV-Format.",
+        ));
     }
     if v[2] == "21" {
         return Err(Error::new(Code::Validation, format!("{datei}: the file is a Buchungsstapel, not a list of Debitoren and Kreditoren"))
@@ -1620,27 +1645,61 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
             .next_de("Verwende die Datei in der Übernahme der Buchungen oder exportiere die Stammdaten der Kunden und Lieferanten."));
     }
     if v[1] != "700" || v[2] != "16" || text(v[3]).as_deref() != Some("Debitoren/Kreditoren") || v[4] != "5" {
-        return Err(fehler(datei, 1, Some(3), "no Debitoren/Kreditoren file of header version 700 and format version 5", "Keine Datei Debitoren/Kreditoren der Vorlaufversion 700 und Formatversion 5."));
+        return Err(fehler(
+            datei,
+            1,
+            Some(3),
+            "no Debitoren/Kreditoren file of header version 700 and format version 5",
+            "Keine Datei Debitoren/Kreditoren der Vorlaufversion 700 und Formatversion 5.",
+        ));
     }
     let laenge: usize = v[13].parse().unwrap_or(0);
     if v[13].len() != 1 || !(4..=8).contains(&laenge) {
-        return Err(fehler(datei, 1, Some(14), &format!("Sachkontenlänge {} outside 4 to 8", v[13]), &format!("Sachkontenlänge {} liegt nicht zwischen 4 und 8.", v[13])));
+        return Err(fehler(
+            datei,
+            1,
+            Some(14),
+            &format!("Sachkontenlänge {} outside 4 to 8", v[13]),
+            &format!("Sachkontenlänge {} liegt nicht zwischen 4 und 8.", v[13]),
+        ));
     }
     let (mut out, mut fragen) = (vec![], vec![]);
     for (i, z) in zeilen.iter().enumerate().skip(2) {
         let nr = i + 1;
         let f = felder(z);
         if f.len() != KONTAKT_FELDER {
-            return Err(fehler(datei, nr, None, &format!("{} fields; format version 5 has 254; no contact was taken over", f.len()), &format!("{} Felder; die Formatversion 5 hat 254. Kein Kontakt wurde übernommen.", f.len())));
+            return Err(fehler(
+                datei,
+                nr,
+                None,
+                &format!(
+                    "{} fields; format version 5 has 254; no contact was taken over",
+                    f.len()
+                ),
+                &format!(
+                    "{} Felder; die Formatversion 5 hat 254. Kein Kontakt wurde übernommen.",
+                    f.len()
+                ),
+            ));
         }
         let t = |n: usize| text(f[n - 1]).unwrap_or_default().trim().to_string();
         let konto = f[0].to_string();
         if konto.len() != laenge + 1 || !ziffern(&konto) || konto.bytes().all(|b| b == b'0') {
-            return Err(fehler(datei, nr, Some(1), "Konto is no Personenkonto (Sachkontenlänge plus one digit)", "Konto ist kein Personenkonto (Sachkontenlänge plus eine Stelle)."));
+            return Err(fehler(
+                datei,
+                nr,
+                Some(1),
+                "Konto is no Personenkonto (Sachkontenlänge plus one digit)",
+                "Konto ist kein Personenkonto (Sachkontenlänge plus eine Stelle).",
+            ));
         }
         let typ = t(7);
         let name = match typ.as_str() {
-            "1" => [t(5), t(4)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "),
+            "1" => [t(5), t(4)]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join(" "),
             "0" => t(6),
             _ => t(2),
         };
@@ -1654,16 +1713,32 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
             });
         }
         let zahl = |n: usize| f[n - 1].trim_matches('"').parse::<u32>().ok().filter(|x| *x > 0);
-        let prozent = |n: usize| f[n - 1].trim_matches('"').replace(',', ".").parse::<Betrag>().ok().filter(|x| !x.is_zero());
+        let prozent = |n: usize| {
+            f[n - 1]
+                .trim_matches('"')
+                .replace(',', ".")
+                .parse::<Betrag>()
+                .ok()
+                .filter(|x| !x.is_zero())
+        };
         let bedingung = zahl(109);
         let (mut ziel, mut skonto) = (None, None);
         let mut frage_ziel = |en: String, de: String| {
-            fragen.push(KontaktFrage { konto: konto.clone(), frage: "zahlungsziel".into(), en, de })
+            fragen.push(KontaktFrage {
+                konto: konto.clone(),
+                frage: "zahlungsziel".into(),
+                en,
+                de,
+            })
         };
         if let Some(b) = bedingung {
             frage_ziel(
-                format!("Konto {konto}: payment term {b} is defined in a file of payment terms that was not added; give the payment term"),
-                format!("Konto {konto}: Die Zahlungsbedingung {b} steht in einer Datei Zahlungsbedingungen, die nicht vorliegt; gib das Zahlungsziel an."),
+                format!(
+                    "Konto {konto}: payment term {b} is defined in a file of payment terms that was not added; give the payment term"
+                ),
+                format!(
+                    "Konto {konto}: Die Zahlungsbedingung {b} steht in einer Datei Zahlungsbedingungen, die nicht vorliegt; gib das Zahlungsziel an."
+                ),
             );
         } else if rolle == Some(Partnerart::Debitor) {
             ziel = zahl(110);
@@ -1671,14 +1746,20 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
         } else if (112..=120).any(|n| zahl(n).is_some()) {
             frage_ziel(
                 format!("Konto {konto}: the file gives several payment targets of a Kreditor; give the payment term"),
-                format!("Konto {konto}: Die Datei nennt mehrere Zahlungsziele eines Kreditors; gib das Zahlungsziel an."),
+                format!(
+                    "Konto {konto}: Die Datei nennt mehrere Zahlungsziele eines Kreditors; gib das Zahlungsziel an."
+                ),
             );
         }
         let mut banken = vec![];
         for start in (41..=85).step_by(11).chain((165..=209).step_by(11)) {
             let iban = t(start + 4);
             if !iban.is_empty() {
-                banken.push(Bankverbindung { iban, bic: t(start + 6), haupt: t(start + 8) == "1" });
+                banken.push(Bankverbindung {
+                    iban,
+                    bic: t(start + 6),
+                    haupt: t(start + 8) == "1",
+                });
             }
         }
         let land = t(20);
@@ -1686,7 +1767,11 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
             konto,
             rolle,
             name,
-            adressatentyp: match typ.as_str() { "0" => 0, "1" => 1, _ => 2 },
+            adressatentyp: match typ.as_str() {
+                "0" => 0,
+                "1" => 1,
+                _ => 2,
+            },
             ust_idnr: if t(10).is_empty() { String::new() } else { t(9) + &t(10) },
             strasse: t(16),
             plz: t(18),
@@ -1707,10 +1792,15 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
 pub type Paketdokument = (String, String, Vec<u8>);
 
 fn kein_paket(datei: &str) -> Error {
-    Error::new(Code::Validation, format!("{datei}: the ZIP file is no Belegpaket and carries no link to Buchungen"))
-        .de(format!("{datei}: Die ZIP-Datei ist kein Belegpaket und trägt keine Zuordnung zu Buchungen."))
-        .next("Unpack the file and add each Beleg on its own.")
-        .next_de("Entpacke die Datei und füge jeden Beleg einzeln hinzu.")
+    Error::new(
+        Code::Validation,
+        format!("{datei}: the ZIP file is no Belegpaket and carries no link to Buchungen"),
+    )
+    .de(format!(
+        "{datei}: Die ZIP-Datei ist kein Belegpaket und trägt keine Zuordnung zu Buchungen."
+    ))
+    .next("Unpack the file and add each Beleg on its own.")
+    .next_de("Entpacke die Datei und füge jeden Beleg einzeln hinzu.")
 }
 
 /// Reads a Belegpaket: a ZIP file without folders with exactly one `document.xml` at its top. Each
@@ -1720,7 +1810,9 @@ pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error
     use std::io::Read;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| kein_paket(datei))?;
     let namen: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).collect();
-    if namen.iter().any(|n| n.contains('/') || n.contains('\\')) || namen.iter().filter(|n| *n == "document.xml").count() != 1 {
+    if namen.iter().any(|n| n.contains('/') || n.contains('\\'))
+        || namen.iter().filter(|n| *n == "document.xml").count() != 1
+    {
         return Err(kein_paket(datei));
     }
     let mut lies = |n: &str| -> Result<Vec<u8>, Error> {
@@ -1795,7 +1887,10 @@ pub struct Belegzuordnung {
 /// and the payments of it, or the one line with it. Two invoices (or two lines without a
 /// Personenkonto) with the number: none (the document goes to the Eingang).
 pub fn zeilen_zum_beleg<'a>(zeilen: &'a [Zeile], laenge: usize, belegfeld1: &str) -> Vec<&'a Zeile> {
-    let treffer: Vec<&Zeile> = zeilen.iter().filter(|z| !belegfeld1.is_empty() && z.belegfeld1 == belegfeld1).collect();
+    let treffer: Vec<&Zeile> = zeilen
+        .iter()
+        .filter(|z| !belegfeld1.is_empty() && z.belegfeld1 == belegfeld1)
+        .collect();
     let zahlungen: BTreeSet<usize> = posten(&treffer.iter().map(|z| (*z).clone()).collect::<Vec<_>>(), laenge)
         .into_iter()
         .filter(|p| p.zahlung)
@@ -1810,14 +1905,24 @@ pub fn zeilen_zum_beleg<'a>(zeilen: &'a [Zeile], laenge: usize, belegfeld1: &str
 
 /// Links documents to the lines of a batch: those of a package by the GUID of the Beleglink, single
 /// files by their name without extension equal to Belegfeld 1 (`zeilen_zum_beleg`).
-pub fn belege_zuordnen(zeilen: &[Zeile], laenge: usize, paket: &[(String, String)], einzeln: &[String]) -> Belegzuordnung {
-    let mut z = Belegzuordnung { zuordnung: vec![], eingang: vec![], ohne_beleg: vec![] };
+pub fn belege_zuordnen(
+    zeilen: &[Zeile],
+    laenge: usize,
+    paket: &[(String, String)],
+    einzeln: &[String],
+) -> Belegzuordnung {
+    let mut z = Belegzuordnung {
+        zuordnung: vec![],
+        eingang: vec![],
+        ohne_beleg: vec![],
+    };
     for (g, datei) in paket {
         let t: Vec<&Zeile> = zeilen.iter().filter(|x| &x.beleglink_guid == g).collect();
         if t.is_empty() {
             z.eingang.push(datei.clone());
         }
-        z.zuordnung.extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "guid")));
+        z.zuordnung
+            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "guid")));
     }
     z.ohne_beleg = zeilen
         .iter()
@@ -1830,7 +1935,8 @@ pub fn belege_zuordnen(zeilen: &[Zeile], laenge: usize, paket: &[(String, String
         if t.is_empty() {
             z.eingang.push(datei.clone());
         }
-        z.zuordnung.extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname")));
+        z.zuordnung
+            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname")));
     }
     z
 }

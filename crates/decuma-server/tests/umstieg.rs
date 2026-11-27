@@ -1220,7 +1220,10 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
 /// A DATEV-Format file: the header line of the kind and its lines with the fields named (the
 /// rest empty), Windows-1252 is not needed for these ASCII samples.
 fn extf(kopf: &str, n: usize, zeilen: &[&[(usize, &str)]]) -> Vec<u8> {
-    let mut t = vec![kopf.to_string(), (1..=n).map(|i| format!("Feld {i}")).collect::<Vec<_>>().join(";")];
+    let mut t = vec![
+        kopf.to_string(),
+        (1..=n).map(|i| format!("Feld {i}")).collect::<Vec<_>>().join(";"),
+    ];
     for z in zeilen {
         let mut f = vec![String::new(); n];
         for (i, v) in *z {
@@ -1243,28 +1246,111 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
     let guid = "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9";
     let link = format!("\"BEDI \"\"{guid}\"\"\"");
     let stapel = extf(
-        "\"EXTF\";700;21;\"Buchungsstapel\";13;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"",
+        "\"EXTF\";700;21;\"Buchungsstapel\";13;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;20260101;20260331;\"\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"",
         125,
         &[
-            &[(1, "1190,00"), (2, "\"S\""), (7, "10001"), (8, "4400"), (10, "0203"), (11, "\"AR-1\"")],
-            &[(1, "1190,00"), (2, "\"S\""), (7, "1800"), (8, "10001"), (10, "0903"), (11, "\"AR-1\"")],
-            &[(1, "595,00"), (2, "\"S\""), (7, "10002"), (8, "4400"), (10, "0403"), (11, "\"AR-2\""), (20, &link), (117, "15042026")],
-            &[(1, "238,00"), (2, "\"S\""), (7, "10002"), (8, "4400"), (10, "0503"), (11, "\"AR-3\""), (12, "\"4415\"")],
-            &[(1, "100,00"), (2, "\"S\""), (7, "1800"), (8, "10002"), (10, "1603"), (11, "\"AR-2\""), (12, "\"160326\"")],
+            &[
+                (1, "1000,00"),
+                (2, "\"S\""),
+                (7, "1800"),
+                (8, "9000"),
+                (10, "0101"),
+                (11, "\"EB-1\""),
+            ],
+            &[
+                (1, "1000,00"),
+                (2, "\"H\""),
+                (7, "2900"),
+                (8, "9000"),
+                (10, "0101"),
+                (11, "\"EB-2\""),
+            ],
+            &[
+                (1, "1190,00"),
+                (2, "\"S\""),
+                (7, "10001"),
+                (8, "4400"),
+                (10, "0203"),
+                (11, "\"AR-1\""),
+            ],
+            &[
+                (1, "1190,00"),
+                (2, "\"S\""),
+                (7, "1800"),
+                (8, "10001"),
+                (10, "0903"),
+                (11, "\"AR-1\""),
+            ],
+            &[
+                (1, "595,00"),
+                (2, "\"S\""),
+                (7, "10002"),
+                (8, "4400"),
+                (10, "0403"),
+                (11, "\"AR-2\""),
+                (20, &link),
+                (117, "15042026"),
+            ],
+            &[
+                (1, "238,00"),
+                (2, "\"S\""),
+                (7, "10002"),
+                (8, "4400"),
+                (10, "0503"),
+                (11, "\"AR-3\""),
+                (12, "\"4415\""),
+            ],
+            &[
+                (1, "100,00"),
+                (2, "\"S\""),
+                (7, "1800"),
+                (8, "10002"),
+                (10, "1603"),
+                (11, "\"AR-2\""),
+                (12, "\"160326\""),
+            ],
         ],
     );
     let u = i
-        .ok(&t, &m, "migration.create", json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }))
+        .ok(
+            &t,
+            &m,
+            "migration.create",
+            json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }),
+        )
         .await;
     let id = u["umstieg_id"].as_str().unwrap().to_string();
-    i.ok(&t, &m, "migration.add_file", json!({ "umstieg_id": id, "name": "EXTF_op.csv", "content": b64(&stapel) }))
+    i.ok(
+        &t,
+        &m,
+        "migration.add_file",
+        json!({ "umstieg_id": id, "name": "EXTF_op.csv", "content": b64(&stapel) }),
+    )
+    .await;
+    let salden = [
+        ("1800", "2290.00"),
+        ("2900", "-1000.00"),
+        ("10002", "733.00"),
+        ("3806", "-323.00"),
+        ("4400", "-1700.00"),
+    ]
+    .map(|(k, s)| json!({ "konto": k, "saldo": s }));
+    i.ok(
+        &t,
+        &m,
+        "migration.set_balances",
+        json!({ "umstieg_id": id, "kind": "stichtag", "salden": salden }),
+    )
+    .await;
+    for monat in ["01", "02", "03"] {
+        i.ok(
+            &t,
+            &m,
+            "migration.answer_filing",
+            json!({ "umstieg_id": id, "meldung": format!("ustva-2026-{monat}"), "answer": "nicht_abgegeben" }),
+        )
         .await;
-    let salden = [("1800", "1290.00"), ("10002", "733.00"), ("3806", "-323.00"), ("4400", "-1700.00")]
-        .map(|(k, s)| json!({ "konto": k, "saldo": s }));
-    i.ok(&t, &m, "migration.set_balances", json!({ "umstieg_id": id, "kind": "stichtag", "salden": salden }))
-        .await;
-    i.ok(&t, &m, "migration.answer_filing", json!({ "umstieg_id": id, "meldung": "ustva-2026-03", "answer": "nicht_abgegeben" }))
-        .await;
+    }
 
     // Contacts from DATEV: Debitoren become Kunden, the Kreditor a Lieferant; its several payment
     // targets are a question, the partner is created without one.
@@ -1274,13 +1360,28 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         &[
             &[(1, "10001"), (2, "\"Muster Handel GmbH\""), (110, "14")],
             &[(1, "10002"), (2, "\"Beispiel Werkstatt KG\"")],
-            &[(1, "70001"), (2, "\"Muster Papier GmbH\""), (112, "10"), (113, "3,00"), (116, "30")],
+            &[
+                (1, "70001"),
+                (2, "\"Muster Papier GmbH\""),
+                (112, "10"),
+                (113, "3,00"),
+                (116, "30"),
+            ],
         ],
     );
     let k = i
-        .ok(&t, &m, "migration.add_contacts", json!({ "umstieg_id": id, "name": "EXTF_Stamm.csv", "content": b64(&stamm), "kundenart": "unternehmer" }))
+        .ok(
+            &t,
+            &m,
+            "migration.add_contacts",
+            json!({ "umstieg_id": id, "name": "EXTF_Stamm.csv", "content": b64(&stamm), "kundenart": "unternehmer" }),
+        )
         .await;
-    assert_eq!((k["new"].as_u64(), k["questions"].as_array().map(Vec::len)), (Some(3), Some(1)), "{k}");
+    assert_eq!(
+        (k["new"].as_u64(), k["questions"].as_array().map(Vec::len)),
+        (Some(3), Some(1)),
+        "{k}"
+    );
 
     // Documents: a Belegpaket (one document.xml at the top), and a ZIP file without one.
     let zip = |index: bool| {
@@ -1288,9 +1389,13 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
         let o = zip::write::SimpleFileOptions::default();
         let mut xml = String::from("<?xml version=\"1.0\"?><archive><content>");
-        for (g, n) in [(guid.to_lowercase(), "beleg-a.pdf"), ("11111111-2222-4333-8444-555555555555".into(), "beleg-b.pdf")] {
+        for (g, n) in [
+            (guid.to_lowercase(), "beleg-a.pdf"),
+            ("11111111-2222-4333-8444-555555555555".into(), "beleg-b.pdf"),
+        ] {
             z.start_file(n, o).unwrap();
-            z.write_all(format!("%PDF-1.4\n% Muster {n}\n%%EOF\n").as_bytes()).unwrap();
+            z.write_all(format!("%PDF-1.4\n% Muster {n}\n%%EOF\n").as_bytes())
+                .unwrap();
             xml += &format!("<document guid=\"{g}\"><extension name=\"{n}\"/></document>");
         }
         if index {
@@ -1300,11 +1405,21 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         z.finish().unwrap().into_inner()
     };
     let (s, r) = i
-        .cmd(&t, &m, "migration.add_beleg", json!({ "umstieg_id": id, "name": "download.zip", "content": b64(&zip(false)) }))
+        .cmd(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "download.zip", "content": b64(&zip(false)) }),
+        )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let p = i
-        .ok(&t, &m, "migration.add_beleg", json!({ "umstieg_id": id, "name": "belege.zip", "content": b64(&zip(true)) }))
+        .ok(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "belege.zip", "content": b64(&zip(true)) }),
+        )
         .await;
     assert_eq!(p["belege"].as_array().map(Vec::len), Some(2), "{p}");
 
@@ -1317,16 +1432,30 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         .collect();
     assert_eq!(q, [("due_date", "AR-3")], "{a}");
     assert_eq!(
-        (a["open_items"].as_u64(), a["belege_linked"].as_u64(), a["belege_to_inbox"].as_u64()),
+        (
+            a["open_items"].as_u64(),
+            a["belege_linked"].as_u64(),
+            a["belege_to_inbox"].as_u64()
+        ),
         (Some(2), Some(1), Some(1)),
         "{a}"
     );
-    i.ok(&t, &m, "migration.answer_row", json!({ "umstieg_id": id, "file": "EXTF_op.csv", "zeile": 6, "due_date": "2026-04-30" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "migration.answer_row",
+        json!({ "umstieg_id": id, "file": "EXTF_op.csv", "zeile": 8, "due_date": "2026-04-30" }),
+    )
+    .await;
     let a = i.analyse(&t, &m, &id).await;
     assert_eq!(a["ready"], true, "{a}");
-    i.ok(&t, &m, "migration.apply", json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "migration.apply",
+        json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
+    )
+    .await;
 
     let op = i.q(&t, &m, "open_item.list", json!({})).await;
     let offen: Vec<(&str, &str, &str, &str)> = op["rows"]

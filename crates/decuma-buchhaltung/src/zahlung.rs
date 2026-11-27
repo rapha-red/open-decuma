@@ -140,7 +140,7 @@ pub struct OffenerPosten {
     /// The day the Rechnung was held (Vorsteuer paid before the performance).
     #[serde(skip)]
     pub rechnung_erhalten: Option<NaiveDate>,
-    /// Due date, where the source carried one (an imported invoice, #216).
+    /// Due date, where the source carried one (an imported invoice).
     #[serde(rename = "due_date")]
     pub faellig_am: Option<NaiveDate>,
     pub beleg_ids: Vec<Uuid>,

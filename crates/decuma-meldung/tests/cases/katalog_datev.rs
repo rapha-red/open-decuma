@@ -892,8 +892,16 @@ fn opos(f: &Value, g: &Value, e: &Value) -> Result<(), String> {
         })
         .collect();
     gleich("posten", &Value::Array(ist), e.get("posten").ok_or("posten")?)?;
-    let fragen: Vec<Value> = p.iter().filter(|p| p.frage()).map(|p| Value::String(p.belegfeld1.clone())).collect();
-    gleich("rueckfragen", Value::Array(fragen), e.get("rueckfragen").cloned().unwrap_or(Value::Array(vec![])))?;
+    let fragen: Vec<Value> = p
+        .iter()
+        .filter(|p| p.frage())
+        .map(|p| Value::String(p.belegfeld1.clone()))
+        .collect();
+    gleich(
+        "rueckfragen",
+        Value::Array(fragen),
+        e.get("rueckfragen").cloned().unwrap_or(Value::Array(vec![])),
+    )?;
     if let Some(w) = e.get("offen") {
         let ist: Vec<Value> = datev::offen(&p)
             .into_iter()
@@ -918,7 +926,10 @@ fn stamm(f: &Value, g: &Value) -> Result<(), String> {
         .iter()
         .filter_map(|x| x.as_integer().map(|i| i as usize))
         .collect();
-    let mut text = vec![vorlauf(f, g), (1..=n).map(|i| format!("Feld {i}")).collect::<Vec<_>>().join(";")];
+    let mut text = vec![
+        vorlauf(f, g),
+        (1..=n).map(|i| format!("Feld {i}")).collect::<Vec<_>>().join(";"),
+    ];
     for (i, z) in liste(g, "zeilen").iter().enumerate() {
         let mut felder = vec![String::new(); breiten.get(i).copied().unwrap_or(n)];
         for (k, v) in z.as_table().into_iter().flatten() {
@@ -944,7 +955,11 @@ fn stamm(f: &Value, g: &Value) -> Result<(), String> {
         // datev-stamm-008: the contact is taken, its payment term is not and is asked for.
         let k = kontakte.first().ok_or("no contact")?;
         gleich("zahlungsziel", k.zahlungsziel_tage, None)?;
-        return gleich("rueckfragen", ist_fragen, vec![(k.konto.clone(), "zahlungsziel".to_string())]);
+        return gleich(
+            "rueckfragen",
+            ist_fragen,
+            vec![(k.konto.clone(), "zahlungsziel".to_string())],
+        );
     }
     let e = f.get("erwartet").ok_or("erwartet")?;
     let ist: Vec<Value> = kontakte
@@ -984,7 +999,12 @@ fn stamm(f: &Value, g: &Value) -> Result<(), String> {
     gleich("kontakte", &Value::Array(ist), e.get("kontakte").ok_or("kontakte")?)?;
     let soll: Vec<(String, String)> = liste(e, "rueckfragen")
         .iter()
-        .map(|q| (s(q, "konto").unwrap_or_default().into(), s(q, "frage").unwrap_or_default().to_lowercase()))
+        .map(|q| {
+            (
+                s(q, "konto").unwrap_or_default().into(),
+                s(q, "frage").unwrap_or_default().to_lowercase(),
+            )
+        })
         .collect();
     gleich("rueckfragen", ist_fragen, soll)
 }
@@ -995,12 +1015,17 @@ fn zip_bauen(p: &Value) -> Vec<u8> {
     use std::io::Write;
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
     let o = zip::write::SimpleFileOptions::default();
-    let ordner = if p.get("unterordner").and_then(Value::as_bool) == Some(true) { "belege/" } else { "" };
+    let ordner = if p.get("unterordner").and_then(Value::as_bool) == Some(true) {
+        "belege/"
+    } else {
+        ""
+    };
     let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?><archive><content>");
     for d in liste(p, "dokumente") {
         let datei = s(d, "datei").unwrap();
         z.start_file(format!("{ordner}{datei}"), o).unwrap();
-        z.write_all(format!("%PDF-1.4\n% Muster {datei}\n%%EOF\n").as_bytes()).unwrap();
+        z.write_all(format!("%PDF-1.4\n% Muster {datei}\n%%EOF\n").as_bytes())
+            .unwrap();
         if let Some(g) = s(d, "guid").filter(|g| !g.is_empty()) {
             xml += &format!("<document guid=\"{g}\"><extension name=\"{datei}\"/></document>");
         }
@@ -1028,7 +1053,10 @@ fn belege(f: &Value, g: &Value) -> Result<(), String> {
     }
     let e = f.get("erwartet").ok_or("erwartet")?;
     let st = datev::lesen("EXTF_Test.csv", &datei(f, g, liste(g, "zeilen"))).map_err(|e| e.message)?;
-    let einzeln: Vec<String> = liste(g, "einzelbelege").iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    let einzeln: Vec<String> = liste(g, "einzelbelege")
+        .iter()
+        .filter_map(|x| x.as_str().map(String::from))
+        .collect();
     let z = datev::belege_zuordnen(&st.zeilen, st.vorlauf.sachkontenlaenge, &paket, &einzeln);
     let ist: Vec<Value> = z
         .zuordnung

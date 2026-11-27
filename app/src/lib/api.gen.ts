@@ -3362,7 +3362,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one. */
+        /** Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one. */
         post: operations["migration.add_beleg"];
         delete?: never;
         options?: never;
@@ -3379,7 +3379,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name. */
+        /** Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it). The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name. */
         post: operations["migration.add_contacts"];
         delete?: never;
         options?: never;
@@ -3430,7 +3430,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly. */
+        /** Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, the tax of a gross amount that does not divide evenly, or the due date of an invoice. */
         post: operations["migration.answer_row"];
         delete?: never;
         options?: never;
@@ -9259,6 +9259,12 @@ export interface components {
             neue_konten: string[];
             /** Format: uint */
             offene_differenzen: number;
+            /**
+             * Format: uint
+             * @description Invoices on Personenkonten not settled by an imported payment of the same Belegfeld 1: they
+             *     become Offene Posten when applying.
+             */
+            open_items: number;
             problems: components["schemas"]["UmstiegProblem"][];
             questions: components["schemas"]["UmstiegRueckfrage"][];
             /** @description Nothing is open: the Umstieg can be applied. */
@@ -15874,6 +15880,13 @@ export interface components {
          * @enum {string}
          */
         Konfession: "ev" | "rk";
+        /** @description A question of the contacts import: `rolle` or `zahlungsziel` of one Konto. */
+        KontaktFrage: {
+            de: string;
+            en: string;
+            frage: string;
+            konto: string;
+        };
         Kontenplan: {
             klassen: components["schemas"]["JournalKlasse"][];
             kontenrahmen: components["schemas"]["RegelnVersion"];
@@ -18270,6 +18283,11 @@ export interface components {
             buchung_id: string;
             /** Format: date */
             date: string;
+            /**
+             * Format: date
+             * @description Due date, where the source carried one (an imported invoice).
+             */
+            due_date?: string | null;
             kind: components["schemas"]["ZahlungArt"];
             /** Format: date */
             leistungsdatum?: string | null;
@@ -21384,13 +21402,18 @@ export interface components {
             belegfeld1: string;
             /**
              * Format: uint
-             * @description Imported Buchungen whose Belegfeld 1 it is (filled by the analysis); none: the file goes to
-             *     the Eingang with a Rückfrage when applying.
+             * @description Imported Buchungen it belongs to (filled by the analysis); none: the file goes to the
+             *     Eingang with a Rückfrage when applying.
              * @default 0
              */
             buchungen?: number;
             /** Format: uuid */
             delivery_id: string;
+            /**
+             * @description A document of a Belegpaket: its GUID, matched with the Beleglink of the Buchungen.
+             * @default null
+             */
+            guid?: string | null;
             hash: string;
             media_type: string;
             name: string;
@@ -21408,6 +21431,10 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        UmstiegBelegeAdded: {
+            /** @description One document, or each document of a Belegpaket. */
+            belege: components["schemas"]["UmstiegBelegFile"][];
+        };
         UmstiegBestaetigung: {
             gemerkt: string;
             /** @description The BU-Schlüssel or the account. */
@@ -21420,6 +21447,8 @@ export interface components {
             hash: string;
             /** Format: uint */
             new: number;
+            /** @description What the file does not settle (a payment term): the partner is created without it. */
+            questions: string[];
             /** Format: uuid */
             umstieg_id: string;
         };
@@ -21451,6 +21480,12 @@ export interface components {
             numbers?: {
                 [key: string]: string;
             };
+            /**
+             * @description Questions of a DATEV-Format file (a payment term it does not settle): the partner is
+             *     created without it.
+             * @default []
+             */
+            questions?: components["schemas"]["KontaktFrage"][];
             role: string;
         };
         UmstiegContactsPayload: {
@@ -21463,7 +21498,7 @@ export interface components {
             } | null;
             /**
              * @description The contacts list of the previous program as CSV (columns as business_partner.import reads
-             *     them), base64. Not written to the Command-Log.
+             *     them) or a DATEV-Format Debitoren/Kreditoren file, base64. Not written to the Command-Log.
              */
             content: string;
             /**
@@ -21473,8 +21508,12 @@ export interface components {
             kundenart?: string | null;
             /** @description The file name, for the messages. */
             name: string;
-            /** @description kunde or lieferant. */
-            role: string;
+            /**
+             * @description kunde or lieferant: required for a CSV file; for a DATEV-Format file only the answer for
+             *     Personenkonten whose role the file does not settle.
+             * @default null
+             */
+            role?: string | null;
             /** Format: uuid */
             umstieg_id: string;
         };
@@ -22754,6 +22793,12 @@ export interface components {
             steuersatz?: components["schemas"]["BelegfeldDecimal"] | null;
         };
         ZeilePayload: {
+            /**
+             * Format: date
+             * @description For an invoice whose Belegfeld 2 gives no due date: its due date.
+             * @default null
+             */
+            due_date?: string | null;
             /** @description The file name and the line number as the analysis shows them. */
             file: string;
             /**
@@ -31140,7 +31185,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UmstiegBelegFile"];
+                    "application/json": components["schemas"]["UmstiegBelegeAdded"];
                 };
             };
             /** @description Problem */

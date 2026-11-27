@@ -521,9 +521,23 @@ impl Command for KontakteHinzufuegen {
         };
         if !(bytes.starts_with(b"\"EXTF\"") || bytes.starts_with(b"\"DTVF\"")) {
             let Some(role) = p.role.clone() else {
-                return Err(validation("role is kunde or lieferant", "role ist kunde oder lieferant."));
+                return Err(validation(
+                    "role is kunde or lieferant",
+                    "role ist kunde oder lieferant.",
+                ));
             };
-            let e = kontakte_aufnehmen(ctx, r.id, &mut kontakte, &p.name, &role, bytes, p.assignment, p.kundenart, vec![]).await?;
+            let e = kontakte_aufnehmen(
+                ctx,
+                r.id,
+                &mut kontakte,
+                &p.name,
+                &role,
+                bytes,
+                p.assignment,
+                p.kundenart,
+                vec![],
+            )
+            .await?;
             (out.new, out.existing) = (e.new, e.existing);
             setzen(ctx, r.id, "kontakte", json!(kontakte)).await?;
             return Ok(out);
@@ -531,7 +545,11 @@ impl Command for KontakteHinzufuegen {
         // A DATEV-Format Debitoren/Kreditoren file (#216): split by role into the CSV that
         // business_partner.import reads; the file itself is kept as the evidence.
         let (liste, fragen) = datev::kontakte_lesen(&p.name, &bytes)?;
-        let ohne: Vec<&str> = fragen.iter().filter(|f| f.frage == "rolle").map(|f| f.konto.as_str()).collect();
+        let ohne: Vec<&str> = fragen
+            .iter()
+            .filter(|f| f.frage == "rolle")
+            .map(|f| f.konto.as_str())
+            .collect();
         let antwort = match p.role.as_deref() {
             Some("kunde") => Some(datev::Partnerart::Debitor),
             Some("lieferant") => Some(datev::Partnerart::Kreditor),
@@ -539,37 +557,90 @@ impl Command for KontakteHinzufuegen {
         };
         if !ohne.is_empty() && antwort.is_none() {
             return Err(validation(
-                format!("{}: the file does not say whether the Personenkonten {} are Kunden or Lieferanten", p.name, ohne.join(", ")),
-                format!("{}: Die Datei sagt nicht, ob die Personenkonten {} Kunden oder Lieferanten sind.", p.name, ohne.join(", ")),
+                format!(
+                    "{}: the file does not say whether the Personenkonten {} are Kunden or Lieferanten",
+                    p.name,
+                    ohne.join(", ")
+                ),
+                format!(
+                    "{}: Die Datei sagt nicht, ob die Personenkonten {} Kunden oder Lieferanten sind.",
+                    p.name,
+                    ohne.join(", ")
+                ),
             )
             .next("Add the file again with role kunde or lieferant for them.")
             .next_de("Füge die Datei erneut hinzu und gib dabei an, ob es Kunden oder Lieferanten sind."));
         }
         ablegen(ctx, r.id, bytes, "text/csv").await?;
-        for (art, role) in [(datev::Partnerart::Debitor, "kunde"), (datev::Partnerart::Kreditor, "lieferant")] {
+        for (art, role) in [
+            (datev::Partnerart::Debitor, "kunde"),
+            (datev::Partnerart::Kreditor, "lieferant"),
+        ] {
             let teil: Vec<&datev::Kontakt> = liste.iter().filter(|k| k.rolle.or(antwort) == Some(art)).collect();
             if teil.is_empty() {
                 continue;
             }
             let q = |x: &str| format!("\"{}\"", x.replace('"', "\"\""));
-            let mut csv = String::from("\u{feff}name;number;street;postal_code;city;land;email_invoice;ust_idnr;steuernummer;zahlungsziel_tage\r\n");
+            let mut csv = String::from(
+                "\u{feff}name;number;street;postal_code;city;land;email_invoice;ust_idnr;steuernummer;zahlungsziel_tage\r\n",
+            );
             for k in &teil {
                 let ziel = k.zahlungsziel_tage.map(|z| z.to_string()).unwrap_or_default();
-                let felder = [&k.name, &k.konto, &k.strasse, &k.plz, &k.ort, &k.land, &k.email, &k.ust_idnr, &k.steuernummer, &ziel];
+                let felder = [
+                    &k.name,
+                    &k.konto,
+                    &k.strasse,
+                    &k.plz,
+                    &k.ort,
+                    &k.land,
+                    &k.email,
+                    &k.ust_idnr,
+                    &k.steuernummer,
+                    &ziel,
+                ];
                 csv += &(felder.map(|x| q(x)).join(";") + "\r\n");
             }
             let zuordnung = [
-                "name", "number", "street", "postal_code", "city", "land", "email_invoice", "ust_idnr", "steuernummer", "zahlungsziel_tage",
+                "name",
+                "number",
+                "street",
+                "postal_code",
+                "city",
+                "land",
+                "email_invoice",
+                "ust_idnr",
+                "steuernummer",
+                "zahlungsziel_tage",
             ]
             .map(|f| (f.to_string(), f.to_string()))
             .into();
             let konten: BTreeSet<&str> = teil.iter().map(|k| k.konto.as_str()).collect();
-            let eigene = fragen.iter().filter(|f| f.frage != "rolle" && konten.contains(f.konto.as_str())).cloned().collect();
-            let name = format!("{} ({})", p.name, if role == "kunde" { "Debitoren" } else { "Kreditoren" });
-            let e = kontakte_aufnehmen(ctx, r.id, &mut kontakte, &name, role, csv.into_bytes(), Some(zuordnung), p.kundenart.clone(), eigene).await?;
+            let eigene = fragen
+                .iter()
+                .filter(|f| f.frage != "rolle" && konten.contains(f.konto.as_str()))
+                .cloned()
+                .collect();
+            let name = format!(
+                "{} ({})",
+                p.name,
+                if role == "kunde" { "Debitoren" } else { "Kreditoren" }
+            );
+            let e = kontakte_aufnehmen(
+                ctx,
+                r.id,
+                &mut kontakte,
+                &name,
+                role,
+                csv.into_bytes(),
+                Some(zuordnung),
+                p.kundenart.clone(),
+                eigene,
+            )
+            .await?;
             out.new += e.new;
             out.existing += e.existing;
-            out.questions.extend(e.questions.iter().map(|f| ctx.sprache.pick(&f.en, &f.de).to_string()));
+            out.questions
+                .extend(e.questions.iter().map(|f| ctx.sprache.pick(&f.en, &f.de).to_string()));
         }
         setzen(ctx, r.id, "kontakte", json!(kontakte)).await?;
         Ok(out)
@@ -1397,10 +1468,17 @@ fn stapel_b2(stapel: &[(String, datev::Stapel)], name: &str, nr: usize) -> Strin
 /// the document goes to the Eingang (kb "Folgen für die Übernahme von Belegen").
 fn beleg_ziele(entwuerfe: &[Entwurf], b: &BelegEintrag) -> Vec<usize> {
     if let Some(g) = &b.guid {
-        return (0..entwuerfe.len()).filter(|i| entwuerfe[*i].herkunft["beleglink_guid"] == g.as_str()).collect();
+        return (0..entwuerfe.len())
+            .filter(|i| entwuerfe[*i].herkunft["beleglink_guid"] == g.as_str())
+            .collect();
     }
-    let t: Vec<usize> = (0..entwuerfe.len()).filter(|i| belegfeld_von(&entwuerfe[*i], &b.belegfeld1)).collect();
-    let rechnungen = t.iter().filter(|i| entwuerfe[**i].herkunft["open_item"]["kind"] != "payment").count();
+    let t: Vec<usize> = (0..entwuerfe.len())
+        .filter(|i| belegfeld_von(&entwuerfe[*i], &b.belegfeld1))
+        .collect();
+    let rechnungen = t
+        .iter()
+        .filter(|i| entwuerfe[**i].herkunft["open_item"]["kind"] != "payment")
+        .count();
     if rechnungen == 1 || t.len() == 1 { t } else { vec![] }
 }
 
@@ -1631,8 +1709,18 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                 Some(name),
                 Some(*nr),
                 sp.pick(
-                    &format!("Invoice {} on Konto {}: Belegfeld 2 ({}) gives no due date; give the due date", p.belegfeld1, p.personenkonto, stapel_b2(&stapel, name, *nr)),
-                    &format!("Rechnung {} auf Konto {}: Belegfeld 2 ({}) nennt keine Fälligkeit; gib die Fälligkeit an.", p.belegfeld1, p.personenkonto, stapel_b2(&stapel, name, *nr)),
+                    &format!(
+                        "Invoice {} on Konto {}: Belegfeld 2 ({}) gives no due date; give the due date",
+                        p.belegfeld1,
+                        p.personenkonto,
+                        stapel_b2(&stapel, name, *nr)
+                    ),
+                    &format!(
+                        "Rechnung {} auf Konto {}: Belegfeld 2 ({}) nennt keine Fälligkeit; gib die Fälligkeit an.",
+                        p.belegfeld1,
+                        p.personenkonto,
+                        stapel_b2(&stapel, name, *nr)
+                    ),
                 )
                 .into(),
             );
@@ -2423,7 +2511,12 @@ impl Command for Anwenden {
             }
             ids.push(id);
             if e.herkunft["open_item"].is_object() {
-                gebucht.push((id, e.datum, e.herkunft["belegfeld1"].clone(), e.herkunft["open_item"].clone()));
+                gebucht.push((
+                    id,
+                    e.datum,
+                    e.herkunft["belegfeld1"].clone(),
+                    e.herkunft["open_item"].clone(),
+                ));
             }
         }
         // Imported payments settle the invoice on the same Personenkonto with the same Belegfeld 1
