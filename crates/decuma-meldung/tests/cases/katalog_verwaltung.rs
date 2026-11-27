@@ -2403,7 +2403,7 @@ fn gesellschafter(r: &Regeln, f: &Value) -> Result<(), String> {
                     .filter_map(|n| n.as_str()?.parse::<Betrag>().ok())
                     .sum();
                 // The Gezeichnetes Kapital is passiva.A.I; the nicht eingeforderte Einlagen (2910) are not in it.
-                let ab = an::abweichung(k, summe, b(x, &["haben_saldo_2900_bis_2909"])?);
+                let ab = an::abweichung(k, summe, b(x, &["haben_saldo_2900_bis_2908"])?);
                 let warnt = !arr(&soll_, "warnung").is_empty();
                 let dif = match ab {
                     Some(an::Abweichung::Nennbetraege(d) | an::Abweichung::Buecher(d)) => Some(d),

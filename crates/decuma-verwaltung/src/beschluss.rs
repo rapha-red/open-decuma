@@ -422,6 +422,14 @@ impl Command for Beschliessen {
             .collect();
         // While the Stammkapital disagrees, who receives how much is not derived (kb
         // verwaltung/gesellschafter-stammdaten.md, "Folgen für die Software").
+        if !stamm.eigene_anteile.is_zero() {
+            return Err(crate::conflict(
+                "the company holds its own shares (warning eigene_anteile); the distribution is not split onto the Gesellschafter",
+                "Die Gesellschaft hält eigene Anteile; die Ausschüttung wird deshalb nicht auf die Gesellschafter verteilt.",
+                "Clarify how the own shares are treated, then prepare the resolution outside Decuma or once they are gone.",
+                "Behandlung der eigenen Anteile klären, dann den Beschluss außerhalb von Decuma vorbereiten",
+            ));
+        }
         if stamm.stammkapital_weicht_ab {
             return Err(crate::conflict(
                 "the Stammkapital disagrees with the Geschäftsanteile or the books (stammkapital_weicht_ab); the distribution is not split onto the Gesellschafter",

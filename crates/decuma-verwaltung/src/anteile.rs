@@ -130,8 +130,12 @@ pub struct Stand {
     pub stammkapital_weicht_ab: bool,
     /// The other key of distribution the Gesellschaftsvertrag sets, if recorded (§ 29 Abs. 3 Satz 2 GmbHG).
     pub verteilungsmassstab: Option<String>,
-    /// The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll).
+    /// The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll), without
+    /// erworbene eigene Anteile and nicht eingeforderte ausstehende Einlagen.
     pub kontosaldo: Betrag,
+    /// The balance of the Konto of erworbene eigene Anteile (SKR04 2909, SKR03 0819; Soll minus
+    /// Haben): not 0 opens the warning eigene_anteile, and a distribution is not split.
+    pub eigene_anteile: Betrag,
     pub transparenzregister: Transparenz,
 }
 
@@ -333,27 +337,41 @@ pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
         .collect();
     // The Konten of the Gezeichnetes Kapital: the position passiva.A.I of the Gliederung.
     let betriebe: Vec<Uuid> = sqlx::query_scalar("select id from betrieb").fetch_all(ctx.db()).await?;
+    // kb verwaltung/gesellschafter-stammdaten.md, "Folgen für die Software": SKR04 2900-2908, SKR03
+    // 0800-0809; erworbene eigene Anteile (2909, 0819) and nicht eingeforderte Einlagen never count.
     let mut kontosaldo = Betrag::ZERO;
+    let mut eigene_anteile = Betrag::ZERO;
     for b in betriebe {
         let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, b, am, true).await else {
             continue;
         };
+        let eigene = if plan.version.kennung.starts_with("skr03") { "0819" } else { "2909" };
         let konten: Vec<String> = plan
             .konten
             .values()
-            .filter(|k| k.position.as_deref() == Some("passiva.A.I"))
+            .filter(|k| k.position.as_deref() == Some("passiva.A.I") && k.nummer != eigene)
             .map(|k| k.nummer.clone())
             .collect();
-        let s: Option<Betrag> = sqlx::query_scalar(
-            "select sum(case when l.seite = 'haben' then l.betrag else -l.betrag end) from buchungszeile l
-               join buchung b on b.id = l.buchung_id where b.betrieb_id = $1 and b.datum <= $2 and l.konto = any($3)",
+        let s: (Option<Betrag>, Option<Betrag>) = sqlx::query_as(
+            "select sum(case when l.seite = 'haben' then l.betrag else -l.betrag end) filter (where l.konto = any($3)),
+                    sum(case when l.seite = 'soll' then l.betrag else -l.betrag end) filter (where l.konto = $4)
+               from buchungszeile l join buchung b on b.id = l.buchung_id where b.betrieb_id = $1 and b.datum <= $2",
         )
         .bind(b)
         .bind(am)
         .bind(&konten)
+        .bind(eigene)
         .fetch_one(ctx.db())
         .await?;
-        kontosaldo += s.unwrap_or_default();
+        kontosaldo += s.0.unwrap_or_default();
+        eigene_anteile += s.1.unwrap_or_default();
+    }
+    if !eigene_anteile.is_zero() {
+        ctx.warn(
+            "eigene_anteile",
+            "The company holds its own shares: how they share in a distribution and in the Stammkapital check depends on your case; a distribution is not split onto the Gesellschafter.",
+            "Die Gesellschaft hält eigene Anteile: wie sie an einer Ausschüttung und an der Prüfung des Stammkapitals teilhaben, hängt von deinem Fall ab; eine Ausschüttung wird deshalb nicht auf die Gesellschafter verteilt.",
+        );
     }
     let w = crate::kalender::werte(ctx, "offenlegung", am).await?;
     let anteile: Vec<(String, Betrag, bool)> = gesellschafter
@@ -439,6 +457,7 @@ pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
         stammkapital_weicht_ab: ab.is_some(),
         verteilungsmassstab: vertrag.and_then(|v| v.verteilungsmassstab),
         kontosaldo,
+        eigene_anteile,
         transparenzregister: Transparenz {
             wirtschaftlich_berechtigte: ber.personen,
             mittelbar: ber.mittelbar,

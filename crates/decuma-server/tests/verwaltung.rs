@@ -1995,6 +1995,27 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
         .cmd(&t, &m, "gesellschafter.record", martin("12500.50", Some(&id)))
         .await;
     assert_eq!(s, 422);
+    // erworbene eigene Anteile (SKR04 2909) stay out of the Gezeichnetes Kapital; a balance on them
+    // warns and stops the split of a distribution (vw-ges-001; kb gesellschafter-stammdaten.md)
+    i.ok(&t, &m, "konto.create", json!({ "number": "2909", "kind": "eigenkapital", "name": "Eigene Anteile" }))
+        .await;
+    i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Erwerb eigener Anteile", "rows": [
+            { "konto": "2909", "seite": "soll", "amount": "1000.00" }, { "konto": "1800", "seite": "haben", "amount": "1000.00" } ],
+            "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Martin Muster", "zweck": "eigene Anteile" } }))
+        .await;
+    let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
+    assert_eq!(
+        (st["kontosaldo"].as_str(), st["eigene_anteile"].as_str(), st["stammkapital_weicht_ab"].as_bool()),
+        (Some("25000.00"), Some("1000.00"), Some(false)),
+        "{st}"
+    );
+    let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("25000")).await;
+    assert!(warn_codes(&st).contains(&"eigene_anteile".into()), "{st}");
+    let (s, e) = i
+        .cmd(&t, &m, "distribution.resolve",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": "10000.00" }))
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
 
     // the recipient of the Gewerbesteuer with a SEPA mandate: its rows are collected
     let r = i

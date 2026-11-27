@@ -32,7 +32,8 @@ pub struct Betraege {
 pub struct Daten {
     /// The Ergänzende Steuerbescheinigung over a difference (Rn. 6).
     pub ergaenzend: bool,
-    /// The company (Schuldner der Kapitalerträge) in its usual short name (Rn. 46) and its address.
+    /// The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a
+    /// short name only with a WKN or ISIN, Rn. 46), and its address.
     pub schuldner: String,
     pub schuldner_anschrift: String,
     /// The Gesellschafter (Gläubiger) and the address.
