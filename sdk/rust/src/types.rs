@@ -4820,6 +4820,8 @@ pub struct ErtragsteuerErgebnis {
     pub questions: Vec<ErtragsteuerRueckfrage>,
     pub rows: Vec<ErtragsteuerZeile>,
     pub ruecktrag: rust_decimal::Decimal,
+    /// Into the second previous year; zero while its Rückfrage is open.
+    pub ruecktrag_second_prior_year: rust_decimal::Decimal,
     /// None while a Rückfrage is open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<Steuer>,
@@ -7309,7 +7311,8 @@ pub struct KleinunternehmerStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Knoten {
     /// The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
-    /// Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; not in the
+    /// Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; under the
+    /// Kapitalrücklage the called-up Nachschusskapital (§ 42 Abs. 2 Satz 3 GmbHG); not in the
     /// Kleinst form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub davon: Option<KontoWert>,
@@ -9086,6 +9089,10 @@ pub struct ManuelleBuchung {
     /// For the Meldezeitraum where the Belegdaten of the Beleg name none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
+    /// The answer to the question on the first Buchung on the claim of called-up Nachschüsse
+    /// (SKR04 1299, SKR03 0839): the Gesellschafterbeschluss that calls them in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nachschuss_beschluss: Option<NachschussBeschluss>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, where invoice date and Eingang lie
     /// in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9483,6 +9490,17 @@ pub struct MonatZeile {
     pub nr: u32,
     pub soll: bool,
     pub text: String,
+}
+
+/// § 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the
+/// Gesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NachschussBeschluss {
+    /// The Gesellschafter may free themselves by abandoning their share (§ 27 GmbHG).
+    pub abandonrecht: bool,
+    pub payment_expected: bool,
+    /// The day of the Gesellschafterbeschluss.
+    pub resolved_on: chrono::NaiveDate,
 }
 
 /// Nachträgliche Anschaffungskosten: from the Wirtschaftsjahr they arise in, as if spent at its

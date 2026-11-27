@@ -13452,6 +13452,8 @@ export interface components {
             questions: components["schemas"]["ErtragsteuerRueckfrage"][];
             rows: components["schemas"]["ErtragsteuerZeile"][];
             ruecktrag: string | number;
+            /** @description Into the second previous year; zero while its Rückfrage is open. */
+            ruecktrag_second_prior_year: string | number;
             /** @description None while a Rückfrage is open. */
             steuer?: components["schemas"]["Steuer"] | null;
             /** @description R 7.1 Nr. 31: the start of the Gewerbesteuer. */
@@ -15804,7 +15806,8 @@ export interface components {
         Knoten: {
             /**
              * @description The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
-             *     Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; not in the
+             *     Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; under the
+             *     Kapitalrücklage the called-up Nachschusskapital (§ 42 Abs. 2 Satz 3 GmbHG); not in the
              *     Kleinst form.
              */
             davon?: components["schemas"]["KontoWert"] | null;
@@ -17611,6 +17614,12 @@ export interface components {
              */
             leistungsdatum?: string | null;
             /**
+             * @description The answer to the question on the first Buchung on the claim of called-up Nachschüsse
+             *     (SKR04 1299, SKR03 0839): the Gesellschafterbeschluss that calls them in.
+             * @default null
+             */
+            nachschuss_beschluss?: components["schemas"]["NachschussBeschluss"] | null;
+            /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, where invoice date and Eingang lie
              *     in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
@@ -17992,6 +18001,20 @@ export interface components {
             nr: number;
             soll: boolean;
             text: string;
+        };
+        /**
+         * @description § 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the
+         *     Gesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected.
+         */
+        NachschussBeschluss: {
+            /** @description The Gesellschafter may free themselves by abandoning their share (§ 27 GmbHG). */
+            abandonrecht: boolean;
+            payment_expected: boolean;
+            /**
+             * Format: date
+             * @description The day of the Gesellschafterbeschluss.
+             */
+            resolved_on: string;
         };
         /**
          * @description Nachträgliche Anschaffungskosten: from the Wirtschaftsjahr they arise in, as if spent at its

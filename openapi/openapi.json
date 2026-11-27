@@ -14150,6 +14150,14 @@
               "number"
             ]
           },
+          "ruecktrag_second_prior_year": {
+            "description": "Into the second previous year; zero while its Rückfrage is open.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "steuer": {
             "anyOf": [
               {
@@ -14202,6 +14210,7 @@
           "gesamtbetrag_der_einkuenfte",
           "verlustabzug",
           "ruecktrag",
+          "ruecktrag_second_prior_year",
           "verlustvortrag",
           "einkommen"
         ],
@@ -21726,7 +21735,7 @@
                 "type": "null"
               }
             ],
-            "description": "The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1\nSatz 2 HGB): \"davon Gewinnvortrag\" or \"davon Verlustvortrag\" with the amount; not in the\nKleinst form."
+            "description": "The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1\nSatz 2 HGB): \"davon Gewinnvortrag\" or \"davon Verlustvortrag\" with the amount; under the\nKapitalrücklage the called-up Nachschusskapital (§ 42 Abs. 2 Satz 3 GmbHG); not in the\nKleinst form."
           },
           "kinder": {
             "items": {
@@ -26909,6 +26918,18 @@
               "null"
             ]
           },
+          "nachschuss_beschluss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NachschussBeschluss"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The answer to the question on the first Buchung on the claim of called-up Nachschüsse\n(SKR04 1299, SKR03 0839): the Gesellschafterbeschluss that calls them in."
+          },
           "rechnung_erhalten_am": {
             "default": null,
             "description": "Vorsteuer: the day the invoice reached the Unternehmer, where invoice date and Eingang lie\nin different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).",
@@ -28211,6 +28232,30 @@
           "funktion",
           "amount",
           "text"
+        ],
+        "type": "object"
+      },
+      "NachschussBeschluss": {
+        "additionalProperties": false,
+        "description": "§ 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the\nGesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected.",
+        "properties": {
+          "abandonrecht": {
+            "description": "The Gesellschafter may free themselves by abandoning their share (§ 27 GmbHG).",
+            "type": "boolean"
+          },
+          "payment_expected": {
+            "type": "boolean"
+          },
+          "resolved_on": {
+            "description": "The day of the Gesellschafterbeschluss.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolved_on",
+          "abandonrecht",
+          "payment_expected"
         ],
         "type": "object"
       },
