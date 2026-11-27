@@ -112,7 +112,7 @@ pub async fn einzelunternehmen(ctx: &mut Ctx) -> Result<Option<crate::elsterfse:
     )
     .fetch_one(ctx.db())
     .await?;
-    Ok((art == "natuerliche_person").then(|| match taetigkeit.as_deref() {
+    Ok((art == "natuerliche_person").then_some(match taetigkeit.as_deref() {
         Some("freiberuflich") => Activity::FreierBeruf,
         _ => Activity::Gewerbe,
     }))
