@@ -171,6 +171,7 @@ norm = "§ 1 HGB; § 241a Satz 1 und 2, § 242 Abs. 1 und 4 HGB; § 4 Abs. 1 und
 gegeben = { personen = [{ nr = 1, art_der_taetigkeit = "freier Beruf", gewinnermittlung_gewaehlt = "Einnahmenüberschussrechnung" }, { nr = 2, art_der_taetigkeit = "Gewerbe", planumsatz_erstes_jahr = "900000.00", plangewinn_erstes_jahr = "60000.00", gewinnermittlung_gewaehlt = "Betriebsvermögensvergleich" }, { nr = 3, art_der_taetigkeit = "Gewerbe", planumsatz_erstes_jahr = "50000.00", plangewinn_erstes_jahr = "20000.00", gewinnermittlung_gewaehlt = "nicht beantwortet" }] }
 erwartet = { ergebnis = [{ nr = 1, GewinnErmittlung = "01", eroeffnungsbilanz = false }, { nr = 2, GewinnErmittlung = "02", eroeffnungsbilanz = true, als_e_bilanz = true }, { nr = 3, rueckfrage = "Gewinnermittlungsart: Einnahmenüberschussrechnung oder Betriebsvermögensvergleich; Vorschlag nach den Planzahlen Einnahmenüberschussrechnung (unter 800.000 Euro Umsatz und 80.000 Euro Gewinn), Bestätigung durch die Person", datensatz_erzeugt = false }], einordnung_als_kaufmann_durch_das_produkt = false }
 
+[[fall]]
 id = "vw-kal-009"
 quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Ab welchem Jahr die Jahrespflichten gelten“"
 norm = "§ 240 Abs. 2, § 242 Abs. 1 HGB; § 42a Abs. 2 GmbHG; § 325 Abs. 1a HGB; § 7 Abs. 3 KStG; § 20 Abs. 1 GwG"
@@ -190,3 +191,45 @@ quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Ab welchem Jahr die Jahr
 norm = "§ 42a Abs. 2 GmbHG; § 325 Abs. 1a, § 335 HGB; § 149 Abs. 2 und 3 AO"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", groesse = "klein", geschaeftsjahr = "Kalenderjahr", beginn_erstes_geschaeftsjahr = "2019-05-02", buecher_im_programm_ab = "2026-01-01" }, heute = "2026-02-15" }
+
+[[fall]]
+id = "vw-gruend-014"
+quelle_kb = "kb/verwaltung/gruendung-einzelunternehmen.md, Abschnitte „Ergebnis“ (Schritt 2), „Zuständiges Finanzamt und Neuaufnahme“ und „Folgen für die Software“ (Finanzamt)"
+norm = "§ 138 Abs. 1 Satz 1 und 3, § 18 Abs. 1 Nr. 2, § 19 Abs. 1, § 22 Abs. 1 AO; AEAO zu § 138"
+gegeben = { wohnsitz = { gemeinde = "Gemeinde A", finanzamt = "Finanzamt A" }, ort_der_taetigkeit = { gemeinde = "Gemeinde B", finanzamt = "Finanzamt B", art = "Büro, Ort der Geschäftsleitung" }, eingaben = [{ nr = 1, art_der_taetigkeit = "freier Beruf (Angabe der Person)" }, { nr = 2, art_der_taetigkeit = "Gewerbe (Angabe der Person)" }, { nr = 3, art_der_taetigkeit = "" }] }
+erwartet = { ergebnisse = [{ nr = 1, vorschlag = "Finanzamt A (Wohnsitzfinanzamt)", mitteilung = "Fragebogen an das Finanzamt, keine Gewerbeanzeige", bestaetigung_durch_die_person = true }, { nr = 2, vorschlag = "Finanzamt B (Betriebsfinanzamt, Ort der Geschäftsleitung)", mitteilung = "Gewerbeanzeige bei Gemeinde B und Fragebogen", bestaetigung_durch_die_person = true }, { nr = 3, vorschlag = "keiner", frage = "Gewerbe oder freier Beruf" }] }
+
+[[fall]]
+id = "vw-gruend-015"
+quelle_kb = "kb/verwaltung/fragebogen-datensatz-elsterfse.md, Abschnitt „Abgabe, Beträge in vollen Euro und Religion (Stand 27.11.2026)“"
+norm = "Jahresdokumentation_FsE_EUn_202401, Blätter Felder und Formale Fehler (GeldBetragOhneCent, Formatkennzeichen U und N)"
+gegeben = { datenart = "EUn", eingaben = [{ pfad = "Umsatzsteuer/GesUmsatz/GruendJahr", betrag = "18000.50" }, { pfad = "Umsatzsteuer/GesUmsatz/FolgeJahr", betrag = "40000.49" }, { pfad = "FestsetzungsAngaben/VoraussichtlicheEinkuenfte/EinkGewBetr/GruendJahrA", betrag = "-1234.50" }, { pfad = "FestsetzungsAngaben/VoraussichtlicheEinkuenfte/EinkGewBetr/FolgeJahrA", betrag = "-0.40" }] }
+erwartet = { variante_kaufmaennisch = { werte = ["18001", "40000", "-1235", "0"] }, variante_abschneiden = { werte = ["18000", "40000", "-1234", "0"] } }
+
+[[fall]]
+id = "vw-gruend-016"
+quelle_kb = "kb/verwaltung/fragebogen-datensatz-elsterfse.md, Abschnitte „Abgabe, Beträge in vollen Euro und Religion (Stand 27.11.2026)“ und „Umsatzsteuer (beide Datenarten)“"
+norm = "§ 19 Abs. 1 UStG; Abschnitt 19.1 Abs. 3 UStAE; Jahresdokumentation_FsE_EUn_202401, Regel 180000544"
+erwartet_ablehnung = true
+gegeben = { datenart = "EUn", gesamtumsatz = { gruendungsjahr = "25000.40", folgejahr = "60000.00" } }
+
+[[fall]]
+id = "vw-gruend-017"
+quelle_kb = "kb/verwaltung/fragebogen-datensatz-elsterfse.md, Abschnitt „Abgabe, Beträge in vollen Euro und Religion (Stand 27.11.2026)“"
+norm = "§ 51a Abs. 2c Satz 8 bis 10 EStG; Jahresdokumentation_FsE_EUn_202401, Regel 180000003, Typ Religionsschluessel_ab_VZ_2014"
+gegeben = { datenart = "EUn", gespeichert = { kirchensteuerabzugsmerkmal_als_gesellschafter = "evangelisch, Satz 9 Prozent, abgefragt für eine Ausschüttung" }, faelle = [{ nr = 1, antwort_religion = "nicht beantwortet" }, { nr = 2, antwort_religion = "nicht kirchensteuerpflichtig" }, { nr = 3, antwort_religion = "Römisch-katholisch" }] }
+erwartet = { vorbelegung_durch_das_produkt = false, ergebnisse = [{ nr = 1, datensatz_erzeugt = false, rueckfrage = "Religion (Auswahl aus der amtlichen Liste)" }, { nr = 2, pfad = "AllgAngaben/Inhaber/NatPers/Religion", wert = "11" }, { nr = 3, pfad = "AllgAngaben/Inhaber/NatPers/Religion", wert = "03" }] }
+
+[[fall]]
+id = "vw-gruend-018"
+quelle_kb = "kb/verwaltung/fragebogen-datensatz-elsterfse.md, Abschnitt „Abgabe, Beträge in vollen Euro und Religion (Stand 27.11.2026)“"
+norm = "§ 138 Abs. 1b Satz 2 AO; ELSTER-Formularseiten fseeun, fsekapg, ustvaeru"
+gegeben = { datenart = "KapG", uebermittlung_durch_das_produkt = "nicht eingerichtet" }
+erwartet = { uebermittelt = false, angaben_zum_eintragen = "in der Reihenfolge des Formulars, je Angabe Zeile und Wert", hinweis_upload_der_xml_in_mein_elster = false, naechster_schritt = "Angaben im Fragebogen zur steuerlichen Erfassung in Mein ELSTER eintragen und dort senden; Decuma übermittelt den Fragebogen nicht." }
+
+[[fall]]
+id = "vw-kal-012"
+quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Ab welchem Jahr die Jahrespflichten gelten“"
+norm = "§ 240 Abs. 2, § 242 Abs. 1 HGB; § 42a Abs. 2 GmbHG; § 325 Abs. 1a HGB; § 7 Abs. 3 KStG"
+gegeben = { heute = "2026-03-01", faelle = [{ nr = 1, mandant = { art = "GmbH", groesse = "klein", geschaeftsjahr = "Kalenderjahr", beginn_erstes_geschaeftsjahr = "nicht erfasst", beurkundung = "2025-12-15", eintragung = "2026-01-20", aufnahme_der_taetigkeit = "2026-02-01" } }, { nr = 2, mandant = { art = "GmbH", groesse = "klein", geschaeftsjahr = "Kalenderjahr", beginn_erstes_geschaeftsjahr = "nicht erfasst" } }] }
+erwartet = { ergebnisse = [{ nr = 1, beginn_vorbelegt = "2025-12-15", rueckfrage = "Beginn des ersten Geschäftsjahrs (Vorschlag 15.12.2025)", eintraege = [{ pflicht = "Feststellung Jahresabschluss 2025 (Rumpfgeschäftsjahr 15.12. bis 31.12.2025)", datum = "2026-11-30", eintrag = true }, { pflicht = "Offenlegung oder Hinterlegung 2025", datum = "2026-12-31", eintrag = true }, { pflicht = "Körperschaft-, Gewerbe- und Umsatzsteuererklärung 2025", eintrag = true }, { pflicht = "Feststellung Jahresabschluss 2026", datum = "2027-11-30", eintrag = true }, { pflicht = "Offenlegung oder Hinterlegung 2026", datum = "2027-12-31", eintrag = true }] }, { nr = 2, beginn_vorbelegt = "keiner", rueckfrage = "Beginn des ersten Geschäftsjahrs", eintraege = [{ pflicht = "Feststellung Jahresabschluss 2025", datum = "2026-11-30", eintrag = true }, { pflicht = "Offenlegung oder Hinterlegung 2025", datum = "2026-12-31", eintrag = true }, { pflicht = "Feststellung Jahresabschluss 2026", datum = "2027-11-30", eintrag = true }, { pflicht = "Offenlegung oder Hinterlegung 2026", datum = "2027-12-31", eintrag = true }] }] }

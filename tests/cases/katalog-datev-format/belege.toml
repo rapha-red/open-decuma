@@ -8,7 +8,7 @@ id = "datev-beleg-001"
 quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was Quellprogramme für Belege und Kontakte ausgeben“ (Folgen für die Übernahme von Belegen)"
 norm = "DATEV-Format: Buchungsstapel Feld 20; DATEV XML-Schnittstelle online (document.xml); RFC 4122 Abschnitt 3"
 gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0503", 11 = "\"ER-101\"", 20 = "\"BEDI \"\"0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9\"\"\"" }, { 1 = "59,50", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0603", 11 = "\"ER-102\"" }], paket = { document_xml = 1, unterordner = false, dokumente = [{ guid = "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9", datei = "beleg-a.pdf" }] } }
-erwartet = { paket_angenommen = true, zuordnung = [{ datei = "beleg-a.pdf", belegfeld1 = "ER-101", weg = "GUID" }], eingang = [] }
+erwartet = { paket_angenommen = true, zuordnung = [{ datei = "beleg-a.pdf", belegfeld1 = "ER-101", weg = "GUID", zeilen = [1] }], eingang = [] }
 
 [[fall]]
 id = "datev-beleg-002"
@@ -29,4 +29,18 @@ id = "datev-beleg-004"
 quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was Quellprogramme für Belege und Kontakte ausgeben“ (Folgen für die Übernahme von Belegen)"
 norm = "DATEV-Format: Buchungsstapel Feld 11 (Belegfeld 1); Regel des Produkts"
 gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0503", 11 = "\"ER-104\"" }, { 1 = "50,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0603", 11 = "\"ER-105\"" }, { 1 = "60,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0703", 11 = "\"ER-105\"" }], einzelbelege = ["ER-104.pdf", "ER-105.pdf", "ER-999.jpg"] }
-erwartet = { zuordnung = [{ datei = "ER-104.pdf", belegfeld1 = "ER-104", weg = "Dateiname" }], eingang = ["ER-105.pdf", "ER-999.jpg"] }
+erwartet = { zuordnung = [{ datei = "ER-104.pdf", belegfeld1 = "ER-104", weg = "Dateiname", zeilen = [1] }], eingang = ["ER-105.pdf", "ER-999.jpg"] }
+
+[[fall]]
+id = "datev-beleg-005"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was Quellprogramme für Belege und Kontakte ausgeben“ (Folgen für die Übernahme von Belegen) und Abschnitt „Fälligkeit und Zahlungsbedingungen im Buchungsstapel“ (Rechnungszeile, Ausgleich)"
+norm = "DATEV-Format: Buchungsstapel Feld 11 (Belegfeld 1 als Schlüssel des Ausgleichs offener Posten); DATEV-Hilfedokument 9211385; Regel des Produkts"
+gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0503", 11 = "\"ER-106\"" }, { 1 = "119,00", 2 = "\"S\"", 7 = "70001", 8 = "1800", 10 = "2003", 11 = "\"ER-106\"" }, { 1 = "25,00", 2 = "\"S\"", 7 = "4930", 8 = "1800", 10 = "2103", 11 = "\"ER-107\"" }, { 1 = "50,00", 2 = "\"S\"", 7 = "70002", 8 = "1800", 10 = "2203", 11 = "\"ER-108\"" }, { 1 = "50,00", 2 = "\"S\"", 7 = "70003", 8 = "1800", 10 = "2303", 11 = "\"ER-108\"" }], einzelbelege = ["ER-106.pdf", "ER-107.pdf", "ER-108.pdf"] }
+erwartet = { zuordnung = [{ datei = "ER-106.pdf", belegfeld1 = "ER-106", weg = "Dateiname", zeilen = [1, 2] }, { datei = "ER-107.pdf", belegfeld1 = "ER-107", weg = "Dateiname", zeilen = [3] }], eingang = ["ER-108.pdf"] }
+
+[[fall]]
+id = "datev-beleg-006"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Belege: Beleglink und Belegpaket“ (Aufbau der document.xml, Folgen für die Übernahme)"
+norm = "DATEV XML-Schnittstelle online, Verwaltungsdatendatei, Document_v060.xsd (archive/@guid, content/document/@guid, extension File/@name, repository/level); DATEV-Format: Buchungsstapel Feld 20"
+gegeben = { richtung = "Import", art = "Belege", zeilen = [{ 1 = "238,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0803", 11 = "\"ER-110\"", 20 = "\"BEDI \"\"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d\"\"\"" }, { 1 = "59,50", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0903", 11 = "\"ER-111\"", 20 = "\"BEDI \"\"99999999-8888-4777-8666-555555555555\"\"\"" }], paket = { document_xml = 1, unterordner = false, document_xml_inhalt = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\" generatingSystem=\"Muster-Software\" guid=\"99999999-8888-4777-8666-555555555555\">\n  <header><date>2026-03-31T12:00:00</date></header>\n  <content>\n    <document guid=\"A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D\" type=\"1\" processID=\"2\">\n      <extension xsi:type=\"accountsPayableLedger\" datafile=\"rechnungsdaten-er-110.xml\">\n        <property key=\"1\" value=\"2026-03\"/>\n        <property key=\"3\" value=\"Eingangsrechnungen\"/>\n      </extension>\n      <extension xsi:type=\"File\" name=\"er-110.pdf\"/>\n      <extension xsi:type=\"File\" name=\"er-110-anhang.pdf\"/>\n      <repository>\n        <level id=\"1\" name=\"Muster-Software\"/>\n        <level id=\"2\" name=\"Belege\"/>\n        <level id=\"3\" name=\"2026-03\"/>\n      </repository>\n    </document>\n    <document processID=\"1\">\n      <extension xsi:type=\"File\" name=\"scan-7.pdf\"/>\n    </document>\n  </content>\n</archive>\n" } }
+erwartet = { paket_angenommen = true, zuordnung = [{ datei = "er-110.pdf", belegfeld1 = "ER-110", weg = "GUID", zeilen = [1] }, { datei = "er-110-anhang.pdf", belegfeld1 = "ER-110", weg = "GUID", zeilen = [1] }], eingang = ["scan-7.pdf"], buchungen_ohne_beleg = ["ER-111"], keine_belegdatei = ["rechnungsdaten-er-110.xml"] }
