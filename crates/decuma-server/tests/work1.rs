@@ -2306,7 +2306,35 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
         .await,
     );
     i.ok(&breit, &m, "webhook.create", hook).await;
-    i.ok(&breit, &m, "rule.create", regel).await;
+    let r = i.ok(&breit, &m, "rule.create", regel).await;
+    // Security review of api-fix (5): a key resumes only Regeln whose action is within its classes.
+    let verwalten = token(
+        i.ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Verwalten", "approval_classes": ["ledger_write", "administration"] }),
+        )
+        .await,
+    );
+    sqlx::query("update regel set pausiert_durch = 'downgrade', pausiert_durch_am = now() where id = $1::uuid")
+        .bind(r["rule_id"].as_str().unwrap())
+        .execute(&mut i.admin().await)
+        .await
+        .unwrap();
+    let (s, e) = i
+        .cmd(&verwalten, &m, "automation.resume", json!({ "reason": "downgrade" }))
+        .await;
+    assert_eq!((s, e["code"].as_str()), (403, Some("not_allowed")), "{e}");
+    i.ok(&breit, &m, "automation.resume", json!({ "reason": "downgrade" }))
+        .await;
+    // (6) A Regel never issues a Command of the installation or of a person, whoever sets it up.
+    let fremd = json!({ "rule": { "name": "Fremd", "kind": "automatisierung", "trigger": "buchung.posted",
+        "action": { "command": "confirmation.stage", "payload": {} } } });
+    for k in [&breit, &t] {
+        let (s, e) = i.cmd(k, &m, "rule.create", fremd.clone()).await;
+        assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    }
     i.ende().await;
 }
 
@@ -3645,55 +3673,23 @@ async fn payroll_regeln_and_tools_stay_hidden_without_lohn() {
     i.ende().await;
 }
 
-/// Audit (D-256): a Command marked for the second factor does not pass through a confirmation. A
-/// Regel whose action creates an API-Schlüssel asks; a member without the factor who confirms it
-/// is refused like the direct call.
+/// Audit (D-256): a Command marked for the second factor does not pass through a confirmation.
+/// Since the security review of api-fix a Regel cannot even name such a Command of a person
+/// (creating an API-Schlüssel is the team's, FUER_TEAM): rule.create refuses it.
 #[tokio::test]
 async fn a_confirmation_does_not_pass_a_second_factor_command_without_the_factor() {
     let i = start().await;
     let (t, m) = i.gmbh("inhaber-bf@example.com").await;
-    let (tm, _) = i.mitglied(&t, &m, "ohne-faktor@example.com", Value::Null).await;
-    let regel = |name: &str, command: &str, payload: Value| {
-        json!({ "rule": { "name": name, "kind": "automatisierung", "trigger": "rule.paused",
-            "action": { "command": command, "payload": payload } } })
-    };
-    let a = i
-        .ok(
+    let (s, r) = i
+        .cmd(
             &t,
             &m,
             "rule.create",
-            regel(
-                "Schlüssel",
-                "api_key.create",
-                json!({ "name": "x", "approval_classes": [] }),
-            ),
+            json!({ "rule": { "name": "Schlüssel", "kind": "automatisierung", "trigger": "rule.paused",
+                "action": { "command": "api_key.create", "payload": { "name": "x", "approval_classes": [] } } } }),
         )
         .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": a["rule_id"] })).await;
-    let b = i
-        .ok(&t, &m, "rule.create", regel("Anstoß", "webhook.send", json!({})))
-        .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": b["rule_id"] })).await;
-    i.ok(&t, &m, "rule.pause", json!({ "rule_id": b["rule_id"] })).await;
-    i.zustellen().await;
-    let offen = i
-        .q(
-            &tm,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
-        .await;
-    assert_eq!(offen["total"], 1, "{offen}");
-    let (s, r) = i
-        .cmd(
-            &tm,
-            &m,
-            "confirmation.accept",
-            json!({ "bestaetigung_id": offen["rows"][0]["bestaetigung_id"] }),
-        )
-        .await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     i.ende().await;
 }
 

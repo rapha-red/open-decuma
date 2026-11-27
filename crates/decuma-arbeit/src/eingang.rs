@@ -175,6 +175,7 @@ pub struct WebhookEinliefern;
 
 impl Command for WebhookEinliefern {
     const NAME: &'static str = "inbox.deliver_webhook";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str =
         "A request of the inbound webhook becomes an Einlieferung (the route of the installation only).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -717,6 +718,7 @@ pub struct EmailEmpfangen;
 
 impl Command for EmailEmpfangen {
     const NAME: &'static str = "email.receive";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const SECRET: &'static [&'static str] = &["message"];

@@ -259,6 +259,18 @@ class Absender(TypedDict):
     ust_idnr: NotRequired[str | None]
 
 
+class AbsenderEingabe(TypedDict):
+    "The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax\nnumbers, which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them."
+    city: NotRequired[str | None]
+    email: NotRequired[str | None]
+    handelsregister: NotRequired[str | None]
+    land: NotRequired[str | None]
+    name: NotRequired[str | None]
+    phone: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
+    street: NotRequired[str | None]
+
+
 class AbsenderPayload(TypedDict):
     sender: list[str]
 
@@ -500,7 +512,7 @@ class AngabenSetzen(TypedDict):
     logo: NotRequired[str | None]
     next_number: NotRequired[int | None]
     sample: NotRequired[str | None]
-    sender: NotRequired[Absender | None]
+    sender: NotRequired[AbsenderEingabe | None]
     zahlungsziel_tage: NotRequired[int | None]
 
 
@@ -1093,6 +1105,15 @@ class BankEintrag(TypedDict):
     bankreferenz: NotRequired[str | None]
 
 
+class BankUndSteuerSetzen(TypedDict):
+    "The bank details and tax numbers of the sender of the Rechnungen of a Betrieb."
+    betrieb_id: NotRequired[str | None]
+    bic: NotRequired[str | None]
+    iban: NotRequired[str | None]
+    steuernummer: NotRequired[str | None]
+    ust_idnr: NotRequired[str | None]
+
+
 class BankWeg(TypedDict):
     code: str
     text: str
@@ -1169,6 +1190,11 @@ class Bankumsatz(TypedDict):
     umsatz_id: str
     valuta: NotRequired[str | None]
     verwendungszweck: str
+
+
+class Bankverbindung(TypedDict):
+    employee_id: str
+    iban: NotRequired[str | None]
 
 
 class Basiszins(TypedDict):
@@ -7019,7 +7045,6 @@ class Stand(TypedDict):
     elstam_abgerufen_am: str
     end: NotRequired[str | None]
     gesellschafter: NotRequired[bool | None]
-    iban: NotRequired[str | None]
     identifikationsnummer: NotRequired[str | None]
     kind: MonatArt
     krankenkasse_id: NotRequired[str | None]
@@ -9098,6 +9123,8 @@ EmployeeCreatePayload = ArbeitnehmerNeu
 EmployeeCreateOutput = ArbeitnehmerId
 EmployeeRecordDeparturePayload = Austritt
 EmployeeRecordDepartureOutput = ArbeitnehmerId
+EmployeeSetBankDetailsPayload = Bankverbindung
+EmployeeSetBankDetailsOutput = ArbeitnehmerId
 EmployeeUpdatePayload = ArbeitnehmerAenderung
 EmployeeUpdateOutput = ArbeitnehmerId
 EroeffnungsbilanzPostPayload = EroeffnungPayload
@@ -9200,6 +9227,8 @@ InvoiceUpdateDraftPayload = RechnungEingabe
 InvoiceUpdateDraftOutput = Rechnung
 InvoiceDetailsSetPayload = AngabenSetzen
 InvoiceDetailsSetOutput = Rechnungsangaben
+InvoiceDetailsSetBankAndTaxIdsPayload = BankUndSteuerSetzen
+InvoiceDetailsSetBankAndTaxIdsOutput = Rechnungsangaben
 InvoiceReceiptConfirmPayload = BestaetigenPayload
 InvoiceReceiptConfirmOutput = Bestaetigt
 JahresabschlussPreparePayload = AbschlussJahrPayload
@@ -10336,6 +10365,10 @@ class Methods:
         "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
         return self.command("employee.record_departure", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def employee_set_bank_details(self, payload: Bankverbindung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
+        "Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it."
+        return self.command("employee.set_bank_details", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def employee_update(self, payload: ArbeitnehmerAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
         "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with."
         return self.command("employee.update", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10539,6 +10572,10 @@ class Methods:
     def invoice_details_set(self, payload: AngabenSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnungsangaben:
         "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
         return self.command("invoice_details.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def invoice_details_set_bank_and_tax_ids(self, payload: BankUndSteuerSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnungsangaben:
+        "Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay."
+        return self.command("invoice_details.set_bank_and_tax_ids", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def invoice_receipt_confirm(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bestaetigt:
         "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."

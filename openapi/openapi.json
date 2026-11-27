@@ -1327,6 +1327,70 @@
         },
         "type": "object"
       },
+      "AbsenderEingabe": {
+        "additionalProperties": false,
+        "description": "The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax\nnumbers, which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them.",
+        "properties": {
+          "city": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handelsregister": {
+            "default": null,
+            "description": "Register court and number (\"Amtsgericht Musterstadt HRB 12345\"): BT-30 of an e-invoice.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "land": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "AbsenderPayload": {
         "additionalProperties": false,
         "properties": {
@@ -2541,14 +2605,14 @@
           "sender": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Absender"
+                "$ref": "#/components/schemas/AbsenderEingabe"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "Merged field by field: fields left out stay."
+            "description": "Merged field by field: fields left out stay. The bank details and tax numbers of the sender\nare set with invoice_details.set_bank_and_tax_ids."
           },
           "zahlungsziel_tage": {
             "default": null,
@@ -5494,6 +5558,50 @@
         ],
         "type": "object"
       },
+      "BankUndSteuerSetzen": {
+        "additionalProperties": false,
+        "description": "The bank details and tax numbers of the sender of the Rechnungen of a Betrieb.",
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bic": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "default": null,
+            "description": "The account customers pay to (BT-84).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuernummer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ust_idnr": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "BankWeg": {
         "properties": {
           "code": {
@@ -5900,6 +6008,26 @@
           "buchungstag",
           "amount",
           "verwendungszweck"
+        ],
+        "type": "object"
+      },
+      "Bankverbindung": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "iban": {
+            "description": "The person's account for the transfer file of the net wages; null removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "employee_id"
         ],
         "type": "object"
       },
@@ -35060,14 +35188,6 @@
               "null"
             ]
           },
-          "iban": {
-            "default": null,
-            "description": "Bank account of the person for the transfer file of the net wages.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "identifikationsnummer": {
             "default": null,
             "description": "Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).",
@@ -52707,6 +52827,86 @@
         }
       }
     },
+    "/v1/commands/employee.set_bank_details": {
+      "post": {
+        "operationId": "employee.set_bank_details",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/Bankverbindung"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArbeitnehmerId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it.",
+        "tags": [
+          "employee"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/employee.update": {
       "post": {
         "operationId": "employee.update",
@@ -56791,6 +56991,86 @@
         }
       }
     },
+    "/v1/commands/invoice_details.set_bank_and_tax_ids": {
+      "post": {
+        "operationId": "invoice_details.set_bank_and_tax_ids",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/BankUndSteuerSetzen"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rechnungsangaben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay.",
+        "tags": [
+          "invoice_details"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/invoice_receipt.confirm": {
       "post": {
         "operationId": "invoice_receipt.confirm",
@@ -57981,7 +58261,7 @@
           "krankenkasse"
         ],
         "x-decuma": {
-          "approvalClass": "ledger_write",
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -61516,7 +61796,7 @@
           "payroll"
         ],
         "x-decuma": {
-          "approvalClass": "ledger_write",
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,

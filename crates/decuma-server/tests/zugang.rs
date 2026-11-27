@@ -1069,6 +1069,116 @@ fn every_write_command_has_a_freigabeklasse_or_is_for_persons() {
     assert!(ohne.is_empty(), "{ohne:?}");
 }
 
+/// The property names of a schema, at any depth.
+fn felder(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::Object(p)) = o.get("properties") {
+                out.extend(p.keys().cloned());
+            }
+            o.values().for_each(|x| felder(x, out));
+        }
+        Value::Array(a) => a.iter().for_each(|x| felder(x, out)),
+        _ => {}
+    }
+}
+
+/// Security guard (security review of api-fix, 1 and 2): bank details are where money goes (an
+/// invoice's IBAN, a payee of pain.001). A Command whose payload carries an IBAN or BIC is
+/// administration or a person's, never a bookkeeping key's.
+#[test]
+fn every_command_that_takes_bank_details_is_administration() {
+    let falsch: Vec<String> = decuma_server::entries()
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command && !e.nur_lesend)
+        .filter(|e| !e.human_inhaber_only && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone)
+        .filter(|e| e.freigabeklasse != Some(Freigabeklasse::Administration))
+        // Delivered Bankumsätze carry the counterparty's IBAN as a fact of a booked line, never a
+        // payee anything pays to.
+        .filter(|e| e.name != "bank_transaction.deliver")
+        .filter_map(|e| {
+            let mut f = vec![];
+            felder(&decuma_commands::inline_schema(e.payload_schema), &mut f);
+            let bank: Vec<String> = f
+                .into_iter()
+                .filter(|n| n == "iban" || n == "bic" || n.ends_with("_iban") || n.ends_with("_bic"))
+                .collect();
+            (!bank.is_empty()).then(|| format!("{} {:?}: {bank:?}", e.name, e.freigabeklasse))
+        })
+        .collect();
+    assert!(falsch.is_empty(), "{falsch:#?}");
+}
+
+/// Security review of api-fix (3, 4): where money goes and the numbers of the registers are
+/// administration, and a team member needs Verwalten for every administration Command.
+#[test]
+fn bank_details_and_register_numbers_need_administration_and_verwalten() {
+    let alle = decuma_server::entries();
+    for n in [
+        "invoice_details.set_bank_and_tax_ids",
+        "employee.set_bank_details",
+        "krankenkasse.create",
+        "payroll.set_settings",
+        "payroll.record_checklist_step",
+        "bank_account.update",
+    ] {
+        let e = alle.iter().find(|e| e.name == n).unwrap_or_else(|| panic!("{n}"));
+        assert_eq!(e.freigabeklasse, Some(Freigabeklasse::Administration), "{n}");
+    }
+    for e in alle
+        .iter()
+        .filter(|e| e.freigabeklasse == Some(Freigabeklasse::Administration))
+    {
+        assert!(
+            decuma_mandant::richtlinie::rechte_fuer(e).contains(&"verwalten"),
+            "{}",
+            e.name
+        );
+    }
+}
+
+/// Security guard (review of api-fix, 7): a Command run by a person or by the installation
+/// (RUN_BY) is refused to a key and to the Agent by the executor itself, before any handler.
+#[tokio::test]
+async fn run_by_is_enforced_by_the_executor() {
+    let i = start().await;
+    let (_, t) = i.account("runby@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let mid = MandantId(m.parse().unwrap());
+    let (key, _) = i
+        .key(
+            &t,
+            &m,
+            json!(["ledger_write", "money", "external_communication", "administration"]),
+            None,
+        )
+        .await;
+    let key = Uuid::parse_str(&key).unwrap();
+    let mut geprueft = 0;
+    let namen: Vec<&str> = i
+        .app
+        .exec
+        .registry
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command && e.run_by != decuma_commands::RunBy::Anyone)
+        .filter(|e| e.scope == decuma_commands::Scope::Mandant)
+        .map(|e| e.name)
+        .collect();
+    for name in namen {
+        for actor in [Actor::ApiSchluessel { id: key }, Actor::Agent { id: Uuid::new_v4() }] {
+            let e = exec(&i, actor, mid, name).await.expect_err(name);
+            assert!(
+                e.message.contains("needs a person of the Mandant")
+                    || e.message.contains("run by the installation only"),
+                "{name}: {e:?}"
+            );
+            geprueft += 1;
+        }
+    }
+    assert!(geprueft >= 10, "{geprueft}");
+    i.db.drop().await.unwrap();
+}
+
 /// Security guard (ADR 0047, 0052): a key runs only the Commands of its Freigabeklassen. For every
 /// class a key with that class alone; for every Command of the registry the policy refuses it
 /// unless the Command is of that class (bulk_correction also with ledger_write) or an export. A key

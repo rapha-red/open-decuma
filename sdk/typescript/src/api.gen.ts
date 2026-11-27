@@ -1977,6 +1977,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/employee.set_bank_details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it. */
+        post: operations["employee.set_bank_details"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/employee.update": {
         parameters: {
             query?: never;
@@ -2838,6 +2855,23 @@ export interface paths {
         put?: never;
         /** Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term. */
         post: operations["invoice_details.set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/invoice_details.set_bank_and_tax_ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay. */
+        post: operations["invoice_details.set_bank_and_tax_ids"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8965,6 +8999,32 @@ export interface components {
             /** @default null */
             ust_idnr?: string | null;
         };
+        /**
+         * @description The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax
+         *     numbers, which are administration (security review of api-fix: an invoice's IBAN is where the
+         *     customer pays). Sent anyway, they are refused with the Command that takes them.
+         */
+        AbsenderEingabe: {
+            /** @default null */
+            city?: string | null;
+            /** @default null */
+            email?: string | null;
+            /**
+             * @description Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+             * @default null
+             */
+            handelsregister?: string | null;
+            /** @default null */
+            land?: string | null;
+            /** @default null */
+            name?: string | null;
+            /** @default null */
+            phone?: string | null;
+            /** @default null */
+            postal_code?: string | null;
+            /** @default null */
+            street?: string | null;
+        };
         AbsenderPayload: {
             /** @description Addresses or `@domain`; empty means everyone. */
             sender: string[];
@@ -9399,10 +9459,11 @@ export interface components {
             /** @default null */
             sample?: string | null;
             /**
-             * @description Merged field by field: fields left out stay.
+             * @description Merged field by field: fields left out stay. The bank details and tax numbers of the sender
+             *     are set with invoice_details.set_bank_and_tax_ids.
              * @default null
              */
-            sender?: components["schemas"]["Absender"] | null;
+            sender?: components["schemas"]["AbsenderEingabe"] | null;
             /**
              * Format: int32
              * @default null
@@ -10354,6 +10415,25 @@ export interface components {
             amount: string | number;
             bankreferenz?: string | null;
         };
+        /** @description The bank details and tax numbers of the sender of the Rechnungen of a Betrieb. */
+        BankUndSteuerSetzen: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** @default null */
+            bic?: string | null;
+            /**
+             * @description The account customers pay to (BT-84).
+             * @default null
+             */
+            iban?: string | null;
+            /** @default null */
+            steuernummer?: string | null;
+            /** @default null */
+            ust_idnr?: string | null;
+        };
         BankWeg: {
             /** @description datei_import or api. */
             code: string;
@@ -10512,6 +10592,12 @@ export interface components {
             /** Format: date */
             valuta?: string | null;
             verwendungszweck: string;
+        };
+        Bankverbindung: {
+            /** Format: uuid */
+            employee_id: string;
+            /** @description The person's account for the transfer file of the net wages; null removes it. */
+            iban?: string | null;
         };
         Basiszins: {
             /** Format: date */
@@ -20126,11 +20212,6 @@ export interface components {
              */
             gesellschafter?: boolean | null;
             /**
-             * @description Bank account of the person for the transfer file of the net wages.
-             * @default null
-             */
-            iban?: string | null;
-            /**
              * @description Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).
              * @default null
              */
@@ -27601,6 +27682,46 @@ export interface operations {
             };
         };
     };
+    "employee.set_bank_details": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Bankverbindung"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "employee.update": {
         parameters: {
             query?: never;
@@ -29614,6 +29735,46 @@ export interface operations {
             content: {
                 "application/json": {
                     payload?: components["schemas"]["AngabenSetzen"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rechnungsangaben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "invoice_details.set_bank_and_tax_ids": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["BankUndSteuerSetzen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

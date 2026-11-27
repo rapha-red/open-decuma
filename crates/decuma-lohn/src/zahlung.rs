@@ -279,6 +279,16 @@ pub(crate) async fn einzugsstelle(
 
 /// The IBAN in the newest state of an Arbeitnehmer.
 async fn iban_person(ctx: &mut Ctx, id: Uuid) -> Result<Option<String>, Error> {
+    // Set by employee.set_bank_details; a state from before it may still carry one.
+    let gesetzt: Option<Option<String>> = sqlx::query_scalar(
+        "select iban from arbeitnehmer_bankverbindung where arbeitnehmer_id = $1 order by angelegt_am desc, id limit 1",
+    )
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?;
+    if let Some(i) = gesetzt {
+        return Ok(i);
+    }
     let s: Option<Value> = sqlx::query_scalar(
         "select daten from arbeitnehmer_stand where arbeitnehmer_id = $1 order by gueltig_ab desc, angelegt_am desc limit 1",
     )

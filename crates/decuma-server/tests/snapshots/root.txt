@@ -375,6 +375,8 @@ Commands:
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
   employee.record_departure
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him.
+  employee.set_bank_details
+          Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it.
   employee.update
           A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
   entgeltbescheinigung.get
@@ -559,6 +561,8 @@ Commands:
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
   invoice_details.set
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
+  invoice_details.set_bank_and_tax_ids
+          Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr.
   invoice_receipt.confirm
           Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma).
   invoice_receipt.pending

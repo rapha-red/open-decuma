@@ -151,7 +151,7 @@ async fn muster(i: &I, t: &str, m: &str) -> (String, String) {
                 "kind": "geschaeftsfuehrer", "start": "2020-01-01", "arbeitslohn": "6000.00",
                 "lohnsteuer": merkmale(None, "600.00"), "elstam_abgerufen_am": "2026-01-05",
                 "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
-                "status_origin": "eigene_angabe", "iban": "DE23100000000000000002" } }), // leakguard: allow
+                "status_origin": "eigene_angabe" } }),
         )
         .await;
     assert!(codes(&gf).contains(&"status_own_input".to_string()), "{gf}");
@@ -165,9 +165,39 @@ async fn muster(i: &I, t: &str, m: &str) -> (String, String) {
                 "lohnsteuer": merkmale(Some("ev"), "0"), "elstam_abgerufen_am": "2026-01-05",
                 "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
                         "zusatzbeitragssatz": "0", "kinderlos_ueber_23": true },
+                "krankenkasse_id": kk["krankenkasse_id"] } }),
+        )
+        .await;
+    // Security review of api-fix: the payee account is administration, its own Command; the state
+    // of employee.create and employee.update refuses it.
+    let (s, r) = i
+        .cmd(
+            t,
+            m,
+            "employee.update",
+            json!({ "employee_id": anna["employee_id"], "valid_from": "2026-01-01", "stand": {
+                "kind": "angestellte", "start": "2026-01-01", "arbeitslohn": "5000.00",
+                "lohnsteuer": merkmale(Some("ev"), "0"), "elstam_abgerufen_am": "2026-01-05",
+                "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                        "zusatzbeitragssatz": "0", "kinderlos_ueber_23": true },
                 "krankenkasse_id": kk["krankenkasse_id"], "iban": "DE93100000000000000003" } }), // leakguard: allow
         )
         .await;
+    assert_eq!(
+        (s, r["next_command"].as_str()),
+        (422, Some("employee.set_bank_details")),
+        "{r}"
+    );
+    let ibans = ["DE23100000000000000002", "DE93100000000000000003"]; // leakguard: allow (synthetic)
+    for (e, iban) in [(&gf, ibans[0]), (&anna, ibans[1])] {
+        i.ok(
+            t,
+            m,
+            "employee.set_bank_details",
+            json!({ "employee_id": e["employee_id"], "iban": iban }),
+        )
+        .await;
+    }
     (
         gf["employee_id"].as_str().unwrap().into(),
         anna["employee_id"].as_str().unwrap().into(),

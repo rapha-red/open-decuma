@@ -1633,6 +1633,24 @@ pub(crate) async fn pruefen(
     {
         return Err(zweiter_faktor_fehlt(entry));
     }
+    // Who executes it whatever the policy says (RUN_BY), enforced here for every policy and
+    // surface, not only in the handlers (security review of api-fix).
+    if !entry.run_by.admits(&call.actor) {
+        return Err(match entry.run_by {
+            RunBy::Person => Error::new(
+                Code::NeedsHuman,
+                format!("{} needs a person of the Mandant", entry.name),
+            )
+            .de("Das braucht einen Menschen des Mandanten.")
+            .next("A person of the Mandant does it in the app.")
+            .next_de("Ein Mensch des Mandanten erledigt das in der App."),
+            _ => Error::new(
+                Code::NotAllowed,
+                format!("{} is run by the installation only", entry.name),
+            )
+            .de("Das führt nur die Installation selbst aus."),
+        });
+    }
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy

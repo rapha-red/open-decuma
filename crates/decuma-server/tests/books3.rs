@@ -1155,11 +1155,32 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         "{f}"
     );
     assert_eq!(f["next_command"], "invoice_details.set", "{f}");
+    // Security review of api-fix: the payee IBAN is administration, its own Command.
+    let (s, f) = i
+        .cmd(
+            &t,
+            &m,
+            "invoice_details.set",
+            json!({ "sender": { "phone": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
+        )
+        .await;
+    assert_eq!(
+        (s, f["next_command"].as_str()),
+        (422, Some("invoice_details.set_bank_and_tax_ids")),
+        "{f}"
+    );
     i.ok(
         &t,
         &m,
         "invoice_details.set",
-        json!({ "sender": { "phone": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
+        json!({ "sender": { "phone": "+49 30 0000000" } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set_bank_and_tax_ids",
+        json!({ "iban": "DE00000000000000000000" }), // leakguard: allow
     )
     .await;
     let x = i
@@ -1778,7 +1799,14 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
         &m,
         "invoice_details.set",
         json!({ "sender": { "street": "Beispielallee 9", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com",
-            "phone": "+49 30 0000000", "iban": format!("DE{}{:018}", "00", 7) } }),
+            "phone": "+49 30 0000000" } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set_bank_and_tax_ids",
+        json!({ "iban": format!("DE{}{:018}", "00", 7) }),
     )
     .await;
     let x = i.q(&t, &m, "invoice.xml_copy", id.clone()).await;

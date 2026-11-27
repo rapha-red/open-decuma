@@ -206,9 +206,12 @@ fn leer(s: &Option<String>) -> bool {
 fn fehlt(was: &[&str]) -> Error {
     let l = was.join("; ");
     // The Command that takes the first missing field (next_command): the sender's with
-    // invoice_details.set, the customer's with business_partner.update.
+    // invoice_details.set, its IBAN with invoice_details.set_bank_and_tax_ids, the customer's with
+    // business_partner.update.
     let wo = if l.contains("sender.") {
         " (invoice_details.set)"
+    } else if l.contains("IBAN des Unternehmens") {
+        " (invoice_details.set_bank_and_tax_ids)"
     } else if l.contains("des Kunden") {
         " (business_partner.update)"
     } else {
@@ -326,7 +329,7 @@ fn gruppen(b: &Beleg, x: bool) -> Result<Vec<Gruppe>, Error> {
             f.push("E-Mail-Adresse für Rechnungen des Kunden");
         }
         if leer(&a.iban) {
-            f.push("IBAN des Unternehmens (Rechnungsangaben, sender.iban)");
+            f.push("IBAN des Unternehmens (Rechnungsangaben, iban)");
         }
     }
     if !f.is_empty() {

@@ -81,8 +81,17 @@ pub fn commands() -> Vec<Entry> {
 /// or an inbound channel acts later in another name (Regel, installation), so without this a key
 /// would reach beyond its classes. Persons and other Actors pass (the policy decides for them).
 pub(crate) async fn schluessel_klasse(ctx: &mut Ctx, klasse: Option<Freigabeklasse>) -> Result<(), Error> {
-    let (Actor::ApiSchluessel { id }, Some(k)) = (&ctx.actor, klasse) else {
+    let Actor::ApiSchluessel { id } = &ctx.actor else {
         return Ok(());
+    };
+    // An action without a class is a person's or the installation's: never set up by a key.
+    let Some(k) = klasse else {
+        return Err(
+            Error::new(Code::NotAllowed, "this sets up work no API-Schlüssel may set up")
+                .de("Das richtet Arbeit ein, die kein API-Schlüssel einrichten darf.")
+                .next("Set it up as a person of the Mandant.")
+                .next_de("Richte es als Mensch des Mandanten ein."),
+        );
     };
     let id = *id;
     let klassen: Vec<String> = sqlx::query_scalar("select freigabeklassen from api_schluessel where id = $1")

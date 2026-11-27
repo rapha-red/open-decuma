@@ -64,8 +64,13 @@
     error = null
     try {
       const nummer = Number(naechste)
+      // Bank details and tax numbers are administration: their own Command, sent only when changed.
+      const BANK = ['iban', 'bic', 'steuernummer', 'ust_idnr']
+      const wert = (k: string) => abs[k].trim() || null
+      const geaendert = BANK.filter((k) => wert(k) !== (a!.sender[api(k)] ?? null))
+      if (geaendert.length) await command('invoice_details.set_bank_and_tax_ids', Object.fromEntries(geaendert.map((k) => [k, wert(k)])))
       await command('invoice_details.set', {
-        sender: Object.fromEntries(Object.entries(abs).map(([k, v]) => [api(k), v.trim() || null])),
+        sender: Object.fromEntries(Object.keys(abs).filter((k) => !BANK.includes(k)).map((k) => [api(k), wert(k)])),
         sample: muster !== a!.sample ? muster : undefined,
         next_number: nummer !== a!.next_number ? nummer : undefined,
         zahlungsziel_tage: ziel === '' ? undefined : Number(ziel),

@@ -427,6 +427,30 @@ pub struct Absender {
     pub ust_idnr: Option<String>,
 }
 
+/// The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax
+/// numbers, which are administration (security review of api-fix: an invoice's IBAN is where the
+/// customer pays). Sent anyway, they are refused with the Command that takes them.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AbsenderEingabe {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handelsregister: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postal_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub street: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AbsenderPayload {
     /// Addresses or `@domain`; empty means everyone.
@@ -842,9 +866,10 @@ pub struct AngabenSetzen {
     pub next_number: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample: Option<String>,
-    /// Merged field by field: fields left out stay.
+    /// Merged field by field: fields left out stay. The bank details and tax numbers of the sender
+    /// are set with invoice_details.set_bank_and_tax_ids.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender: Option<Absender>,
+    pub sender: Option<AbsenderEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zahlungsziel_tage: Option<i32>,
 }
@@ -1804,6 +1829,22 @@ pub struct BankEintrag {
     pub bankreferenz: Option<String>,
 }
 
+/// The bank details and tax numbers of the sender of the Rechnungen of a Betrieb.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct BankUndSteuerSetzen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
+    /// The account customers pay to (BT-84).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuernummer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BankWeg {
     /// datei_import or api.
@@ -1942,6 +1983,14 @@ pub struct Bankumsatz {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valuta: Option<chrono::NaiveDate>,
     pub verwendungszweck: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bankverbindung {
+    pub employee_id: uuid::Uuid,
+    /// The person's account for the transfer file of the net wages; null removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11831,9 +11880,6 @@ pub struct Stand {
     /// pay is flagged as a judgment topic unless this is false.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter: Option<bool>,
-    /// Bank account of the person for the transfer file of the net wages.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub iban: Option<String>,
     /// Steuerliche Identifikationsnummer (§ 1 Abs. 1 Nr. 7 EBV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifikationsnummer: Option<String>,
@@ -14915,6 +14961,8 @@ pub type EmployeeCreatePayload = ArbeitnehmerNeu;
 pub type EmployeeCreateOutput = ArbeitnehmerId;
 pub type EmployeeRecordDeparturePayload = Austritt;
 pub type EmployeeRecordDepartureOutput = ArbeitnehmerId;
+pub type EmployeeSetBankDetailsPayload = Bankverbindung;
+pub type EmployeeSetBankDetailsOutput = ArbeitnehmerId;
 pub type EmployeeUpdatePayload = ArbeitnehmerAenderung;
 pub type EmployeeUpdateOutput = ArbeitnehmerId;
 pub type EroeffnungsbilanzPostPayload = EroeffnungPayload;
@@ -15017,6 +15065,8 @@ pub type InvoiceUpdateDraftPayload = RechnungEingabe;
 pub type InvoiceUpdateDraftOutput = Rechnung;
 pub type InvoiceDetailsSetPayload = AngabenSetzen;
 pub type InvoiceDetailsSetOutput = Rechnungsangaben;
+pub type InvoiceDetailsSetBankAndTaxIdsPayload = BankUndSteuerSetzen;
+pub type InvoiceDetailsSetBankAndTaxIdsOutput = Rechnungsangaben;
 pub type InvoiceReceiptConfirmPayload = BestaetigenPayload;
 pub type InvoiceReceiptConfirmOutput = Bestaetigt;
 pub type JahresabschlussPreparePayload = AbschlussJahrPayload;
@@ -16615,6 +16665,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ArbeitnehmerId>, crate::Error> {
         self.command("employee.record_departure", payload, opts).await
     }
+    /// Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it.
+    pub async fn employee_set_bank_details(
+        &self,
+        payload: &Bankverbindung,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<ArbeitnehmerId>, crate::Error> {
+        self.command("employee.set_bank_details", payload, opts).await
+    }
     /// A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
     pub async fn employee_update(
         &self,
@@ -17024,6 +17082,15 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
         self.command("invoice_details.set", payload, opts).await
+    }
+    /// Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay.
+    pub async fn invoice_details_set_bank_and_tax_ids(
+        &self,
+        payload: &BankUndSteuerSetzen,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
+        self.command("invoice_details.set_bank_and_tax_ids", payload, opts)
+            .await
     }
     /// Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
     pub async fn invoice_receipt_confirm(

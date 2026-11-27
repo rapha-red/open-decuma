@@ -125,7 +125,15 @@ impl RegelDaten {
         let c = &self.aktion.command;
         let ok = registry
             .get(c)
-            .is_some_and(|e| e.kind == Kind::Command && e.scope == Scope::Mandant && !e.human_inhaber_only);
+            // Not a person's or the installation's Command, and one of a Freigabeklasse (ADR 0052).
+            .is_some_and(|e| {
+                e.kind == Kind::Command
+                    && e.scope == Scope::Mandant
+                    && !e.human_inhaber_only
+                    && !e.fuer_team
+                    && e.run_by == decuma_commands::RunBy::Anyone
+                    && e.freigabeklasse.is_some()
+            });
         if !ok {
             return Err(ungueltig(
                 format!("unknown Command {c:?}, or one a Regel cannot issue"),
@@ -159,7 +167,7 @@ impl RegelDaten {
     }
 
     /// The Freigabeklasse of the action's Command.
-    fn klasse(&self, registry: &Registry) -> Option<Freigabeklasse> {
+    pub(crate) fn klasse(&self, registry: &Registry) -> Option<Freigabeklasse> {
         registry.get(&self.aktion.command).and_then(|e| e.freigabeklasse)
     }
 

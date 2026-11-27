@@ -4292,10 +4292,11 @@ fn doppelt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Strin
 pub struct AngabenSetzen {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
-    /// Merged field by field: fields left out stay.
+    /// Merged field by field: fields left out stay. The bank details and tax numbers of the sender
+    /// are set with invoice_details.set_bank_and_tax_ids.
     #[serde(default)]
     #[serde(rename = "sender")]
-    pub absender: Option<Absender>,
+    pub absender: Option<AbsenderEingabe>,
     /// A stored file (POST /v1/files); null removes the logo.
     #[serde(default, deserialize_with = "doppelt")]
     pub logo: Option<Option<String>>,
@@ -4309,6 +4310,92 @@ pub struct AngabenSetzen {
     pub zahlungsziel_tage: Option<i32>,
 }
 
+/// The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax
+/// numbers, which are administration (security review of api-fix: an invoice's IBAN is where the
+/// customer pays). Sent anyway, they are refused with the Command that takes them.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AbsenderEingabe {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    #[serde(rename = "street")]
+    pub strasse: Option<String>,
+    #[serde(default)]
+    #[serde(rename = "postal_code")]
+    pub plz: Option<String>,
+    #[serde(default)]
+    #[serde(rename = "city")]
+    pub ort: Option<String>,
+    #[serde(default)]
+    pub land: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    #[serde(rename = "phone")]
+    pub telefon: Option<String>,
+    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+    #[serde(default)]
+    pub handelsregister: Option<String>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub iban: Option<String>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub bic: Option<String>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub steuernummer: Option<String>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub ust_idnr: Option<String>,
+}
+
+/// The bank details and tax numbers of the sender of the Rechnungen of a Betrieb.
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BankUndSteuerSetzen {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    /// The account customers pay to (BT-84).
+    #[serde(default)]
+    pub iban: Option<String>,
+    #[serde(default)]
+    pub bic: Option<String>,
+    #[serde(default)]
+    pub steuernummer: Option<String>,
+    #[serde(default)]
+    pub ust_idnr: Option<String>,
+}
+
+pub struct BankUndSteuerSetzenCmd;
+
+impl Command for BankUndSteuerSetzenCmd {
+    const NAME: &'static str = "invoice_details.set_bank_and_tax_ids";
+    const DESCRIPTION: &'static str = "Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
+    type Payload = BankUndSteuerSetzen;
+    type Output = Rechnungsangaben;
+    async fn handle(p: BankUndSteuerSetzen, ctx: &mut Ctx) -> Result<Rechnungsangaben, Error> {
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        sqlx::query("insert into rechnungsangaben (mandant_id, betrieb_id) values ($1, $2) on conflict do nothing")
+            .bind(ctx.target.id())
+            .bind(b)
+            .execute(ctx.db())
+            .await?;
+        let teil =
+            serde_json::json!({ "iban": p.iban, "bic": p.bic, "steuernummer": p.steuernummer, "ust_idnr": p.ust_idnr });
+        sqlx::query(
+            "update rechnungsangaben set absender = coalesce(absender, '{}'::jsonb) || jsonb_strip_nulls($2) where betrieb_id = $1",
+        )
+        .bind(b)
+        .bind(teil)
+        .execute(ctx.db())
+        .await?;
+        angaben(ctx, b).await
+    }
+}
+
 pub struct AngabenSetzenCmd;
 
 impl Command for AngabenSetzenCmd {
@@ -4318,6 +4405,16 @@ impl Command for AngabenSetzenCmd {
     type Payload = AngabenSetzen;
     type Output = Rechnungsangaben;
     async fn handle(p: AngabenSetzen, ctx: &mut Ctx) -> Result<Rechnungsangaben, Error> {
+        if let Some(a) = &p.absender
+            && (a.iban.is_some() || a.bic.is_some() || a.steuernummer.is_some() || a.ust_idnr.is_some())
+        {
+            return Err(validation(
+                "the bank details and tax numbers of the sender are set by their own Command",
+                "Bankverbindung und Steuernummern des Absenders setzt ein eigener Befehl.",
+            )
+            .next("Set iban, bic, steuernummer and ust_idnr with invoice_details.set_bank_and_tax_ids (Freigabeklasse administration).")
+            .next_de("Bankverbindung und Steuernummern unter Rechnungsangaben eintragen."));
+        }
         let b = betrieb(ctx, p.betrieb_id).await?;
         sqlx::query("insert into rechnungsangaben (mandant_id, betrieb_id) values ($1, $2) on conflict do nothing")
             .bind(ctx.target.id())
