@@ -433,7 +433,9 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
     }
     // § 19 Abs. 1 UStG decides by the amount not rounded (vw-gruend-016): above 25,000 Euro but
     // written as 25,000 in full Euro, the amount is asked in full Euro instead of rounded.
-    if d.turnover_start_year.is_some_and(|u| u > Betrag::from(25000) && euro(u) == "25000") {
+    if d.turnover_start_year
+        .is_some_and(|u| u > Betrag::from(25000) && euro(u) == "25000")
+    {
         ask(
             "turnover_start_year",
             "Your expected turnover in the year of the start is above 25,000 Euro, but in full Euro it would read 25,000 Euro, and the amount decides the Kleinunternehmerregelung. Give the expected turnover in full Euro.",
@@ -515,7 +517,9 @@ fn datum(d: NaiveDate) -> String {
 // ponytail: whole Euro rounded half away from zero; the Planzahlen are estimates, the difference is
 // below one Euro.
 fn euro(b: Betrag) -> String {
-    let r = b.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero).normalize();
+    let r = b
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .normalize();
     // Never a minus before zero (format GeldBetragOhneCent, vw-gruend-015).
     if r.is_zero() { "0".into() } else { r.to_string() }
 }

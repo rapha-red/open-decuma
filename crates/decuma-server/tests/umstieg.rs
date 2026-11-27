@@ -435,7 +435,12 @@ async fn umstieg_im_laufenden_jahr() {
     }
     // The same content under another name is kept once, and the answer says so.
     let d = i
-        .ok(&t, &m, "migration.add_beleg", json!({ "umstieg_id": id, "name": "kopie.pdf", "content": b64(&pdf("AR2026-001.pdf")) }))
+        .ok(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "kopie.pdf", "content": b64(&pdf("AR2026-001.pdf")) }),
+        )
         .await;
     assert!(d["warnings"].to_string().contains("migration_beleg_duplicate"), "{d}");
     let a = i.analyse(&t, &m, &id).await;
@@ -1393,7 +1398,9 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
         let o = zip::write::SimpleFileOptions::default();
-        let mut xml = String::from("<?xml version=\"1.0\"?><archive><content>");
+        let mut xml = String::from(
+            "<?xml version=\"1.0\"?><archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\"><content>",
+        );
         for (g, n) in [
             (guid.to_lowercase(), "beleg-a.pdf"),
             ("11111111-2222-4333-8444-555555555555".into(), "beleg-b.pdf"),
@@ -1401,7 +1408,7 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
             z.start_file(n, o).unwrap();
             z.write_all(format!("%PDF-1.4\n% Muster {n}\n%%EOF\n").as_bytes())
                 .unwrap();
-            xml += &format!("<document guid=\"{g}\"><extension name=\"{n}\"/></document>");
+            xml += &format!("<document guid=\"{g}\"><extension xsi:type=\"File\" name=\"{n}\"/></document>");
         }
         if index {
             z.start_file("document.xml", o).unwrap();

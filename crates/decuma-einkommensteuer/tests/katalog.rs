@@ -1191,6 +1191,7 @@ fn freier_beruf(c: &Value) -> R {
     let mut ist = Ist::default();
     let tt = c["gegeben"]["taetigkeiten"].as_array().cloned().unwrap_or_default();
     let mut anlagen = vec![];
+    let mut nach_antwort: Vec<String> = vec![];
     let mut fragen = vec![];
     for t in &tt {
         let name = t["bezeichnung"].as_str().unwrap_or_default();
@@ -1262,6 +1263,13 @@ fn freier_beruf(c: &Value) -> R {
                 // own; its Anlage follows only the answer.
                 if hinweise.iter().any(|h| h.second_activity) {
                     fragen.push(format!("Einordnung der Tätigkeit {}", t["nr"]));
+                    // Answered as proposed (trading goods: Gewerbe), its Anlage joins.
+                    nach_antwort.extend(
+                        ta::folgen(&daten, "gewerbebetrieb")
+                            .iter()
+                            .filter(|x| x.key.starts_with("anlage_"))
+                            .map(|x| x.key[7..].to_uppercase()),
+                    );
                 }
                 ist.offen.push(o);
             }
@@ -1296,6 +1304,12 @@ fn freier_beruf(c: &Value) -> R {
     ist.set("taetigkeiten_angelegt", tt.len());
     if let Some(a) = anlagen.last() {
         ist.set("anlage", a.clone());
+    }
+    if soll.get("anlagen_nach_antwort").is_some() {
+        ist.set(
+            "anlagen_nach_antwort",
+            anlagen.iter().cloned().chain(nach_antwort).collect::<Vec<_>>(),
+        );
     }
     ist.set("anlagen", anlagen);
     if let Some(w) = soll["frage_an_die_person"].as_str()

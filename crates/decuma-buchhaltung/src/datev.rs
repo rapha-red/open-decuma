@@ -1940,7 +1940,10 @@ pub fn belege_zuordnen(
     };
     for (g, datei) in paket {
         // A document without a GUID belongs to no Buchung.
-        let t: Vec<&Zeile> = zeilen.iter().filter(|x| !g.is_empty() && &x.beleglink_guid == g).collect();
+        let t: Vec<&Zeile> = zeilen
+            .iter()
+            .filter(|x| !g.is_empty() && &x.beleglink_guid == g)
+            .collect();
         if t.is_empty() {
             z.eingang.push(datei.clone());
         }
@@ -1958,8 +1961,10 @@ pub fn belege_zuordnen(
         if t.is_empty() {
             z.eingang.push(datei.clone());
         }
-        z.zuordnung
-            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname", x.nr)));
+        z.zuordnung.extend(
+            t.iter()
+                .map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname", x.nr)),
+        );
     }
     z
 }

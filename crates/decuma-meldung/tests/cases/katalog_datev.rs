@@ -1033,12 +1033,15 @@ fn zip_bauen(p: &Value) -> Vec<u8> {
             x.to_string()
         }
         None => {
-            let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?><archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\"><content>");
+            let mut xml = String::from(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?><archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\"><content>",
+            );
             for d in liste(p, "dokumente") {
                 let datei = s(d, "datei").unwrap();
                 dateien.push(datei.to_string());
                 if let Some(g) = s(d, "guid").filter(|g| !g.is_empty()) {
-                    xml += &format!("<document guid=\"{g}\"><extension xsi:type=\"File\" name=\"{datei}\"/></document>");
+                    xml +=
+                        &format!("<document guid=\"{g}\"><extension xsi:type=\"File\" name=\"{datei}\"/></document>");
                 }
             }
             xml + "</content></archive>"

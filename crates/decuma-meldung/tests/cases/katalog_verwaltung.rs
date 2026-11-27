@@ -1982,7 +1982,8 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                             None,
                         ),
                     };
-                    if soll_e["eintrag"].as_bool() != Some(ist) || d(soll_e, "datum").is_some_and(|t| Some(t) != datum) {
+                    if soll_e["eintrag"].as_bool() != Some(ist) || d(soll_e, "datum").is_some_and(|t| Some(t) != datum)
+                    {
                         diff.push(format!("nr {:?} {name}: {ist} {datum:?}", x.get("nr")));
                     }
                 }
@@ -3053,7 +3054,7 @@ fn merkmale(f: &Value) -> Result<(), String> {
     let eingaben = g.get("eingaben").and_then(Value::as_array).cloned().unwrap_or_default();
     let inland = kunde("inland", "unternehmer", None);
     let stnr_fehlt = |a: &decuma_buchhaltung::rechnung::Absender| {
-        fehlt(a, &inland, "erloes_inland_19", true, false).contains(&"absender.steuernummer".to_string())
+        fehlt(a, &inland, "erloes_inland_19", true, false).contains(&"sender.steuernummer".to_string())
     };
     match id {
         // Each identifier at its holder, each with its day and source (the payload schemas).
@@ -3437,7 +3438,10 @@ fn fse_eun_vollstaendig() -> Result<decuma_verwaltung::elsterfse::Data, String> 
     use decuma_verwaltung::elsterfse::*;
     let mut y = toml::Table::new();
     y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
-    y.insert("gesamtumsatz".into(), toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into());
+    y.insert(
+        "gesamtumsatz".into(),
+        toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into(),
+    );
     let mut dt = fse_daten(&Value::Table(y), Datenart::EUn)?;
     dt.activity = Some(Activity::Gewerbe);
     dt.gewinnermittlung = Some(Gewinnermittlung::Einnahmenueberschussrechnung);
@@ -3792,14 +3796,23 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
         "vw-gruend-015" => {
             let mut dt = fse_eun_vollstaendig()?;
             let ein = g["eingaben"].as_array().ok_or("eingaben")?;
-            let betrag = |i: usize| -> Result<Betrag, String> { b(&ein[i], &["betrag"])?.ok_or("betrag".into()) };
+            let betrag = |i: usize| b(&ein[i], &["betrag"]);
             (dt.turnover_start_year, dt.turnover_next_year) = (Some(betrag(0)?), Some(betrag(1)?));
             (dt.profit_start_year, dt.profit_next_year) = (Some(betrag(2)?), Some(betrag(3)?));
             if !offen(&dt).is_empty() {
                 return Err(format!("questions {:?}", offen(&dt)));
             }
-            let bl = fse_blaetter(&elsterfse::xml(&dt, &elsterfse::Envelope { hersteller_id: "00000", testmerker: None }));
-            let ist: Vec<String> = ein.iter().map(|x| fse_wert(&bl, s(x, &["pfad"]).unwrap_or_default())).collect();
+            let bl = fse_blaetter(&elsterfse::xml(
+                &dt,
+                &elsterfse::Envelope {
+                    hersteller_id: "00000",
+                    testmerker: None,
+                },
+            ));
+            let ist: Vec<String> = ein
+                .iter()
+                .map(|x| fse_wert(&bl, s(x, &["pfad"]).unwrap_or_default()))
+                .collect();
             let soll: Vec<String> = e["variante_kaufmaennisch"]["werte"]
                 .as_array()
                 .ok_or("werte")?
@@ -3814,8 +3827,8 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
         // Above 25,000 Euro but 25,000 in full Euro: asked, never rounded into the data set.
         "vw-gruend-016" => {
             let mut dt = fse_eun_vollstaendig()?;
-            dt.turnover_start_year = b(g, &["gesamtumsatz", "gruendungsjahr"])?;
-            dt.turnover_next_year = b(g, &["gesamtumsatz", "folgejahr"])?;
+            dt.turnover_start_year = Some(b(g, &["gesamtumsatz", "gruendungsjahr"])?);
+            dt.turnover_next_year = Some(b(g, &["gesamtumsatz", "folgejahr"])?);
             if !offen(&dt).iter().any(|q| q.field == "turnover_start_year") {
                 diff.push(format!("no question on the turnover: {:?}", offen(&dt)));
             }
@@ -3839,7 +3852,13 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
                 match s(soll, &["wert"]) {
                     None if q.iter().any(|q| q.field == "religion") => {}
                     Some(w) if q.is_empty() => {
-                        let bl = fse_blaetter(&elsterfse::xml(&dt, &elsterfse::Envelope { hersteller_id: "00000", testmerker: None }));
+                        let bl = fse_blaetter(&elsterfse::xml(
+                            &dt,
+                            &elsterfse::Envelope {
+                                hersteller_id: "00000",
+                                testmerker: None,
+                            },
+                        ));
                         if fse_wert(&bl, s(soll, &["pfad"]).unwrap_or_default()) != w {
                             diff.push(format!("nr {:?}: religion", x.get("nr")));
                         }
@@ -3853,7 +3872,11 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
         // never that Mein ELSTER takes the file.
         "vw-gruend-018" => {
             let t = elsterfse::abgabe(Sprache::De);
-            if !t.contains("in Mein ELSTER ein") || !t.contains("übermittelt den Fragebogen nicht") || t.contains("XML") || t.contains("hochlad") {
+            if !t.contains("in Mein ELSTER ein")
+                || !t.contains("übermittelt den Fragebogen nicht")
+                || t.contains("XML")
+                || t.contains("hochlad")
+            {
                 diff.push(t.to_string());
             }
             return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };

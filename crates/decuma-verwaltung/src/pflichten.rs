@@ -121,7 +121,10 @@ pub fn jahrespflichten(beginn: Option<NaiveDate>, stichtag: NaiveDate) -> bool {
 /// fristen/jahreskalender.md, "Ab welchem Jahr die Jahrespflichten gelten"; vw-kal-012): as stated,
 /// not asked; else prefilled with the earliest known day of the Gründung (it lists the most
 /// duties) and asked; without one none, asked, and nothing hidden.
-pub fn beginn_erstes_geschaeftsjahr(angegeben: Option<NaiveDate>, gruendung: &[Option<NaiveDate>]) -> (Option<NaiveDate>, bool) {
+pub fn beginn_erstes_geschaeftsjahr(
+    angegeben: Option<NaiveDate>,
+    gruendung: &[Option<NaiveDate>],
+) -> (Option<NaiveDate>, bool) {
     match angegeben {
         Some(d) => (Some(d), false),
         None => (gruendung.iter().flatten().min().copied(), true),

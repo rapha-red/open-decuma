@@ -1897,9 +1897,11 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .find(|x| x[0] == l)
             .map(|x| x[1].as_str().unwrap().to_string())
     };
+    // A Steuernummer that is no number the Finanzamt issued ("Muster-Steuernummer") is not shown
+    // as one; the person enters it in the portal (train28 UI check, finding 3).
     assert_eq!(
         wert("Steuernummer, zuständiges Finanzamt: Steuernummer").as_deref(),
-        Some("Muster-Steuernummer")
+        Some("")
     );
     assert_eq!(
         wert("Umsatzsteuer: Voranmeldungszeitraum").as_deref(),

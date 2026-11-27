@@ -781,7 +781,9 @@ impl Command for BelegHinzufuegen {
             let d = datev::belegpaket(&p.name, &bytes)?;
             ablegen(ctx, r.id, bytes, "application/zip").await?;
             // A document of the package without a GUID: no Belegfeld 1 either, it goes to the Eingang.
-            d.into_iter().map(|(g, n, b)| ((!g.is_empty()).then_some(g), n, b, true)).collect()
+            d.into_iter()
+                .map(|(g, n, b)| ((!g.is_empty()).then_some(g), n, b, true))
+                .collect()
         } else {
             vec![(None, p.name.clone(), bytes, false)]
         };
@@ -801,11 +803,20 @@ impl Command for BelegHinzufuegen {
             if let Some(b) = belege.iter().find(|b| b.hash == hash) {
                 // The same content once only; the person learns that it was not added again.
                 let (en, de) = if b.name == name {
-                    (format!("{name} was added before; it is kept once."), format!("{name} ist schon hinzugefügt; er bleibt einmal erhalten."))
+                    (
+                        format!("{name} was added before; it is kept once."),
+                        format!("{name} ist schon hinzugefügt; er bleibt einmal erhalten."),
+                    )
                 } else {
                     (
-                        format!("{name} has the same content as {}, added before; it is kept once, as {}.", b.name, b.name),
-                        format!("{name} hat denselben Inhalt wie {}, das schon hinzugefügt ist; der Beleg bleibt einmal erhalten, als {}.", b.name, b.name),
+                        format!(
+                            "{name} has the same content as {}, added before; it is kept once, as {}.",
+                            b.name, b.name
+                        ),
+                        format!(
+                            "{name} hat denselben Inhalt wie {}, das schon hinzugefügt ist; der Beleg bleibt einmal erhalten, als {}.",
+                            b.name, b.name
+                        ),
                     )
                 };
                 ctx.warn("migration_beleg_duplicate", &en, &de);

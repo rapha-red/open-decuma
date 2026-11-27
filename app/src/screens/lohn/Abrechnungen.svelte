@@ -53,7 +53,7 @@
   const offen = $derived(ergebnis?.open_parts ?? [])
   const steuerOffen = (nr?: number) => offen.some((o) => (nr === undefined || o.person === nr) && /steuer/i.test(o.part))
   const svOffen = (nr?: number) => offen.some((o) => (nr === undefined || o.person === nr) && /versicherung|umlage/i.test(o.part))
-  const zelle = (wert: string | null | undefined, nicht: boolean) => (nicht ? t('lohn.nicht_berechnet') : geld(wert))
+  const zelle = (wert: Parameters<typeof geld>[0], nicht: boolean) => (nicht ? t('lohn.nicht_berechnet') : geld(wert))
   const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
   const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.employee_id
 
