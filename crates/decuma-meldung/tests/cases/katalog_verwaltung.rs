@@ -1,7 +1,8 @@
 //! Runner of the ported administration catalog (`tests/cases/katalog-verwaltung`): the
 //! Sondervorauszahlung (Kennzahl 38, vw-svz) by `formular::sondervorauszahlung` under every
 //! setting of the parameter `sondervorauszahlung_rundung`, and the Voranmeldungszeitraum of a
-//! founder (vw-gruend-002) by `voranmeldungszeitraum::vorschlag`. Cases the product has no rule or
+//! founder (vw-gruend-002) by `voranmeldungszeitraum::vorschlag`; the check levels of the
+//! Fragebogen data set (vw-gruend-012) by scripts/orakel/elsterfse-pruefen.sh. Cases the product has no rule or
 //! input for are listed in `abweichungen.toml`.
 
 use chrono::Datelike;
@@ -2602,6 +2603,57 @@ fn gesellschafter(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Check levels of the Fragebogen data set (vw-gruend-012): each item is a fixture of
+/// tests/fixtures/elsterfse/fixtures.toml (the official sample with the item's change, built from
+/// the oracle's cache), checked by scripts/orakel/elsterfse-pruefen.sh: schema, then the rules of the
+/// Jahresdokumentation. Without DECUMA_ORAKEL=1 or the cache it is skipped, never passed. Every other
+/// fixture of the file must pass too.
+fn fragebogen_pruefstufen(f: &Value) -> Result<(), String> {
+    use crate::katalog_rechnungen::OHNE_ORAKEL;
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/elsterfse-pruefen.sh"))
+        .current_dir(crate::wurzel())
+        .env("DECUMA_HEUTE", "2026-11-27")
+        .args(["--fixtures", "tests/fixtures/elsterfse/fixtures.toml"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.code() == Some(2) {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut diff: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("FAIL "))
+        .map(String::from)
+        .collect();
+    let id = s(f, &["id"]).unwrap_or_default();
+    let ergebnis = f["erwartet"]["ergebnis"].as_array().ok_or("erwartet.ergebnis")?;
+    if f["gegeben"]["aenderungen"].as_array().map(Vec::len) != Some(ergebnis.len()) {
+        diff.push("one expected result per change".into());
+    }
+    for e in ergebnis {
+        let nr = e["nr"].as_integer().ok_or("nr")?;
+        let pruefung = s(e, &["regelpruefung"]).unwrap_or_default();
+        let erwartet = match s(e, &["schema"]).unwrap_or_default() {
+            x if x.starts_with("ungültig") => "schema",
+            "gültig" if pruefung.starts_with("ohne Fehler") => "ok",
+            "gültig" => pruefung
+                .strip_prefix("Fehler ")
+                .ok_or(format!("item {nr}: {pruefung}"))?,
+            x => return Err(format!("item {nr}: schema \"{x}\"")),
+        };
+        if !text
+            .lines()
+            .any(|l| l.starts_with(&format!("PASS {id}/{nr} {erwartet} ")))
+        {
+            diff.push(format!("item {nr}: expected {erwartet}, no passing fixture {id}/{nr}"));
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
     if id.starts_with("vw-ges-") {
@@ -2639,6 +2691,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "vw-gruend-002" => gruendung(r, f),
         "vw-gruend-005" => gruendung_art(r, f),
+        "vw-gruend-012" => fragebogen_pruefstufen(f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }
