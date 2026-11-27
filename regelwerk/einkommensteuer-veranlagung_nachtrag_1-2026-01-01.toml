@@ -1,0 +1,34 @@
+# Nachtrag to einkommensteuer veranlagung 2026 (ADR 0019, amendment "Nachtrag"): the entries the tax
+# estimate of a self-employed person reads (#207, decuma_einkommensteuer::estimate). kb
+# einkommensteuer/sonderausgaben-vorsorge-kinder.md states the Sonderausgaben 2026 "gleich" as 2025;
+# kb einkommensteuer/anlage-s-g-aus-euer.md: "Gesetzlich unverändert belegt: Faktor 4, Freibetrag
+# 24.500 Euro, Messzahl 3,5 Prozent"; Mindesthebesatz 200 until 2027 (§ 36 Abs. 5b GewStG).
+art = "einkommensteuer"
+kennung = "veranlagung_nachtrag_1"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # own cases tests/cases/einkommensteuer/schaetzung.toml, derived by hand from the kb
+golden_tests = true
+
+[[eintrag]]
+schluessel = "sonderausgaben"
+norm = "§ 10 Abs. 1 Nr. 5, § 10b Abs. 1, § 10c EStG"
+wert = { kinderbetreuung_satz = "0.80", kinderbetreuung_hoechstens = "4800", spenden_satz = "0.20", pauschbetrag = "36" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10c.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "gewerbe"
+norm = "§ 11 Abs. 1 und 2, § 16 Abs. 4 GewStG; R 14.1 Satz 3 GewStR; § 35 Abs. 1 EStG"
+wert = { freibetrag = "24500", messzahl = "0.035", faktor = "4", mindesthebesatz = "200" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23

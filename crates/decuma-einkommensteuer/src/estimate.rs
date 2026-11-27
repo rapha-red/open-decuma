@@ -129,8 +129,17 @@ pub fn estimate(p: &Parameter, e: &EstimateInput) -> Result<Result<Estimate, Off
             gewerbesteuer,
         });
     }
-    let von = |a: Einkunftsart| -> Decimal { betriebe.iter().filter(|b| b.einkunftsart == a).map(|b| b.profit_year).sum() };
-    let (gewerbe, selbst) = (von(Einkunftsart::Gewerbebetrieb), von(Einkunftsart::SelbstaendigeArbeit));
+    let von = |a: Einkunftsart| -> Decimal {
+        betriebe
+            .iter()
+            .filter(|b| b.einkunftsart == a)
+            .map(|b| b.profit_year)
+            .sum()
+    };
+    let (gewerbe, selbst) = (
+        von(Einkunftsart::Gewerbebetrieb),
+        von(Einkunftsart::SelbstaendigeArbeit),
+    );
     let weitere = e.other_income.unwrap_or(Z);
     let summe = gewerbe + selbst + weitere;
     let pausch = abzuege::sonderausgaben_pauschbetrag(p, false)?;

@@ -43,7 +43,19 @@ fn wurzel() -> PathBuf {
 fn parameter(jahr: i32) -> Parameter {
     let pfad = wurzel().join(format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"));
     let t: toml::Table = std::fs::read_to_string(&pfad).unwrap().parse().unwrap();
-    let inhalt = serde_json::to_value(&t["eintrag"]).unwrap();
+    let mut inhalt = serde_json::to_value(&t["eintrag"]).unwrap();
+    // A Nachtrag only adds entries with new keys (regelwerk/README.md, "Nachtrag").
+    let n = wurzel().join(format!(
+        "regelwerk/einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"
+    ));
+    if let Ok(s) = std::fs::read_to_string(&n) {
+        let nt: toml::Table = s.parse().unwrap();
+        let neu = serde_json::to_value(&nt["eintrag"]).unwrap();
+        inhalt
+            .as_array_mut()
+            .unwrap()
+            .extend(neu.as_array().unwrap().iter().cloned());
+    }
     Parameter::aus_inhalt(jahr, &inhalt)
 }
 

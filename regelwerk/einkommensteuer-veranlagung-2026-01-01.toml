@@ -2,7 +2,7 @@
 # ueberblick-und-veranlagung.md, anlage-n-arbeitnehmer.md, sonderausgaben-vorsorge-kinder.md).
 # No Erklärung 2026 is offered until its forms are documented (issue #130); the engine reads
 # these values for the tariff, the Solidaritätszuschlag, the Entfernungspauschale and the
-# Günstigerprüfung, and the tax estimate (#207). Same schema as einkommensteuer-veranlagung-2025-01-01.toml.
+# Günstigerprüfung only. Same schema as einkommensteuer-veranlagung-2025-01-01.toml.
 art = "einkommensteuer"
 kennung = "veranlagung"
 gueltig_ab = 2026-01-01
@@ -59,26 +59,6 @@ wert = { pauschbetrag = "102", besteuerungsanteil_ab = 2005, besteuerungsanteil 
 url = "https://www.gesetze-im-internet.de/estg/__22.html"
 abgerufen_am = 2026-11-23
 
-
-# For the tax estimate of the running year (#207): kb sonderausgaben-vorsorge-kinder.md states the
-# Sonderausgaben 2026 "gleich" as 2025; kb anlage-s-g-aus-euer.md: "Gesetzlich unverändert belegt:
-# Faktor 4, Freibetrag 24.500 Euro, Messzahl 3,5 Prozent"; Mindesthebesatz 200 until 2027 (§ 36
-# Abs. 5b GewStG).
-[[eintrag]]
-schluessel = "sonderausgaben"
-norm = "§ 10 Abs. 1 Nr. 5, § 10b Abs. 1, § 10c EStG"
-wert = { kinderbetreuung_satz = "0.80", kinderbetreuung_hoechstens = "4800", spenden_satz = "0.20", pauschbetrag = "36" }
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/estg/__10c.html"
-abgerufen_am = 2026-11-23
-
-[[eintrag]]
-schluessel = "gewerbe"
-norm = "§ 11 Abs. 1 und 2, § 16 Abs. 4 GewStG; R 14.1 Satz 3 GewStR; § 35 Abs. 1 EStG"
-wert = { freibetrag = "24500", messzahl = "0.035", faktor = "4", mindesthebesatz = "200" }
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
-abgerufen_am = 2026-11-23
 
 # Roundings the statutes leave open: the configured rule is one named variant of the case catalog
 # (testfaelle/einkommensteuer/rundung.toml); worst case a difference of one euro per amount.

@@ -1233,7 +1233,8 @@ async fn est_schaetzung(
     let (bis, monate) = match heute.year().cmp(&p.jahr) {
         std::cmp::Ordering::Equal if heute.month() > 1 => (heute, heute.month()),
         std::cmp::Ordering::Greater => (
-            NaiveDate::from_ymd_opt(p.jahr, 12, 31).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?,
+            NaiveDate::from_ymd_opt(p.jahr, 12, 31)
+                .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?,
             12,
         ),
         _ => return Ok(Ok(None)),

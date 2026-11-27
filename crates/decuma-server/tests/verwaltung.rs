@@ -3572,9 +3572,7 @@ async fn gruendung_fragebogen_datensatz() {
 async fn einkommensteuer_schaetzung() {
     let i = start("2026-12-15T09:00:00Z").await;
     let t = i.account("erika@example.com").await;
-    let person = |personen: Value| {
-        json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false, "persons": personen })
-    };
+    let person = |personen: Value| json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false, "persons": personen });
     let (_, r) = i
         .post(
             "/v1/commands/mandant.create",
@@ -3613,7 +3611,12 @@ async fn einkommensteuer_schaetzung() {
         .await
         .unwrap();
     let beleg = i
-        .ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]], "betrieb_id": b["id"] }))
+        .ok(
+            &t,
+            &m,
+            "beleg.deliver",
+            json!({ "pages": [d["hash"]], "betrieb_id": b["id"] }),
+        )
         .await;
     i.ok(
         &t,
@@ -3632,7 +3635,10 @@ async fn einkommensteuer_schaetzung() {
     assert_eq!(e["months"], 12);
     let schritt = |e: &Value, k: &str| -> String {
         let s = e["steps"].as_array().unwrap().iter().find(|s| s["key"] == k).unwrap();
-        assert!(s["norm"].as_str().is_some_and(|n| n.contains('§')), "step {k} names its norm: {s}");
+        assert!(
+            s["norm"].as_str().is_some_and(|n| n.contains('§')),
+            "step {k} names its norm: {s}"
+        );
         s["amount"].as_str().unwrap().parse::<f64>().unwrap().to_string()
     };
     assert_eq!(schritt(e, "summe_der_einkuenfte"), "40000");
@@ -3640,13 +3646,27 @@ async fn einkommensteuer_schaetzung() {
     assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "7198");
     assert_eq!(schritt(e, "solidaritaetszuschlag"), "0");
     assert_eq!(schritt(e, "gewerbesteuer"), "0");
-    assert!(e["steps"].as_array().unwrap().iter().all(|s| s["norm"].as_str().is_some_and(|n| n.contains('§'))));
+    assert!(
+        e["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["norm"].as_str().is_some_and(|n| n.contains('§')))
+    );
     let zahl = |v: &Value| v.as_str().unwrap().parse::<f64>().unwrap();
-    assert_eq!(zahl(&e["difference"]), 7198.0, "no prepayments: all of it is the expected Nachzahlung");
+    assert_eq!(
+        zahl(&e["difference"]),
+        7198.0,
+        "no prepayments: all of it is the expected Nachzahlung"
+    );
     assert_eq!(zahl(&e["reserve"]), 7198.0);
     assert_eq!(e["other_income_stated"], false);
     assert!(
-        e["assumptions"].as_array().unwrap().iter().any(|a| a.as_str().unwrap().starts_with("Ohne weitere Einkünfte")),
+        e["assumptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a.as_str().unwrap().starts_with("Ohne weitere Einkünfte")),
         "{e}"
     );
     // Stated other income counts; tax withheld on it is credited; above the threshold the Hinweis.
@@ -3661,7 +3681,12 @@ async fn einkommensteuer_schaetzung() {
     let e = &o["income_tax"];
     assert_eq!(e["other_income_stated"], true);
     assert_eq!(schritt(e, "summe_der_einkuenfte"), "50000");
-    assert!(e["notice"].as_str().is_some_and(|n| n.contains("Anpassung der Vorauszahlungen vorbereiten")), "{e}");
+    assert!(
+        e["notice"]
+            .as_str()
+            .is_some_and(|n| n.contains("Anpassung der Vorauszahlungen vorbereiten")),
+        "{e}"
+    );
     // Two persons: whether they are assessed jointly is theirs to choose; a Rückfrage, no figure.
     let (_, r2) = i
         .post(
