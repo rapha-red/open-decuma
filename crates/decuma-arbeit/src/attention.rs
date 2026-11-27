@@ -299,7 +299,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                     "tax_return.get",
                     f.zeitraum.kennung.parse::<i32>().ok().map(|j| json!({ "year": j })),
                 ),
-                "einspruchsfrist" => ("bescheid.get", f.bescheid_id.map(|b| json!({ "bescheid_id": b }))),
+                "einspruchsfrist" => ("bescheid.get", f.bescheid_id.map(|b| json!({ "id": b }))),
                 "umsatzsteuer_voranmeldung" | "zusammenfassende_meldung" => ("filing.list", None),
                 _ => ("obligation.calendar", None),
             };

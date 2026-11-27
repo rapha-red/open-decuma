@@ -699,6 +699,16 @@ async fn seed_invarianten(name: &str, text: &str, auf: &str, erstes_jahr: i32) {
         erstes_jahr,
     };
     l.pruefen(ende.date_naive()).await;
+    // The checkpoint ran to its end on a booked seed (a refused Journal returns early).
+    let werte = l
+        .spur
+        .iter()
+        .find_map(|s| s.get("werte"))
+        .unwrap_or_else(|| panic!("{name}: {:?}", l.spur));
+    assert!(
+        werte["journal"].as_array().is_some_and(|j| !j.is_empty()),
+        "{name}: no Buchung"
+    );
     drop(app);
     let _ = std::fs::remove_dir_all(dir);
     db.drop().await.unwrap();
