@@ -1,0 +1,39 @@
+# Ported by scripts/katalog-port.py from `testfaelle/datev-format/faelligkeit.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+grundvorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261127120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\""
+[[fall]]
+id = "datev-opos-001"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Fälligkeit und Zahlungsbedingungen im Buchungsstapel“"
+norm = "DATEV-Format: Buchungsstapel Felder 2, 7, 8, 11, 117"
+gegeben = { richtung = "Import", art = "Fälligkeit", zeilen = [{ 1 = "1190,00", 2 = "\"S\"", 7 = "10001", 8 = "4400", 9 = "\"3\"", 10 = "1603", 11 = "\"AR2026-031\"", 117 = "15042026" }] }
+erwartet = { posten = [{ zeile = 1, art = "Rechnung", personenkonto = "10001", belegfeld1 = "AR2026-031", betrag = "1190.00", faelligkeit = "2026-04-15", belegfeld2_art = "" }] }
+
+[[fall]]
+id = "datev-opos-002"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Fälligkeit und Zahlungsbedingungen im Buchungsstapel“"
+norm = "DATEV-Format: Buchungsstapel Felder 2, 7, 8, 12; DATEV-Hilfedokument 9211385"
+gegeben = { richtung = "Import", art = "Fälligkeit", zeilen = [{ 1 = "595,00", 2 = "\"S\"", 7 = "10002", 8 = "4400", 10 = "0503", 11 = "\"AR2026-032\"", 12 = "\"040426\"" }, { 1 = "238,00", 2 = "\"S\"", 7 = "4930", 8 = "70001", 10 = "0603", 11 = "\"ER-77\"", 12 = "\"200326\"" }] }
+erwartet = { posten = [{ zeile = 1, art = "Rechnung", personenkonto = "10002", belegfeld1 = "AR2026-032", betrag = "595.00", faelligkeit = "2026-04-04", belegfeld2_art = "Fälligkeit" }, { zeile = 2, art = "Rechnung", personenkonto = "70001", belegfeld1 = "ER-77", betrag = "238.00", faelligkeit = "2026-03-20", belegfeld2_art = "Fälligkeit" }] }
+
+[[fall]]
+id = "datev-opos-003"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Fälligkeit und Zahlungsbedingungen im Buchungsstapel“ (Feld 117)"
+norm = "DATEV-Format: Buchungsstapel Felder 12, 117"
+gegeben = { richtung = "Import", art = "Fälligkeit", zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "10003", 8 = "4400", 10 = "0903", 11 = "\"AR2026-033\"", 12 = "\"300426\"", 117 = "10042026" }] }
+erwartet = { posten = [{ zeile = 1, art = "Rechnung", personenkonto = "10003", belegfeld1 = "AR2026-033", betrag = "119.00", faelligkeit = "2026-04-10", belegfeld2_art = "nicht genutzt" }] }
+
+[[fall]]
+id = "datev-opos-004"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Fälligkeit und Zahlungsbedingungen im Buchungsstapel“"
+norm = "DATEV-Format: Buchungsstapel Feld 12; DATEV-Hilfedokument 9211385"
+gegeben = { richtung = "Import", art = "Fälligkeit", zeilen = [{ 1 = "100,00", 2 = "\"S\"", 7 = "10004", 8 = "4400", 10 = "1003", 11 = "\"AR2026-034\"", 12 = "\"4415\"" }, { 1 = "100,00", 2 = "\"S\"", 7 = "10004", 8 = "4400", 10 = "1003", 11 = "\"AR2026-035\"", 12 = "\"9\"" }, { 1 = "100,00", 2 = "\"S\"", 7 = "10004", 8 = "4400", 10 = "1003", 11 = "\"AR2026-036\"", 12 = "\"310426\"" }] }
+erwartet = { posten = [{ zeile = 1, art = "Rechnung", personenkonto = "10004", belegfeld1 = "AR2026-034", betrag = "100.00", faelligkeit = "", belegfeld2_art = "Zahlungssteuerung" }, { zeile = 2, art = "Rechnung", personenkonto = "10004", belegfeld1 = "AR2026-035", betrag = "100.00", faelligkeit = "", belegfeld2_art = "Ausschluss" }, { zeile = 3, art = "Rechnung", personenkonto = "10004", belegfeld1 = "AR2026-036", betrag = "100.00", faelligkeit = "", belegfeld2_art = "ungültig" }], rueckfragen = ["AR2026-034", "AR2026-035", "AR2026-036"] }
+
+[[fall]]
+id = "datev-opos-005"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Fälligkeit und Zahlungsbedingungen im Buchungsstapel“ und „Felder einer Buchungszeile, die ein Produkt braucht“ (Belegfeld 1)"
+norm = "DATEV-Format: Buchungsstapel Felder 11, 12; DATEV-Hilfedokument 9211385"
+gegeben = { richtung = "Import", art = "Fälligkeit", zeilen = [{ 1 = "1190,00", 2 = "\"S\"", 7 = "10005", 8 = "4400", 9 = "\"3\"", 10 = "0203", 11 = "\"AR2026-037\"", 117 = "16032026" }, { 1 = "1000,00", 2 = "\"S\"", 7 = "1200", 8 = "10005", 10 = "1403", 11 = "\"AR2026-037\"", 12 = "\"140326\"" }] }
+erwartet = { posten = [{ zeile = 1, art = "Rechnung", personenkonto = "10005", belegfeld1 = "AR2026-037", betrag = "1190.00", faelligkeit = "2026-03-16", belegfeld2_art = "" }, { zeile = 2, art = "Zahlung", personenkonto = "10005", belegfeld1 = "AR2026-037", betrag = "1000.00", faelligkeit = "", belegfeld2_art = "Belegnummer" }], offen = [{ personenkonto = "10005", belegfeld1 = "AR2026-037", rest = "190.00", faelligkeit = "2026-03-16" }] }

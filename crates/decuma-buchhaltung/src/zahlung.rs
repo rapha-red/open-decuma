@@ -18,13 +18,19 @@ use crate::{DE, betrieb, not_found, validation};
 
 /// The Konten of the roles of every Kontenplan (betrieb_id, rolle, konto), as a query to put in a
 /// `with rolle as (...)`: code never names a Konto number.
+// A Personenkonto (own Konto of five digits: Debitoren below 70000, Kreditoren from it; kb
+// jahresabschluss/gliederung-bilanz-und-guv.md, Personenkonten) is an OP account like the
+// Forderungen and Verbindlichkeiten of the Kontenrahmen (#216).
 macro_rules! rollen {
     () => {
         "select kp.betrieb_id, k->>'rolle' as rolle, k->>'schluessel' as konto
            from kontenplan kp
            join regelwerk_version r on r.art = 'kontenrahmen' and r.kennung = kp.kontenrahmen
              and r.gueltig_ab = kp.kontenrahmen_ab
-           cross join jsonb_array_elements(r.inhalt) k where k ? 'rolle'"
+           cross join jsonb_array_elements(r.inhalt) k where k ? 'rolle'
+         union all
+         select betrieb_id, case when nummer < '70000' then 'forderungen' else 'verbindlichkeiten' end, nummer
+           from konto_eigen where length(nummer) = 5"
     };
 }
 pub(crate) use rollen;
@@ -134,6 +140,9 @@ pub struct OffenerPosten {
     /// The day the Rechnung was held (Vorsteuer paid before the performance).
     #[serde(skip)]
     pub rechnung_erhalten: Option<NaiveDate>,
+    /// Due date, where the source carried one (an imported invoice, #216).
+    #[serde(rename = "due_date")]
+    pub faellig_am: Option<NaiveDate>,
     pub beleg_ids: Vec<Uuid>,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -179,6 +188,8 @@ type PostenRow = (
     Betrag,
     Vec<Uuid>,
     Option<serde_json::Value>,
+    Option<NaiveDate>,
+    Option<String>,
 );
 type ZahlungRow = (
     Uuid,
@@ -244,7 +255,9 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         ") select b.id, b.nummer, b.datum, b.text, b.vorgang_id, ro.rolle, sum(l.betrag),
            coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
            (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
-             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1)
+             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1),
+           (b.erfassung->'umstieg'->'open_item'->>'due_date')::date,
+           nullif(b.erfassung->'umstieg'->>'belegfeld1', '')
          from buchung b join buchungszeile l on l.buchung_id = b.id
          join rolle ro on ro.betrieb_id = b.betrieb_id and ro.konto = l.konto
          where ($1::uuid is null or b.id = $1) and b.storno_von is null
@@ -278,7 +291,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         stichtag
     };
     let mut out = Vec::new();
-    for (id, nummer, datum, text, vorgang, rolle, betrag, beleg_ids, felder) in rows {
+    for (id, nummer, datum, text, vorgang, rolle, betrag, beleg_ids, felder, faellig_am, belegfeld1) in rows {
         let art = if rolle == "forderungen" {
             Art::Forderung
         } else {
@@ -323,9 +336,10 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             nummer,
             datum,
             text,
-            rechnungsnummer: wert("rechnungsnummer"),
+            rechnungsnummer: wert("rechnungsnummer").or(belegfeld1),
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
             rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
+            faellig_am,
             beleg_ids,
             betrag,
             gezahlt,
@@ -429,6 +443,7 @@ async fn anzahlungen(
             rechnungsnummer: Some(nummer),
             leistungsdatum: leistung,
             rechnung_erhalten: None,
+            faellig_am: None,
             beleg_ids: beleg.into_iter().collect(),
             betrag,
             gezahlt,
@@ -1359,6 +1374,7 @@ const POSTEN: Spalten = Spalten {
     csv: Some(&[
         "number",
         "date",
+        "due_date",
         "kind",
         "text",
         "rechnungsnummer",
