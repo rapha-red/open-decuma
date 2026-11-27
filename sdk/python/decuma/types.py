@@ -385,8 +385,14 @@ class Altersklasse(TypedDict):
 
 class Analyse(TypedDict):
     analyse_hash: str
+    belege: list[UmstiegBelegFile]
+    belege_linked: int
+    belege_to_inbox: int
     buchungen: int
     checklist: list[Punkt]
+    contacts: list[UmstiegContactsFile]
+    contacts_existing: int
+    contacts_new: int
     eroeffnung: NotRequired[Eroeffnung | None]
     files: list[DateiInfo]
     kind: str
@@ -565,7 +571,10 @@ class Angelegt(TypedDict):
 
 
 class Angewendet(TypedDict):
+    belege_linked: int
+    belege_to_inbox: int
     buchungen: int
+    contacts_created: int
     konten_angelegt: int
     meldungen_erfasst: list[str]
     umstieg_id: str
@@ -1265,6 +1274,7 @@ class Beispiele(TypedDict):
 
 class Beitraege(TypedDict):
     beitragsgruppe: str
+    open_parts: list[OpenPart]
     rows: list[SvZeile]
     zuschuss: NotRequired[Zuschuss | None]
     zuschuss_versorgung: NotRequired[tuple[Decimal | str, Decimal | str] | None]
@@ -3574,6 +3584,7 @@ class Frist(TypedDict):
 
 class FristenListe(TypedDict):
     fristen: list[Frist]
+    questions: list[Warnung]
     year: int
 
 
@@ -3758,6 +3769,7 @@ class GewErgebnis(TypedDict):
     hinzurechnung_8_nr_1: Decimal | str
     hinzurechnung_8_nr_5: Decimal | str
     kuerzung_gewerbeverlust: Decimal | str
+    kuerzung_zuwendungen: Decimal | str
     kuerzungen: Decimal | str
     markers: list[ErtragsteuerMarkierung]
     massgebender_gewerbeertrag: Decimal | str
@@ -3766,6 +3778,7 @@ class GewErgebnis(TypedDict):
     steuer: NotRequired[Decimal | str | None]
     steuermessbetrag: Decimal | str
     summe_finanzierungsanteile: Decimal | str
+    verbleibender_zuwendungsvortrag: Decimal | str
 
 
 class Gewerbesteuer(TypedDict):
@@ -5650,6 +5663,7 @@ class MinijobErgebnis(TypedDict):
     gesamtkosten: Decimal | str
     insolvenzgeldumlage: Decimal | str
     krankenversicherung_pauschal: Decimal | str
+    open_parts: list[OpenPart]
     pauschsteuer: Decimal | str
     personengruppe: str
     rentenversicherung_arbeitgeber: Decimal | str
@@ -5700,6 +5714,7 @@ class Monat(TypedDict):
     beitragsnachweise: dict[str, list[tuple[str, Decimal | str]]]
     buchungen: list[MonatZeile]
     lohnsteuer_anmeldung: list[tuple[str, Decimal | str]]
+    open_parts: list[OpenPart]
     ueber_versicherungspflichtgrenze: list[int]
 
 
@@ -5918,6 +5933,16 @@ class OffenlegungVorschlagPayload(TypedDict):
 class OhneBankumsatz(TypedDict):
     bank_transaction_id: str
     reason: str
+
+
+class OpenPart(TypedDict):
+    "A part of a run that a value not final yet would change: not computed, with the refusal that\nnames the value."
+    message: str
+    message_de: NotRequired[str | None]
+    next_step: NotRequired[str | None]
+    next_step_de: NotRequired[str | None]
+    part: str
+    person: NotRequired[int | None]
 
 
 class OpeningBalanceSheet(TypedDict):
@@ -7777,10 +7802,55 @@ class UmstiegAnlegenPayload(TypedDict):
     start: str
 
 
+class UmstiegBelegFile(TypedDict):
+    "A document of the previous program added to an Umstieg."
+    belegfeld1: str
+    buchungen: NotRequired[int]
+    delivery_id: str
+    hash: str
+    media_type: str
+    name: str
+
+
+class UmstiegBelegPayload(TypedDict):
+    belegfeld1: NotRequired[str | None]
+    content: str
+    name: str
+    umstieg_id: str
+
+
 class UmstiegBestaetigung(TypedDict):
     gemerkt: str
     schluessel: str
     table: str
+
+
+class UmstiegContactsAdded(TypedDict):
+    existing: int
+    hash: str
+    new: int
+    umstieg_id: str
+
+
+class UmstiegContactsFile(TypedDict):
+    "A contacts file of an Umstieg: what business_partner.import reads, kept until applying."
+    assignment: NotRequired[dict[str, str] | None]
+    existing: int
+    hash: str
+    kundenart: NotRequired[str | None]
+    name: str
+    new: int
+    numbers: NotRequired[dict[str, str]]
+    role: str
+
+
+class UmstiegContactsPayload(TypedDict):
+    assignment: NotRequired[dict[str, str] | None]
+    content: str
+    kundenart: NotRequired[str | None]
+    name: str
+    role: str
+    umstieg_id: str
 
 
 class UmstiegDateiPayload(TypedDict):
@@ -8252,7 +8322,7 @@ class Wahl(TypedDict):
 
 
 class Warnung(TypedDict):
-    "A warning in the result of a successful Command or query: it never blocks (a refusal does)."
+    "A warning in the result of a successful Command: it never blocks (a refusal does)."
     code: str
     next_command: NotRequired[str | None]
     text: str
@@ -9382,6 +9452,10 @@ MasterDataSetFromPayload = AbPayload
 MasterDataSetFromOutput = AbPayload
 MigrationAcceptDifferencePayload = DifferenzPayload
 MigrationAcceptDifferenceOutput = UmstiegZugeordnet
+MigrationAddBelegPayload = UmstiegBelegPayload
+MigrationAddBelegOutput = UmstiegBelegFile
+MigrationAddContactsPayload = UmstiegContactsPayload
+MigrationAddContactsOutput = UmstiegContactsAdded
 MigrationAddFilePayload = UmstiegDateiPayload
 MigrationAddFileOutput = DateiAufgenommen
 MigrationAnswerFilingPayload = UmstiegMeldungPayload
@@ -10787,6 +10861,14 @@ class Methods:
         "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log)."
         return self.command("migration.accept_difference", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def migration_add_beleg(self, payload: UmstiegBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegBelegFile:
+        "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one."
+        return self.command("migration.add_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_add_contacts(self, payload: UmstiegContactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegContactsAdded:
+        "Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name."
+        return self.command("migration.add_contacts", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def migration_add_file(self, payload: UmstiegDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DateiAufgenommen:
         "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result."
         return self.command("migration.add_file", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -11552,7 +11634,7 @@ class Methods:
         return self.query("formation.fragebogen_file", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:

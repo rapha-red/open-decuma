@@ -1844,7 +1844,7 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
             }
         }
         for w in alle.iter_mut().filter(|w| w.get("next_command").is_none()) {
-            if let Some(n) = w["text"].as_str().and_then(befehl_in) {
+            if let Some(n) = w["text"].as_str().and_then(named_command) {
                 w["next_command"] = n.into();
             }
         }
