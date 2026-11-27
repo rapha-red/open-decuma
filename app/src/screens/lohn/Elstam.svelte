@@ -4,6 +4,7 @@
   import { command, query, type Schemas, type QueryResult } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import { toast } from '../../lib/toast.svelte'
+  import { tip } from '../../lib/tip'
   import { heute } from '../../lib/mandant'
   import Refusal from '../../lib/Refusal.svelte'
   import Warnungen from '../../lib/Warnungen.svelte'
@@ -14,11 +15,12 @@
   let warnungen = $state<{ code: string; text: string }[]>([])
   let busy = $state(false)
   const zahl = (s: string) => s.trim().replace(/\./g, '').replace(',', '.')
-  const f = $state({ am: heute(), quelle: '', ab: '', klasse: '1', zkf: '0', konf: '', basis: '0', fbJahr: '0', fbMonat: '0' })
+  const f = $state({ am: heute(), quelle: '', ab: '', klasse: '1', zkf: '0', konf: '', basis: '0', fbJahr: '0', fbMonat: '0', kappung: false })
   $effect(() => {
     f.klasse = String(lohnsteuer.steuerklasse)
     f.zkf = String(lohnsteuer.kinderfreibetraege ?? '0')
     f.konf = lohnsteuer.konfession ?? ''
+    f.kappung = lohnsteuer.kirchensteuer_kappung ?? false
     f.basis = String(lohnsteuer.private_basisbeitraege_monat ?? '0')
     f.fbJahr = String(lohnsteuer.freibetrag_jahr ?? '0')
     f.fbMonat = String(lohnsteuer.freibetrag_monat ?? '0')
@@ -40,7 +42,7 @@
         retrieved_on: f.am,
         source: f.quelle.trim() || t('lohn.el.quelle.vorgabe'),
         valid_from: f.ab || null,
-        lohnsteuer: { ...lohnsteuer, steuerklasse: +f.klasse, kinderfreibetraege: zahl(f.zkf), konfession: (f.konf || null) as Schemas['Konfession'] | null, private_basisbeitraege_monat: zahl(f.basis), freibetrag_jahr: zahl(f.fbJahr), freibetrag_monat: zahl(f.fbMonat) },
+        lohnsteuer: { ...lohnsteuer, steuerklasse: +f.klasse, kinderfreibetraege: zahl(f.zkf), konfession: (f.konf || null) as Schemas['Konfession'] | null, kirchensteuer_kappung: !!f.konf && f.kappung, private_basisbeitraege_monat: zahl(f.basis), freibetrag_jahr: zahl(f.fbJahr), freibetrag_monat: zahl(f.fbMonat) },
       })
       warnungen = r.warnings ?? []
       toast(t(r.changed ? 'lohn.el.neu' : 'lohn.el.gleich'))
@@ -63,6 +65,7 @@
     <label class="field"><span>{t('lohn.p.klasse')}</span><select bind:value={f.klasse}>{#each ['1', '2', '3', '4', '5', '6'] as k (k)}<option value={k}>{k}</option>{/each}</select></label>
     <label class="field"><span>{t('lohn.p.zkf')}</span><input bind:value={f.zkf} inputmode="decimal" autocomplete="off" /></label>
     <label class="field"><span>{t('lohn.p.konfession')}</span><select bind:value={f.konf}><option value="">{t('lohn.konf.keine')}</option><option value="ev">{t('lohn.konf.ev')}</option><option value="rk">{t('lohn.konf.rk')}</option></select></label>
+    {#if f.konf}<label class="check"><input type="checkbox" bind:checked={f.kappung} /> <span use:tip={t('lohn.p.kappung.tip')}>{t('lohn.p.kappung')}</span></label>{/if}
     <label class="field"><span>{t('lohn.p.basis')}</span><input bind:value={f.basis} inputmode="decimal" autocomplete="off" /></label>
     <label class="field"><span>{t('lohn.el.fb.jahr')}</span><input bind:value={f.fbJahr} inputmode="decimal" autocomplete="off" data-testid="fb-jahr" /></label>
     <label class="field"><span>{t('lohn.el.fb.monat')}</span><input bind:value={f.fbMonat} inputmode="decimal" autocomplete="off" /></label>

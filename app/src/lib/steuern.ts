@@ -37,11 +37,21 @@ export function meldungVon(f: Frist): string | undefined {
 /** A key unique among the Fristen of every kind. */
 export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.period.kennung}-${f.abgabe_bis}`
 
+/** The yearly returns of frist.list (by Rechtsform): their screen `#/steuern/<prefix>-<year>` and title. */
+const JAHRESERKLAERUNG: Record<string, [string, Key]> = {
+  umsatzsteuererklaerung: ['ust', 'je.titel.ust'],
+  koerperschaftsteuererklaerung: ['kst', 'je.titel.kst'],
+  gewerbesteuererklaerung: ['gewst', 'je.titel.gewst'],
+  feststellungserklaerung: ['feststellung', 'frist.titel.feststellung'],
+}
+
 /** The page of a Frist of the Verwaltung; none for a Meldung. */
 export const fristZiel = (f: Frist) =>
   f.meldungsart === 'umsatzsteuer_voranmeldung' || f.meldungsart === 'einkommensteuer'
     ? undefined
-    : f.meldungsart === 'einspruchsfrist'
+    : JAHRESERKLAERUNG[f.meldungsart]
+      ? `#/steuern/${JAHRESERKLAERUNG[f.meldungsart][0]}-${f.period.kennung}`
+      : f.meldungsart === 'einspruchsfrist'
       ? `#/steuern/verwaltung/post${f.bescheid_id ? '/' + f.bescheid_id : ''}`
       : f.meldungsart === 'feststellung' || f.meldungsart === 'offenlegung'
         ? '#/steuern/jahresabschluss'
@@ -61,6 +71,7 @@ export function fristTitel(f: Frist) {
   if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: k })
   if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: k })
   if (f.meldungsart === 'einspruchsfrist') return t('frist.titel.einspruch', { bescheid: k })
+  if (JAHRESERKLAERUNG[f.meldungsart]) return t(JAHRESERKLAERUNG[f.meldungsart][1], { jahr: k })
   if (f.meldungsart === 'lohnsteuer_anmeldung') return t('lohn.lsta.titel', { zeitraum: zeitraumName(k) })
   const [j, p] = k.split('-')
   if (f.meldungsart !== 'umsatzsteuer_voranmeldung' || !p) return k
