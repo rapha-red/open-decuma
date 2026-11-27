@@ -32,8 +32,7 @@ async function muster(page: Page) {
 
 test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuchungen, aufstellen, feststellen, offenlegen, festschreiben, Berichtigung', async ({ page }) => {
   test.setTimeout(180_000)
-  const mandant = await muster(page)
-  const h = { 'Decuma-Mandant': mandant }
+  await muster(page)
 
   // Anlagenverzeichnis: the purchase without an entry is the next step.
   await page.goto('/#/auswertungen/anlagen')
@@ -118,8 +117,8 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await keinQuerscrollen(page)
   await a11y(page)
 
-  // The lock, by a person, with the open check confirmed and its reason; then a Buchung dated in
-  // the year is refused with the next step.
+  // The lock, by a person, with the open check confirmed and its reason (a Buchung dated in the
+  // locked year refused: jahresabschluss.rs).
   await page.goto('/#/steuern/jahresabschluss/2026/jahreswechsel')
   await page.getByRole('button', { name: 'Jahr 2026 festschreiben' }).click()
   const fest = page.getByRole('dialog', { name: 'Das Jahr 2026 festschreiben?' })
@@ -136,9 +135,6 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await expect(page.getByText('festgeschrieben', { exact: true })).toBeVisible()
   await keinQuerscrollen(page)
   await a11y(page)
-  const b = await api(page.request, 'commands', 'buchung.post', { date: '2026-12-20', text: 'Muster', rows: [{ konto: '6310', seite: 'soll', amount: '1.00' }, { konto: '1800', seite: 'haben', amount: '1.00' }], eigenbeleg: { rationale: 'Test', empfaenger: 'Muster', zweck: 'Muster' } }, h)
-  expect(b.status).toBe(409)
-  expect(b.body.next_step).toContain('Berichtigung')
 
   // A locked year is read-only; the Berichtigung begins with a reason.
   await page.goto('/#/steuern/jahresabschluss/2026/buchungen')

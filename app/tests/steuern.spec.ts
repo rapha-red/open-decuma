@@ -298,3 +298,13 @@ test('Einstellungen als Sätze: Land des Finanzamts und Dauerfristverlängerung 
   await expect(frist).not.toContainText('Feiertagsprüfung')
   await expect(frist).toContainText('mit Dauerfristverlängerung')
 })
+
+// The app's today is the instance's (ctx.today), never the browser's: with the browser in another
+// year the year-end opens at the year before the instance's day (UI check train 12).
+test('Heute kommt von der Instanz, nicht vom Browser @desktop', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2025-06-01T10:00:00Z'))
+  ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
+  await page.goto('/#/steuern/jahresabschluss')
+  await expect(page).toHaveURL(/#\/steuern\/jahresabschluss\/2026$/)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('2026')
+})
