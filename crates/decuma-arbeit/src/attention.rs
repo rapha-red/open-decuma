@@ -223,7 +223,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
             // Its period still runs: nothing to do yet but to know the day.
             _ if !ende => item(AttentionKind::Frist, String::new(), lesen, p.clone()),
             "freigeben" | "berichtigen" => {
-                let i = item(
+                item(
                     AttentionKind::Release,
                     String::new(),
                     if zm {
@@ -233,8 +233,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                     },
                     None,
                 )
-                .person(freigabe_grund(sp, lesen));
-                i
+                .person(freigabe_grund(sp, lesen))
             }
             "uebermitteln" if !zm => item(AttentionKind::Filing, String::new(), "filing.transmit", p.clone()),
             "vorgaenge_klaeren" => item(
@@ -359,16 +358,13 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
         }
         let payload = Some(json!({ "period": z.zeitraum }));
         let mut i = match schritt {
-            "freigeben" | "berichtigung" => {
-                let i = item(
-                    AttentionKind::Release,
-                    String::new(),
-                    "lohnsteuer_anmeldung.release",
-                    None,
-                )
-                .person(freigabe_grund(sp, "lohnsteuer_anmeldung.get"));
-                i
-            }
+            "freigeben" | "berichtigung" => item(
+                AttentionKind::Release,
+                String::new(),
+                "lohnsteuer_anmeldung.release",
+                None,
+            )
+            .person(freigabe_grund(sp, "lohnsteuer_anmeldung.get")),
             "uebermitteln" => item(
                 AttentionKind::Filing,
                 String::new(),

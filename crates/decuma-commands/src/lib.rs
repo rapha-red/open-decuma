@@ -442,7 +442,7 @@ pub struct Error {
     pub next_step_de: Option<String>,
     /// Fields that complete the refused call when the refusal carries a proposal: merged into its
     /// payload, the same call goes through (`retry_payload` of a problem).
-    pub retry_payload: Option<serde_json::Value>,
+    pub retry_payload: Option<Box<serde_json::Value>>,
 }
 
 impl Error {
@@ -458,12 +458,12 @@ impl Error {
     }
     /// The fields that complete the refused call ([`Error::retry_payload`]).
     pub fn retry(mut self, payload: serde_json::Value) -> Self {
-        self.retry_payload = Some(payload);
+        self.retry_payload = Some(Box::new(payload));
         self
     }
     /// The retry fields under `key`, for a Command whose payload holds the refused part there.
     pub fn nest(mut self, key: &str) -> Self {
-        self.retry_payload = self.retry_payload.map(|v| serde_json::json!({ key: v }));
+        self.retry_payload = self.retry_payload.map(|v| Box::new(serde_json::json!({ key: *v })));
         self
     }
     /// Without retry fields: the caller's payload does not have the refused part's shape.
