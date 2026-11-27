@@ -215,11 +215,7 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     }
     match entry.freigabeklasse {
         // Preparing an Einreichung is administration; its release and "eingereicht am" the Freigabe.
-        Some(Freigabeklasse::Einreichung)
-            if !(entry.name.ends_with(".release") || entry.name.ends_with(".mark_as_submitted")) =>
-        {
-            r.push("verwalten")
-        }
+        Some(Freigabeklasse::Einreichung) if vorbereitung(entry) => r.push("verwalten"),
         Some(Freigabeklasse::Filing | Freigabeklasse::Einreichung) => r.push("freigabe"),
         Some(Freigabeklasse::Administration) => r.push("verwalten"),
         Some(_) => r.push("bearbeiten"),
@@ -229,6 +225,13 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
         None => r.push("verwalten"),
     }
     r
+}
+
+/// A Command of class submission that only prepares an Einreichung (ADR 0052): no row of the
+/// Freigaberichtlinie; its release and "eingereicht am" follow the row.
+fn vorbereitung(entry: &Entry) -> bool {
+    entry.freigabeklasse == Some(Freigabeklasse::Einreichung)
+        && !(entry.name.ends_with(".release") || entry.name.ends_with(".mark_as_submitted"))
 }
 
 /// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect). A
@@ -580,8 +583,9 @@ impl Policy for Richtlinie {
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
             }
-            // Administration has no cell: within its class a key runs it, a Regel or the Agent asks.
-            if klasse == Freigabeklasse::Administration {
+            // Administration and preparing an Einreichung have no cell: within its class a key runs
+            // it, a Regel or the Agent asks.
+            if klasse == Freigabeklasse::Administration || vorbereitung(entry) {
                 return Ok(if kind == "api_schluessel" {
                     Decision::Allow
                 } else {

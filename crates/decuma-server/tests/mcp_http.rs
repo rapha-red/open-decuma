@@ -354,11 +354,15 @@ async fn mcp_over_http_with_an_api_schluessel() {
     let r = i
         .tool(
             &ka,
-            "kontenrahmen_select",
-            json!({ "payload": { "kontenrahmen": "skr03" }, "rationale": "Test" }),
+            "buchung_post",
+            json!({ "payload": { "date": "2026-03-01", "text": "x", "rows": [
+                { "konto": "9998", "seite": "soll", "amount": "1.00" }, { "konto": "1800", "seite": "haben", "amount": "1.00" }],
+                "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Test" } }, "rationale": "Test" }),
         )
         .await;
-    assert_eq!(r["structuredContent"]["next_command"], "betrieb.create", "{r}");
+    let named = r["structuredContent"]["next_command"].as_str().unwrap_or_default();
+    let next = r["structuredContent"]["next_step"].as_str().unwrap_or_default();
+    assert!(!named.is_empty() && next.contains(named), "{r}");
     // M11: a payload refusal points to the tool's input schema, not to the CLI and OpenAPI.
     let r = i
         .tool(

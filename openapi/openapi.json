@@ -52457,7 +52457,7 @@
           "email_inbound"
         ],
         "x-decuma": {
-          "approvalClass": "ledger_write",
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -52537,7 +52537,7 @@
           "email_inbound"
         ],
         "x-decuma": {
-          "approvalClass": "ledger_write",
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -55106,7 +55106,7 @@
           "inbox_webhook"
         ],
         "x-decuma": {
-          "approvalClass": "ledger_write",
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,

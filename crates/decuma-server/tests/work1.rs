@@ -2293,8 +2293,9 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
         let (s, r) = i.cmd(&schmal, &m, name, p.clone()).await;
         assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
     }
+    // The inbound webhook is administration (ADR 0052): not for a ledger_write key.
     let (s, r) = i.cmd(&schmal, &m, "inbox_webhook.create", json!({})).await;
-    assert_eq!(s, 200, "within ledger_write: {r}");
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let breit = token(
         i.ok(
             &t,

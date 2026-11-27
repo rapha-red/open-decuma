@@ -104,7 +104,7 @@ test('Freigabeklassen: der Schlüssel und die Zustimmung einer App zeigen diesel
   })
   // what an app asks for without a scope: every class it can get (the server's list without filing)
   await page.route('**/v1/queries/oauth.request', (r) =>
-    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, requested: ['ledger_write', 'money', 'external_communication', 'bulk_correction', 'submission'], ablehnen: 'https://example.com/nein' } }),
+    r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, requested: ['ledger_write', 'money', 'external_communication', 'bulk_correction', 'submission', 'administration'], ablehnen: 'https://example.com/nein' } }),
   )
   await konto(page, { mandant: 'Klassen Muster GmbH' })
   const namen = async (feld: import('@playwright/test').Locator) => (await feld.locator('label.check:has(input[type=checkbox])').allInnerTexts()).map((x) => x.split('\n')[0].trim())
