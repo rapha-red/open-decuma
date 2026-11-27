@@ -1214,7 +1214,12 @@ async fn offenlegung_und_kalender() {
     // From which year the yearly duties apply (#217; vw-kal-009 to -011). Not known: asked once,
     // nothing hidden.
     let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
-    let w: Vec<&Value> = k["warnings"].as_array().unwrap().iter().filter(|w| w["code"] == "first_fiscal_year_start_question").collect();
+    let w: Vec<&Value> = k["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "first_fiscal_year_start_question")
+        .collect();
     assert_eq!(w.len(), 1, "{k}");
     assert_eq!(w[0]["next_command"], "obligation.set_inputs");
     assert!(k["first_fiscal_year_start_question"].is_string() && e(&k, "feststellung")["trifft_zu"] == true);
@@ -1226,21 +1231,60 @@ async fn offenlegung_und_kalender() {
         .await;
     let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
     let f = e(&k, "feststellung");
-    assert!(f["verweis"].is_null() && f["question"].is_string() && f["notice"] == "außerhalb von Decuma zu erfüllen", "{f}");
-    let k = i.ok(&kw, &m, "obligation.set_aside", json!({ "pflicht": "feststellung", "year": 2027, "reason": "festgestellt am 2027-06-01" })).await;
+    assert!(
+        f["verweis"].is_null() && f["question"].is_string() && f["notice"] == "außerhalb von Decuma zu erfüllen",
+        "{f}"
+    );
+    let k = i
+        .ok(
+            &kw,
+            &m,
+            "obligation.set_aside",
+            json!({ "pflicht": "feststellung", "year": 2027, "reason": "festgestellt am 2027-06-01" }),
+        )
+        .await;
     assert!(e(&k, "feststellung")["question"].is_null());
     let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2028 })).await;
     assert!(e(&k, "feststellung")["zurueckgelegt"].is_null(), "{k}");
     // First Geschäftsjahr from 2027-03-01: nothing of 2026, the yearly check of the
     // Transparenzregister not yet; the returns of 2027 stay.
-    let art = |f: &Value| f["fristen"].as_array().unwrap().iter().map(|f| f["meldungsart"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-    assert!(art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await).iter().any(|a| a == "koerperschaftsteuererklaerung"));
-    let k = i.ok(&kw, &m, "obligation.set_inputs", json!({ "first_fiscal_year_start": "2027-03-01" })).await;
+    let art = |f: &Value| {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["meldungsart"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await)
+            .iter()
+            .any(|a| a == "koerperschaftsteuererklaerung")
+    );
+    let k = i
+        .ok(
+            &kw,
+            &m,
+            "obligation.set_inputs",
+            json!({ "first_fiscal_year_start": "2027-03-01" }),
+        )
+        .await;
     assert_eq!(k["first_fiscal_year_start"], "2027-03-01");
     let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
-    assert!(k["eintraege"].as_array().unwrap().iter().all(|e| e["id"] != "feststellung" && e["id"] != "offenlegung"), "{k}");
+    assert!(
+        k["eintraege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"] != "feststellung" && e["id"] != "offenlegung"),
+        "{k}"
+    );
     assert_eq!(e(&k, "transparenzregister")["trifft_zu"], false);
-    assert!(!art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await).iter().any(|a| a.ends_with("erklaerung")));
+    assert!(
+        !art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await)
+            .iter()
+            .any(|a| a.ends_with("erklaerung"))
+    );
     let f27 = art(&i.q(&kw, &m, "frist.list", json!({ "year": 2027 })).await);
     assert!(f27.iter().any(|a| a == "koerperschaftsteuererklaerung"), "{f27:?}");
     i.ende().await;
