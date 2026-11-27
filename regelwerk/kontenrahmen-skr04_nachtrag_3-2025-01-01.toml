@@ -1,0 +1,33 @@
+# WJ 2025 (issue #193): the content of kontenrahmen-skr04_nachtrag_3-2026-01-01.toml, valid for 2025 only.
+# Nachtrag to kontenrahmen-skr04 2026 (regelwerk/README.md, "Nachtrag"; Books 7): the Ertragskonto of the
+# unentgeltliche Wertabgabe of an object at 7 percent, kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-
+# wertabgabe.md, "Konten in SKR04 und SKR03": the first Konto of the range the publisher's list for 2026 names
+# "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 7 % USt" (page 15), like the one
+# at 19 percent. The label is the project's own.
+art = "kontenrahmen"
+kennung = "skr04_nachtrag_3"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "4630"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung von Gegenständen, 7 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 3 Abs. 9a Nr. 1 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-26

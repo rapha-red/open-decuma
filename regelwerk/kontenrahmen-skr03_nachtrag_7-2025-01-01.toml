@@ -1,0 +1,190 @@
+# 2025 version (issue #193): the content of kontenrahmen-skr03_nachtrag_7-2026-01-01.toml, valid for 2025 only
+# (the lists of 2026 mark none of these Konten as new or renamed in 2026, kb koerperschaftsteuer-erklaerung.md).
+#
+# Nachtrag to kontenrahmen-skr03 2025 (regelwerk/README.md, "Nachtrag"; #193 item 4): the twelve Konten of the
+# steuerliche Nebenleistungen, as kb jahresabschluss/koerperschaftsteuer-erklaerung.md ("Steuerliche Nebenleistungen:
+# Konten und Anlage GK Zeile 88") reads them from the publisher's list for 2026 (SKR03 pages 13, 17 and 23): Zinsen und
+# ähnliche Aufwendungen (GuV 13), sonstige betriebliche Aufwendungen (GuV 8), sonstige Zinsen und ähnliche
+# Erträge (GuV 11); never the Posten of the taxes. Labels are the project's own. Read by
+# decuma_erklaerung::ertrag_befehle::nebenleistungen_konten (Anlage GK Zeile 88, GewSt 1 A Zeile 50).
+art = "kontenrahmen"
+kennung = "skr03_nachtrag_7"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "2102"
+bezeichnung = "Steuerliche Nebenleistungen zur Gewerbesteuer, nicht abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7302"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2103"
+bezeichnung = "Säumniszuschläge zu betrieblichen Steuern, abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7303"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2104"
+bezeichnung = "Steuerliche Nebenleistungen zur Körperschaftsteuer, nicht abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7304"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2105"
+bezeichnung = "Nachzahlungszinsen nach § 233a AO, nicht abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7308"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2107"
+bezeichnung = "Nachzahlungszinsen nach § 233a AO, abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7305"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2108"
+bezeichnung = "Zinsen nach §§ 234 bis 237 AO, nicht abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7306"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2111"
+bezeichnung = "Zinsen nach §§ 234 bis 237 AO, abziehbar"
+klasse = 2
+art = "aufwand"
+posten = "GuV 13"
+position = "guv.13"
+norm = "§ 275 Abs. 2 Nr. 13 HGB"
+skr04 = "7311"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "4396"
+bezeichnung = "Verspätungszuschläge und Zwangsgelder, abziehbar"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6436"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "4397"
+bezeichnung = "Verspätungszuschläge und Zwangsgelder, nicht abziehbar"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+skr04 = "6437"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2657"
+bezeichnung = "Erstattungszinsen nach § 233a AO, steuerpflichtig"
+klasse = 2
+art = "ertrag"
+posten = "GuV 11"
+position = "guv.11"
+norm = "§ 275 Abs. 2 Nr. 11 HGB"
+skr04 = "7105"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2658"
+bezeichnung = "Erstattete Nachzahlungszinsen nach § 233a AO, steuerfrei"
+klasse = 2
+art = "ertrag"
+posten = "GuV 11"
+position = "guv.11"
+norm = "§ 275 Abs. 2 Nr. 11 HGB"
+skr04 = "7106"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "2653"
+bezeichnung = "Erstattete Nachzahlungszinsen zur Gewerbesteuer, steuerfrei"
+klasse = 2
+art = "ertrag"
+posten = "GuV 11"
+position = "guv.11"
+norm = "§ 275 Abs. 2 Nr. 11 HGB"
+skr04 = "7107"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27

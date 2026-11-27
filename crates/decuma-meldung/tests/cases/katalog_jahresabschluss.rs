@@ -1794,7 +1794,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         // with its Nachträge): the rows of the Meldung (from the given values, or from the schemes run
         // on them), their form lines and the sheet with the sums of shared lines.
         "ja-steuer-038" | "ja-steuer-039" | "ja-steuer-040" | "ja-steuer-043" | "ja-steuer-044" | "ja-steuer-045"
-        | "ja-steuer-046" => {
+        | "ja-steuer-046" | "ja-steuer-050" | "ja-steuer-051" => {
             use decuma_erklaerung::ertrag_befehle::{self as eb, Blattangaben};
             use decuma_erklaerung::ertragsteuer as est;
             use decuma_erklaerung::jahr_meldung::{self as jm, Zeile as MZeile};
@@ -1857,7 +1857,32 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         ..Default::default()
                     };
                     gew = eb::zeilen(&est::gewerbesteuer(&x, &rg).zeilen, sp);
-                    gew.extend(eb::gew_zusatzzeilen(&x, Betrag::ZERO, sp));
+                    gew.extend(eb::gew_zusatzzeilen(&x, sp));
+                } else if matches!(id, "ja-steuer-050" | "ja-steuer-051") {
+                    // § 9 Nr. 5 GewStG: the Höchstbeträge, the Kürzung of Zuwendungen plus Vortrag
+                    // and the Vortrag left; only the given values have lines.
+                    let x = est::GewEingaben {
+                        gewinn: wb("gewinn_zeile_39"),
+                        zuwendungen: wb("zuwendungen_des_jahres"),
+                        umsaetze: wb("umsaetze_und_loehne"),
+                        zuwendungsvortrag: wb("zuwendungsvortrag_vorjahr"),
+                        fehlbetrag: Some(Betrag::ZERO),
+                        ..Default::default()
+                    };
+                    let za = est::zuwendungsabzug(x.gewinn, x.umsaetze, x.zuwendungen + x.zuwendungsvortrag, &rg);
+                    let r = est::gewerbesteuer(&x, &rg);
+                    for (k, v) in [
+                        ("hoechstbetrag_20_prozent", za.hoechst_prozent),
+                        ("hoechstbetrag_4_promille", za.hoechst_promille),
+                        ("kuerzung_zuwendungen", r.kuerzung_zuwendungen),
+                        ("verbleibender_zuwendungsvortrag", r.verbleibender_zuwendungsvortrag),
+                    ] {
+                        if b(e, k) != Some(v) {
+                            diff.push(format!("{k}: engine {v}"));
+                        }
+                    }
+                    gew = eb::zeilen(&r.zeilen, sp);
+                    gew.extend(eb::gew_zusatzzeilen(&x, sp));
                 } else {
                     let x = est::Eingaben {
                         jahresueberschuss: wb("jahresueberschuss"),
@@ -1904,6 +1929,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         .get("einlage_bis_ende_wirtschaftsjahr_geleistet")
                         .and_then(Value::as_bool),
                     steuerbilanz_abweichend: false,
+                    einlagen_offen_abgesetzt: false,
                 };
                 fragen.extend(eb::formular(&z, "kst", &mut kst, &a));
                 fragen.extend(eb::formular(&z, "gewst", &mut gew, &a));
@@ -1962,6 +1988,159 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("questions {fragen:?}, expected {:?}", arr(e, "rueckfrage")));
             }
         }
+        // Anlage GK Zeile 88 from the Konten of the Nebenleistungen after the refunded
+        // Nachzahlungszinsen, in both Kontenrahmen; a negative balance is asked and has no line.
+        "ja-steuer-047" | "ja-steuer-048" => {
+            use decuma_erklaerung::ertrag_befehle::{self as eb, Blattangaben};
+            use decuma_erklaerung::ertragsteuer as est;
+            let rg = crate::katalog_jahreserklaerung::regeln(2025).ok_or("rule data of the schemes")?;
+            let linien = formularzeilen(r, 2025).ok_or("formularzeilen 2025")?;
+            let m = g.get("mandant").ok_or("mandant")?;
+            let leer = Value::Table(Default::default());
+            let w = g.get("werte").unwrap_or(&leer);
+            let rahmen: Vec<String> = match s(m, "kontenrahmen") {
+                Some(k) => vec![k.to_lowercase()],
+                None => vec!["skr04".into(), "skr03".into()],
+            };
+            let salden = arr(g, "salden");
+            let steuer = |skr04: &str| {
+                salden
+                    .iter()
+                    .find(|x| s(x, "skr04") == Some(skr04))
+                    .and_then(|x| b(x, "betrag"))
+            };
+            for kr in &rahmen {
+                let saldo = |n: &str| -> Betrag {
+                    salden
+                        .iter()
+                        .filter(|x| s(x, kr).or(s(x, "konto")) == Some(n))
+                        .filter_map(|x| b(x, "betrag"))
+                        .sum()
+                };
+                let x = est::Eingaben {
+                    jahresueberschuss: b(w, "jahresueberschuss").unwrap_or_default(),
+                    koerperschaftsteuer: steuer("7600").unwrap_or_default(),
+                    gewerbesteuer: steuer("7610").unwrap_or_default(),
+                    nebenleistungen: eb::nebenleistungen(kr, &saldo),
+                    verlustvortrag: Some(Betrag::ZERO),
+                    ..Default::default()
+                };
+                let sp = decuma_commands::Sprache::De;
+                let mut kst = eb::zeilen(&est::koerperschaftsteuer(&x, &rg).zeilen, sp);
+                let a = Blattangaben {
+                    nebenleistungen: Some(Betrag::ZERO),
+                    ..Default::default()
+                };
+                let fragen = eb::formular(&linien, "kst", &mut kst, &a);
+                let ist: Vec<(String, String)> = decuma_erklaerung::jahr_meldung::blatt(&kst)
+                    .into_iter()
+                    .filter_map(|z| Some((z.formularzeile?, z.wert)))
+                    .collect();
+                if ablehnung {
+                    let zeile = kst
+                        .iter()
+                        .find(|z| z.schluessel == "nebenleistungen_konten")
+                        .and_then(|z| z.wert);
+                    if fragen != ["nebenleistungen_negativ"]
+                        || ist.iter().any(|(l, _)| l == "Anlage GK, Zeile 88")
+                        || zeile != Some("-500.00".parse().unwrap())
+                    {
+                        diff.push(format!("{kr}: {fragen:?} {ist:?} row {zeile:?}"));
+                    }
+                    continue;
+                }
+                for z in arr(e.ok_or("erwartet")?, "zeilen") {
+                    let soll = (
+                        format!("{}, Zeile {}", s(z, "vordruck").unwrap_or_default(), z["zeile"]),
+                        s(z, "wert").unwrap_or_default().to_string(),
+                    );
+                    if !ist.contains(&soll) {
+                        diff.push(format!("{kr}: {soll:?} not in {ist:?}"));
+                    }
+                }
+                if !fragen.is_empty() {
+                    diff.push(format!("{kr}: questions {fragen:?}"));
+                }
+            }
+        }
+        // KSt 1 F Zeile 18: the nominal Stammkapital at the end of the previous year; uncalled
+        // Einlagen deducted openly leave Zeile 17 without a line and ask.
+        "ja-steuer-049" => {
+            use decuma_erklaerung::ertrag_befehle::{self as eb, Blattangaben, KstZusatz};
+            let m = g.get("mandant").ok_or("mandant")?;
+            let kr = s(m, "kontenrahmen").ok_or("kontenrahmen")?.to_lowercase();
+            let salden = arr(g, "salden_schluss_vorjahr");
+            let saldo = |n: &str| -> Betrag {
+                salden
+                    .iter()
+                    .filter(|x| s(x, "konto") == Some(n))
+                    .filter_map(|x| b(x, "betrag"))
+                    .sum()
+            };
+            let (nenn, offen) = eb::nennkapital(&kr, &saldo);
+            let eigen: Betrag = -salden.iter().filter_map(|x| b(x, "betrag")).sum::<Betrag>();
+            let sp = decuma_commands::Sprache::De;
+            let mut kst = eb::kst_zusatzzeilen(
+                &Default::default(),
+                &KstZusatz {
+                    eigenkapital: Some(eigen),
+                    nennkapital: Some(nenn),
+                    einlagen_offen: offen,
+                    ..Default::default()
+                },
+                sp,
+            );
+            let a = Blattangaben {
+                einlagen_offen_abgesetzt: offen > Betrag::ZERO,
+                ..Default::default()
+            };
+            eb::formular(
+                &formularzeilen(r, 2025).ok_or("formularzeilen 2025")?,
+                "kst",
+                &mut kst,
+                &a,
+            );
+            let linie = |k: &str| {
+                kst.iter()
+                    .find(|z| z.schluessel == k)
+                    .and_then(|z| z.formularzeile.clone())
+            };
+            let e = e.ok_or("erwartet")?;
+            let soll = &arr(e, "zeilen")[0];
+            if linie("nennkapital").as_deref() != Some("Anlage KSt 1 F, Zeile 18")
+                || b(soll, "wert") != Some(nenn)
+                || linie("eigenkapital").is_some()
+                || (offen > Betrag::ZERO) != !arr(e, "rueckfrage").is_empty()
+            {
+                diff.push(format!("nennkapital {nenn}, offen {offen}, rows {kst:?}"));
+            }
+        }
+        // A Kürzung that would raise a Fehlbetrag: Rückfrage, neither Kürzung nor tax (ja-steuer-052).
+        "ja-steuer-052" => {
+            use decuma_erklaerung::ertragsteuer as est;
+            let w = g.get("werte").ok_or("werte")?;
+            let wb = |k: &str| b(w, k).unwrap_or_default();
+            let rg = crate::katalog_jahreserklaerung::regeln(2025).ok_or("rule data of the schemes")?;
+            let x = est::GewEingaben {
+                gewinn: wb("gewinn_zeile_39"),
+                zuwendungen: wb("zuwendungen_des_jahres"),
+                umsaetze: wb("umsaetze_und_loehne"),
+                zuwendungsvortrag: wb("zuwendungsvortrag_vorjahr"),
+                fehlbetrag: Some(Betrag::ZERO),
+                hebesatz: Some(Betrag::from(400)),
+                ..Default::default()
+            };
+            let za = est::zuwendungsabzug(x.gewinn, x.umsaetze, x.zuwendungen + x.zuwendungsvortrag, &rg);
+            let r = est::gewerbesteuer(&x, &rg);
+            if !offen
+                || za.hoechst_promille != Betrag::from(4000)
+                || r.steuer.is_some()
+                || !r.kuerzung_zuwendungen.is_zero()
+                || !r.rueckfragen.iter().any(|q| q.schluessel == "zuwendungen_fehlbetrag")
+            {
+                diff.push(format!("engine {za:?} {:?} {:?}", r.steuer, r.rueckfragen));
+            }
+        }
         // Zeile 95 from the credits of the year on the Kapitalrücklage, without the Saldenvortrag; the
         // Nachschusskapital asks (kb koerperschaftsteuer-erklaerung.md, "Konten der Zeile 95").
         "ja-steuer-041" | "ja-steuer-042" => {
@@ -2014,6 +2193,159 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 });
                 if !nachschuss.is_zero() || soll != Some((zeile.unwrap_or_default(), Some(wert))) {
                     diff.push(format!("engine {wert} (Nachschuss {nachschuss}), expected {soll:?}"));
+                }
+            }
+        }
+        // KSt 1 F Zeilen 17 to 20 from the balances at the end of the previous year; none in the first
+        // Wirtschaftsjahr, and with a Leistung there neither Zeile 20 nor the end of the Einlagekonto
+        // (ja-steuer-056 to -058).
+        "ja-steuer-056" | "ja-steuer-057" | "ja-steuer-058" => {
+            use decuma_erklaerung::ertrag_befehle::{self as eb, KstZusatz};
+            let m = g.get("mandant").ok_or("mandant")?;
+            let kr = s(m, "kontenrahmen").ok_or("kontenrahmen")?.to_lowercase();
+            let p = plan(&kr);
+            let salden = arr(g, "salden_schluss_vorjahr");
+            // The result of the previous year stands in its GuV (a Posten without Konto).
+            let ek = (!salden.is_empty()).then(|| {
+                eb::eigenkapital_vorjahr(salden.iter().map(|x| {
+                    let pos = s(x, "konto")
+                        .and_then(|n| p.konten.get(n))
+                        .and_then(|k| k.position.as_deref());
+                    (
+                        pos.or(s(x, "posten").map(|_| "guv.17")),
+                        b(x, "betrag").unwrap_or_default(),
+                    )
+                }))
+            });
+            let saldo = |n: &str| -> Betrag {
+                salden
+                    .iter()
+                    .filter(|x| s(x, "konto") == Some(n))
+                    .filter_map(|x| b(x, "betrag"))
+                    .sum()
+            };
+            let (nenn, offen_einlagen) = eb::nennkapital(&kr, &saldo);
+            let leistung = !arr(g, "leistungen_im_wirtschaftsjahr").is_empty();
+            let z = KstZusatz {
+                eigenkapital: ek,
+                nennkapital: Some(nenn).filter(|n| !n.is_zero()),
+                einlagen_offen: offen_einlagen,
+                einlagekonto: Some(b(g, "einlagekonto_schluss_vorjahr").unwrap_or_default()),
+                leistung_erstes_jahr: ek.is_none() && leistung,
+                ..Default::default()
+            };
+            let mut kst = eb::kst_zusatzzeilen(&Default::default(), &z, decuma_commands::Sprache::De);
+            eb::formular(
+                &formularzeilen(r, 2025).ok_or("formularzeilen 2025")?,
+                "kst",
+                &mut kst,
+                &Default::default(),
+            );
+            let ist: Vec<(String, String)> = decuma_erklaerung::jahr_meldung::blatt(&kst)
+                .into_iter()
+                .filter_map(|z| Some((z.formularzeile?, z.wert)))
+                .collect();
+            let zeilen_17_20 = |(l, _): &&(String, String)| {
+                ["17", "18", "19", "20"]
+                    .iter()
+                    .any(|n| l == &format!("Anlage KSt 1 F, Zeile {n}"))
+            };
+            if ablehnung {
+                if !z.leistung_erstes_jahr || kst.iter().any(|z| z.schluessel == "einlagekonto_endbestand") {
+                    diff.push(format!("no question for the Leistung: {kst:?}"));
+                }
+            } else if let Some(e) = e.filter(|e| e.get("zeilen").is_some()) {
+                for x in arr(e, "zeilen") {
+                    let soll = (
+                        format!("{}, Zeile {}", s(x, "vordruck").unwrap_or_default(), x["zeile"]),
+                        s(x, "wert").unwrap_or_default().to_string(),
+                    );
+                    if !ist.contains(&soll) {
+                        diff.push(format!("{soll:?} not in {ist:?}"));
+                    }
+                }
+            } else if ist.iter().any(|x| zeilen_17_20(&x)) {
+                diff.push(format!("first year with lines 17 to 20: {ist:?}"));
+            }
+        }
+        // GewSt 1 A Zeile 50: interest of §§ 233a to 237 AO counts, the deductible Säumniszuschläge
+        // not; a Rückfrage only when they lift the Finanzierungsanteile over the Freibetrag
+        // (ja-steuer-059, -060).
+        "ja-steuer-059" | "ja-steuer-060" => {
+            use decuma_erklaerung::ertrag_befehle as eb;
+            use decuma_erklaerung::ertragsteuer as est;
+            let rg = crate::katalog_jahreserklaerung::regeln(2025).ok_or("rule data of the schemes")?;
+            let linien = formularzeilen(r, 2025).ok_or("formularzeilen 2025")?;
+            let m = g.get("mandant").ok_or("mandant")?;
+            let rahmen: Vec<String> = match s(m, "kontenrahmen") {
+                Some(k) => vec![k.to_lowercase()],
+                None => vec!["skr04".into(), "skr03".into()],
+            };
+            let salden = arr(g, "salden");
+            for kr in &rahmen {
+                let saldo = |n: &str| -> Betrag {
+                    salden
+                        .iter()
+                        .filter(|x| s(x, kr).or(s(x, "konto")) == Some(n))
+                        .filter_map(|x| b(x, "betrag"))
+                        .sum()
+                };
+                // A Konto outside the rule data takes the position of its range (an own Konto).
+                let p = plan(kr);
+                let position = |n: &str| {
+                    p.konten.get(n).and_then(|k| k.position.clone()).or_else(|| {
+                        decuma_buchhaltung::regeln::position_der_nummer(&p.gliederung, kr, n)
+                            .map(|x| x.schluessel.clone())
+                    })
+                };
+                let je_konto: BTreeMap<String, Betrag> = salden
+                    .iter()
+                    .filter_map(|x| {
+                        Some((
+                            s(x, kr).or(s(x, "konto"))?.to_string(),
+                            saldo(s(x, kr).or(s(x, "konto"))?),
+                        ))
+                    })
+                    .collect();
+                let (zinsen, saeumnis) = eb::zinsen_und_saeumniszuschlaege(kr, &je_konto, &position);
+                let x = est::GewEingaben {
+                    finanzierungsentgelte: decuma_abschluss::steuern::Finanzierungsentgelte {
+                        zinsen,
+                        ..Default::default()
+                    },
+                    saeumniszuschlaege: saeumnis,
+                    fehlbetrag: Some(Betrag::ZERO),
+                    hebesatz: Some(Betrag::from(400)),
+                    ..Default::default()
+                };
+                let gew = est::gewerbesteuer(&x, &rg);
+                let gefragt = gew.rueckfragen.iter().any(|q| q.schluessel == "saeumniszuschlaege");
+                let mut z = eb::gew_zusatzzeilen(&x, decuma_commands::Sprache::De);
+                if gefragt {
+                    z.retain(|z| z.schluessel != "entgelte_fuer_schulden");
+                }
+                eb::formular(&linien, "gewst", &mut z, &Default::default());
+                let ist: Vec<(String, String)> = decuma_erklaerung::jahr_meldung::blatt(&z)
+                    .into_iter()
+                    .filter_map(|z| Some((z.formularzeile?, z.wert)))
+                    .collect();
+                if ablehnung {
+                    if !gefragt || ist.iter().any(|(l, _)| l == "GewSt 1 A, Zeile 50") {
+                        diff.push(format!("{kr}: no question {:?} {ist:?}", gew.rueckfragen));
+                    }
+                    continue;
+                }
+                for y in arr(e.ok_or("erwartet")?, "zeilen") {
+                    let soll = (
+                        format!("{}, Zeile {}", s(y, "vordruck").unwrap_or_default(), y["zeile"]),
+                        s(y, "wert").unwrap_or_default().to_string(),
+                    );
+                    if !ist.contains(&soll) {
+                        diff.push(format!("{kr}: {soll:?} not in {ist:?}"));
+                    }
+                }
+                if gefragt {
+                    diff.push(format!("{kr}: question {:?}", gew.rueckfragen));
                 }
             }
         }
@@ -2102,6 +2434,39 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             if ergebnis != Betrag::new(4219401, 2) {
                 diff.push(format!("result {ergebnis}"));
+            }
+        }
+        // The Konten of the steuerliche Nebenleistungen: paired between the charts, each in its GuV
+        // Posten, never in the Posten of the taxes (ja-bilanz-029).
+        "ja-bilanz-029" => {
+            let e = e.ok_or("erwartet")?;
+            let (p03, p04) = (plan("skr03"), plan("skr04"));
+            for (k03, k04) in e.get("paare").and_then(Value::as_table).ok_or("paare")? {
+                let k04 = k04.as_str().unwrap_or_default();
+                if skr03(r, k04).as_deref() != Some(k03.as_str()) {
+                    diff.push(format!("{k03} is not the SKR03 pair of {k04}"));
+                }
+            }
+            for (kr, p) in [("skr03", &p03), ("skr04", &p04)] {
+                let mut je_posten: BTreeMap<String, Betrag> = BTreeMap::new();
+                for x in arr(g, "salden") {
+                    let n = s(x, kr).ok_or(kr)?;
+                    let pos = p.konten.get(n).and_then(|k| k.position.clone()).unwrap_or_default();
+                    *je_posten.entry(pos).or_default() += b(x, "saldo").unwrap_or_default();
+                }
+                for x in arr(e, "ausweis_beide_kontenrahmen") {
+                    let nr = s(x, "posten")
+                        .and_then(|t| t.strip_prefix("GuV "))
+                        .and_then(|t| t.split('.').next())
+                        .ok_or("posten")?;
+                    let ist = je_posten.get(&format!("guv.{nr}")).copied().unwrap_or_default().abs();
+                    if Some(ist) != b(x, "betrag_aus_diesen_konten") {
+                        diff.push(format!("{kr}: GuV {nr} {ist}"));
+                    }
+                }
+                if je_posten.keys().any(|k| k == "guv.14" || k == "guv.16") {
+                    diff.push(format!("{kr}: a balance in the Posten of the taxes {je_posten:?}"));
+                }
             }
         }
         id if id.starts_with("ja-bilanz-") => {
@@ -3955,6 +4320,13 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
             "abschluss.formularzeilen.gewst.umsaetze_und_loehne",
             "abschluss.formularzeilen.gewst.fehlbetrag_vorjahr",
         ],
+        "ja-steuer-050" => &["abschluss.formularzeilen.gewst.zuwendungsvortrag"],
+        "ja-steuer-047" => &["abschluss.formularzeilen.kst.nebenleistungen"],
+        "ja-steuer-056" => &[
+            "abschluss.formularzeilen.kst.einlagekonto_vorjahr",
+            "abschluss.formularzeilen.kst.ausschuettbarer_gewinn",
+        ],
+        "ja-steuer-049" => &["abschluss.formularzeilen.kst.nennkapital"],
         "ja-steuer-005" => &["abschluss.ertragsteuern.koerperschaftsteuer"],
         "ja-steuer-006" => &["abschluss.ertragsteuern.solidaritaetszuschlag"],
         "ja-steuer-011" => &["abschluss.ertragsteuern.mindesthebesatz"],

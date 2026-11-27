@@ -284,14 +284,14 @@ erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "300000.00" 
 
 [[fall]]
 id = "ja-steuer-041"
-quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (Konten der Zeile 95)"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“ (Konten der Zeile 95)"
 norm = "§ 27 Abs. 1 Satz 1 KStG; § 272 Abs. 2 HGB; Anleitung zur Körperschaftsteuererklärung 2025, Anlage KSt 1 F Zeile 95; Kontenrahmenliste SKR03 2026 Seite 3"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR03" }, buchungen = [{ soll = "9000", haben = "0840", betrag = "5000.00", text = "Saldenvortrag" }, { soll = "1200", haben = "0840", betrag = "8000.00", text = "Zuzahlung des Gesellschafters in die Kapitalrücklage" }, { soll = "1200", haben = "0841", betrag = "2000.00", text = "Aufgeld bei Kapitalerhöhung" }, { soll = "1200", haben = "0800", betrag = "25000.00", text = "Nennbetrag der Kapitalerhöhung" }] }
 erwartet = { zeilen = [{ vordruck = "Anlage KSt 1 F", zeile = 95, wert = "10000.00" }] }
 
 [[fall]]
 id = "ja-steuer-042"
-quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (Konten der Zeile 95)"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“ (Konten der Zeile 95)"
 norm = "§ 27 Abs. 1 Satz 1 KStG; § 42 Abs. 2 GmbHG; Kontenrahmenliste SKR03 2026 Seite 3 (0845, Gegenkonto 0839)"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR03" }, buchungen = [{ soll = "0839", haben = "0845", betrag = "3000.00", text = "Nachschuss eingefordert" }] }
@@ -323,3 +323,80 @@ quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Vordru
 norm = "Mein ELSTER, leerer Vordruck 2025 GewSt 1 A Zeilen 39, 50, 53, 55, 87, 92d, 94, 148, abgerufen 27.11.2026; Anleitung zur Gewerbesteuererklärung 2025 (Entgelte für Schulden „in voller Höhe“); § 9 Nr. 1 Satz 1 GewStG in der ab 2025 geltenden Fassung"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", sonderfaelle = "keine" }, werte = { gewinn = "48500.00", zinsaufwand = "12000.00", miete_bewegliche_wirtschaftsgueter = "6000.00", miete_unbewegliche_wirtschaftsgueter = "24000.00", grundsteuer_als_betriebsausgabe = "600.00", zuwendungen = "3000.00", umsaetze_und_loehne = "400000.00", fehlbetrag_vorjahr = "2000.00" } }
 erwartet = { zeilen = [{ vordruck = "GewSt 1 A", zeile = 39, wert = "48500.00" }, { vordruck = "GewSt 1 A", zeile = 50, wert = "12000.00" }, { vordruck = "GewSt 1 A", zeile = 87, wert = "600.00" }, { vordruck = "GewSt 1 A", zeile = "92d", wert = "3000.00" }, { vordruck = "GewSt 1 A", zeile = 94, wert = "400000.00" }, { vordruck = "GewSt 1 A", zeile = 148, wert = "2000.00" }], ohne_zeile = ["miete_bewegliche_wirtschaftsgueter", "miete_unbewegliche_wirtschaftsgueter", "hinzurechnung_8_nr_1", "kuerzung_zuwendungen", "gewerbeertrag", "steuermessbetrag", "gewerbesteuer"] }
+
+[[fall]]
+id = "ja-steuer-047"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliche Nebenleistungen: Konten und Anlage GK Zeile 88“"
+norm = "§ 10 Nr. 2 KStG; § 4 Abs. 5b EStG; § 3 Abs. 4 AO; R 10.1 Abs. 2 KStR 2022, H 10.1 KStH; Anleitung zur Körperschaftsteuererklärung 2025, Anlage GK Zeile 88; Kontenrahmenlisten 2026 SKR03 Seiten 13, 17, 23, SKR04 Seiten 23, 26, 27"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "50000.00" }, salden = [{ skr04 = "7600", skr03 = "2200", betrag = "8000.00", text = "Körperschaftsteuer-Vorauszahlungen" }, { skr04 = "7610", skr03 = "4320", betrag = "6000.00", text = "Gewerbesteuer-Vorauszahlungen" }, { skr04 = "7304", skr03 = "2104", betrag = "120.00", text = "Säumniszuschlag zur Körperschaftsteuer" }, { skr04 = "7302", skr03 = "2102", betrag = "60.00", text = "Säumniszuschlag zur Gewerbesteuer" }, { skr04 = "7308", skr03 = "2105", betrag = "1800.00", text = "Nachzahlungszinsen § 233a AO zur Körperschaftsteuer 2023" }, { skr04 = "6437", skr03 = "4397", betrag = "500.00", text = "Verspätungszuschlag zur Körperschaftsteuererklärung 2023" }, { skr04 = "7303", skr03 = "2103", betrag = "40.00", text = "Säumniszuschlag zur Umsatzsteuer" }, { skr04 = "7305", skr03 = "2107", betrag = "300.00", text = "Nachzahlungszinsen § 233a AO zur Umsatzsteuer 2023" }, { skr04 = "6436", skr03 = "4396", betrag = "200.00", text = "Verspätungszuschlag zur Umsatzsteuererklärung 2023" }, { skr04 = "7105", skr03 = "2657", betrag = "-900.00", text = "Erstattungszinsen § 233a AO zur Körperschaftsteuer 2022 (Haben)" }, { skr04 = "7106", skr03 = "2658", betrag = "-250.00", text = "Herabsetzung der Nachzahlungszinsen zur Körperschaftsteuer 2021 (Haben)" }] }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "50000.00" }, { vordruck = "Anlage GK", zeile = 81, wert = "8000.00" }, { vordruck = "Anlage GK", zeile = 84, wert = "6000.00" }, { vordruck = "Anlage GK", zeile = 88, wert = "2230.00" }], nicht_hinzugerechnet = ["7303 / 2103", "7305 / 2107", "6436 / 4396", "7105 / 2657"] }
+
+[[fall]]
+id = "ja-steuer-048"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliche Nebenleistungen: Konten und Anlage GK Zeile 88“ und Offene Punkte"
+norm = "R 10.1 Abs. 2 Satz 3 KStR 2022; Anleitung zur Körperschaftsteuererklärung 2025, Anlage GK Zeilen 81 und 88"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR04" }, salden = [{ konto = "7304", betrag = "100.00", text = "Säumniszuschlag zur Körperschaftsteuer" }, { konto = "7106", betrag = "-600.00", text = "Herabsetzung der Nachzahlungszinsen zur Körperschaftsteuer 2022 (Haben)" }] }
+
+[[fall]]
+id = "ja-steuer-049"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliches Einlagekonto, § 27 KStG“ (Nennkapital in Anlage KSt 1 F Zeile 18 bei ausstehenden Einlagen) und Offene Punkte"
+norm = "§ 27 Abs. 1 Satz 5 KStG; § 272 Abs. 1 HGB; BMF vom 04.06.2003, BStBl I S. 366, Rn. 15, 19, 20; Anleitung zur Körperschaftsteuererklärung 2025, Anlage KSt 1 F Zeile 18; Kontenrahmenliste SKR04 2026 Seiten 4 und 9"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR04", stammkapital_laut_handelsregister = "25000.00" }, salden_schluss_vorjahr = [{ konto = "2900", betrag = "-25000.00", text = "Gezeichnetes Kapital (Haben)" }, { konto = "2910", betrag = "10000.00", text = "Nicht eingeforderte ausstehende Einlagen, offen abgesetzt (Soll)" }, { konto = "1298", betrag = "2500.00", text = "Eingeforderte, noch nicht gezahlte Einlagen (Forderung)" }, { konto = "2970", betrag = "-8000.00", text = "Gewinnvortrag (Haben)" }], einlagekonto_schluss_vorjahr = "0.00" }
+erwartet = { zeilen = [{ vordruck = "Anlage KSt 1 F", zeile = 18, wert = "25000.00" }], ohne_zeile = ["eigenkapital_laut_steuerbilanz", "ausschuettbarer_gewinn"], rueckfrage = ["Das Stammkapital ist zu 10.000,00 Euro nicht eingefordert und in der Bilanz offen abgesetzt. Welches Eigenkapital laut Steuerbilanz gilt für die Feststellung?"] }
+
+[[fall]]
+id = "ja-steuer-050"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Zuwendungen und Zuwendungsvortrag, § 9 Nr. 5 GewStG“"
+norm = "§ 9 Nr. 5 Sätze 1, 8 und 13 GewStG; § 10d Abs. 4 EStG; Mein ELSTER, leerer Vordruck 2025 GewSt 1 A Zeilen 39, 92d, 94, 150"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { gewinn_zeile_39 = "100000.00", zuwendungen_des_jahres = "5000.00", umsaetze_und_loehne = "500000.00", zuwendungsvortrag_vorjahr = "30000.00" } }
+erwartet = { hoechstbetrag_20_prozent = "20000.00", hoechstbetrag_4_promille = "2000.00", kuerzung_zuwendungen = "20000.00", verbleibender_zuwendungsvortrag = "15000.00", zeilen = [{ vordruck = "GewSt 1 A", zeile = 39, wert = "100000.00" }, { vordruck = "GewSt 1 A", zeile = "92d", wert = "5000.00" }, { vordruck = "GewSt 1 A", zeile = 94, wert = "500000.00" }, { vordruck = "GewSt 1 A", zeile = 150, wert = "30000.00" }], ohne_zeile = ["kuerzung_zuwendungen", "verbleibender_zuwendungsvortrag"] }
+
+[[fall]]
+id = "ja-steuer-051"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Zuwendungen und Zuwendungsvortrag, § 9 Nr. 5 GewStG“"
+norm = "§ 9 Nr. 5 Sätze 1, 8 und 13 GewStG"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { gewinn_zeile_39 = "10000.00", zuwendungen_des_jahres = "1000.00", umsaetze_und_loehne = "2000000.00", zuwendungsvortrag_vorjahr = "4000.00" } }
+erwartet = { hoechstbetrag_20_prozent = "2000.00", hoechstbetrag_4_promille = "8000.00", kuerzung_zuwendungen = "5000.00", verbleibender_zuwendungsvortrag = "0.00" }
+
+[[fall]]
+id = "ja-steuer-052"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Zuwendungen und Zuwendungsvortrag, § 9 Nr. 5 GewStG“ und Offene Punkte"
+norm = "§ 9 Nr. 5 Sätze 1 und 8 GewStG; § 10a GewStG; H 9 KStH (nur Körperschaftsteuer)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { gewinn_zeile_39 = "-20000.00", zuwendungen_des_jahres = "0.00", umsaetze_und_loehne = "1000000.00", zuwendungsvortrag_vorjahr = "6000.00" } }
+
+[[fall]]
+id = "ja-steuer-056"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliches Einlagekonto, § 27 KStG“ (Stichtag der Zeilen 17 bis 20)"
+norm = "§ 27 Abs. 1 Satz 3 und 5 KStG; BMF vom 04.06.2003, BStBl I S. 366, Rn. 14, 15, 21; § 252 Abs. 1 Nr. 1 HGB"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR04", gegruendet = "2019-05-02", abweichung_steuerbilanz = false }, salden_schluss_vorjahr = [{ konto = "2900", betrag = "-25000.00", text = "Gezeichnetes Kapital (Haben)" }, { konto = "2920", betrag = "-5000.00", text = "Kapitalrücklage (Haben)" }, { konto = "2970", betrag = "-12000.00", text = "Gewinnvortrag (Haben)" }, { posten = "Jahresüberschuss 2024", betrag = "-10000.00", text = "Passiva A. V. der Schlussbilanz 2024 (Haben)" }], einlagekonto_schluss_vorjahr = "5000.00", jahr_der_erklaerung = { jahresueberschuss = "20000.00", einlage_kapitalruecklage = "3000.00", gewinnausschuettung = "6000.00" } }
+erwartet = { zeilen = [{ vordruck = "Anlage KSt 1 F", zeile = 17, wert = "52000.00" }, { vordruck = "Anlage KSt 1 F", zeile = 18, wert = "25000.00" }, { vordruck = "Anlage KSt 1 F", zeile = 19, wert = "5000.00" }, { vordruck = "Anlage KSt 1 F", zeile = 20, wert = "22000.00" }] }
+
+[[fall]]
+id = "ja-steuer-057"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliches Einlagekonto, § 27 KStG“ (Stichtag der Zeilen 17 bis 20, erstes Wirtschaftsjahr)"
+norm = "§ 27 Abs. 1 Satz 3 und 5, Abs. 2 Satz 4 KStG; BMF vom 04.06.2003 Rn. 15"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR04", gegruendet = "2025-03-01" }, salden_schluss_wirtschaftsjahr = [{ konto = "2900", betrag = "-25000.00", text = "Gezeichnetes Kapital (Haben)" }, { posten = "Jahresüberschuss 2025", betrag = "-4000.00", text = "Passiva A. V. (Haben)" }], leistungen_im_wirtschaftsjahr = "0.00" }
+erwartet = { ohne_wert = [{ vordruck = "Anlage KSt 1 F", zeile = 17 }, { vordruck = "Anlage KSt 1 F", zeile = 18 }, { vordruck = "Anlage KSt 1 F", zeile = 19 }, { vordruck = "Anlage KSt 1 F", zeile = 20 }] }
+
+[[fall]]
+id = "ja-steuer-058"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Steuerliches Einlagekonto, § 27 KStG“ (erstes Wirtschaftsjahr)"
+norm = "§ 27 Abs. 1 Satz 3 bis 5 KStG; BMF vom 04.06.2003 Rn. 15; § 8 Abs. 3 Satz 2 KStG"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR04", gegruendet = "2025-03-01" }, einlagen_im_wirtschaftsjahr = { kapitalruecklage = "10000.00" }, leistungen_im_wirtschaftsjahr = [{ art = "verdeckte Gewinnausschüttung", betrag = "1500.00" }] }
+
+[[fall]]
+id = "ja-steuer-059"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Steuerliche Nebenleistungen in Zeile 50 (Entgelte für Schulden)“"
+norm = "§ 8 Nr. 1 Buchst. a GewStG; R 8.1 Abs. 1 GewStR; gleich lautende Ländererlasse vom 02.07.2012 Rdnr. 24a; AEAO zu § 240; § 4 Abs. 5b EStG; Mein ELSTER, Vordruck 2025 GewSt 1 A Zeile 50"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, salden = [{ skr04 = "7300", skr03 = "2100", betrag = "12000.00", text = "Zinsen für ein Bankdarlehen" }, { skr04 = "7305", skr03 = "2107", betrag = "300.00", text = "Nachzahlungszinsen § 233a AO zur Umsatzsteuer 2023" }, { skr04 = "7311", skr03 = "2111", betrag = "150.00", text = "Stundungszinsen § 234 AO zur Lohnsteuer" }, { skr04 = "7303", skr03 = "2103", betrag = "40.00", text = "Säumniszuschlag zur Umsatzsteuer" }, { skr04 = "6436", skr03 = "4396", betrag = "200.00", text = "Verspätungszuschlag zur Umsatzsteuererklärung 2023" }, { skr04 = "7304", skr03 = "2104", betrag = "120.00", text = "Säumniszuschlag zur Körperschaftsteuer" }, { skr04 = "7308", skr03 = "2105", betrag = "1800.00", text = "Nachzahlungszinsen § 233a AO zur Körperschaftsteuer 2023" }] }
+erwartet = { zeilen = [{ vordruck = "GewSt 1 A", zeile = 50, wert = "12450.00" }], nicht_in_zeile_50 = ["7303 / 2103", "6436 / 4396", "7304 / 2104", "7308 / 2105"], rueckfrage = [] }
+
+[[fall]]
+id = "ja-steuer-060"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Steuerliche Nebenleistungen in Zeile 50 (Entgelte für Schulden)“ (Schutzregel) und Offene Punkte"
+norm = "§ 8 Nr. 1 GewStG (Freibetrag 200.000 Euro); R 8.1 Abs. 1 GewStR; AEAO zu § 240"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR04" }, salden = [{ konto = "7300", betrag = "199000.00", text = "Zinsen für Darlehen" }, { konto = "7303", betrag = "2500.00", text = "Säumniszuschläge zur Umsatzsteuer" }], weitere_finanzierungsanteile = "0.00" }

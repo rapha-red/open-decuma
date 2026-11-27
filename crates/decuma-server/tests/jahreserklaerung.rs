@@ -757,7 +757,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     }
 
     // 2025 (D-286): not refused as a year. The scheme answers 200 and waits for a Jahresabschluss
-    // that Decuma cannot set up (its rule data starts 2026: a neutral conflict with the opening values as next step; 2033 is not loaded); a return
+    // that Decuma cannot set up for 2024 (its rule data starts 2025: a neutral conflict with the opening values as next step; 2033 is not loaded); a return
     // filed elsewhere is recorded with its values.
     let (s, r) = i
         .query(&t, &m, "gewerbesteuererklaerung.get", json!({ "year": 2025 }))
@@ -767,7 +767,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         (200, Some("wartet_auf_jahresabschluss")),
         "{r}"
     );
-    for (jahr, text) in [(2025, "führt die Bücher ab 2026"), (2033, "nicht geladen")] {
+    for (jahr, text) in [(2024, "führt die Bücher ab 2025"), (2033, "nicht geladen")] {
         let (s, r) = i.query(&t, &m, "jahresabschluss.get", json!({ "year": jahr })).await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
         assert!(r["detail"].as_str().is_some_and(|m| m.contains(text)), "{jahr}: {r}");
@@ -1277,4 +1277,269 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
     let (l, w) = jahr(g).await;
     assert_eq!(l.len(), 2, "{l:?}");
     assert!(!w.contains("annual_return_question"), "{w}");
+}
+
+/// WJ 2025 (#193): a GmbH founded 2025 closes its 2025 year (the 2025 rule data of Kontenrahmen,
+/// Gliederung and Jahresabschluss) and its Körperschaftsteuererklärung 2025 shows the lines of the
+/// 2025 forms; the Gewerbesteuer starts at GewSt 1 A Zeile 39.
+#[tokio::test]
+async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.konto("inhaberin@example.org").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
+            "kleinunternehmer": false, "wirtschaftsjahr_beginn_monat": 1, "finanzamt_land": "NW" }),
+    )
+    .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
+    for (tag, text, soll, haben, betrag) in [
+        ("2025-01-02", "Einzahlung Stammkapital", "1800", "2900", "25000.00"),
+        ("2025-06-30", "Beratungsleistungen", "1800", "4400", "80000.00"),
+        ("2025-07-01", "Büromiete", "6310", "1800", "12000.00"),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": tag, "text": text, "rows": [
+                { "konto": soll, "seite": "soll", "amount": betrag },
+                { "konto": haben, "seite": "haben", "amount": betrag } ],
+                "eigenbeleg": { "rationale": "Synthetischer Beleg", "empfaenger": "Muster GmbH", "zweck": text } }),
+        )
+        .await;
+    }
+    let jahr = json!({ "year": 2025 });
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
+        ("hebesatz", json!({ "prozent": "400" })),
+        ("haftungsverhaeltnisse", json!({ "keine": true })),
+        ("vorschuesse_geschaeftsfuehrer", json!({ "keine": true })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "closing.set_input",
+            json!({ "year": 2025, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.adopt", jahr.clone()).await;
+    for s in [
+        "rueckstellung_abschlusskosten",
+        "gewerbesteuer",
+        "koerperschaftsteuer",
+        "solidaritaetszuschlag",
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2025, "schluessel": s }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "jahresabschluss.prepare", jahr.clone()).await;
+
+    let (s, k) = i.query(&t, &m, "koerperschaftsteuererklaerung.get", jahr.clone()).await;
+    assert_eq!(s, 200, "{k}");
+    let linie = |x: &Value, k: &str| -> Option<String> {
+        x["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .and_then(|z| z["formularzeile"].as_str().map(str::to_owned))
+    };
+    assert_eq!(
+        linie(&k, "jahresueberschuss").as_deref(),
+        Some("Anlage GK, Zeile 11"),
+        "{k}"
+    );
+    assert_eq!(
+        linie(&k, "summe_der_einkuenfte").as_deref(),
+        Some("Anlage GK, Zeile 300; Anlage ZVE, Zeile 2; Anlage ZVE, Zeile 32"),
+        "{k}"
+    );
+    let (s, g) = i.query(&t, &m, "gewerbesteuererklaerung.get", jahr).await;
+    assert_eq!(s, 200, "{g}");
+    assert_eq!(linie(&g, "gewinn").as_deref(), Some("GewSt 1 A, Zeile 39"), "{g}");
+}
+
+/// #193 item 1 (catalog ustva-2025-001, -005): Buchungen of 2025 with Steuerschlüssel book (the 2025
+/// version of the keys) and the Voranmeldung of a 2025 month computes (the 2025 Formulardefinition);
+/// a period before 2025 is refused with Mein ELSTER as the next step.
+#[tokio::test]
+async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.konto("inhaberin@example.org").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2024-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
+            "kleinunternehmer": false, "wirtschaftsjahr_beginn_monat": 1, "finanzamt_land": "NW" }),
+    )
+    .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Lizenz\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": beleg["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Lieferant", "belegdatum": "2025-03-03",
+            "leistungsdatum": "2025-03-03", "rechnungsnummer": "SL-1", "rechnung_erhalten_am": "2025-03-03", "rows": [] } }),
+    )
+    .await;
+    for (tag, text, soll, haben, betrag, schluessel, konto) in [
+        ("2025-03-14", "Beratung", "1200", "4400", "1190.00", "UST_19", "haben"),
+        ("2025-03-20", "Lieferung", "1200", "4300", "535.00", "UST_7", "haben"),
+        (
+            "2025-03-03",
+            "Software-Lizenz",
+            "6300",
+            "3300",
+            "1190.00",
+            "VST_19",
+            "soll",
+        ),
+    ] {
+        let (netto, brutto) = (if schluessel == "UST_7" { "500.00" } else { "1000.00" }, betrag);
+        let rows = if konto == "haben" {
+            json!([{ "konto": soll, "seite": "soll", "amount": brutto },
+                   { "konto": haben, "seite": "haben", "amount": netto, "steuerschluessel": schluessel }])
+        } else {
+            json!([{ "konto": soll, "seite": "soll", "amount": netto, "steuerschluessel": schluessel },
+                   { "konto": haben, "seite": "haben", "amount": brutto }])
+        };
+        let mut p = json!({ "date": tag, "leistungsdatum": tag, "text": text, "rows": rows });
+        if konto == "soll" {
+            (p["belege"], p["rechnung_erhalten_am"]) = (json!([beleg["beleg_id"]]), json!(tag));
+        } else {
+            p["eigenbeleg"] = json!({ "rationale": "Synthetischer Beleg", "empfaenger": "Muster GmbH", "zweck": text });
+        }
+        i.ok(&t, &m, "buchung.post", p).await;
+    }
+    let (s, f) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2025-03" }))
+        .await;
+    assert_eq!(s, 200, "{f}");
+    let kz = |k: &str| {
+        f["kennzahlen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["schluessel"] == k)
+            .map(|w| w["gemeldet"].as_str().unwrap_or_default().to_owned())
+    };
+    assert_eq!(
+        ["81", "86", "66", "83"].map(kz),
+        [
+            Some("1000".into()),
+            Some("500".into()),
+            Some("190.00".into()),
+            Some("35.00".into())
+        ],
+        "{f}"
+    );
+    // ustva-2025-003 and -002: a restaurant Beleg of 2025 with 7 percent for Speisen is a Rückfrage;
+    // at 19 percent on both items the full Vorsteuer counts in Kennzahl 66.
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Bewirtung\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let bw = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    let essen = |speisen: &str| {
+        json!({ "beleg_id": bw["beleg_id"], "paid": "bank", "bewirtung": { "anlass": "Projektbesprechung", "teilnehmer": ["Erika Muster", "Max Beispiel"] },
+            "belegdaten": { "belegart": "kleinbetragsrechnung", "aussteller": "Muster Gasthaus", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+            "leistung": "Speisen und Getränke laut Bon", "belegdatum": "2025-06-12", "leistungsdatum": "2025-06-12", "rechnung_erhalten_am": "2025-06-12",
+            "rows": [{ "category": "bewirtung", "netto": "100.00", "steuersatz": speisen }, { "category": "bewirtung", "netto": "30.00", "steuersatz": "19" }] } })
+    };
+    let (s, r) = i.cmd(&t, &m, "buchung.record", essen("7")).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(
+        r["detail"]
+            .as_str()
+            .unwrap()
+            .contains("vor dem 01.01.2026 gilt 19 Prozent"),
+        "{r}"
+    );
+    i.ok(&t, &m, "buchung.record", essen("19")).await;
+    let (_, f) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2025-06" }))
+        .await;
+    let kz66 = f["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == "66")
+        .cloned();
+    assert_eq!(kz66.map(|w| w["gemeldet"].clone()), Some(json!("24.70")), "{f}");
+    // ustva-2025-005: December 2024 has no rule data; the refusal names Mein ELSTER.
+    let (s, f) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2024-12" }))
+        .await;
+    assert_ne!(s, 200, "{f}");
+    assert!(f.to_string().contains("Mein ELSTER"), "{f}");
 }

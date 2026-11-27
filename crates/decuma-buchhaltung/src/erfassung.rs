@@ -730,6 +730,17 @@ pub(crate) async fn erfassen(
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
+                if let Some(frage) = k.rueckfrage_je_satz.get(&satz_text(Some(satz))) {
+                    return validation(
+                        format!(
+                            "line {n}: Kategorie {kname} books no rate {} on this day; the Beleg is asked about, no proposal",
+                            satz_text(Some(satz))
+                        ),
+                        format!("Zeile {n}: {frage}"),
+                    )
+                    .next("Answer what the Beleg covers or attach a corrected Beleg, then capture it again.")
+                    .next_de("Kläre, was der Beleg umfasst, oder lege einen berichtigten Beleg bei; dann erfasse ihn erneut.");
+                }
                 let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
                 validation(
                     format!(

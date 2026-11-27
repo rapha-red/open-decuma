@@ -3014,6 +3014,32 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // WJ 2025 after 26.05.2026: 6.8 and 6.9 allowed, 6.9 proposed; the file is written in the one
+        // version with a mapping (6.9), which must be allowed; the Kontennachweis is always written.
+        "ja-ebilanz-045" => {
+            let w = &g["wirtschaftsjahr"];
+            let (ok, vorschlag) = eb::versionen(
+                &versionen,
+                tag(w, "beginn").unwrap(),
+                tag(w, "ende").unwrap(),
+                tag(w, "erzeugt_am").unwrap(),
+            );
+            let z: Vec<&str> = arr(e, "zulaessig").iter().filter_map(Value::as_str).collect();
+            let datei = decuma_erklaerung::ebilanz_xbrl::VERSION;
+            if ok != z || vorschlag.as_deref() != s(e, "vorschlag") || !ok.iter().any(|v| v == datei) {
+                diff.push(format!("{ok:?} {vorschlag:?}, file {datei}"));
+            }
+            let l = eb::lauf(
+                &[saldo("1800", Betrag::from(100), None)],
+                &zuordnung,
+                &flach(&zuordnung, &auffang),
+                eb::Vorzeichen::Position,
+            )
+            .map_err(|x| format!("{x:?}"))?;
+            if s(e, "kontennachweis") == Some("Pflicht") && l.kontennachweis.is_empty() {
+                diff.push("no Kontennachweis".into());
+            }
+        }
         // The key decides the revenue position; without one the catch-all, its share shown.
         "ja-ebilanz-018" => {
             let sa = vec![

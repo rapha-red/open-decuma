@@ -37,6 +37,7 @@ fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> 
         investitionsabzug_jahr: a.get("investitionsabzug_jahr").and_then(Value::as_integer),
         einlagen_geleistet: a.get("einlagen_geleistet").and_then(Value::as_bool),
         steuerbilanz_abweichend: a.get("steuerbilanz_abweichend").and_then(Value::as_bool) == Some(true),
+        einlagen_offen_abgesetzt: false,
     };
     let wert: Betrag = g
         .get("wert")

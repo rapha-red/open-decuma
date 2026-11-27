@@ -1,0 +1,50 @@
+# 2025 version (issue #193; kb umsatzsteuer/ustva-2025-vordruck.md, "Was eine Version 2025 enthalten muss"): the
+# content of kategorie-ausgaben-2026-01-01.toml, valid for 2025 only (the same rates and keys in 2025, § 12 UStG),
+# except the Bewirtung: Speisen in a restaurant carry 7 percent only from 01.01.2026 (§ 12 Abs. 2 Nr. 15 UStG;
+# BMF vom 22.12.2025 Rn. 2 and 3), so a 2025 Beleg showing 7 percent is a Rückfrage, never a proposal.
+#
+# Kategorien of expenses whose booking needs a fact the Beleg does not show (Books 4, ADR 0031).
+# Same schema as `kategorie dienstleistung`. `bewirtung` needs the occasion and the participants
+# in the capture (`bewirtung`); its net amount splits into the deductible 70 percent on its Konto
+# and the rest on 6644, the Vorsteuer stays in full (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md,
+# § 4 Abs. 5 Satz 1 Nr. 2 and Abs. 7 EStG, § 15 Abs. 1a Satz 2 UStG, Abschnitt 15.6 Abs. 6 UStAE).
+art = "kategorie"
+kennung = "ausgaben"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-11
+
+[verifikation]
+quelle = false # the list awaits the owner's approval
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bewirtung"
+satz = "Bewirtung von Geschäftspartnern im Restaurant (Anlass und Teilnehmer nötig)"
+richtung = "ausgabe"
+konto = "6640"
+steuerschluessel = { "19" = "VST_19" }
+# internal: kb umsatzsteuer/ustva-2025-vordruck.md, "Was eine Version 2025 enthalten muss" (Restaurantbeleg); a
+# 7 percent Beleg of 2025 may be a take-away or delivery (7 percent) or a wrong Beleg: asked (catalog ustva-2025-003).
+rueckfrage_je_satz = { "7" = "Der Beleg weist für Speisen 7 Prozent aus; für Speisen im Restaurant vor dem 01.01.2026 gilt 19 Prozent. Wurden die Speisen mitgenommen oder geliefert, oder liegt ein berichtigter Beleg vor? Bis dahin keine Vorsteuer aus diesem Beleg." }
+kb = "umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md"
+[eintrag.quelle]
+url = "https://www.suhl.ihk.de/fileadmin/Redakteure/01_UNTERNEHMEN/Unternehmensfoerderung/Tourismus/BMF-USt-Satz-Gastro-22-12-2025.pdf"
+abgerufen_am = 2026-11-27
+
+# Advertising and platform fees bought abroad (kat-aus-020 to -023) are Kategorien of
+# `kategorie dienstleistung`: one entry each, the platform fee asks what the Beleg shows.
+[[eintrag]]
+schluessel = "einfuhrumsatzsteuer"
+satz = "Einfuhrumsatzsteuer laut Bescheid des Zolls (Ware aus einem Land außerhalb der EU)"
+richtung = "ausgabe"
+konto = "1433"
+steuerschluessel = { "0" = "EUST" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24

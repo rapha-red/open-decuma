@@ -1,0 +1,226 @@
+# WJ 2025 (issue #193): the content of abschluss-jahresabschluss-2026-01-01.toml, valid for 2025 only.
+# The year-end of a Wirtschaftsjahr whose Stichtag is in 2026 or later (Year-end 1, crate decuma-abschluss): the dates
+# of Aufstellung, Feststellung and Offenlegung, the retention periods, the Konten of the closing
+# entries and the parameters of the computations. A Wirtschaftsjahr whose Stichtag no version covers
+# cannot be closed (the Commands refuse and name the year). kb jahresabschluss/bestandteile-und-
+# fristen.md ("Ablauf und Zuständigkeit", "Anwendung"), jahresabschluss/abschlussbuchungen.md,
+# jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md ("Aufbewahrung"), jahresabschluss/
+# anlagenverzeichnis-und-afa.md ("Folgen für die Software").
+#
+# Fristen: months after the Stichtag, the last day of that month. Whether a date of the HGB or the
+# GmbHG that falls on a Saturday, Sunday or holiday moves is not decided in the kb (§ 193 BGB, open
+# point); the product computes the earlier, unshifted day (verschiebung = false), which is the safe
+# one, and says nothing about the state of that rule (ADR 0039).
+art = "abschluss"
+kennung = "jahresabschluss"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__264.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # catalogs fristen/jahr-und-abschluss.toml, fristen/aufbewahrung.toml, jahresabschluss/
+golden_tests = true
+
+[[eintrag]]
+schluessel = "aufstellung"
+monate = 3
+verschiebung = false
+norm = "§ 264 Abs. 1 Satz 3 HGB"
+
+[[eintrag]]
+schluessel = "aufstellung_klein"
+monate = 6
+verschiebung = false
+norm = "§ 264 Abs. 1 Satz 4 HGB"
+
+[[eintrag]]
+schluessel = "feststellung"
+monate = 8
+verschiebung = false
+norm = "§ 42a Abs. 2 Satz 1 GmbHG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "feststellung_klein"
+monate = 11
+verschiebung = false
+norm = "§ 42a Abs. 2 Satz 1 GmbHG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "offenlegung"
+monate = 12
+verschiebung = false
+norm = "§ 325 Abs. 1a Satz 1 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__325.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "offenlegung_kapitalmarkt"
+monate = 4
+verschiebung = false
+norm = "§ 325 Abs. 4 Satz 1 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__325.html"
+abgerufen_am = 2026-11-24
+
+# Retention (§ 147 Abs. 3 Satz 1 and Abs. 4 AO, § 257 Abs. 4 and 5 HGB): years from the end of the
+# calendar year of the starting event. The tax period does not end while the records matter for
+# a tax whose Festsetzungsfrist runs (§ 147 Abs. 3 Satz 5 AO): the query says so.
+[[eintrag]]
+schluessel = "aufbewahrung_buecher"
+jahre = 10
+beginn = "letzte_buchung_oder_aufstellung"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 3 Satz 1, Abs. 4 AO; § 257 Abs. 1 Nr. 1, Abs. 4, Abs. 5 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__147.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "aufbewahrung_belege"
+jahre = 8
+beginn = "entstehung"
+norm = "§ 147 Abs. 1 Nr. 4, Abs. 3 Satz 1 AO; § 257 Abs. 1 Nr. 4, Abs. 4 HGB; Art. 97 § 19a Abs. 2 EGAO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__147.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "aufbewahrung_briefe"
+jahre = 6
+beginn = "empfang_oder_absendung"
+norm = "§ 147 Abs. 1 Nr. 2, 3 und 5, Abs. 3 Satz 1 AO; § 257 Abs. 1 Nr. 2 und 3, Abs. 4 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__147.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "aufbewahrung_belege_kreditinstitut"
+jahre = 10
+beginn = "entstehung"
+norm = "§ 257 Abs. 4 Satz 2 HGB; Art. 97 § 19a Abs. 3 EGAO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__257.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "aufbewahrung_rechnungen"
+jahre = 8
+beginn = "ausstellung"
+norm = "§ 14b Abs. 1 Satz 1 und 3 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__14b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "aufbewahrung_jahresabschluss"
+jahre = 10
+beginn = "aufstellung_und_feststellung"
+norm = "§ 147 Abs. 1 Nr. 1, Abs. 4 AO (Aufstellung); § 257 Abs. 1 Nr. 1, Abs. 5 HGB (Feststellung); the later end"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__257.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "aufbewahrung_lieferscheine"
+beginn = "bis_rechnung"
+norm = "§ 147 Abs. 3 Satz 3 und 4 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__147.html"
+abgerufen_am = 2026-11-24
+
+# Konten of the closing entries in SKR04 (another Kontenrahmen through its `skr04` field): the
+# Buchungssätze of kb jahresabschluss/abschlussbuchungen.md and its worked example.
+[[eintrag]]
+schluessel = "konten"
+abschreibung_sachanlagen = "6220"
+rechnungsabgrenzung_aktiv = "1900"
+rechnungsabgrenzung_passiv = "3900"
+zinsaufwand_darlehen = "7320"
+umsatzsteuer_jahr = "3840"
+gewerbesteuer = "7610"
+gewerbesteuer_rueckstellung = "3035"
+koerperschaftsteuer = "7600"
+koerperschaftsteuer_rueckstellung = "3040"
+solidaritaetszuschlag = "7608"
+solidaritaetszuschlag_rueckstellung = "3020"
+saldenvortrag = "9000"
+ergebnisvortrag_gewinn = "2970"
+ergebnisvortrag_verlust = "2978"
+einzelwertberichtigung = "1246"
+einzelwertberichtigung_bildung = "6923"
+einzelwertberichtigung_aufloesung = "4923"
+forderungsverlust_19 = "6936"
+forderungsverlust_7 = "6931"
+forderungsverlust_ohne = "6930"
+erstattung_koerperschaftsteuer = "1450"
+erstattung_gewerbesteuer = "1435"
+norm = "§ 249 Abs. 1, § 250 Abs. 1, § 253 Abs. 3 HGB; § 16 Abs. 1 UStG"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-23
+
+# A Rückstellung kind the Kontenrahmen provides, with the expense Konto it is formed on.
+[[eintrag]]
+schluessel = "rueckstellung_abschlusskosten"
+rueckstellung = "3095"
+aufwand = "6827"
+bezeichnung = "Kosten für Abschluss, Erklärungen und Offenlegung"
+norm = "§ 249 Abs. 1 Satz 1, § 253 Abs. 1 Satz 2 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__249.html"
+abgerufen_am = 2026-11-23
+
+# Tax law lets the deferral of a single expense up to this amount be left out, uniformly for all
+# (§ 5 Abs. 5 Satz 2 EStG); the commercial balance sheet knows no limit (§ 250 HGB). The product
+# still proposes the deferral and flags the choice (kb abschlussbuchungen.md, section 3).
+[[eintrag]]
+schluessel = "rechnungsabgrenzung_kleinbetrag"
+betrag = "800"
+norm = "§ 5 Abs. 5 Satz 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__5.html"
+abgerufen_am = 2026-11-23
+
+# Parameters (no source gives a rule; each is listed on the reservation list and never shown):
+# the rounding of the first and last year's twelfths; the time share of the
+# Abschreibung in the year of an Abgang (offered as a Rückfrage, the person confirms the amount).
+[[eintrag]]
+schluessel = "rundung_zwoelftel"
+wert = "kaufmaennisch"
+verifiziert = false
+norm = "§ 7 Abs. 1 Satz 1 und 4 EStG (no rounding rule)"
+
+
+
+# The statutory reserve of an Unternehmergesellschaft (§ 5a Abs. 3 GmbHG; verdict 3 of 2026-11-25):
+# shown after the Jahresüberschuss (§ 275 Abs. 4 HGB), not an expense; the Konten of both charts.
+[[eintrag]]
+schluessel = "ug_ruecklage"
+einstellung_skr04 = "7765"
+ruecklage_skr04 = "2930"
+gewinnvortrag_umbuchung_skr04 = "7700"
+verlustvortrag_umbuchung_skr04 = "7720"
+einstellung_skr03 = "2496"
+ruecklage_skr03 = "0846"
+gewinnvortrag_umbuchung_skr03 = "2860"
+verlustvortrag_umbuchung_skr03 = "2868"
+norm = "§ 5a Abs. 3 Satz 1 GmbHG; § 266 Abs. 3 A.III.1, § 268 Abs. 1 Satz 2, § 270 Abs. 2, § 275 Abs. 4 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__5a.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "rundung_viertel"
+wert = "kaufmaennisch"
+verifiziert = false
+norm = "§ 5a Abs. 3 Satz 1 GmbHG (no rounding rule)"

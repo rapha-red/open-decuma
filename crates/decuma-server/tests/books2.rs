@@ -694,6 +694,7 @@ fn mit_2027() -> Vec<Datei> {
             ]
             .iter()
             .any(|n| f.name.contains(n))
+                && f.name.ends_with("-2026-01-01.toml")
             {
                 if !f.text.contains("gueltig_bis") {
                     f.text = f.text.replacen(

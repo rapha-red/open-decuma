@@ -106,6 +106,12 @@ test('Jahreserklärungen: Abstimmung, Wartezustand, Angabe, Freigabe mit zweitem
   await expect(blatt.getByRole('button', { name: /kopieren/ }).first()).toBeVisible()
   await keinQuerscrollen(page)
   await shot(page, 'kst-eingabeblatt', info.project.name)
+  // The value never lies under its Kopieren button (at 390 px a long label used to squeeze it, #193).
+  for (const li of await blatt.locator('li').all()) {
+    const w = await li.locator('.num').boundingBox()
+    const b = await li.getByRole('button').boundingBox()
+    if (w && b) expect(w.x + w.width <= b.x + 0.5 || w.y + w.height <= b.y + 0.5, await li.innerText()).toBe(true)
+  }
   await page.getByLabel('Transferticket').fill('et-2026-kst')
   await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
   await expect(page.getByTestId('transferticket')).toHaveText('et-2026-kst')

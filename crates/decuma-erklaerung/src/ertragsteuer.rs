@@ -136,6 +136,10 @@ pub struct Eingaben {
     pub koerperschaftsteuer: Betrag,
     pub solidaritaetszuschlag: Betrag,
     pub gewerbesteuer: Betrag,
+    /// The non-deductible Nebenleistungen on their own Konten (to the Körperschaftsteuer, the
+    /// Solidaritätszuschlag, the Kapitalertragsteuer and the Gewerbesteuer) less the refunded
+    /// Nachzahlungszinsen (`ertrag_befehle::nebenleistungen`); Anlage GK Zeile 88.
+    pub nebenleistungen: Betrag,
     /// Bewirtung on its own Konto (30 percent not deductible).
     pub bewirtung: Betrag,
     /// Gifts above the limit on their own Konto (in full).
@@ -281,6 +285,15 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
     ] {
         zeilen.push(z(s, 14, norm, Berechnet, b));
     }
+    if !e.nebenleistungen.is_zero() {
+        zeilen.push(z(
+            "nebenleistungen_konten",
+            14,
+            "§ 10 Nr. 2 KStG; § 4 Abs. 5b EStG; R 10.1 Abs. 2 KStR 2022",
+            Berechnet,
+            e.nebenleistungen,
+        ));
+    }
     zeilen.push(z("zuwendungen", 15, "§ 9 Abs. 1 Nr. 2 KStG", Berechnet, e.zuwendungen));
     if !e.steuerfrei.is_zero() {
         zeilen.push(z("steuerfreie_einnahmen", 16, "Einzelgesetze", Angabe, -e.steuerfrei));
@@ -331,6 +344,7 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
         + e.koerperschaftsteuer
         + e.solidaritaetszuschlag
         + e.gewerbesteuer
+        + e.nebenleistungen
         + bewirtung
         + e.geschenke
         + aufsichtsrat
@@ -469,12 +483,20 @@ pub struct GewEingaben {
     /// Buchst. f is a question of judgement. None: not stated (changes nothing, both results shown).
     pub rechte_fraglich: Betrag,
     pub rechte_einordnung: Option<bool>,
+    /// Deductible Säumniszuschläge to operating taxes (SKR04 7303, SKR03 2103): no Entgelte für
+    /// Schulden (kb gewerbesteuer-erklaerung.md, "Steuerliche Nebenleistungen in Zeile 50"), left out
+    /// of `finanzierungsentgelte`; a Rückfrage only when they would lift the sum of the
+    /// Finanzierungsanteile over the Freibetrag (`saeumniszuschlaege_ueber_freibetrag`).
+    pub saeumniszuschlaege: Betrag,
     pub beteiligungen: Vec<Beteiligung>,
     /// Grundsteuer booked for own Grundbesitz (§ 9 Nr. 1 Satz 1 GewStG).
     pub grundsteuer: Betrag,
     pub zuwendungen: Betrag,
     pub umsaetze: Betrag,
     pub loehne: Betrag,
+    /// The Zuwendungsvortrag of the last Feststellungsbescheid zum Gewerbesteuermessbetrag (§ 9 Nr. 5
+    /// Satz 13 GewStG with § 10d Abs. 4 EStG); its own amount beside the one of the Körperschaftsteuer.
+    pub zuwendungsvortrag: Betrag,
     /// From the last Feststellungsbescheid; None: asked.
     pub fehlbetrag: Option<Betrag>,
     /// Percent; None: asked.
@@ -494,6 +516,10 @@ pub struct GewErgebnis {
     pub hinzurechnung_8_nr_1: Betrag,
     pub hinzurechnung_8_nr_5: Betrag,
     pub kuerzungen: Betrag,
+    /// § 9 Nr. 5 GewStG: the Kürzung of the year and the Zuwendungsvortrag left (no line; the
+    /// Finanzamt computes them).
+    pub kuerzung_zuwendungen: Betrag,
+    pub verbleibender_zuwendungsvortrag: Betrag,
     pub massgebender_gewerbeertrag: Betrag,
     pub kuerzung_gewerbeverlust: Betrag,
     pub fehlbetrag: Betrag,
@@ -504,7 +530,41 @@ pub struct GewErgebnis {
     pub abschluss: Option<Betrag>,
 }
 
+/// § 9 Nr. 5 GewStG for a Körperschaft (kb gewerbesteuer-erklaerung.md, "Zuwendungen und
+/// Zuwendungsvortrag", Rechnung 1 to 4): the two Höchstbeträge, 20 percent of the Gewinn of GewSt 1 A
+/// Zeile 39 (none of a negative Gewinn) and 4 per mille of turnover and wages; the Kürzung is the
+/// Zuwendungen of the year plus the Vortrag up to the higher one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Zuwendungsabzug {
+    pub hoechst_prozent: Betrag,
+    pub hoechst_promille: Betrag,
+    pub kuerzung: Betrag,
+}
+
+pub fn zuwendungsabzug(gewinn: Betrag, umsaetze_und_loehne: Betrag, summe: Betrag, r: &Regeln) -> Zuwendungsabzug {
+    let hoechst_prozent = (gewinn.max(Betrag::ZERO) * r.zuwendungen_prozent / Betrag::ONE_HUNDRED).round_dp(2);
+    let hoechst_promille = (umsaetze_und_loehne * r.zuwendungen_promille / Betrag::ONE_THOUSAND).round_dp(2);
+    Zuwendungsabzug {
+        hoechst_prozent,
+        hoechst_promille,
+        kuerzung: summe.min(hoechst_prozent.max(hoechst_promille)).max(Betrag::ZERO),
+    }
+}
+
 /// The Gewerbesteuer scheme (kb "Rechenweg", Nr. 1 to 11).
+/// Whether the deductible Säumniszuschläge decide if the sum of the Finanzierungsanteile exceeds the
+/// Freibetrag (kb gewerbesteuer-erklaerung.md, "Steuerliche Nebenleistungen in Zeile 50", Schutzregel,
+/// Gate D-262): without them at or below it, with them above it. Then GewSt 1 A Zeile 50 is asked.
+pub fn saeumniszuschlaege_ueber_freibetrag(e: &GewEingaben, h: &steuern::Hinzurechnung) -> bool {
+    let mit = Finanzierungsentgelte {
+        zinsen: e.finanzierungsentgelte.zinsen + e.saeumniszuschlaege,
+        ..e.finanzierungsentgelte.clone()
+    };
+    !e.saeumniszuschlaege.is_zero()
+        && steuern::hinzurechnung(&e.finanzierungsentgelte, h).0 <= h.freibetrag
+        && steuern::hinzurechnung(&mit, h).0 > h.freibetrag
+}
+
 pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
     use Herkunft::{Angabe, Berechnet, Rechenschritt};
     let h = &r.saetze.hinzurechnung;
@@ -528,6 +588,13 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
         if e.rechte_einordnung == Some(true) {
             f = mit;
         }
+    }
+    if saeumniszuschlaege_ueber_freibetrag(e, h) {
+        rueckfragen.push(Rueckfrage {
+            schluessel: "saeumniszuschlaege",
+            norm: "§ 8 Nr. 1 Buchst. a GewStG",
+            index: None,
+        });
     }
     let (summe, nr1) = steuern::hinzurechnung(&f, h);
     let mut zeilen = vec![
@@ -572,15 +639,22 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
     if !e.beteiligungen.is_empty() {
         zeilen.push(z("hinzurechnung_8_nr_5", 2, "§ 8 Nr. 5 GewStG", Berechnet, nr5));
     }
-    let vor_spenden = e.gewinn + nr1 + nr5;
-    let spenden = e
-        .zuwendungen
-        .min(
-            (vor_spenden * r.zuwendungen_prozent / Betrag::ONE_HUNDRED)
-                .max((e.umsaetze + e.loehne) * r.zuwendungen_promille / Betrag::ONE_THOUSAND),
-        )
-        .max(Betrag::ZERO)
-        .round_dp(2);
+    let vor_spenden = e.gewinn + nr1 + nr5 - e.grundsteuer;
+    let za = zuwendungsabzug(e.gewinn, e.umsaetze + e.loehne, e.zuwendungen + e.zuwendungsvortrag, r);
+    // A Kürzung that would make or raise a Fehlbetrag is not settled for the Gewerbesteuer (kb
+    // gewerbesteuer-erklaerung.md, "Zuwendungen und Zuwendungsvortrag", Offene Punkte): neither
+    // Kürzung nor Fehlbetrag, a Rückfrage (ja-steuer-052).
+    let spenden = if !za.kuerzung.is_zero() && (e.gewinn < Betrag::ZERO || za.kuerzung > vor_spenden) {
+        rueckfragen.push(Rueckfrage {
+            schluessel: "zuwendungen_fehlbetrag",
+            norm: "§ 9 Nr. 5 Satz 1 GewStG; § 10a GewStG",
+            index: None,
+        });
+        Betrag::ZERO
+    } else {
+        za.kuerzung
+    };
+    let vortrag_rest = e.zuwendungen + e.zuwendungsvortrag - spenden;
     let kuerzungen = e.grundsteuer + spenden;
     if !e.grundsteuer.is_zero() {
         zeilen.push(z(
@@ -600,7 +674,16 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
             -spenden,
         ));
     }
-    let massgebend = vor_spenden - kuerzungen;
+    if !vortrag_rest.is_zero() {
+        zeilen.push(z(
+            "verbleibender_zuwendungsvortrag",
+            3,
+            "§ 9 Nr. 5 Satz 8 und 13 GewStG",
+            Rechenschritt,
+            vortrag_rest,
+        ));
+    }
+    let massgebend = e.gewinn + nr1 + nr5 - kuerzungen;
     zeilen.push(z(
         "massgebender_gewerbeertrag",
         4,
@@ -671,6 +754,8 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
         hinzurechnung_8_nr_1: nr1,
         hinzurechnung_8_nr_5: nr5,
         kuerzungen,
+        kuerzung_zuwendungen: spenden,
+        verbleibender_zuwendungsvortrag: vortrag_rest,
         massgebender_gewerbeertrag: massgebend,
         kuerzung_gewerbeverlust: kuerzung,
         fehlbetrag: rest.max(Betrag::ZERO),
