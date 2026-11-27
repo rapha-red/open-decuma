@@ -1,6 +1,6 @@
 # Konten outside the Kontenrahmen rule data in the ranges of the Gliederung (second verification of kb
 # jahresabschluss/gliederung-bilanz-und-guv.md): Regel 6 of the E-Bilanz mapping, one case per Posten
-# (rule data abschluss-ebilanz_nachtrag_4). A Konto of the rule data keeps its own row.
+# (rule data abschluss-ebilanz_nachtrag_4 and _5). A Konto of the rule data keeps its own row.
 
 [[fall]]
 id = "jahresabschluss.ebilanz_bereich.guv8"
