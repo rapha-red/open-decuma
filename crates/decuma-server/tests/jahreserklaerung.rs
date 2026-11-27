@@ -1405,7 +1405,13 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
         .await;
     assert_eq!(s, 200, "{r}");
     let m = r["mandant_id"].as_str().unwrap().to_string();
-    i.ok(&t, &m, "master_data.set", json!({ "steuernummer": "Muster-Steuernummer" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
     i.ok(
         &t,
         &m,
@@ -1440,7 +1446,15 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
     for (tag, text, soll, haben, betrag, schluessel, konto) in [
         ("2025-03-14", "Beratung", "1200", "4400", "1190.00", "UST_19", "haben"),
         ("2025-03-20", "Lieferung", "1200", "4300", "535.00", "UST_7", "haben"),
-        ("2025-03-03", "Software-Lizenz", "6300", "3300", "1190.00", "VST_19", "soll"),
+        (
+            "2025-03-03",
+            "Software-Lizenz",
+            "6300",
+            "3300",
+            "1190.00",
+            "VST_19",
+            "soll",
+        ),
     ] {
         let (netto, brutto) = (if schluessel == "UST_7" { "500.00" } else { "1000.00" }, betrag);
         let rows = if konto == "haben" {
@@ -1458,7 +1472,9 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
         }
         i.ok(&t, &m, "buchung.post", p).await;
     }
-    let (s, f) = i.query(&t, &m, "filing.get", json!({ "meldung": "ustva-2025-03" })).await;
+    let (s, f) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2025-03" }))
+        .await;
     assert_eq!(s, 200, "{f}");
     let kz = |k: &str| {
         f["kennzahlen"]
@@ -1470,7 +1486,12 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
     };
     assert_eq!(
         ["81", "86", "66", "83"].map(kz),
-        [Some("1000".into()), Some("500".into()), Some("190.00".into()), Some("35.00".into())],
+        [
+            Some("1000".into()),
+            Some("500".into()),
+            Some("190.00".into()),
+            Some("35.00".into())
+        ],
         "{f}"
     );
     // ustva-2025-003 and -002: a restaurant Beleg of 2025 with 7 percent for Speisen is a Rückfrage;
@@ -1497,13 +1518,28 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
     };
     let (s, r) = i.cmd(&t, &m, "buchung.record", essen("7")).await;
     assert_eq!(s, 422, "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("vor dem 01.01.2026 gilt 19 Prozent"), "{r}");
+    assert!(
+        r["detail"]
+            .as_str()
+            .unwrap()
+            .contains("vor dem 01.01.2026 gilt 19 Prozent"),
+        "{r}"
+    );
     i.ok(&t, &m, "buchung.record", essen("19")).await;
-    let (_, f) = i.query(&t, &m, "filing.get", json!({ "meldung": "ustva-2025-06" })).await;
-    let kz66 = f["kennzahlen"].as_array().unwrap().iter().find(|w| w["schluessel"] == "66").cloned();
+    let (_, f) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2025-06" }))
+        .await;
+    let kz66 = f["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == "66")
+        .cloned();
     assert_eq!(kz66.map(|w| w["gemeldet"].clone()), Some(json!("24.70")), "{f}");
     // ustva-2025-005: December 2024 has no rule data; the refusal names Mein ELSTER.
-    let (s, f) = i.query(&t, &m, "filing.get", json!({ "meldung": "ustva-2024-12" })).await;
+    let (s, f) = i
+        .query(&t, &m, "filing.get", json!({ "meldung": "ustva-2024-12" }))
+        .await;
     assert_ne!(s, 200, "{f}");
     assert!(f.to_string().contains("Mein ELSTER"), "{f}");
 }

@@ -1,0 +1,30 @@
+# Nachtrag 3 to abschluss-formularzeilen 2025 (regelwerk/README.md, "Nachtrag"; #193 item 2): Anlage KSt 1 F
+# Zeilen 19 and 20, which with Zeilen 17 and 18 state the ausschüttbarer Gewinn at the end of the previous
+# Wirtschaftsjahr (kb jahresabschluss/koerperschaftsteuer-erklaerung.md, "Steuerliches Einlagekonto, § 27
+# KStG", Stichtag der Zeilen 17 bis 20): Zeile 19 the positive Einlagekonto at the end of the previous year
+# (the amount of Zeile 42), Zeile 20 Zeile 17 minus 18 minus 19, 0 when negative.
+art = "abschluss"
+kennung = "formularzeilen_nachtrag_3"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__27.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # the lines through the kb, which read them in the blank form of 2025
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kst.einlagekonto_vorjahr"
+vordruck = "Anlage KSt 1 F"
+zeile = 19
+norm = "Anlage KSt 1 F 2025, Zeile 19 (Bestand des steuerlichen Einlagekontos zum Schluss des vorangegangenen Wirtschaftsjahrs, positiv); § 27 Abs. 1 Satz 5 KStG; BMF vom 04.06.2003 Rn. 15"
+
+[[eintrag]]
+schluessel = "kst.ausschuettbarer_gewinn"
+vordruck = "Anlage KSt 1 F"
+zeile = 20
+norm = "Anlage KSt 1 F 2025, Zeile 20 (Zeile 17 minus Zeilen 18 und 19, wenn negativ 0); § 27 Abs. 1 Satz 5 KStG"

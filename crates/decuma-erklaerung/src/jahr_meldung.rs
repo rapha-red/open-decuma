@@ -1052,10 +1052,20 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     (
         "eigenkapital",
-        "Eigenkapital laut Steuerbilanz",
-        "Equity per the tax balance sheet",
+        "Eigenkapital laut Steuerbilanz zum Schluss des Vorjahres",
+        "Equity per the tax balance sheet at the end of the previous year",
     ),
     ("nennkapital", "Nennkapital", "Nominal capital"),
+    (
+        "einlagekonto_vorjahr",
+        "Positiver Bestand des steuerlichen Einlagekontos zum Schluss des Vorjahres",
+        "Positive Steuerliches Einlagekonto at the end of the previous year",
+    ),
+    (
+        "ausschuettbarer_gewinn",
+        "Ausschüttbarer Gewinn zum Schluss des Vorjahres",
+        "Distributable profit at the end of the previous year",
+    ),
     (
         "einlagekonto",
         "Steuerliches Einlagekonto zum Schluss des Vorjahres",

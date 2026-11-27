@@ -42,7 +42,10 @@ impl Regeln {
         let eine = |art: Art, kennung: &str| {
             let v: Vec<_> = alle.iter().filter(|v| v.0 == art && v.1 == kennung).collect();
             let passend = v.iter().filter(|v| tag.is_none_or(|t| v.2 <= t)).max_by_key(|v| v.2);
-            (*passend.or(v.iter().max_by_key(|v| v.2)).unwrap_or_else(|| panic!("{art:?} {kennung}"))).clone()
+            (*passend
+                .or(v.iter().max_by_key(|v| v.2))
+                .unwrap_or_else(|| panic!("{art:?} {kennung}")))
+            .clone()
         };
         let (_, kennung, ab, inhalt) = eine(Art::Formulardefinition, "ustva");
         let def = Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap();

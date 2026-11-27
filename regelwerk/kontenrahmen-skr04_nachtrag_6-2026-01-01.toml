@@ -5,7 +5,7 @@
 # Erträge (GuV 11); never the Posten of the taxes. Labels are the project's own. Read by
 # decuma_erklaerung::ertrag_befehle::nebenleistungen_konten (Anlage GK Zeile 88, GewSt 1 A Zeile 50).
 art = "kontenrahmen"
-kennung = "skr04_nachtrag_5"
+kennung = "skr04_nachtrag_6"
 gueltig_ab = 2026-01-01
 
 [quelle]

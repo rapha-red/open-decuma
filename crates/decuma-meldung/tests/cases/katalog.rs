@@ -1334,11 +1334,25 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
 fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
     let tag = |z: &str| NaiveDate::parse_from_str(&format!("{}-15", &z[..7]), "%Y-%m-%d").map_err(|e| e.to_string());
     if k.id == "ustva-2025-004" {
-        for (z, soll) in k.gegeben.zeitraeume.iter().zip(k.erwartet.get("vordruck_zeile_55").and_then(|x| x.as_array()).ok_or("vordruck_zeile_55")?) {
+        for (z, soll) in k.gegeben.zeitraeume.iter().zip(
+            k.erwartet
+                .get("vordruck_zeile_55")
+                .and_then(|x| x.as_array())
+                .ok_or("vordruck_zeile_55")?,
+        ) {
             let r = Regeln::am(Some(tag(z)?));
             let kz = soll.get("kz").and_then(|x| x.as_str()).ok_or("kz")?;
-            if !r.def.vordruck.kennzahlen.iter().any(|v| v.kennzahl == kz && v.zeilen == "55") {
-                return Err(format!("{z}: line 55 is not Kennzahl {kz} in the Vordruck of {}", r.def.gueltig_ab));
+            if !r
+                .def
+                .vordruck
+                .kennzahlen
+                .iter()
+                .any(|v| v.kennzahl == kz && v.zeilen == "55")
+            {
+                return Err(format!(
+                    "{z}: line 55 is not Kennzahl {kz} in the Vordruck of {}",
+                    r.def.gueltig_ab
+                ));
             }
         }
         return Ok(Gedeckt::new());
@@ -1362,7 +1376,8 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
         klasse: None,
         quelle_kb: k.quelle_kb.clone(),
         norm: k.norm.clone(),
-        gegeben: toml::Value::try_from(&k.gegeben).and_then(|v| v.try_into()).map_err(|e| e.to_string())?,
+        gegeben: serde_json::from_value(serde_json::to_value(&k.gegeben).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?,
         erwartet: k.erwartet.clone(),
         erwartet_status: k.erwartet_status.clone(),
         grund: None,
@@ -1404,7 +1419,13 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
         }
         k2.gegeben.vorgaenge = vorgaenge;
     }
-    fall(&r, &KFall { id: format!("{}.{}", k.id, r.def.gueltig_ab), ..k2 })
+    fall(
+        &r,
+        &KFall {
+            id: format!("{}.{}", k.id, r.def.gueltig_ab),
+            ..k2
+        },
+    )
 }
 
 fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {

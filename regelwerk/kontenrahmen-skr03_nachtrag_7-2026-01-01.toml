@@ -1,16 +1,12 @@
-# 2025 version (issue #193): the content of kontenrahmen-skr03_nachtrag_6-2026-01-01.toml, valid for 2025 only
-# (the lists of 2026 mark none of these Konten as new or renamed in 2026, kb koerperschaftsteuer-erklaerung.md).
-#
-# Nachtrag to kontenrahmen-skr03 2025 (regelwerk/README.md, "Nachtrag"; #193 item 4): the twelve Konten of the
+# Nachtrag to kontenrahmen-skr03 2026 (regelwerk/README.md, "Nachtrag"; #193 item 4): the twelve Konten of the
 # steuerliche Nebenleistungen, as kb jahresabschluss/koerperschaftsteuer-erklaerung.md ("Steuerliche Nebenleistungen:
 # Konten und Anlage GK Zeile 88") reads them from the publisher's list for 2026 (SKR03 pages 13, 17 and 23): Zinsen und
 # ähnliche Aufwendungen (GuV 13), sonstige betriebliche Aufwendungen (GuV 8), sonstige Zinsen und ähnliche
 # Erträge (GuV 11); never the Posten of the taxes. Labels are the project's own. Read by
 # decuma_erklaerung::ertrag_befehle::nebenleistungen_konten (Anlage GK Zeile 88, GewSt 1 A Zeile 50).
 art = "kontenrahmen"
-kennung = "skr03_nachtrag_6"
-gueltig_ab = 2025-01-01
-gueltig_bis = 2025-12-31
+kennung = "skr03_nachtrag_7"
+gueltig_ab = 2026-01-01
 
 [quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"

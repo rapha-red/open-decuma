@@ -483,11 +483,11 @@ pub struct GewEingaben {
     /// Buchst. f is a question of judgement. None: not stated (changes nothing, both results shown).
     pub rechte_fraglich: Betrag,
     pub rechte_einordnung: Option<bool>,
-    /// Deductible interest of §§ 233a to 237 AO (on their own Konten): whether they are Entgelte für
-    /// Schulden of § 8 Nr. 1 Buchst. a GewStG is open; they count only when the Angabe says so, until
-    /// then a Rückfrage (kb gewerbesteuer-erklaerung.md, Offene Punkte).
-    pub zinsen_fraglich: Betrag,
-    pub zinsen_einordnung: Option<bool>,
+    /// Deductible Säumniszuschläge to operating taxes (SKR04 7303, SKR03 2103): no Entgelte für
+    /// Schulden (kb gewerbesteuer-erklaerung.md, "Steuerliche Nebenleistungen in Zeile 50"), left out
+    /// of `finanzierungsentgelte`; a Rückfrage only when they would lift the sum of the
+    /// Finanzierungsanteile over the Freibetrag (`saeumniszuschlaege_ueber_freibetrag`).
+    pub saeumniszuschlaege: Betrag,
     pub beteiligungen: Vec<Beteiligung>,
     /// Grundsteuer booked for own Grundbesitz (§ 9 Nr. 1 Satz 1 GewStG).
     pub grundsteuer: Betrag,
@@ -552,6 +552,19 @@ pub fn zuwendungsabzug(gewinn: Betrag, umsaetze_und_loehne: Betrag, summe: Betra
 }
 
 /// The Gewerbesteuer scheme (kb "Rechenweg", Nr. 1 to 11).
+/// Whether the deductible Säumniszuschläge decide if the sum of the Finanzierungsanteile exceeds the
+/// Freibetrag (kb gewerbesteuer-erklaerung.md, "Steuerliche Nebenleistungen in Zeile 50", Schutzregel,
+/// Gate D-262): without them at or below it, with them above it. Then GewSt 1 A Zeile 50 is asked.
+pub fn saeumniszuschlaege_ueber_freibetrag(e: &GewEingaben, h: &steuern::Hinzurechnung) -> bool {
+    let mit = Finanzierungsentgelte {
+        zinsen: e.finanzierungsentgelte.zinsen + e.saeumniszuschlaege,
+        ..e.finanzierungsentgelte.clone()
+    };
+    !e.saeumniszuschlaege.is_zero()
+        && steuern::hinzurechnung(&e.finanzierungsentgelte, h).0 <= h.freibetrag
+        && steuern::hinzurechnung(&mit, h).0 > h.freibetrag
+}
+
 pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
     use Herkunft::{Angabe, Berechnet, Rechenschritt};
     let h = &r.saetze.hinzurechnung;
@@ -576,16 +589,12 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
             f = mit;
         }
     }
-    if !e.zinsen_fraglich.is_zero() {
-        match e.zinsen_einordnung {
-            Some(true) => f.zinsen += e.zinsen_fraglich,
-            Some(false) => {}
-            None => rueckfragen.push(Rueckfrage {
-                schluessel: "tax_interest_classification",
-                norm: "§ 8 Nr. 1 Buchst. a GewStG",
-                index: None,
-            }),
-        }
+    if saeumniszuschlaege_ueber_freibetrag(e, h) {
+        rueckfragen.push(Rueckfrage {
+            schluessel: "saeumniszuschlaege",
+            norm: "§ 8 Nr. 1 Buchst. a GewStG",
+            index: None,
+        });
     }
     let (summe, nr1) = steuern::hinzurechnung(&f, h);
     let mut zeilen = vec![
