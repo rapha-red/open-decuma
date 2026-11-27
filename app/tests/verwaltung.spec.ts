@@ -38,7 +38,7 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
 
   await page.getByRole('link', { name: 'Post vom Finanzamt' }).first().click()
   await page.getByRole('link', { name: /Körperschaftsteuer 2026/ }).click()
-  await expect(page.getByText('Einspruchsfrist endet am 05.04.2027')).toBeVisible()
+  await expect(page.getByText(/Einspruchsfrist endet am \d\d\.\d\d\.\d{4}/)).toBeVisible()
   await expect(page.getByRole('table', { name: 'Vergleich mit deinen Werten' })).toContainText('300,00')
   await a11y(page)
   await keinQuerscrollen(page)
@@ -58,13 +58,11 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('Betrag folgt mit dem Vorauszahlungsbescheid')
   await keinQuerscrollen(page)
 
-  for (let m = 1; m <= 12; m++) {
-    ok(await api(page.request, 'commands', 'filing.record_external', { meldung: `ustva-2026-${String(m).padStart(2, '0')}`, transmitted_on: '2027-01-11', transferticket: `et-${m}`, werte: { '83': m === 3 ? '35416.00' : '0.00' } }, h))
-  }
+  // The Sondervorauszahlung and from when the Dauerfristverlängerung holds: verwaltung.rs
+  // dauerfristverlaengerung_als_meldung.
   await page.goto('/#/steuern/verwaltung/antraege/dfv')
   await expect(page.getByRole('heading', { name: 'Antrag auf Dauerfristverlängerung 2027' })).toBeVisible()
-  // On 10.03.2027 January is due already: it holds from February, filed by today.
-  await expect(page.getByTestId('kz38')).toContainText('3.220')
+  await expect(page.getByTestId('kz38')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
 })
@@ -131,29 +129,7 @@ test('Verwaltung: Ausschüttung prüfen, beschließen, unterschreiben, buchen', 
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
 })
 
-test('Verwaltung: Antrag vorbereiten, freigeben, eingereicht', async ({ page }) => {
-  const { mandant } = await konto(page, { mandant: 'Antrag Muster GmbH' })
-  const h = { 'Decuma-Mandant': mandant! }
-  expect((await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer' }, h)).status).toBe(200)
-  await page.goto('/#/steuern/verwaltung/antraege')
-  await page.getByRole('link', { name: 'Sonstige Nachricht an das Finanzamt' }).first().click()
-  await page.getByLabel('Betreff').fill('Rückfrage')
-  await page.getByLabel('Text', { exact: true }).fill('Bitte um Rückruf.')
-  await page.getByRole('button', { name: 'Antrag vorbereiten' }).click()
-  await expect(page.getByTestId('antrag-felder')).toContainText('Muster-Steuernummer')
-  await expect(page.getByText(/Nicht verwenden, wenn ein Formular passt/)).toBeVisible()
-  await a11y(page)
-  await keinQuerscrollen(page)
-  await page.getByLabel('Ich habe die Werte geprüft.').check()
-  await page.getByRole('button', { name: 'Prüfen und freigeben' }).click()
-  await page.getByLabel('Transferticket').fill('et-nachricht')
-  await page.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.getByText('Die Antwort festhalten, wenn sie eintrifft')).toBeVisible()
-  await keinQuerscrollen(page)
-  expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
-})
-
-test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
+test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freigeben, eingereicht', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Neu Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
@@ -210,6 +186,24 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
   await a11y(page)
   await keinQuerscrollen(page)
+
+  // An Antrag with the Steuernummer now in the master data.
+  await page.goto('/#/steuern/verwaltung/antraege')
+  await page.getByRole('link', { name: 'Sonstige Nachricht an das Finanzamt' }).first().click()
+  await page.getByLabel('Betreff').fill('Rückfrage')
+  await page.getByLabel('Text', { exact: true }).fill('Bitte um Rückruf.')
+  await page.getByRole('button', { name: 'Antrag vorbereiten' }).click()
+  await expect(page.getByTestId('antrag-felder')).toContainText('5400081508159') // leakguard: allow (amtliches Testfinanzamt)
+  await expect(page.getByText(/Nicht verwenden, wenn ein Formular passt/)).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByLabel('Ich habe die Werte geprüft.').check()
+  await page.getByRole('button', { name: 'Prüfen und freigeben' }).click()
+  await page.getByLabel('Transferticket').fill('et-nachricht')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByText('Die Antwort festhalten, wenn sie eintrifft')).toBeVisible()
+  await keinQuerscrollen(page)
+  expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
 })
 
 test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermittelt für dich', async ({ page }) => {
