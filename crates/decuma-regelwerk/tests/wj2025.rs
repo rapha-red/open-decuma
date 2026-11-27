@@ -1,0 +1,29 @@
+//! WJ 2025 (#193): the rule sets that start in 2026 and that a 2025 year-end reads carry a 2025
+//! version with the same content (kb jahresabschluss/bestandteile-und-fristen.md, "Wirtschaftsjahr
+//! 2025"); a Nachtrag added to the 2026 version without its 2025 twin would let the years drift.
+
+#[test]
+fn every_2026_part_of_the_year_end_sets_has_its_2025_twin() {
+    let namen: Vec<String> = decuma_regelwerk::eingebaut()
+        .into_iter()
+        .filter_map(|d| {
+            std::path::Path::new(&d.name)
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+        })
+        .collect();
+    let saetze = [
+        "gliederung-hgb",
+        "abschluss-jahresabschluss",
+        "abschluss-anlagearten",
+        "kontenrahmen-skr03",
+        "kontenrahmen-skr04",
+        "grenze-gwg",
+    ];
+    let fehlt: Vec<&String> = namen
+        .iter()
+        .filter(|n| n.ends_with("-2026-01-01.toml") && saetze.iter().any(|s| n.starts_with(s)))
+        .filter(|n| !namen.contains(&n.replace("-2026-01-01", "-2025-01-01")))
+        .collect();
+    assert!(fehlt.is_empty(), "no 2025 version of {fehlt:?}");
+}
