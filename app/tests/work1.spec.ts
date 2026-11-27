@@ -257,7 +257,7 @@ test('Immer so behandeln: die Kontierungsregel bucht den zweiten gleichen Beleg,
   await keinQuerscrollen(page)
 })
 
-test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest', async ({ page }) => {
+test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest, die Zelle Regel der Sammelkorrektur ist fest auf nie', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Richtlinie Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
   await page.goto('/#/konto/automatisierung/freigaberichtlinie')
@@ -271,6 +271,10 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   const fest = sheet.getByRole('row', { name: /Übermittlung/ })
   await expect(fest).toContainText('nur ein Mensch')
   await expect(fest.getByRole('combobox')).toHaveCount(0)
+  const sammel = page.getByRole('row', { name: /Sammelkorrektur/ })
+  await expect(sammel).toContainText('nie')
+  await expect(sammel.getByRole('combobox')).toHaveCount(3)
+  await expect(sammel.getByRole('combobox', { name: 'Sammelkorrektur, API-Schlüssel' })).toHaveValue('fragt_nach')
   await a11y(page)
   await keinQuerscrollen(page)
 })
