@@ -10,7 +10,7 @@ use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::Connection;
 
-mod common;
+use crate::common;
 use common::PASSWORT;
 
 fn iban(n: u32) -> String {
