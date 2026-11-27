@@ -388,14 +388,10 @@ async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32) -> Result<Option<
         }));
     }
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
-    let v: Option<(String, NaiveDate, Value)> = sqlx::query_as(
-        "select kennung, gueltig_ab, inhalt from regelwerk_version where art = 'formulardefinition' and kennung = 'ust2a'
-           and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
-    )
-    .bind(ende)
-    .fetch_optional(ctx.db())
-    .await?;
-    let def = v.and_then(|(k, g, i)| decuma_meldung::formular::Definition::aus_eintraegen(&k, g, i.as_array()?).ok());
+    let v = decuma_regelwerk::gueltig(ctx.db(), "formulardefinition", "ust2a", ende).await?;
+    let def = v.and_then(|v| {
+        decuma_meldung::formular::Definition::aus_eintraegen("ust2a", v.gueltig_ab, v.inhalt.as_array()?).ok()
+    });
     let label = |k: &str| {
         def.as_ref()
             .and_then(|d| d.felder.iter().find(|f| f.schluessel == k))

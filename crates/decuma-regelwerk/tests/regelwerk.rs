@@ -164,6 +164,46 @@ async fn two_versions_resolve_before_on_and_after_the_boundary() {
     db.drop().await.unwrap();
 }
 
+/// The one reader of a rule set's content on a day (`gueltig`): never a version whose range has
+/// ended (gueltig_bis), every Nachtrag valid that day applied.
+#[tokio::test]
+async fn a_closed_version_is_not_read_and_a_nachtrag_is_applied() {
+    let (db, exec) = instance().await;
+    let mut files = fixtures("beispiel");
+    let neu = files.pop().unwrap();
+    laden(&exec.pool, &files, now()).await.unwrap();
+    let mut conn = exec.pool.acquire().await.unwrap();
+    let tag = |d: &str| d.parse::<chrono::NaiveDate>().unwrap();
+    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2025-12-31")).await.unwrap();
+    assert_eq!(r.map(|r| r.gueltig_ab), Some(tag("2025-01-01")));
+    // Only the 2025 version is loaded and it ends on 2025-12-31: nothing is valid in 2026.
+    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2026-03-01")).await.unwrap();
+    assert!(r.is_none(), "{:?}", r.map(|r| r.gueltig_ab));
+
+    let nachtrag = Datei {
+        name: "frist-beispiel_nachtrag_1-2026-01-01.toml".into(),
+        text: neu
+            .text
+            .replace("kennung = \"beispiel\"", "kennung = \"beispiel_nachtrag_1\"")
+            .replace("schluessel = \"abgabe\"", "schluessel = \"zusatz\""),
+    };
+    laden(&exec.pool, &[neu, nachtrag], now()).await.unwrap();
+    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2026-03-01"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (r.gueltig_ab, r.quelle_url.as_str(), &r.inhalt),
+        (
+            tag("2026-01-01"),
+            "https://example.org/regelwerk/beispiel-2026",
+            &json!([{ "schluessel": "abgabe", "tage_nach_ende": 12 }, { "schluessel": "zusatz", "tage_nach_ende": 12 }])
+        )
+    );
+    drop(conn);
+    db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn changed_file_of_a_loaded_version_stops_the_start() {
     let (db, exec) = instance().await;

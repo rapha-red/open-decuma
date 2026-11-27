@@ -17,9 +17,7 @@ use crate::*;
 
 pub const MELDUNGSART: &str = "einkommensteuer";
 
-fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
 /// `est-2025`, `est-2025-a`, `est-2025-b`.
 fn name_lesen(m: &str) -> Result<(i32, Option<usize>), Error> {

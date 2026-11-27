@@ -121,23 +121,6 @@ fn empfaenger_am<'a>(alle: &'a [Empfaenger], steuerart: &str, tag: NaiveDate) ->
         .max_by_key(|e| e.gueltig_ab)
 }
 
-async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = $1 and gueltig_ab <= $2
-           and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",
-    )
-    .bind(kennung)
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.map(|v| Werte::aus(&v)).ok_or_else(|| {
-        validation(
-            format!("no rule data verwaltung {kennung} for {tag}"),
-            "Für diesen Tag sind keine Regeldaten geladen.",
-        )
-    })
-}
-
 fn steuer(s: &str) -> &str {
     match s {
         "koerperschaftsteuer" => "Körperschaftsteuer",
@@ -166,7 +149,7 @@ const MONATE: [&str; 12] = [
 async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     let jan =
         NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
-    let w = werte(ctx, "zahlungen", jan).await?;
+    let w = crate::kalender::werte(ctx, "zahlungen", jan).await?;
     let land: Option<Land> = sqlx::query_scalar::<_, Value>(
         "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
     )
@@ -608,7 +591,7 @@ async fn buchen(
     })?;
     let b = decuma_buchhaltung::betrieb(ctx, None).await?;
     let kplan = journal::plan(ctx, b, datum, true).await?;
-    let w = werte(ctx, "zahlungen", datum).await?;
+    let w = crate::kalender::werte(ctx, "zahlungen", datum).await?;
     let zeile = |konto: String, seite, betrag| JZeile {
         konto,
         seite,
@@ -881,7 +864,7 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
     .await?;
     let mut saeumniszuschlag = None;
     if let (Some(f), Some(b)) = (z.faellig, z.betrag) {
-        let w = werte(ctx, "zahlungen", f).await?;
+        let w = crate::kalender::werte(ctx, "zahlungen", f).await?;
         // With a mandate the payment counts as made on the due day: no Säumniszuschlag.
         let weg = if z.lastschrift {
             zahlung::Weg::Lastschrift
@@ -1112,7 +1095,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
     let b = decuma_buchhaltung::betrieb(ctx, None).await?;
     // A year before the rule data has no Rückstellungen to read.
     let kplan = journal::plan(ctx, b, vorjahr_ende, true).await.ok();
-    let w = werte(ctx, "zahlungen", vorjahr_ende).await.ok();
+    let w = crate::kalender::werte(ctx, "zahlungen", vorjahr_ende).await.ok();
     // The Rückstellungen of the year before, from its opening on (kb jahresabschluss/abschlussbuchungen.md, section 9).
     let ab = journal::eroeffnung(ctx, b, Some(vorjahr_ende)).await?;
     let bescheide: Vec<Uuid> = sqlx::query_scalar(
