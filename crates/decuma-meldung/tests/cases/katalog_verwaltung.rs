@@ -2643,3 +2643,214 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         _ => Err("no runner for this case".into()),
     }
 }
+
+/// The Einkommensteuerbescheid against the declaration (`tests/cases/katalog-einkommensteuer-bescheid`,
+/// est-bescheid-*): decuma_verwaltung::bescheid::est_vergleich over the rule data `einkommensteuer
+/// bescheidvergleich`, the declared side of decuma_einkommensteuer::veranlagung::bescheidvergleich.
+pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_einkommensteuer::veranlagung::{self as v, Haushalt, Lohnsteuerbescheinigung, Person, Rechnung};
+    use decuma_verwaltung::bescheid as bs;
+    use std::collections::BTreeMap;
+    let roh = |kennung: &str| {
+        decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+            .into_iter()
+            .find(|x| x.0 == decuma_regelwerk::Art::Einkommensteuer && x.1 == kennung && x.2.to_string() == "2025-01-01")
+            .map(|x| x.3)
+            .ok_or(format!("rule data einkommensteuer {kennung} 2025"))
+    };
+    let est = bs::Est::aus(&roh("bescheidvergleich")?).ok_or("Est")?;
+    let p = decuma_einkommensteuer::Parameter::aus_inhalt(2025, &roh("veranlagung")?);
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let wert = |v: &Value, k: &str| s(v, &[k]).and_then(|x| x.parse::<Betrag>().ok());
+    let karte = |v: &Value| -> BTreeMap<String, Betrag> {
+        v.as_table()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, x)| Some((k.clone(), x.as_str()?.parse().ok()?)))
+            .collect()
+    };
+    let k = bs::EstKontext {
+        parameter: &p,
+        splitting: s(g, &["veranlagung"]) == Some("Zusammenveranlagung"),
+        land: None,
+    };
+    let orte = bs::Orte {
+        kalender: &r.kalender,
+        finanzamt: crate::katalog_fristen::land("BE")?,
+        empfaenger: crate::katalog_fristen::land("BE")?,
+    };
+    let frist = |b: &Value| -> Result<bs::Einspruchsfrist, String> {
+        let d: chrono::NaiveDate = s(b, &["bescheiddatum"]).ok_or("bescheiddatum")?.parse().map_err(|_| "date")?;
+        bs::einspruchsfrist(d, true, None, &orte).map_err(|e| e.message)
+    };
+    let mut diff = vec![];
+    let id = s(f, &["id"]).unwrap_or_default();
+    match id {
+        "est-bescheid-004" => {
+            let lohn: Vec<Lohnsteuerbescheinigung> = g["lohnsteuerbescheinigungen"]
+                .as_array()
+                .ok_or("lohnsteuerbescheinigungen")?
+                .iter()
+                .map(|x| Lohnsteuerbescheinigung {
+                    lohnsteuer: wert(x, "lohnsteuer").unwrap_or_default(),
+                    ..Default::default()
+                })
+                .collect();
+            let summe: Betrag = lohn.iter().map(|l| l.lohnsteuer).sum();
+            let h = Haushalt {
+                personen: vec![Person { lohn, ..Default::default() }],
+                ..Default::default()
+            };
+            let rech = Rechnung {
+                personen: vec![0],
+                ..Default::default()
+            };
+            let erkl = v::bescheidvergleich(&h, &rech, est.zuschlaege_aufrunden);
+            if erkl.get("anzurechnende_lohnsteuer") != wert(e, "erklaerte_anzurechnende_lohnsteuer").as_ref()
+                || Some(summe) != wert(e, "summe_der_bescheinigungen")
+            {
+                diff.push(format!("declared {:?}, sum {summe}", erkl.get("anzurechnende_lohnsteuer")));
+            }
+            let x = bs::est_vergleich(&est, &k, &erkl, &karte(&g["bescheid"]));
+            if x.zeilen.iter().any(|z| !z.abweichung.is_zero()) {
+                diff.push(format!("{:?}", x.zeilen));
+            }
+        }
+        "est-bescheid-007" | "est-bescheid-011" => {
+            let fr = frist(&g["bescheid"])?;
+            let soll = match id {
+                "est-bescheid-007" => {
+                    let t = s(f, &["erwartet_ablehnung"]).ok_or("erwartet_ablehnung")?;
+                    let i = t.find("(20").ok_or("date in the refusal")?;
+                    let err = bs::ohne_erklaerung(2025, Some(fr.fristende));
+                    if err.code != decuma_commands::Code::Conflict || err.next_step.is_none() {
+                        diff.push("no refusal with a next step".into());
+                    }
+                    t[i + 1..i + 11].to_string()
+                }
+                _ => {
+                    let bek = &e["bekanntgabe"];
+                    if [s(bek, &["person_a"]), s(bek, &["person_b"])] != [Some(&*fr.bekanntgabe.to_string()); 2] {
+                        diff.push(format!("Bekanntgabe {}", fr.bekanntgabe));
+                    }
+                    s(e, &["ende_der_einspruchsfrist"]).unwrap_or_default().to_string()
+                }
+            };
+            if fr.fristende.to_string() != soll {
+                diff.push(format!("Fristende {}, expected {soll}", fr.fristende));
+            }
+        }
+        "est-bescheid-009" => {
+            let x = bs::est_vergleich(&est, &k, &karte(&g["erklaert"]), &karte(&g["bescheid"]));
+            let soll = &e["kirchensteuer_person_a"];
+            if !x
+                .nur_im_bescheid
+                .iter()
+                .any(|(l, b)| l == "Kirchensteuer Person A" && Some(*b) == wert(soll, "bescheid"))
+                || x.zeilen.iter().any(|z| z.schluessel == "kirchensteuer_person_a")
+            {
+                diff.push(format!("{:?}", x.nur_im_bescheid));
+            }
+        }
+        "est-bescheid-010" => {
+            let l = &g["lohnsteuerbescheinigung"];
+            let h = Haushalt {
+                personen: vec![Person {
+                    lohn: vec![Lohnsteuerbescheinigung {
+                        lohnsteuer: wert(l, "lohnsteuer").ok_or("lohnsteuer")?,
+                        solidaritaetszuschlag: wert(l, "solidaritaetszuschlag").ok_or("solz")?,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let zve = wert(g, "zu_versteuerndes_einkommen").ok_or("zve")?;
+            let fest = decuma_einkommensteuer::tarif::grundtarif(&p, zve).map_err(|x| x.to_string())?;
+            let rech = Rechnung {
+                personen: vec![0],
+                festzusetzende_einkommensteuer: fest,
+                solidaritaetszuschlag: decuma_einkommensteuer::tarif::solz(&p, fest, false).map_err(|x| x.to_string())?,
+                ..Default::default()
+            };
+            // Both variants under their setting; the configured one is what the product ships.
+            for aufrunden in [true, false] {
+                let erkl = v::bescheidvergleich(&h, &rech, aufrunden);
+                let fs = bs::est_formeln(&est, &k, &erkl, &erkl);
+                let erkl = bs::est_erklaert(&est, &fs, &erkl, &erkl);
+                let variante = if aufrunden { "variante_aufgerundet" } else { "variante_centgenau" };
+                for (soll, ist) in [
+                    ("festzusetzende_einkommensteuer", "festzusetzende_einkommensteuer"),
+                    ("solidaritaetszuschlag", "solidaritaetszuschlag"),
+                    ("anzurechnende_lohnsteuer", "anzurechnende_lohnsteuer"),
+                    ("anzurechnender_solidaritaetszuschlag", "anzurechnender_solidaritaetszuschlag"),
+                    ("abrechnung_einkommensteuer", "abrechnung_einkommensteuer"),
+                    ("abrechnung_solidaritaetszuschlag", "abrechnung_solidaritaetszuschlag"),
+                ] {
+                    if wert(&e[variante], soll) != erkl.get(ist).copied() {
+                        diff.push(format!("{variante} {soll}: {:?}", erkl.get(ist)));
+                    }
+                }
+            }
+        }
+        _ => {
+            let mut erkl = karte(&g["erklaert"]);
+            // The own value of the credited Vorauszahlungen: the payments of the year by the bank.
+            for (steuer, zahlungen) in g["gezahlte_vorauszahlungen_laut_bank"].as_table().into_iter().flatten() {
+                let summe: Betrag = zahlungen
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str()?.split(' ').nth(1)?.parse::<Betrag>().ok())
+                    .sum();
+                erkl.insert(format!("angerechnete_vorauszahlungen_{steuer}"), summe);
+            }
+            let bes = karte(&g["bescheid"]);
+            let x = bs::est_vergleich(&est, &k, &erkl, &bes);
+            let abw: Vec<&bs::Zeile> = x.zeilen.iter().filter(|z| !z.abweichung.is_zero()).collect();
+            let soll_v = e["abweichungen"].as_array().cloned().unwrap_or_default();
+            if abw.len() != soll_v.len() {
+                diff.push(format!("{} deviations, expected {}", abw.len(), soll_v.len()));
+            }
+            for (z, y) in abw.iter().zip(&soll_v) {
+                let marke = if z.folgt_aus.is_empty() {
+                    "eigene Abweichung"
+                } else {
+                    "folgt aus Zeile"
+                };
+                if s(y, &["betrag"]) != Some(z.bezeichnung.as_str())
+                    || wert(y, "differenz") != Some(z.abweichung)
+                    || s(y, &["marke"]) != Some(marke)
+                    || s(y, &["folgt_aus"]).map(|v| vec![v.to_string()]).unwrap_or_default() != z.folgt_aus
+                    || wert(y, "formel_ergibt") != z.formula_result
+                {
+                    diff.push(format!("{z:?}"));
+                }
+            }
+            if let Some(n) = e.get("eigene_abweichungen").and_then(Value::as_integer)
+                && abw.iter().filter(|z| z.folgt_aus.is_empty()).count() as i64 != n
+            {
+                diff.push("own deviations".into());
+            }
+            let plan: Vec<String> = bs::abrechnungen(&bes)
+                .into_iter()
+                .map(|(_, l, b)| format!("{l} {b}"))
+                .collect();
+            if let Some(soll) = e.get("in_den_zahlungsplan").and_then(Value::as_array) {
+                let soll: Vec<&str> = soll.iter().filter_map(Value::as_str).collect();
+                if plan != soll {
+                    diff.push(format!("plan {plan:?}"));
+                }
+            }
+            // A Zusammenveranlagung: one refund, not split between the Personen.
+            if e.get("erstattung_aufgeteilt").and_then(Value::as_bool) == Some(false)
+                && plan.iter().filter(|x| x.contains("Einkommensteuer")).count() != 1
+            {
+                diff.push(format!("refund split {plan:?}"));
+            }
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}

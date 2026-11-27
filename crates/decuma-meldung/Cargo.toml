@@ -28,6 +28,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "r
 # decuma-auswertung (both depend on this crate; a dev-dependency cycle is fine for integration tests).
 decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
 decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
+decuma-einkommensteuer = { version = "0.1.0", path = "../decuma-einkommensteuer" }
 decuma-erklaerung = { version = "0.1.0", path = "../decuma-erklaerung" }
 decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }

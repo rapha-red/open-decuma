@@ -1,0 +1,206 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/bescheid.toml of the knowledge base
+# (decuma-plugin 553cfc2). Never edit an expectation; disagreements go to abweichungen.toml of this folder.
+# Runner: crates/decuma-meldung/tests/cases/katalog_verwaltung.rs (est_bescheid), DB-free.
+# Einkommensteuer, Gruppe Bescheidvergleich: Einkommensteuerbescheid gegen die übermittelte Erklärung.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“; Zeilen und Marken wie ../verwaltung/bescheid.toml (vw-bescheid-008 bis -011).
+# Alle Angaben synthetisch. Veranlagungszeitraum 2025, Kirchensteuer 9 Prozent, keine Kinder, wenn nicht anders angegeben.
+# Beträge der Abrechnung: positiv Abschlusszahlung, negativ Erstattung; Differenz = Bescheid minus erklärt.
+
+[[fall]]
+id = "est-bescheid-001"
+klasse = "Bescheid gleich der Erklärung, Einzelveranlagung mit Lohnsteuer und Kirchensteuer: keine Abweichung."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Vergleichszeilen des Einkommensteuerbescheids“ und „Anwendung“"
+norm = "§ 32a Abs. 1, § 36 Abs. 2 und 4, § 51a EStG; § 3, § 4 SolzG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+erklaert = { herkunft = "übermittelte Erklärung", zu_versteuerndes_einkommen = "40000", festzusetzende_einkommensteuer = "7320.00", solidaritaetszuschlag = "0.00", kirchensteuer = "658.80", anzurechnende_lohnsteuer = "8000.00", anzurechnende_kirchensteuer_zur_lohnsteuer = "720.00", abrechnung_einkommensteuer = "-680.00", abrechnung_kirchensteuer = "-61.20" }
+bescheid = { zu_versteuerndes_einkommen = "40000", tarifliche_einkommensteuer = "7320.00", festzusetzende_einkommensteuer = "7320.00", solidaritaetszuschlag = "0.00", kirchensteuer = "658.80", anzurechnende_lohnsteuer = "8000.00", anzurechnende_kirchensteuer_zur_lohnsteuer = "720.00", abrechnung_einkommensteuer = "-680.00", abrechnung_kirchensteuer = "-61.20" }
+[fall.erwartet]
+abweichungen = []
+in_den_zahlungsplan = ["Erstattung Einkommensteuer 680.00", "Erstattung Kirchensteuer 61.20"]
+
+[[fall]]
+id = "est-bescheid-002"
+klasse = "Roter Fall: festgesetzte Einkommensteuer gleich, angerechnete Lohnsteuer niedriger: eigene Abweichung der Lohnsteuer, die Erstattung folgt aus ihr; ein Vergleich nur der Steuer findet nichts."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Ergebnis“ (dritter Punkt) und „Anwendung“ (Bescheid A)"
+norm = "§ 36 Abs. 2 Nr. 2 und Abs. 4 EStG; § 157 Abs. 2 AO"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+erklaert = { herkunft = "übermittelte Erklärung", zu_versteuerndes_einkommen = "40000", festzusetzende_einkommensteuer = "7320.00", solidaritaetszuschlag = "0.00", kirchensteuer = "658.80", anzurechnende_lohnsteuer = "8000.00", anzurechnende_kirchensteuer_zur_lohnsteuer = "720.00", abrechnung_einkommensteuer = "-680.00", abrechnung_kirchensteuer = "-61.20" }
+bescheid = { zu_versteuerndes_einkommen = "40000", tarifliche_einkommensteuer = "7320.00", festzusetzende_einkommensteuer = "7320.00", solidaritaetszuschlag = "0.00", kirchensteuer = "658.80", anzurechnende_lohnsteuer = "7800.00", anzurechnende_kirchensteuer_zur_lohnsteuer = "720.00", abrechnung_einkommensteuer = "-480.00", abrechnung_kirchensteuer = "-61.20" }
+[fall.erwartet]
+abweichungen = [
+  { betrag = "anzurechnende Lohnsteuer", erklaert = "8000.00", bescheid = "7800.00", differenz = "-200.00", marke = "eigene Abweichung" },
+  { betrag = "Abschlusszahlung oder Erstattung Einkommensteuer", erklaert = "-680.00", bescheid = "-480.00", differenz = "200.00", marke = "folgt aus Zeile", folgt_aus = "anzurechnende Lohnsteuer" },
+]
+eigene_abweichungen = 1
+entscheidung_durch_das_produkt = false
+
+[[fall]]
+id = "est-bescheid-003"
+klasse = "Höhere Einkünfte im Bescheid: Einkünfte eigene Abweichung; zu versteuerndes Einkommen, Einkommensteuer, Kirchensteuer und beide Abrechnungen folgen aus Zeile."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitt „Vergleichszeilen des Einkommensteuerbescheids“"
+norm = "§ 2 Abs. 5, § 32a Abs. 1, § 36 Abs. 4, § 51a Abs. 2 und 5 EStG; § 157 Abs. 2 AO"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+erklaert = { herkunft = "übermittelte Erklärung", einkuenfte_nichtselbstaendige_arbeit = "45000.00", sonderausgaben = "5000.00", zu_versteuerndes_einkommen = "40000", tarifliche_einkommensteuer = "7320.00", festzusetzende_einkommensteuer = "7320.00", solidaritaetszuschlag = "0.00", kirchensteuer = "658.80", anzurechnende_lohnsteuer = "8000.00", anzurechnende_kirchensteuer_zur_lohnsteuer = "720.00", abrechnung_einkommensteuer = "-680.00", abrechnung_kirchensteuer = "-61.20" }
+bescheid = { einkuenfte_nichtselbstaendige_arbeit = "46000.00", sonderausgaben = "5000.00", zu_versteuerndes_einkommen = "41000", tarifliche_einkommensteuer = "7641.00", festzusetzende_einkommensteuer = "7641.00", solidaritaetszuschlag = "0.00", kirchensteuer = "687.69", anzurechnende_lohnsteuer = "8000.00", anzurechnende_kirchensteuer_zur_lohnsteuer = "720.00", abrechnung_einkommensteuer = "-359.00", abrechnung_kirchensteuer = "-32.31", erlaeuterung = "Werbungskosten von 1.000,00 nicht anerkannt" }
+[fall.erwartet]
+abweichungen = [
+  { betrag = "Einkünfte aus nichtselbständiger Arbeit", erklaert = "45000.00", bescheid = "46000.00", differenz = "1000.00", marke = "eigene Abweichung" },
+  { betrag = "zu versteuerndes Einkommen", erklaert = "40000", bescheid = "41000", differenz = "1000", marke = "folgt aus Zeile", folgt_aus = "Einkünfte aus nichtselbständiger Arbeit" },
+  { betrag = "tarifliche Einkommensteuer", erklaert = "7320.00", bescheid = "7641.00", differenz = "321.00", marke = "folgt aus Zeile", folgt_aus = "zu versteuerndes Einkommen" },
+  { betrag = "festzusetzende Einkommensteuer", erklaert = "7320.00", bescheid = "7641.00", differenz = "321.00", marke = "folgt aus Zeile", folgt_aus = "tarifliche Einkommensteuer" },
+  { betrag = "Kirchensteuer", erklaert = "658.80", bescheid = "687.69", differenz = "28.89", marke = "folgt aus Zeile", folgt_aus = "festzusetzende Einkommensteuer" },
+  { betrag = "Abschlusszahlung oder Erstattung Einkommensteuer", erklaert = "-680.00", bescheid = "-359.00", differenz = "321.00", marke = "folgt aus Zeile", folgt_aus = "festzusetzende Einkommensteuer" },
+  { betrag = "Abschlusszahlung oder Erstattung Kirchensteuer", erklaert = "-61.20", bescheid = "-32.31", differenz = "28.89", marke = "folgt aus Zeile", folgt_aus = "Kirchensteuer" },
+]
+eigene_abweichungen = 1
+verknuepft_mit_erlaeuterung = true
+anmerkung = "Tarif 2025 für 41.000 Euro nach § 32a Abs. 1 Satz 2 Nr. 3 EStG: 7.641 Euro (unabhängig nachgerechnet). Der Solidaritätszuschlag bleibt 0,00 unter der Freigrenze 19.950 Euro und ist deshalb keine Zeile mit Abweichung."
+
+[[fall]]
+id = "est-bescheid-004"
+klasse = "Lohnsteuer mit Cent: erklärter Wert der Anrechnung ist die auf volle Euro aufgerundete Summe; ein Bescheid mit diesem Betrag weicht nicht ab."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Festsetzung, Zuschlagsteuern und Anrechnung“ (§ 36 Abs. 3 EStG) und „Anwendung“"
+norm = "§ 36 Abs. 3 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+lohnsteuerbescheinigungen = [ { arbeitgeber = "Muster GmbH", lohnsteuer = "5000.12" }, { arbeitgeber = "Beispiel AG", lohnsteuer = "2999.25" } ]
+bescheid = { anzurechnende_lohnsteuer = "8000.00" }
+[fall.erwartet]
+erklaerte_anzurechnende_lohnsteuer = "8000.00"
+summe_der_bescheinigungen = "7999.37"
+abweichungen = []
+anmerkung = "Aufgerundet wird die Summe je Abzugsteuer, nicht jede Bescheinigung (§ 36 Abs. 3 Satz 2 EStG): 5.001 + 3.000 wären 8.001."
+
+[[fall]]
+id = "est-bescheid-005"
+klasse = "Angerechnete Vorauszahlungen niedriger als die für das Jahr entrichteten Zahlungen laut Bank: eigene Abweichung, Abschlusszahlung folgt aus ihr."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitt „Vergleichszeilen des Einkommensteuerbescheids“ (angerechnete Vorauszahlungen)"
+norm = "§ 36 Abs. 2 Nr. 1 und Abs. 4 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+mandant = "Einzelunternehmer, keine Lohnsteuer"
+gezahlte_vorauszahlungen_laut_bank = { einkommensteuer = ["2025-03-10 500.00", "2025-06-10 500.00", "2025-09-10 500.00", "2025-12-10 500.00"], kirchensteuer = ["2025-03-10 45.00", "2025-06-10 45.00", "2025-09-10 45.00", "2025-12-10 45.00"] }
+erklaert = { herkunft = "übermittelte Erklärung", zu_versteuerndes_einkommen = "40000", festzusetzende_einkommensteuer = "7320.00", kirchensteuer = "658.80", abrechnung_einkommensteuer = "5320.00", abrechnung_kirchensteuer = "478.80" }
+bescheid = { zu_versteuerndes_einkommen = "40000", festzusetzende_einkommensteuer = "7320.00", kirchensteuer = "658.80", angerechnete_vorauszahlungen_einkommensteuer = "1500.00", angerechnete_vorauszahlungen_kirchensteuer = "180.00", abrechnung_einkommensteuer = "5820.00", abrechnung_kirchensteuer = "478.80" }
+[fall.erwartet]
+abweichungen = [
+  { betrag = "angerechnete Vorauszahlungen Einkommensteuer", eigener_wert = "2000.00", bescheid = "1500.00", differenz = "-500.00", marke = "eigene Abweichung" },
+  { betrag = "Abschlusszahlung oder Erstattung Einkommensteuer", erklaert = "5320.00", bescheid = "5820.00", differenz = "500.00", marke = "folgt aus Zeile", folgt_aus = "angerechnete Vorauszahlungen Einkommensteuer" },
+]
+eigene_abweichungen = 1
+
+[[fall]]
+id = "est-bescheid-006"
+klasse = "Zusammenveranlagung: ein zusammengefasster Bescheid gegen die eine gemeinsame Erklärung; Lohnsteuer je Person verglichen, Abweichung bei Person B, Steuer und Erstattung gemeinsam; Erstattung ohne Aufteilung, eine Einspruchsfrist."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Zusammenveranlagung und Bekanntgabe“ und „Vergleichszeilen des Einkommensteuerbescheids“"
+norm = "§ 155 Abs. 3, § 44 Abs. 1, § 122 Abs. 7 AO; § 26b, § 32a Abs. 5, § 36 Abs. 4 Satz 3 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kirchensteuer = "keine"
+erklaert = { herkunft = "übermittelte gemeinsame Erklärung", zu_versteuerndes_einkommen = "80000", festzusetzende_einkommensteuer = "14640.00", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer_person_a = "10000.00", anzurechnende_lohnsteuer_person_b = "5000.00", abrechnung_einkommensteuer = "-360.00" }
+bescheid = { adressaten = ["Person A", "Person B"], zu_versteuerndes_einkommen = "80000", tarifliche_einkommensteuer = "14640.00", festzusetzende_einkommensteuer = "14640.00", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer_person_a = "10000.00", anzurechnende_lohnsteuer_person_b = "4800.00", abrechnung_einkommensteuer = "-160.00" }
+[fall.erwartet]
+verglichen_mit = "die eine gemeinsame Erklärung beider Personen"
+abweichungen = [
+  { betrag = "anzurechnende Lohnsteuer Person B", erklaert = "5000.00", bescheid = "4800.00", differenz = "-200.00", marke = "eigene Abweichung" },
+  { betrag = "Abschlusszahlung oder Erstattung Einkommensteuer", erklaert = "-360.00", bescheid = "-160.00", differenz = "200.00", marke = "folgt aus Zeile", folgt_aus = "anzurechnende Lohnsteuer Person B" },
+]
+erstattung_aufgeteilt = false
+einspruchsfristen = 1
+anmerkung = "Splitting 2025 für 80.000 Euro: 2 x 7.320 = 14.640 Euro (am Rechner des BMF bestätigter Wert in kb/einkommensteuer/ueberblick-und-veranlagung.md)."
+
+[[fall]]
+id = "est-bescheid-007"
+klasse = "Bescheid für ein Jahr ohne freigegebene oder erfasste Erklärung (Schätzung): kein Vergleich gegen eine leere Erklärung, nächster Schritt genannt; das Fristende wird trotzdem berechnet und angezeigt."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Bescheid ohne Erklärung“ und „Folgen für die Software“"
+norm = "§ 162 Abs. 1, § 355 Abs. 1 AO"
+erwartet_ablehnung = "Ein Vergleich ist nicht möglich, weil für 2025 keine Einkommensteuererklärung freigegeben oder erfasst ist. Nächster Schritt: die Erklärung freigeben oder die anderswo abgegebene Erklärung mit ihren Werten erfassen. Der Bescheid bleibt erfasst, und das Ende der Einspruchsfrist (2027-04-05) steht im Kalender, weil die Frist unabhängig vom Vergleich läuft."
+[fall.gegeben]
+jahr = 2025
+erklaerung = "keine"
+bescheid = { festzusetzende_einkommensteuer = "9000.00", erlaeuterung = "Besteuerungsgrundlagen geschätzt (§ 162 AO)", bescheiddatum = "2027-03-01", bekanntgabeweg = "Post" }
+
+[[fall]]
+id = "est-bescheid-008"
+klasse = "Tarifliche Einkommensteuer, die aus dem zu versteuernden Einkommen des Bescheids nicht folgt: eigene Abweichung mit dem Betrag der Formel, keine Toleranz; die Abrechnung folgt aus ihr."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitt „Vergleichszeilen des Einkommensteuerbescheids“ (Regel „folgt aus Zeile“)"
+norm = "§ 32a Abs. 1 EStG; § 157 Abs. 2 AO"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+erklaert = { herkunft = "übermittelte Erklärung", zu_versteuerndes_einkommen = "40000", tarifliche_einkommensteuer = "7320.00", festzusetzende_einkommensteuer = "7320.00", anzurechnende_lohnsteuer = "8000.00", abrechnung_einkommensteuer = "-680.00" }
+bescheid = { zu_versteuerndes_einkommen = "40000", tarifliche_einkommensteuer = "7321.00", festzusetzende_einkommensteuer = "7321.00", anzurechnende_lohnsteuer = "8000.00", abrechnung_einkommensteuer = "-679.00" }
+[fall.erwartet]
+abweichungen = [
+  { betrag = "tarifliche Einkommensteuer", erklaert = "7320.00", bescheid = "7321.00", differenz = "1.00", marke = "eigene Abweichung", formel_ergibt = "7320.00" },
+  { betrag = "festzusetzende Einkommensteuer", erklaert = "7320.00", bescheid = "7321.00", differenz = "1.00", marke = "folgt aus Zeile", folgt_aus = "tarifliche Einkommensteuer" },
+  { betrag = "Abschlusszahlung oder Erstattung Einkommensteuer", erklaert = "-680.00", bescheid = "-679.00", differenz = "1.00", marke = "folgt aus Zeile", folgt_aus = "festzusetzende Einkommensteuer" },
+]
+eigene_abweichungen = 1
+
+[[fall]]
+id = "est-bescheid-009"
+klasse = "Kirchensteuer, deren Formel Landesrecht braucht (glaubensverschiedene Ehe, besonderes Kirchgeld): Zeile wird verglichen, aber nie als Folge einer anderen Zeile erklärt."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Vergleichszeilen des Einkommensteuerbescheids“ (Kirchensteuer) und „Offene Punkte“"
+norm = "§ 51a Abs. 6 EStG, Landesrecht"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kirchenzugehoerigkeit = { person_a = "evangelisch", person_b = "keine" }
+erklaert = { herkunft = "übermittelte gemeinsame Erklärung", zu_versteuerndes_einkommen = "80000", festzusetzende_einkommensteuer = "14640.00" }
+bescheid = { zu_versteuerndes_einkommen = "81000", festzusetzende_einkommensteuer = "14960.00", kirchensteuer_person_a = "400.00" }
+[fall.erwartet]
+kirchensteuer_person_a = { bescheid = "400.00", erklaert = "nicht berechnet", marke = "eigene Vergleichszeile ohne Formel", folgt_aus = "keine" }
+hinweis = "Kirchensteuer der glaubensverschiedenen Ehe richtet sich nach Landesrecht; der Betrag wird gezeigt, nicht nachgerechnet."
+anmerkung = "Prüft nur die Marke der Kirchensteuerzeile. Die Abweichung von Einkommen und Einkommensteuer ist Gegenstand von est-bescheid-003 und -006."
+
+[[fall]]
+id = "est-bescheid-010"
+klasse = "Solidaritätszuschlag zur Lohnsteuer mit Cent: ob seine Anrechnung wie die Lohnsteuer auf volle Euro aufgerundet wird, ist offen und nur Rundung: zwei Varianten."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Festsetzung, Zuschlagsteuern und Anrechnung“ und „Offene Punkte“ (erster Punkt)"
+norm = "§ 36 Abs. 3 EStG; § 1 Abs. 2 SolzG; § 3 Abs. 3, § 4 SolzG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+zu_versteuerndes_einkommen = "100000"
+lohnsteuerbescheinigung = { lohnsteuer = "30000.40", solidaritaetszuschlag = "1200.55" }
+[fall.erwartet.variante_aufgerundet]
+festzusetzende_einkommensteuer = "31088.00"
+solidaritaetszuschlag = "1325.42"
+anzurechnende_lohnsteuer = "30001.00"
+anzurechnender_solidaritaetszuschlag = "1201.00"
+abrechnung_einkommensteuer = "1087.00"
+abrechnung_solidaritaetszuschlag = "124.42"
+[fall.erwartet.variante_centgenau]
+festzusetzende_einkommensteuer = "31088.00"
+solidaritaetszuschlag = "1325.42"
+anzurechnende_lohnsteuer = "30001.00"
+anzurechnender_solidaritaetszuschlag = "1200.55"
+abrechnung_einkommensteuer = "1087.00"
+abrechnung_solidaritaetszuschlag = "124.87"
+anmerkung = "Tarif und Solidaritätszuschlag 2025 für 100.000 Euro: 31.088 und 1.325,42 Euro (am Rechner des BMF bestätigt, kb/einkommensteuer/ueberblick-und-veranlagung.md). Die Lohnsteuer wird in beiden Varianten aufgerundet (§ 36 Abs. 3 EStG). Ein Port vergleicht mit der konfigurierten Variante; ein Bescheid, der der anderen Variante entspricht, ergibt eine Abweichung von 0,45 Euro, die als Rundungsfrage gekennzeichnet wird."
+
+[[fall]]
+id = "est-bescheid-011"
+klasse = "Einspruchsfrist bei Zusammenveranlagung mit einer Ausfertigung an die gemeinsame Anschrift: derselbe Tag der Bekanntgabe und dasselbe Fristende für beide Personen, ein Kalendereintrag."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitt „Zusammenveranlagung und Bekanntgabe“; kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Fall A)"
+norm = "§ 122 Abs. 2 Nr. 1 und Abs. 7 Satz 1, § 355 Abs. 1, § 108 AO"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+bescheid = { bescheiddatum = "2027-03-01", bekanntgabeweg = "Post, eine Ausfertigung an die gemeinsame Anschrift", einzelbekanntgabe_beantragt = false }
+[fall.erwartet]
+bekanntgabe = { person_a = "2027-03-05", person_b = "2027-03-05" }
+ende_der_einspruchsfrist = "2027-04-05"
+kalendereintraege = 1
