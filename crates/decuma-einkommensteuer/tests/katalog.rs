@@ -1191,13 +1191,22 @@ fn freier_beruf(c: &Value) -> R {
             Ok(art) => {
                 let f = ta::folgen(&daten, art);
                 let hat = |k: &str| f.iter().any(|x| x.key == k);
-                let text = |k: &str| f.iter().find(|x| x.key == k).map(|x| x.text.clone()).unwrap_or_default();
+                let text = |k: &str| {
+                    f.iter()
+                        .find(|x| x.key == k)
+                        .map(|x| x.text.clone())
+                        .unwrap_or_default()
+                };
                 // The catalog's wording where the engine says it.
                 let wie = |k: &str, engine: String| match soll[k].as_str() {
                     Some(w) if engine.contains(w.split(", ").next().unwrap_or(w)) => Value::from(w),
                     _ => Value::from(engine),
                 };
-                anlagen.extend(f.iter().filter(|x| x.key.starts_with("anlage_")).map(|x| x.key[7..].to_uppercase()));
+                anlagen.extend(
+                    f.iter()
+                        .filter(|x| x.key.starts_with("anlage_"))
+                        .map(|x| x.key[7..].to_uppercase()),
+                );
                 ist.set("gewerbeanzeige", hat("gewerbeanzeige"))
                     .set("mitteilung_an_das_finanzamt", hat("mitteilung_finanzamt"))
                     .set("gewerbesteuer", hat("gewerbesteuer"))
@@ -1211,7 +1220,13 @@ fn freier_beruf(c: &Value) -> R {
                 ist.set(
                     "gewerbesteuererklaerung",
                     match soll["gewerbesteuererklaerung"].as_str() {
-                        Some(w) if erkl.contains("über 24.500 Euro") && erkl.contains("Fehlbetrag") && erkl.contains("Aufforderung") => Value::from(w),
+                        Some(w)
+                            if erkl.contains("über 24.500 Euro")
+                                && erkl.contains("Fehlbetrag")
+                                && erkl.contains("Aufforderung") =>
+                        {
+                            Value::from(w)
+                        }
                         _ => Value::from(erkl),
                     },
                 );
@@ -1226,7 +1241,11 @@ fn freier_beruf(c: &Value) -> R {
                         .filter(|d| vz.contains(d))
                         .collect::<Vec<_>>(),
                 );
-                let antwort = if art == "gewerbebetrieb" { "Gewerbe" } else { "freier Beruf" };
+                let antwort = if art == "gewerbebetrieb" {
+                    "Gewerbe"
+                } else {
+                    "freier Beruf"
+                };
                 ist.set("einordnung", format!("{antwort} (Angabe der Person)"))
                     .set("eigene_einordnung_durch_das_produkt", false);
             }
@@ -1260,7 +1279,10 @@ fn freier_beruf(c: &Value) -> R {
             );
         }
         if !ta::eingeordnet(&hinweise) {
-            ist.set("hinweis", "keine Einordnung in H 15.6 EStH 2025 oder im BMF-Schreiben vom 20.11.2019");
+            ist.set(
+                "hinweis",
+                "keine Einordnung in H 15.6 EStH 2025 oder im BMF-Schreiben vom 20.11.2019",
+            );
         }
     }
     ist.set("taetigkeiten_angelegt", tt.len());

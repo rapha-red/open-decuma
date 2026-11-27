@@ -1937,8 +1937,8 @@ impl Command for BuchfuehrungspflichtMitteilung {
     }
 }
 
-/// Where an identifier came from and the day it holds from (kb steuerliche-
-/// identifikationsmerkmale.md, "Folgen für die Software": every field with its day and source).
+// Internal: kb foundation/steuerliche-identifikationsmerkmale.md, "Folgen für die Software".
+/// Where an identifier came from and the day it holds from: every identifier with its day and source.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "TaxIdSource")]
@@ -2058,7 +2058,10 @@ impl Command for BetriebMerkmaleSetzen {
         if stnr.as_deref().is_some_and(|s| s.starts_with("DE")) {
             return Err(crate::merkmale::w_idnr_statt("tax_number"));
         }
-        if widnr.as_deref().is_some_and(|w| !w.is_empty() && !crate::merkmale::w_idnr_ok(w)) {
+        if widnr
+            .as_deref()
+            .is_some_and(|w| !w.is_empty() && !crate::merkmale::w_idnr_ok(w))
+        {
             return Err(crate::merkmale::format_falsch(
                 "wirtschafts_idnr",
                 "a Wirtschafts-Identifikationsnummer is DE, nine digits, a hyphen and five digits (§ 139c AO)",

@@ -1126,6 +1126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/betrieb.set_tax_ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay. The USt-IdNr. belongs to the Unternehmer (master_data.set), the Identifikationsnummer to the Person (person.set_idnr). A Wirtschafts-Identifikationsnummer is refused as Steuernummer. */
+        post: operations["betrieb.set_tax_ids"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/buchung.correct": {
         parameters: {
             query?: never;
@@ -3982,6 +3999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/person.set_idnr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung. */
+        post: operations["person.set_idnr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/private.remove_master_record": {
         parameters: {
             query?: never;
@@ -5795,6 +5829,23 @@ export interface paths {
         put?: never;
         /** Every recorded Bescheid, newest first. */
         post: operations["bescheid.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/betrieb.activity_guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Before choosing Gewerbebetrieb or freiberuflich (taetigkeitsart of betrieb.create): what H 15.6 EStH and the BMF letter on Heilberufe say about the activity named, with the source, and what each answer entails (Gewerbeanzeige, Gewerbesteuer, IHK, § 141 AO, Istversteuerung, Anlage S or G, § 35 EStG) with the Finanzamt it points to. Never classifies the activity and never preselects an answer. */
+        post: operations["betrieb.activity_guide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9135,6 +9186,56 @@ export interface components {
              */
             rechtstexte_angenommen?: boolean;
         };
+        /** @description One possible answer, never preselected. */
+        ActivityAnswer: {
+            /** @description gewerbebetrieb or freiberuflich, the value of taetigkeitsart. */
+            activity_kind: string;
+            consequences: components["schemas"]["ActivityConsequence"][];
+            tax_office_proposal?: components["schemas"]["TaxOfficeProposal"] | null;
+        };
+        /** @description One consequence of an answer. */
+        ActivityConsequence: {
+            key: string;
+            norm: string;
+            text: string;
+        };
+        ActivityGuide: {
+            activity: string;
+            /** @description Both answers in a fixed order; the person chooses. */
+            answers: components["schemas"]["ActivityAnswer"][];
+            /** @description Some source classifies the activity. */
+            classified: boolean;
+            /** @description What the sources say about it; empty when none names it. */
+            hints: components["schemas"]["ActivityHint"][];
+            /** @description Said when no source classifies it: both answers stay open. */
+            notice?: string | null;
+        };
+        ActivityGuidePayload: {
+            /** @description The activity in the person's words ("Übersetzung", "Pilot"). */
+            activity: string;
+            /**
+             * @description The Finanzamt of the person's home.
+             * @default null
+             */
+            home_tax_office?: string | null;
+            /**
+             * @description The Finanzamt of the place the business is managed from.
+             * @default null
+             */
+            management_tax_office?: string | null;
+        };
+        /** @description What one source says about an activity, with where it says it. */
+        ActivityHint: {
+            /** @description The source names this activity; false: it gives only the nearest points. */
+            classified: boolean;
+            reference: string;
+            retrieved_on: string;
+            /** @description The activity is trading goods: beside a freier Beruf it is an activity of its own. */
+            second_activity: boolean;
+            /** @description The statement of the source, without a result for the person. */
+            statement: string;
+            url: string;
+        };
         ActorInfo: {
             id?: string | null;
             /** @description human, api_schluessel, regel, agent, system, anonymous. */
@@ -11508,6 +11609,9 @@ export interface components {
             taetigkeit_ende?: string | null;
             /** @description natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for). */
             taetigkeitsart?: components["schemas"]["Taetigkeitsart"] | null;
+            /** @description Steuernummer and Wirtschafts-Identifikationsnummer of the Betrieb (betrieb.set_tax_ids). */
+            tax_number?: string | null;
+            wirtschafts_idnr?: string | null;
         };
         BetriebNeu: {
             /**
@@ -11530,6 +11634,36 @@ export interface components {
              * @default null
              */
             betrieb_id?: string | null;
+        };
+        /** @description Where an identifier came from and the day it holds from: every identifier with its day and source. */
+        BetriebSetTaxIdsPayload: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /**
+             * @description The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.
+             * @default null
+             */
+            source?: string | null;
+            /**
+             * @description The Steuernummer the Finanzamt gave this Betrieb; on its Rechnungen unless the Rechnungsangaben
+             *     name another. Empty removes it.
+             * @default null
+             */
+            tax_number?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /**
+             * @description The Wirtschafts-Identifikationsnummer with the Unterscheidungsmerkmal of this Betrieb
+             *     (DE, nine digits, hyphen, five digits; § 139c Abs. 5a AO). Never on a Rechnung. Empty removes it.
+             * @default null
+             */
+            wirtschafts_idnr?: string | null;
+        };
+        BetriebTaxIds: {
+            /** Format: uuid */
+            betrieb_id: string;
+            tax_number?: string | null;
+            wirtschafts_idnr?: string | null;
         };
         Bewirtung: {
             anlass: string;
@@ -18548,15 +18682,38 @@ export interface components {
             solidaritaetszuschlag: string | number;
             total_costs: string | number;
         };
+        PersonIdnr: {
+            idnr: string;
+            /** Format: uuid */
+            person_id: string;
+            /** @description The number stored before (a correction). */
+            previous?: string | null;
+        };
         PersonInfo: {
             first_name: string;
             /** Format: uuid */
             id: string;
+            /** @description The steuerliche Identifikationsnummer (§ 139b AO), person.set_idnr. */
+            idnr?: string | null;
             last_name: string;
         };
         PersonNeu: {
             first_name: string;
             last_name: string;
+        };
+        /** @description Where an identifier came from and the day it holds from: every identifier with its day and source. */
+        PersonSetIdnrPayload: {
+            /** @description The steuerliche Identifikationsnummer (§ 139b AO), eleven digits. */
+            idnr: string;
+            /** Format: uuid */
+            person_id: string;
+            /**
+             * @description The letter, Bescheid, ELSTER-Postfach or Bekanntmachung it came with.
+             * @default null
+             */
+            source?: string | null;
+            /** Format: date */
+            valid_from: string;
         };
         PersonStamm: {
             /**
@@ -20164,6 +20321,11 @@ export interface components {
              */
             wirtschafts_idnr?: string | null;
             /**
+             * @description A USt-IdNr. received by 30.11.2024 is also the Wirtschafts-Identifikationsnummer with -00001
+             *     (§ 1 Abs. 2 WIdV): proposed while none is recorded; confirm it with wirtschafts_idnr.
+             */
+            wirtschafts_idnr_proposal?: string | null;
+            /**
              * Format: date
              * @description The day the numbers given in this call arrived (the letter of the Finanzamt, the BZSt, the
              *     Berufsgenossenschaft or the Bundesagentur); kept per number.
@@ -20947,6 +21109,10 @@ export interface components {
         };
         TaxOfficeList: {
             tax_offices: components["schemas"]["TaxOffice"][];
+        };
+        TaxOfficeProposal: {
+            reason: string;
+            tax_office: string;
         };
         TeamAngenommen: {
             /** Format: uuid */
@@ -21768,7 +21934,14 @@ export interface components {
         Vorauszahlung: {
             amount: string | number;
             /**
-             * @description The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+             * @description The Kirchensteuer of the Termin beside an Einkommensteuer amount, as the Bescheid sets it
+             *     (never computed from the Einkommensteuer: § 51a EStG, Landesrecht).
+             * @default null
+             */
+            kirchensteuer?: string | number | null;
+            /**
+             * @description The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer or Einkommensteuer
+             *     amount; the row pays both.
              * @default null
              */
             solidaritaetszuschlag?: string | number | null;
@@ -22453,6 +22626,8 @@ export interface components {
             gesetzlicher_tag?: string | null;
             /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
             kind: string;
+            /** @description The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart. */
+            kirchensteuer?: string | number | null;
             /**
              * @description A SEPA-Lastschriftmandat of the recipient holds on the due day: the row is collected and
              *     counts as paid on the due day.
@@ -25698,6 +25873,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatevNummern"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "betrieb.set_tax_ids": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["BetriebSetTaxIdsPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BetriebTaxIds"];
                 };
             };
             /** @description Problem */
@@ -32449,6 +32664,46 @@ export interface operations {
             };
         };
     };
+    "person.set_idnr": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["PersonSetIdnrPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonIdnr"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "private.remove_master_record": {
         parameters: {
             query?: never;
@@ -36691,6 +36946,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bescheid"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "betrieb.activity_guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["ActivityGuidePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityGuide"];
                 };
             };
             /** @description Problem */

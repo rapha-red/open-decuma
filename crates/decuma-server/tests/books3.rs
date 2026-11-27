@@ -163,16 +163,21 @@ impl I {
             .unwrap();
         self.geheimnisse.lock().unwrap().insert(email.into(), g);
         let (s, r) = self
-            .post(
-                "/v1/commands/mandant.create",
-                Some(&t),
-                None,
-                neu,
-            )
+            .post("/v1/commands/mandant.create", Some(&t), None, neu.clone())
             .await;
         assert_eq!(s, 200, "{r}");
         let m = r["mandant_id"].as_str().unwrap().to_string();
         self.ok(&t, &m, "master_data.set", stamm).await;
+        if neu["mandantenart"] == "natuerliche_person" {
+            let person = self.q(&t, &m, "mandant.get", json!({})).await["persons"][0]["id"].clone();
+            self.ok(
+                &t,
+                &m,
+                "betrieb.create",
+                json!({ "name": "Übersetzung", "person_id": person, "taetigkeitsart": "freiberuflich" }),
+            )
+            .await;
+        }
         self.ok(
             &t,
             &m,
@@ -2518,55 +2523,94 @@ async fn steuermerkmale_und_rechnung() {
             json!({}),
         )
         .await;
-    let person = i.q(&t, &m, "mandant.get", json!({})).await["persons"][0]["id"].clone();
-    let b = i
-        .ok(&t, &m, "betrieb.create", json!({ "name": "Übersetzung", "person_id": person, "taetigkeitsart": "freiberuflich" }))
-        .await["id"]
-        .clone();
+    let g = i.q(&t, &m, "mandant.get", json!({})).await;
+    let (person, b) = (g["persons"][0]["id"].clone(), g["betriebe"][0]["id"].clone());
     let idnr = "01234567890"; // leakguard: allow (synthetic, the format pattern of vw-idm-002)
     let widnr = "DE000000000-00001"; // leakguard: allow (synthetic zeros)
+    let idnr2 = "01234567891"; // leakguard: allow (synthetic)
     let (s, r) = i
-        .cmd(&t, &m, "person.set_idnr", json!({ "person_id": person, "idnr": "0123456789", "valid_from": "2026-01-01" }))
+        .cmd(
+            &t,
+            &m,
+            "person.set_idnr",
+            json!({ "person_id": person, "idnr": "0123456789", "valid_from": "2026-01-01" }),
+        )
         .await;
-    assert_eq!((s, r["code"].as_str()), (400, Some("validation")), "{r}");
-    i.ok(&t, &m, "person.set_idnr", json!({ "person_id": person, "idnr": idnr, "valid_from": "2026-01-01", "source": "Brief des BZSt" }))
-        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "person.set_idnr",
+        json!({ "person_id": person, "idnr": idnr, "valid_from": "2026-01-01", "source": "Brief des BZSt" }),
+    )
+    .await;
     let (s, r) = i
-        .cmd(&t, &m, "person.set_idnr", json!({ "person_id": person, "idnr": "01234567891", "valid_from": "2026-01-01" })) // leakguard: allow (synthetic)
+        .cmd(
+            &t,
+            &m,
+            "person.set_idnr",
+            json!({ "person_id": person, "idnr": idnr2, "valid_from": "2026-01-01" }),
+        )
         .await;
-    assert_eq!(s, 400, "a stored Identifikationsnummer changes only with a reason: {r}");
+    assert_eq!(s, 422, "a stored Identifikationsnummer changes only with a reason: {r}");
     for (cmd, p) in [
         ("master_data.set", json!({ "ust_idnr": widnr })),
         ("master_data.set", json!({ "steuernummer": widnr })),
-        ("betrieb.set_tax_ids", json!({ "betrieb_id": b, "tax_number": widnr, "valid_from": "2026-03-01" })),
+        (
+            "betrieb.set_tax_ids",
+            json!({ "betrieb_id": b, "tax_number": widnr, "valid_from": "2026-03-01" }),
+        ),
         ("invoice_details.set_sender_identity", json!({ "ust_idnr": widnr })),
     ] {
         let (s, r) = i.cmd(&t, &m, cmd, p).await;
-        assert_eq!(s, 400, "{cmd}: a W-IdNr. fills no Steuernummer or USt-IdNr.: {r}");
+        assert_eq!(s, 422, "{cmd}: a W-IdNr. fills no Steuernummer or USt-IdNr.: {r}");
     }
-    i.ok(&t, &m, "betrieb.set_tax_ids", json!({ "betrieb_id": b, "wirtschafts_idnr": widnr, "valid_from": "2026-03-01", "source": "ELSTER-Postfach" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_tax_ids",
+        json!({ "betrieb_id": b, "wirtschafts_idnr": widnr, "valid_from": "2026-03-01", "source": "ELSTER-Postfach" }),
+    )
+    .await;
     let k = i.kunde(&t, &m, json!({})).await;
     let e = i
         .ok(&t, &m, "invoice.create_draft", json!({ "customer_id": k, "leistungsdatum": "2026-03-02",
             "positionen": [{ "name": "Übersetzung", "menge": "1", "einheit": "Seite", "preis_netto": "100.00", "steuersatz": "19" }] }))
         .await;
-    let (s, r) = i.cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
-    assert!(s >= 400 && r.to_string().contains("Wirtschafts-Identifikationsnummer"), "only a W-IdNr.: {s} {r}");
-    let stnr = "12/345/67890"; // leakguard: allow (synthetic)
-    i.ok(&t, &m, "betrieb.set_tax_ids", json!({ "betrieb_id": b, "tax_number": stnr, "valid_from": "2026-03-01" }))
+    let (s, r) = i
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
-    let r = i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
+    assert!(
+        s >= 400 && r.to_string().contains("Wirtschafts-Identifikationsnummer"),
+        "only a W-IdNr.: {s} {r}"
+    );
+    let stnr = "12/345/67890"; // leakguard: allow (synthetic)
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_tax_ids",
+        json!({ "betrieb_id": b, "tax_number": stnr, "valid_from": "2026-03-01" }),
+    )
+    .await;
+    let r = i
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
+        .await;
     let mut mit_stnr = 0;
     for f in r["files"].as_array().unwrap() {
         let bytes = String::from_utf8_lossy(&i.datei(&t, &m, f["hash"].as_str().unwrap()).await).to_string();
         mit_stnr += usize::from(bytes.contains(stnr));
         assert!(!bytes.contains(idnr), "the Identifikationsnummer in {}", f["name"]);
     }
-    assert!(mit_stnr > 0, "the Steuernummer of the Betrieb stands in a readable file of the Rechnung");
+    assert!(
+        mit_stnr > 0,
+        "the Steuernummer of the Betrieb stands in a readable file of the Rechnung"
+    );
     let g = i.q(&t, &m, "mandant.get", json!({})).await;
     assert_eq!(
-        (g["persons"][0]["idnr"].as_str(), g["betriebe"][0]["wirtschafts_idnr"].as_str()),
+        (
+            g["persons"][0]["idnr"].as_str(),
+            g["betriebe"][0]["wirtschafts_idnr"].as_str()
+        ),
         (Some(idnr), Some(widnr))
     );
     i.ende().await;

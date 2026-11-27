@@ -237,12 +237,10 @@ pub struct GewerbesteuerPerson {
 /// the amounts of the Bescheid.
 pub fn gewerbesteuer_person(w: &Werte, gewerbeertrag: Betrag, hebesatz: Betrag) -> GewerbesteuerPerson {
     let e = abrunden_auf(gewerbeertrag.max(Betrag::ZERO), w.betrag("gewerbeertrag_abrundung"));
-    let mess = volle_euro_ab(
-        prozent(
-            (e - w.betrag("gewerbeertrag_freibetrag_natuerliche_person")).max(Betrag::ZERO),
-            w.betrag("gewerbesteuer_messzahl"),
-        ),
-    );
+    let mess = volle_euro_ab(prozent(
+        (e - w.betrag("gewerbeertrag_freibetrag_natuerliche_person")).max(Betrag::ZERO),
+        w.betrag("gewerbesteuer_messzahl"),
+    ));
     let steuer = cent_ab(prozent(mess, hebesatz));
     GewerbesteuerPerson {
         gewerbeertrag_abgerundet: e,

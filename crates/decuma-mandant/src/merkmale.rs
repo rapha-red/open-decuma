@@ -62,4 +62,3 @@ pub fn w_idnr_vorschlag(ust_idnr: &str, erhalten: NaiveDate) -> Option<String> {
     (ust_idnr_ok(ust_idnr) && NaiveDate::from_ymd_opt(y, m, d).is_some_and(|b| erhalten <= b))
         .then(|| format!("{}-00001", ust_idnr.trim()))
 }
-

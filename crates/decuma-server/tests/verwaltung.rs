@@ -837,10 +837,20 @@ async fn zahlungsplan_natuerliche_person() {
         .await;
     let m = r["mandant_id"].as_str().unwrap().to_string();
     let person = r["persons"][0].clone();
-    i.ok(&t, &m, "betrieb.create", json!({ "name": "Handel", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }))
-        .await;
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "finanzamt_land": "NW" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "betrieb.create",
+        json!({ "name": "Handel", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "finanzamt_land": "NW" }),
+    )
+    .await;
     let plan = |p: &Value| -> Vec<(String, String, String, String, String)> {
         p["rows"]
             .as_array()
@@ -860,33 +870,109 @@ async fn zahlungsplan_natuerliche_person() {
                 "angaben": { "neue_vorauszahlungen": tage.iter().map(|d| json!({ "termin": format!("2027-{d}"), "amount": amount, "kirchensteuer": kist })).collect::<Vec<_>>() } })
     };
     let est = i
-        .ok(&t, &m, "bescheid.record", termine("einkommensteuer", ["03-10", "06-10", "09-10", "12-10"], "3000.00", Some("30.00")))
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            termine(
+                "einkommensteuer",
+                ["03-10", "06-10", "09-10", "12-10"],
+                "3000.00",
+                Some("30.00"),
+            ),
+        )
         .await;
     let gew = i
-        .ok(&t, &m, "bescheid.record", termine("gewerbesteuer", ["02-15", "05-15", "08-15", "11-15"], "700.00", None))
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            termine("gewerbesteuer", ["02-15", "05-15", "08-15", "11-15"], "700.00", None),
+        )
         .await;
     let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
     assert!(plan(&p).is_empty(), "an unconfirmed Bescheid sets nothing");
     i.ok(&t, &m, "bescheid.confirm", json!({ "id": est["id"] })).await;
     i.ok(&t, &m, "bescheid.confirm", json!({ "id": gew["id"] })).await;
     let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
-    let z = |n: &str, g: &str, d: &str, e: &str, a: &str| (n.to_string(), g.to_string(), d.to_string(), e.to_string(), a.to_string());
+    let z = |n: &str, g: &str, d: &str, e: &str, a: &str| {
+        (
+            n.to_string(),
+            g.to_string(),
+            d.to_string(),
+            e.to_string(),
+            a.to_string(),
+        )
+    };
     assert_eq!(
         plan(&p),
         vec![
-            z("Gewerbesteuer-Vorauszahlung I", "2027-02-15", "2027-02-15", "Gemeinde", "700.00"),
-            z("Einkommensteuer-Vorauszahlung I", "2027-03-10", "2027-03-10", "Finanzamt", "3030.00"),
-            z("Gewerbesteuer-Vorauszahlung II", "2027-05-15", "2027-05-18", "Gemeinde", "700.00"),
-            z("Einkommensteuer-Vorauszahlung II", "2027-06-10", "2027-06-10", "Finanzamt", "3030.00"),
-            z("Gewerbesteuer-Vorauszahlung III", "2027-08-15", "2027-08-16", "Gemeinde", "700.00"),
-            z("Einkommensteuer-Vorauszahlung III", "2027-09-10", "2027-09-10", "Finanzamt", "3030.00"),
-            z("Gewerbesteuer-Vorauszahlung IV", "2027-11-15", "2027-11-15", "Gemeinde", "700.00"),
-            z("Einkommensteuer-Vorauszahlung IV", "2027-12-10", "2027-12-10", "Finanzamt", "3030.00"),
+            z(
+                "Gewerbesteuer-Vorauszahlung I",
+                "2027-02-15",
+                "2027-02-15",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung I",
+                "2027-03-10",
+                "2027-03-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+            z(
+                "Gewerbesteuer-Vorauszahlung II",
+                "2027-05-15",
+                "2027-05-18",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung II",
+                "2027-06-10",
+                "2027-06-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+            z(
+                "Gewerbesteuer-Vorauszahlung III",
+                "2027-08-15",
+                "2027-08-16",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung III",
+                "2027-09-10",
+                "2027-09-10",
+                "Finanzamt",
+                "3030.00"
+            ),
+            z(
+                "Gewerbesteuer-Vorauszahlung IV",
+                "2027-11-15",
+                "2027-11-15",
+                "Gemeinde",
+                "700.00"
+            ),
+            z(
+                "Einkommensteuer-Vorauszahlung IV",
+                "2027-12-10",
+                "2027-12-10",
+                "Finanzamt",
+                "3030.00"
+            ),
         ]
     );
     assert!(!warn_codes(&p).contains(&"prepayment_below_minimum".into()));
     let klein = i
-        .ok(&t, &m, "bescheid.record", termine("einkommensteuer", ["03-10", "06-10", "09-10", "12-10"], "90.00", None))
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            termine("einkommensteuer", ["03-10", "06-10", "09-10", "12-10"], "90.00", None),
+        )
         .await;
     i.ok(&t, &m, "bescheid.confirm", json!({ "id": klein["id"] })).await;
     let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
