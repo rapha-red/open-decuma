@@ -1,7 +1,10 @@
-//! Ports: the small traits through which an installation reaches outside itself (ADR 0008). Mail
-//! and transmission have open providers; the model ports (reading, decision, Hinweise) ship only
-//! their typed contracts and deterministic fakes, the provider is the operator's (ADR 0049,
-//! docs/ports.md).
+//! Ports: the small traits through which an installation reaches outside itself (ADR 0008). Mail,
+//! transmission and the bank connection have open providers; the model ports (reading, decision,
+//! Hinweise) and the agent-runtime port ship only their typed contracts and deterministic fakes,
+//! the provider is the operator's (ADR 0049, ADR 0051, docs/ports.md).
+
+pub mod bank;
+pub mod runtime;
 
 use std::future::Future;
 use std::pin::Pin;

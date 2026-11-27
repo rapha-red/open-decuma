@@ -444,6 +444,22 @@ impl App {
                 "DECUMA_DECISION={other:?}: this build has no decision provider; the fake runs only under decuma dev (docs/ports.md)"
             ),
         };
+        // The bank port (ADR 0051), off by default: `http` is the generic provider for a service the
+        // operator runs (DECUMA_BANK_URL, DECUMA_BANK_API_KEY); `decuma dev` offers the fake with
+        // DECUMA_BANK=fake (PUT /dev/bank). Without one, lines come by file or delivery.
+        let services = match (std::env::var("DECUMA_BANK").unwrap_or_default().as_str(), dev) {
+            ("", _) => services,
+            ("http", _) => services.with(decuma_ports::bank::Bank(Arc::new(
+                decuma_ports::bank::HttpBank::from_vars(env).map_err(anyhow::Error::msg)?,
+            ))),
+            ("fake", true) => {
+                let fake = Arc::new(decuma_ports::bank::BankFake::default());
+                services.with(decuma_ports::bank::Bank(fake.clone())).with_arc(fake)
+            }
+            (other, _) => {
+                bail!("DECUMA_BANK={other:?}: this build has no such bank provider (http, or fake under decuma dev)")
+            }
+        };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_NOTICE_SOURCE=fake. Without one only rule Hinweise exist.
         let services = match (std::env::var("DECUMA_NOTICE_SOURCE").unwrap_or_default().as_str(), dev) {
@@ -481,6 +497,17 @@ impl App {
         let services = (*self.exec.services)
             .clone()
             .with(Lesung(fake.clone()))
+            .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
+    /// The installation with the bank fake as its bank port (tests; `decuma dev` with DECUMA_BANK=fake).
+    pub fn mit_bank_fake(mut self) -> (Self, Arc<decuma_ports::bank::BankFake>) {
+        let fake = Arc::new(decuma_ports::bank::BankFake::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(decuma_ports::bank::Bank(fake.clone()))
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
@@ -633,6 +660,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         dev = dev.merge(
             Router::new()
                 .route("/dev/entscheidung", put(dateien::entscheidung_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::bank::BankFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/bank", put(dateien::bank_setzen))
                 .with_state(fake),
         );
     }
@@ -978,18 +1012,20 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
         "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
         "muster-gmbh-verwaltung" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-verwaltung.json"),
+        "muster-gmbh-lohn" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-lohn.json"),
         other => bail!("unknown seed {other}; known: {}", SEEDS.join(", ")),
     })
 }
 
 /// The names of every seed `seed` loads; each is loaded by at least one integration test
 /// (`decuma_server::seed` in crates/decuma-server/tests).
-pub const SEEDS: [&str; 5] = [
+pub const SEEDS: [&str; 6] = [
     "muster-gmbh",
     "muster-haushalt",
     "muster-gmbh-jahresabschluss",
     "muster-freiberuflerin",
     "muster-gmbh-verwaltung",
+    "muster-gmbh-lohn",
 ];
 
 /// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
@@ -1316,6 +1352,10 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
+        // Payroll is a right of its own (Work 1): a member without it sees no payroll Fristen.
+        if decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+            v.extend(decuma_lohn::fristen::fristen(ctx, jahr).await?);
+        }
         Ok(v)
     })
 }

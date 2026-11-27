@@ -100,7 +100,7 @@ export function gewaehlt(e: Erklaerung): Rechnung | null {
 }
 
 /** A knowledge-base document as a link: its public address and a readable title (strings `kb.*`). */
-export const kbUrl = (kb: string) => 'https://decuma.de/wissen/' + kb.replace(/^kb\//, '').replace(/\.md$/, '')
+export { kbUrl } from './kb'
 export const KB = {
   zv: 'einkommensteuer/zusammenveranlagung.md',
   n: 'einkommensteuer/anlage-n-arbeitnehmer.md',

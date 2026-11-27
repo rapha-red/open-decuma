@@ -14,13 +14,24 @@ const mandantBefehle = Object.values(openapi.paths)
   .filter((o: any) => o?.['x-decuma']?.scope === 'mandant')
   .map((o: any) => o.operationId)
 
+// The Commands and queries whose payload takes betrieb_id: the app names the active Betrieb (api.ts).
+const schemas = openapi.components.schemas
+const betriebBefehle = Object.values(openapi.paths)
+  .map((p: any) => p.post)
+  .filter((o: any) => {
+    const pl = o?.requestBody?.content?.['application/json']?.schema?.properties?.payload
+    const s = pl?.$ref ? schemas[pl.$ref.split('/').pop()] : pl
+    return !!s?.properties?.betrieb_id
+  })
+  .map((o: any) => o.operationId)
+
 // The dev server forwards the API to a running instance (`decuma dev`), so the app talks to
 // one origin as it does when the binary serves it.
 const api = process.env.DECUMA_URL ?? 'http://127.0.0.1:8080'
 
 export default defineConfig({
   plugins: [svelte()],
-  define: { __BEFEHLE__: JSON.stringify(befehle), __MANDANT_BEFEHLE__: JSON.stringify(mandantBefehle) },
+  define: { __BEFEHLE__: JSON.stringify(befehle), __MANDANT_BEFEHLE__: JSON.stringify(mandantBefehle), __BETRIEB_BEFEHLE__: JSON.stringify(betriebBefehle) },
   build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0 },
   server: {
     port: Number(process.env.APP_PORT ?? 5281),

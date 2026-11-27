@@ -1,0 +1,68 @@
+// Texts of Lohn, round 2 (#133, first half of the open items): keys on the person sheet, Statusfeststellung,
+// Sofortmeldung and Unfallversicherung settings, Beitragsschätzung, Entgeltbescheinigung, Lohnkonto as PDF, Dokumente.
+type Entry = { de: string; en: string }
+
+export const LOHNDOKU = {
+  // person sheet
+  'lohn.p.bgr': { de: 'Beitragsgruppe', en: 'Beitragsgruppe' },
+  'lohn.p.pgr': { de: 'Personengruppe', en: 'Personengruppe' },
+  'lohn.p.pgr.vorschlag': { de: '{pgr} (Vorschlag: gilt nur, wenn keine andere Gruppe passt)', en: '{pgr} (proposal: applies only when no other group fits)' },
+  'lohn.p.schluessel.zeile': { de: 'Macht Decuma: beide Schlüssel folgen aus deinen Angaben.', en: 'Decuma does this: both keys follow from your answers.' },
+  'lohn.p.schluessel.keine': { de: 'Keine Meldungen zur Sozialversicherung, daher keine Schlüssel.', en: 'No reports to the Sozialversicherung, so no keys.' },
+  'lohn.p.anschrift': { de: 'Anschrift', en: 'Address' },
+  'lohn.p.geburtsdatum': { de: 'Geburtsdatum', en: 'Date of birth' },
+  'lohn.p.vnr': { de: 'Versicherungsnummer', en: 'Versicherungsnummer' },
+  'lohn.p.idnr': { de: 'Steuer-Identifikationsnummer', en: 'Tax identification number' },
+  'lohn.gf.bescheid.datum': { de: 'Datum des Bescheids', en: 'Date of the Bescheid' },
+  'lohn.gf.bescheid.datei': { de: 'Bescheid als Beleg ablegen (PDF oder Bild)', en: 'File the Bescheid as Beleg (PDF or image)' },
+  'lohn.gf.bescheid.zeile': { de: 'Das Ergebnis des Bescheids ist der Status oben; Decuma legt den Bescheid als Beleg ab.', en: 'The result of the Bescheid is the status above; Decuma files the Bescheid as Beleg.' },
+  'lohn.gf.sf': { de: 'Statusfeststellung', en: 'Statusfeststellung' },
+  'lohn.gf.bescheid.wert': { de: 'Bescheid vom {datum}: {ergebnis}', en: 'Bescheid of {datum}: {ergebnis}' },
+  'lohn.gf.bescheid.beleg': { de: 'als Beleg abgelegt', en: 'filed as Beleg' },
+
+  // settings
+  'lohn.e.sofort': { de: 'Gehört der Betrieb zu einer Branche mit Sofortmeldung?', en: 'Does the Betrieb belong to a branch with a Sofortmeldung?' },
+  'lohn.e.sofort.offen': { de: 'Noch nicht beantwortet', en: 'Not answered yet' },
+  'lohn.e.sofort.ja': { de: 'Ja: Beginn jeder Beschäftigung spätestens bei Aufnahme melden', en: 'Yes: report each start at the latest when work begins' },
+  'lohn.e.sofort.nein': { de: 'Nein', en: 'No' },
+  'lohn.e.sofort.zeile': { de: 'Branchen nach § 28a Abs. 4 SGB IV: Bau, Gaststätten und Beherbergung, Personenbeförderung, Spedition, Transport und Logistik einschließlich plattformbasierter Lieferdienste, Schausteller, Gebäudereinigung, Auf- und Abbau von Messen, Fleischwirtschaft (ohne Fleischerhandwerk), Prostitution, Wach- und Sicherheitsgewerbe, Friseur und Kosmetik. Machst du: die Antwort; Decuma entscheidet sie nicht.', en: 'Branches of § 28a Abs. 4 SGB IV: construction, restaurants and accommodation, passenger transport, forwarding, transport and logistics including platform delivery services, showmen, building cleaning, setting up trade fairs, the meat industry (not butchers), prostitution, security services, hairdressing and cosmetics. You do: the answer; Decuma does not decide it.' },
+  'lohn.e.uv': { de: 'Unternehmensnummer der Unfallversicherung', en: 'Unternehmensnummer of the Unfallversicherung' },
+  'lohn.e.uv.zeile': { de: 'Vergibt der Unfallversicherungsträger; du brauchst sie vor der Betriebsnummer.', en: 'Issued by the Unfallversicherungsträger; you need it before the Betriebsnummer.' },
+  'lohn.e.schaetzung': { de: 'Beitragsschätzung', en: 'Contribution estimate' },
+  'lohn.e.schaetzung.keine': { de: 'Keine: der Monat ist vor dem Fälligkeitstag abgerechnet', en: 'None: the month is settled before the due day' },
+  'lohn.e.schaetzung.expected_amount': { de: 'Voraussichtliche Höhe (§ 23 Abs. 1 Satz 2 SGB IV)', en: 'Expected amount (§ 23 Abs. 1 Satz 2 SGB IV)' },
+  'lohn.e.schaetzung.previous_month': { de: 'Beiträge des Vormonats (§ 23 Abs. 1 Satz 3 SGB IV)', en: 'Contributions of the previous month (§ 23 Abs. 1 Satz 3 SGB IV)' },
+  'lohn.e.schaetzung.zeile': { de: 'Was zwischen Schätzung und Abrechnung bleibt, ist der Restbeitrag; er ist am drittletzten Bankarbeitstag des Folgemonats fällig.', en: 'What remains between estimate and run is the Restbeitrag; it is due on the third-last Bankarbeitstag of the following month.' },
+
+  // Zahlungen: Beitragsschätzung
+  'lohn.s.titel': { de: 'Beitragsschätzung', en: 'Contribution estimate' },
+  'lohn.s.zeile': { de: 'Macht Decuma: Schätzung und Restbeitrag je Einzugsstelle. Machst du: den Beitragsnachweis mit der Schätzung eintragen und zahlen.', en: 'Decuma does: estimate and Restbeitrag per collecting fund. You do: enter the Beitragsnachweis with the estimate and pay.' },
+  'lohn.s.stelle': { de: 'Einzugsstelle', en: 'Collecting fund' },
+  'lohn.s.nachweis': { de: 'Beitragsnachweis bis', en: 'Beitragsnachweis by' },
+  'lohn.s.schaetzung': { de: 'Schätzung', en: 'Estimate' },
+  'lohn.s.ist': { de: 'Abgerechnet', en: 'Settled' },
+  'lohn.s.rest': { de: 'Restbeitrag in den Folgemonat', en: 'Restbeitrag into the next month' },
+  'lohn.s.rest_vormonat': { de: 'Restbeitrag aus dem Vormonat', en: 'Restbeitrag from the previous month' },
+
+  // Entgeltbescheinigung, Lohnkonto, Dokumente
+  'lohn.eb': { de: 'Entgeltbescheinigung', en: 'Pay statement' },
+  'lohn.eb.titel': { de: 'Entgeltbescheinigung {monat}: {name}', en: 'Pay statement {monat}: {name}' },
+  'lohn.eb.zeile': { de: 'Macht Decuma: jede Angabe nach § 1 EBV, mit ihrer Vorschrift; das PDF entstand beim Abrechnen und bleibt dieselbe Datei. Machst du: es der Person geben.', en: 'Decuma does: every item of § 1 EBV with its provision; the PDF was made when the month was settled and stays the same file. You do: hand it to the person.' },
+  'lohn.eb.fehlt': { de: 'fehlt in den Stammdaten', en: 'missing in the master data' },
+  'lohn.eb.vorschrift': { de: 'Vorschrift', en: 'Provision' },
+  'lohn.eb.angabe': { de: 'Angabe', en: 'Item' },
+  'lohn.eb.wert': { de: 'Wert', en: 'Value' },
+  'lohn.pdf': { de: 'PDF', en: 'PDF' },
+  'lohn.konto.aufbewahren': { de: 'Aufzubewahren bis {datum} (§ 41 Abs. 1 EStG); bis dahin lässt sich nichts davon löschen.', en: 'To be kept until {datum} (§ 41 Abs. 1 EStG); nothing of it can be deleted before.' },
+  'lohn.tab.dokumente': { de: 'Dokumente', en: 'Documents' },
+  'lohn.d.zeile': { de: 'Jede Datei, die die Abrechnungen des Jahres abgelegt haben. Die einer korrigierten Abrechnung bleiben erhalten und sind als ersetzt markiert.', en: 'Every file the runs of the year stored. Those of a corrected run stay and are marked as replaced.' },
+  'lohn.d.jahr': { de: 'Jahr', en: 'Year' },
+  'lohn.d.was': { de: 'Dokument', en: 'Document' },
+  'lohn.d.wer': { de: 'Person', en: 'Person' },
+  'lohn.d.zeit': { de: 'Zeitraum', en: 'Period' },
+  'lohn.d.bis': { de: 'Aufbewahren bis', en: 'Keep until' },
+  'lohn.d.ersetzt': { de: 'ersetzt', en: 'replaced' },
+  'lohn.d.leer': { de: 'In {jahr} ist noch kein Monat abgerechnet; Dokumente entstehen mit dem Abrechnen.', en: 'No month of {jahr} is settled yet; documents are made when a month is settled.' },
+  'lohn.d.art.entgeltbescheinigung': { de: 'Entgeltbescheinigung', en: 'Pay statement' },
+  'lohn.d.art.lohnkonto': { de: 'Lohnkonto', en: 'Payroll account' },
+} satisfies Record<string, Entry>

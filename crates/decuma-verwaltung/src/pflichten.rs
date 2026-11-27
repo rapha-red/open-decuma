@@ -373,7 +373,7 @@ pub struct Gruendung {
 #[schemars(rename = "GruendungSchritt")]
 pub struct Schritt {
     /// Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,
-    /// voranmeldung, betriebsnummer.
+    /// voranmeldung, betriebsnummer, eroeffnungsbilanz.
     pub id: String,
     pub aufgabe: String,
     #[serde(rename = "date")]
@@ -405,13 +405,16 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
     let mut v = vec![
         s(
             "elster",
+            // A new company gets no Organisationskonto before its Steuernummer: the account for the
+            // Fragebogen is registered with an e-mail address only (kb
+            // verwaltung/gruendung-steuerliche-erfassung.md, vw-gruend-001).
             sp.pick(
-                "Apply for the ELSTER-Organisationskonto",
-                "ELSTER-Organisationskonto beantragen",
+                "Create an ELSTER user account with an e-mail address only",
+                "ELSTER-Benutzerkonto nur mit E-Mail-Adresse anlegen",
             ),
             g.beurkundung,
             None,
-            Some(sp.pick("at once", "sofort")),
+            Some(sp.pick("before the Fragebogen", "vor dem Fragebogen")),
         ),
         s(
             "anzeige",

@@ -120,10 +120,94 @@ pub struct Abrechnung {
     pub arbeitnehmeranteil: Decimal,
     pub arbeitgeberanteil: Decimal,
     pub umlagen: Decimal,
+    /// Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge.
     pub nettolohn: Decimal,
+    /// Auszahlungsbetrag (§ 1 Abs. 2 Nr. 7 EBV): the Nettoentgelt plus the employer's Zuschuss to a
+    /// berufsständische Versorgungseinrichtung (Nr. 5); owed to the person.
+    pub auszahlung: Decimal,
     pub gesamtkosten: Decimal,
     /// Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale).
     pub minijob: Option<crate::minijob::MinijobErgebnis>,
+    /// Midijob: the pay lies in the Übergangsbereich; the contributions rest on the reduced
+    /// beitragspflichtige Einnahmen (§ 20 Abs. 2a SGB IV). The Entgeltbescheinigung names it.
+    pub uebergangsbereich: Option<Uebergangsbereich>,
+    /// Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
+    /// contribution: the Zuschuss and the share withheld from the net pay).
+    pub versorgungswerk: Option<Versorgungswerk>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Versorgungswerk {
+    pub name: String,
+    /// The whole monthly contribution, owed to the Versorgungswerk.
+    #[serde(rename = "amount")]
+    pub betrag: Decimal,
+    /// The employer's Zuschuss in it (§ 172a SGB VI).
+    pub zuschuss: Decimal,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Uebergangsbereich {
+    /// Beitragspflichtige Einnahme of the total contribution (BE).
+    pub einnahme_gesamtbeitrag: Decimal,
+    /// Beitragspflichtige Einnahme of the employee's share (BE_AN).
+    pub einnahme_arbeitnehmeranteil: Decimal,
+}
+
+/// The contributions of a month in the Übergangsbereich (kb minijob-und-midijob.md, "Aufteilung der
+/// Beiträge" Nr. 1 to 4 and 8): every line rests on BE; the Umlagen too.
+fn midijob_beitraege(
+    w: &Werte,
+    m: &sv::Merkmale,
+    u: &sv::Umlagen,
+    arbeitsentgelt: Decimal,
+) -> Result<(sv::Beitraege, Uebergangsbereich), Error> {
+    let (be, be_an, _) = crate::minijob::uebergangsbereich(w, arbeitsentgelt, false)?;
+    let mut zeilen = Vec::new();
+    for z in crate::minijob::midijob_beitraege(w, m, be, be_an)? {
+        let satz = match z.zweig {
+            sv::Zweig::Krankenversicherung => w.d("sv.kv_satz")?,
+            sv::Zweig::Zusatzbeitrag => m.zusatzbeitragssatz,
+            sv::Zweig::Rentenversicherung => w.d("sv.rv_satz")?,
+            sv::Zweig::Arbeitslosenversicherung => w.d("sv.alv_satz")?,
+            sv::Zweig::Pflegeversicherung => w.d("sv.pv_satz")?,
+            _ => w.d("sv.pv_zuschlag")?,
+        };
+        zeilen.push(sv::Zeile {
+            zweig: z.zweig,
+            satz,
+            bemessungsgrundlage: be,
+            gekappt: false,
+            arbeitnehmer: z.arbeitnehmer,
+            arbeitgeber: z.arbeitgeber,
+        });
+    }
+    let (u1, u2, ins) = crate::minijob::midijob_umlagen(w, u, be)?;
+    for (zweig, satz, betrag) in [
+        (sv::Zweig::UmlageU1, u.satz_u1, u1),
+        (sv::Zweig::UmlageU2, u.satz_u2, u2),
+        (sv::Zweig::Insolvenzgeldumlage, w.d("sv.insolvenzgeld_satz")?, ins),
+    ] {
+        zeilen.push(sv::Zeile {
+            zweig,
+            satz,
+            bemessungsgrundlage: be,
+            gekappt: false,
+            arbeitnehmer: Decimal::ZERO,
+            arbeitgeber: betrag,
+        });
+    }
+    Ok((
+        sv::Beitraege {
+            zeilen,
+            beitragsgruppe: sv::beitragsgruppe(m),
+            ..Default::default()
+        },
+        Uebergangsbereich {
+            einnahme_gesamtbeitrag: be,
+            einnahme_arbeitnehmeranteil: be_an,
+        },
+    ))
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -183,8 +267,11 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
                 arbeitgeberanteil: m.krankenversicherung_pauschal + m.rentenversicherung_arbeitgeber,
                 umlagen: m.umlage_u1 + m.umlage_u2 + m.insolvenzgeldumlage,
                 nettolohn: m.auszahlung,
+                auszahlung: m.auszahlung,
                 gesamtkosten: m.gesamtkosten,
                 minijob: Some(m),
+                uebergangsbereich: None,
+                versorgungswerk: None,
             });
             continue;
         }
@@ -193,20 +280,45 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             lohnsteuer::kappung_pruefen(w)?;
         }
         let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
-        // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the upper limit of the Übergangsbereich the
-        // pay is a Minijob or a Midijob by law, never the ordinary contributions of a run.
+        // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the Geringfügigkeitsgrenze the pay is a
+        // Minijob; above it up to the upper limit it lies in the Übergangsbereich (Midijob).
+        let grenze = w.d("minijob.geringfuegigkeitsgrenze")?;
         let obergrenze = w.d("midijob.obergrenze")?;
         let ohne_sv = p.art == Art::Geschaeftsfuehrer && p.sv.beschaeftigter == Some(false);
         let sv_pflicht = !ohne_sv
             && (p.sv.krankenversicherung != Krankenversicherung::Keine
                 || p.sv.rentenversicherung
                 || p.sv.arbeitslosenversicherung);
-        if sv_pflicht && p.arbeitslohn <= obergrenze {
+        if sv_pflicht && p.arbeitslohn <= grenze {
             return Err(Error::new(
                 Code::Validation,
-                format!("Person {}: a monthly pay up to {obergrenze} euro is a Minijob or lies in the Übergangsbereich; neither is settled in a run yet.", p.nr),
+                format!(
+                    "Person {}: a monthly pay up to the Geringfügigkeitsgrenze of {grenze} euro is a Minijob.",
+                    p.nr
+                ),
             )
-            .de(format!("Person {}: Ein Monatsentgelt bis {obergrenze} Euro ist ein Minijob oder liegt im Übergangsbereich; beides wird im Lohnlauf noch nicht abgerechnet.", p.nr))
+            .de(format!(
+                "Person {}: Ein Monatsentgelt bis zur Geringfügigkeitsgrenze von {grenze} Euro ist ein Minijob.",
+                p.nr
+            ))
+            .next("Change the kind of the Beschäftigung to Minijob.")
+            .next_de("Art der Beschäftigung auf Minijob ändern"));
+        }
+        let midijob = sv_pflicht && p.arbeitslohn <= obergrenze;
+        if midijob
+            && (p.art != Art::Angestellte
+                || p.sv.krankenversicherung != Krankenversicherung::Pflicht
+                || !p.sv.rentenversicherung
+                || !p.sv.arbeitslosenversicherung
+                || p.sv.sachsen)
+        {
+            // kb minijob-und-midijob.md: the run covers the Übergangsbereich of an Angestellte
+            // insured in every branch; Sachsen and partial insurance are not offered yet.
+            return Err(Error::new(
+                Code::Validation,
+                format!("Person {}: a pay in the Übergangsbereich is settled only for an Angestellte insured in every branch outside Sachsen.", p.nr),
+            )
+            .de(format!("Person {}: Ein Entgelt im Übergangsbereich wird nur für eine in allen Zweigen versicherte Angestellte außerhalb Sachsens abgerechnet.", p.nr))
             .next("Settle this person outside the product for now.")
             .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
         }
@@ -251,10 +363,48 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         };
         let mut sv_m = p.sv.clone();
         sv_m.geschaeftsfuehrer = p.art == Art::Geschaeftsfuehrer;
-        let b = sv::beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn, 30)?;
+        let (b, uebergangsbereich) = if midijob {
+            let (b, u) = midijob_beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn)?;
+            (b, Some(u))
+        } else {
+            (sv::beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn, 30)?, None)
+        };
         let an = b.summe_arbeitnehmer();
         let ag = b.summe_arbeitgeber_beitraege();
         let um = b.summe_umlagen();
+        // § 172a SGB VI: the Zuschuss to the berufsständische Versorgungseinrichtung is paid with
+        // the net pay (§ 1 Abs. 2 Nr. 5, 7 EBV). Tax-free only up to half the contribution (§ 3
+        // Nr. 62 Satz 3 EStG); a taxable rest would change the Lohnsteuer and is not settled yet.
+        let versorgung = match b.zuschuss_versorgung {
+            Some((z, frei)) if frei < z => {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("Person {}: the employer's Zuschuss of {z} euro to the berufsständische Versorgungseinrichtung exceeds half the monthly contribution; a taxable part is not settled yet.", p.nr),
+                )
+                .de(format!("Person {}: Der Zuschuss von {z} Euro zur berufsständischen Versorgungseinrichtung ist höher als die Hälfte des Monatsbeitrags; ein steuerpflichtiger Teil wird noch nicht abgerechnet.", p.nr))
+                .next("Enter the monthly contribution to the Versorgungseinrichtung (beitrag_versorgungseinrichtung), or settle this person outside the product for now.")
+                .next_de("Monatsbeitrag an die Versorgungseinrichtung eintragen oder diese Person vorerst außerhalb des Produkts abrechnen"));
+            }
+            Some((z, _)) => z,
+            None => Decimal::ZERO,
+        };
+        let netto = p.arbeitslohn - lst - solz - kist - an;
+        // Firmenzahler (kb lohnkonten-skr03-skr04.md, "Folgen für die Software"): the employer pays
+        // the whole contribution to the Versorgungswerk and withholds the person's share from the
+        // net pay; Selbstzahler: the Zuschuss is paid out with the net pay.
+        let (auszahlung, versorgungswerk) = if versorgung > Decimal::ZERO && p.sv.versorgungswerk_firmenzahler {
+            let beitrag = p.sv.beitrag_versorgungseinrichtung;
+            (
+                netto - (beitrag - versorgung),
+                Some(Versorgungswerk {
+                    name: p.sv.versorgungswerk.clone().unwrap_or_else(|| "Versorgungswerk".into()),
+                    betrag: beitrag,
+                    zuschuss: versorgung,
+                }),
+            )
+        } else {
+            (netto + versorgung, None)
+        };
         abrechnungen.push(Abrechnung {
             nr: p.nr,
             brutto: p.arbeitslohn,
@@ -267,10 +417,13 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             arbeitnehmeranteil: an,
             arbeitgeberanteil: ag,
             umlagen: um,
-            nettolohn: p.arbeitslohn - lst - solz - kist - an,
-            gesamtkosten: p.arbeitslohn + ag + um,
+            nettolohn: netto,
+            auszahlung,
+            gesamtkosten: p.arbeitslohn + ag + um + versorgung,
             beitraege: b,
             minijob: None,
+            uebergangsbereich,
+            versorgungswerk,
         });
     }
     let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();
@@ -392,6 +545,19 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         summe_r(|a| a.nettolohn),
         "Nettolöhne",
     );
+    // The Zuschuss (§ 172a SGB VI) of Selbstzahler and Firmenzahler; the share Firmenzahler withhold.
+    let firma = |a: &Abrechnung| a.versorgungswerk.as_ref().map(|v| (v.zuschuss, v.betrag - v.zuschuss));
+    let selbst = summe_r(|a| {
+        if a.versorgungswerk.is_some() {
+            Decimal::ZERO
+        } else {
+            a.auszahlung - a.nettolohn
+        }
+    });
+    let (zf, anteil) = abrechnungen
+        .iter()
+        .filter_map(firma)
+        .fold((Decimal::ZERO, Decimal::ZERO), |(x, y), (z, a)| (x + z, y + a));
     let ag = summe_r(|a| a.arbeitgeberanteil + a.umlagen);
     z(
         2,
@@ -407,6 +573,17 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         ag,
         "Arbeitgeberanteile und Umlagen",
     );
+    // kb lohn/lohnkonten-skr03-skr04.md ("Folgen für die Software", case lohn-konten-004): the
+    // Zuschuss is a gesetzliche soziale Aufwendung; Selbstzahler are owed it with the net pay,
+    // Firmenzahler owe the whole contribution (Zuschuss and withheld share) to the Versorgungswerk.
+    let t = "Zuschuss berufsständische Versorgungseinrichtung";
+    z(2, true, Funktion::GesetzlicheSozialeAufwendungen, selbst, t);
+    z(2, false, Funktion::VerbindlichkeitenLohnGehalt, selbst, t);
+    z(2, true, Funktion::GesetzlicheSozialeAufwendungen, zf, t);
+    z(2, false, Funktion::VerbindlichkeitenSozialeSicherheit, zf, t);
+    let t = "Anteil an der berufsständischen Versorgungseinrichtung, einbehalten";
+    z(2, true, Funktion::VerbindlichkeitenLohnGehalt, anteil, t);
+    z(2, false, Funktion::VerbindlichkeitenSozialeSicherheit, anteil, t);
     buchungen.extend(minijob_zeilen);
     Ok(Monat {
         abrechnungen,

@@ -89,13 +89,19 @@ pub fn minijob(w: &Werte, m: &Minijob) -> Result<MinijobErgebnis, Error> {
         auszahlung: ae - rv_an,
         an_die_minijob_zentrale: summe_ag + rv_an,
         gesamtkosten: ae + summe_ag,
-        beitragsgruppe: format!(
-            "{}-{}-0-0",
-            if m.gesetzlich_krankenversichert { 6 } else { 0 },
-            if m.von_rv_befreit { 5 } else { 1 }
-        ),
+        beitragsgruppe: beitragsgruppe(m.gesetzlich_krankenversichert, m.von_rv_befreit),
         personengruppe: w.s("minijob.personengruppe")?,
     })
+}
+
+/// Beitragsgruppenschlüssel of a gewerblicher Minijob: KV 6 (Pauschalbeitrag) or 0, RV 1 or 5
+/// (exempt, Pauschalbeitrag), ALV and PV 0.
+pub fn beitragsgruppe(gesetzlich_krankenversichert: bool, von_rv_befreit: bool) -> String {
+    format!(
+        "{}-{}-0-0",
+        if gesetzlich_krankenversichert { 6 } else { 0 },
+        if von_rv_befreit { 5 } else { 1 }
+    )
 }
 
 /// Beitragspflichtige Einnahmen in the Übergangsbereich (§ 20 Abs. 2a SGB IV): (BE, BE_AN).
@@ -198,4 +204,51 @@ pub fn midijob_umlagen(w: &Werte, u: &sv::Umlagen, be: Decimal) -> Result<(Decim
         runden(be * pz(u.satz_u2)),
         runden(be * pz(w.d("sv.insolvenzgeld_satz")?)),
     ))
+}
+
+/// Months of the Zeitjahr up to `monat` (the twelve calendar months ending with it) whose Minijob
+/// pay lies above the Geringfügigkeitsgrenze, and whether one lies above twice the limit
+/// (§ 8 Abs. 1b SGB IV; kb minijob-und-midijob.md, "Geringfügigkeitsgrenze"). `entgelte` are the
+/// states by their first day, ordered; the state at a month's end holds for the month.
+// The Zeitjahr: the twelve months ending with the month assessed (Geringfügigkeits-Richtlinien vom
+// 05.01.2026, 3.1.3; case lohn-mini-006).
+pub fn ueberschreitungen(
+    entgelte: &[(chrono::NaiveDate, Decimal)],
+    monat: chrono::NaiveDate,
+    grenze: Decimal,
+) -> (u32, bool) {
+    let (mut n, mut zu_hoch) = (0, false);
+    for k in 0..12 {
+        let m = monat - chrono::Months::new(k);
+        let ende = (m + chrono::Months::new(1)).pred_opt().unwrap();
+        let Some((_, x)) = entgelte.iter().rev().find(|(ab, _)| *ab <= ende) else {
+            continue;
+        };
+        if *x > grenze {
+            n += 1;
+            zu_hoch |= *x > grenze * Decimal::TWO;
+        }
+    }
+    (n, zu_hoch)
+}
+
+#[test]
+fn drei_monate_im_zeitjahr() {
+    let d = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
+    let e = |s: &str| s.parse::<Decimal>().unwrap();
+    let g = e("603");
+    // 700 in March, June and September 2026, 500 otherwise; 1300 (above twice the limit) once.
+    let mut v = vec![(d("2026-01-01"), e("500"))];
+    for (m, back) in [("03", "04"), ("06", "07"), ("09", "10")] {
+        v.push((d(&format!("2026-{m}-01")), e("700")));
+        v.push((d(&format!("2026-{back}-01")), e("500")));
+    }
+    assert_eq!(ueberschreitungen(&v, d("2026-06-01"), g), (2, false));
+    assert_eq!(ueberschreitungen(&v, d("2026-09-01"), g), (3, false));
+    // The window moves: in February 2027 March 2026 is the twelfth month back; in March 2027 it has
+    // left the Zeitjahr.
+    assert_eq!(ueberschreitungen(&v, d("2027-02-01"), g), (3, false));
+    assert_eq!(ueberschreitungen(&v, d("2027-03-01"), g), (2, false));
+    let v = vec![(d("2026-01-01"), e("1300"))];
+    assert_eq!(ueberschreitungen(&v, d("2026-01-01"), g), (1, true));
 }

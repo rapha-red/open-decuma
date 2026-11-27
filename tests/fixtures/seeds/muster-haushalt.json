@@ -77,6 +77,7 @@
         "kind": "person",
         "bezug": "$max",
         "werte": {
+          "geschlecht": "männlich",
           "identifikationsnummer": "IDNR-MUSTER-A",
           "land": "NW"
         }
@@ -90,6 +91,7 @@
         "kind": "person",
         "bezug": "$erika",
         "werte": {
+          "geschlecht": "weiblich",
           "identifikationsnummer": "IDNR-MUSTER-B",
           "land": "NW"
         }

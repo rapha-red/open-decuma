@@ -231,6 +231,7 @@ Everything comes from the environment.
 | `DECUMA_BELEG_TYPES`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_PAGES` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
+| `DECUMA_BANK` | `serve` | Bank connection, off by default (ADR 0051): `http` fetches accounts and statements from a service you run in front of your bank, at `DECUMA_BANK_URL` with optional `DECUMA_BANK_API_KEY` (bearer token); the JSON contract is in docs/ports.md. Without it bank lines come by file or delivery |
 
 ## Backups
 

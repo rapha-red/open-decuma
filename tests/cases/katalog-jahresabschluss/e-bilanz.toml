@@ -259,6 +259,35 @@ quelle_kb = "kb/jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.
 norm = "§ 266 Abs. 2 A.I.4, A.II.4, B.I.4, B.II.4 und Abs. 3 C.3 HGB; Taxonomie 6.9 (Kerntaxonomie, Bezeichnungen, Referenz und Rechenstruktur der Bilanz)"
 gegeben = { kontenrahmen = "SKR04", salden_am_stichtag = [{ konto = "3250", saldo = "-2000.00", inhalt = "Anzahlung eines Kunden auf eine Beratung im Folgejahr, netto" }, { konto = "1180", saldo = "500.00", inhalt = "Anzahlung auf bestellte Ware" }, { konto = "0170", saldo = "1200.00", inhalt = "Anzahlung auf eine gekaufte Software für das Anlagevermögen" }, { konto = "0795", saldo = "800.00", inhalt = "Anzahlung auf Büromöbel" }, { konto = "1300", saldo = "300.00", inhalt = "Anzahlung auf eine Schulung im Folgejahr" }] }
 erwartet = { wenn_konten_in_regeldaten = [{ konto = "3250", position = "bs.eqLiab.liab.advPaym", wert = "2000.00" }, { konto = "1180", position = "bs.ass.currAss.inventory.advPaymPaid", wert = "500.00" }, { konto = "0170", position = "bs.ass.fixAss.intan.advPaym", wert = "1200.00" }, { konto = "0795", position = "bs.ass.fixAss.tan.inConstrAdvPaym.advPaym", wert = "800.00" }, { konto = "1300", position = "bs.ass.currAss.receiv.other.other", wert = "300.00" }], sonst = "Ein Konto mit Saldo ohne Zeile des Mappings folgt Regel 6 der Zuordnung: Auffangposition des Postens seines Nummernbereichs, wenn die Taxonomie eine hat und als Auffang gekennzeichnet; sonst Ablehnung „Konto zuordnen“." }
+
+[[fall]]
+id = "ja-ebilanz-038"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnungsbilanz (Bilanzart EB)“ und „Anwendung“, Eröffnungsbilanz der Muster GmbH"
+norm = "§ 5b Abs. 1 Satz 4 EStG; § 242 Abs. 1 HGB; Technischer Leitfaden 6.9, A.12, B.8.1, B.8.4, B.9.4.1, B.12, B.14.3.1.6, B.14.3.1.7, B.14.3.1.10, B.18"
+gegeben = { basis = "Muster GmbH, Bargründung, Stammkapital voll eingezahlt", kontenrahmen = "SKR04", buchung = [{ konto = "1800", seite = "Soll", betrag = "25000.00" }, { konto = "2900", seite = "Haben", betrag = "25000.00" }], bilanzstichtag = "2027-01-04", wirtschaftsjahr = "Kalenderjahr", taxonomie = "6.9" }
+erwartet = { gcd = [{ position = "genInfo.report.id.statementType", auspraegung = "EB" }, { position = "genInfo.report.period.balSheetClosingDate", wert = "2027-01-04" }, { position = "genInfo.report.period.fiscalYearBegin", wert = "2027-01-04" }, { position = "genInfo.report.period.fiscalYearEnd", wert = "2027-12-31" }, { position = "genInfo.report.id.incomeStatementendswithBalProfit", wert = "false" }], berichtsbestandteile = ["EB", "KS"], nicht_angekuendigt = ["GuV", "GuVMicroBilG", "BVV", "BAL", "EV"], kontexte = [{ art = "Zeitraum", von = "2027-01-04", bis = "2027-01-04" }, { art = "Stichtag", datum = "2027-01-04" }], bilanz = [{ position = "bs.ass", wert = "25000.00" }, { position = "bs.eqLiab", wert = "25000.00" }], kontennachweis = [{ konto = "1800", saldo = "25000.00" }, { konto = "2900", saldo = "25000.00" }], taxonomie_zulaessig = "ja: für die Schlussbilanz 2027 gelten 6.10 und die Folgeversion, 6.9 ist als vorhergehende Version nicht beanstandet" }
+
+[[fall]]
+id = "ja-ebilanz-039"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnungsbilanz (Bilanzart EB)“"
+norm = "Technischer Leitfaden 6.9, B.14.3.1.6, B.14.3.1.7, B.14.3.1.10; Jahresdokumentation Bilanz 6.9, Fehlercodes 170205021, 170405101, 170205028"
+gegeben = { basis = "Datensatz aus ja-ebilanz-038, je eine Änderung", datensaetze = [{ nr = 1, aenderung = "Berichtsbestandteil GuV angekündigt" }, { nr = 2, aenderung = "Berichtsbestandteil BVV angekündigt" }, { nr = 3, aenderung = "Beginn des Wirtschaftsjahres 2027-01-01, Bilanzstichtag 2027-01-04" }, { nr = 4, aenderung = "Bilanz enthält Ausweis des Bilanzgewinns: ja" }, { nr = 5, aenderung = "Bilanzart Jahresabschluss, Berichtsbestandteil EB" }] }
+erwartet = { ergebnis = [{ nr = 1, datensatz = "abgelehnt" }, { nr = 2, datensatz = "abgelehnt" }, { nr = 3, datensatz = "abgelehnt" }, { nr = 4, datensatz = "abgelehnt" }, { nr = 5, datensatz = "abgelehnt" }] }
+
+[[fall]]
+id = "ja-ebilanz-040"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnungsbilanz (Bilanzart EB)“ (Zeile Steuernummer); kb/playbooks/e-bilanz-uebermittlung.md, Abschnitt „Eröffnungsbilanz“"
+norm = "Technischer Leitfaden 6.9, B.14.3.1.18; Jahresdokumentation Bilanz 6.9, Fehlercode 170205026; FAQ E-Bilanz 2026-01, S. 9"
+gegeben = { basis = "Datensatz aus ja-ebilanz-038", datensaetze = [{ nr = 1, bilanzart = "Eröffnungsbilanz", steuernummer = "keine", bundesfinanzamtsnummer = "9198" }, { nr = 2, bilanzart = "Jahresabschluss", steuernummer = "keine", bundesfinanzamtsnummer = "9198" }] }
+erwartet = { ergebnis = [{ nr = 1, datensatz = "nicht erzeugt", naechster_schritt = "nach Erhalt der Steuernummer übermitteln" }, { nr = 2, datensatz = "abgelehnt" }] }
+
+[[fall]]
+id = "ja-ebilanz-041"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnungsbilanz (Bilanzart EB)“ (Anlagenspiegel)"
+norm = "Technischer Leitfaden 6.9, B.9.2, B.14.12.1; Jahresdokumentation Bilanz 6.9, Fehlercode 170405017"
+erwartet_ablehnung = true
+gegeben = { basis = "Muster GmbH, Sachgründung: Stammkapital 25.000,00 erbracht durch einen Rechner zu 5.000,00 und 20.000,00 Bankguthaben", kontenrahmen = "SKR04", buchung = [{ konto = "0690", seite = "Soll", betrag = "5000.00" }, { konto = "1800", seite = "Soll", betrag = "20000.00" }, { konto = "2900", seite = "Haben", betrag = "25000.00" }], bilanzstichtag = "2027-01-04" }
+
 # ja-ebilanz-042 ported from the knowledge base at commit 7258d7f (Books 7).
 [[fall]]
 id = "ja-ebilanz-042"

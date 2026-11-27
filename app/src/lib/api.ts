@@ -19,6 +19,7 @@ export type Warnung = { code: string; text: string }
 
 declare const __BEFEHLE__: string[]
 declare const __MANDANT_BEFEHLE__: string[]
+declare const __BETRIEB_BEFEHLE__: string[]
 /** Commands and queries that act on a Mandant; without a chosen one the app does not call them. */
 const MANDANT = new Set(__MANDANT_BEFEHLE__)
 const bare = [...__BEFEHLE__].sort((x, y) => y.length - x.length).map((n) => n.replace(/\./g, '\\.')).join('|')
@@ -49,6 +50,23 @@ export class Problem extends Error {
 
 /** The active Mandant; every request after a switch names the new one only. */
 export const mandantHeader = { id: '' as string }
+
+/** The active Betrieb of a Mandant with several (R-F-09), empty otherwise. A call that takes
+ * betrieb_id and names none gets it; the Journal and the Belege are filtered to it (a Beleg of no
+ * Betrieb stays visible). */
+export const aktiverBetrieb = { id: '' as string }
+const BETRIEB = new Set(__BETRIEB_BEFEHLE__)
+const NACH_BETRIEB = new Set(['journal.list', 'beleg.list'])
+/** The list is narrowed to the active Betrieb: its count before the person's filters is the Betrieb's. */
+export const nachBetrieb = (name: string) => !!aktiverBetrieb.id && NACH_BETRIEB.has(name)
+function imBetrieb(name: string, payload: unknown): unknown {
+  const id = aktiverBetrieb.id
+  const p = (payload ?? {}) as Record<string, any>
+  if (!id || typeof p !== 'object' || Array.isArray(p)) return payload
+  if (BETRIEB.has(name) && !('betrieb_id' in p)) return { ...p, betrieb_id: id }
+  if (NACH_BETRIEB.has(name) && !p.filter?.betrieb_id) return { ...p, filter: { ...p.filter, betrieb_id: [id, ''] } }
+  return payload
+}
 
 /** No Mandant is chosen yet: the refusal the app raises itself instead of calling the instance. */
 const ohneMandant = (name: string) => {
@@ -106,7 +124,7 @@ async function call(kind: 'commands' | 'queries', name: string, payload: unknown
   ohneMandant(name)
   const h: Record<string, string> = { ...headers(), 'Content-Type': 'application/json' }
   if (opts.idempotencyKey) h['Idempotency-Key'] = opts.idempotencyKey
-  const body: Record<string, unknown> = { payload: payload ?? {} }
+  const body: Record<string, unknown> = { payload: imBetrieb(name, payload) ?? {} }
   if (opts.begruendung) body.rationale = opts.begruendung
   let res: Response
   try {
