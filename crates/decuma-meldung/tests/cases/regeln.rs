@@ -83,7 +83,7 @@ impl Regeln {
             // rule set with an older version, such as the Kleinbetrag limit of 2007, keeps it after).
             roh: {
                 let mut alle = alle;
-                alle.sort_by(|x, y| y.2.cmp(&x.2));
+                alle.sort_by_key(|x| std::cmp::Reverse(x.2));
                 alle.into_iter().map(|(a, k, _, v)| (a, k, v)).collect()
             },
         }
