@@ -360,9 +360,9 @@ test('Dubletten: ablehnen verlinkt den vorhandenen Beleg, zulassen legt ihn mark
   await page.goto('/#/startseite/scannen')
   await page.getByTestId('datei').setInputFiles({ name: 'notiz.txt', mimeType: 'text/plain', buffer: Buffer.from('keine Rechnung') })
   await page.getByRole('button', { name: isMobile ? 'Fertig' : 'Fertig: 1 einreichen' }).click()
-  const karte = page.getByRole('article').first()
-  await expect(karte).toContainText('nicht angenommen')
-  await expect(karte.locator('.refusal[data-code="validation"]')).toContainText('application/pdf')
+  const abgelehnt = page.getByRole('article').first()
+  await expect(abgelehnt).toContainText('nicht angenommen')
+  await expect(abgelehnt.locator('.refusal[data-code="validation"]')).toContainText('application/pdf')
   await a11y(page)
 })
 

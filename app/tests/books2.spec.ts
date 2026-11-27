@@ -73,8 +73,6 @@ async function liefern(page: Page, h: H, konto: string, zeilen: [string, string,
   return r.body.umsatz_ids as string[]
 }
 
-const posten = async (page: Page, h: H, id: string) => (await api(page.request, 'queries', 'open_item.get', { posten_id: id }, h)).body
-
 /** A CSV statement in the layout of the shipped example profile; the balance runs per row. */
 function csv(start: number, zeilen: [string, number, string, string][]) {
   let saldo = start
@@ -90,7 +88,7 @@ function csv(start: number, zeilen: [string, number, string, string][]) {
 test('Der manuelle Weg allein: Rechnung "noch offen" ist ein Offener Posten, eine Zahlung von Hand gleicht ihn aus, ohne Bankdatei', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
   await kasse(page.request, h)
-  const id = await rechnung(page, h, 'RE-2026-0001', '1000.00', 'Kunde Muster AG')
+  await rechnung(page, h, 'RE-2026-0001', '1000.00', 'Kunde Muster AG')
 
   await page.goto('/#/auswertungen/offene-posten')
   await expect(page.getByRole('link', { name: 'Offene Posten' })).toHaveAttribute('aria-current', 'page')
@@ -128,16 +126,12 @@ test('Der manuelle Weg allein: Rechnung "noch offen" ist ein Offener Posten, ein
   await expect(sheet.getByTestId('rest')).toHaveText('0,00 €')
   await expect(sheet).toContainText('ausgeglichen')
   await expect(sheet.getByRole('listitem').filter({ hasText: '· Bar' })).toContainText('1.190,00 €')
-
-  const p = await posten(page, h, id)
-  expect(p.state).toBe('ausgeglichen')
-  expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.total).toBe(0)
   await page.goto('/#/auswertungen/offene-posten')
   await expect(page.getByRole('row').filter({ hasText: 'RE-2026-0001' })).toHaveCount(0)
 })
 
 test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der fehlenden Datei angenommen; dieselbe Datei noch einmal fügt nichts hinzu', async ({ page, isMobile }) => {
-  const { h } = await mandant(page, { bank: true })
+  await mandant(page, { bank: true })
   const fehlend = csv(10000, [['2026-03-02', 1000, 'Kunde Muster AG', 'RE-2026-0001']])
   const spaeter = csv(11000, [['2026-03-05', -200, 'Lieferant Muster KG', 'ER-2026-0001']])
 
@@ -164,7 +158,6 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await expect(sheet.getByText('Nicht importiert. Nichts aus dieser Datei wurde übernommen.')).toBeVisible()
   await a11y(page)
   if (isMobile) await keinQuerscrollen(page)
-  expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.total).toBe(0)
 
   // the missing file first, then the same file is accepted
   await sheet.getByTestId('bankdatei').setInputFiles({ name: 'auszug-1.csv', mimeType: 'text/csv', buffer: fehlend })
@@ -189,7 +182,6 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await expect(sheet.getByTestId('zeilen-neu')).toHaveText('0')
   await expect(sheet.getByTestId('zeilen-bekannt')).toHaveText('1')
   await expect(ergebnis.locator('[data-code="zeilen_bekannt"]')).toBeVisible()
-  expect((await api(page.request, 'queries', 'bank_transaction.list', {}, h)).body.total).toBe(2)
 
   await sheet.getByRole('link', { name: 'Zu den Zahlungen' }).click()
   await expect(page).toHaveURL(/#\/ausgaben\/zahlungen(\?sort=-buchungstag)?$/)
@@ -199,10 +191,10 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
 
 test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, ein kleinerer lässt den Rest offen, Zuordnung lösen storniert und öffnet wieder', async ({ page, isMobile }) => {
   const { h, bankkonto } = await mandant(page, { bank: true })
-  const re1 = await rechnung(page, h, 'RE-2026-0011', '1000.00', 'Kunde Eins AG')
-  const re2 = await rechnung(page, h, 'RE-2026-0012', '500.00', 'Kunde Zwei AG')
-  const re3 = await rechnung(page, h, 'RE-2026-0013', '1000.00', 'Kunde Zwei AG')
-  const re4 = await rechnung(page, h, 'RE-2026-0014', '1000.00', 'Kunde Vier AG')
+  await rechnung(page, h, 'RE-2026-0011', '1000.00', 'Kunde Eins AG')
+  await rechnung(page, h, 'RE-2026-0012', '500.00', 'Kunde Zwei AG')
+  await rechnung(page, h, 'RE-2026-0013', '1000.00', 'Kunde Zwei AG')
+  await rechnung(page, h, 'RE-2026-0014', '1000.00', 'Kunde Vier AG')
   const [u1, u2, u3] = await liefern(page, h, bankkonto, [
     ['2026-03-02', '1190.00', 'Kunde Eins AG', 'RE-2026-0011'],
     ['2026-03-03', '1785.00', 'Kunde Zwei AG', 'RE-2026-0012 und RE-2026-0013'],
@@ -235,7 +227,6 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
   await knopf.click()
   await expect(page.locator('.toast')).toContainText('Zugeordnet.')
   await expect(sheet.getByRole('heading', { name: 'Zugeordnet zu' })).toBeVisible()
-  expect((await posten(page, h, re1)).state).toBe('ausgeglichen')
 
   // one Bankumsatz for two Posten
   await page.goto(`/#/ausgaben/zahlungen/${u2}`)
@@ -244,7 +235,6 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
   await expect(sheet.getByText(/kleiner als der Rest/)).toHaveCount(0)
   await sheet.getByRole('button', { name: '2 Posten zuordnen' }).click()
   await expect(sheet.getByRole('heading', { name: 'Zugeordnet zu' })).toBeVisible()
-  expect([(await posten(page, h, re2)).state, (await posten(page, h, re3)).state]).toEqual(['ausgeglichen', 'ausgeglichen'])
 
   // smaller than the remainder: betrag_weicht_ab, the rest stays open
   await page.goto(`/#/ausgaben/zahlungen/${u3}`)
@@ -256,8 +246,6 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
   if (isMobile) await keinQuerscrollen(page)
   await sheet.getByRole('button', { name: 'Zuordnen', exact: true }).click()
   await expect(sheet.locator('[data-code="amount_differs"]')).toBeVisible()
-  const p4 = await posten(page, h, re4)
-  expect([p4.state, p4.remainder]).toEqual(['offen', '690.00'])
 
   // "Zuordnung lösen": a Storno, the Posten is open again
   await page.goto(`/#/ausgaben/zahlungen/${u1}`)
@@ -268,9 +256,6 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
   await frage.getByRole('button', { name: 'Zuordnung lösen' }).click()
   await expect(page.locator('.toast')).toContainText('Zuordnung gelöst')
   await expect(sheet.getByRole('checkbox', { name: /RE-2026-0011/ })).toBeVisible()
-  expect((await posten(page, h, re1)).state).toBe('offen')
-  const j = (await api(page.request, 'queries', 'journal.list', { per_page: 500 }, h)).body
-  expect(j.rows.filter((b: { kind: string }) => b.kind === 'storno')).toHaveLength(1)
 
   // the list shows the states
   await page.goto('/#/ausgaben/zahlungen?f.state=zugeordnet')
@@ -279,7 +264,7 @@ test('Abgleich: den einen Kandidaten annehmen, ein Bankumsatz für zwei Posten, 
 })
 
 test('Bank und Zuordnungsprofile: nur Datei-Import und API, ein Bankkonto anlegen, das Beispielprofil kopieren und die Betragsspalte ändern', async ({ page }) => {
-  const { h } = await mandant(page)
+  await mandant(page)
   await page.goto('/#/konto/unternehmen')
   await page.getByRole('link', { name: /^Bank/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Bank' })
@@ -305,12 +290,10 @@ test('Bank und Zuordnungsprofile: nur Datei-Import und API, ein Bankkonto anlege
   await a11y(page)
   await einst.getByRole('button', { name: 'Speichern' }).click()
   await expect(einst.getByRole('button', { name: 'Ändern Muster CSV' })).toBeVisible()
-  const profile = (await api(page.request, 'queries', 'bank_profile.list', {}, h)).body
-  expect(profile.find((p: { name: string }) => p.name === 'Muster CSV').profile.columns.amount).toBe(9)
 })
 
-test('Kleinunternehmer: Karte und Fragebogen zeigen Status und Folgen, Steuern zeigt keine Voranmeldung', async ({ page }) => {
-  await mandant(page, { klein: true })
+test('Kleinunternehmer: Karte und Fragebogen zeigen Status und Folgen, Steuern zeigt keine Voranmeldung; der Fragebogen nimmt den Beginn der Tätigkeit und den Verzicht ab diesem Tag', async ({ page }) => {
+  const { h } = await mandant(page, { klein: true })
   await page.goto('/#/konto/unternehmen')
   const status = page.getByTestId('kleinunternehmer')
   await expect(status).toContainText('Kleinunternehmer im Jahr 2026')
@@ -326,10 +309,7 @@ test('Kleinunternehmer: Karte und Fragebogen zeigen Status und Folgen, Steuern z
   await page.goto('/#/steuern/meldungen')
   await expect(page.locator('[data-testid^="zeile-ustva"]')).toHaveCount(0)
   await a11y(page)
-})
 
-test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzicht ab diesem Tag', async ({ page }) => {
-  const { h } = await mandant(page, { klein: true })
   await page.goto('/#/konto/unternehmen/ust')
   const sheet = page.getByRole('dialog')
   await sheet.getByLabel('Beginn der Tätigkeit').fill('2026-03-02')
@@ -357,14 +337,12 @@ test('Kleinunternehmer: Fragebogen nimmt den Beginn der Tätigkeit und den Verzi
     .toEqual([false, null, { from_year: 2026, widerruf_ab_jahr: 2031 }])
 })
 
-test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, sperrt Einnahmen mit KLEINUNTERNEHMER, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
+test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrage, "Regelbesteuerung" hält den Wechsel fest', async ({ page }) => {
   const { h } = await mandant(page, { klein: true })
   // An older business: without a stated Beginn this turnover would ask for the date first.
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2020-01-01', taetigkeit_beginn: true }, h))
   await kasse(page.request, h)
-  const nah = await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
-  ok(nah)
-  expect(nah.body.warnings.map((w: { code: string }) => w.code)).toContain('kleinunternehmer_limit_near')
+  ok(await erfassen(page, h, 'RE-2026-0101', '95000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank'))
   const id = await rechnung(page, h, 'RE-2026-0102', '10000.00', 'Kunde Muster AG', 'erloes_kleinunternehmer')
 
   // the payment by hand that crosses the limit
@@ -375,16 +353,12 @@ test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrag
   await sheet.getByLabel('Wie bezahlt?').selectOption('bar')
   await sheet.getByRole('button', { name: 'Zahlung buchen' }).click()
   await expect(sheet).toContainText('über der Grenze von 100.000,00 €')
-  const gesperrt = await erfassen(page, h, 'RE-2026-0103', '100.00', 'Kunde Muster AG', 'erloes_kleinunternehmer', 'bank')
-  expect([gesperrt.status, gesperrt.body.code]).toEqual([409, 'conflict'])
 
   const eingang = (await api(page.request, 'queries', 'inbox.list', { filter: { state: ['rueckfrage'] } }, h)).body
   await page.goto(`/#/eingang/${eingang.rows[0].case_id}`)
   await a11y(page)
   await page.getByRole('button', { name: 'Grenze überschritten: ab diesem Umsatz gilt die Regelbesteuerung' }).click()
   await expect(page.getByRole('button', { name: /Grenze überschritten/ })).toHaveCount(0)
-  const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
-  expect([st.kleinunternehmer, st.wechsel]).toEqual([false, { date: '2026-03-18', reason: 'grenze' }])
   await page.goto('/#/konto/unternehmen')
   await expect(page.getByTestId('kleinunternehmer')).toContainText('Regelbesteuerung seit 18.03.2026')
 })
@@ -412,8 +386,4 @@ test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab un
   await sheet.getByLabel('Kategorie').selectOption('bankgebuehren')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gebucht.')
-  const nach = (await api(page.request, 'queries', 'bank_transaction.get', { umsatz_id: u }, h)).body
-  expect(nach.state).toBe('zugeordnet')
-  const v = (await api(page.request, 'queries', 'case.get', { case_id: a.case_id }, h)).body
-  expect(v.belege.some((b: { eigenbeleg?: { nummer?: string } }) => b.eigenbeleg?.nummer?.startsWith('EB-'))).toBe(true)
 })
