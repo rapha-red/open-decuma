@@ -127,6 +127,9 @@ pub enum StartKind {
     Firmenmantel,
 }
 
+/// A period with its reason (en, de).
+pub type Begruendet = (Voranmeldungszeitraum, String, String);
+
 /// The proposal of the Voranmeldungszeitraum of a new company for `jahr`, for the person to
 /// confirm: the notice of the Finanzamt first; a Vorratsgesellschaft or Firmenmantel monthly in the
 /// year of the start and the next (Satz 5); a new company by `vorschlag`. Ok(None) while the tax it
@@ -138,7 +141,7 @@ pub fn gruendung_vorschlag(
     steuer: Option<Betrag>,
     aussetzung_bis: i32,
     mitteilung: Option<(Voranmeldungszeitraum, NaiveDate)>,
-) -> Result<Option<(Voranmeldungszeitraum, String, String)>, (String, String)> {
+) -> Result<Option<Begruendet>, (String, String)> {
     let Some(art) = art else {
         return Err((
             "How did the activity start: newly founded, a Vorratsgesellschaft bought, or an existing company taken over?".into(),
