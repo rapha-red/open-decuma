@@ -104,7 +104,7 @@ fn zuordnung(g: &Value) -> Zuordnung {
 
 /// The table of the rule data (art datev, 2026) for a Kontenrahmen.
 fn tabelle(kontenrahmen: &str) -> Zuordnung {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     let v = alle
         .iter()
         .find(|v| v.0 == decuma_regelwerk::Art::Datev && v.1 == "schluessel")
@@ -299,7 +299,7 @@ fn steuer_zeilen(zeilen: &[Zeile], zu: &Zuordnung, laenge: usize) -> Result<Vec<
 
 fn vortragskonten() -> BTreeSet<String> {
     // The Vortragskonten of the Kontenrahmen rule data (art "vortrag"; SKR03 and SKR04 alike).
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     alle.iter()
         .filter(|v| v.0 == decuma_regelwerk::Art::Kontenrahmen)
         .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())

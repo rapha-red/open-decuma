@@ -1361,7 +1361,7 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
     let am = erster.leistungsdatum.ok_or("leistungsdatum")?;
     if k.id == "ustva-2025-005" {
         // No version of the form is valid in the period: the Meldung refuses (decuma_meldung::definition).
-        let gilt = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+        let gilt = crate::inhalte()
             .iter()
             .any(|v| v.0 == decuma_regelwerk::Art::Formulardefinition && v.1 == "ustva" && v.2 <= am);
         return if gilt || k.erwartet_ablehnung != Some(true) {
@@ -1385,7 +1385,7 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
     };
     if let Some(satz) = &erster.kategorie {
         // The Kategorien valid on the day of the supply (each rule set's newest version up to it).
-        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+        let alle = crate::inhalte();
         let kat = alle
             .iter()
             .filter(|v| v.0 == decuma_regelwerk::Art::Kategorie && v.2 <= am)

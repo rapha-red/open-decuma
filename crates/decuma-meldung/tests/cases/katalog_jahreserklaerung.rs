@@ -43,10 +43,9 @@ fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
 /// read from the file, has not ended before it.
 pub(crate) fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
-    let alle = decuma_regelwerk::eingebaut();
     let bis = |ab: NaiveDate| -> Option<NaiveDate> {
-        alle.iter()
-            .map(|d| toml::from_str::<toml::Table>(&d.text).unwrap())
+        crate::tabellen()
+            .iter()
             .find(|t| {
                 t.get("art").and_then(Value::as_str) == Some("abschluss")
                     && t.get("kennung").and_then(Value::as_str) == Some(kennung)
@@ -55,8 +54,8 @@ pub(crate) fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Valu
             .get("gueltig_bis")
             .map(|x| x.to_string().parse().unwrap())
     };
-    decuma_regelwerk::inhalte(&alle)
-        .into_iter()
+    crate::inhalte()
+        .iter()
         .filter(|v| v.0 == Art::Abschluss && v.1 == kennung && v.2 <= ende)
         .max_by_key(|v| v.2)
         .filter(|v| bis(v.2).is_none_or(|b| b >= ende))
@@ -547,19 +546,18 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
 
 /// The yearly form of 2026 from the build.
 fn ust2a() -> Definition {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     let (_, k, ab, inhalt) = alle
-        .clone()
-        .into_iter()
+        .iter()
         .find(|v| v.0 == Art::Formulardefinition && v.1 == "ust2a")
         .expect("ust2a");
-    let mut d = Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap();
+    let mut d = Definition::aus_eintraegen(k, *ab, inhalt.as_array().unwrap()).unwrap();
     // As the Command reads it: the rounding of the Voranmeldung (Definition::rundung_von).
     let (_, k, ab, inhalt) = alle
-        .into_iter()
+        .iter()
         .find(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
         .expect("ustva");
-    d.rundung_von(&Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap());
+    d.rundung_von(&Definition::aus_eintraegen(k, *ab, inhalt.as_array().unwrap()).unwrap());
     d
 }
 
@@ -1512,8 +1510,8 @@ fn euer_fall(f: &Value) -> Result<(), String> {
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {
-            let grenzen = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
-                .into_iter()
+            let grenzen = crate::inhalte()
+                .iter()
                 .find(|v| v.0 == Art::Grenze && v.1 == "buchfuehrungspflicht")
                 .and_then(|v| eu::Grenzen141::aus(v.3.as_array()?))
                 .ok_or("rule data grenze buchfuehrungspflicht")?;
@@ -3519,8 +3517,8 @@ pub fn frist_fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
     }
     let e = f.get("erwartet");
     let jahr = g.get("besteuerungszeitraum")?.as_integer()? as i32;
-    let Some(eintraege) = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
-        .into_iter()
+    let Some(eintraege) = crate::inhalte()
+        .iter()
         .find(|v| {
             v.0 == Art::Frist
                 && v.1 == "jahreserklaerung"

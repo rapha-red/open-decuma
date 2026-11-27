@@ -16,15 +16,22 @@ if [ -n "${GATE_LOCK:-}" ]; then exec 9>"$GATE_LOCK"; echo "gate: waiting for th
 while [ "$(free -g | awk '/Mem:/{print $7}')" -lt "${GATE_MIN_FREE_GB:-5}" ]; do echo "gate: waiting for memory"; sleep 60; done
 STEP_PREFIX=gate STEP_STOP=1 STEP_LOGS=target/gate-logs
 . scripts/step.sh
+# The app build (Node only) in the background next to leakguard, fmt and clippy. The server embeds
+# app/dist (its build.rs watches it and DECUMA_REQUIRE_APP), so every cargo build after app-build sees
+# the same dist and env and builds decuma-server once, not again for Playwright.
+export DECUMA_REQUIRE_APP=1
+(cd app && npm ci --silent && npm run build) >"$STEP_LOGS/app-build.log" 2>&1 &
+appb=$!
 step leakguard python3 scripts/leakguard.py --all
 # The scripts' own tests (leakguard, BMF rates); --history scans every commit (minutes): run it before a push.
 step script-tests python3 -m pytest -q tests
 step fmt cargo fmt --all --check
-# The app (Node only) in the background next to clippy and the tests; its step waits for it.
-(cd app && npm ci --silent && npm run check && npm run build) >"$STEP_LOGS/app-build.log" 2>&1 &
-app=$!
-app_wait() { wait $app; local rc=$?; cat "$STEP_LOGS/app-build.log"; return $rc; }
 step clippy cargo clippy --workspace --all-targets -- -D warnings
+app_build_wait() { wait $appb; local rc=$?; cat "$STEP_LOGS/app-build.log"; return $rc; }
+step app-build app_build_wait
+(cd app && npm run check) >"$STEP_LOGS/app-check.log" 2>&1 &
+app=$!
+app_wait() { wait $app; local rc=$?; cat "$STEP_LOGS/app-check.log"; return $rc; }
 step regelwerk cargo run -q -p decuma-server --bin decuma -- check-rule-data regelwerk
 step regelwerk-versionen python3 scripts/regelwerk-versionen.py
 if command -v java >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then
@@ -45,7 +52,7 @@ if command -v docker >/dev/null 2>&1; then step s3 scripts/s3-conformance.sh; el
 step sdk-drift scripts/sdk.sh check
 step app app_wait
 if [ "${GATE_PLAYWRIGHT:-0}" = 1 ]; then
-  step playwright bash -c "DECUMA_REQUIRE_APP=1 cargo build -q -p decuma-server --bin decuma && cd app && npm test -- --workers=${PW_WORKERS:-2} --reporter=line"
+  step playwright bash -c "cargo build -q -p decuma-server --bin decuma && cd app && npm test -- --workers=${PW_WORKERS:-2} --reporter=line"
 else
   echo "gate: playwright skipped (browser tests on demand: GATE_PLAYWRIGHT=1)"
 fi

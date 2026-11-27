@@ -1756,8 +1756,8 @@ fn folgt_aus(f: &Value) -> Result<(), String> {
             }
         }
         "vw-bescheid-011" => {
-            let def = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
-                .into_iter()
+            let def = crate::inhalte()
+                .iter()
                 .find(|v| {
                     v.0 == decuma_regelwerk::Art::Formulardefinition
                         && v.1 == "ust2a"

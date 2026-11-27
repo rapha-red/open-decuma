@@ -32,6 +32,12 @@ if [ "$regel" = 1 ] || git diff --name-only "$(git merge-base "$base" HEAD)" -- 
 fi
 [ "$level" = check ] && { step_end; exit 0; }
 
+# The app first when browser specs run: the server embeds app/dist (build.rs watches it and
+# DECUMA_REQUIRE_APP), so nextest and the Playwright binary share one build of decuma-server.
+if [ -n "$specs" ]; then
+  export DECUMA_REQUIRE_APP=1
+  step app-build bash -c 'cd app && npm run build'
+fi
 # shellcheck disable=SC2086
 [ -n "$nextest" ] && step nextest cargo nextest run $nextest_build --no-fail-fast --ignore-default-filter -E "$nextest"
 [ "$katalog" = 1 ] && step katalog cargo test -q -p decuma-einkommensteuer --test katalog
@@ -39,8 +45,7 @@ fi
 if [ "$oracles" = 1 ]; then step oracles env DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases
 elif [ "$cases" = 1 ]; then step cases cargo test -q -p decuma-meldung --test cases; fi
 if [ -n "$specs" ]; then
-  step app-build bash -c 'cd app && npm run build'
-  step server-build env DECUMA_REQUIRE_APP=1 cargo build -q -p decuma-server --bin decuma
+  step server-build cargo build -q -p decuma-server --bin decuma
   # The desktop project only; the phone project (390 px) runs in L2, or here with PW_PHONE=1.
   # shellcheck disable=SC2046
   step playwright bash -c "cd app && npx playwright test $(printf 'tests/%s.spec.ts ' $specs) $([ "${PW_PHONE:-0}" = 1 ] || echo --project=desktop) --workers=${PW_WORKERS:-2} --reporter=line"

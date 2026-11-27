@@ -51,7 +51,7 @@ fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
 
 /// The rule data of the year-end valid for the Wirtschaftsjahr `jahr` (calendar year), from the build.
 pub(crate) fn jahr(j: i32) -> Jahr {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     let tag = NaiveDate::from_ymd_opt(j, 12, 31).unwrap();
     let eine = |k: &str, d: NaiveDate| -> Vec<serde_json::Value> {
         alle.iter()
@@ -80,7 +80,7 @@ pub(crate) fn j26() -> &'static Jahr {
 
 /// The Kontenplan of a Kontenrahmen of the build, with the positions of the Gliederung.
 pub(crate) fn plan(kennung: &str) -> Plan {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     let (_, k, ab, inhalt) = alle
         .iter()
         .find(|v| v.0 == Art::Kontenrahmen && v.1 == kennung)
@@ -4261,10 +4261,7 @@ pub fn anlageart(r: &Regeln, art: &str, e: &Value) -> Result<(), String> {
 /// `jahr`, as the input sheet reads them; none for a year without a version.
 fn formularzeilen(r: &Regeln, jahr: i32) -> Option<Vec<serde_json::Value>> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
-    let gilt = decuma_regelwerk::eingebaut().iter().any(|d| {
-        let Ok(v) = d.text.parse::<toml::Table>() else {
-            return false;
-        };
+    let gilt = crate::tabellen().iter().any(|v| {
         let datum = |k: &str| {
             v.get(k)
                 .and_then(|x| x.as_datetime())

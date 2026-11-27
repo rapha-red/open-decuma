@@ -84,7 +84,10 @@ P
 [ "$paket.sha256" -nt "$paket" ] || sha256sum <"$paket" | cut -d' ' -f1 >"$paket.sha256"
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/decuma-orakel/ebilanz-verdicts
 mkdir -p "$cache"
-basis="arelle $v taxonomy $(cat "$paket.sha256") script $skript"
+# The pinned taxonomy checksum (ebilanz-taxonomie.py verifies the fetch), not the local zip's: the
+# zip carries file times, so every fresh clone missed the cache and re-ran Arelle (about 20 s a file).
+# A taxonomy from DECUMA_EBILANZ_TAXONOMIE is not verified here: then the zip's checksum.
+basis="arelle $v taxonomy $([ -z "${DECUMA_EBILANZ_TAXONOMIE:-}" ] && echo "$TAX_SHA256" || cat "$paket.sha256") script $skript"
 rc=0 cached=0 validated=0
 for f in "$@"; do
   key=$(printf '%s file %s' "$basis" "$(sha256sum <"$f" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1)
