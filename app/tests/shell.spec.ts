@@ -40,15 +40,25 @@ test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nä
     await new Promise((ok) => setTimeout(ok, 1500))
     await r.continue()
   })
+  // The Startseite waits for these three queries; under load they answer late, so the test waits
+  // on their responses, not on a fixed timeout.
+  const daten = ['mandant.get', 'mandant.readiness', 'attention.list'].map((q) => page.waitForResponse((r) => r.url().endsWith(`/v1/queries/${q}`), { timeout: 50_000 }))
   await page.goto('/#/startseite')
   await expect(page.getByTestId('start-laedt')).toBeVisible()
   await expect(page.locator('.naechster')).toHaveCount(0)
+  await Promise.all(daten)
   await expect(page.getByTestId('start-laedt')).toHaveCount(0)
   await expect(page.locator('.naechster')).toHaveCount(1)
 })
 
 test('Zu erledigen: die Zahl am Tab ist die Zahl der Zeilen; gleiche Regel-Fragen sind eine Zeile mit Anzahl; Rückfragen stehen zuerst', async ({ page }) => {
   await muster(page)
+  // Right after the instance starts the outbox may still be delivering the seed's events, and the
+  // asks of the Regel appear one by one: poll until the count of open asks stays the same.
+  const h = { 'Decuma-Mandant': (await api(page.request, 'queries', 'mandant.list')).body.rows[0].mandant_id }
+  const offen = async () => (await api(page.request, 'queries', 'confirmation.list', { filter: { state: ['offen'] }, per_page: 100 }, h)).body?.rows?.length ?? -1
+  let vorher = -1
+  await expect.poll(async () => { const n = await offen(); const stabil = n >= 25 && n === vorher; vorher = n; return stabil }, { timeout: 50_000, intervals: [500] }).toBe(true)
   await page.goto('/#/startseite/erledigen')
   const zeilen = page.locator('.queue > li')
   await expect(zeilen.first()).toBeVisible()
