@@ -49,19 +49,49 @@ pub struct Opts {
     pub rationale: Option<String>,
 }
 
-/// The result of a Command with the warnings it carried.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// The result of a Command or query with the warnings it carried. A result with a `warnings`
+/// field of its own keeps it; a result that is not an object arrives as `{result, warnings}`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Outcome<R> {
-    #[serde(flatten)]
     pub value: R,
-    #[serde(default)]
     pub warnings: Vec<Warning>,
+}
+
+/// Reads the result through the outcome: `client.mandant_list(..).await?.rows`.
+impl<R> std::ops::Deref for Outcome<R> {
+    type Target = R;
+    fn deref(&self) -> &R {
+        &self.value
+    }
+}
+
+impl<'de, R: DeserializeOwned> Deserialize<'de> for Outcome<R> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+        let mut v = serde_json::Value::deserialize(d)?;
+        let warnings = match v.get("warnings") {
+            Some(w) => serde_json::from_value(w.clone()).map_err(D::Error::custom)?,
+            None => Vec::new(),
+        };
+        if let Some(m) = v.as_object()
+            && m.len() == 2
+            && m.contains_key("result")
+            && m.contains_key("warnings")
+        {
+            v = m["result"].clone();
+        }
+        let value = serde_json::from_value(v).map_err(D::Error::custom)?;
+        Ok(Self { value, warnings })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Warning {
     pub code: String,
     pub text: String,
+    /// The Command or query the text names, whatever its language.
+    #[serde(default)]
+    pub next_command: Option<String>,
 }
 
 /// A refusal of the instance (RFC 9457 problem details) with its stable code. Nothing was
@@ -247,7 +277,7 @@ impl Client {
     }
 
     /// Any query by name; the generated methods call this.
-    pub async fn query<P: Serialize, R: DeserializeOwned>(&self, name: &str, payload: &P) -> Result<R, Error> {
+    pub async fn query<P: Serialize, R: DeserializeOwned>(&self, name: &str, payload: &P) -> Result<Outcome<R>, Error> {
         let r = self
             .request(reqwest::Method::POST, &format!("/v1/queries/{name}"))
             .json(&json!({ "payload": payload }));
@@ -271,7 +301,7 @@ impl Client {
         let mut alle = Vec::new();
         for seite in 1.. {
             q["page"] = json!(seite);
-            let s: Seite<R> = self.query(name, &q).await?;
+            let s: Seite<R> = self.query(name, &q).await?.value;
             let leer = s.rows.is_empty();
             alle.extend(s.rows);
             if leer || alle.len() >= s.total {

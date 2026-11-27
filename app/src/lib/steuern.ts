@@ -1,6 +1,6 @@
 // What the Steuern screens share: the shapes of Filing 1 (docs/app-contract.md, sections
 // "Filing 1" and "Filing 1: Fristen"), the calls by name, and how a state reads.
-import { command, query, type QueryName, type Schemas } from './api'
+import { command, query, type QueryName, type QueryResult, type Schemas } from './api'
 import { t, hat, monat } from './i18n.svelte'
 import { darfFreigeben } from './app.svelte'
 import type { Key } from './strings'
@@ -110,5 +110,5 @@ export function rundung(r: Rundungsparameter) {
   return t('meldung.rundung', { name: w(`rundung.${r.name}`, r.name), wert: w(`rundung.wert.${r.wert}`, r.wert) })
 }
 
-export type Zm = S['Zusammenfassende']
+export type Zm = QueryResult<'zusammenfassende_meldung.get'>
 export const zmLesen = (meldung: string) => query('zusammenfassende_meldung.get', { meldung })

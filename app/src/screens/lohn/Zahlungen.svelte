@@ -4,7 +4,7 @@
   // by default) and posts the payment; a Bankumsatz of the same amount is offered to match instead;
   // "Zurücknehmen" reverses it. The transfer files (net wages, Lohnsteuer, contributions without a
   // mandate, purpose changeable per item) are written by the instance. Decuma initiates no payment.
-  import { command, query, type Schemas } from '../../lib/api'
+  import { command, query, type QueryResult, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
   import { href, route } from '../../lib/router.svelte'
@@ -17,7 +17,7 @@
 
   type Posten = Schemas['LohnZahlungsposten']
   const monat = $derived(/^\d{4}-\d{2}$/.test(route.query.monat ?? '') ? route.query.monat : dieserMonat())
-  let z = $state<Schemas['LohnZahlungen'] | null>(null)
+  let z = $state<QueryResult<'payroll.payments'> | null>(null)
   let error = $state<unknown>(null)
   let warnungen = $state<{ code: string; text: string }[]>([])
   let offen = $state('')
@@ -26,7 +26,7 @@
   const zwecke = $state<Record<string, string>>({})
   let nichtErzeugt = $state<Schemas['LohnNichtUeberwiesen'][]>([])
   // The Beitragsschätzung of the month, when the settings choose a procedure (also before the run).
-  let schaetzung = $state<Schemas['ContributionEstimate'] | null>(null)
+  let schaetzung = $state<QueryResult<'contribution_estimate.get'> | null>(null)
   const schaetzen = () => query('contribution_estimate.get', { month: monat }).then((r) => (schaetzung = r), () => {})
   schaetzen()
   async function laden() {
@@ -101,7 +101,7 @@
   <label class="field konto"><span>{t('lohn.z.konto')}</span><select bind:value={konto}>{#each konten as k (k.bank_account_id)}<option value={k.bank_account_id}>{k.name}</option>{/each}</select></label>
 {/if}
 <Refusal {error} />
-<Warnungen {warnungen} />
+<Warnungen warnungen={[...(z?.warnings ?? []), ...(schaetzung?.warnings ?? []), ...warnungen]} />
 
 {#if schaetzung?.procedure && schaetzung.lines.length}
   <section class="block schaetzung" data-testid="schaetzung">

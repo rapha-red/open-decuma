@@ -3,7 +3,7 @@
   // #/konto/unternehmen/umstieg/<schritt>, round v10c): seven steps, each a route with "Zurück" and
   // its one action. Every step is a Command (umstieg.*); the analysis is the query migration.analysis,
   // and applying needs a person (migration.apply, needs_human for programs).
-  import { command, query, type Schemas, type Warnung } from '../lib/api'
+  import { command, query, type QueryResult, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
   import { canonicalNumber } from '../lib/number'
@@ -17,7 +17,7 @@
   import Warnungen from '../lib/Warnungen.svelte'
 
   let { schritt }: { schritt?: string } = $props()
-  type Analyse = Schemas['Analyse']
+  type Analyse = QueryResult<'migration.analysis'>
   const SCHRITTE = ['quelle', 'zeitpunkt', 'hochladen', 'salden', 'meldungen', 'anwenden', 'nacharbeit'] as const
   const QUELLEN = ['datev', 'lexoffice', 'lexware', 'sevdesk', 'andere'] as const
   const ARTEN = ['aktiv', 'passiv', 'eigenkapital', 'ertrag', 'aufwand', 'steuer'] as const
@@ -160,7 +160,7 @@
     <p class="quiet">{t('um.wo', { n: i + 1, m: SCHRITTE.length })}</p>
   </nav>
 
-  <Warnungen {warnungen} />
+  <Warnungen warnungen={[...(a?.warnings ?? []), ...warnungen]} />
   <Refusal {error} />
 
   {#if i > 1 && !id}

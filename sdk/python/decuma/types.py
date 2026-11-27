@@ -3503,7 +3503,6 @@ class Frist(TypedDict):
 
 class FristenListe(TypedDict):
     fristen: list[Frist]
-    questions: list[Warnung]
     year: int
 
 
@@ -8172,8 +8171,9 @@ class Wahl(TypedDict):
 
 
 class Warnung(TypedDict):
-    "A warning in the result of a successful Command: it never blocks (a refusal does)."
+    "A warning in the result of a successful Command or query: it never blocks (a refusal does)."
     code: str
+    next_command: NotRequired[str | None]
     text: str
 
 
@@ -11459,7 +11459,7 @@ class Methods:
         return self.query("formation.checklist", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:
