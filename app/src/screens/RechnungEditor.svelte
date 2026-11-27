@@ -260,7 +260,7 @@
               </label>
               {#if z.art === 'on_site' || z.art === 'property'}
                 <label class="field"><span>{t('lo.wo')}</span>
-                  <select bind:value={z.wo}><option value="">{t('lo.art.keine')}</option>{#each ['inland', 'eu', 'drittland'] as w (w)}<option value={w}>{t(`lo.wo.${w}`)}</option>{/each}</select>
+                  <select bind:value={z.wo}><option value="">{t('lo.art.keine')}</option>{#each ['inland', 'eu', 'drittland'] as const as w (w)}<option value={w}>{t(`lo.wo.${w}`)}</option>{/each}</select>
                 </label>
               {/if}
             </div>

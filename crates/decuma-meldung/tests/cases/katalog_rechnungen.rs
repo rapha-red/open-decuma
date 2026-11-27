@@ -1359,19 +1359,32 @@ fn frist_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> 
     }
     match s(e, "rechnung_spaetestens") {
         Some("keine") => soll("no day", pflicht, false)?,
-        Some(d) => soll("last day", rechnung::frist_14_abs_2(leistung).to_string(), d.to_string())?,
+        Some(d) => soll(
+            "last day",
+            rechnung::frist_14_abs_2(leistung).to_string(),
+            d.to_string(),
+        )?,
         None => {}
     }
     if e.get("kennzeichnung").is_some() {
-        let (_, de) = rechnung::frist_14_abs_2_warnung(leistung, rechnung::frist_14_abs_2(leistung).succ_opt().ok_or("date")?)
-            .ok_or("notice")?;
-        soll("marked as not moved", de.contains("ohne Verschiebung bei Wochenende"), true)?;
+        let (_, de) =
+            rechnung::frist_14_abs_2_warnung(leistung, rechnung::frist_14_abs_2(leistung).succ_opt().ok_or("date")?)
+                .ok_or("notice")?;
+        soll(
+            "marked as not moved",
+            de.contains("ohne Verschiebung bei Wochenende"),
+            true,
+        )?;
     }
     if let Some(am) = s(g, "rechnung_ausgestellt") {
         let (_, de) = rechnung::frist_14_abs_2_warnung(leistung, am.parse().map_err(|_| "date")?)
             .ok_or("expected the notice of a late Rechnung")?;
         if e.get("tatbestand_26a_abs_2_nr_1_ustg").and_then(Value::as_bool) == Some(true) {
-            soll("names § 26a Abs. 2 Nr. 1 UStG", de.contains("§ 26a Abs. 2 Nr. 1 UStG"), true)?;
+            soll(
+                "names § 26a Abs. 2 Nr. 1 UStG",
+                de.contains("§ 26a Abs. 2 Nr. 1 UStG"),
+                true,
+            )?;
         }
     }
     if e.get("steuerbetrag").and_then(Value::as_str) == Some("keiner") {

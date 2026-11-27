@@ -18556,7 +18556,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "`unternehmer`: receives the service for its business. Outside the EU only with its status\nshown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11\nUStAE); without that it counts as no business."
           },
           "e_invoice": {
             "anyOf": [
@@ -30825,6 +30826,16 @@
               "number"
             ]
           },
+          "performed_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sitz"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pos": {
             "format": "uint32",
             "minimum": 0,
@@ -30842,6 +30853,16 @@
             "type": [
               "string",
               "number"
+            ]
+          },
+          "service_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceKind"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "steuersatz": {
@@ -30901,6 +30922,17 @@
               "null"
             ]
           },
+          "performed_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sitz"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "on_site: where the service is performed; property: where the Grundstück lies."
+          },
           "product_id": {
             "default": null,
             "format": "uuid",
@@ -30916,6 +30948,17 @@
               "string",
               "number"
             ]
+          },
+          "service_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of service, for the place of a service to a Kunde abroad without a chosen Kategorie\n(§ 3a UStG); without it such a position asks."
           },
           "steuersatz": {
             "default": null,
@@ -35086,6 +35129,41 @@
           "date"
         ],
         "type": "object"
+      },
+      "ServiceKind": {
+        "description": "The kind of a service as far as its place depends on it: the fixed list the person chooses\nfrom; the product never classifies a service itself.",
+        "oneOf": [
+          {
+            "const": "catalog",
+            "description": "A service of the catalog of § 3a Abs. 4 Satz 2 Nr. 1 to 10 UStG (consulting, translation,\nadvertising, rights, data processing, information, ...).",
+            "type": "string"
+          },
+          {
+            "const": "on_site",
+            "description": "Teaching, a lecture, a cultural or scientific service performed on site (§ 3a Abs. 3 Nr. 3\nSatz 1 UStG); `performed_in` says where.",
+            "type": "string"
+          },
+          {
+            "const": "streamed",
+            "description": "The same streamed or otherwise made available virtually (§ 3a Abs. 3 Nr. 3 Satz 2 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "property",
+            "description": "A service connected with a Grundstück (§ 3a Abs. 3 Nr. 1 UStG); `performed_in` says where\nit lies.",
+            "type": "string"
+          },
+          {
+            "const": "electronic",
+            "description": "A service supplied electronically, automated (§ 3a Abs. 5 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "None of these.",
+            "type": "string"
+          }
+        ]
       },
       "Side": {
         "description": "The schema of the field: debit or credit.",

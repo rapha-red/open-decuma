@@ -55,9 +55,9 @@ pub struct PositionEingabe {
     pub performed_in: Option<Sitz>,
 }
 
-/// The kind of a service as far as its place depends on it (kb
-/// umsatzsteuer/leistungsort-dienstleistungen-ausland.md, "Folgen für die Software": the fixed
-/// list the person chooses from; the product never classifies a service itself).
+// Internal: kb umsatzsteuer/leistungsort-dienstleistungen-ausland.md, "Folgen für die Software".
+/// The kind of a service as far as its place depends on it: the fixed list the person chooses
+/// from; the product never classifies a service itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ServiceKind {

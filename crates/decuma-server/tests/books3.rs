@@ -557,19 +557,40 @@ async fn mandatory_content_per_kind() {
     // (§ 3a Abs. 1 UStG); without the kind of service it asks.
     let beratung = json!([{ "name": "Beratung", "unit": "Stunde", "net_price": "100.00", "steuersatz": "19", "service_kind": "catalog" }]);
     let ch = i
-        .kunde(&t, &m, json!({ "name": "Hans Muster", "land": "CH", "sitz": "drittland", "customer_kind": "verbraucher" }))
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Hans Muster", "land": "CH", "sitz": "drittland", "customer_kind": "verbraucher" }),
+        )
         .await;
     let r = i
-        .ok(&t, &m, "invoice.create_draft", json!({ "customer_id": ch, "leistungsdatum": "2026-03-02", "line_items": beratung }))
+        .ok(
+            &t,
+            &m,
+            "invoice.create_draft",
+            json!({ "customer_id": ch, "leistungsdatum": "2026-03-02", "line_items": beratung }),
+        )
         .await;
-    assert_eq!(r["line_items"][0]["category"], "erloes_drittland_nicht_steuerbar", "{r}");
+    assert_eq!(
+        r["line_items"][0]["category"], "erloes_drittland_nicht_steuerbar",
+        "{r}"
+    );
     assert_eq!(r["line_items"][0]["steuerschluessel"], "NSTB_AUSLAND");
     assert_eq!(r["totals"]["steuer"], json!([]));
     let at = i
-        .kunde(&t, &m, json!({ "name": "Maria Muster", "land": "AT", "sitz": "eu", "customer_kind": "verbraucher" }))
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Maria Muster", "land": "AT", "sitz": "eu", "customer_kind": "verbraucher" }),
+        )
         .await;
     let r = i
-        .ok(&t, &m, "invoice.create_draft", json!({ "customer_id": at, "leistungsdatum": "2026-03-02", "line_items": beratung }))
+        .ok(
+            &t,
+            &m,
+            "invoice.create_draft",
+            json!({ "customer_id": at, "leistungsdatum": "2026-03-02", "line_items": beratung }),
+        )
         .await;
     assert_eq!(r["line_items"][0]["steuerschluessel"], "UST_19", "{r}");
     let (s, f) = i
@@ -613,14 +634,27 @@ async fn late_invoice_warns_after_six_months() {
     let p = i.produkt(&t, &m, "100.00").await;
     let warnt = async |kunde: &str| {
         let e = i
-            .ok(&t, &m, "invoice.create_draft", json!({ "customer_id": kunde, "leistungsdatum": "2027-01-15", "line_items": [{ "product_id": p }] }))
+            .ok(
+                &t,
+                &m,
+                "invoice.create_draft",
+                json!({ "customer_id": kunde, "leistungsdatum": "2027-01-15", "line_items": [{ "product_id": p }] }),
+            )
             .await;
-        let r = i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
+        let r = i
+            .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
+            .await;
         codes(&r).contains(&"invoice_after_six_month_limit".to_string())
     };
     let firma = i.kunde(&t, &m, json!({})).await;
     assert!(warnt(&firma).await, "six months ended on 15.07.2027");
-    let privat = i.kunde(&t, &m, json!({ "name": "Erika Muster", "customer_kind": "verbraucher" })).await;
+    let privat = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Erika Muster", "customer_kind": "verbraucher" }),
+        )
+        .await;
     assert!(!warnt(&privat).await);
     i.ende().await;
 }
