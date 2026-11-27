@@ -91,12 +91,8 @@ pub fn erstattung_tag(
     if regel.meldezeitraum == "keine" {
         return Ok(None);
     }
-    // ponytail: the keys of Kennzahl 43, 45, 48 and 60 by name; an attribute of the rule data once
-    // a key of another kind needs it.
-    if matches!(
-        regel.schluessel.as_str(),
-        "FREI_MIT_VST" | "FREI_OHNE_VST" | "NSTB_AUSLAND" | "UST_13B_AUSGANG"
-    ) {
+    // The keys of Kennzahl 43, 45, 48 and 60 carry the marker (steuerschluessel standard_nachtrag_2).
+    if regel.merkmal("erstattung_zeitraum_offen") {
         return Err(validation(
             format!("line {n}: in which period a refund on a tax-free or non-taxable turnover ({}) is declared is not decided by Decuma", regel.schluessel),
             format!("Zeile {n}: In welchem Zeitraum eine Rückzahlung zu einem steuerfreien oder nicht steuerbaren Umsatz („{}“) angemeldet wird, entscheidet Decuma nicht.", regel.bezeichnung),

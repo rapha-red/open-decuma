@@ -760,6 +760,52 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
     }
 }
 
+/// A payout of a payment provider without a receipt method under Istversteuerung, credited in the
+/// period: which day is the receipt the sources leave open (kb umsatzsteuer/soll-und-istversteuerung.md,
+/// "Vereinnahmung über Zahlungsdienstleister und Marktplätze"); the period waits for the person's
+/// choice (ADR 0039, catalog ustva-ist-011).
+pub fn auszahlung_offen(sp: Sprache, datum: NaiveDate) -> Pruefung {
+    let d = datum.format("%d.%m.%Y");
+    Pruefung {
+        code: "payout_receipt_method".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Für die Auszahlung vom {d} ist noch nicht festgelegt, welcher Tag als Vereinnahmung gilt. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "For the payout of {d}, which day counts as the receipt is not chosen yet. Answer the Rückfrage in the Eingang; until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
+/// The fee of a payment provider in another EU member state without a tax treatment, booked in the
+/// period: tax-free (no entry) or § 13b UStG (Kennzahl 46, 47 and 67) is open until the person
+/// classifies it (kb umsatzsteuer/saas-erloese-und-stripe.md, "Anwendung"; catalog
+/// ustva-rc-zahlungsgebuehr-001). One check per Kennzahl it blocks; the others are computed.
+pub fn gebuehr_offen(sp: Sprache, datum: NaiveDate, betrag: Betrag) -> Vec<Pruefung> {
+    let d = datum.format("%d.%m.%Y");
+    ["46", "47", "67"]
+        .into_iter()
+        .map(|kz| Pruefung {
+            code: "provider_fee".into(),
+            kennzahl: Some(kz.into()),
+            ok: false,
+            text: match sp {
+                Sprache::De => format!(
+                    "Kennzahl {kz}: Das Entgelt des Zahlungsdienstleisters vom {d} über {} ist noch nicht eingeordnet (steuerfrei oder Steuer nach § 13b UStG). Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich.",
+                    Sprache::De.eur(betrag)
+                ),
+                Sprache::En => format!(
+                    "Kennzahl {kz}: the payment provider's fee of {d} over {betrag} is not classified yet (tax-free or tax under § 13b UStG). Answer the Rückfrage in the Eingang; until then no Freigabe is possible."
+                ),
+            },
+        })
+        .collect()
+}
+
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
 pub fn text(w: &Wert) -> String {
     match w.feld.einheit.as_str() {

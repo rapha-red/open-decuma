@@ -1020,7 +1020,7 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
         .collect();
     zustaende.sort();
     zustaende.dedup();
-    for z in ["entwurf", "ausgestellt", "ueberfaellig", "bezahlt", "storniert"] {
+    for z in ["entwurf", "ausgestellt", "ueberfaellig", "bezahlt", "written_off", "storniert"] {
         assert!(zustaende.contains(&z), "{z} in {zustaende:?}");
     }
     // Default order: the Entwürfe first, then the newest Rechnung.

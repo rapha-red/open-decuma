@@ -267,11 +267,18 @@ pub struct SchluesselRegel {
     pub norm: String,
     #[serde(default)]
     pub hinweis: Option<String>,
+    /// Markers a Nachtrag can add to a key (a list, ADR 0019 amendment): `erstattung_zeitraum_offen`,
+    /// the period of a change of the base of this turnover (a refund) is open in the sources.
+    #[serde(default, skip_serializing)]
+    pub merkmale: Vec<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
 }
 
 impl SchluesselRegel {
+    pub fn merkmal(&self, m: &str) -> bool {
+        self.merkmale.iter().any(|x| x == m)
+    }
     /// Vorsteuer is part of the treatment.
     pub fn vorsteuer(&self) -> bool {
         self.konto_vorsteuer.is_some()
@@ -660,6 +667,7 @@ mod tests {
             erklaerung_auch_kleinunternehmer: false,
             norm: String::new(),
             hinweis: None,
+            merkmale: vec![],
             quelle: None,
         }
     }

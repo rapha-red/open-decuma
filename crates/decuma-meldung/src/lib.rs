@@ -473,6 +473,23 @@ pub(crate) async fn berechnen(
             .pruefungen
             .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
     }
+    // A payout without receipt method (Ist) or a provider's fee not classified, credited in the period.
+    let anbieter: Vec<(String, NaiveDate, Option<String>)> = sqlx::query_as(
+        "select r.art, u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+         where r.art in ('payout_receipt_method', 'provider_fee') and r.zustand = 'offen' and u.buchungstag between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    for (art, d, betrag) in anbieter {
+        if art == "provider_fee" {
+            let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
+            ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
+        } else {
+            ergebnis.pruefungen.push(formular::auszahlung_offen(ctx.sprache, d));
+        }
+    }
     // A month of an unentgeltliche Wertabgabe ended in the period and not booked: the period is not
     // complete (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Verteilung Nr. 3).
     let offen = decuma_buchhaltung::wertabgabe::offen_bis(ctx, z.bis).await?;

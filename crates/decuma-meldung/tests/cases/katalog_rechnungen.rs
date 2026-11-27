@@ -424,6 +424,7 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         if let Some(am) = am {
             b.deductions.push(erechnung::Abzug {
                 number: nr,
+                issued_on: tag(a, "datum")?,
                 received_until: am,
                 net: betrag(s(a, "netto").unwrap_or_default()),
                 tax: betrag(s(a, "steuer").unwrap_or_default()),
@@ -481,7 +482,8 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         )
     })
     .collect();
-    let soll_bg3: Vec<(String, String)> = liste(e, "bg3")
+    // In CII one BG-3 only (re-summe-014: bg3_cii; the UBL list bg3_ubl is the writer's UBL path).
+    let soll_bg3: Vec<(String, String)> = liste(e, if e.get("bg3_cii").is_some() { "bg3_cii" } else { "bg3" })
         .iter()
         .map(|x| {
             (
@@ -491,6 +493,19 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         })
         .collect();
     soll("BG-3", bg3, soll_bg3)?;
+    if e.get("bg3_ubl").is_some() {
+        let u = erechnung::schreiben(&b, &crate::einnahmen::formate(r), erechnung::Syntax::XrechnungUbl)
+            .map_err(|x| x.message)?;
+        let ist: Vec<(String, String)> = zwischen(&u, "<cac:InvoiceDocumentReference>", "</cac:InvoiceDocumentReference>")
+            .iter()
+            .map(|d| (feld(d, "cbc:ID").unwrap_or_default().into(), feld(d, "cbc:IssueDate").unwrap_or_default().into()))
+            .collect();
+        let soll_ubl: Vec<(String, String)> = liste(e, "bg3_ubl")
+            .iter()
+            .map(|x| (s(x, "bt25").unwrap_or_default().into(), s(x, "bt26").unwrap_or_default().into()))
+            .collect();
+        soll("BG-3 UBL", ist, soll_ubl)?;
+    }
     let noten = zwischen(&x, "<ram:Content>", "</ram:Content>").join(" ");
     let d = |v: &str| rechnung::betrag_text(betrag(v));
     for a in liste(e, "bt22_absetzung") {
@@ -498,6 +513,7 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         for teil in [
             s(a, "beleg").unwrap_or_default().to_string(),
             am.format("%d.%m.%Y").to_string(),
+            tag(a, "beleg_datum").map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_default(),
             d(s(a, "entgelt").unwrap_or("0")),
             d(s(a, "steuer").unwrap_or("0")),
             d(s(a, "brutto").unwrap_or("0")),
@@ -2005,7 +2021,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             );
             soll("O mixed with S refused", x.is_err(), true)
         }
-        "summe" if id == "re-summe-012" => endrechnung_fall(r, &g, e),
+        "summe" if id == "re-summe-012" || id == "re-summe-014" => endrechnung_fall(r, &g, e),
         "summe" if id == "re-summe-013" => anzahlungsrechnung_fall(r, &g, e),
         "summe" if f.get("erwartet").is_some() => summen_fall(r, &g, e),
         "code" | "typ" | "nummer" => code_fall(r, id, &g, e),

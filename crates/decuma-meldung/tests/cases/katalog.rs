@@ -672,10 +672,18 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         // A supplier's Anzahlungsrechnung (ustva-vst-007): booked as captured, its payment decides
         // the Vorsteuer (zahlung::zaehlt); the Endrechnung carries the rest.
-        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some() {
-            return Err(nicht_abbildbar(
-                "a customer's payment to a payment provider apart from the bank credit is no input of the product",
-            ));
+        // A payment through a provider: the bank credit is marked as the provider's payout
+        // (bank_transaction.mark_payout); the provider of the case has no receipt method yet.
+        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some()
+            && let Some(a) = &v.gutschrift_der_auszahlung_auf_bankkonto
+        {
+            decuma_buchhaltung::zahlungsdienstleister::receipt_day(
+                "the payment provider",
+                None,
+                g.besteuerungsart.as_deref() == Some("ist"),
+                a.datum,
+            )
+            .map_err(|e| format!("refused: {}", e.message))?;
         }
         let Some(mut key) = schluessel(v)? else { continue };
         let anteilig = v.vorsteuerabzug.as_deref() == Some("anteilig");
@@ -1032,6 +1040,7 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         return Ok(None);
     }
     let mut ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
+    gebuehren_pruefen(k, &z, &mut ergebnis);
     let mut werte = formular::werte(&r.def, &ergebnis, None);
     // A transmitted period: a new version (Kennzahl 10) when the values differ (meldung::stand).
     if let Some(u) = k
@@ -1050,6 +1059,23 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         }
     }
     Ok(Some(Lauf { werte, ergebnis }))
+}
+
+/// An expense without treatment and without tax from an Unternehmer in another EU member state is
+/// the fee a payment provider kept (ustva-rc-zahlungsgebuehr-001): the product books it as a cost
+/// and asks how it is taxed, blocking Kennzahl 46, 47 and 67 of its period (formular::gebuehr_offen).
+fn gebuehren_pruefen(k: &KFall, z: &decuma_mandant::fristen::Zeitraum, e: &mut formular::Ergebnis) {
+    for v in &k.gegeben.vorgaenge {
+        let eu = v
+            .gegenpartei
+            .as_deref()
+            .is_some_and(|g| g.starts_with("Unternehmer, ") && !g.ends_with("Inland") && !g.ends_with("Drittland"));
+        if let (true, None, None, Some(n), Some(d)) = (v.richtung == "Eingang" && eu, &v.behandlung, v.steuer, v.netto, v.leistung())
+            && (z.von..=z.bis).contains(&d)
+        {
+            e.pruefungen.extend(formular::gebuehr_offen(decuma_commands::Sprache::De, d, n));
+        }
+    }
 }
 
 fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {

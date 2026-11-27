@@ -1054,6 +1054,9 @@ impl Lage {
             "storniert"
         } else if settled_by.is_some() {
             "settled"
+        } else if r.art != "storno" && posten.is_some_and(|p| p.ausfall.is_some() && p.gezahlt < p.betrag) && offen <= Betrag::ZERO {
+            // Closed by receivable.write_off, not by a payment.
+            "written_off"
         } else if r.art != "storno" && posten.is_some() && offen <= Betrag::ZERO {
             "bezahlt"
         } else if zustellungen.last().is_some_and(|z| z.zustand == "zurueckgewiesen") {

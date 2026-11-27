@@ -177,6 +177,7 @@ pruefvermerk = "the reference seed has no Berater"
 rechnungsbesitz = "the reference seed catches up no Beleg of a past month"
 berichtigung_erwartet = "the reference seed waits for no corrected invoice"
 oauth_token = "only an app a person connected over OAuth writes it"
+zahlungsdienstleister = "the reference seed takes no payment through a payment provider"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]
