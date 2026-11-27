@@ -308,7 +308,7 @@ async fn failing_handler_leaves_only_an_attempt() {
 /// Security review of api-fix: RUN_BY holds inside another Command too, whatever the policy.
 #[tokio::test]
 async fn run_by_holds_for_a_command_run_inside_another() {
-    let mut h = setup(Arc::new(AllowAll)).await;
+    let h = setup(Arc::new(AllowAll)).await;
     let e = h
         .exec
         .execute(call(human(), Target::Mandant(A), "beispiel.innen", json!({})))
