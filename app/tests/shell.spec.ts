@@ -90,7 +90,8 @@ test('Benachrichtigungen: jede Zeile hat „Öffnen“, das zum Ziel führt; die
     expect(w).toBeGreaterThanOrEqual(18)
   }
   await zeile.getByRole('button', { name: /Öffnen/ }).click()
-  await expect(page).toHaveURL(/#\/eingang\//)
+  // The newest notification of the seed: a Beleg or, since the seed transmits the year, a Meldung.
+  await expect(page).toHaveURL(/#\/(eingang|steuern)\//)
 })
 
 test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang steht nur in der Leiste unten', async ({ page, isMobile }) => {
