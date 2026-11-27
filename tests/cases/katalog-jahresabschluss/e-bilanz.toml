@@ -295,6 +295,7 @@ norm = "Technischer Leitfaden 6.9, B.9.2, B.14.12.1; Jahresdokumentation Bilanz 
 erwartet_ablehnung = true
 gegeben = { basis = "Muster GmbH, Sachgründung: Stammkapital 25.000,00 erbracht durch einen Rechner zu 5.000,00 und 20.000,00 Bankguthaben", kontenrahmen = "SKR04", buchung = [{ konto = "0690", seite = "Soll", betrag = "5000.00" }, { konto = "1800", seite = "Soll", betrag = "20000.00" }, { konto = "2900", seite = "Haben", betrag = "25000.00" }], bilanzstichtag = "2027-01-04" }
 
+# ja-ebilanz-042 ported from the knowledge base at commit 7258d7f (Books 7).
 [[fall]]
 id = "ja-ebilanz-042"
 quelle_kb = "kb/jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Abschnitt „Zuordnung der Konten der Regeldaten (Kerntaxonomie 6.9, Körperschaft, Gesamtkostenverfahren)“ (Zeilen `4640` / `8920` und `4630` / `8930`)"

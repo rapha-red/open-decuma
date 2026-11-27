@@ -11,6 +11,7 @@ base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 chrono-tz = "0.10.4"
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
 decuma-store = { version = "0.1.0", path = "../decuma-store" }
 hex = "0.4.3"
 ring = "0.17.14"

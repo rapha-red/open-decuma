@@ -718,14 +718,6 @@ pub(crate) fn warnen_ustid(ctx: &mut Ctx, g: &Geschaeftspartner) {
     }
 }
 
-/// Master data belong to the Mandant: several Betriebe are fine here.
-pub(crate) fn mehrere_ok(e: Error) -> Result<Uuid, Error> {
-    match e.code {
-        Code::Validation => Ok(Uuid::nil()),
-        _ => Err(e),
-    }
-}
-
 pub struct Anlegen;
 
 impl Command for Anlegen {
@@ -735,7 +727,7 @@ impl Command for Anlegen {
     type Payload = GeschaeftspartnerEingabe;
     type Output = Geschaeftspartner;
     async fn handle(mut e: GeschaeftspartnerEingabe, ctx: &mut Ctx) -> Result<Geschaeftspartner, Error> {
-        betrieb(ctx, None).await.or_else(mehrere_ok)?;
+        betrieb(ctx, None).await?;
         e.geschaeftspartner_id = None;
         let mut g = zusammen(None, e, ctx.now)?;
         // The format at once; § 18e UStG confirms foreign numbers: asked at once.

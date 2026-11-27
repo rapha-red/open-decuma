@@ -7,6 +7,7 @@ pub mod ebilanz;
 pub mod ebilanz_befehle;
 pub mod ebilanz_teile;
 pub mod ebilanz_xbrl;
+pub mod eroeffnung;
 pub mod ertrag_befehle;
 pub mod ertragsteuer;
 pub mod euer;
@@ -29,5 +30,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
     ];
     v.extend(jahr_meldung::commands());
     v.push(entry::<ebilanz_befehle::DateiLesen>());
+    v.push(entry::<eroeffnung::OpeningBalanceSheetGet>());
+    v.push(entry::<eroeffnung::OpeningBalanceSheetExportEbilanz>());
     v
 }

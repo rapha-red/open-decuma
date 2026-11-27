@@ -1,6 +1,6 @@
 // What the shell knows about the signed-in person: the Account, its Mandanten, the active one,
 // and what the installation offers (feature flags, legal links, mail delivery, registration).
-import { query, mandantHeader, Problem, type Schemas } from './api'
+import { query, mandantHeader, aktiverBetrieb, Problem, type Schemas } from './api'
 import { liste } from './liste'
 import { setLang, type Lang } from './i18n.svelte'
 import { go, route } from './router.svelte'
@@ -18,6 +18,10 @@ export const app = $state({
   links: {} as Partial<Schemas['Installation']>,
   /** The active Mandant in full (kind, Betriebe), loaded on every switch. */
   info: null as Schemas['MandantInfo'] | null,
+  /** The Betrieb whose books the screens show, when the Mandant has several (R-F-09); remembered
+   * per Mandant. Queries and Commands that take betrieb_id get it (api.ts); without it the
+   * instance reads the main Betrieb. */
+  betrieb: null as string | null,
   /** Profi-Ansicht: account numbers and Steuerschlüssel, remembered per Account. */
   profi: false,
   /** The caller's Zugriff on the active Mandant: Inhaber or team member with its rights. */
@@ -101,11 +105,40 @@ export async function installation() {
   app.installiert = true
 }
 
-function remembered(): string | null {
+function merken(key: string): string | null {
   try {
-    return localStorage.getItem('decuma.mandant')
+    return localStorage.getItem(key)
   } catch {
     return null
+  }
+}
+const remembered = () => merken('decuma.mandant')
+
+function betriebSetzen(id: string | null) {
+  app.betrieb = id
+  aktiverBetrieb.id = id ?? ''
+}
+
+/** Reads the active Mandant in full (again after its master data changed) and picks the Betrieb
+ * of a Mandant with several: the remembered one, else the main one (the first). */
+export async function infoLaden() {
+  const i = await query('mandant.get', {})
+  if (app.mandant?.mandant_id !== i.mandant_id) return i
+  app.info = i
+  const ids = i.betriebe.map((b) => b.id)
+  const gemerkt = merken(`decuma.betrieb.${i.mandant_id}`)
+  betriebSetzen(ids.length < 2 ? null : ids.includes(gemerkt ?? '') ? gemerkt : ids[0])
+  return i
+}
+
+/** Switches the Betrieb of a Mandant with several; the screens are rebuilt with its books. */
+export function betriebWechseln(id: string) {
+  if (!app.info?.betriebe.some((b) => b.id === id)) return
+  betriebSetzen(id)
+  try {
+    localStorage.setItem(`decuma.betrieb.${app.info.mandant_id}`, id)
+  } catch {
+    /* remembered for this page only */
   }
 }
 
@@ -136,7 +169,8 @@ export function waehlen(m: MandantKurz | null) {
   mandantHeader.id = m?.mandant_id ?? ''
   app.info = null
   app.meiner = null
-  if (m) query('mandant.get', {}).then((i) => app.mandant?.mandant_id === i.mandant_id && (app.info = i), () => {})
+  betriebSetzen(null)
+  if (m) infoLaden().catch(() => {})
   if (m) query('access.mine', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)

@@ -1,0 +1,45 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/entgeltbescheinigung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-ebv-001"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Entgeltbescheinigung“, Unterabschnitt „Was die Verordnung offen lässt, und wie das Produkt es zeigt“, Nummer 1"
+norm = "§ 1 Abs. 1 Nr. 6 EBV; § 1 Abs. 1 BVV; H 39b.5 LStH 2026 (Steuertage, Verhältnis 30/20)"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-03", beschaeftigt_von = "2026-01-01", beschaeftigt_bis = "unbefristet" } }
+erwartet = { steuertage = 30, sozialversicherungstage = 30 }
+
+[[fall]]
+id = "lohn-ebv-002"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Entgeltbescheinigung“, Unterabschnitt „Was die Verordnung offen lässt, und wie das Produkt es zeigt“, Nummer 1; kb/lohn/teilmonat-eintritt-und-austritt.md, Abschnitt „Sozialversicherungstage und anteilige Beitragsbemessungsgrenze“"
+norm = "§ 1 Abs. 1 Nr. 6 EBV; § 1 Abs. 1 BVV"
+gegeben = { jahr = 2026, abrechnung = { zeitraum = "2026-01", beschaeftigt_von = "2026-01-16", beschaeftigt_bis = "unbefristet" } }
+erwartet = { steuertage = 16, sozialversicherungstage = 16 }
+
+[[fall]]
+id = "lohn-ebv-003"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Entgeltbescheinigung“, Unterabschnitt „Was die Verordnung offen lässt, und wie das Produkt es zeigt“, Nummer 2"
+norm = "§ 1 Abs. 1 Nr. 9 EBV; § 55 Abs. 3 Satz 1, 4 und 5 SGB XI"
+gegeben = { jahr = 2026, zeitraum = "2026-03", personen = [{ nr = 1, alter = 30, elterneigenschaft_nachgewiesen = false, kinder_unter_25 = 0 }, { nr = 2, alter = 40, elterneigenschaft_nachgewiesen = true, kinder_unter_25 = 2 }, { nr = 3, alter = 45, elterneigenschaft_nachgewiesen = true, kinder_unter_25 = 6 }, { nr = 4, alter = 22, elterneigenschaft_nachgewiesen = true, kinder_unter_25 = 1 }] }
+erwartet = { kennziffer = [{ nr = 1, wert = "0" }, { nr = 2, wert = "2" }, { nr = 3, wert = "5" }, { nr = 4, wert = "1" }] }
+
+[[fall]]
+id = "lohn-ebv-004"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Entgeltbescheinigung“, Unterabschnitt „Was die Verordnung offen lässt, und wie das Produkt es zeigt“, Nummer 2"
+norm = "§ 1 Abs. 1 Nr. 9 EBV; § 55 Abs. 3 Satz 1 und 3 SGB XI"
+gegeben = { jahr = 2026, zeitraum = "2026-03", personen = [{ nr = 1, alter = 58, elterneigenschaft_nachgewiesen = true, kinder_unter_25 = 0 }, { nr = 2, alter = 21, elterneigenschaft_nachgewiesen = false, kinder_unter_25 = 0 }] }
+erwartet = { kennziffer = [{ nr = 1, wert = "keine", angabe = "Elterneigenschaft nachgewiesen" }, { nr = 2, wert = "keine", angabe = "ohne Beitragszuschlag für Kinderlose" }] }
+
+[[fall]]
+id = "lohn-ebv-005"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Entgeltbescheinigung“, Unterabschnitt „Was die Verordnung offen lässt, und wie das Produkt es zeigt“, Nummer 3"
+norm = "§ 1 Abs. 1 Nr. 7 EBV; § 4 Abs. 1 Nr. 2 LStDV"
+gegeben = { jahr = 2026, elstam = { steuerklasse = 1, jahresfreibetrag = "2400.00", monatsfreibetrag = "200.00", gueltig_ab = "2026-01-01" } }
+erwartet = { freibetrag_jahr = "2400.00", freibetrag_monat = "200.00" }
+
+[[fall]]
+id = "lohn-ebv-006"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Entgeltbescheinigung“, Unterabschnitt „Was die Verordnung offen lässt, und wie das Produkt es zeigt“, Nummer 4"
+norm = "§ 41 Abs. 1 Satz 9 EStG; § 28f Abs. 1 Satz 1 SGB IV; §§ 8, 9 Abs. 5 BVV"
+gegeben = { jahr = 2026, letzte_lohnzahlung = "2026-12-30", varianten = [{ nr = 1, letzte_betriebspruefung_im_jahr = "keine erfasst" }, { nr = 2, letzte_betriebspruefung_im_jahr = 2033 }] }
+erwartet = { loeschung_fruehestens = [{ nr = 1, datum = "keines" }, { nr = 2, datum = "2035-01-01" }] }

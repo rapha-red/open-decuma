@@ -1436,10 +1436,7 @@ impl Command for EingangListe {
     type Payload = Listenabfrage;
     type Output = Liste<Vorgangszeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Vorgangszeile>, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let z = vorgangszeilen(ctx).await?;
         q.anwenden(z, &EINGANG)
     }
@@ -1820,10 +1817,7 @@ impl Command for VorgangLesen {
     type Payload = VorgangId;
     type Output = Vorgang;
     async fn handle(p: VorgangId, ctx: &mut Ctx) -> Result<Vorgang, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let row: Option<VorgangVoll> = sqlx::query_as(
             "select zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, erledigt_grund, erledigt_notiz
              from vorgang where id = $1",
@@ -2023,12 +2017,14 @@ pub struct Belegzeile {
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     pub buchung_ids: Vec<Uuid>,
+    /// The Betrieb of its Vorgang or Buchung (filter `betrieb_id`); none while it has neither.
+    pub betrieb_id: Option<Uuid>,
 }
 
 const BELEGE: Spalten = Spalten {
     text: &["aussteller", "rechnungsnummer", "number"],
     datum: Some("eingang_am"),
-    kategorien: &["status", "belegart", "payment"],
+    kategorien: &["status", "belegart", "payment", "betrieb_id"],
     sortierbar: &["eingang_am", "belegdatum", "brutto", "number"],
     csv: Some(&[
         "number",
@@ -2054,13 +2050,14 @@ type BelegListeRow = (
     Option<Value>,
     Option<String>,
     Vec<Uuid>,
+    Option<Uuid>,
 );
 
 pub struct BelegeListe;
 
 impl Command for BelegeListe {
     const NAME: &'static str = "beleg.list";
-    const DESCRIPTION: &'static str = "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps.";
+    const DESCRIPTION: &'static str = "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Belegzeile>;
@@ -2072,7 +2069,9 @@ impl Command for BelegeListe {
                v.zustand,
                coalesce((select array_agg(x.id order by x.nummer) from buchung_beleg bb join buchung x on x.id = bb.buchung_id
                  where bb.beleg_id = b.id and x.storno_von is null
-                   and not exists(select 1 from buchung s where s.storno_von = x.id)), '{}')
+                   and not exists(select 1 from buchung s where s.storno_von = x.id)), '{}'),
+               coalesce(v.betrieb_id, (select x.betrieb_id from buchung_beleg bb join buchung x on x.id = bb.buchung_id
+                 where bb.beleg_id = b.id order by x.nummer limit 1))
              from beleg b left join vorgang v on v.id = b.vorgang_id order by b.nummer",
         )
         .fetch_all(ctx.db())
@@ -2088,7 +2087,7 @@ impl Command for BelegeListe {
         let zeilen = rows
             .into_iter()
             .map(
-                |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen)| {
+                |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen, betrieb_id)| {
                     let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                     let art = if eigen.is_some() {
                         Some(Belegart::Eigenbeleg)
@@ -2143,6 +2142,7 @@ impl Command for BelegeListe {
                         warum_offen,
                         vorgang_id,
                         buchung_ids: buchungen,
+                        betrieb_id,
                     }
                 },
             )
@@ -2236,10 +2236,7 @@ impl Command for OhneBuchungErledigen {
     type Payload = ErledigenPayload;
     type Output = VorgangZustand;
     async fn handle(p: ErledigenPayload, ctx: &mut Ctx) -> Result<VorgangZustand, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let Some(grund) = p.grund else {
             return Err(validation(
                 "say why the Vorgang is closed without a Buchung (grund)",
@@ -2292,10 +2289,7 @@ impl Command for Zuordnen {
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
     async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let vorgang: Option<Option<Uuid>> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
             .bind(p.beleg_id)
             .fetch_optional(ctx.db())

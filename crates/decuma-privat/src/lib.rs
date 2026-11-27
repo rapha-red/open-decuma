@@ -369,6 +369,20 @@ pub(crate) fn stamm_pruefen(art: &str, w: &Value) -> Result<(), Error> {
         }
         "mietobjekt" => {
             let m: MietobjektStamm = parse(art, w)?;
+            if m.bezeichnung.trim().is_empty() {
+                return Err(feld(
+                    "bezeichnung",
+                    "name the property",
+                    "Gib dem Mietobjekt einen Namen.",
+                ));
+            }
+            if m.vermietung_ende.is_some_and(|e| e < m.uebergang) {
+                return Err(feld(
+                    "vermietung_ende",
+                    "the letting cannot end before the transfer",
+                    "Die Vermietung kann nicht vor dem Übergang enden.",
+                ));
+            }
             if m.anteil_a_prozent < Decimal::ZERO || m.anteil_a_prozent > Decimal::ONE_HUNDRED {
                 return Err(feld("anteil_a_prozent", "between 0 and 100", "zwischen 0 und 100"));
             }
@@ -429,6 +443,36 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
         }
         "mietobjekt_jahr" => {
             let m: MietobjektJahr = parse(art, w)?;
+            // The Nachzahlung may be negative: an Erstattung to the tenant (Anleitung 2025, Zeile 21).
+            for (name, b) in [
+                ("miete", m.miete),
+                ("umlagen", m.umlagen),
+                ("zinsen", m.zinsen),
+                ("umgelegte_kosten", m.umgelegte_kosten),
+                ("nicht_umgelegte_kosten", m.nicht_umgelegte_kosten),
+                ("sonstige_kosten", m.sonstige_kosten),
+            ] {
+                if b < Decimal::ZERO {
+                    return Err(feld(name, "no negative amount", "kein negativer Betrag"));
+                }
+            }
+            if m.fahrten.as_ref().is_some_and(|f| f.anzahl < 0 || f.einfache_km < 0) {
+                return Err(feld(
+                    "fahrten",
+                    "no negative trips or kilometres",
+                    "keine negativen Fahrten oder Kilometer",
+                ));
+            }
+            if m.erhaltung.iter().any(|e| e.massnahme.netto < Decimal::ZERO) {
+                return Err(feld("erhaltung", "no negative amount", "kein negativer Betrag"));
+            }
+            if m.erhaltung.iter().any(|e| e.bezahlt > jahr) {
+                return Err(feld(
+                    "erhaltung",
+                    &format!("paid after {jahr}: it belongs to the Erklärung of the year of payment"),
+                    &format!("nach {jahr} bezahlt: das gehört in die Erklärung des Jahres der Zahlung"),
+                ));
+            }
             if m.erhaltung
                 .iter()
                 .any(|e| e.verteilung_jahre.is_some_and(|n| !(2..=5).contains(&n)))
@@ -441,8 +485,34 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
             }
             Ok(())
         }
-        "rente_jahr" => parse::<RenteJahr>(art, w).map(|_| ()),
-        "gewinn" => parse::<Gewinn>(art, w).map(|_| ()),
+        "rente_jahr" => {
+            let r: RenteJahr = parse(art, w)?;
+            if r.jahresbetrag < Decimal::ZERO {
+                return Err(feld("jahresbetrag", "no negative amount", "kein negativer Betrag"));
+            }
+            if r.anpassungsbetrag
+                .is_some_and(|a| a < Decimal::ZERO || a > r.jahresbetrag)
+            {
+                return Err(feld(
+                    "anpassungsbetrag",
+                    "part of the annual amount, between 0 and the annual amount",
+                    "Teil des Jahresbetrags, also zwischen 0 und dem Jahresbetrag",
+                ));
+            }
+            Ok(())
+        }
+        "gewinn" => {
+            let g: Gewinn = parse(art, w)?;
+            for (name, b) in [
+                ("messbetrag_bescheid", g.messbetrag_bescheid),
+                ("gewerbesteuer_bescheid", g.gewerbesteuer_bescheid),
+            ] {
+                if b.is_some_and(|b| b < Decimal::ZERO) {
+                    return Err(feld(name, "no negative amount", "kein negativer Betrag"));
+                }
+            }
+            Ok(())
+        }
         _ => Err(validation(
             format!("unknown kind {art}"),
             format!("Unbekannte Art {art}"),
@@ -553,7 +623,7 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
     .collect();
     angaben.extend(dazu);
     let betriebe: Vec<(Uuid, Option<Uuid>, String)> =
-        sqlx::query_as("select id, person_id, bezeichnung from betrieb order by angelegt_am, id")
+        sqlx::query_as("select id, person_id, bezeichnung from betrieb order by haupt desc, angelegt_am, id")
             .fetch_all(ctx.db())
             .await?;
     let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant where mandant_id = $1")
@@ -892,3 +962,71 @@ pub(crate) fn formularwerte(g: &Geladen, e: &Ergebnis, fuer: Option<usize>) -> V
 }
 
 pub(crate) type Werte = BTreeMap<String, String>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The field a refusal names, or "ok".
+    fn feld_von(r: Result<(), Error>) -> String {
+        r.map_or_else(
+            |e| e.message.split(':').next().unwrap_or_default().to_string(),
+            |_| "ok".into(),
+        )
+    }
+
+    /// The entry forms of Anlage V, R, S and G (issue #130): what a form can send wrong is refused
+    /// naming the field. A Nachzahlung may be negative (an Erstattung, kb anlage-v-vermietung.md,
+    /// Zeile 21); the Rentenanpassungsbetrag is part of the Jahresbetrag (kb anlage-r-renten.md,
+    /// Zeile 5 "in Zeile 4 enthalten").
+    #[test]
+    fn what_the_entry_forms_can_send_wrong() {
+        let objekt = json!({ "bezeichnung": "Wohnung", "fertigstellung": 1995, "uebergang": "2021-07-01", "gebaeudeanteil": "1000", "anteil_a_prozent": "100" });
+        assert_eq!(feld_von(stamm_pruefen("mietobjekt", &objekt)), "ok");
+        let mut leer = objekt.clone();
+        leer["bezeichnung"] = json!(" ");
+        assert_eq!(feld_von(stamm_pruefen("mietobjekt", &leer)), "bezeichnung");
+        let mut ende = objekt.clone();
+        ende["vermietung_ende"] = json!("2021-06-30");
+        assert_eq!(feld_von(stamm_pruefen("mietobjekt", &ende)), "vermietung_ende");
+
+        let jahr = |w: Value| feld_von(angabe_pruefen("mietobjekt_jahr", 2025, &w));
+        assert_eq!(jahr(json!({ "miete": "100", "nachzahlung": "-50" })), "ok");
+        assert_eq!(jahr(json!({ "zinsen": "-1" })), "zinsen");
+        assert_eq!(
+            jahr(json!({ "fahrten": { "anzahl": -1, "einfache_km": 5 } })),
+            "fahrten"
+        );
+        assert_eq!(
+            jahr(json!({ "erhaltung": [{ "leistung": "2025-03-01", "netto": "-1", "bezahlt": 2025 }] })),
+            "erhaltung"
+        );
+        assert_eq!(
+            jahr(json!({ "erhaltung": [{ "leistung": "2025-03-01", "netto": "1", "bezahlt": 2026 }] })),
+            "erhaltung"
+        );
+
+        let rente = |w: Value| feld_von(angabe_pruefen("rente_jahr", 2025, &w));
+        assert_eq!(
+            rente(json!({ "jahresbetrag": "12000", "anpassungsbetrag": "300" })),
+            "ok"
+        );
+        assert_eq!(rente(json!({ "jahresbetrag": "-1" })), "jahresbetrag");
+        assert_eq!(
+            rente(json!({ "jahresbetrag": "100", "anpassungsbetrag": "101" })),
+            "anpassungsbetrag"
+        );
+
+        let gewinn = |w: Value| feld_von(angabe_pruefen("gewinn", 2025, &w));
+        assert_eq!(gewinn(json!({ "gewinn": "-500" })), "ok", "a loss");
+        assert_eq!(
+            gewinn(json!({ "gewinn": "1", "messbetrag_bescheid": "-1" })),
+            "messbetrag_bescheid"
+        );
+        assert_eq!(
+            gewinn(json!({ "gewinn": "1", "gewerbesteuer_bescheid": "-1" })),
+            "gewerbesteuer_bescheid"
+        );
+    }
+}

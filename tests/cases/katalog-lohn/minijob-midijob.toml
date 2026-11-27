@@ -78,3 +78,10 @@ quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Übergangsbereich (Mid
 norm = "§ 7 Abs. 2 AAG; § 358 Abs. 2 SGB III; § 163 Abs. 7 SGB VI; Gemeinsames Rundschreiben zum Übergangsbereich vom 20.12.2022, Ziffern 4.3.8 und 4.3.9"
 gegeben = { jahr = 2026, arbeitgeber = { u1_pflichtig = true, umlagesatz_u1 = "2.00", umlagesatz_u2 = "0.50", sachsen = false }, monate = [{ arbeitsentgelt = "1000.00" }, { arbeitsentgelt = "500.00" }] }
 erwartet = { monate = [{ arbeitsentgelt = "1000.00", bemessungsgrundlage_umlagen = "854.06", umlage_u1 = "17.08", umlage_u2 = "4.27", insolvenzgeldumlage = "1.28" }, { arbeitsentgelt = "500.00", bemessungsgrundlage_umlagen = "330.95", umlage_u1 = "6.62", umlage_u2 = "1.65", insolvenzgeldumlage = "0.50" }] }
+
+[[fall]]
+id = "lohn-mini-006"
+quelle_kb = "kb/lohn/minijob-und-midijob.md, Abschnitt „Geringfügigkeitsgrenze“ (Zeitjahr)"
+norm = "§ 8 Abs. 1b SGB IV; Geringfügigkeits-Richtlinien vom 05.01.2026, Abschnitte 3.1.3 und 3.1.4"
+gegeben = { jahr = 2026, unvorhersehbar_ueberschritten = ["2025-11", "2026-01", "2026-06"], zu_beurteilen = [{ nr = 1, monat = "2026-11" }, { nr = 2, monat = "2026-10", zusaetzlich_ueberschritten = "2026-10" }] }
+erwartet = { ergebnis = [{ nr = 1, zeitjahr = "2025-12-01 bis 2026-11-30", monate_im_zeitjahr = 2, geringfuegig = true }, { nr = 2, zeitjahr = "2025-11-01 bis 2026-10-31", monate_im_zeitjahr = 4, geringfuegig = false }] }

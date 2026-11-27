@@ -107,7 +107,8 @@ pub struct Ergebnis {
     pub grenze: Vec<eu::Ueberschritten>,
 }
 
-pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
+/// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
+pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Ergebnis, Error> {
     let sp = ctx.sprache;
     let bis = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
@@ -122,7 +123,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
         .next("Use the Jahresabschluss and the E-Bilanz of the year.")
         .next_de("Jahresabschluss und E-Bilanz des Jahres nutzen")),
     }
-    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let betrieb = decuma_buchhaltung::betrieb(ctx, betrieb).await?;
     let (art, mitteilung): (Option<String>, Option<NaiveDate>) =
         sqlx::query_as("select taetigkeitsart, buchfuehrungspflicht_mitteilung_am from betrieb where id = $1")
             .bind(betrieb)
@@ -333,9 +334,9 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
     })
 }
 
-pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> {
+pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Berechnung, Error> {
     let sp = ctx.sprache;
-    let x = rechnen(ctx, jahr).await?;
+    let x = rechnen(ctx, jahr, betrieb).await?;
     let mut b = Berechnung::leer(Error::new(Code::Conflict, "").de("")); // placeholder, cleared below
     b.wartet = None;
     b.zeilen =

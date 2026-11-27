@@ -889,10 +889,7 @@ impl Command for BankumsatzListe {
     type Payload = Listenabfrage;
     type Output = Umsatzliste;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Umsatzliste, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let l = lage(ctx).await?;
         let zeilen: Vec<Umsatzzeile> = l
             .umsaetze
