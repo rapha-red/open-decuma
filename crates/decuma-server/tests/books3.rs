@@ -1137,12 +1137,13 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         )
         .await;
     assert_eq!(e["format"], "xrechnung");
+    // api-run M12: the missing e-invoice data names the payload field and the Command that takes it.
     assert!(
         e["missing"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|f| f["feld"] == "e_rechnung"),
+            .any(|f| f["feld"] == "sender.phone" && f["next_command"] == "invoice_details.set"),
         "{e}"
     );
     // api-run H4: the sender is merged field by field; a second partial call keeps the rest.

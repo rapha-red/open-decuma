@@ -1214,25 +1214,33 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
             crate::erechnung::Syntax::XrechnungUbl
         };
         if let Err(e) = crate::erechnung::pruefen(&beleg, syntax) {
-            // The payload fields the e-invoice still needs, by the names the check quotes.
-            let felder: Vec<&str> = [
-                ("sender.phone", "sender.phone)"),
-                ("sender.email", "email)"),
-                ("sender.iban", "iban)"),
+            // One entry per payload field the e-invoice still needs, by the names the check quotes,
+            // with the Command that takes it; anything else stays one entry of the whole check.
+            let felder: Vec<(&str, &str)> = [
+                ("sender.phone", "sender.phone)", "invoice_details.set"),
+                ("sender.email", "email)", "invoice_details.set_sender_identity"),
+                ("sender.iban", "iban)", "invoice_details.set_sender_identity"),
             ]
             .into_iter()
-            .filter(|(_, q)| e.message.contains(&format!("Rechnungsangaben, {q}")))
-            .map(|(f, _)| f)
+            .filter(|(_, q, _)| e.message.contains(&format!("Rechnungsangaben, {q}")))
+            .map(|(f, _, c)| (f, c))
             .collect();
-            fehlend_.push(FehlendeAngabe {
-                feld: if felder.is_empty() {
-                    "e_rechnung".into()
-                } else {
-                    felder.join(", ")
-                },
-                text: e.detail(ctx.sprache).to_string(),
-                next_command: e.next_command().map(Into::into),
-            });
+            let text = e.detail(ctx.sprache).to_string();
+            if felder.is_empty() {
+                fehlend_.push(FehlendeAngabe {
+                    feld: "e_rechnung".into(),
+                    text,
+                    next_command: e.next_command().map(Into::into),
+                });
+            } else {
+                for (f, c) in felder {
+                    fehlend_.push(FehlendeAngabe {
+                        feld: f.into(),
+                        text: text.clone(),
+                        next_command: Some(c.into()),
+                    });
+                }
+            }
         }
     }
     let schritt = |code: &str, en_t: &str, de_t: &str| RechnungSchritt {

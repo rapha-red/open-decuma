@@ -258,7 +258,7 @@ def serde_rename(path, text):
     return '\n'.join(out)
 
 
-RE_QF = re.compile(r'"(' + FK + r')"')
+RE_QF = re.compile(r'(?<!alias = )"(' + FK + r')"')
 
 
 def quoted_all(text):

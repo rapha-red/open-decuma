@@ -560,7 +560,7 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
         .clone();
     assert_eq!(
         (gegen["konto"].as_str(), gegen["side"].as_str()),
-        (Some("3300"), Some("haben"))
+        (Some("3300"), Some("credit"))
     );
     i.ende().await;
 }
