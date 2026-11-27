@@ -16,16 +16,21 @@ class AbPayload(TypedDict):
     besteuerungsart: NotRequired[Besteuerungsart | None]
     bundesfinanzamtsnummer: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
+    fehlbetrag_festgestellt: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
+    gewerbeertrag: NotRequired[Decimal | str | None]
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
     gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
+    steuerbeguenstigt: NotRequired[bool | None]
     taetigkeit_beginn: NotRequired[bool | None]
+    unternehmer: NotRequired[bool | None]
     valid_from: str
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
+    wirtschaftlicher_geschaeftsbetrieb_receipts: NotRequired[Decimal | str | None]
     wirtschaftsjahr_beginn_monat: NotRequired[int | None]
 
 
@@ -3476,8 +3481,10 @@ class Fremd(TypedDict):
 
 class Frist(TypedDict):
     abgabe_bis: str
+    anlagen: list[str]
     antrag_id: NotRequired[str | None]
     bescheid_id: NotRequired[str | None]
+    conditional: bool
     dauerfristverlaengerung: bool
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
@@ -3496,6 +3503,7 @@ class Frist(TypedDict):
 
 class FristenListe(TypedDict):
     fristen: list[Frist]
+    questions: list[Warnung]
     year: int
 
 
@@ -10155,7 +10163,7 @@ class Methods:
         return self.command("betrieb.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def betrieb_set_activity(self, payload: TaetigkeitPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Taetigkeit:
-        "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing."
+        "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende shortens the Besteuerungszeitraum of the Umsatzsteuererklärung of its year (§ 16 Abs. 3 UStG) and moves its Frist (frist.list). taetigkeitsart: Gewerbebetrieb or freiberuflich, for a natürliche Person or a Personengesellschaft."
         return self.command("betrieb.set_activity", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def betrieb_set_buchfuehrungspflicht_notice(self, payload: MitteilungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mitteilung:
@@ -11451,7 +11459,7 @@ class Methods:
         return self.query("formation.checklist", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:

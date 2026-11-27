@@ -1,0 +1,115 @@
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/jahreserklaerungen-rechtsform.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-rform-001"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“"
+norm = "§ 1 Abs. 1 Nr. 1, § 31 Abs. 1 KStG; § 2 Abs. 2 GewStG; § 25 Abs. 1 Nr. 2 GewStDV; § 18 Abs. 3 UStG; § 149 Abs. 2 Satz 1, § 108 Abs. 3 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "AG", besteuerung = "Regelbesteuerung, Sollversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Körperschaftsteuer", datum = "2027-08-02" }, { erklaerung = "Gewerbesteuer", datum = "2027-08-02" }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Feststellung", "Einkommensteuer"] }
+
+[[fall]]
+id = "fristen-rform-002"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitte „Eine Frist für alle Jahreserklärungen“ und „Welche Erklärungen je Rechtsform“"
+norm = "§ 1 Abs. 1 Nr. 2 KStG; § 2 Abs. 2 GewStG; § 25 Abs. 1 Nr. 3 Satz 1 GewStDV; § 149 Abs. 3 Nr. 2 bis 4 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = true, land = "BY", mandant = { rechtsform = "eG", besteuerung = "Regelbesteuerung, Sollversteuerung", steuerbefreit = false } }
+erwartet = { erklaerungen = [{ erklaerung = "Körperschaftsteuer", datum = "2028-02-29" }, { erklaerung = "Gewerbesteuer", datum = "2028-02-29" }, { erklaerung = "Umsatzsteuer", datum = "2028-02-29" }], nicht_in_liste = ["Feststellung", "Einkommensteuer"], kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-rform-003"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile eingetragener Verein, steuerbegünstigt)"
+norm = "§ 5 Abs. 1 Nr. 9 KStG; § 3 Nr. 6 GewStG; § 64 Abs. 3 AO; § 149 Abs. 1 Satz 2 AO; § 19 Abs. 1 UStG"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "HE", mandant = { rechtsform = "e.V.", steuerbeguenstigt = true, einnahmen_wgb = 30000, unternehmer = true, kleinunternehmer = true, aufforderung = false } }
+erwartet = { erklaerungen = [], termin = false, nicht_in_liste = ["Körperschaftsteuer", "Gewerbesteuer", "Umsatzsteuer", "Feststellung", "Einkommensteuer"] }
+
+[[fall]]
+id = "fristen-rform-004"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile eingetragener Verein, steuerbegünstigt)"
+norm = "§ 5 Abs. 1 Nr. 9 Satz 2 KStG; § 3 Nr. 6 Satz 2 GewStG; § 64 Abs. 3 AO; § 25 Abs. 1 Nr. 5 GewStDV; § 31 Abs. 1 KStG mit § 25 Abs. 3 EStG; § 149 Abs. 2 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "e.V.", steuerbeguenstigt = true, einnahmen_wgb = 80000, gewerbeertrag = 12000, unternehmer = true, kleinunternehmer = false } }
+erwartet = { erklaerungen = [{ erklaerung = "Körperschaftsteuer", datum = "2027-08-02" }, { erklaerung = "Gewerbesteuer", datum = "2027-08-02" }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Feststellung", "Einkommensteuer"] }
+
+[[fall]]
+id = "fristen-rform-005"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile eingetragener Verein, nicht steuerbegünstigt)"
+norm = "§ 1 Abs. 1 Nr. 4, § 31 Abs. 1 KStG; § 2 Abs. 3 GewStG; § 25 Abs. 1 Nr. 3 Satz 2 GewStDV; § 149 Abs. 2 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "e.V.", steuerbeguenstigt = false, gewerbeertrag = 3000, unternehmer = true, kleinunternehmer = false } }
+erwartet = { erklaerungen = [{ erklaerung = "Körperschaftsteuer", datum = "2027-08-02" }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Gewerbesteuer", "Feststellung", "Einkommensteuer"] }
+
+[[fall]]
+id = "fristen-rform-006"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Folgen für die Software“"
+norm = "§ 5 Abs. 1 Nr. 9 KStG; § 3 Nr. 6 GewStG; § 64 Abs. 3 AO; § 25 Abs. 1 Nr. 3 und 5 GewStDV"
+erwartet_ablehnung = true
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "e.V." } }
+
+[[fall]]
+id = "fristen-rform-007"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitte „Welche Erklärungen je Rechtsform“ und „Folgen für die Software“"
+norm = "§ 180 Abs. 1 Satz 1 Nr. 2 Buchst. a, § 181 Abs. 1 und 2, § 149 Abs. 2 AO; § 2 Abs. 1 GewStG; § 25 Abs. 1 Nr. 1, 6, 7 GewStDV; § 18 Abs. 3 UStG"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "KG", taetigkeit = "gewerblich", besteuerung = "Regelbesteuerung, Sollversteuerung", fehlbetrag_festgestellt = false, aufforderung = false } }
+erwartet = { erklaerungen = [{ erklaerung = "Feststellung", datum = "2027-08-02" }, { erklaerung = "Gewerbesteuer", datum = "2027-08-02", merkmal = "pflicht_bedingt" }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Körperschaftsteuer", "Einkommensteuer"] }
+
+[[fall]]
+id = "fristen-rform-008"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile freiberufliche Personengesellschaft, Einnahmenüberschussrechnung)"
+norm = "§ 180 Abs. 1 Satz 1 Nr. 2 Buchst. a AO; § 149 Abs. 3 Nr. 4 und 5 AO; § 60 Abs. 4 EStDV; § 2 Abs. 1 GewStG"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = true, land = "NW", mandant = { rechtsform = "GbR", taetigkeit = "freiberuflich", gewinnermittlung = "EÜR", besteuerung = "Regelbesteuerung, Istversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Feststellung", datum = "2028-02-29", anlagen = ["Anlage EÜR"] }, { erklaerung = "Umsatzsteuer", datum = "2028-02-29" }], nicht_in_liste = ["Gewerbesteuer", "Körperschaftsteuer", "Einkommensteuer", "Anlage EÜR als eigener Termin"], kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-rform-009"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile Einzelunternehmer, gewerblich)"
+norm = "§ 25 Abs. 3 und 4 EStG; § 56, § 60 Abs. 4 EStDV; § 25 Abs. 1 Nr. 1 GewStDV; § 18 Abs. 3 UStG; § 149 Abs. 2 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "Einzelunternehmen", taetigkeit = "gewerblich", gewinnermittlung = "EÜR", gewerbeertrag = 40000, besteuerung = "Regelbesteuerung, Istversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2027-08-02", anlagen = ["Anlage G", "Anlage EÜR"] }, { erklaerung = "Gewerbesteuer", datum = "2027-08-02" }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Körperschaftsteuer", "Feststellung"] }
+
+[[fall]]
+id = "fristen-rform-010"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Folgen für die Software“ (bedingte Gewerbesteuer)"
+norm = "§ 25 Abs. 1 Nr. 1, 6, 7 GewStDV; § 11 Abs. 1 Satz 3 Nr. 1 GewStG"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "Einzelunternehmen", taetigkeit = "gewerblich", gewinnermittlung = "EÜR", gewerbeertrag = 18000, fehlbetrag_festgestellt = false, aufforderung = false, besteuerung = "Regelbesteuerung, Istversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2027-08-02", anlagen = ["Anlage G", "Anlage EÜR"] }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Gewerbesteuer", "Körperschaftsteuer", "Feststellung"] }
+
+[[fall]]
+id = "fristen-rform-011"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Gewerbesteuer: festgestellter Fehlbetrag)"
+norm = "§ 25 Abs. 1 Nr. 6 GewStDV"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "Einzelunternehmen", taetigkeit = "gewerblich", gewinnermittlung = "EÜR", gewerbeertrag = 18000, fehlbetrag_festgestellt = true, aufforderung = false, besteuerung = "Regelbesteuerung, Istversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2027-08-02", anlagen = ["Anlage G", "Anlage EÜR"] }, { erklaerung = "Gewerbesteuer", datum = "2027-08-02" }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], nicht_in_liste = ["Körperschaftsteuer", "Feststellung"] }
+
+[[fall]]
+id = "fristen-rform-012"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile Einzelunternehmer, freiberuflich)"
+norm = "§ 25 Abs. 3 EStG; § 60 Abs. 4 EStDV; § 2 Abs. 1 GewStG; § 19 Abs. 1 UStG; § 149 Abs. 2 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "BE", mandant = { rechtsform = "Einzelunternehmen", taetigkeit = "freiberuflich", gewinnermittlung = "EÜR", unternehmer = true, kleinunternehmer = true } }
+erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2027-08-02", anlagen = ["Anlage S", "Anlage EÜR"] }], nicht_in_liste = ["Gewerbesteuer", "Umsatzsteuer", "Körperschaftsteuer", "Feststellung"] }
+
+[[fall]]
+id = "fristen-rform-013"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Folgen für die Software“"
+norm = "§ 2 Abs. 1 GewStG; § 15 Abs. 3 EStG; § 25 Abs. 1 GewStDV"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = false, land = "NW", mandant = { rechtsform = "Einzelunternehmen", gewinnermittlung = "EÜR", besteuerung = "Regelbesteuerung, Istversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2027-08-02", anlagen = ["Anlage EÜR"] }, { erklaerung = "Umsatzsteuer", datum = "2027-08-02" }], gewerbesteuer = "gefragt", fragen = ["Ist die Tätigkeit gewerblich oder freiberuflich?"], nicht_in_liste = ["Körperschaftsteuer", "Feststellung"] }
+
+[[fall]]
+id = "fristen-rform-014"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Gewerbesteuer: kein eigener Termin der Länder“; kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Frist, elektronische Abgabe, Bescheide“"
+norm = "§ 14a GewStG; § 25 Abs. 2 GewStDV; § 149 Abs. 2 und Abs. 3 Nr. 3 AO; BFH, Urteil vom 30.07.2025, X R 7/23, Rn. 12 bis 15"
+gegeben = { regel = "Jahreserklärung", steuerart = "Gewerbesteuer", besteuerungszeitraum = 2026, mandant = { rechtsform = "GmbH" }, laender = ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"] }
+erwartet = { ohne_berater = "2027-08-02", mit_berater = "2028-02-29", kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-rform-015"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Eine Frist für alle Jahreserklärungen“"
+norm = "Art. 97 § 36 Abs. 3 Nr. 1 Buchst. e EGAO; § 149 Abs. 3 Nr. 3 bis 5 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2024, beraten = true, land = "NW", mandant = { rechtsform = "KG", taetigkeit = "gewerblich", gewerbeertrag = 60000, besteuerung = "Regelbesteuerung, Sollversteuerung" } }
+erwartet = { erklaerungen = [{ erklaerung = "Feststellung", datum = "2026-04-30" }, { erklaerung = "Gewerbesteuer", datum = "2026-04-30" }, { erklaerung = "Umsatzsteuer", datum = "2026-04-30" }], nicht_in_liste = ["Körperschaftsteuer", "Einkommensteuer"] }
+
+[[fall]]
+id = "fristen-rform-016"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Eine Frist für alle Jahreserklärungen“ (Ausnahmen); kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Pflicht und Frist“"
+norm = "§ 149 Abs. 5 AO; § 16 Abs. 3, § 18 Abs. 3 Satz 2 UStG; § 108 Abs. 1 AO mit § 187 Abs. 1, § 188 Abs. 2 BGB; § 149 Abs. 3 Nr. 1 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = true, land = "NW", mandant = { rechtsform = "Einzelunternehmen", taetigkeit = "freiberuflich", gewinnermittlung = "EÜR", besteuerung = "Regelbesteuerung, Istversteuerung", taetigkeit_endet = "2026-09-30" } }
+erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2028-02-29", anlagen = ["Anlage S", "Anlage EÜR"] }, { erklaerung = "Umsatzsteuer", datum = "2026-10-30" }], nicht_in_liste = ["Gewerbesteuer", "Körperschaftsteuer", "Feststellung"], kennzeichnung = "ohne Feiertagsprüfung" }

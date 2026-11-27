@@ -910,6 +910,25 @@ pub struct AbPayload {
     /// leaves the Finanzamt out.
     #[serde(default)]
     pub bundesfinanzamtsnummer: Option<String>,
+    // Internal: kb fristen/jahreserklaerungen-nach-rechtsform.md, "Folgen für die Software"
+    /// A Verein: it pursues steuerbegünstigte Zwecke (§ 5 Abs. 1 Nr. 9 KStG, § 3 Nr. 6 GewStG).
+    #[serde(default)]
+    pub steuerbeguenstigt: Option<bool>,
+    /// A Verein: it is Unternehmer (§ 2 UStG) and files the Umsatzsteuererklärung.
+    #[serde(default)]
+    pub unternehmer: Option<bool>,
+    /// A Verein: the receipts including Umsatzsteuer of its wirtschaftliche Geschäftsbetriebe in the
+    /// year (§ 64 Abs. 3 AO), in Euro, valid from 1 January of that year.
+    #[serde(default)]
+    pub wirtschaftlicher_geschaeftsbetrieb_receipts: Option<decuma_core::Betrag>,
+    /// The Gewerbeertrag of the year in Euro (§ 7 GewStG), valid from 1 January of that year: decides
+    /// the Gewerbesteuererklärung of a natürliche Person, a Personengesellschaft or a Verein.
+    #[serde(default)]
+    pub gewerbeertrag: Option<decuma_core::Betrag>,
+    /// A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
+    /// valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
+    #[serde(default)]
+    pub fehlbetrag_festgestellt: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -1006,6 +1025,35 @@ impl Command for StammdatenAbSetzen {
             .de("gesamtumsatz_vorjahr ist der Umsatz des vorangegangenen Kalenderjahres (0 oder mehr), gültig ab dem 1. Januar.")
             .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);
+        if !jahresanfang
+            && (p.gewerbeertrag.is_some()
+                || p.wirtschaftlicher_geschaeftsbetrieb_receipts.is_some()
+                || p.fehlbetrag_festgestellt.is_some())
+            || p.wirtschaftlicher_geschaeftsbetrieb_receipts
+                .is_some_and(|b| b.is_sign_negative())
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 or more) and fehlbetrag_festgestellt belong to a year, valid from its 1 January",
+            )
+            .de("gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 oder mehr) und fehlbetrag_festgestellt gehören zu einem Jahr und gelten ab seinem 1. Januar.")
+            .next(format!("Set valid_from to {}-01-01.", p.gueltig_ab.year()))
+            .next_de(format!("Setze valid_from auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        if (p.steuerbeguenstigt.is_some()
+            || p.unternehmer.is_some()
+            || p.wirtschaftlicher_geschaeftsbetrieb_receipts.is_some())
+            && roh(ctx).await?.1 != Some(Rechtsform::Ev)
+        {
+            return Err(Error::new(
+                Code::Validation,
+                "steuerbeguenstigt, unternehmer and wirtschaftlicher_geschaeftsbetrieb_receipts are stated for a Verein",
+            )
+            .de("steuerbeguenstigt, unternehmer und wirtschaftlicher_geschaeftsbetrieb_receipts gibt ein Verein an.")
+            .next("Leave them out, or set the Rechtsform ev with legal_form.set.")
+            .next_de("Lass sie weg oder setze die Rechtsform eingetragener Verein."));
         }
         if p.bundesfinanzamtsnummer
             .as_ref()
@@ -1199,6 +1247,14 @@ impl Command for StammdatenAbSetzen {
             ),
             ("gwg_als_abgang", json!(p.gwg_als_abgang)),
             ("bundesfinanzamtsnummer", json!(p.bundesfinanzamtsnummer)),
+            ("steuerbeguenstigt", json!(p.steuerbeguenstigt)),
+            ("unternehmer", json!(p.unternehmer)),
+            (
+                "wirtschaftlicher_geschaeftsbetrieb_receipts",
+                json!(p.wirtschaftlicher_geschaeftsbetrieb_receipts),
+            ),
+            ("gewerbeertrag", json!(p.gewerbeertrag)),
+            ("fehlbetrag_festgestellt", json!(p.fehlbetrag_festgestellt)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -1743,7 +1799,7 @@ impl Command for TaetigkeitSetzen {
     const NAME: &'static str = "betrieb.set_activity";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.";
+    const DESCRIPTION: &'static str = "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende shortens the Besteuerungszeitraum of the Umsatzsteuererklärung of its year (§ 16 Abs. 3 UStG) and moves its Frist (frist.list). taetigkeitsart: Gewerbebetrieb or freiberuflich, for a natürliche Person or a Personengesellschaft.";
     type Payload = TaetigkeitPayload;
     type Output = Taetigkeit;
     async fn handle(p: TaetigkeitPayload, ctx: &mut Ctx) -> Result<Taetigkeit, Error> {
@@ -1754,12 +1810,14 @@ impl Command for TaetigkeitSetzen {
                 Error::new(Code::Validation, "the Ende lies before the Beginn").de("Das Ende liegt vor dem Beginn.")
             );
         }
-        if p.taetigkeitsart.is_some() && art(ctx).await? != Mandantenart::NatuerlichePerson {
+        // A Personengesellschaft is gewerblich or freiberuflich by its activity, not its Rechtsform
+        // (§ 15 Abs. 3 EStG; kb fristen/jahreserklaerungen-nach-rechtsform.md).
+        if p.taetigkeitsart.is_some() && art(ctx).await? == Mandantenart::JuristischePerson {
             return Err(Error::new(
                 Code::Validation,
-                "only the Betrieb of a natürliche Person records Gewerbebetrieb or freiberuflich; a company records its Rechtsform",
+                "only the Betrieb of a natürliche Person or a Personengesellschaft records Gewerbebetrieb or freiberuflich; a Körperschaft records its Rechtsform",
             )
-            .de("Gewerbebetrieb oder freiberuflich gibt nur der Betrieb einer natürlichen Person an; eine Gesellschaft gibt ihre Rechtsform an.")
+            .de("Gewerbebetrieb oder freiberuflich gibt nur der Betrieb einer natürlichen Person oder einer Personengesellschaft an; eine Körperschaft gibt ihre Rechtsform an.")
             .next("Leave taetigkeitsart out; set the Rechtsform with legal_form.set.")
             .next_de("Gib stattdessen die Rechtsform an: Konto > Unternehmen > Rechtsform."));
         }
@@ -1784,8 +1842,8 @@ impl Command for TaetigkeitSetzen {
             hinweis: p.ende.map(|_| {
                 ctx.sprache
                     .pick(
-                        "The Ende der Tätigkeit is recorded; it changes no calculation.",
-                        "Das Ende der Tätigkeit ist gespeichert; es ändert keine Berechnung.",
+                        "The Ende der Tätigkeit is recorded; the Umsatzsteuererklärung of that year is due one month after it (frist.list).",
+                        "Das Ende der Tätigkeit ist gespeichert; die Umsatzsteuererklärung dieses Jahres ist einen Monat danach abzugeben (Fristen).",
                     )
                     .to_string()
             }),

@@ -1084,7 +1084,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing. */
+        /** Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende shortens the Besteuerungszeitraum of the Umsatzsteuererklärung of its year (§ 16 Abs. 3 UStG) and moves its Frist (frist.list). taetigkeitsart: Gewerbebetrieb or freiberuflich, for a natürliche Person or a Personengesellschaft. */
         post: operations["betrieb.set_activity"];
         delete?: never;
         options?: never;
@@ -6626,7 +6626,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -8601,6 +8601,12 @@ export interface components {
              */
             dauerfristverlaengerung?: boolean | null;
             /**
+             * @description A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
+             *     valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
+             * @default null
+             */
+            fehlbetrag_festgestellt?: boolean | null;
+            /**
              * @description The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO).
              * @default null
              */
@@ -8612,6 +8618,12 @@ export interface components {
              * @default null
              */
             gesamtumsatz_vorjahr?: string | number | null;
+            /**
+             * @description The Gewerbeertrag of the year in Euro (§ 7 GewStG), valid from 1 January of that year: decides
+             *     the Gewerbesteuererklärung of a natürliche Person, a Personengesellschaft or a Verein.
+             * @default null
+             */
+            gewerbeertrag?: string | number | null;
             /**
              * @description How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung. A
              *     juristische Person always keeps books.
@@ -8642,15 +8654,31 @@ export interface components {
              */
             steuer_vorjahr?: string | number | null;
             /**
+             * @description A Verein: it pursues steuerbegünstigte Zwecke (§ 5 Abs. 1 Nr. 9 KStG, § 3 Nr. 6 GewStG).
+             * @default null
+             */
+            steuerbeguenstigt?: boolean | null;
+            /**
              * @description The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
              *     Abs. 3 UStAE).
              * @default null
              */
             taetigkeit_beginn?: boolean | null;
+            /**
+             * @description A Verein: it is Unternehmer (§ 2 UStG) and files the Umsatzsteuererklärung.
+             * @default null
+             */
+            unternehmer?: boolean | null;
             /** Format: date */
             valid_from: string;
             /** @default null */
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
+            /**
+             * @description A Verein: the receipts including Umsatzsteuer of its wirtschaftliche Geschäftsbetriebe in the
+             *     year (§ 64 Abs. 3 AO), in Euro, valid from 1 January of that year.
+             * @default null
+             */
+            wirtschaftlicher_geschaeftsbetrieb_receipts?: string | number | null;
             /**
              * Format: uint8
              * @description First month of the Wirtschaftsjahr, 1 to 12.
@@ -14418,6 +14446,8 @@ export interface components {
              * @description Last day for filing, after the shift.
              */
             abgabe_bis: string;
+            /** @description The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own. */
+            anlagen: string[];
             /**
              * Format: uuid
              * @description The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
@@ -14430,6 +14460,11 @@ export interface components {
              * @default null
              */
             bescheid_id?: string | null;
+            /**
+             * @description Whether the duty to file depends on a fact not recorded yet (the Gewerbeertrag of the year,
+             *     § 25 Abs. 1 GewStDV): listed until it is known.
+             */
+            conditional: boolean;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
@@ -14468,6 +14503,12 @@ export interface components {
         };
         FristenListe: {
             fristen: components["schemas"]["Frist"][];
+            /**
+             * @description Facts not recorded yet that decide which yearly returns are due (code
+             *     `annual_return_question`, the text names the field and the Command to state it); the returns
+             *     they decide are not listed until then.
+             */
+            questions: components["schemas"]["Warnung"][];
             /** Format: int32 */
             year: number;
         };

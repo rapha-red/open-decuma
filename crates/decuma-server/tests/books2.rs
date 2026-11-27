@@ -1010,10 +1010,16 @@ async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!(
-        i.q(&t, &m, "frist.list", json!({ "year": 2026 })).await["fristen"],
-        json!([])
-    );
+    // No Voranmeldung and no Umsatzsteuererklärung; the Einkommensteuer and the Gewerbesteuer while
+    // the Gewerbeertrag is unknown (kb fristen/jahreserklaerungen-nach-rechtsform.md).
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2026 })).await;
+    let arten: Vec<&str> = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["meldungsart"].as_str().unwrap())
+        .collect();
+    assert_eq!(arten, ["einkommensteuer", "gewerbesteuererklaerung"], "{f}");
     i.erfassen(
         &t,
         &m,
@@ -1026,7 +1032,15 @@ async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
     )
     .await;
     let f = i.q(&t, &m, "frist.list", json!({ "year": 2026 })).await;
-    assert_eq!(f["fristen"].as_array().unwrap().len(), 1, "{f}");
+    let ustva = |f: &Value| {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["meldungsart"] == "umsatzsteuer_voranmeldung")
+            .count()
+    };
+    assert_eq!(ustva(&f), 1, "{f}");
     let liste = i.q(&t, &m, "filing.list", json!({})).await;
     let namen: Vec<&str> = liste["rows"]
         .as_array()

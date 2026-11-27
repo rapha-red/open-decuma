@@ -1172,3 +1172,109 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
         assert_eq!((s, &l["total"]), (200, &json!(1)), "{liste}: {l}");
     }
 }
+
+/// The yearly returns in frist.list by Rechtsform (kb fristen/jahreserklaerungen-nach-rechtsform.md;
+/// catalog fristen-rform-008 to -010, -013): a gewerblicher Einzelunternehmer gets the
+/// Einkommensteuer with Anlage G and EÜR and a conditional Gewerbesteuer until the Gewerbeertrag is
+/// recorded; a GbR gets the Feststellung, and a question instead of the Gewerbesteuer until it
+/// states gewerblich or freiberuflich.
+#[tokio::test]
+async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let t = i.konto("rform@example.org").await;
+    let jahr = |m: String| {
+        let (i, t) = (&i, t.clone());
+        async move {
+            let (s, f) = i.query(&t, &m, "frist.list", json!({ "year": 2026 })).await;
+            assert_eq!(s, 200, "{f}");
+            let liste: Vec<(String, Value, Value)> = f["fristen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|x| x["meldungsart"] != "umsatzsteuer_voranmeldung")
+                .map(|x| {
+                    (
+                        x["meldungsart"].as_str().unwrap().to_string(),
+                        x["anlagen"].clone(),
+                        x["conditional"].clone(),
+                    )
+                })
+                .collect();
+            (liste, f["questions"].to_string())
+        }
+    };
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "betrieb.create",
+        json!({ "name": "Muster Handel", "person_id": r["persons"][0], "taetigkeitsart": "gewerbebetrieb" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    let (l, _) = jahr(m.clone()).await;
+    assert_eq!(
+        l,
+        [
+            ("umsatzsteuererklaerung".into(), json!([]), json!(false)),
+            (
+                "einkommensteuer".into(),
+                json!(["Anlage G", "Anlage EÜR"]),
+                json!(false)
+            ),
+            ("gewerbesteuererklaerung".into(), json!([]), json!(true)),
+        ]
+    );
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "gewerbeertrag": "18000", "fehlbetrag_festgestellt": false }),
+    )
+    .await;
+    let (l, _) = jahr(m.clone()).await;
+    assert!(l.iter().all(|x| x.0 != "gewerbesteuererklaerung"), "{l:?}");
+
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Muster GbR", "mandantenart": "personengesellschaft", "rechtsform": "gbr" }),
+        )
+        .await;
+    let g = r["mandant_id"].as_str().unwrap().to_string();
+    let (l, w) = jahr(g.clone()).await;
+    assert_eq!(
+        l.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(),
+        ["umsatzsteuererklaerung", "feststellungserklaerung"]
+    );
+    assert!(
+        w.contains("annual_return_question") && w.contains("betrieb.set_activity"),
+        "{w}"
+    );
+    i.ok(
+        &t,
+        &g,
+        "betrieb.set_activity",
+        json!({ "betrieb_id": r["betrieb_id"], "taetigkeitsart": "freiberuflich" }),
+    )
+    .await;
+    let (l, w) = jahr(g).await;
+    assert_eq!(l.len(), 2, "{l:?}");
+    assert!(!w.contains("annual_return_question"), "{w}");
+}
