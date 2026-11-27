@@ -215,7 +215,7 @@
 
     <header class="mtop">
       {@render wordmark()}
-      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span><span class="name">{app.mandant?.display_name ?? t('mandant.keiner')}{#if app.betrieb && app.info}<span class="sr">, {t('bt.label')}:</span><span class="betrieb"> · {app.info.betriebe.find((b) => b.id === app.betrieb)?.name}</span>{/if}</span><Icon name="down" size={14} /></a>
+      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span><span class="name">{app.mandant?.display_name ?? t('mandant.keiner')}{#if app.betrieb && app.info}<span class="sr">, {t('bt.label')}:</span><span class="betrieb">&nbsp;· {app.info.betriebe.find((b) => b.id === app.betrieb)?.name}</span>{/if}</span><Icon name="down" size={14} /></a>
       {@render bell()}
       <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
     </header>

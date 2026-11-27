@@ -706,7 +706,7 @@
           </div>
           <datalist id="eb-konten">{#each ebKonten as k (k.number)}<option value={`${k.number} ${k.name}`}></option>{/each}</datalist>
           {#each ebZeilen as z, i (i)}
-            <p class="quiet small eb-zeile">{t('erfassen.zeile_n', { n: i + 1 })}</p>
+            <p class="quiet small eb-zeile">{t('vw.eb.neu.zeile', { n: i + 1 })}</p>
             <div class="inline-form">
               <label class="field"><span>{t('journal.konto')}</span><input list="eb-konten" bind:value={z.konto} required /></label>
               <label class="field"><span>{t('manuell.seite')}</span><select bind:value={z.seite}><option value="soll">{t('journal.soll')}</option><option value="haben">{t('journal.haben')}</option></select></label>

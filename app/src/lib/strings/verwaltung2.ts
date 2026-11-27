@@ -125,5 +125,6 @@ export const VERWALTUNG2 = {
   'vw.eb.neu.tag.tip': { de: 'Der Tag der Eröffnungsbilanz. Welcher Tag das ist, hängt von deinem Fall ab.', en: 'The day of the Eröffnungsbilanz. Which day it is depends on your case.' },
   'vw.eb.neu.beleg': { de: 'Gründungsunterlage', en: 'Founding document' },
   'vw.eb.neu.datei': { de: 'oder hochladen', en: 'or upload' },
+  'vw.eb.neu.zeile': { de: 'Zeile {n}', en: 'Line {n}' },
   'vw.eb.neu.buchen': { de: 'Eröffnungsbilanz buchen', en: 'Book the Eröffnungsbilanz' },
 } satisfies Record<string, { de: string; en: string }>
