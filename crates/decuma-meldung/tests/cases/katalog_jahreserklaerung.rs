@@ -395,9 +395,10 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                     .rueckfragen
                     .iter()
                     .any(|q| q.schluessel == "verlustruecktrag_hoechstbetrag");
-                let varianten = erg.markierungen.iter().find_map(|m| {
-                    (m.schluessel == "verlustruecktrag_hoechstbetrag").then(|| m.varianten.clone())
-                });
+                let varianten = erg
+                    .markierungen
+                    .iter()
+                    .find_map(|m| (m.schluessel == "verlustruecktrag_hoechstbetrag").then(|| m.varianten.clone()));
                 if erg.steuer.is_some()
                     || !gefragt
                     || erg.ruecktrag != Betrag::from(800000)
