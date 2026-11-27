@@ -1876,6 +1876,82 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // From which year the yearly duties apply: the duties of a Geschäftsjahr fall into the
+        // calendar of the year after; the returns follow `jahrespflichten`; the notice to the
+        // Transparenzregister after the founding is a step of the founding checklist.
+        "vw-kal-009" | "vw-kal-010" => {
+            let m = &g["mandant"];
+            let beginn = d(m, "beginn_erstes_geschaeftsjahr");
+            let fakten = p::Fakten {
+                kapitalgesellschaft: true,
+                klein: s(m, &["groesse"]) == Some("klein"),
+                beginn_erstes_geschaeftsjahr: beginn,
+                ..Default::default()
+            };
+            for soll_ in e["eintraege"].as_array().ok_or("eintraege")? {
+                let name = s(soll_, &["pflicht"]).unwrap_or_default();
+                let jahr: i32 = name
+                    .split(|c: char| !c.is_ascii_digit())
+                    .find(|x| x.len() == 4)
+                    .and_then(|x| x.parse().ok())
+                    .unwrap_or_default();
+                let id = [
+                    ("Feststellung", "feststellung"),
+                    ("Offenlegung", "offenlegung"),
+                    ("Transparenzregister, jährliche", "transparenzregister"),
+                ]
+                .iter()
+                .find(|(n, _)| name.starts_with(n))
+                .map(|x| x.1);
+                let (ist, datum) = match id {
+                    Some(id) => {
+                        let k = p::kalender(&w, jahr + 1, &fakten, decuma_commands::Sprache::De);
+                        let x = k.iter().find(|x| x.id == id).ok_or(format!("no entry {id}"))?;
+                        (x.eintrag, x.datum)
+                    }
+                    None if name.starts_with("Mitteilung an das Transparenzregister") => {
+                        let g = p::Gruendung {
+                            beurkundung: None,
+                            eintragung: None,
+                            beginn,
+                            personal: false,
+                            gewerbeanzeige: None,
+                        };
+                        let c = p::checkliste(&w, &g, |x| x, decuma_commands::Sprache::De);
+                        (c.iter().any(|x| x.id == "transparenzregister"), None)
+                    }
+                    None => (
+                        p::jahrespflichten(beginn, chrono::NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or("year")?),
+                        None,
+                    ),
+                };
+                if soll_["eintrag"].as_bool() != Some(ist) || d(soll_, "datum").is_some_and(|t| Some(t) != datum) {
+                    diff.push(format!("{name}: {ist} {datum:?}"));
+                }
+            }
+        }
+        // A company taken over: the books begin in Decuma on 2026-01-01; Feststellung and
+        // Offenlegung 2025 stay in the calendar 2026 with their Frist, marked as met outside Decuma.
+        "vw-kal-011" => {
+            let m = &g["mandant"];
+            let stichtag = chrono::NaiveDate::from_ymd_opt(2025, 12, 31).ok_or("year")?;
+            let fakten = p::Fakten {
+                kapitalgesellschaft: true,
+                klein: true,
+                beginn_erstes_geschaeftsjahr: d(m, "beginn_erstes_geschaeftsjahr"),
+                ..Default::default()
+            };
+            if !p::ausserhalb(d(m, "buecher_im_programm_ab"), stichtag) {
+                diff.push("not marked as outside Decuma".into());
+            }
+            let k = p::kalender(&w, 2026, &fakten, decuma_commands::Sprache::De);
+            for (id, bis) in [("feststellung", "2026-11-30"), ("offenlegung", "2026-12-31")] {
+                let x = k.iter().find(|x| x.id == id);
+                if x.map(|x| (x.eintrag, x.datum)) != Some((true, bis.parse().ok())) {
+                    diff.push(format!("{id}: {x:?}"));
+                }
+            }
+        }
         "vw-kal-002" => {
             for (x, soll_) in g["werte"]
                 .as_array()

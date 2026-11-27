@@ -105,6 +105,22 @@ pub struct Fakten {
     pub kapitalgesellschaft: bool,
     pub klein: bool,
     pub betriebsstaette: bool,
+    /// The start of the first Geschäftsjahr; None: not recorded.
+    pub beginn_erstes_geschaeftsjahr: Option<NaiveDate>,
+}
+
+/// Whether the duties of the Geschäftsjahr ending on `stichtag` exist (Aufstellung, Feststellung,
+/// Offenlegung, yearly returns; kb fristen/jahreskalender.md, "Ab welchem Jahr die Jahrespflichten
+/// gelten"): the first Geschäftsjahr began on or before it. A start not recorded hides nothing: it
+/// is asked for.
+pub fn jahrespflichten(beginn: Option<NaiveDate>, stichtag: NaiveDate) -> bool {
+    beginn.is_none_or(|b| b <= stichtag)
+}
+
+/// Whether those duties are met outside Decuma: the books in Decuma begin after the Stichtag (a
+/// company taken over). They stay listed with their Frist; nothing is computed for them.
+pub fn ausserhalb(buecher_ab: Option<NaiveDate>, stichtag: NaiveDate) -> bool {
+    buecher_ab.is_some_and(|b| b > stichtag)
 }
 
 /// The question each trigger from the books asks: what the books cannot tell.
@@ -258,6 +274,9 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten, sp: Sprache) -> Vec<Eintrag> {
     ];
     if f.kapitalgesellschaft {
         let jan = NaiveDate::from_ymd_opt(jahr, 1, 1);
+        // The duties of the year before, which fall into this calendar, exist only from the first
+        // Geschäftsjahr on; the Transparenzregister check follows the first Feststellung.
+        let gilt = jan.is_some_and(|j| jahrespflichten(f.beginn_erstes_geschaeftsjahr, j - Days::new(1)));
         let ende = |k: &str| jan.map(|d| d + Months::new(w.ganz(k)) - Days::new(1));
         if f.klein {
             v.push(e(
@@ -265,7 +284,7 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten, sp: Sprache) -> Vec<Eintrag> {
                 format!("Feststellung Jahresabschluss {vor}"),
                 None,
                 ende("feststellung_monate_klein"),
-                true,
+                gilt,
             ));
         }
         // The details of the wirtschaftlich Berechtigten are checked once a year with the
@@ -288,7 +307,7 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten, sp: Sprache) -> Vec<Eintrag> {
                 sp.pick("Check the Transparenzregister", "Transparenzregister prüfen").into(),
                 None,
                 if f.klein { ende("feststellung_monate_klein") } else { None },
-                true,
+                gilt,
             )
         });
         v.push(e(
@@ -296,7 +315,7 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten, sp: Sprache) -> Vec<Eintrag> {
             format!("Hinterlegung oder Offenlegung {vor}"),
             None,
             ende("offenlegung_monate"),
-            true,
+            gilt,
         ));
     }
     v
