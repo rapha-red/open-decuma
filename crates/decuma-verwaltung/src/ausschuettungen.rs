@@ -707,7 +707,10 @@ impl Command for Bescheinigungsdaten {
                 Ok(Bescheinigung {
                     gesellschafter: g.name.clone(),
                     daten: a::bescheinigungsdaten(beschluss, zufluss, jahr, abzug, abgefuehrt)?,
-                    religionsgemeinschaft: g.kirchensteuermerkmal.as_ref().and_then(|m| m.religionsgemeinschaft.clone()),
+                    religionsgemeinschaft: g
+                        .kirchensteuermerkmal
+                        .as_ref()
+                        .and_then(|m| m.religionsgemeinschaft.clone()),
                 })
             })
             .collect()

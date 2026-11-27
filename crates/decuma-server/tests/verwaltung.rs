@@ -1888,11 +1888,21 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     // (§ 40 Abs. 1 GmbHG); a day in the future is refused
     assert!(st["transparenzregister"]["gesellschafterliste"].is_string(), "{st}");
     let (s, _) = i
-        .cmd(&t, &m, "gesellschafterliste.record_filed", json!({ "filed_on": "2027-06-15" }))
+        .cmd(
+            &t,
+            &m,
+            "gesellschafterliste.record_filed",
+            json!({ "filed_on": "2027-06-15" }),
+        )
         .await;
     assert_eq!(s, 422);
     let st = i
-        .ok(&t, &m, "gesellschafterliste.record_filed", json!({ "filed_on": "2027-06-02" }))
+        .ok(
+            &t,
+            &m,
+            "gesellschafterliste.record_filed",
+            json!({ "filed_on": "2027-06-02" }),
+        )
         .await;
     assert_eq!(
         (
@@ -1997,23 +2007,36 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     assert_eq!(s, 422);
     // erworbene eigene Anteile (SKR04 2909) stay out of the Gezeichnetes Kapital; a balance on them
     // warns and stops the split of a distribution (vw-ges-001; kb gesellschafter-stammdaten.md)
-    i.ok(&t, &m, "konto.create", json!({ "number": "2909", "kind": "eigenkapital", "name": "Eigene Anteile" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "konto.create",
+        json!({ "number": "2909", "kind": "eigenkapital", "name": "Eigene Anteile" }),
+    )
+    .await;
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Erwerb eigener Anteile", "rows": [
             { "konto": "2909", "seite": "soll", "amount": "1000.00" }, { "konto": "1800", "seite": "haben", "amount": "1000.00" } ],
             "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Martin Muster", "zweck": "eigene Anteile" } }))
         .await;
     let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     assert_eq!(
-        (st["kontosaldo"].as_str(), st["eigene_anteile"].as_str(), st["stammkapital_weicht_ab"].as_bool()),
+        (
+            st["kontosaldo"].as_str(),
+            st["eigene_anteile"].as_str(),
+            st["stammkapital_weicht_ab"].as_bool()
+        ),
         (Some("25000.00"), Some("1000.00"), Some(false)),
         "{st}"
     );
     let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("25000")).await;
     assert!(warn_codes(&st).contains(&"eigene_anteile".into()), "{st}");
     let (s, e) = i
-        .cmd(&t, &m, "distribution.resolve",
-            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": "10000.00" }))
+        .cmd(
+            &t,
+            &m,
+            "distribution.resolve",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": "10000.00" }),
+        )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
 
@@ -2893,13 +2916,20 @@ async fn ausschuettung_buchen_und_anmelden() {
     // The payees from the master data: the Kirchensteuermerkmal with its Religionsgemeinschaft
     // (A) or without (B).
     for (n, merkmal) in [
-        ("A", json!({ "satz": "9", "year": 2027, "religionsgemeinschaft": "römisch-katholisch" })),
+        (
+            "A",
+            json!({ "satz": "9", "year": 2027, "religionsgemeinschaft": "römisch-katholisch" }),
+        ),
         ("B", json!({ "satz": "8", "year": 2027 })),
     ] {
-        i.ok(&t, &m, "gesellschafter.record",
+        i.ok(
+            &t,
+            &m,
+            "gesellschafter.record",
             json!({ "valid_from": "2026-01-01", "name": n, "kind": "natuerliche_person", "geschaeftsanteil": "12500",
-                    "kirchensteuermerkmal": merkmal, "kirchensteuermerkmal_am": "2026-10-15" }))
-            .await;
+                    "kirchensteuermerkmal": merkmal, "kirchensteuermerkmal_am": "2026-10-15" }),
+        )
+        .await;
     }
     let b = i
         .ok(
@@ -2962,8 +2992,12 @@ async fn ausschuettung_buchen_und_anmelden() {
     // Religionsgemeinschaft, given or stored with the Kirchensteuermerkmal (B has none stored);
     // issued once, then locked (the same one again).
     let (s, e) = i
-        .cmd(&t, &m, "distribution.issue_certificate",
-            json!({ "beschluss_id": b["id"], "gesellschafter": "B", "anschrift": "Beispielweg 3, 12345 Musterstadt" }))
+        .cmd(
+            &t,
+            &m,
+            "distribution.issue_certificate",
+            json!({ "beschluss_id": b["id"], "gesellschafter": "B", "anschrift": "Beispielweg 3, 12345 Musterstadt" }),
+        )
         .await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
     let aus =

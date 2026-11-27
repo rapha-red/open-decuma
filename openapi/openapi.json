@@ -3713,6 +3713,14 @@
             "format": "date",
             "type": "string"
           },
+          "eigene_anteile": {
+            "description": "The balance of the Konto of erworbene eigene Anteile (SKR04 2909, SKR03 0819; Soll minus\nHaben): not 0 opens the warning eigene_anteile, and a distribution is not split.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "gesellschafter": {
             "items": {
               "$ref": "#/components/schemas/GesellschafterStand"
@@ -3720,7 +3728,7 @@
             "type": "array"
           },
           "kontosaldo": {
-            "description": "The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll).",
+            "description": "The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll), without\nerworbene eigene Anteile and nicht eingeforderte ausstehende Einlagen.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -3765,6 +3773,7 @@
           "sum_of_shares",
           "stammkapital_weicht_ab",
           "kontosaldo",
+          "eigene_anteile",
           "transparenzregister"
         ],
         "type": "object"
@@ -35308,7 +35317,7 @@
             ]
           },
           "schuldner": {
-            "description": "The company (Schuldner der Kapitalerträge) in its usual short name (Rn. 46) and its address.",
+            "description": "The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a\nshort name only with a WKN or ISIN, Rn. 46), and its address.",
             "type": "string"
           },
           "schuldner_anschrift": {

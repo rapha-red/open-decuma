@@ -236,9 +236,16 @@ pub fn instanz(d: &Datei) -> String {
         if let Some(v) = u.haftungsverhaeltnisse.1.filter(|_| vorjahr) {
             betrag(w, "bs.contingLiab", "I-VORJAHR", v, "");
         }
-        for (n, t) in [("nt.relationships.creditsToMembers", u.organkredite), ("ntmi.other", u.weitere)] {
+        for (n, t) in [
+            ("nt.relationships.creditsToMembers", u.organkredite),
+            ("ntmi.other", u.weitere),
+        ] {
             if let Some(t) = t.map(str::trim).filter(|t| !t.is_empty()) {
-                let _ = writeln!(w, r#"  <de-gaap-ci:{n} contextRef="D-AKTJAHR">{}</de-gaap-ci:{n}>"#, esc(t));
+                let _ = writeln!(
+                    w,
+                    r#"  <de-gaap-ci:{n} contextRef="D-AKTJAHR">{}</de-gaap-ci:{n}>"#,
+                    esc(t)
+                );
             }
         }
     }

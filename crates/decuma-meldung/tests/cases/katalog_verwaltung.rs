@@ -1139,9 +1139,18 @@ fn offenlegung_datei(f: &Value) -> Result<(), String> {
     .map(|(n, a, v)| (n.to_string(), a.parse().unwrap(), Some(v.parse().unwrap())))
     .collect();
     let anhang: Vec<(String, String)> = [
-        ("Allgemeine Angaben", "Der Jahresabschluss ist nach den Vorschriften des HGB für kleine Kapitalgesellschaften aufgestellt."),
-        ("Bilanzierungs- und Bewertungsmethoden", "Die flüssigen Mittel sind zum Nennwert angesetzt.\n\nRückstellungen bestehen nicht."),
-        ("Sonstige Angaben", "Im Geschäftsjahr waren durchschnittlich 0 Arbeitnehmer beschäftigt."),
+        (
+            "Allgemeine Angaben",
+            "Der Jahresabschluss ist nach den Vorschriften des HGB für kleine Kapitalgesellschaften aufgestellt.",
+        ),
+        (
+            "Bilanzierungs- und Bewertungsmethoden",
+            "Die flüssigen Mittel sind zum Nennwert angesetzt.\n\nRückstellungen bestehen nicht.",
+        ),
+        (
+            "Sonstige Angaben",
+            "Im Geschäftsjahr waren durchschnittlich 0 Arbeitnehmer beschäftigt.",
+        ),
     ]
     .iter()
     .map(|(k, t)| (k.to_string(), t.to_string()))

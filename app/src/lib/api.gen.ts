@@ -9714,8 +9714,16 @@ export interface components {
         Anteilsstand: {
             /** Format: date */
             am: string;
+            /**
+             * @description The balance of the Konto of erworbene eigene Anteile (SKR04 2909, SKR03 0819; Soll minus
+             *     Haben): not 0 opens the warning eigene_anteile, and a distribution is not split.
+             */
+            eigene_anteile: string | number;
             gesellschafter: components["schemas"]["GesellschafterStand"][];
-            /** @description The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll). */
+            /**
+             * @description The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll), without
+             *     erworbene eigene Anteile and nicht eingeforderte ausstehende Einlagen.
+             */
             kontosaldo: string | number;
             /**
              * @description The Stammkapital of the Gesellschaftsvertrag (gesellschaftsvertrag.record), else the sum of
@@ -20155,7 +20163,10 @@ export interface components {
             leistungen_aus_dem_einlagekonto: string | number;
             /** @description The Religionsgemeinschaft that levies the Kirchensteuer; only with Kirchensteuer. */
             religionsgemeinschaft?: string | null;
-            /** @description The company (Schuldner der Kapitalerträge) in its usual short name (Rn. 46) and its address. */
+            /**
+             * @description The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a
+             *     short name only with a WKN or ISIN, Rn. 46), and its address.
+             */
             schuldner: string;
             schuldner_anschrift: string;
             /** Format: date */

@@ -345,7 +345,11 @@ pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
         let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, b, am, true).await else {
             continue;
         };
-        let eigene = if plan.version.kennung.starts_with("skr03") { "0819" } else { "2909" };
+        let eigene = if plan.version.kennung.starts_with("skr03") {
+            "0819"
+        } else {
+            "2909"
+        };
         let konten: Vec<String> = plan
             .konten
             .values()
