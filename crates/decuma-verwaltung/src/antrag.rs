@@ -18,23 +18,6 @@ use crate::einreichung::{self, Inhalt};
 use crate::zahlung::{self, Werte};
 use crate::{internal, validation};
 
-async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = $1 and gueltig_ab <= $2
-           and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",
-    )
-    .bind(kennung)
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.map(|v| Werte::aus(&v)).ok_or_else(|| {
-        validation(
-            format!("no rule data verwaltung {kennung} for {tag}"),
-            "Für diesen Tag sind keine Regeldaten geladen.",
-        )
-    })
-}
-
 fn de(b: Betrag) -> String {
     Sprache::De.eur(b)
 }
@@ -177,7 +160,7 @@ pub(crate) async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> 
 
 async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
     let heute = ctx.heute();
-    let katalog = werte(ctx, "antraege", heute).await?;
+    let katalog = crate::kalender::werte(ctx, "antraege", heute).await?;
     let formular = a.formular();
     let formularname = katalog.text(formular);
     let stnr: String = sqlx::query_scalar::<_, Option<String>>("select steuernummer from mandant")
@@ -249,7 +232,8 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
             steuer,
             begruendung,
         } => {
-            let w = werte(ctx, "zahlungen", NaiveDate::from_ymd_opt(*jahr, 1, 1).unwrap_or(heute)).await?;
+            let w =
+                crate::kalender::werte(ctx, "zahlungen", NaiveDate::from_ymd_opt(*jahr, 1, 1).unwrap_or(heute)).await?;
             let jahressteuer = match (steuer, einkommen) {
                 (Some(s), _) => *s,
                 (None, Some(e)) if steuerart == "koerperschaftsteuer" => {
@@ -686,7 +670,7 @@ impl Command for Katalog {
     type Output = Vec<Katalogeintrag>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Katalogeintrag>, Error> {
         let heute = ctx.heute();
-        let w = werte(ctx, "antraege", heute).await?;
+        let w = crate::kalender::werte(ctx, "antraege", heute).await?;
         Ok([
             "fristverlaengerung",
             "vorauszahlung_anpassen",

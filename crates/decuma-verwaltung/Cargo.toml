@@ -15,6 +15,7 @@ decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
 decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
+decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 hex = "0.4.3"
 rust_decimal = { version = "1.43.0", features = ["serde-str", "maths"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }

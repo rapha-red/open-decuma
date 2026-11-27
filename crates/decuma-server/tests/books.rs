@@ -12,11 +12,8 @@ use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
-
-fn admin_url() -> String {
-    std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL")
-}
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -29,28 +26,21 @@ struct I {
 
 /// An instance at a fixed clock; with `fake` the OCR fake is the reading port.
 async fn start(fake: bool) -> I {
-    let db = DevDatabase::create(&admin_url()).await.unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new("2026-04-02T09:00:00Z".parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    seeded(fake, None).await
+}
+
+/// The instance on a copy of the seeded template of `seed`, or on an empty database.
+async fn seeded(fake: bool, seed: Option<&str>) -> I {
+    let o = common::open("2026-04-02T09:00:00Z", seed).await;
     let (app, f) = if fake {
-        app.mit_lesung_fake()
+        o.app.mit_lesung_fake()
     } else {
-        (app, Arc::new(LesungFake::default()))
+        (o.app, Arc::new(LesungFake::default()))
     };
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
-        ablage_dir,
-        db,
-        url,
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
         app,
         fake: f,
         http: reqwest::Client::new(),
@@ -986,8 +976,7 @@ async fn belege_without_buchung_offer_three_next_steps() {
 /// to the Beleg.
 #[tokio::test]
 async fn journal_and_kontenplan_of_the_seed_add_up() {
-    let i = start(false).await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = seeded(false, Some("muster-gmbh")).await;
     let r: Value = i
         .http
         .post(format!("{}/v1/commands/session.sign_in", i.url))
@@ -1002,26 +991,15 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
     let (_, l) = i.post("/v1/queries/mandant.list", &t, None, json!({}), None).await;
     let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
     let j = i.q(&t, &m, "journal.list", json!({ "per_page": 500 })).await;
+    // Every Buchung balanced and the footer equal to its lines: szenarien.rs invariants_of_the_seed_*.
     let dec = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
-    let (mut soll, mut haben) = (decuma_core::Betrag::ZERO, decuma_core::Betrag::ZERO);
-    let mut keys = std::collections::BTreeSet::new();
-    for b in j["rows"].as_array().unwrap() {
-        assert_eq!(b["soll"], b["haben"], "balanced: {b}");
-        for z in b["rows"].as_array().unwrap() {
-            if z["seite"] == "soll" {
-                soll += dec(&z["amount"])
-            } else {
-                haben += dec(&z["amount"])
-            }
-            if let Some(k) = z["steuerschluessel"].as_str() {
-                keys.insert(k.to_string());
-            }
-        }
-    }
-    assert_eq!(
-        (dec(&j["soll"]), dec(&j["haben"]), dec(&j["saldo"])),
-        (soll, haben, decuma_core::Betrag::ZERO)
-    );
+    let keys: std::collections::BTreeSet<&str> = j["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|b| b["rows"].as_array().unwrap())
+        .filter_map(|z| z["steuerschluessel"].as_str())
+        .collect();
     let alle = i
         .q(&t, &m, "steuerschluessel.valid", json!({ "date": "2026-03-01" }))
         .await;

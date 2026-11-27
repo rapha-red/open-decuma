@@ -27,22 +27,11 @@ fn name(jahr: i32) -> String {
     format!("ust-{jahr}")
 }
 
-fn conflict(
-    en: impl Into<String>,
-    de: impl Into<String>,
-    next: impl Into<String>,
-    next_de: impl Into<String>,
-) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
-fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+use decuma_commands::validation;
 
-fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+use decuma_commands::internal;
 
 /// The fields compared to decide whether the values changed since the last transmitted version:
 /// every Kennzahl except the mark of a Berichtigung and the final line.

@@ -129,9 +129,7 @@ use crate::journal::{self, Basis, Neu, Seite};
 use crate::regeln::{self, KategorieRegel, Tage};
 use crate::{betrieb, eingang, not_found, partner, validation};
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

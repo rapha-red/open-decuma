@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use decuma_buchhaltung::regeln;
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_meldung::angaben::{self, Fakten};
 use decuma_meldung::{Verlauf, tx};
@@ -76,18 +76,9 @@ impl Art {
     }
 }
 
-fn conflict(
-    en: impl Into<String>,
-    de: impl Into<String>,
-    next: impl Into<String>,
-    next_de: impl Into<String>,
-) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
-fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+use decuma_commands::validation;
 
 /// One line of a scheme as shown and as entered.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]

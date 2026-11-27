@@ -2,14 +2,12 @@
 //! the clock set. The Muster GmbH of the kb (lohn/beispiel-muster-gmbh-lohn-2026.md), synthetic.
 //! Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::sync::Arc;
-
-use decuma_core::{SettableClock, Uuid};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -20,28 +18,21 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    I {
-        ablage_dir,
-        db,
-        url,
-        app,
+    seeded(zeit, None).await.0
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed` (with the seed's variables),
+/// or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>) -> (I, std::collections::BTreeMap<String, String>) {
+    let o = common::open(zeit, seed).await;
+    let i = I {
+        url: common::serve(&o.app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app: o.app,
         http: reqwest::Client::new(),
-    }
+    };
+    (i, o.vars)
 }
 
 impl I {
@@ -2530,8 +2521,7 @@ async fn sv_occasions_checklist_and_unsupported() {
 /// soziale Sicherheit and net wages 0.00) and Anna's Lohnsteuerbescheinigung the year sums.
 #[tokio::test]
 async fn payroll_seed_year_end() {
-    let i = start("2026-12-31T18:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-gmbh-lohn").await.unwrap();
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i

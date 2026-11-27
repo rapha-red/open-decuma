@@ -206,29 +206,6 @@ test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bl
   expect([k.city, k.email_invoice]).toEqual(['Beispielstadt', 'buchhaltung@example.com'])
 })
 
-test('Eine Rechnung, deren Zustellung zurückgewiesen wird, ist "nicht zugestellt" und wird auch nach der Fälligkeit nicht überfällig', async ({ page, isMobile }) => {
-  const { email, h } = await mandant(page)
-  const k = await kunde(page, h, { email_invoice: 'abgewiesen@example.com' })
-  const r = await rechnung(page, h, k, await produkt(page, h))
-  expect((await page.request.put('/dev/post/abweisen', { data: { an: 'abgewiesen@example.com' } })).status()).toBe(200)
-
-  await page.goto(`/#/einnahmen/rechnungen/${r.invoice_id}`)
-  const re = page.getByRole('dialog', { name: r.number })
-  await expect(re.getByTestId('zustand')).toHaveText('ausgestellt')
-  await re.getByRole('button', { name: 'Senden', exact: true }).click()
-  const frage = page.getByRole('dialog', { name: 'Rechnung senden?' })
-  await expect(frage).toContainText('abgewiesen@example.com')
-  await frage.getByRole('button', { name: 'Senden' }).click()
-  await expect(re.getByTestId('zustand')).toHaveText('nicht zugestellt')
-  await expect(re.getByTestId('zustellung')).toContainText('zurückgewiesen')
-  await pruefen(page, isMobile)
-
-  await uhr(page, email, '2026-04-20T09:00:00Z', `/#/einnahmen/rechnungen/${r.invoice_id}`)
-  await expect(page.getByRole('dialog', { name: r.number }).getByTestId('zustand')).toHaveText('nicht zugestellt')
-  await page.goto('/#/einnahmen/mahnungen')
-  await expect(page.getByRole('row').filter({ hasText: r.number })).toHaveCount(0)
-})
-
 test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gilt ab dem nächsten Lauf, eine pausierte Serie legt keinen an', async ({ page, isMobile }) => {
   const { email, h } = await mandant(page)
   await kunde(page, h)

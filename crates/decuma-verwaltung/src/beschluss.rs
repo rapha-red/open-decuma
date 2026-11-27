@@ -16,24 +16,7 @@ use serde_json::Value;
 
 use crate::ausschuettung::{self as a, Grundlagen};
 use crate::ausschuettungen::Gesellschafter;
-use crate::zahlung::Werte;
 use crate::{conflict, internal, validation};
-
-async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'ausschuettung' and gueltig_ab <= $1
-          order by gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.map(|v| Werte::aus(&v)).ok_or_else(|| {
-        validation(
-            "no rule data of the distribution are loaded",
-            "Für diesen Tag sind keine Regeldaten der Ausschüttung geladen.",
-        )
-    })
-}
 
 /// The value of a position in a tree of the Jahresabschluss.
 fn knoten(baum: &Value, position: &str) -> Option<Betrag> {
@@ -98,7 +81,7 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
     let j = ja::jahr_laden(ctx, p.geschaeftsjahr, true).await?;
     let (x, v, _) = ja::werte(ctx, &j, false, Some(decuma_auswertung::Form::Klein)).await?;
     let st = ja::stand(ctx, p.geschaeftsjahr).await?;
-    let w = werte(ctx, j.stichtag).await?;
+    let w = crate::kalender::werte(ctx, "ausschuettung", j.stichtag).await?;
     // A UG (haftungsbeschränkt): the quarter of the year (§ 5a Abs. 3 GmbHG) is posted with the closing
     // entries and is not distributable; the Bilanzgewinn is what remains (§ 29 Abs. 1 GmbHG). The year
     // without a reserve (base zero or below) is a year like that of a GmbH.

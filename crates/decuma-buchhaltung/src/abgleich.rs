@@ -7,7 +7,7 @@
 use chrono::Datelike;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_commands::liste::{Liste, Listenabfrage};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -23,9 +23,7 @@ use crate::{DE, betrieb, not_found, validation};
 /// Days a payment recorded before, or the other side of a transfer, may lie from a Bankumsatz.
 const TAGE: i64 = 5;
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichGrund")]

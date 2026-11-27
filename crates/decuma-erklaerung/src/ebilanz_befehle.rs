@@ -16,14 +16,7 @@ use crate::ebilanz::{self as eb, Fehler, Saldo};
 use crate::ebilanz_teile::{self as teile, Anlagenspiegel, Bvv, BvvEingabe};
 use crate::jahr_meldung::{Berechnung, Frage, Zeile};
 
-fn conflict(
-    en: impl Into<String>,
-    de: impl Into<String>,
-    next: impl Into<String>,
-    next_de: impl Into<String>,
-) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
 fn wartet(jahr: i32) -> Error {
     conflict(

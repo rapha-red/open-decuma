@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 
 use crate::einreichung::{self, Inhalt};
 use crate::pflichten::{self as p, Schritt};
-use crate::zahlung::Werte;
 use crate::{conflict, internal, validation};
 
 #[derive(Clone, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -135,19 +134,7 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
         .flatten()
         .min()
         .unwrap_or(ctx.heute());
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'pflichten' and gueltig_ab <= $1
-          order by gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    let w = Werte::aus(&v.ok_or_else(|| {
-        validation(
-            "no rule data of the founding are loaded for these days",
-            "Für diese Tage sind keine Regeldaten der Gründung geladen.",
-        )
-    })?);
+    let w = crate::kalender::werte(ctx, "pflichten", tag).await?;
     let g = p::Gruendung {
         beurkundung: tage.beurkundung,
         eintragung: tage.eintragung,

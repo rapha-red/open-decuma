@@ -3,7 +3,7 @@
 //! disclosure, calendar, founding) read by the case catalog `tests/cases/katalog-verwaltung`.
 //! The Antrag auf Dauerfristverlängerung is a Meldung and lives in `decuma_meldung::dauerfrist`.
 
-use decuma_commands::{Code, Entry, Error, entry};
+use decuma_commands::{Entry, entry};
 
 pub mod androhung;
 pub mod anteile;
@@ -80,17 +80,11 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
-pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+pub(crate) use decuma_commands::validation;
 
-pub(crate) fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+pub(crate) use decuma_commands::conflict;
 
 /// Warning `formularname_alt`: the name of a form in the catalogue was read longer ago than the
 /// span the installation sets (DECUMA_FORMULARNAME_TAGE, default 365 days); the portal may list it

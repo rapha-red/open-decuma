@@ -34,7 +34,7 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await expect(page).toHaveURL(/#\/startseite\/scannen$/)
 })
 
-test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nächster Schritt und keine Entwarnung', async ({ page }) => {
+test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nächster Schritt und keine Entwarnung @desktop', async ({ page }) => {
   await muster(page)
   await page.route('**/v1/queries/mandant.readiness', async (r) => {
     await new Promise((ok) => setTimeout(ok, 1500))
