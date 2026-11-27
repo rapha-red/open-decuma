@@ -117,6 +117,17 @@ pub fn jahrespflichten(beginn: Option<NaiveDate>, stichtag: NaiveDate) -> bool {
     beginn.is_none_or(|b| b <= stichtag)
 }
 
+/// The start of the first Geschäftsjahr of a Kapitalgesellschaft and whether it is asked (kb
+/// fristen/jahreskalender.md, "Ab welchem Jahr die Jahrespflichten gelten"; vw-kal-012): as stated,
+/// not asked; else prefilled with the earliest known day of the Gründung (it lists the most
+/// duties) and asked; without one none, asked, and nothing hidden.
+pub fn beginn_erstes_geschaeftsjahr(angegeben: Option<NaiveDate>, gruendung: &[Option<NaiveDate>]) -> (Option<NaiveDate>, bool) {
+    match angegeben {
+        Some(d) => (Some(d), false),
+        None => (gruendung.iter().flatten().min().copied(), true),
+    }
+}
+
 /// Whether those duties are met outside Decuma: the books in Decuma begin after the Stichtag (a
 /// company taken over). They stay listed with their Frist; nothing is computed for them.
 pub fn ausserhalb(buecher_ab: Option<NaiveDate>, stichtag: NaiveDate) -> bool {

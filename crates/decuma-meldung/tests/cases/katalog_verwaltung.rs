@@ -1933,6 +1933,61 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         // A company taken over: the books begin in Decuma on 2026-01-01; Feststellung and
         // Offenlegung 2025 stay in the calendar 2026 with their Frist, marked as met outside Decuma.
+        // The start not recorded (vw-kal-012): prefilled from the earliest known day of the
+        // Gründung and asked; without one asked, and the duties of the year before and this year listed.
+        "vw-kal-012" => {
+            let heute = d(g, "heute").ok_or("heute")?;
+            for (x, soll_) in g["faelle"]
+                .as_array()
+                .ok_or("faelle")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let m = &x["mandant"];
+                let (beginn, gefragt) = p::beginn_erstes_geschaeftsjahr(
+                    d(m, "beginn_erstes_geschaeftsjahr"),
+                    &[d(m, "beurkundung"), d(m, "eintragung"), d(m, "aufnahme_der_taetigkeit")],
+                );
+                if beginn != d(soll_, "beginn_vorbelegt") || !gefragt || soll_.get("rueckfrage").is_none() {
+                    diff.push(format!("nr {:?}: start {beginn:?}, asked {gefragt}", x.get("nr")));
+                }
+                let fakten = p::Fakten {
+                    kapitalgesellschaft: true,
+                    klein: s(m, &["groesse"]) == Some("klein"),
+                    beginn_erstes_geschaeftsjahr: beginn,
+                    ..Default::default()
+                };
+                for soll_e in soll_["eintraege"].as_array().ok_or("eintraege")? {
+                    let name = s(soll_e, &["pflicht"]).unwrap_or_default();
+                    let jahr: i32 = name
+                        .split(|c: char| !c.is_ascii_digit())
+                        .find(|x| x.len() == 4)
+                        .and_then(|x| x.parse().ok())
+                        .unwrap_or_default();
+                    // The year before and this year: the calendars of this year and the next.
+                    if jahr < heute.year() - 1 || jahr > heute.year() {
+                        diff.push(format!("{name}: outside the year before and this year"));
+                    }
+                    let (ist, datum) = match [("Feststellung", "feststellung"), ("Offenlegung", "offenlegung")]
+                        .iter()
+                        .find(|(n, _)| name.starts_with(n))
+                    {
+                        Some((_, id)) => {
+                            let k = p::kalender(&w, jahr + 1, &fakten, decuma_commands::Sprache::De);
+                            let x = k.iter().find(|x| x.id == *id).ok_or(format!("no entry {id}"))?;
+                            (x.eintrag, x.datum)
+                        }
+                        None => (
+                            p::jahrespflichten(beginn, chrono::NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or("year")?),
+                            None,
+                        ),
+                    };
+                    if soll_e["eintrag"].as_bool() != Some(ist) || d(soll_e, "datum").is_some_and(|t| Some(t) != datum) {
+                        diff.push(format!("nr {:?} {name}: {ist} {datum:?}", x.get("nr")));
+                    }
+                }
+            }
+        }
         "vw-kal-011" => {
             let m = &g["mandant"];
             let stichtag = chrono::NaiveDate::from_ymd_opt(2025, 12, 31).ok_or("year")?;
@@ -3197,7 +3252,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "vw-gruend-005" => gruendung_art(r, f),
         "vw-gruend-012" => fragebogen_pruefstufen(f),
         "vw-gruend-006" | "vw-gruend-007" | "vw-gruend-008" | "vw-gruend-009" | "vw-gruend-010" | "vw-gruend-011"
-        | "vw-gruend-013" => fse(r, f),
+        | "vw-gruend-013" | "vw-gruend-015" | "vw-gruend-016" | "vw-gruend-017" | "vw-gruend-018" => fse(r, f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }
@@ -3375,6 +3430,20 @@ fn fse_daten(
         payroll_start: None,
         lohnsteuer: None,
     })
+}
+
+/// A complete Fragebogen of an Einzelunternehmen (synthetic; a case sets what it checks).
+fn fse_eun_vollstaendig() -> Result<decuma_verwaltung::elsterfse::Data, String> {
+    use decuma_verwaltung::elsterfse::*;
+    let mut y = toml::Table::new();
+    y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
+    y.insert("gesamtumsatz".into(), toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into());
+    let mut dt = fse_daten(&Value::Table(y), Datenart::EUn)?;
+    dt.activity = Some(Activity::Gewerbe);
+    dt.gewinnermittlung = Some(Gewinnermittlung::Einnahmenueberschussrechnung);
+    dt.profit_start_year = Some(Betrag::from(10000));
+    dt.profit_next_year = Some(Betrag::from(10000));
+    Ok(dt)
 }
 
 /// (path with indices, value) of every leaf below the Datenart element of a data set written by
@@ -3717,6 +3786,77 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
             {
                 diff.push("UStIdNr written without an answer".into());
             }
+        }
+        // Planzahlen in full Euro: the product's rule is kaufmännisch (half away from zero), never
+        // a minus before zero.
+        "vw-gruend-015" => {
+            let mut dt = fse_eun_vollstaendig()?;
+            let ein = g["eingaben"].as_array().ok_or("eingaben")?;
+            let betrag = |i: usize| -> Result<Betrag, String> { b(&ein[i], &["betrag"])?.ok_or("betrag".into()) };
+            (dt.turnover_start_year, dt.turnover_next_year) = (Some(betrag(0)?), Some(betrag(1)?));
+            (dt.profit_start_year, dt.profit_next_year) = (Some(betrag(2)?), Some(betrag(3)?));
+            if !offen(&dt).is_empty() {
+                return Err(format!("questions {:?}", offen(&dt)));
+            }
+            let bl = fse_blaetter(&elsterfse::xml(&dt, &elsterfse::Envelope { hersteller_id: "00000", testmerker: None }));
+            let ist: Vec<String> = ein.iter().map(|x| fse_wert(&bl, s(x, &["pfad"]).unwrap_or_default())).collect();
+            let soll: Vec<String> = e["variante_kaufmaennisch"]["werte"]
+                .as_array()
+                .ok_or("werte")?
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+            if ist != soll {
+                diff.push(format!("{ist:?}"));
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        // Above 25,000 Euro but 25,000 in full Euro: asked, never rounded into the data set.
+        "vw-gruend-016" => {
+            let mut dt = fse_eun_vollstaendig()?;
+            dt.turnover_start_year = b(g, &["gesamtumsatz", "gruendungsjahr"])?;
+            dt.turnover_next_year = b(g, &["gesamtumsatz", "folgejahr"])?;
+            if !offen(&dt).iter().any(|q| q.field == "turnover_start_year") {
+                diff.push(format!("no question on the turnover: {:?}", offen(&dt)));
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        // Religion only from the person's answer (the data set has no other source of it).
+        "vw-gruend-017" => {
+            for (x, soll) in g["faelle"]
+                .as_array()
+                .ok_or("faelle")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let mut dt = fse_eun_vollstaendig()?;
+                dt.religion = match s(x, &["antwort_religion"]) {
+                    Some("nicht kirchensteuerpflichtig") => Some("11".into()),
+                    Some("Römisch-katholisch") => Some("03".into()),
+                    _ => None,
+                };
+                let q = offen(&dt);
+                match s(soll, &["wert"]) {
+                    None if q.iter().any(|q| q.field == "religion") => {}
+                    Some(w) if q.is_empty() => {
+                        let bl = fse_blaetter(&elsterfse::xml(&dt, &elsterfse::Envelope { hersteller_id: "00000", testmerker: None }));
+                        if fse_wert(&bl, s(soll, &["pfad"]).unwrap_or_default()) != w {
+                            diff.push(format!("nr {:?}: religion", x.get("nr")));
+                        }
+                    }
+                    _ => diff.push(format!("nr {:?}: {q:?}", x.get("nr"))),
+                }
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        // Without its own transmission the product says to type the values into Mein ELSTER and
+        // never that Mein ELSTER takes the file.
+        "vw-gruend-018" => {
+            let t = elsterfse::abgabe(Sprache::De);
+            if !t.contains("in Mein ELSTER ein") || !t.contains("übermittelt den Fragebogen nicht") || t.contains("XML") || t.contains("hochlad") {
+                diff.push(t.to_string());
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
         }
         "vw-gruend-011" => {
             let dt = fse_daten(g, Datenart::KapG)?;

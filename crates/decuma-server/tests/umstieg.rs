@@ -433,6 +433,11 @@ async fn umstieg_im_laufenden_jahr() {
         }
         i.ok(&t, &m, "migration.add_beleg", p).await;
     }
+    // The same content under another name is kept once, and the answer says so.
+    let d = i
+        .ok(&t, &m, "migration.add_beleg", json!({ "umstieg_id": id, "name": "kopie.pdf", "content": b64(&pdf("AR2026-001.pdf")) }))
+        .await;
+    assert!(d["warnings"].to_string().contains("migration_beleg_duplicate"), "{d}");
     let a = i.analyse(&t, &m, &id).await;
     assert_eq!(
         (

@@ -313,6 +313,13 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
             ),
             Sprache::En => format!("{} {}", e.message, e.next_step.unwrap_or_default()),
         }
+    } else if art != "gemeinde" && l.is_none() && !bestaetigt {
+        // Without the Land of the Finanzamt neither holidays nor the Einspruchsfrist can be counted.
+        sp.pick(
+            "Set the Land of the Finanzamt in the master data (finanzamt_land, master_data.set_from); then the Einspruchsfrist is computed.",
+            "Land des Finanzamts in den Stammdaten angeben; dann wird die Einspruchsfrist berechnet",
+        )
+        .into()
     } else if bestaetigt {
         sp.pick("Checked.", "Geprüft").into()
     } else if einspruch_id.is_some() {

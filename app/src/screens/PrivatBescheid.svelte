@@ -30,11 +30,19 @@
     query('bescheid.list', {}).then((r) => (bescheide = r.filter((b) => b.steuerart === 'einkommensteuer')), (e) => (error = e))
   })
   query('est.bescheid_lines', { year: jahr }).then((r) => (zeilen = r), () => {})
-  const bescheid = $derived(bescheide.find((b) => b.id === id))
+  // A Bescheid missing from a list loaded before (just recorded elsewhere): read on its own.
+  let einzeln = $state<Bescheid | null>(null)
+  $effect(() => {
+    void neu
+    if (id && !bescheide.some((b) => b.id === id)) query('bescheid.get', { id }).then((b) => (einzeln = b), () => (einzeln = null))
+  })
+  const bescheid = $derived(bescheide.find((b) => b.id === id) ?? (einzeln?.id === id ? einzeln : undefined))
 
   // The lines most Bescheide state, in the simple form; every other line under "Weitere Zeilen".
   const EINFACH = ['zu_versteuerndes_einkommen', 'festzusetzende_einkommensteuer', 'solidaritaetszuschlag', 'kirchensteuer', 'anzurechnende_lohnsteuer', 'abrechnung_einkommensteuer']
+  // Two columns per person when the Erklärung was a Zusammenveranlagung (the person can still change it).
   let zwei = $state(false)
+  query('tax_return.get', { year: jahr }).then((e) => (zwei = e.selected === 'zusammenveranlagung'), () => {})
   const felder = $derived(
     zeilen.flatMap((z) =>
       z.per_person && zwei

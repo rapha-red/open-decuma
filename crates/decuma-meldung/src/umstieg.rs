@@ -776,18 +776,19 @@ impl Command for BelegHinzufuegen {
         let r = offen(ctx, p.umstieg_id).await?;
         let bytes = base64_lesen(&p.content)?;
         let mut belege: Vec<BelegEintrag> = von(&r.belege);
-        let dokumente: Vec<(Option<String>, String, Vec<u8>)> = if bytes.starts_with(b"PK") {
+        let dokumente: Vec<(Option<String>, String, Vec<u8>, bool)> = if bytes.starts_with(b"PK") {
             // Only a Belegpaket carries a link to Buchungen (#216); its file is kept as evidence.
             let d = datev::belegpaket(&p.name, &bytes)?;
             ablegen(ctx, r.id, bytes, "application/zip").await?;
-            d.into_iter().map(|(g, n, b)| (Some(g), n, b)).collect()
+            // A document of the package without a GUID: no Belegfeld 1 either, it goes to the Eingang.
+            d.into_iter().map(|(g, n, b)| ((!g.is_empty()).then_some(g), n, b, true)).collect()
         } else {
-            vec![(None, p.name.clone(), bytes)]
+            vec![(None, p.name.clone(), bytes, false)]
         };
         let mut out = vec![];
-        for (guid, name, bytes) in dokumente {
+        for (guid, name, bytes, im_paket) in dokumente {
             let medientyp = medientyp(&name, &bytes)?;
-            let belegfeld1 = if guid.is_some() {
+            let belegfeld1 = if im_paket {
                 String::new()
             } else {
                 p.belegfeld1
@@ -798,6 +799,16 @@ impl Command for BelegHinzufuegen {
             };
             let hash = hex::encode(Sha256::digest(&bytes));
             if let Some(b) = belege.iter().find(|b| b.hash == hash) {
+                // The same content once only; the person learns that it was not added again.
+                let (en, de) = if b.name == name {
+                    (format!("{name} was added before; it is kept once."), format!("{name} ist schon hinzugefügt; er bleibt einmal erhalten."))
+                } else {
+                    (
+                        format!("{name} has the same content as {}, added before; it is kept once, as {}.", b.name, b.name),
+                        format!("{name} hat denselben Inhalt wie {}, das schon hinzugefügt ist; der Beleg bleibt einmal erhalten, als {}.", b.name, b.name),
+                    )
+                };
+                ctx.warn("migration_beleg_duplicate", &en, &de);
                 out.push(b.clone());
                 continue;
             }

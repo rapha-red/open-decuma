@@ -1796,7 +1796,7 @@ pub fn kontakte_lesen(datei: &str, bytes: &[u8]) -> Result<(Vec<Kontakt>, Vec<Ko
     Ok((out, fragen))
 }
 
-/// A document of a Belegpaket: its GUID (lower case), file name and bytes.
+/// A document of a Belegpaket: its GUID (lower case; empty: the document carries none), file name and bytes.
 pub type Paketdokument = (String, String, Vec<u8>);
 
 fn kein_paket(datei: &str) -> Error {
@@ -1811,9 +1811,12 @@ fn kein_paket(datei: &str) -> Error {
     .next_de("Entpacke die Datei und füge jeden Beleg einzeln hinzu.")
 }
 
-/// Reads a Belegpaket: a ZIP file without folders with exactly one `document.xml` at its top. Each
-/// `document` element of it with a `guid` attribute names its file by the `name` attribute of a
-/// descendant element. Any other ZIP file is refused.
+/// Reads a Belegpaket: a ZIP file without folders with exactly one `document.xml` at its top
+/// (Document_v060.xsd; kb accounting/datev-format-export-und-import.md, "Aufbau der document.xml").
+/// The Beleg files are the `extension` elements of type `File` (attribute `name`) of each
+/// `content/document`; every File of a document goes with that document's `guid` (empty: a document
+/// without one, which goes to the Eingang). The `guid` of `archive`, the names of
+/// `repository/level` and a `datafile` are never Beleg files. Any other ZIP file is refused.
 pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error> {
     use std::io::Read;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| kein_paket(datei))?;
@@ -1834,14 +1837,19 @@ pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error
     };
     let xml = lies("document.xml")?;
     let mut r = quick_xml::Reader::from_reader(xml.as_slice());
-    let (mut buf, mut out, mut aktuell): (Vec<u8>, Vec<(String, String)>, Option<String>) = (vec![], vec![], None);
+    // The path of open elements (local names) and the GUID of the open content/document.
+    let (mut buf, mut out, mut pfad, mut aktuell): (Vec<u8>, Vec<(String, String)>, Vec<Vec<u8>>, Option<String>) =
+        (vec![], vec![], vec![], None);
     loop {
         let ev = r.read_event_into(&mut buf).map_err(|_| kein_paket(datei))?;
         let (e, leer) = match &ev {
             quick_xml::events::Event::Start(e) => (e.clone(), false),
             quick_xml::events::Event::Empty(e) => (e.clone(), true),
-            quick_xml::events::Event::End(e) if e.local_name().as_ref() == b"document" => {
-                aktuell = None;
+            quick_xml::events::Event::End(e) => {
+                if e.local_name().as_ref() == b"document" {
+                    aktuell = None;
+                }
+                pfad.pop();
                 buf.clear();
                 continue;
             }
@@ -1857,15 +1865,21 @@ pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error
                 .find(|a| a.key.local_name().as_ref().eq_ignore_ascii_case(k))
                 .map(|a| String::from_utf8_lossy(&a.value).to_string())
         };
-        if e.local_name().as_ref() == b"document" {
-            aktuell = attr(b"guid").and_then(|g| guid(&g));
-            if leer {
-                aktuell = None;
-            }
-        } else if let (Some(g), Some(n)) = (&aktuell, attr(b"name"))
+        let name = e.local_name().as_ref().to_vec();
+        let eltern = pfad.last().map(Vec::as_slice);
+        if name == b"document" && eltern == Some(b"content".as_slice()) && !leer {
+            aktuell = Some(attr(b"guid").and_then(|g| guid(&g)).unwrap_or_default());
+        } else if name == b"extension"
+            && eltern == Some(b"document".as_slice())
+            && attr(b"type").is_some_and(|t| t.rsplit(':').next() == Some("File"))
+            && let (Some(g), Some(n)) = (&aktuell, attr(b"name"))
             && namen.contains(&n)
+            && !out.iter().any(|x: &(String, String)| x.1 == n)
         {
             out.push((g.clone(), n));
+        }
+        if !leer {
+            pfad.push(name);
         }
         buf.clear();
     }
@@ -1883,8 +1897,8 @@ pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error
 /// How a document came to a Buchung.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Belegzuordnung {
-    /// (file name, Belegfeld 1 of the Buchung, `guid` or `dateiname`).
-    pub zuordnung: Vec<(String, String, &'static str)>,
+    /// (file name, Belegfeld 1 of the Buchung, `guid` or `dateiname`, line number of the Buchung).
+    pub zuordnung: Vec<(String, String, &'static str, usize)>,
     /// Files that go to the Eingang with a question.
     pub eingang: Vec<String>,
     /// Belegfeld 1 of Buchungen whose Beleglink names a GUID no document of the package carries.
@@ -1925,12 +1939,13 @@ pub fn belege_zuordnen(
         ohne_beleg: vec![],
     };
     for (g, datei) in paket {
-        let t: Vec<&Zeile> = zeilen.iter().filter(|x| &x.beleglink_guid == g).collect();
+        // A document without a GUID belongs to no Buchung.
+        let t: Vec<&Zeile> = zeilen.iter().filter(|x| !g.is_empty() && &x.beleglink_guid == g).collect();
         if t.is_empty() {
             z.eingang.push(datei.clone());
         }
         z.zuordnung
-            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "guid")));
+            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "guid", x.nr)));
     }
     z.ohne_beleg = zeilen
         .iter()
@@ -1944,7 +1959,7 @@ pub fn belege_zuordnen(
             z.eingang.push(datei.clone());
         }
         z.zuordnung
-            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname")));
+            .extend(t.iter().map(|x| (datei.clone(), x.belegfeld1.clone(), "dateiname", x.nr)));
     }
     z
 }

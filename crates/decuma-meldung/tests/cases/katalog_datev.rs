@@ -1009,8 +1009,10 @@ fn stamm(f: &Value, g: &Value) -> Result<(), String> {
     gleich("rueckfragen", ist_fragen, soll)
 }
 
-/// A ZIP file as the case describes it: document.xml files at the top (an index of our own
-/// writing: `document` elements with a `guid` and a child naming the file), sub folders, documents.
+/// A ZIP file as the case describes it: document.xml files at the top (the case's own
+/// `document_xml_inhalt`, or written after Document_v060.xsd: `document` elements with a `guid`
+/// and an extension of type File naming the file), sub folders, documents. Every file a given
+/// document.xml names (File and datafile) is in the package.
 fn zip_bauen(p: &Value) -> Vec<u8> {
     use std::io::Write;
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
@@ -1020,17 +1022,33 @@ fn zip_bauen(p: &Value) -> Vec<u8> {
     } else {
         ""
     };
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?><archive><content>");
-    for d in liste(p, "dokumente") {
-        let datei = s(d, "datei").unwrap();
+    let mut dateien: Vec<String> = vec![];
+    let xml = match s(p, "document_xml_inhalt") {
+        Some(x) => {
+            for w in x.split(['"', '\'']).collect::<Vec<_>>().windows(2) {
+                if (w[0].ends_with("name=") || w[0].ends_with("datafile=")) && !dateien.contains(&w[1].to_string()) {
+                    dateien.push(w[1].to_string());
+                }
+            }
+            x.to_string()
+        }
+        None => {
+            let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?><archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\"><content>");
+            for d in liste(p, "dokumente") {
+                let datei = s(d, "datei").unwrap();
+                dateien.push(datei.to_string());
+                if let Some(g) = s(d, "guid").filter(|g| !g.is_empty()) {
+                    xml += &format!("<document guid=\"{g}\"><extension xsi:type=\"File\" name=\"{datei}\"/></document>");
+                }
+            }
+            xml + "</content></archive>"
+        }
+    };
+    for datei in dateien.iter().filter(|d| d.contains('.')) {
         z.start_file(format!("{ordner}{datei}"), o).unwrap();
         z.write_all(format!("%PDF-1.4\n% Muster {datei}\n%%EOF\n").as_bytes())
             .unwrap();
-        if let Some(g) = s(d, "guid").filter(|g| !g.is_empty()) {
-            xml += &format!("<document guid=\"{g}\"><extension name=\"{datei}\"/></document>");
-        }
     }
-    xml += "</content></archive>";
     for _ in 0..p.get("document_xml").and_then(Value::as_integer).unwrap_or(1) {
         z.start_file("document.xml", o).unwrap();
         z.write_all(xml.as_bytes()).unwrap();
@@ -1042,7 +1060,7 @@ fn zip_bauen(p: &Value) -> Vec<u8> {
 fn belege(f: &Value, g: &Value) -> Result<(), String> {
     let paket = match g.get("paket") {
         Some(p) => match datev::belegpaket("belege.zip", &zip_bauen(p)) {
-            Ok(d) => d.into_iter().map(|(g, n, _)| (g, n)).collect(),
+            Ok(d) => d.into_iter().map(|(g, n, _)| (g, n)).collect::<Vec<_>>(),
             Err(_) if f.get("erwartet_ablehnung").is_some() => return Ok(()),
             Err(e) => return Err(e.message),
         },
@@ -1058,11 +1076,25 @@ fn belege(f: &Value, g: &Value) -> Result<(), String> {
         .filter_map(|x| x.as_str().map(String::from))
         .collect();
     let z = datev::belege_zuordnen(&st.zeilen, st.vorlauf.sachkontenlaenge, &paket, &einzeln);
-    let ist: Vec<Value> = z
-        .zuordnung
-        .iter()
-        .map(|(d, b, w)| {
-            Value::Table(toml::toml! { datei = (d.clone()) belegfeld1 = (b.clone()) weg = (if *w == "guid" { "GUID" } else { "Dateiname" }) })
+    if let Some(k) = e.get("keine_belegdatei") {
+        for n in k.as_array().into_iter().flatten().filter_map(Value::as_str) {
+            if paket.iter().any(|(_, d)| d == n) {
+                return Err(format!("{n} read as a Beleg"));
+            }
+        }
+    }
+    // One entry per document and Belegfeld 1, with the numbers of its lines.
+    let mut ist: Vec<(String, String, &str, Vec<i64>)> = vec![];
+    for (d, b, w, nr) in &z.zuordnung {
+        match ist.iter_mut().find(|x| &x.0 == d && &x.1 == b && x.2 == *w) {
+            Some(x) => x.3.push(*nr as i64 - 2),
+            None => ist.push((d.clone(), b.clone(), w, vec![*nr as i64 - 2])),
+        }
+    }
+    let ist: Vec<Value> = ist
+        .into_iter()
+        .map(|(d, b, w, n)| {
+            Value::Table(toml::toml! { datei = d belegfeld1 = b weg = (if w == "guid" { "GUID" } else { "Dateiname" }) zeilen = n })
         })
         .collect();
     gleich("zuordnung", &Value::Array(ist), e.get("zuordnung").ok_or("zuordnung")?)?;

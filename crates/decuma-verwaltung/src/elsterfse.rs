@@ -192,6 +192,16 @@ pub struct Limits {
 }
 
 /// What is missing before the data set can be written; empty when it can.
+/// How the Fragebogen is handed in without a transmission of its own (kb
+/// verwaltung/fragebogen-datensatz-elsterfse.md, "Abgabe"; vw-gruend-018): Mein ELSTER takes no
+/// data set file, so the person types the values into the form there and sends it.
+pub fn abgabe(sp: Sprache) -> &'static str {
+    sp.pick(
+        "Enter these values in the Fragebogen zur steuerlichen Erfassung in Mein ELSTER and send it there. Decuma does not transmit the Fragebogen.",
+        "Trage diese Angaben im Fragebogen zur steuerlichen Erfassung in Mein ELSTER ein und sende ihn dort ab. Decuma übermittelt den Fragebogen nicht.",
+    )
+}
+
 pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
     let mut q = Vec::new();
     let mut ask = |field: &str, en: &str, de: &str| {
@@ -421,6 +431,15 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
             "Welchen Gesamtumsatz erwartest du im Gründungsjahr und im Folgejahr?",
         );
     }
+    // § 19 Abs. 1 UStG decides by the amount not rounded (vw-gruend-016): above 25,000 Euro but
+    // written as 25,000 in full Euro, the amount is asked in full Euro instead of rounded.
+    if d.turnover_start_year.is_some_and(|u| u > Betrag::from(25000) && euro(u) == "25000") {
+        ask(
+            "turnover_start_year",
+            "Your expected turnover in the year of the start is above 25,000 Euro, but in full Euro it would read 25,000 Euro, and the amount decides the Kleinunternehmerregelung. Give the expected turnover in full Euro.",
+            "Dein geplanter Umsatz im Gründungsjahr liegt über 25.000 Euro, in vollen Euro stünde dort aber 25.000 Euro, und der Betrag entscheidet über die Kleinunternehmerregelung. Gib den geplanten Umsatz in vollen Euro an.",
+        );
+    }
     if d.turnover_start_year.is_some() && d.kleinunternehmer.is_none() {
         ask(
             "kleinunternehmer",
@@ -496,9 +515,9 @@ fn datum(d: NaiveDate) -> String {
 // ponytail: whole Euro rounded half away from zero; the Planzahlen are estimates, the difference is
 // below one Euro.
 fn euro(b: Betrag) -> String {
-    b.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-        .normalize()
-        .to_string()
+    let r = b.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero).normalize();
+    // Never a minus before zero (format GeldBetragOhneCent, vw-gruend-015).
+    if r.is_zero() { "0".into() } else { r.to_string() }
 }
 
 fn dezimal(b: Betrag) -> String {

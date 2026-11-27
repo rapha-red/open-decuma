@@ -4,7 +4,7 @@
   // its one action. Every step is a Command (umstieg.*); the analysis is the query migration.analysis,
   // and applying needs a person (migration.apply, needs_human for programs).
   import { command, query, type QueryResult, type Schemas, type Warnung } from '../lib/api'
-  import { t, datum, monat } from '../lib/i18n.svelte'
+  import { t, datum, monat, lang } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
   import { canonicalNumber } from '../lib/number'
   import { go } from '../lib/router.svelte'
@@ -102,9 +102,10 @@
   const zusatz = (name: 'migration.add_contacts' | 'migration.add_beleg', extra: Record<string, string> = {}) => async (e: Event) => {
     const files = [...((e.currentTarget as HTMLInputElement).files ?? [])]
     await tun(async () => {
-      let last: unknown = {}
-      for (const f of files) last = await command(name, { umstieg_id: id!, name: f.name, content: await b64(f), ...extra } as never)
-      return last
+      // the warnings of every file (a Beleg already added under another name says so), not only the last
+      const warnings: Warnung[] = []
+      for (const f of files) warnings.push(...(((await command(name, { umstieg_id: id!, name: f.name, content: await b64(f), ...extra } as never)) as { warnings?: Warnung[] }).warnings ?? []))
+      return { warnings }
     })
   }
   async function beantworten(q: Analyse['questions'][number]) {
@@ -115,6 +116,8 @@
     else if (q.kind === 'due_date') await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, due_date: x.faellig || null }))
     else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? typedNumber(x.steuer) : null }))
   }
+  /** What a contacts file does not settle (a payment term): the partner is created without it. */
+  const kontaktFragen = $derived((a?.contacts ?? []).flatMap((k) => k.questions ?? []).filter((q) => q.question !== 'rolle'))
   const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
 
   // ---- 4: balances ----
@@ -235,6 +238,7 @@
           {#if a.neue_konten.length}<div><dt>{t('um.c.neue')}</dt><dd>{a.neue_konten.join(', ')}</dd></div>{/if}
           <div><dt>{t('um.c.susa')}</dt><dd>{a.salden.length ? t('um.c.susa.ok', { n: a.salden.filter((z) => z.alt !== null).length }) : t('um.c.susa.fehlt')}</dd></div>
           {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+          {#if kontaktFragen.length}<div data-testid="kontakt-fragen"><dt>{t('um.c.kontakte.fragen')}</dt><dd><ul>{#each kontaktFragen as q (q.konto + q.question)}<li>{lang() === 'de' ? q.de : q.en}</li>{/each}</ul><p class="small quiet">{t('um.c.kontakte.fragen.wo')}</p></dd></div>{/if}
           {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
           {#if a.open_items}<div><dt>{t('um.c.op')}</dt><dd>{t('um.c.op.v', { n: a.open_items })}</dd></div>{/if}
         </dl>

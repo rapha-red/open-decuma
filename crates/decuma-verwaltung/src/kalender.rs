@@ -58,11 +58,20 @@ pub(crate) const BEGINN: &str = "first_fiscal_year_start";
 /// (the earliest day lists the most duties; kb fristen/jahreskalender.md leaves open which day of a
 /// GmbH it is).
 pub async fn beginn_erstes_geschaeftsjahr(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
+    Ok(beginn_und_frage(ctx).await?.0)
+}
+
+/// That start and whether it is asked (`pflichten::beginn_erstes_geschaeftsjahr`: a day taken from
+/// the Gründung is a proposal, asked until stated).
+pub async fn beginn_und_frage(ctx: &mut Ctx) -> Result<(Option<NaiveDate>, bool), Error> {
     let a = angaben(ctx).await?;
-    if let Some(d) = a.get(BEGINN).and_then(|v| serde_json::from_value(v.clone()).ok()) {
-        return Ok(Some(d));
-    }
-    crate::gruendung::erster_tag(ctx).await
+    let angegeben = a.get(BEGINN).and_then(|v| serde_json::from_value(v.clone()).ok());
+    let gruendung = if angegeben.is_none() {
+        crate::gruendung::erster_tag(ctx).await?
+    } else {
+        None
+    };
+    Ok(p::beginn_erstes_geschaeftsjahr(angegeben, &[gruendung]))
 }
 
 /// Whether the duties of the Geschäftsjahr ending on `stichtag` exist for this Mandant
@@ -216,23 +225,38 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
     };
     let kg = kapitalgesellschaft(ctx).await?;
     let sp = ctx.sprache;
-    let beginn = if kg {
-        beginn_erstes_geschaeftsjahr(ctx).await?
+    let (beginn, gefragt) = if kg {
+        beginn_und_frage(ctx).await?
     } else {
-        None
+        (None, false)
     };
-    // Not known: asked, and every year's duties stay listed (never hidden silently).
-    let frage_beginn = (kg && beginn.is_none()).then(|| {
-        ctx.warn(
-            "first_fiscal_year_start_question",
-            "When did the first Geschäftsjahr of the company begin? Duties of Geschäftsjahre ending before it do not apply; until it is stated, every year's duties are listed. State first_fiscal_year_start with obligation.set_inputs.",
-            "Wann begann das erste Geschäftsjahr der Gesellschaft? Pflichten für Geschäftsjahre, die davor endeten, entfallen; bis du den Tag angibst, stehen die Pflichten jedes Jahres im Kalender.",
-        );
-        sp.pick(
-            "When did the first Geschäftsjahr of the company begin?",
-            "Wann begann das erste Geschäftsjahr der Gesellschaft?",
-        )
-        .to_string()
+    // Not stated: asked; a day of the Gründung is the proposal, without one every year's duties
+    // stay listed (never hidden silently; vw-kal-012).
+    let frage_beginn = gefragt.then(|| {
+        let (en, de) = match beginn {
+            Some(b) => (
+                format!("When did the first Geschäftsjahr of the company begin? Proposed: {} (the earliest day of the Gründung); the calendar uses it until you state the day with obligation.set_inputs (first_fiscal_year_start).", b.format("%Y-%m-%d")),
+                format!("Wann begann das erste Geschäftsjahr der Gesellschaft? Vorschlag: {} (der früheste Tag der Gründung); bis du den Tag angibst, gilt er für den Kalender.", b.format("%d.%m.%Y")),
+            ),
+            None => (
+                "When did the first Geschäftsjahr of the company begin? Duties of Geschäftsjahre ending before it do not apply; until it is stated, every year's duties are listed. State first_fiscal_year_start with obligation.set_inputs.".to_string(),
+                "Wann begann das erste Geschäftsjahr der Gesellschaft? Pflichten für Geschäftsjahre, die davor endeten, entfallen; bis du den Tag angibst, stehen die Pflichten jedes Jahres im Kalender.".to_string(),
+            ),
+        };
+        ctx.warn("first_fiscal_year_start_question", &en, &de);
+        match beginn {
+            Some(b) => sp.pick(
+                &format!("When did the first Geschäftsjahr of the company begin? (Proposed: {})", b.format("%Y-%m-%d")),
+                &format!("Wann begann das erste Geschäftsjahr der Gesellschaft? (Vorschlag {})", b.format("%d.%m.%Y")),
+            )
+            .to_string(),
+            None => sp
+                .pick(
+                    "When did the first Geschäftsjahr of the company begin?",
+                    "Wann begann das erste Geschäftsjahr der Gesellschaft?",
+                )
+                .to_string(),
+        }
     });
     // Triggers from the books beside the answers: the larger value counts, and the entry says what
     // the books show (kb verwaltung/weitere-pflichten-kalender.md, "Folgen für die Software").

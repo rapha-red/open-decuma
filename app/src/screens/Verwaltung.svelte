@@ -680,6 +680,7 @@
         <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each ['new', 'vorratsgesellschaft', 'firmenmantel'] as const as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
+          <label class="field"><span>{t('vw.g2.einstellung')}</span><input type="date" data-testid="gruendung-einstellung" value={g.tage.erste_einstellung ?? ''} oninput={(e) => (gt.erste_einstellung = e.currentTarget.value)} /></label>
           {#if g.voranmeldungszeitraum && !g.voranmeldungszeitraum.proposal && !g.voranmeldungszeitraum.question}
             <label class="field"><span use:tip={t('vw.g2.steuer.tip')}>{t('vw.g2.steuer')}</span><input inputmode="decimal" value={g.tage.voraussichtliche_steuer ?? ''} oninput={(e) => (gt.voraussichtliche_steuer = e.currentTarget.value.replace(/\./g, '').replace(',', '.'))} /></label>
           {/if}
