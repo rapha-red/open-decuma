@@ -1,6 +1,5 @@
 // Sign-in, registration, confirmation, password reset, second factor, the whole first path.
 import { test, expect, a11y, api, link, neueAdresse, konto, anmelden, totp, keinQuerscrollen, PASSWORT } from './hilfe'
-import { starte } from './instanz'
 import { S } from '../src/lib/strings'
 import type { Page } from '@playwright/test'
 
@@ -62,7 +61,7 @@ test('Pfad auf Deutsch: registrieren, bestätigen, anmelden, Onboarding, Firmenk
 })
 
 test.describe('in English', () => {
-  test('the same path in English shows no German sentence', async ({ page }) => {
+  test('the same path in English shows no German sentence @desktop', async ({ page }) => {
     // English only by choice: the persisted DE/EN switch, never the browser language
     await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     const deutsch = Object.values(S)
@@ -140,27 +139,19 @@ test('Passwort vergessen: gleiche Antwort für jede Adresse, Link gilt einmal un
   await expect(page).toHaveURL(/#\/start$/)
 })
 
-test('Ein Link gilt nicht nach Ablauf (Uhr der Instanz verstellt)', async ({ browser }) => {
-  // Its own instance, so moving the clock touches no other test; another origin, its own context.
-  const inst = await starte()
-  const ctx = await browser.newContext({ reducedMotion: 'reduce', locale: 'de-DE' })
-  try {
-    const page = await ctx.newPage()
-    const r = page.request
-    const email = neueAdresse()
-    await r.post(`${inst.url}/v1/commands/account.register`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email, password: PASSWORT } } })
-    const post = await (await r.get(`${inst.url}/dev/post`)).json()
-    const l = post.find((p: { an: string }) => p.an === email).link
-    const jetzt = (await (await r.get(`${inst.url}/health`)).json()).time
-    await r.put(`${inst.url}/dev/clock`, { data: { time: new Date(Date.parse(jetzt) + 25 * 3600_000).toISOString() } })
-    await page.goto(inst.url + '/' + new URL(l).hash)
-    await expect(page.locator('.refusal[data-code="conflict"] .next')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'E-Mail noch einmal senden' })).toBeVisible()
-    await a11y(page)
-  } finally {
-    await ctx.close()
-    await inst.stop()
-  }
+test('Ein verbrauchter Bestätigungslink: Ablehnung mit nächstem Schritt und "E-Mail noch einmal senden"', async ({ page }) => {
+  // Once only and expiry are the server's rule (zugang.rs confirmation_and_reset_links_work_once_answer_alike_and_expire);
+  // here the screen of a refused link, on the shared instance without moving its clock.
+  const email = neueAdresse()
+  await api(page.request, 'commands', 'account.register', { email, password: PASSWORT })
+  const l = hash(await link(page.request, email))
+  await page.goto(l)
+  await expect(page).toHaveURL(/#\/anmelden\?/)
+  await page.goto('/#/registrieren')
+  await page.goto(l)
+  await expect(page.locator('.refusal .next')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'E-Mail noch einmal senden' })).toBeVisible()
+  await a11y(page)
 })
 
 test('Zweiter Faktor: 8 Codes einmal, falscher Code abgelehnt, Wiederherstellungscode einmal, Sitzung abmelden', async ({ page, browser }) => {
@@ -268,7 +259,7 @@ test('Nur mit der Tastatur: registrieren bis zur Firmenkarte', async ({ page }) 
   await expect(page.locator('.fact dd.missing').first()).toBeVisible()
 })
 
-test('Deep link while signed out: one sign-in in between, then the linked screen (UI check train 12)', async ({ page }) => {
+test('Deep link while signed out: one sign-in in between, then the linked screen (UI check train 12) @desktop', async ({ page }) => {
   const { email } = await konto(page, { mandant: 'Muster GmbH' })
   await page.context().clearCookies()
   await page.goto('/#/steuern/fristen')

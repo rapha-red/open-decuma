@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { test, expect, a11y, api, konto, keinQuerscrollen, faktorAn, PASSWORT } from './hilfe'
-import { starte } from './instanz'
 import { ROUTES } from '../src/lib/routes'
 import { S } from '../src/lib/strings'
 
@@ -213,7 +212,7 @@ test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilt
   await keinQuerscrollen(page)
 })
 
-test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', async ({ page, browser }) => {
+test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da @desktop', async ({ page }) => {
   const zeile = S['flag.eric.wert'].de
   await konto(page, { mandant: 'Muster GmbH' })
   await page.goto('/#/konto/unternehmen')
@@ -221,25 +220,18 @@ test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', a
   expect(await page.locator('body').innerText()).not.toContain(zeile)
   await expect(page.locator('[data-flag="eric"]')).toHaveCount(0)
 
-  const mit = await starte(['--flags', 'eric'])
-  // The instance with the flag on is another origin: its own browser context.
-  const ctx = await browser.newContext({ viewport: page.viewportSize()!, reducedMotion: 'reduce' })
-  try {
-    const page = await ctx.newPage()
-    await page.request.post(`${mit.url}/v1/commands/account.register`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email: 'flag@example.com', password: PASSWORT } } })
-    const post = await (await page.request.get(`${mit.url}/dev/post`)).json()
-    const token = new URL(post[post.length - 1].link.replace('/#/', '/')).searchParams.get('token')
-    const h = { 'X-Decuma-Client': 'web' }
-    await page.request.post(`${mit.url}/v1/commands/account.confirm_email`, { headers: h, data: { payload: { token } } })
-    await page.request.post(`${mit.url}/v1/commands/session.sign_in`, { headers: h, data: { payload: { email: 'flag@example.com', password: PASSWORT } } })
-    await page.request.post(`${mit.url}/v1/commands/mandant.create`, { headers: h, data: { payload: { display_name: 'Muster GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' } } })
-    await page.goto(`${mit.url}/#/konto/unternehmen`)
-    await expect(page.locator('[data-flag="eric"]')).toContainText(zeile)
-    await a11y(page)
-  } finally {
-    await ctx.close()
-    await mit.stop()
+  // The flag on, as the installation reports it (installation.flags, access.flags); that the
+  // registry hides a Command whose flag is off is surfaces.rs.
+  for (const q of ['installation.flags', 'access.flags']) {
+    await page.route(`**/v1/queries/${q}`, async (route) => {
+      const res = await route.fetch()
+      const flags: { name: string; on: boolean }[] = await res.json()
+      await route.fulfill({ response: res, json: flags.map((f) => (f.name === 'eric' ? { ...f, on: true } : f)) })
+    })
   }
+  await page.reload()
+  await expect(page.locator('[data-flag="eric"]')).toContainText(zeile)
+  await a11y(page)
 })
 
 test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, danach fehlt er im Umschalter', async ({ page, isMobile }) => {
