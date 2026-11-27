@@ -342,6 +342,7 @@ test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter d
   await sheet.getByLabel(/Erinnern, wenn eine Frist/).fill('10')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gespeichert.')
+  await page.goto('/#/konto/du/benachrichtigungen')
   await page.reload()
   await expect(sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' })).not.toBeChecked()
   await expect(sheet.getByLabel(/Erinnern, wenn eine Frist/)).toHaveValue('10')

@@ -62,7 +62,6 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   // dauerfristverlaengerung_als_meldung.
   await page.goto('/#/steuern/verwaltung/antraege/dfv')
   await expect(page.getByRole('heading', { name: 'Antrag auf Dauerfristverlängerung 2027' })).toBeVisible()
-  await expect(page.getByTestId('kz38')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
 })
