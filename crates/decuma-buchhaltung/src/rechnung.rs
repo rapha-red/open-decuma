@@ -4293,7 +4293,7 @@ pub struct AngabenSetzen {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// Merged field by field: fields left out stay. The bank details and tax numbers of the sender
-    /// are set with invoice_details.set_bank_and_tax_ids.
+    /// are set with invoice_details.set_sender_identity.
     #[serde(default)]
     #[serde(rename = "sender")]
     pub absender: Option<AbsenderEingabe>,
@@ -4310,8 +4310,8 @@ pub struct AngabenSetzen {
     pub zahlungsziel_tage: Option<i32>,
 }
 
-/// The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax
-/// numbers, which are administration (security review of api-fix: an invoice's IBAN is where the
+/// The sender of invoice_details.set: the fields of [`Absender`] but the bank details, tax
+/// numbers, register entry and e-mail (the Reply-To of a sent Rechnung), which are administration (security review of api-fix: an invoice's IBAN is where the
 /// customer pays). Sent anyway, they are refused with the Command that takes them.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -4330,12 +4330,13 @@ pub struct AbsenderEingabe {
     #[serde(default)]
     pub land: Option<String>,
     #[serde(default)]
-    pub email: Option<String>,
-    #[serde(default)]
     #[serde(rename = "phone")]
     pub telefon: Option<String>,
-    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
     pub handelsregister: Option<String>,
     #[serde(default, skip_serializing)]
     #[schemars(skip)]
@@ -4351,12 +4352,19 @@ pub struct AbsenderEingabe {
     pub ust_idnr: Option<String>,
 }
 
-/// The bank details and tax numbers of the sender of the Rechnungen of a Betrieb.
+/// Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
+/// the e-mail answers go to.
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BankUndSteuerSetzen {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    /// The address replies to a sent Rechnung or Mahnung go to (Reply-To); also BT-43.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+    #[serde(default)]
+    pub handelsregister: Option<String>,
     /// The account customers pay to (BT-84).
     #[serde(default)]
     pub iban: Option<String>,
@@ -4371,8 +4379,8 @@ pub struct BankUndSteuerSetzen {
 pub struct BankUndSteuerSetzenCmd;
 
 impl Command for BankUndSteuerSetzenCmd {
-    const NAME: &'static str = "invoice_details.set_bank_and_tax_ids";
-    const DESCRIPTION: &'static str = "Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay.";
+    const NAME: &'static str = "invoice_details.set_sender_identity";
+    const DESCRIPTION: &'static str = "Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay. Administration: the IBAN is where customers pay, the e-mail where they answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = BankUndSteuerSetzen;
     type Output = Rechnungsangaben;
@@ -4383,8 +4391,8 @@ impl Command for BankUndSteuerSetzenCmd {
             .bind(b)
             .execute(ctx.db())
             .await?;
-        let teil =
-            serde_json::json!({ "iban": p.iban, "bic": p.bic, "steuernummer": p.steuernummer, "ust_idnr": p.ust_idnr });
+        let teil = serde_json::json!({ "iban": p.iban, "bic": p.bic, "steuernummer": p.steuernummer, "ust_idnr": p.ust_idnr,
+            "email": p.email, "handelsregister": p.handelsregister });
         sqlx::query(
             "update rechnungsangaben set absender = coalesce(absender, '{}'::jsonb) || jsonb_strip_nulls($2) where betrieb_id = $1",
         )
@@ -4406,14 +4414,23 @@ impl Command for AngabenSetzenCmd {
     type Output = Rechnungsangaben;
     async fn handle(p: AngabenSetzen, ctx: &mut Ctx) -> Result<Rechnungsangaben, Error> {
         if let Some(a) = &p.absender
-            && (a.iban.is_some() || a.bic.is_some() || a.steuernummer.is_some() || a.ust_idnr.is_some())
+            && [
+                &a.iban,
+                &a.bic,
+                &a.steuernummer,
+                &a.ust_idnr,
+                &a.email,
+                &a.handelsregister,
+            ]
+            .iter()
+            .any(|x| x.is_some())
         {
             return Err(validation(
-                "the bank details and tax numbers of the sender are set by their own Command",
-                "Bankverbindung und Steuernummern des Absenders setzt ein eigener Befehl.",
+                "the bank details, tax numbers, register entry and e-mail of the sender are set by their own Command",
+                "Bankverbindung, Steuernummern, Handelsregister und E-Mail des Absenders setzt ein eigener Befehl.",
             )
-            .next("Set iban, bic, steuernummer and ust_idnr with invoice_details.set_bank_and_tax_ids (Freigabeklasse administration).")
-            .next_de("Bankverbindung und Steuernummern unter Rechnungsangaben eintragen."));
+            .next("Set iban, bic, steuernummer, ust_idnr, handelsregister and email with invoice_details.set_sender_identity (Freigabeklasse administration).")
+            .next_de("Bankverbindung, Steuernummern, Handelsregister und E-Mail unter Rechnungsangaben eintragen."));
         }
         let b = betrieb(ctx, p.betrieb_id).await?;
         sqlx::query("insert into rechnungsangaben (mandant_id, betrieb_id) values ($1, $2) on conflict do nothing")

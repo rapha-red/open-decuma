@@ -180,7 +180,14 @@ impl I {
             &t,
             &m,
             "invoice_details.set",
-            json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com" } }),
+            json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt" } }),
+        )
+        .await;
+        self.ok(
+            &t,
+            &m,
+            "invoice_details.set_sender_identity",
+            json!({ "email": "rechnung@example.com" }),
         )
         .await;
         (t, m)
@@ -1138,12 +1145,33 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
             .any(|f| f["feld"] == "e_rechnung"),
         "{e}"
     );
-    // api-run H4: the sender is merged field by field; a second partial call keeps the e-mail.
+    // api-run H4: the sender is merged field by field; a second partial call keeps the rest.
+    // Security review of api-fix: the e-mail (Reply-To) is the sender's identity, administration.
+    let (s, f) = i
+        .cmd(
+            &t,
+            &m,
+            "invoice_details.set",
+            json!({ "sender": { "email": "rechnung@example.com" } }),
+        )
+        .await;
+    assert_eq!(
+        (s, f["next_command"].as_str()),
+        (422, Some("invoice_details.set_sender_identity")),
+        "{f}"
+    );
     i.ok(
         &t,
         &m,
         "invoice_details.set",
-        json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com" } }),
+        json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt" } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set_sender_identity",
+        json!({ "email": "rechnung@example.com" }),
     )
     .await;
     let (s, f) = i
@@ -1166,7 +1194,7 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
         .await;
     assert_eq!(
         (s, f["next_command"].as_str()),
-        (422, Some("invoice_details.set_bank_and_tax_ids")),
+        (422, Some("invoice_details.set_sender_identity")),
         "{f}"
     );
     i.ok(
@@ -1179,7 +1207,7 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     i.ok(
         &t,
         &m,
-        "invoice_details.set_bank_and_tax_ids",
+        "invoice_details.set_sender_identity",
         json!({ "iban": "DE00000000000000000000" }), // leakguard: allow
     )
     .await;
@@ -1477,6 +1505,56 @@ async fn pdf_for_2027_needs_the_recorded_turnover() {
         .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
         .await;
     assert_eq!(r["format"], "pdf", "{r}");
+    i.ende().await;
+}
+
+/// Security review of api-fix: the Mahnwesen is administration (it sets what is mailed to
+/// customers), and the automatic sending goes through the Freigaberichtlinie as a Regel: the
+/// shipped policy asks, so the draft waits unsent.
+#[tokio::test(flavor = "multi_thread")]
+async fn automatic_dunning_is_administration_and_asks_before_sending() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let (t, m) = i.mandant("mahnung-auto@example.com", false).await;
+    let einstellung = json!({ "stufen": [{ "tage": 7, "subject": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
+        "verzugszinsen": false, "vor_dem_senden_bestaetigen": false, "automatisch_erstellen": true });
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (s, r) = i.cmd(&key, &m, "dunning.configure", einstellung.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    i.ok(&t, &m, "dunning.configure", einstellung).await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let p = i.produkt(&t, &m, "100.00").await;
+    let r = i.rechnung(&t, &m, &k, &p, "1").await;
+    i.ok(&t, &m, "invoice.send", json!({ "invoice_id": r["invoice_id"] }))
+        .await;
+    let t = i.uhr("2026-05-04T09:00:00Z", "mahnung-auto@example.com").await;
+    let z = decuma_server::takt(&i.app).await;
+    assert_eq!(z["mahnungen"], 1, "{z}");
+    let _ = t;
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let zustaende: Vec<String> = sqlx::query_scalar("select zustand from mahnung")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(zustaende, ["entwurf"], "created, not sent: the policy asks");
+    let gefragt: i64 = sqlx::query_scalar(
+        "select count(*) from command_attempt where command = 'dunning_notice.send' and code = 'needs_human'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(gefragt, 1);
     i.ende().await;
 }
 
@@ -1798,15 +1876,15 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
         &t,
         &m,
         "invoice_details.set",
-        json!({ "sender": { "street": "Beispielallee 9", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com",
+        json!({ "sender": { "street": "Beispielallee 9", "postal_code": "12345", "city": "Musterstadt",
             "phone": "+49 30 0000000" } }),
     )
     .await;
     i.ok(
         &t,
         &m,
-        "invoice_details.set_bank_and_tax_ids",
-        json!({ "iban": format!("DE{}{:018}", "00", 7) }),
+        "invoice_details.set_sender_identity",
+        json!({ "iban": format!("DE{}{:018}", "00", 7), "email": "rechnung@example.com" }),
     )
     .await;
     let x = i.q(&t, &m, "invoice.xml_copy", id.clone()).await;

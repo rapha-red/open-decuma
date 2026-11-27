@@ -561,8 +561,8 @@ Commands:
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
   invoice_details.set
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
-  invoice_details.set_bank_and_tax_ids
-          Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr.
+  invoice_details.set_sender_identity
+          Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay.
   invoice_receipt.confirm
           Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma).
   invoice_receipt.pending

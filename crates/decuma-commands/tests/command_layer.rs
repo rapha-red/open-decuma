@@ -95,6 +95,32 @@ impl Command for BeispielKonto {
     }
 }
 
+struct BeispielInstallation;
+impl Command for BeispielInstallation {
+    const NAME: &'static str = "beispiel.installation";
+    const DESCRIPTION: &'static str = "Sample Command run by the installation only.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const RUN_BY: RunBy = RunBy::Installation;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "lief": true }))
+    }
+}
+
+/// Runs `beispiel.installation` inside itself (Ctx::ausfuehren).
+struct BeispielInnen;
+impl Command for BeispielInnen {
+    const NAME: &'static str = "beispiel.innen";
+    const DESCRIPTION: &'static str = "Sample Command that runs another inside.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Value, Error> {
+        ctx.ausfuehren("beispiel.installation", json!({}), None).await
+    }
+}
+
 /// Allows everything for everyone; only a human is the Inhaber.
 struct AllowAll;
 impl Policy for AllowAll {
@@ -178,6 +204,8 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielBuchen>(),
         entry::<BeispielVertraulich>(),
         entry::<BeispielKonto>(),
+        entry::<BeispielInstallation>(),
+        entry::<BeispielInnen>(),
     ]);
     let exec = Executor {
         registry: Arc::new(Registry::new(entries, &[], &[])),
@@ -274,6 +302,20 @@ async fn failing_handler_leaves_only_an_attempt() {
         count(&mut h, "select count(*) from command_attempt where code = 'conflict'").await,
         1
     );
+    h.db.drop().await.unwrap();
+}
+
+/// Security review of api-fix: RUN_BY holds inside another Command too, whatever the policy.
+#[tokio::test]
+async fn run_by_holds_for_a_command_run_inside_another() {
+    let mut h = setup(Arc::new(AllowAll)).await;
+    let e = h
+        .exec
+        .execute(call(human(), Target::Mandant(A), "beispiel.innen", json!({})))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, Code::NotAllowed, "{e:?}");
+    assert!(e.message.contains("run by the installation only"), "{e:?}");
     h.db.drop().await.unwrap();
 }
 

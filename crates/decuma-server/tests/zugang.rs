@@ -1084,11 +1084,46 @@ fn felder(v: &Value, out: &mut Vec<String>) {
 }
 
 /// Security guard (security review of api-fix, 1 and 2): bank details are where money goes (an
-/// invoice's IBAN, a payee of pain.001). A Command whose payload carries an IBAN or BIC is
-/// administration or a person's, never a bookkeeping key's.
+/// invoice's IBAN, a payee of pain.001). A Command that takes an IBAN, BIC, Kontonummer or
+/// Gläubiger-ID, at the top of its payload or one level down, is administration or a person's.
+/// It probes what serde accepts (a field hidden from the schema still counts): a name the payload
+/// does not take is refused as unknown (deny_unknown_fields).
 #[test]
 fn every_command_that_takes_bank_details_is_administration() {
-    let falsch: Vec<String> = decuma_server::entries()
+    let bank = |n: &str| {
+        n == "iban"
+            || n == "bic"
+            || n.ends_with("_iban")
+            || n.ends_with("_bic")
+            || n == "kontonummer"
+            || n == "glaeubiger_id"
+    };
+    let mut namen: Vec<String> = ["iban", "bic", "kontonummer", "glaeubiger_id"]
+        .map(String::from)
+        .to_vec();
+    let alle = decuma_server::entries();
+    let mut f = vec![];
+    for e in &alle {
+        felder(&decuma_commands::inline_schema(e.payload_schema), &mut f);
+    }
+    namen.extend(f.into_iter().filter(|n| bank(n)));
+    namen.sort();
+    namen.dedup();
+    // Taken: read, or read past it to a missing other field.
+    let nimmt = |e: &decuma_commands::Entry, p: Value| {
+        e.payload_lesen(&p)
+            .err()
+            .is_none_or(|x| x.message.contains("missing field"))
+    };
+    // Read but refused by the handler with the administration Command that takes them (their
+    // own tests: books3 tax_shown / XRechnung, lohn muster).
+    let abgewiesen = [
+        "invoice_details.set sender.iban",
+        "invoice_details.set sender.bic",
+        "employee.create stand.iban",
+        "employee.update stand.iban",
+    ];
+    let falsch: Vec<String> = alle
         .iter()
         .filter(|e| e.kind == decuma_commands::Kind::Command && !e.nur_lesend)
         .filter(|e| !e.human_inhaber_only && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone)
@@ -1097,16 +1132,43 @@ fn every_command_that_takes_bank_details_is_administration() {
         // payee anything pays to.
         .filter(|e| e.name != "bank_transaction.deliver")
         .filter_map(|e| {
-            let mut f = vec![];
-            felder(&decuma_commands::inline_schema(e.payload_schema), &mut f);
-            let bank: Vec<String> = f
-                .into_iter()
-                .filter(|n| n == "iban" || n == "bic" || n.ends_with("_iban") || n.ends_with("_bic"))
+            let schema = decuma_commands::inline_schema(e.payload_schema);
+            let oben: Vec<String> = schema["properties"]
+                .as_object()
+                .map(|o| o.keys().cloned().collect())
+                .unwrap_or_default();
+            let treffer: Vec<String> = namen
+                .iter()
+                .flat_map(|n| {
+                    let mut t = vec![];
+                    // Only where a made-up name is refused: a free map or a struct that ignores
+                    // unknown names (werte, data) holds no field of its own.
+                    let k = "zz_unbekannt";
+                    if nimmt(e, json!({ n.as_str(): "x" })) && !nimmt(e, json!({ k: "x" })) {
+                        t.push(n.clone());
+                    }
+                    for o in &oben {
+                        if nimmt(e, json!({ o.as_str(): { n.as_str(): "x" } }))
+                            && !nimmt(e, json!({ o.as_str(): { k: "x" } }))
+                        {
+                            t.push(format!("{o}.{n}"));
+                        }
+                    }
+                    t.retain(|x| !abgewiesen.contains(&format!("{} {x}", e.name).as_str()));
+                    t
+                })
                 .collect();
-            (!bank.is_empty()).then(|| format!("{} {:?}: {bank:?}", e.name, e.freigabeklasse))
+            (!treffer.is_empty()).then(|| format!("{} {:?}: {treffer:?}", e.name, e.freigabeklasse))
         })
         .collect();
     assert!(falsch.is_empty(), "{falsch:#?}");
+    // The instrument can fail: the probe sees the fields the schema hides.
+    for a in abgewiesen {
+        let (name, pfad) = a.split_once(' ').unwrap();
+        let (o, n) = pfad.split_once('.').unwrap();
+        let e = alle.iter().find(|e| e.name == name).unwrap();
+        assert!(nimmt(e, json!({ o: { n: "x" } })), "{a}");
+    }
 }
 
 /// Security review of api-fix (3, 4): where money goes and the numbers of the registers are
@@ -1115,7 +1177,7 @@ fn every_command_that_takes_bank_details_is_administration() {
 fn bank_details_and_register_numbers_need_administration_and_verwalten() {
     let alle = decuma_server::entries();
     for n in [
-        "invoice_details.set_bank_and_tax_ids",
+        "invoice_details.set_sender_identity",
         "employee.set_bank_details",
         "krankenkasse.create",
         "payroll.set_settings",

@@ -859,11 +859,15 @@ pub async fn takt(app: &App) -> serde_json::Value {
                 continue;
             };
             mahnungen += 1;
-            if f["mahnungen_senden"] == true {
+            // Sent as a Regel, like a recurring invoice: the Freigaberichtlinie decides (shipped:
+            // external_communication asks), never the installation's own right.
+            if f["mahnungen_senden"] == true
+                && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
+            {
                 let _ = app
                     .exec
                     .execute(call(
-                        system("mahnwesen"),
+                        Actor::Regel { id },
                         m,
                         "dunning_notice.send",
                         serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),

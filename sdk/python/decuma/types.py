@@ -260,10 +260,8 @@ class Absender(TypedDict):
 
 
 class AbsenderEingabe(TypedDict):
-    "The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax\nnumbers, which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them."
+    "The sender of invoice_details.set: the fields of [`Absender`] but the bank details, tax\nnumbers, register entry and e-mail (the Reply-To of a sent Rechnung), which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them."
     city: NotRequired[str | None]
-    email: NotRequired[str | None]
-    handelsregister: NotRequired[str | None]
     land: NotRequired[str | None]
     name: NotRequired[str | None]
     phone: NotRequired[str | None]
@@ -1107,9 +1105,11 @@ class BankEintrag(TypedDict):
 
 
 class BankUndSteuerSetzen(TypedDict):
-    "The bank details and tax numbers of the sender of the Rechnungen of a Betrieb."
+    "Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and\nthe e-mail answers go to."
     betrieb_id: NotRequired[str | None]
     bic: NotRequired[str | None]
+    email: NotRequired[str | None]
+    handelsregister: NotRequired[str | None]
     iban: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
@@ -9228,8 +9228,8 @@ InvoiceUpdateDraftPayload = RechnungEingabe
 InvoiceUpdateDraftOutput = Rechnung
 InvoiceDetailsSetPayload = AngabenSetzen
 InvoiceDetailsSetOutput = Rechnungsangaben
-InvoiceDetailsSetBankAndTaxIdsPayload = BankUndSteuerSetzen
-InvoiceDetailsSetBankAndTaxIdsOutput = Rechnungsangaben
+InvoiceDetailsSetSenderIdentityPayload = BankUndSteuerSetzen
+InvoiceDetailsSetSenderIdentityOutput = Rechnungsangaben
 InvoiceReceiptConfirmPayload = BestaetigenPayload
 InvoiceReceiptConfirmOutput = Bestaetigt
 JahresabschlussPreparePayload = AbschlussJahrPayload
@@ -10574,9 +10574,9 @@ class Methods:
         "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
         return self.command("invoice_details.set", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def invoice_details_set_bank_and_tax_ids(self, payload: BankUndSteuerSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnungsangaben:
-        "Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay."
-        return self.command("invoice_details.set_bank_and_tax_ids", payload, idempotency_key=idempotency_key, rationale=rationale)
+    def invoice_details_set_sender_identity(self, payload: BankUndSteuerSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnungsangaben:
+        "Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay. Administration: the IBAN is where customers pay, the e-mail where they answer."
+        return self.command("invoice_details.set_sender_identity", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def invoice_receipt_confirm(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bestaetigt:
         "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."

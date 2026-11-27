@@ -427,18 +427,13 @@ pub struct Absender {
     pub ust_idnr: Option<String>,
 }
 
-/// The sender of invoice_details.set: the fields of [`Absender`] but the bank details and tax
-/// numbers, which are administration (security review of api-fix: an invoice's IBAN is where the
+/// The sender of invoice_details.set: the fields of [`Absender`] but the bank details, tax
+/// numbers, register entry and e-mail (the Reply-To of a sent Rechnung), which are administration (security review of api-fix: an invoice's IBAN is where the
 /// customer pays). Sent anyway, they are refused with the Command that takes them.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AbsenderEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub email: Option<String>,
-    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handelsregister: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -867,7 +862,7 @@ pub struct AngabenSetzen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample: Option<String>,
     /// Merged field by field: fields left out stay. The bank details and tax numbers of the sender
-    /// are set with invoice_details.set_bank_and_tax_ids.
+    /// are set with invoice_details.set_sender_identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender: Option<AbsenderEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1832,13 +1827,20 @@ pub struct BankEintrag {
     pub bankreferenz: Option<String>,
 }
 
-/// The bank details and tax numbers of the sender of the Rechnungen of a Betrieb.
+/// Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
+/// the e-mail answers go to.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct BankUndSteuerSetzen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bic: Option<String>,
+    /// The address replies to a sent Rechnung or Mahnung go to (Reply-To); also BT-43.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handelsregister: Option<String>,
     /// The account customers pay to (BT-84).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
@@ -15068,8 +15070,8 @@ pub type InvoiceUpdateDraftPayload = RechnungEingabe;
 pub type InvoiceUpdateDraftOutput = Rechnung;
 pub type InvoiceDetailsSetPayload = AngabenSetzen;
 pub type InvoiceDetailsSetOutput = Rechnungsangaben;
-pub type InvoiceDetailsSetBankAndTaxIdsPayload = BankUndSteuerSetzen;
-pub type InvoiceDetailsSetBankAndTaxIdsOutput = Rechnungsangaben;
+pub type InvoiceDetailsSetSenderIdentityPayload = BankUndSteuerSetzen;
+pub type InvoiceDetailsSetSenderIdentityOutput = Rechnungsangaben;
 pub type InvoiceReceiptConfirmPayload = BestaetigenPayload;
 pub type InvoiceReceiptConfirmOutput = Bestaetigt;
 pub type JahresabschlussPreparePayload = AbschlussJahrPayload;
@@ -17086,14 +17088,13 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
         self.command("invoice_details.set", payload, opts).await
     }
-    /// Set the bank details (IBAN, BIC) and the Steuernummer and USt-IdNr. of the sender of the Rechnungen of a Betrieb; fields left out stay. Administration: the IBAN is where customers pay.
-    pub async fn invoice_details_set_bank_and_tax_ids(
+    /// Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay. Administration: the IBAN is where customers pay, the e-mail where they answer.
+    pub async fn invoice_details_set_sender_identity(
         &self,
         payload: &BankUndSteuerSetzen,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
-        self.command("invoice_details.set_bank_and_tax_ids", payload, opts)
-            .await
+        self.command("invoice_details.set_sender_identity", payload, opts).await
     }
     /// Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
     pub async fn invoice_receipt_confirm(

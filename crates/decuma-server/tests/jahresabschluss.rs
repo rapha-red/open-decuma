@@ -979,7 +979,7 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
     i.ok(
         &t,
         &m,
-        "invoice_details.set_bank_and_tax_ids",
+        "invoice_details.set_sender_identity",
         json!({ "ust_idnr": format!("DE{}", "0".repeat(9)) }),
     )
     .await;

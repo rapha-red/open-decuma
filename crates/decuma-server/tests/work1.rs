@@ -4038,8 +4038,20 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
         json!({ "ust_idnr": format!("DE{}", "0".repeat(9)) }),
     )
     .await;
-    i.ok(&ta, &a, "invoice_details.set", json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com" } }))
-        .await;
+    i.ok(
+        &ta,
+        &a,
+        "invoice_details.set",
+        json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt" } }),
+    )
+    .await;
+    i.ok(
+        &ta,
+        &a,
+        "invoice_details.set_sender_identity",
+        json!({ "email": "rechnung@example.com" }),
+    )
+    .await;
     let kunde = i
         .ok(&ta, &a, "business_partner.create", json!({ "roles": ["kunde"], "name": "Kunde FR", "street": "Beispielweg 2", "postal_code": "54321",
             "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com", "land": "FR", "sitz": "eu",
