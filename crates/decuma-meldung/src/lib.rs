@@ -90,6 +90,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<umstieg::Anlegen>(),
         entry::<umstieg::DateiHinzufuegen>(),
         entry::<umstieg::DateiEntfernen>(),
+        entry::<umstieg::KontakteHinzufuegen>(),
+        entry::<umstieg::BelegHinzufuegen>(),
         entry::<umstieg::SaldenSetzen>(),
         entry::<umstieg::Zuordnen>(),
         entry::<umstieg::KontoFestlegen>(),
