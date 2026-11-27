@@ -442,16 +442,31 @@ pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
 /// The suffix of a Nachtrag's kennung.
 pub const NACHTRAG: &str = "_nachtrag_";
 
+/// The mark of a Nachtrag entry that replaces the entry of its `schluessel` (ADR 0019, amendment
+/// fix26): only a Nachtrag may carry it, and only for an entry its rule set has.
+pub const SUPERSEDES: &str = "supersedes";
+
 /// Applies the entries of a Nachtrag (regelwerk/README.md, "Nachtrag"): it only adds. An entry
 /// with a new `schluessel` is added, before the entry its `vor` names, else at the end; one with
 /// `ergaenzt` appends its lists (`auswahl`, `plus`, a field's further keys) to the lists of the entry
 /// it names; one that restates an entry is byte-identical to it (`lesen` refuses anything else).
+/// The one exception (ADR 0019, amendment fix26): an entry with `supersedes = true` replaces the
+/// entry of the same `schluessel` as read on the days of the Nachtrag; the loaded versions stay as
+/// they are.
 pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Value> {
     for mut e in nachtrag {
         let o = e.as_object_mut();
         let vor = o.as_ref().and_then(|o| o.get("vor").cloned());
+        let ersetzt = o
+            .as_ref()
+            .is_some_and(|o| o.get(SUPERSEDES) == Some(&Value::Bool(true)));
         if let Some(o) = o {
             o.remove("vor");
+            o.remove(SUPERSEDES);
+        }
+        if ersetzt && let Some(b) = basis.iter_mut().find(|b| b["schluessel"] == e["schluessel"]) {
+            *b = e;
+            continue;
         }
         if let Some(ziel) = e["ergaenzt"].as_str() {
             if let Some(b) = basis.iter_mut().find(|b| b["schluessel"] == ziel) {
@@ -486,6 +501,21 @@ fn nachtraege_pruefen(versionen: &[Version], out: &mut Vec<String>) {
             && a.gueltig_ab <= b.gueltig_bis.unwrap_or(NaiveDate::MAX)
             && b.gueltig_ab <= a.gueltig_bis.unwrap_or(NaiveDate::MAX)
     };
+    for v in versionen.iter().filter(|v| !v.kennung.contains(NACHTRAG)) {
+        for e in v
+            .inhalt
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| e.get(SUPERSEDES).is_some())
+        {
+            out.push(format!(
+                "{}: entry {}: only a Nachtrag supersedes an entry",
+                v.datei,
+                e["schluessel"].as_str().unwrap_or_default()
+            ));
+        }
+    }
     for n in versionen.iter().filter(|v| v.kennung.contains(NACHTRAG)) {
         let basis = n.kennung.split(NACHTRAG).next().unwrap_or_default();
         let vorher: Vec<&Value> = versionen
@@ -506,6 +536,17 @@ fn nachtraege_pruefen(versionen: &[Version], out: &mut Vec<String>) {
                 x
             };
             let s = e["schluessel"].as_str().unwrap_or_default();
+            if e.get(SUPERSEDES).is_some() {
+                if e[SUPERSEDES] != Value::Bool(true) || e.get("ergaenzt").is_some() {
+                    out.push(format!(
+                        "{}: entry {s}: supersedes takes true and never stands with ergaenzt",
+                        n.datei
+                    ));
+                } else if !vorher.iter().any(|b| b["schluessel"] == e["schluessel"]) {
+                    out.push(format!("{}: entry {s} supersedes an entry {basis} has not", n.datei));
+                }
+                continue;
+            }
             if let Some(ziel) = e["ergaenzt"].as_str() {
                 let Some(b) = vorher.iter().find(|b| b["schluessel"] == ziel) else {
                     out.push(format!("{}: entry {s} adds to {ziel}, which {basis} has not", n.datei));

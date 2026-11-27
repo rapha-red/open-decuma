@@ -130,6 +130,12 @@ struct Mandant {
 #[serde(deny_unknown_fields)]
 struct Vorgang {
     nr: u32,
+    /// The kind of supply (a fee of a payment provider, of a platform or intermediary) and the
+    /// Kategorie the capture uses, by its sentence: given facts of the catalog.
+    #[serde(default)]
+    leistungsart: Option<String>,
+    #[serde(default)]
+    kategorie: Option<String>,
     #[serde(default)]
     gegenpartei: Option<String>,
     richtung: String,
@@ -1465,13 +1471,29 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
     }
-    // The fee of a payment provider (the catalog's description, prose not ported) at 7 percent under
-    // § 13b: captured under its Kategorie, the capture refuses it and asks for the kind of service.
-    if k.id == "ustva-rc-satz-002" {
-        let v = k.gegeben.vorgaenge.first().ok_or("Vorgang")?;
+    // A fee captured under its Kategorie (the given sentence, rule data kategorie) at the rate given:
+    // the Kategorie says what the fee is (payment_or_platform_fee), the capture refuses 7 percent and
+    // asks for the kind of service (ustva-rc-satz-002, ustva-rc-satz-003).
+    if let Some(v) = k.gegeben.vorgaenge.first()
+        && let Some(satz) = &v.kategorie
+    {
+        let kat = r
+            .roh
+            .iter()
+            .filter(|(a, _, _)| *a == decuma_regelwerk::Art::Kategorie)
+            .flat_map(|(_, _, e)| e.as_array().cloned().unwrap_or_default())
+            .find(|e| e["satz"] == satz.as_str())
+            .ok_or(format!("no Kategorie {satz}"))?;
+        let gebuehr = kat["payment_or_platform_fee"] == true;
+        if gebuehr != v.leistungsart.as_deref().is_some_and(|l| l.starts_with("Gebühr")) {
+            return Err(format!(
+                "Kategorie {satz}: fee flag {gebuehr} against the kind of supply {:?}",
+                v.leistungsart
+            ));
+        }
         return match decuma_buchhaltung::zahlungsdienstleister::gebuehr_satz_pruefen(
             1,
-            "plattform_eu",
+            gebuehr,
             v.steuersatz.as_deref().and_then(|s| s.parse().ok()),
             None,
         ) {

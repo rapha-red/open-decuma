@@ -155,7 +155,14 @@ impl Command for Buchen {
             .bind(b.beschluss_id)
             .fetch_one(ctx.db())
             .await?;
-        let bp: crate::beschluss::BeschliessenPayload = serde_json::from_value(angaben).map_err(internal)?;
+        let mut bp: crate::beschluss::BeschliessenPayload = serde_json::from_value(angaben).map_err(internal)?;
+        // The Merkmal of the latest answer, also when it arrived after the resolution (vw-aus-018).
+        let merkmale = crate::anteile::merkmale(ctx).await?;
+        for g in &mut bp.gesellschafter {
+            if let Some(m) = merkmale.get(&g.name) {
+                g.kirchensteuermerkmal = m.clone();
+            }
+        }
         let p = Eingaben {
             beschluss_am: bp.beschluss_am,
             auszahlungstag: bp.auszahlungstag,

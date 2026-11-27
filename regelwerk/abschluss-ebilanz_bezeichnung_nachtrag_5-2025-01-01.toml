@@ -1,0 +1,41 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 5 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"): the German labels of the
+# positions abschluss-ebilanz_nachtrag_6 adds (taxonomy 6.9, label linkbase de-gaap-ci-2025-04-01-label-de.xml,
+# role label), written by scripts/ebilanz-taxonomie.py bezeichnungen.
+art = "abschluss"
+kennung = "ebilanz_bezeichnung_nachtrag_5"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.corporations"
+typ = "bezeichnung"
+bezeichnung = "Beteiligungen, Beteiligungen an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.other"
+typ = "bezeichnung"
+bezeichnung = "Beteiligungen, sonstige Beteiligungen, nach Rechtsform nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.assetManaging"
+typ = "bezeichnung"
+bezeichnung = "Sonstige Ausleihungen, Anteile an vermögensverwaltenden Personengesellschaften"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.misc"
+typ = "bezeichnung"
+bezeichnung = "Sonstige Ausleihungen, nicht zuordenbar"
+

@@ -2702,6 +2702,19 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     let ziel = zahlungsziel(ctx, &kunde, r.zahlungsziel_tage, r.betrieb_id).await?;
     let faellig = datum + Duration::days(ziel.into());
     let format = format_von(ctx, &r, &kunde, tag).await?;
+    // The deducted Anzahlungen in BT-22 of an e-invoice are accepted up to the end of the rule set
+    // e_rechnung endrechnung (BMF vom 15.10.2026, Rn. 3: until 30.06.2030).
+    if format != EFormat::Pdf
+        && !deductions.is_empty()
+        && regeln::version(ctx, "e_rechnung", "endrechnung", datum).await.is_err()
+    {
+        return Err(validation(
+            "a Schlussrechnung with deducted Anzahlungen cannot be issued as an e-invoice with this invoice date",
+            "Eine Schlussrechnung mit abgezogenen Anzahlungen kann mit diesem Rechnungsdatum nicht als E-Rechnung ausgestellt werden.",
+        )
+        .next("Issue a Restrechnung over the amount still open instead (BMF-Schreiben vom 15.10.2024, Rn. 48).")
+        .next_de("Stattdessen eine Restrechnung über den offenen Betrag ausstellen (BMF-Schreiben vom 15.10.2024, Rn. 48)"));
+    }
     let brutto = summen(&r.positionen).brutto;
     let u = uebergang(ctx, tag).await?;
     if format == EFormat::Pdf && e_pflicht(&u, &kunde, &r.positionen, tag, brutto, ku) {

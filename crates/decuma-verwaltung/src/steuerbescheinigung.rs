@@ -32,8 +32,9 @@ pub struct Betraege {
 pub struct Daten {
     /// The Ergänzende Steuerbescheinigung over a difference (Rn. 6).
     pub ergaenzend: bool,
-    /// The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a
-    /// short name only with a WKN or ISIN, Rn. 46), and its address.
+    /// The company (Schuldner der Kapitalerträge): the stored name of the Mandant, also a usual
+    /// short name without the legal form (Muster II, BMF vom 16.05.2025 Rn. 46; the WKN or ISIN of
+    /// Rn. 7 and 64 is for Muster I and III), and its address.
     pub schuldner: String,
     pub schuldner_anschrift: String,
     /// The Gesellschafter (Gläubiger) and the address.
@@ -343,7 +344,7 @@ async fn aus_buchung(ctx: &mut Ctx, p: &AusstellenPayload) -> Result<Daten, Erro
         .join(", ");
     Ok(Daten {
         ergaenzend: false,
-        schuldner: firma,
+        schuldner: schuldner(&firma)?,
         schuldner_anschrift: anschrift,
         glaeubiger: b.gesellschafter,
         glaeubiger_anschrift: p.anschrift.trim().into(),
@@ -359,6 +360,21 @@ async fn aus_buchung(ctx: &mut Ctx, p: &AusstellenPayload) -> Result<Daten, Erro
         religionsgemeinschaft: religion,
         leistungen_aus_dem_einlagekonto: b.daten.leistungen_aus_dem_einlagekonto,
     })
+}
+
+/// The Schuldner line of Muster II: the stored name of the company as it is (Rn. 46, case
+/// vw-aus-019); without a name the issuer cannot be told and nothing is issued.
+pub fn schuldner(name: &str) -> Result<String, Error> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Err(validation(
+            "no name of the company is stored, so the certificate would not show who issues it",
+            "Es ist kein Name der Gesellschaft gespeichert; die Bescheinigung ließe nicht erkennen, wer sie ausstellt.",
+        )
+        .next("Record the name of the company in the master data (master_data.set), then issue again.")
+        .next_de("Namen der Gesellschaft in den Stammdaten erfassen"));
+    }
+    Ok(n.into())
 }
 
 async fn gespeichert(ctx: &mut Ctx, beschluss: Uuid, wer: &str) -> Result<Vec<(Uuid, NaiveDate, Daten)>, Error> {

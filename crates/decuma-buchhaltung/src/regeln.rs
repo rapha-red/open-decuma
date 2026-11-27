@@ -284,6 +284,11 @@ pub struct KategorieRegel {
     /// a tax-free payment service books like a bank fee).
     #[serde(default)]
     pub konto_je_schluessel: BTreeMap<String, String>,
+    /// A fee of a payment provider, a platform or intermediary, or a bank: never 7 percent (§ 12
+    /// Abs. 2 UStG reduces none of these services; Nachtrag dienstleistung_nachtrag_1).
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub payment_or_platform_fee: bool,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]
