@@ -3354,6 +3354,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/migration.add_beleg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one. */
+        post: operations["migration.add_beleg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/migration.add_contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name. */
+        post: operations["migration.add_contacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/migration.add_file": {
         parameters: {
             query?: never;
@@ -6644,7 +6678,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -9226,9 +9260,24 @@ export interface components {
         Analyse: {
             /** @description Over the state of the analysis; migration.apply carries it. */
             analyse_hash: string;
+            /**
+             * @description The documents; `belege_linked` hang at an imported Buchung, `belege_to_inbox` go to the
+             *     Eingang with a Rückfrage.
+             */
+            belege: components["schemas"]["UmstiegBelegFile"][];
+            /** Format: uint */
+            belege_linked: number;
+            /** Format: uint */
+            belege_to_inbox: number;
             /** Format: uint */
             buchungen: number;
             checklist: components["schemas"]["Punkt"][];
+            /** @description The contacts files; applying creates `contacts_new` partners. */
+            contacts: components["schemas"]["UmstiegContactsFile"][];
+            /** Format: uint */
+            contacts_existing: number;
+            /** Format: uint */
+            contacts_new: number;
             /** @description The opening entries of the files (against a Vortragskonto). */
             eroeffnung?: components["schemas"]["Eroeffnung"] | null;
             files: components["schemas"]["DateiInfo"][];
@@ -9597,7 +9646,13 @@ export interface components {
         };
         Angewendet: {
             /** Format: uint */
+            belege_linked: number;
+            /** Format: uint */
+            belege_to_inbox: number;
+            /** Format: uint */
             buchungen: number;
+            /** Format: uint */
+            contacts_created: number;
             /** Format: uint */
             konten_angelegt: number;
             /** @description Meldungen recorded as extern abgegeben. */
@@ -10742,6 +10797,8 @@ export interface components {
         };
         Beitraege: {
             beitragsgruppe: string;
+            /** @description Branches a value not final yet would change: no line, the refusal names the value. */
+            open_parts: components["schemas"]["OpenPart"][];
             rows: components["schemas"]["SvZeile"][];
             zuschuss?: components["schemas"]["Zuschuss"] | null;
             /**
@@ -14677,12 +14734,6 @@ export interface components {
         };
         FristenListe: {
             fristen: components["schemas"]["Frist"][];
-            /**
-             * @description Facts not recorded yet that decide which yearly returns are due (code
-             *     `annual_return_question`, the text names the field and the Command to state it); the returns
-             *     they decide are not listed until then.
-             */
-            questions: components["schemas"]["Warnung"][];
             /** Format: int32 */
             year: number;
         };
@@ -15021,6 +15072,11 @@ export interface components {
             hinzurechnung_8_nr_1: string | number;
             hinzurechnung_8_nr_5: string | number;
             kuerzung_gewerbeverlust: string | number;
+            /**
+             * @description § 9 Nr. 5 GewStG: the Kürzung of the year and the Zuwendungsvortrag left (no line; the
+             *     Finanzamt computes them).
+             */
+            kuerzung_zuwendungen: string | number;
             kuerzungen: string | number;
             markers: components["schemas"]["ErtragsteuerMarkierung"][];
             massgebender_gewerbeertrag: string | number;
@@ -15030,6 +15086,7 @@ export interface components {
             steuer?: string | number | null;
             steuermessbetrag: string | number;
             summe_finanzierungsanteile: string | number;
+            verbleibender_zuwendungsvortrag: string | number;
         };
         Gewerbesteuer: {
             freibetrag: string | number;
@@ -18064,6 +18121,8 @@ export interface components {
             gesamtkosten: string | number;
             insolvenzgeldumlage: string | number;
             krankenversicherung_pauschal: string | number;
+            /** @description Parts a value not final yet would change: 0.00, the totals too; the refusal names the value. */
+            open_parts: components["schemas"]["OpenPart"][];
             pauschsteuer: string | number;
             personengruppe: string;
             rentenversicherung_arbeitgeber: string | number;
@@ -18163,6 +18222,12 @@ export interface components {
                 string,
                 string | number
             ][];
+            /**
+             * @description Parts a value not final yet would change, per person: not computed (0.00), and the month is
+             *     neither posted nor announced while one is open; a Beitragsnachweis is stated only for an
+             *     Einzugsstelle without one.
+             */
+            open_parts: components["schemas"]["OpenPart"][];
             /**
              * @description Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
              *     gesetzlich pflichtversichert (warning; the status is not changed).
@@ -18514,6 +18579,23 @@ export interface components {
         };
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
+        /**
+         * @description A part of a run that a value not final yet would change: not computed, with the refusal that
+         *     names the value.
+         */
+        OpenPart: {
+            message: string;
+            message_de?: string | null;
+            next_step?: string | null;
+            next_step_de?: string | null;
+            /** @description What is not computed (Lohnsteuer, Pflegeversicherung, ...). */
+            part: string;
+            /**
+             * Format: uint32
+             * @description The Personalnummer, in a month run.
+             */
+            person?: number | null;
+        };
         /** @description The fields every report result carries. */
         OpeningBalanceSheet: {
             aktiva: components["schemas"]["Knoten"][];
@@ -21546,11 +21628,104 @@ export interface components {
             start: string;
         };
         UmstiegArt: "jahresbeginn" | "laufendes_jahr";
+        /** @description A document of the previous program added to an Umstieg. */
+        UmstiegBelegFile: {
+            belegfeld1: string;
+            /**
+             * Format: uint
+             * @description Imported Buchungen whose Belegfeld 1 it is (filled by the analysis); none: the file goes to
+             *     the Eingang with a Rückfrage when applying.
+             * @default 0
+             */
+            buchungen?: number;
+            /** Format: uuid */
+            delivery_id: string;
+            hash: string;
+            media_type: string;
+            name: string;
+        };
+        UmstiegBelegPayload: {
+            /**
+             * @description The Belegfeld 1 (invoice or document number) of the imported Buchungen it belongs to.
+             * @default null
+             */
+            belegfeld1?: string | null;
+            /** @description The document (PDF, PNG, JPEG or XML), base64. Not written to the Command-Log. */
+            content: string;
+            /** @description The file name; without belegfeld1, the name without its extension is the Belegfeld 1. */
+            name: string;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         UmstiegBestaetigung: {
             gemerkt: string;
             /** @description The BU-Schlüssel or the account. */
             schluessel: string;
             table: string;
+        };
+        UmstiegContactsAdded: {
+            /** Format: uint */
+            existing: number;
+            hash: string;
+            /** Format: uint */
+            new: number;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
+        /** @description A contacts file of an Umstieg: what business_partner.import reads, kept until applying. */
+        UmstiegContactsFile: {
+            /** @default null */
+            assignment?: {
+                [key: string]: string;
+            } | null;
+            /** @default null */
+            customer_kind?: string | null;
+            /**
+             * Format: uint
+             * @description Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the
+             *     file: the partner stays unchanged, nothing is merged.
+             */
+            existing: number;
+            hash: string;
+            name: string;
+            /**
+             * Format: uint
+             * @description Rows that become a new Geschäftspartner.
+             */
+            new: number;
+            /**
+             * @description Partner number to name: an imported Personenkonto of that number takes the name.
+             * @default {}
+             */
+            numbers?: {
+                [key: string]: string;
+            };
+            role: string;
+        };
+        UmstiegContactsPayload: {
+            /**
+             * @description Column name to field or nicht_uebernehmen; absent: proposed from the column names.
+             * @default null
+             */
+            assignment?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * @description The contacts list of the previous program as CSV (columns as business_partner.import reads
+             *     them), base64. Not written to the Command-Log.
+             */
+            content: string;
+            /**
+             * @description For Kunden: the kundenart of every row without a value of its own.
+             * @default null
+             */
+            customer_kind?: string | null;
+            /** @description The file name, for the messages. */
+            name: string;
+            /** @description kunde or lieferant. */
+            role: string;
+            /** Format: uuid */
+            umstieg_id: string;
         };
         UmstiegDateiPayload: {
             /** @description The DATEV-Format file (Buchungsstapel), base64. Not written to the Command-Log. */
@@ -22295,14 +22470,11 @@ export interface components {
                 string
             ][];
         };
-        /** @description A warning in the result of a successful Command: it never blocks (a refusal does). */
+        /** @description A warning in the result of a successful Command or query: it never blocks (a refusal does). */
         Warnung: {
             /** @description Stable code, named in the ticket that introduces the warning. */
             code: string;
-            /**
-             * @description The Command the warning names as the way to act on it, whatever the language of the text.
-             * @default null
-             */
+            /** @description The Command or query the text names, whatever its language; absent when it names none. */
             next_command?: string | null;
             text: string;
         };
@@ -31179,6 +31351,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UmstiegZugeordnet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "migration.add_beleg": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["UmstiegBelegPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmstiegBelegFile"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "migration.add_contacts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["UmstiegContactsPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmstiegContactsAdded"];
                 };
             };
             /** @description Problem */

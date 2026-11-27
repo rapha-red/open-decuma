@@ -6133,10 +6133,6 @@ pub struct Frist {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FristenListe {
     pub fristen: Vec<Frist>,
-    /// Facts not recorded yet that decide which yearly returns are due (code
-    /// `annual_return_question`, the text names the field and the Command to state it); the returns
-    /// they decide are not listed until then.
-    pub questions: Vec<Warnung>,
     pub year: i32,
 }
 
@@ -13284,12 +13280,12 @@ pub struct UmstiegContactsAdded {
 pub struct UmstiegContactsFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignment: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_kind: Option<String>,
     /// Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the
     /// file: the partner stays unchanged, nothing is merged.
     pub existing: u64,
     pub hash: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kundenart: Option<String>,
     pub name: String,
     /// Rows that become a new Geschäftspartner.
     pub new: u64,
@@ -13309,7 +13305,7 @@ pub struct UmstiegContactsPayload {
     pub content: String,
     /// For Kunden: the kundenart of every row without a value of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kundenart: Option<String>,
+    pub customer_kind: Option<String>,
     /// The file name, for the messages.
     pub name: String,
     /// kunde or lieferant.
@@ -14056,12 +14052,12 @@ pub struct Wahl {
     pub wege: Vec<(String, String)>,
 }
 
-/// A warning in the result of a successful Command: it never blocks (a refusal does).
+/// A warning in the result of a successful Command or query: it never blocks (a refusal does).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Warnung {
     /// Stable code, named in the ticket that introduces the warning.
     pub code: String,
-    /// The Command the warning names as the way to act on it, whatever the language of the text.
+    /// The Command or query the text names, whatever its language; absent when it names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_command: Option<String>,
     pub text: String,
@@ -19068,7 +19064,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<FragebogenDatei>, crate::Error> {
         self.query("formation.fragebogen_file", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today.
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.
     pub async fn frist_list(
         &self,
         payload: &FristenListePayload,

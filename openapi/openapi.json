@@ -18089,13 +18089,6 @@
             },
             "type": "array"
           },
-          "questions": {
-            "description": "Facts not recorded yet that decide which yearly returns are due (code\n`annual_return_question`, the text names the field and the Command to state it); the returns\nthey decide are not listed until then.",
-            "items": {
-              "$ref": "#/components/schemas/Warnung"
-            },
-            "type": "array"
-          },
           "year": {
             "format": "int32",
             "type": "integer"
@@ -18103,8 +18096,7 @@
         },
         "required": [
           "year",
-          "fristen",
-          "questions"
+          "fristen"
         ],
         "type": "object"
       },
@@ -39176,6 +39168,13 @@
               "null"
             ]
           },
+          "customer_kind": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "existing": {
             "description": "Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the\nfile: the partner stays unchanged, nothing is merged.",
             "format": "uint",
@@ -39184,13 +39183,6 @@
           },
           "hash": {
             "type": "string"
-          },
-          "kundenart": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "name": {
             "type": "string"
@@ -39241,7 +39233,7 @@
             "description": "The contacts list of the previous program as CSV (columns as business_partner.import reads\nthem), base64. Not written to the Command-Log.",
             "type": "string"
           },
-          "kundenart": {
+          "customer_kind": {
             "default": null,
             "description": "For Kunden: the kundenart of every row without a value of its own.",
             "type": [
@@ -41500,15 +41492,14 @@
         "type": "object"
       },
       "Warnung": {
-        "description": "A warning in the result of a successful Command: it never blocks (a refusal does).",
+        "description": "A warning in the result of a successful Command or query: it never blocks (a refusal does).",
         "properties": {
           "code": {
             "description": "Stable code, named in the ticket that introduces the warning.",
             "type": "string"
           },
           "next_command": {
-            "default": null,
-            "description": "The Command the warning names as the way to act on it, whatever the language of the text.",
+            "description": "The Command or query the text names, whatever its language; absent when it names none.",
             "type": [
               "string",
               "null"
@@ -75896,7 +75887,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today.",
+        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.",
         "tags": [
           "frist"
         ],
