@@ -18527,6 +18527,14 @@
               "number"
             ]
           },
+          "kuerzung_zuwendungen": {
+            "description": "§ 9 Nr. 5 GewStG: the Kürzung of the year and the Zuwendungsvortrag left (no line; the\nFinanzamt computes them).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "kuerzungen": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -18581,6 +18589,13 @@
               "string",
               "number"
             ]
+          },
+          "verbleibender_zuwendungsvortrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
           }
         },
         "required": [
@@ -18591,6 +18606,8 @@
           "hinzurechnung_8_nr_1",
           "hinzurechnung_8_nr_5",
           "kuerzungen",
+          "kuerzung_zuwendungen",
+          "verbleibender_zuwendungsvortrag",
           "massgebender_gewerbeertrag",
           "kuerzung_gewerbeverlust",
           "fehlbetrag",

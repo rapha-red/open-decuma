@@ -14847,6 +14847,11 @@ export interface components {
             hinzurechnung_8_nr_1: string | number;
             hinzurechnung_8_nr_5: string | number;
             kuerzung_gewerbeverlust: string | number;
+            /**
+             * @description § 9 Nr. 5 GewStG: the Kürzung of the year and the Zuwendungsvortrag left (no line; the
+             *     Finanzamt computes them).
+             */
+            kuerzung_zuwendungen: string | number;
             kuerzungen: string | number;
             markers: components["schemas"]["ErtragsteuerMarkierung"][];
             massgebender_gewerbeertrag: string | number;
@@ -14856,6 +14861,7 @@ export interface components {
             steuer?: string | number | null;
             steuermessbetrag: string | number;
             summe_finanzierungsanteile: string | number;
+            verbleibender_zuwendungsvortrag: string | number;
         };
         Gewerbesteuer: {
             freibetrag: string | number;

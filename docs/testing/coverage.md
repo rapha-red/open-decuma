@@ -1152,7 +1152,7 @@ coverage: 1271/1299 items, allowlist 6, no rule yet 22
 | `abschluss.formularzeilen.kst.verdeckte_gewinnausschuettung` | Anlage GK 2025, Zeile 75 (E8002701); § 8 Abs. 3 Satz 2 KStG | jahresabschluss.formularzeile.vga |
 | `abschluss.formularzeilen.kst.koerperschaftsteuer` | Anlage GK 2025, Zeile 81 (E8100301); § 10 Nr. 2 KStG | ja-steuer-043 |
 | `abschluss.formularzeilen.kst.gewerbesteuer` | Anlage GK 2025, Zeile 84 (E8100702); § 4 Abs. 5b EStG | ja-steuer-038 |
-| `abschluss.formularzeilen.kst.nebenleistungen` | Anlage GK 2025, Zeile 88 (E8101101); § 10 Nr. 2 KStG; § 4 Abs. 5b EStG | jahresabschluss.formularzeile.nebenleistungen |
+| `abschluss.formularzeilen.kst.nebenleistungen` | Anlage GK 2025, Zeile 88 (E8101101); § 10 Nr. 2 KStG; § 4 Abs. 5b EStG | jahresabschluss.formularzeile.nebenleistungen, ja-steuer-047 |
 | `abschluss.formularzeilen.kst.aufsichtsrat` | Anlage GK 2025, Zeile 89 (E8101201); § 10 Nr. 4 KStG | jahresabschluss.formularzeile.aufsichtsrat |
 | `abschluss.formularzeilen.kst.bewirtung` | Anlage GK 2025, Zeile 90 (E8101301); § 4 Abs. 5 Satz 1 Nr. 2 EStG | ja-steuer-043 |
 | `abschluss.formularzeilen.kst.geschenke` | Anlage GK 2025, Zeile 90 (E8101301); § 4 Abs. 5 Satz 1 Nr. 1 EStG | ja-steuer-043 |
@@ -1179,7 +1179,7 @@ coverage: 1271/1299 items, allowlist 6, no rule yet 22
 | `abschluss.formularzeilen.kst.verzicht_ruecktrag` | Anlage Verluste 2025, Zeile 20 (E8008102, Eintrag 0 beim Verzicht); § 10d Abs. 1 Satz 5 EStG | jahresabschluss.formularzeile.verzicht_ruecktrag |
 | `abschluss.formularzeilen.kst.umsaetze_und_loehne` | Anlage Z 2025, Zeile 10 (E8006001); § 9 Abs. 1 Nr. 2 Satz 1 Buchst. b KStG | ja-steuer-043 |
 | `abschluss.formularzeilen.kst.eigenkapital` | Anlage KSt 1 F 2025, Zeile 17 (E8201001, Eigenkapital laut Steuerbilanz); § 27 Abs. 1 Satz 5 KStG | jahresabschluss.formularzeile.eigenkapital |
-| `abschluss.formularzeilen.kst.nennkapital` | Anlage KSt 1 F 2025, Zeile 18 (E8201101); § 27 Abs. 1 Satz 5 KStG | jahresabschluss.formularzeile.nennkapital |
+| `abschluss.formularzeilen.kst.nennkapital` | Anlage KSt 1 F 2025, Zeile 18 (E8201101); § 27 Abs. 1 Satz 5 KStG | jahresabschluss.formularzeile.nennkapital, ja-steuer-049 |
 | `abschluss.formularzeilen.kst.einlagekonto` | Anlage KSt 1 F 2025, Zeile 42 (E8240103, Bestand zum Schluss des vorangegangenen Wirtschaftsjahres); § 27 Abs. 2 Satz 1 KStG | jahresabschluss.formularzeile.einlagekonto |
 | `abschluss.formularzeilen.kst.einlagekonto_endbestand` | Anlage KSt 1 F 2025, Zeile 152 (E8245601); § 27 Abs. 1 und 2 KStG | jahresabschluss.formularzeile.einlagekonto_endbestand |
 | `abschluss.formularzeilen.gewst.entgelte_fuer_schulden` | GewSt 1 A 2025, Zeile 50 (E4003202, in voller Höhe laut Anleitung 2025); § 8 Nr. 1 Buchst. a GewStG | ja-steuer-046 |
@@ -1187,7 +1187,7 @@ coverage: 1271/1299 items, allowlist 6, no rule yet 22
 | `abschluss.formularzeilen.gewst.zuwendungen` | GewSt 1 A 2025, Zeile 92d (E4003403); § 9 Nr. 5 Satz 1 GewStG | ja-steuer-046 |
 | `abschluss.formularzeilen.gewst.umsaetze_und_loehne` | GewSt 1 A 2025, Zeile 94 (E4004001); § 9 Nr. 5 Satz 1 GewStG | ja-steuer-046 |
 | `abschluss.formularzeilen.gewst.fehlbetrag_vorjahr` | GewSt 1 A 2025, Zeile 148 (E4014801, laut letztem Feststellungsbescheid); § 10a Satz 6 GewStG | ja-steuer-046 |
-| `abschluss.formularzeilen.gewst.zuwendungsvortrag` | GewSt 1 A 2025, Zeile 150 (E4015001); § 9 Nr. 5 Satz 10 GewStG | jahresabschluss.formularzeile.gewst_zuwendungsvortrag |
+| `abschluss.formularzeilen.gewst.zuwendungsvortrag` | GewSt 1 A 2025, Zeile 150 (E4015001); § 9 Nr. 5 Satz 10 GewStG | jahresabschluss.formularzeile.gewst_zuwendungsvortrag, ja-steuer-050 |
 | `abschluss.groessenklassen.kleinst` | § 267a Abs. 1 HGB | ja-groesse-002 |
 | `abschluss.groessenklassen.klein` | § 267 Abs. 1 HGB | ja-groesse-008 |
 | `abschluss.groessenklassen.mittelgross` | § 267 Abs. 2 HGB | ja-groesse-010 |
