@@ -1,8 +1,8 @@
-//! The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR 2026) as a report over the
+//! The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR, 2025 and 2026) as a report over the
 //! double-entry Journal (kb jahresabschluss/euer-und-anlage-aveuer.md): revenue and expenses count in
 //! the year of their payment, partial payments split net amount and tax in proportion, assets count
 //! only through Abschreibung, Sofortabzug or Sammelposten, Umsatzsteuer runs through its own lines
-//! (17, 18, 58, 59). The ten-day rule is a named rule the person confirms. Lines without a value
+//! (2026: 17, 18, 58, 59). The ten-day rule is a named rule the person confirms. Lines without a value
 //! stay empty, never 0,00.
 
 use std::collections::BTreeMap;
@@ -165,9 +165,62 @@ pub struct Ergebnis {
     pub offen: Vec<(NaiveDate, Betrag)>,
 }
 
-/// Lines 23 (income), 76 (expenses) and 98 (profit; the adjustments of lines 77 to 97 are not
-/// offered). The income lines are 12 to 22, the expenses 24 to 75.
-pub fn berechnen(jahr: i32, posten: &[Posten], weitere: &[(u32, Betrag)]) -> Ergebnis {
+/// The lines of the Anlage EÜR of one year the report adds up, and those of the Umsatzsteuer: the
+/// numbering changes from year to year (rule data `abschluss euer`, entries `formular`, `steuer`
+/// and `finanzamt`; kb jahresabschluss/euer-und-anlage-aveuer.md).
+#[derive(Clone, Debug)]
+pub struct Formular {
+    /// First and last income line, and their sum.
+    pub einnahmen: (u32, u32),
+    pub summe_einnahmen: u32,
+    /// First and last expense line, and their sum.
+    pub ausgaben: (u32, u32),
+    pub summe_ausgaben: u32,
+    /// The line of the profit (the adjustments between the sums and it are not offered).
+    pub gewinn: u32,
+    /// Collected Umsatzsteuer, refunded by the Finanzamt, paid Vorsteuer, paid to the Finanzamt.
+    pub umsatzsteuer: [u32; 4],
+    /// Ranges (first, last, offset): the line of the Anlage EÜR 2026 with the same label.
+    pub zeilen_2026: Vec<(u32, u32, i64)>,
+}
+
+impl Formular {
+    pub fn aus(e: &[serde_json::Value]) -> Option<Self> {
+        let typ = |t: &str| e.iter().find(|x| x["typ"] == t);
+        let n = |x: &serde_json::Value| x.as_u64().map(|v| v as u32);
+        let paar = |x: &serde_json::Value| Some((n(&x[0])?, n(&x[1])?));
+        let (f, st, fa) = (typ("formular")?, typ("steuer")?, typ("finanzamt")?);
+        Some(Formular {
+            einnahmen: paar(&f["einnahmen"])?,
+            summe_einnahmen: n(&f["summe_einnahmen"])?,
+            ausgaben: paar(&f["ausgaben"])?,
+            summe_ausgaben: n(&f["summe_ausgaben"])?,
+            gewinn: n(&f["gewinn"])?,
+            umsatzsteuer: [
+                n(&st["steuer"])?,
+                n(&fa["zufluss"])?,
+                n(&st["vorsteuer"])?,
+                n(&fa["abfluss"])?,
+            ],
+            zeilen_2026: f["zeilen_2026"]
+                .as_array()?
+                .iter()
+                .map(|r| Some((n(&r[0])?, n(&r[1])?, r[2].as_i64()?)))
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    /// The line of the Anlage EÜR 2026 with the label of line `z` of this year.
+    pub fn zeile_2026(&self, z: u32) -> u32 {
+        self.zeilen_2026
+            .iter()
+            .find(|r| (r.0..=r.1).contains(&z))
+            .map_or(z, |r| (i64::from(z) + r.2) as u32)
+    }
+}
+
+/// The sums of income, expenses and the profit in the lines of `f`.
+pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Betrag)]) -> Ergebnis {
     let mut e = Ergebnis::default();
     let mut zeilen: BTreeMap<u32, Betrag> = BTreeMap::new();
     let mut add = |z: u32, b: Betrag| {
@@ -199,13 +252,14 @@ pub fn berechnen(jahr: i32, posten: &[Posten], weitere: &[(u32, Betrag)]) -> Erg
     e.zehn_tage = zehn;
     e.zeilen = zeilen;
     let summe = |r: std::ops::RangeInclusive<u32>| e.zeilen.range(r).map(|(_, b)| *b).sum::<Betrag>();
-    let einnahmen = summe(12..=22);
-    let ausgaben = summe(24..=75);
+    let einnahmen = summe(f.einnahmen.0..=f.einnahmen.1);
+    let ausgaben = summe(f.ausgaben.0..=f.ausgaben.1);
     let g = |z| e.zeilen.get(&z).copied().unwrap_or_default();
-    e.umsatzsteuer_effekt = g(17) + g(18) - g(58) - g(59);
-    e.zeilen.insert(23, einnahmen);
-    e.zeilen.insert(76, ausgaben);
-    e.zeilen.insert(98, einnahmen - ausgaben);
+    let [st, er, vst, fa] = f.umsatzsteuer;
+    e.umsatzsteuer_effekt = g(st) + g(er) - g(vst) - g(fa);
+    e.zeilen.insert(f.summe_einnahmen, einnahmen);
+    e.zeilen.insert(f.summe_ausgaben, ausgaben);
+    e.zeilen.insert(f.gewinn, einnahmen - ausgaben);
     e
 }
 

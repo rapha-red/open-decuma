@@ -1138,6 +1138,11 @@ fn zahlung_fa(z: &Value) -> decuma_erklaerung::euer::Posten {
     }
 }
 
+/// The lines of the Anlage EÜR 2026 from the rule data.
+fn f26() -> decuma_erklaerung::euer::Formular {
+    decuma_erklaerung::euer::Formular::aus(&abschluss("euer", 2026).unwrap()).unwrap()
+}
+
 /// The freelancer of ja-euer-001 as payments, the Anlage AVEÜR and the GWG.
 fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Ergebnis {
     use decuma_erklaerung::euer::{self as eu, Anlagegut, Posten};
@@ -1203,7 +1208,7 @@ fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Erg
     }
     let av = eu::aveuer(2026, &anlagen, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
     weitere.push((34, av.zeile_63));
-    eu::berechnen(2026, &p, &weitere)
+    eu::berechnen(2026, &f26(), &p, &weitere)
 }
 
 fn euer_fall(f: &Value) -> Result<(), String> {
@@ -1333,7 +1338,10 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 Some(17),
                 tag(r, "zahlungseingang").unwrap(),
             )];
-            let (a, c) = (eu::berechnen(2026, &p, &[]), eu::berechnen(2027, &p, &[]));
+            let (a, c) = (
+                eu::berechnen(2026, &f26(), &p, &[]),
+                eu::berechnen(2027, &f26(), &p, &[]),
+            );
             gleich(&mut diff, e, "zeile_15_2026", z0(&a, 15));
             gleich(&mut diff, e, "zeile_17_2026", z0(&a, 17));
             gleich(&mut diff, e, "zeile_15_2027", z0(&c, 15));
@@ -1371,6 +1379,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let w = &g["wirtschaftsgut"];
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[einzel(
                     37,
                     b(w, "anschaffungskosten").unwrap(),
@@ -1390,6 +1399,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let a = &g["ausgabe"];
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[einzel(
                     44,
                     b(a, "netto").unwrap(),
@@ -1407,6 +1417,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let t = d("2026-05-05");
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[
                     einzel(12, b(&g["einnahme"], "vereinnahmt").unwrap(), Betrag::ZERO, None, t),
                     einzel(52, b(a, "brutto").unwrap(), Betrag::ZERO, None, t),
@@ -1434,7 +1445,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 })
                 .collect();
             for (j, k) in [(2026, "jahr_2026"), (2027, "jahr_2027")] {
-                let erg = eu::berechnen(j, &p, &[]);
+                let erg = eu::berechnen(j, &f26(), &p, &[]);
                 gleich(&mut diff, &e[k], "zeile_15", z0(&erg, 15));
                 gleich(&mut diff, &e[k], "zeile_17", z0(&erg, 17));
             }
@@ -1452,7 +1463,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                     .iter()
                     .map(|(z, x)| einzel(*z, *x, Betrag::ZERO, None, tag(a, "zufluss").unwrap()))
                     .collect();
-                let erg = eu::berechnen(2026, &p, &[]);
+                let erg = eu::berechnen(2026, &f26(), &p, &[]);
                 gleich(&mut diff, soll, "zeile_19", z0(&erg, 19));
                 let z39 = s(soll, "zeile_39").unwrap();
                 if (z39 == "leer") != zeile(&erg, 39).is_none()
@@ -1467,6 +1478,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let v = &g["vorgang"];
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[einzel(
                     0,
                     b(v, "betrag").unwrap(),
@@ -1557,7 +1569,10 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                     p.push(einzel(zeile, betrag, steuer, steuerzeile, t));
                 }
                 let ea = wert("einkunftsart", "", "zeile").ok_or("einkunftsart")?;
-                weitere.push((ea, Betrag::from(wert("einkunftsart", "", "freiberuflich").ok_or("freiberuflich")?)));
+                weitere.push((
+                    ea,
+                    Betrag::from(wert("einkunftsart", "", "freiberuflich").ok_or("freiberuflich")?),
+                ));
                 let erg = eu::berechnen(jahr, &f, &p, &weitere);
                 for (key, soll) in e[k].as_table().ok_or(k)? {
                     let n: u32 = key
@@ -1573,7 +1588,10 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
                 let ausgaben: Betrag = (f.ausgaben.0..=f.ausgaben.1).filter_map(|z| zeile(&erg, z)).sum();
                 if zeile(&erg, f.summe_ausgaben) != Some(ausgaben) || zeile(&erg, f.gewinn).is_none() {
-                    diff.push(format!("{jahr}: sums not in lines {} and {}", f.summe_ausgaben, f.gewinn));
+                    diff.push(format!(
+                        "{jahr}: sums not in lines {} and {}",
+                        f.summe_ausgaben, f.gewinn
+                    ));
                 }
             }
         }
@@ -3820,6 +3838,8 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         ],
         // Kleinunternehmer revenue in Zeile 12; the row itself: decuma-erklaerung euer_befehle test.
         "ja-euer-012" => &["abschluss.euer.skr04.4184"],
+        // The lines of 2025 and 2026 side by side: the Wareneingang and the sums of each year's form.
+        "ja-euer-021" => &["abschluss.euer.skr04.5200", "abschluss.euer.formular"],
         // The limits of § 141 AO: profit above (ja-euer-018), both exactly at the limit (ja-euer-019).
         "ja-euer-019" => &[
             "grenze.buchfuehrungspflicht.gesamtumsatz",
