@@ -502,13 +502,24 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     if e.get("bg3_ubl").is_some() {
         let u = erechnung::schreiben(&b, &crate::einnahmen::formate(r), erechnung::Syntax::XrechnungUbl)
             .map_err(|x| x.message)?;
-        let ist: Vec<(String, String)> = zwischen(&u, "<cac:InvoiceDocumentReference>", "</cac:InvoiceDocumentReference>")
-            .iter()
-            .map(|d| (feld(d, "cbc:ID").unwrap_or_default().into(), feld(d, "cbc:IssueDate").unwrap_or_default().into()))
-            .collect();
+        let ist: Vec<(String, String)> =
+            zwischen(&u, "<cac:InvoiceDocumentReference>", "</cac:InvoiceDocumentReference>")
+                .iter()
+                .map(|d| {
+                    (
+                        feld(d, "cbc:ID").unwrap_or_default().into(),
+                        feld(d, "cbc:IssueDate").unwrap_or_default().into(),
+                    )
+                })
+                .collect();
         let soll_ubl: Vec<(String, String)> = liste(e, "bg3_ubl")
             .iter()
-            .map(|x| (s(x, "bt25").unwrap_or_default().into(), s(x, "bt26").unwrap_or_default().into()))
+            .map(|x| {
+                (
+                    s(x, "bt25").unwrap_or_default().into(),
+                    s(x, "bt26").unwrap_or_default().into(),
+                )
+            })
             .collect();
         soll("BG-3 UBL", ist, soll_ubl)?;
     }
@@ -519,7 +530,9 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         for teil in [
             s(a, "beleg").unwrap_or_default().to_string(),
             am.format("%d.%m.%Y").to_string(),
-            tag(a, "beleg_datum").map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_default(),
+            tag(a, "beleg_datum")
+                .map(|d| d.format("%d.%m.%Y").to_string())
+                .unwrap_or_default(),
             d(s(a, "entgelt").unwrap_or("0")),
             d(s(a, "steuer").unwrap_or("0")),
             d(s(a, "brutto").unwrap_or("0")),

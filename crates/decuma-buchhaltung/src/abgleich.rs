@@ -628,9 +628,8 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             f.karte
                 && umsaetze().any(|u| u.buchungstag <= f.datum)
                 && umsaetze().any(|u| (u.buchungstag - f.datum).num_days() > TAGE)
-                && !umsaetze().any(|u| {
-                    l.offen(u) && u.betrag == f.betrag && (u.buchungstag - f.datum).num_days().abs() <= TAGE
-                })
+                && !umsaetze()
+                    .any(|u| l.offen(u) && u.betrag == f.betrag && (u.buchungstag - f.datum).num_days().abs() <= TAGE)
         })
         .collect();
     for f in ausbleibend {
@@ -657,16 +656,38 @@ async fn karte_fragen(ctx: &mut Ctx, art: &str, f: &Frei, u: Option<&Bankumsatz>
     let karte = format!("Kartenzahlung vom {} über {}", DE.tag(f.datum), DE.eur(f.betrag.abs()));
     let (de, en) = match (art, u) {
         ("card_payment_differs", Some(u)) => (
-            format!("Zur {karte} kam ein Kontoumsatz über {} vom {}. Stimmt die Kartenzahlung so?", DE.eur(u.betrag.abs()), DE.tag(u.buchungstag)),
-            format!("For the card payment of {} over {} a bank movement over {} of {} arrived. Does the card payment stand?", f.datum, f.betrag.abs(), u.betrag.abs(), u.buchungstag),
+            format!(
+                "Zur {karte} kam ein Kontoumsatz über {} vom {}. Stimmt die Kartenzahlung so?",
+                DE.eur(u.betrag.abs()),
+                DE.tag(u.buchungstag)
+            ),
+            format!(
+                "For the card payment of {} over {} a bank movement over {} of {} arrived. Does the card payment stand?",
+                f.datum,
+                f.betrag.abs(),
+                u.betrag.abs(),
+                u.buchungstag
+            ),
         ),
         ("card_payment_returned", Some(u)) => (
-            format!("Die {karte} kam am {} zurück. Stimmt die Kartenzahlung so?", DE.tag(u.buchungstag)),
-            format!("The card payment of {} over {} came back on {}. Does the card payment stand?", f.datum, f.betrag.abs(), u.buchungstag),
+            format!(
+                "Die {karte} kam am {} zurück. Stimmt die Kartenzahlung so?",
+                DE.tag(u.buchungstag)
+            ),
+            format!(
+                "The card payment of {} over {} came back on {}. Does the card payment stand?",
+                f.datum,
+                f.betrag.abs(),
+                u.buchungstag
+            ),
         ),
         _ => (
             format!("Zur {karte} ist kein Kontoumsatz gekommen. Stimmt die Kartenzahlung so?"),
-            format!("No bank movement arrived for the card payment of {} over {}. Does the card payment stand?", f.datum, f.betrag.abs()),
+            format!(
+                "No bank movement arrived for the card payment of {} over {}. Does the card payment stand?",
+                f.datum,
+                f.betrag.abs()
+            ),
         ),
     };
     let hinweis = "Die gebuchte Zahlung und eine übermittelte Voranmeldung bleiben, wie sie sind; korrigierst du die Erfassung, gehört die Änderung eines übermittelten Zeitraums in eine berichtigte Voranmeldung.";

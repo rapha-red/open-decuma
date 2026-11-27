@@ -1070,10 +1070,16 @@ fn gebuehren_pruefen(k: &KFall, z: &decuma_mandant::fristen::Zeitraum, e: &mut f
             .gegenpartei
             .as_deref()
             .is_some_and(|g| g.starts_with("Unternehmer, ") && !g.ends_with("Inland") && !g.ends_with("Drittland"));
-        if let (true, None, None, Some(n), Some(d)) = (v.richtung == "Eingang" && eu, &v.behandlung, v.steuer, v.netto, v.leistung())
-            && (z.von..=z.bis).contains(&d)
+        if let (true, None, None, Some(n), Some(d)) = (
+            v.richtung == "Eingang" && eu,
+            &v.behandlung,
+            v.steuer,
+            v.netto,
+            v.leistung(),
+        ) && (z.von..=z.bis).contains(&d)
         {
-            e.pruefungen.extend(formular::gebuehr_offen(decuma_commands::Sprache::De, d, n));
+            e.pruefungen
+                .extend(formular::gebuehr_offen(decuma_commands::Sprache::De, d, n));
         }
     }
 }

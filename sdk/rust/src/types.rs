@@ -11477,10 +11477,6 @@ pub struct Steuerschluessel {
     /// UStG), rechnung_spaetestens_folgemonat, keine, or offen
     /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
-    /// Markers a Nachtrag can add to a key (a list, ADR 0019 amendment): `erstattung_zeitraum_offen`,
-    /// the period of a change of the base of this turnover (a refund) is open in the sources.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub merkmale: Option<Vec<String>>,
     pub norm: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quelle: Option<Quelle>,

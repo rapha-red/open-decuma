@@ -6826,7 +6826,6 @@ class Steuerschluessel(TypedDict):
     konto_steuer: NotRequired[str | None]
     konto_vorsteuer: NotRequired[str | None]
     meldezeitraum: str
-    merkmale: NotRequired[list[str]]
     norm: str
     quelle: NotRequired[Quelle | None]
     quelle_url: str

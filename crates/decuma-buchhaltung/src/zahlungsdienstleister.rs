@@ -108,11 +108,11 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<PaymentProvider, Er
 
 /// The provider whose payout a Bankumsatz is, if it is marked as one.
 pub(crate) async fn der_auszahlung(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option<PaymentProvider>, Error> {
-    let id: Option<Option<Uuid>> = sqlx::query_scalar("select zahlungsdienstleister_id from bankumsatz where id = $1")
+    let id: Option<Uuid> = sqlx::query_scalar("select zahlungsdienstleister_id from auszahlung where umsatz_id = $1")
         .bind(umsatz)
         .fetch_optional(ctx.db())
         .await?;
-    match id.flatten() {
+    match id {
         Some(id) => Ok(Some(lesen(ctx, id).await?)),
         None => Ok(None),
     }
@@ -123,7 +123,12 @@ pub(crate) async fn der_auszahlung(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option
 /// Under Istversteuerung without a method: refused, the person chooses it once (D-262: it decides
 /// the period). With the customer's payment or the available balance the day comes from the
 /// provider's report, which the bank credit does not carry: refused with the way to record it.
-pub fn receipt_day(provider: &str, method: Option<ReceiptMethod>, ist: bool, credit: NaiveDate) -> Result<NaiveDate, Error> {
+pub fn receipt_day(
+    provider: &str,
+    method: Option<ReceiptMethod>,
+    ist: bool,
+    credit: NaiveDate,
+) -> Result<NaiveDate, Error> {
     match (ist, method) {
         (false, _) | (true, Some(ReceiptMethod::BankCredit)) => Ok(credit),
         (true, None) => Err(validation(
@@ -323,17 +328,22 @@ impl Command for Create {
     async fn handle(p: ProviderNew, ctx: &mut Ctx) -> Result<PaymentProvider, Error> {
         let name = p.name.trim().to_string();
         if name.is_empty() {
-            return Err(validation("a payment provider needs a name", "Ein Zahlungsdienstleister braucht einen Namen."));
+            return Err(validation(
+                "a payment provider needs a name",
+                "Ein Zahlungsdienstleister braucht einen Namen.",
+            ));
         }
         let id = Uuid::new_v4();
-        sqlx::query("insert into zahlungsdienstleister (mandant_id, id, name, sitz, angelegt_am) values ($1, $2, $3, $4, $5)")
-            .bind(ctx.target.id())
-            .bind(id)
-            .bind(&name)
-            .bind(p.seat.as_str())
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        sqlx::query(
+            "insert into zahlungsdienstleister (mandant_id, id, name, sitz, angelegt_am) values ($1, $2, $3, $4, $5)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(&name)
+        .bind(p.seat.as_str())
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
         match p.receipt_method {
             Some(m) => methode_setzen(ctx, id, m).await,
             None => lesen(ctx, id).await,
@@ -412,7 +422,10 @@ impl Command for MarkPayout {
         let l = crate::abgleich::lage(ctx).await?;
         let u = l.umsatz(p.umsatz_id)?.clone();
         if u.betrag <= Betrag::ZERO {
-            return Err(validation("a payout is a credit", "Eine Auszahlung ist eine Gutschrift."));
+            return Err(validation(
+                "a payout is a credit",
+                "Eine Auszahlung ist eine Gutschrift.",
+            ));
         }
         if !l.zugeordnet(u.umsatz_id).is_zero() {
             return Err(validation(
@@ -420,11 +433,23 @@ impl Command for MarkPayout {
                 "Dieser Bankumsatz ist schon zugeordnet; löse die Zuordnung zuerst.",
             ));
         }
-        sqlx::query("update bankumsatz set zahlungsdienstleister_id = $2 where id = $1")
-            .bind(u.umsatz_id)
-            .bind(pr.payment_provider_id)
-            .execute(ctx.db())
-            .await?;
+        if let Some(a) = der_auszahlung(ctx, u.umsatz_id).await? {
+            if a.payment_provider_id != pr.payment_provider_id {
+                return Err(validation(
+                    format!("this Bankumsatz is marked as a payout of {} already", a.name),
+                    format!("Dieser Bankumsatz ist schon als Auszahlung von {} markiert.", a.name),
+                ));
+            }
+        } else {
+            sqlx::query("insert into auszahlung (mandant_id, id, umsatz_id, zahlungsdienstleister_id, erfasst_am) values ($1, $2, $3, $4, $5)")
+                .bind(ctx.target.id())
+                .bind(Uuid::new_v4())
+                .bind(u.umsatz_id)
+                .bind(pr.payment_provider_id)
+                .bind(ctx.now)
+                .execute(ctx.db())
+                .await?;
+        }
         let ist = regeln::status(ctx, u.buchungstag).await?.ist;
         let offen: bool = sqlx::query_scalar(
             "select exists(select 1 from rueckfrage where art = $1 and zustand = 'offen' and bezug->>'umsatz_id' = $2)",

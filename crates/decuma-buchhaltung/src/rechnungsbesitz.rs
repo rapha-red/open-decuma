@@ -190,7 +190,9 @@ impl Command for Offen {
             }
             let karte = mit_karte(ctx, beleg_id).await?.then_some(belegdatum);
             // Paid by card on the Belegdatum: the Vorsteuer once invoice and payment are given.
-            let tag = leistung.map_or(belegdatum, |l| l.max(belegdatum)).min(karte.unwrap_or(NaiveDate::MAX));
+            let tag = leistung
+                .map_or(belegdatum, |l| l.max(belegdatum))
+                .min(karte.unwrap_or(NaiveDate::MAX));
             let (zeitraum, naechster_schritt) = zeitraum_und_schritt(ctx, tag).await?;
             belege.push(Offener {
                 beleg_id,

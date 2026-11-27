@@ -3265,30 +3265,69 @@ async fn offen(i: &I, t: &str, m: &str, meldung: &str, code: &str) -> Vec<Value>
 #[tokio::test(flavor = "multi_thread")]
 async fn payout_of_a_payment_provider() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("auszahlung@example.org", "juristische_person", "ist", false).await;
+    let (t, m) = i
+        .mandant("auszahlung@example.org", "juristische_person", "ist", false)
+        .await;
     let konto = i.bankkonto(&t, &m).await;
     let (s, p) = i
-        .erfassen(&t, &m, "RE-200", "2026-07-01", "erloes_inland_19", "1000.00", None, "noch_offen")
+        .erfassen(
+            &t,
+            &m,
+            "RE-200",
+            "2026-07-01",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
         .await;
     assert_eq!(s, 200, "{p}");
     let u = i
-        .liefern(&t, &m, &konto, &[("2026-07-15", "1155.30", "Muster Pay Ltd", "Auszahlung 7")])
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[("2026-07-15", "1155.30", "Muster Pay Ltd", "Auszahlung 7")],
+        )
         .await;
     let a = i
-        .ok(&t, &m, "payment_provider.create", json!({ "name": "Muster Pay Ltd", "seat": "eu" }))
+        .ok(
+            &t,
+            &m,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay Ltd", "seat": "eu" }),
+        )
         .await;
     let r = i
-        .ok(&t, &m, "bank_transaction.mark_payout", json!({ "umsatz_id": u[0], "payment_provider_id": a["payment_provider_id"] }))
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.mark_payout",
+            json!({ "umsatz_id": u[0], "payment_provider_id": a["payment_provider_id"] }),
+        )
         .await;
     assert!(r["question_id"].is_string(), "{r}");
-    assert_eq!(offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method").await.len(), 1);
+    assert_eq!(
+        offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method").await.len(),
+        1
+    );
     let zuordnen = json!({ "umsatz_id": u[0], "posten": [p["buchung_id"]], "difference": "bankgebuehr" });
     let (s, e) = i.cmd(&t, &m, "bank_transaction.assign", zuordnen.clone()).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
-    i.ok(&t, &m, "question.answer", json!({ "question_id": r["question_id"], "answer": "bank_credit" })).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": r["question_id"], "answer": "bank_credit" }),
+    )
+    .await;
     let l = i.q(&t, &m, "payment_provider.list", json!({})).await;
     assert_eq!(l["rows"][0]["receipt_method"], "bank_credit", "{l}");
-    assert!(offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method").await.is_empty());
+    assert!(
+        offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method")
+            .await
+            .is_empty()
+    );
     i.ok(&t, &m, "bank_transaction.assign", zuordnen).await;
     let fee = rueckfragen(&i, "provider_fee").await;
     assert_eq!(fee.len(), 1);
@@ -3297,13 +3336,24 @@ async fn payout_of_a_payment_provider() {
         [json!("46"), json!("47"), json!("67")]
     );
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
-    i.ok(&t, &m, "question.answer", json!({ "question_id": fee[0].0, "answer": "reverse_charge" })).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": fee[0].0, "answer": "reverse_charge" }),
+    )
+    .await;
     assert!(offen(&i, &t, &m, "ustva-2026-07", "provider_fee").await.is_empty());
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "46").await["exakt"]), b("34.70"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "47").await["exakt"]), b("6.59"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "67").await["exakt"]), b("6.59"));
     let (s, e) = i
-        .cmd(&t, &m, "payment_provider.set_receipt_method", json!({ "payment_provider_id": a["payment_provider_id"], "receipt_method": "customer_payment" }))
+        .cmd(
+            &t,
+            &m,
+            "payment_provider.set_receipt_method",
+            json!({ "payment_provider_id": a["payment_provider_id"], "receipt_method": "customer_payment" }),
+        )
         .await;
     assert_eq!(s, 409, "{e}");
     i.ende().await;
@@ -3315,10 +3365,19 @@ async fn payout_of_a_payment_provider() {
 #[tokio::test(flavor = "multi_thread")]
 async fn card_payment_and_its_bank_movement() {
     let i = start("2026-04-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("karte@example.org", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("karte@example.org", "juristische_person", "soll", false)
+        .await;
     let konto = i.bankkonto(&t, &m).await;
-    for (nr, tag) in [("K1", "2026-03-31"), ("K2", "2026-03-31"), ("K3", "2026-03-02"), ("K4", "2026-03-30")] {
-        let (s, r) = i.erfassen(&t, &m, nr, tag, "buerobedarf", "100.00", Some("19"), "card").await;
+    for (nr, tag) in [
+        ("K1", "2026-03-31"),
+        ("K2", "2026-03-31"),
+        ("K3", "2026-03-02"),
+        ("K4", "2026-03-30"),
+    ] {
+        let (s, r) = i
+            .erfassen(&t, &m, nr, tag, "buerobedarf", "100.00", Some("19"), "card")
+            .await;
         assert_eq!(s, 200, "{r}");
     }
     let kz66 = || async { dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]) };
@@ -3341,7 +3400,13 @@ async fn card_payment_and_its_bank_movement() {
     }
     assert_eq!(kz66().await, b("76.00"));
     let q = rueckfragen(&i, "card_payment_missing").await;
-    i.ok(&t, &m, "question.answer", json!({ "question_id": q[0].0, "answer": "payment_stands" })).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q[0].0, "answer": "payment_stands" }),
+    )
+    .await;
     assert_eq!(kz66().await, b("76.00"));
     i.ende().await;
 }

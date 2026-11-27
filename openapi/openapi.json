@@ -34081,14 +34081,6 @@
             "description": "leistung, leistung_und_rechnung, rechnung (the issue of the invoice, § 13 Abs. 1 Nr. 3\nUStG), rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
-          "merkmale": {
-            "description": "Markers a Nachtrag can add to a key (a list, ADR 0019 amendment): `erstattung_zeitraum_offen`,\nthe period of a change of the base of this turnover (a refund) is open in the sources.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "writeOnly": true
-          },
           "norm": {
             "type": "string"
           },

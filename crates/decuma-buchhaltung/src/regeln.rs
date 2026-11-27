@@ -270,6 +270,7 @@ pub struct SchluesselRegel {
     /// Markers a Nachtrag can add to a key (a list, ADR 0019 amendment): `erstattung_zeitraum_offen`,
     /// the period of a change of the base of this turnover (a refund) is open in the sources.
     #[serde(default, skip_serializing)]
+    #[schemars(skip)]
     pub merkmale: Vec<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,

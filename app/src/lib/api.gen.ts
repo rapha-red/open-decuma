@@ -19427,11 +19427,6 @@ export interface components {
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
-            /**
-             * @description Markers a Nachtrag can add to a key (a list, ADR 0019 amendment): `erstattung_zeitraum_offen`,
-             *     the period of a change of the base of this turnover (a refund) is open in the sources.
-             */
-            merkmale?: string[];
             norm: string;
             quelle?: components["schemas"]["Quelle"] | null;
             quelle_url: string;

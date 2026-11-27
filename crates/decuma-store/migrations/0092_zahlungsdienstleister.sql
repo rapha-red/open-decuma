@@ -13,4 +13,13 @@ create table zahlungsdienstleister (
   check ((vereinnahmung is null) = (vereinnahmung_seit is null))
 );
 select decuma_mandant_table('zahlungsdienstleister');
-alter table bankumsatz add column zahlungsdienstleister_id uuid references zahlungsdienstleister;
+-- A Bankumsatz never changes (insert-only): the marker is a fact of its own, once per line.
+create table auszahlung (
+  mandant_id uuid not null references mandant,
+  id uuid primary key,
+  umsatz_id uuid not null unique references bankumsatz,
+  zahlungsdienstleister_id uuid not null references zahlungsdienstleister,
+  erfasst_am timestamptz not null
+);
+select decuma_mandant_table('auszahlung');
+select decuma_insert_only('auszahlung');
