@@ -14,7 +14,7 @@ export const ESTBESCHEID = {
   'eb2.weitere': { de: 'Weitere Zeilen', en: 'More lines' },
   'eb2.leer': { de: 'Noch kein Einkommensteuerbescheid erfasst.', en: 'No Einkommensteuerbescheid recorded yet.' },
   'eb2.gleich': { de: 'Der Bescheid stimmt mit deiner Erklärung überein.', en: 'The Bescheid matches your return.' },
-  'eb2.abweichend': { de: 'Der Bescheid weicht in {n} Zeilen von deiner Erklärung ab; {m} davon folgen aus anderen Zeilen.', en: 'The Bescheid differs from your return in {n} lines; {m} of them follow from other lines.' },
+  'eb2.abweichend': { de: 'Der Bescheid weicht in {n} Zeilen von deiner Erklärung ab, {m} davon nur als Folge anderer Zeilen.', en: 'The Bescheid differs from your return in {n} lines, {m} of them only as a consequence of other lines.' },
   'eb2.eigene': { de: 'Eigene Abweichungen', en: 'Own differences' },
   'eb2.hinweis': { de: '{zeile}: {betrag} gegenüber deiner Erklärung', en: '{zeile}: {betrag} against your return' },
   'eb2.details': { de: 'Alle Zeilen', en: 'All lines' },

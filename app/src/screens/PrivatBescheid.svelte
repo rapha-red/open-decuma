@@ -188,6 +188,12 @@
     padding: var(--s2) 0;
     border-bottom: var(--hairline);
   }
+  /* the app's phone table drops the header row: name each amount */
+  @media (max-width: 760px) {
+    td.num[data-label]::before {
+      content: attr(data-label) ' ';
+    }
+  }
   fieldset {
     border: 0;
     padding: 0;

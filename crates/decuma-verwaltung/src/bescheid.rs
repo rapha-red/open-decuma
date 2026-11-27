@@ -544,11 +544,8 @@ pub fn est_vergleich(
 ) -> EstVergleich {
     let formeln = est_formeln(est, k, erklaert, bescheid);
     let erkl = est_erklaert(est, &formeln, erklaert, bescheid);
-    let zeilen: Vec<(String, String, String)> = est
-        .erweitert()
-        .into_iter()
-        .map(|(l, s, _)| (l, s.clone(), s))
-        .collect();
+    let zeilen: Vec<(String, String, String)> =
+        est.erweitert().into_iter().map(|(l, s, _)| (l, s.clone(), s)).collect();
     let b = |x: &str| bescheid.get(x).copied();
     let e = |x: &str| erkl.get(x).copied();
     let mut v = vergleich_zeilen(&zeilen, &e, &b);

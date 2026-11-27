@@ -232,34 +232,34 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
             (x.zeilen, herkunft, meldung)
         }
         (q, None) => match q {
-        Some(q) => {
-            let mut v = bs::vergleich_zeilen(&q.zeilen, &|k| q.werte.get(k).copied(), &bescheid_wert);
-            bs::markieren(&mut v, &q.formeln, &bescheid_wert, &|k| q.werte.get(k).copied());
-            // The Messbetrag of a Gemeinde is the one of the Messbescheid: compared there, here only
-            // the source of the mark.
-            if art == "gemeinde" {
-                v.retain(|z| z.bescheid_schluessel != "steuermessbetrag");
+            Some(q) => {
+                let mut v = bs::vergleich_zeilen(&q.zeilen, &|k| q.werte.get(k).copied(), &bescheid_wert);
+                bs::markieren(&mut v, &q.formeln, &bescheid_wert, &|k| q.werte.get(k).copied());
+                // The Messbetrag of a Gemeinde is the one of the Messbescheid: compared there, here only
+                // the source of the mark.
+                if art == "gemeinde" {
+                    v.retain(|z| z.bescheid_schluessel != "steuermessbetrag");
+                }
+                (v, q.herkunft.clone(), Some(q.meldung.clone()))
             }
-            (v, q.herkunft.clone(), Some(q.meldung.clone()))
-        }
-        None if steuerart == "koerperschaftsteuer" => (
-            bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
-            "eingegeben".to_string(),
-            None,
-        ),
-        // Without documented lines of the Steuerart: the typed lines compared by their keys.
-        None => {
-            let z: Vec<(String, String, String)> = angaben
-                .erklaert
-                .keys()
-                .map(|k| (k.clone(), k.clone(), k.clone()))
-                .collect();
-            (
-                bs::vergleich_zeilen(&z, &|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
+            None if steuerart == "koerperschaftsteuer" => (
+                bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
                 "eingegeben".to_string(),
                 None,
-            )
-        }
+            ),
+            // Without documented lines of the Steuerart: the typed lines compared by their keys.
+            None => {
+                let z: Vec<(String, String, String)> = angaben
+                    .erklaert
+                    .keys()
+                    .map(|k| (k.clone(), k.clone(), k.clone()))
+                    .collect();
+                (
+                    bs::vergleich_zeilen(&z, &|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
+                    "eingegeben".to_string(),
+                    None,
+                )
+            }
         },
     };
     let abweichungen: Vec<Zeile> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
@@ -278,10 +278,11 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     let mut zahlungen: Vec<Zahlung> = bs::abrechnungen(&angaben.zeilen)
         .into_iter()
         .map(|(steuer, bezeichnung, betrag)| Zahlung {
+            // An Erstattung is paid by the Finanzamt: no date for the person to keep.
+            faellig: faellig.filter(|_| !bezeichnung.starts_with("Erstattung")),
             steuer,
             bezeichnung,
             betrag,
-            faellig,
         })
         .collect();
     zahlungen.extend(angaben.neue_vorauszahlungen.iter().map(|v| Zahlung {
@@ -300,7 +301,11 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     let naechster_schritt = if erklaert_herkunft == "keine" {
         let e = bs::ohne_erklaerung(jahr, frist_bis);
         match sp {
-            Sprache::De => format!("{} {}", e.message_de.unwrap_or_default(), e.next_step_de.unwrap_or_default()),
+            Sprache::De => format!(
+                "{} {}",
+                e.message_de.unwrap_or_default(),
+                e.next_step_de.unwrap_or_default()
+            ),
             Sprache::En => format!("{} {}", e.message, e.next_step.unwrap_or_default()),
         }
     } else if bestaetigt {

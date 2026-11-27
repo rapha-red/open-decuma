@@ -620,8 +620,13 @@ async fn the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
     let i = start("2027-03-10T09:00:00Z").await;
     let t = i.account("max.mustermann@example.com").await;
     let (m, p) = i.haushalt(&t, "Haushalt").await;
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "finanzamt_land": "BE" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "finanzamt_land": "BE" }),
+    )
+    .await;
     for (name, payload) in basis(&p) {
         i.ok(&t, &m, name, payload).await;
     }
@@ -629,7 +634,12 @@ async fn the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
 
     // Without an Erklärung: recorded, the Frist in the calendar, no comparison.
     let b0 = i
-        .ok(&t, &m, "est.record_bescheid", kopf(json!({ "festzusetzende_einkommensteuer": "9000.00" })))
+        .ok(
+            &t,
+            &m,
+            "est.record_bescheid",
+            kopf(json!({ "festzusetzende_einkommensteuer": "9000.00" })),
+        )
         .await;
     assert!(codes(&b0).contains(&"comparison_not_possible".to_string()), "{b0}");
     assert_eq!(b0["frist_bis"], "2027-04-05", "{b0}");
@@ -645,24 +655,45 @@ async fn the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
         .iter()
         .filter(|f| f["meldungsart"] == "einspruchsfrist")
         .collect();
-    assert_eq!((frist.len(), frist[0]["abgabe_bis"].as_str()), (1, Some("2027-04-05")), "{fl}");
+    assert_eq!(
+        (frist.len(), frist[0]["abgabe_bis"].as_str()),
+        (1, Some("2027-04-05")),
+        "{fl}"
+    );
 
     // Released, filed by hand, Transferticket.
     let mel = json!({ "meldung": "est-2025" });
     let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
-    i.ok(&t, &m, "est.release", json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "est.release",
+        json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true }),
+    )
+    .await;
     i.ok(&t, &m, "est.transmit", mel).await;
-    i.ok(&t, &m, "est.mark_as_transmitted", json!({ "meldung": "est-2025", "transferticket": "TT-MUSTER-2" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "est.mark_as_transmitted",
+        json!({ "meldung": "est-2025", "transferticket": "TT-MUSTER-2" }),
+    )
+    .await;
     // The declared values as the comparison reads them.
     let leer = i
         .ok(&t, &m, "est.record_bescheid", kopf(json!({ "festzusetzende_einkommensteuer": "0", "anzurechnende_lohnsteuer_person_a": "0", "anzurechnende_lohnsteuer_person_b": "0", "abrechnung_einkommensteuer": "0" })))
         .await;
-    let v = i.q(&t, &m, "est.bescheid_comparison", json!({ "id": leer["id"] })).await;
+    let v = i
+        .q(&t, &m, "est.bescheid_comparison", json!({ "id": leer["id"] }))
+        .await;
     assert_eq!(v["erklaert_herkunft"], "uebermittelt", "{v}");
     let erkl = |k: &str| -> rust_decimal::Decimal {
-        let z = v["rows"].as_array().unwrap().iter().find(|z| z["schluessel"] == k).unwrap();
+        let z = v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .unwrap();
         z["erklaert"].as_str().unwrap().parse().unwrap()
     };
     let (f, la, lb, a) = (
@@ -680,10 +711,35 @@ async fn the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
         .await;
     let id = b["id"].clone();
     let v = i.q(&t, &m, "est.bescheid_comparison", json!({ "id": id })).await;
-    assert_eq!((v["eigene"].as_i64(), v["folgende"].as_i64()), (Some(1), Some(1)), "{v}");
-    let abschluss = v["rows"].as_array().unwrap().iter().find(|z| z["schluessel"] == "abrechnung_einkommensteuer").unwrap();
-    assert_eq!(abschluss["folgt_aus"], json!(["anzurechnende Lohnsteuer Person A"]), "{v}");
-    assert_eq!(i.q(&t, &m, "bescheid.get", json!({ "id": id })).await["frist_bis"], "2027-04-05");
+    assert_eq!(
+        (v["eigene"].as_i64(), v["folgende"].as_i64()),
+        (Some(1), Some(1)),
+        "{v}"
+    );
+    let abschluss = v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["schluessel"] == "abrechnung_einkommensteuer")
+        .unwrap();
+    assert_eq!(
+        abschluss["folgt_aus"],
+        json!(["anzurechnende Lohnsteuer Person A"]),
+        "{v}"
+    );
+    // An Erstattung carries no due date; an Abschlusszahlung does.
+    let pay = b["payments"].as_array().unwrap();
+    assert!(
+        !pay.is_empty()
+            && pay
+                .iter()
+                .all(|z| z["name"].as_str().unwrap().starts_with("Erstattung") == z["due"].is_null()),
+        "{b}"
+    );
+    assert_eq!(
+        i.q(&t, &m, "bescheid.get", json!({ "id": id })).await["frist_bis"],
+        "2027-04-05"
+    );
 
     // The est.* Commands refuse a Bescheid of another Steuerart.
     let k = i

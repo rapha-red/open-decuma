@@ -142,7 +142,7 @@ export const REDIRECTS: Record<string, string> = {
 /** Routes without the shell: sign-in, registration and the onboarding. */
 export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start', 'einladung', 'verbinden']
 /** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
-export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freigabe') || (s[0] === 'privat' && s[1] === 'est' && !['ergebnis', 'anlagen'].includes(s[2] ?? ''))
+export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freigabe') || (s[0] === 'privat' && s[1] === 'est' && !['ergebnis', 'anlagen', 'bescheid'].includes(s[2] ?? ''))
 /** Routes that need no session. */
 export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 

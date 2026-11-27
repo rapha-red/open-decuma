@@ -2654,7 +2654,9 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
     let roh = |kennung: &str| {
         decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
             .into_iter()
-            .find(|x| x.0 == decuma_regelwerk::Art::Einkommensteuer && x.1 == kennung && x.2.to_string() == "2025-01-01")
+            .find(|x| {
+                x.0 == decuma_regelwerk::Art::Einkommensteuer && x.1 == kennung && x.2.to_string() == "2025-01-01"
+            })
             .map(|x| x.3)
             .ok_or(format!("rule data einkommensteuer {kennung} 2025"))
     };
@@ -2682,7 +2684,10 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
         empfaenger: crate::katalog_fristen::land("BE")?,
     };
     let frist = |b: &Value| -> Result<bs::Einspruchsfrist, String> {
-        let d: chrono::NaiveDate = s(b, &["bescheiddatum"]).ok_or("bescheiddatum")?.parse().map_err(|_| "date")?;
+        let d: chrono::NaiveDate = s(b, &["bescheiddatum"])
+            .ok_or("bescheiddatum")?
+            .parse()
+            .map_err(|_| "date")?;
         bs::einspruchsfrist(d, true, None, &orte).map_err(|e| e.message)
     };
     let at = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Table(Default::default()));
@@ -2701,7 +2706,10 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                 .collect();
             let summe: Betrag = lohn.iter().map(|l| l.lohnsteuer).sum();
             let h = Haushalt {
-                personen: vec![Person { lohn, ..Default::default() }],
+                personen: vec![Person {
+                    lohn,
+                    ..Default::default()
+                }],
                 ..Default::default()
             };
             let rech = Rechnung {
@@ -2712,7 +2720,10 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
             if erkl.get("anzurechnende_lohnsteuer") != wert(e, "erklaerte_anzurechnende_lohnsteuer").as_ref()
                 || Some(summe) != wert(e, "summe_der_bescheinigungen")
             {
-                diff.push(format!("declared {:?}, sum {summe}", erkl.get("anzurechnende_lohnsteuer")));
+                diff.push(format!(
+                    "declared {:?}, sum {summe}",
+                    erkl.get("anzurechnende_lohnsteuer")
+                ));
             }
             let x = bs::est_vergleich(&est, &k, &erkl, &karte(&at(g, "bescheid")));
             if x.zeilen.iter().any(|z| !z.abweichung.is_zero()) {
@@ -2773,7 +2784,8 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
             let rech = Rechnung {
                 personen: vec![0],
                 festzusetzende_einkommensteuer: fest,
-                solidaritaetszuschlag: decuma_einkommensteuer::tarif::solz(&p, fest, false).map_err(|x| x.to_string())?,
+                solidaritaetszuschlag: decuma_einkommensteuer::tarif::solz(&p, fest, false)
+                    .map_err(|x| x.to_string())?,
                 ..Default::default()
             };
             // Both variants under their setting; the configured one is what the product ships.
@@ -2781,12 +2793,19 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                 let erkl = v::bescheidvergleich(&h, &rech, aufrunden);
                 let fs = bs::est_formeln(&est, &k, &erkl, &erkl);
                 let erkl = bs::est_erklaert(&est, &fs, &erkl, &erkl);
-                let variante = if aufrunden { "variante_aufgerundet" } else { "variante_centgenau" };
+                let variante = if aufrunden {
+                    "variante_aufgerundet"
+                } else {
+                    "variante_centgenau"
+                };
                 for (soll, ist) in [
                     ("festzusetzende_einkommensteuer", "festzusetzende_einkommensteuer"),
                     ("solidaritaetszuschlag", "solidaritaetszuschlag"),
                     ("anzurechnende_lohnsteuer", "anzurechnende_lohnsteuer"),
-                    ("anzurechnender_solidaritaetszuschlag", "anzurechnender_solidaritaetszuschlag"),
+                    (
+                        "anzurechnender_solidaritaetszuschlag",
+                        "anzurechnender_solidaritaetszuschlag",
+                    ),
                     ("abrechnung_einkommensteuer", "abrechnung_einkommensteuer"),
                     ("abrechnung_solidaritaetszuschlag", "abrechnung_solidaritaetszuschlag"),
                 ] {
@@ -2799,7 +2818,11 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
         _ => {
             let mut erkl = karte(&at(g, "erklaert"));
             // The own value of the credited Vorauszahlungen: the payments of the year by the bank.
-            for (steuer, zahlungen) in at(g, "gezahlte_vorauszahlungen_laut_bank").as_table().into_iter().flatten() {
+            for (steuer, zahlungen) in at(g, "gezahlte_vorauszahlungen_laut_bank")
+                .as_table()
+                .into_iter()
+                .flatten()
+            {
                 let summe: Betrag = zahlungen
                     .as_array()
                     .into_iter()

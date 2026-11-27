@@ -134,7 +134,12 @@ impl Command for Zeilen {
         let est = decuma_regelwerk::gueltig(ctx.db(), EST, "bescheidvergleich", ende)
             .await?
             .and_then(|v| decuma_verwaltung::bescheid::Est::aus(&v.inhalt))
-            .ok_or_else(|| validation(format!("no Bescheid lines for {}", p.jahr), format!("Für {} gibt es keine Bescheidzeilen.", p.jahr)))?;
+            .ok_or_else(|| {
+                validation(
+                    format!("no Bescheid lines for {}", p.jahr),
+                    format!("Für {} gibt es keine Bescheidzeilen.", p.jahr),
+                )
+            })?;
         Ok(est
             .zeilen
             .into_iter()

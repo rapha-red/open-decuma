@@ -1984,8 +1984,14 @@ pub fn bescheidvergleich(h: &Haushalt, r: &Rechnung, zuschlaege_aufrunden: bool)
             ("einkuenfte_vermietung_verpachtung", e.vermietung),
             ("sonstige_einkuenfte", e.sonstige),
             ("anzurechnende_lohnsteuer", auf(lohn(|l| l.lohnsteuer))),
-            ("anzurechnender_solidaritaetszuschlag", zuschlag(lohn(|l| l.solidaritaetszuschlag))),
-            ("anzurechnende_kirchensteuer_zur_lohnsteuer", zuschlag(lohn(|l| l.kirchensteuer))),
+            (
+                "anzurechnender_solidaritaetszuschlag",
+                zuschlag(lohn(|l| l.solidaritaetszuschlag)),
+            ),
+            (
+                "anzurechnende_kirchensteuer_zur_lohnsteuer",
+                zuschlag(lohn(|l| l.kirchensteuer)),
+            ),
         ] {
             w.insert(format!("{k}{s}"), v);
         }
