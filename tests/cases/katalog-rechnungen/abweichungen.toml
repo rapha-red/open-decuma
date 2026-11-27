@@ -146,3 +146,8 @@ herleitung = "Not expressible without the database: an issued Rechnung never cha
 id = "re-typ-005"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible here: Skonto is a change of the base in the period of the reduced payment (catalog offene-posten, Voranmeldung); no correction document is written."
+
+[[abweichung]]
+id = "re-frist-004"
+urteil = "nicht_gebaut"
+herleitung = "A juristische Person that is no business (§ 14 Abs. 2 Satz 2 Nr. 2 UStG) is no customer kind of the product (customer_kind is unternehmer or verbraucher), so the duty and the six-month notice cannot be told for it; a Verein stated as verbraucher gets no notice. Open point of #210: a customer kind for it."

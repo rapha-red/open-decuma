@@ -94,6 +94,9 @@ pub struct GeschaeftspartnerEingabe {
     pub steuernummer: Option<String>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
+    /// `unternehmer`: receives the service for its business. Outside the EU only with its status
+    /// shown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11
+    /// UStAE); without that it counts as no business.
     #[serde(default)]
     #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,

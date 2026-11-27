@@ -1325,6 +1325,61 @@ fn pflicht_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
     }
 }
 
+/// The duty to issue within six months (§ 14 Abs. 2 Satz 2 UStG): the duty of the Rechnung's
+/// positions and recipient, the last day, and the notice of a late Rechnung (rechnung::
+/// pflicht_14_abs_2, frist_14_abs_2, frist_14_abs_2_warnung).
+fn frist_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    let steuerfall = s(g, "steuerfall").ok_or("steuerfall")?;
+    let kat = match steuerfall {
+        x if x.starts_with("steuerfrei ohne Vorsteuerabzug (§ 4 Nr.") => "erloes_steuerfrei",
+        x => kategorie_von(x)?,
+    };
+    let empfaenger = s(g, "empfaenger").ok_or("empfaenger")?;
+    // The recipient as the master data state it: a business, or else a person.
+    let unternehmer = empfaenger.starts_with("Unternehmer");
+    if empfaenger.contains("nicht Unternehmer") {
+        return Err("not expressible: a juristische Person that is no business (§ 14 Abs. 2 Satz 2 Nr. 2 UStG)".into());
+    }
+    let schluessel = schluessel_von(kat)?;
+    let mut p = position(kat, &schluessel, if schluessel == "UST_19" { "19" } else { "0" });
+    // Werklieferung in the person's house: a supply connected with a Grundstück, by the person's choice.
+    if s(g, "leistung").is_some_and(|l| l.contains("Einfamilienhaus")) {
+        p.service_kind = Some(rechnung::ServiceKind::Property);
+    }
+    let leistung = tag(g, "leistung_ausgefuehrt")?;
+    let pflicht = rechnung::pflicht_14_abs_2(unternehmer, &[p]);
+    match e.get("pflicht") {
+        Some(Value::Boolean(b)) => soll("duty", pflicht, *b)?,
+        // Open in the source: the product claims no duty and shows no day.
+        Some(Value::Table(t)) if t.get("status").and_then(Value::as_str) == Some("nicht_berechenbar") => {
+            soll("no duty claimed", pflicht, false)?
+        }
+        None => {}
+        x => return Err(format!("{id}: pflicht {x:?}")),
+    }
+    match s(e, "rechnung_spaetestens") {
+        Some("keine") => soll("no day", pflicht, false)?,
+        Some(d) => soll("last day", rechnung::frist_14_abs_2(leistung).to_string(), d.to_string())?,
+        None => {}
+    }
+    if e.get("kennzeichnung").is_some() {
+        let (_, de) = rechnung::frist_14_abs_2_warnung(leistung, rechnung::frist_14_abs_2(leistung).succ_opt().ok_or("date")?)
+            .ok_or("notice")?;
+        soll("marked as not moved", de.contains("ohne Verschiebung bei Wochenende"), true)?;
+    }
+    if let Some(am) = s(g, "rechnung_ausgestellt") {
+        let (_, de) = rechnung::frist_14_abs_2_warnung(leistung, am.parse().map_err(|_| "date")?)
+            .ok_or("expected the notice of a late Rechnung")?;
+        if e.get("tatbestand_26a_abs_2_nr_1_ustg").and_then(Value::as_bool) == Some(true) {
+            soll("names § 26a Abs. 2 Nr. 1 UStG", de.contains("§ 26a Abs. 2 Nr. 1 UStG"), true)?;
+        }
+    }
+    if e.get("steuerbetrag").and_then(Value::as_str) == Some("keiner") {
+        ohne_steuer(r, kat)?;
+    }
+    Ok(())
+}
+
 fn idnr_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
     let formate = crate::einnahmen::ustid_formate(r);
     let ein: Vec<&str> = liste(g, "eingaben").iter().filter_map(Value::as_str).collect();
@@ -2030,6 +2085,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     match gruppe {
         "ausgang" => ausgang_fall(r, id, &g, e),
         "pflicht" => pflicht_fall(r, id, &g, e),
+        "frist" => frist_fall(r, id, &g, e),
         "summe" if id == "re-summe-011" => {
             let x = cii(
                 r,
