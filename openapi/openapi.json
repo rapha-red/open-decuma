@@ -1328,7 +1328,7 @@
             "type": "array"
           },
           "paare": {
-            "description": "Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of\nthe transmitted Voranmeldungen).",
+            "description": "Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,\ncent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the\ncents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, \"Harte\nAbstimmung\"); a Voranmeldung that went out differently is in `differenzen`.",
             "items": {
               "maxItems": 3,
               "minItems": 3,
@@ -3928,6 +3928,11 @@
       "AnzahlungAbzug": {
         "description": "An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):\nthe Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.",
         "properties": {
+          "issued_on": {
+            "description": "The date of the Anzahlungsrechnung: in CII only the first one fits BG-3, so BT-22 names\neach with number and date (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md 4.5, Regel 2).",
+            "format": "date",
+            "type": "string"
+          },
           "net": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -3952,6 +3957,7 @@
         },
         "required": [
           "number",
+          "issued_on",
           "received_until",
           "net",
           "tax"
@@ -8363,6 +8369,16 @@
             "type": "string"
           },
           {
+            "const": "card",
+            "description": "With a card to the Bankkonto of the business (debit card, girocard): paid on the day of the\ncard payment, the Belegdatum, not on the booking day of the later bank movement (kb\nbuchfuehrung/belegfunktion-und-aufbewahrung.md, \"Tag der Leistung, wenn der Beleg keinen\nnennt\", rule 7). Booked like `bank`; the later bank movement confirms it and moves nothing.",
+            "type": "string"
+          },
+          {
+            "const": "credit_card",
+            "description": "With a credit card settled by a monthly statement: the day of payment is asked.",
+            "type": "string"
+          },
+          {
             "const": "privat_ausgelegt",
             "description": "Paid by the owner or a Gesellschafter from private money.",
             "type": "string"
@@ -12633,7 +12649,7 @@
           },
           "erstattung": {
             "default": false,
-            "description": "Money back from the issuer: the Buchung has the opposite sign.",
+            "description": "Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has\nthe opposite sign.",
             "type": "boolean"
           },
           "gesellschafter_id": {
@@ -12690,6 +12706,15 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "refunded_on": {
+            "default": null,
+            "description": "With `erstattung`: the day the money went back, which decides the period of the change of\nthe base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.",
+            "format": "date",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -25974,6 +25999,24 @@
         ],
         "type": "object"
       },
+      "MarkPayoutPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "payment_provider_id"
+        ],
+        "type": "object"
+      },
       "Mcp": {
         "description": "The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),\n`oauth` (also apps a person connects over OAuth, with this installation as authorization server).",
         "enum": [
@@ -26752,6 +26795,23 @@
           "version",
           "amount",
           "action"
+        ],
+        "type": "object"
+      },
+      "MethodPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "receipt_method": {
+            "$ref": "#/components/schemas/ReceiptMethod"
+          }
+        },
+        "required": [
+          "payment_provider_id",
+          "receipt_method"
         ],
         "type": "object"
       },
@@ -27687,6 +27747,14 @@
             "format": "date",
             "type": "string"
           },
+          "card_payment_day": {
+            "description": "Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as the\nday of payment, confirmed with this list; a payment before the supply moves the Vorsteuer to\nit (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7). Nothing else is asked.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "eingang": {
             "description": "The day the Beleg came into Decuma.",
             "format": "date",
@@ -28448,6 +28516,74 @@
         "required": [
           "reason",
           "posten"
+        ],
+        "type": "object"
+      },
+      "PaymentProvider": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "receipt_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until chosen (payment_provider.set_receipt_method or the Rückfrage)."
+          },
+          "receipt_method_since": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seat": {
+            "$ref": "#/components/schemas/Seat"
+          }
+        },
+        "required": [
+          "payment_provider_id",
+          "name",
+          "seat",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "PayoutMarked": {
+        "properties": {
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "question_id": {
+            "description": "The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umsatz_id",
+          "payment_provider_id"
         ],
         "type": "object"
       },
@@ -29632,6 +29768,47 @@
         ],
         "type": "object"
       },
+      "ProviderList": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentProvider"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
+      "ProviderNew": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "receipt_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "seat": {
+            "$ref": "#/components/schemas/Seat"
+          }
+        },
+        "required": [
+          "name",
+          "seat"
+        ],
+        "type": "object"
+      },
       "PruefungDateien": {
         "properties": {
           "files": {
@@ -30043,6 +30220,25 @@
           "beleg_id"
         ],
         "type": "object"
+      },
+      "ReceiptMethod": {
+        "oneOf": [
+          {
+            "const": "customer_payment",
+            "description": "The day the customer paid the provider.",
+            "type": "string"
+          },
+          {
+            "const": "available_balance",
+            "description": "The day the amount became available in the balance at the provider.",
+            "type": "string"
+          },
+          {
+            "const": "bank_credit",
+            "description": "The day the payout is credited to the Bankkonto.",
+            "type": "string"
+          }
+        ]
       },
       "Rechnung": {
         "properties": {
@@ -32414,6 +32610,23 @@
           "id"
         ],
         "type": "object"
+      },
+      "Seat": {
+        "description": "Where the provider is seated.",
+        "oneOf": [
+          {
+            "enum": [
+              "inland",
+              "drittland"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "eu",
+            "description": "Another member state of the EU.",
+            "type": "string"
+          }
+        ]
       },
       "Seite": {
         "enum": [
@@ -36774,6 +36987,26 @@
         ],
         "type": "object"
       },
+      "Vehicle": {
+        "description": "Whose vehicle a fuel or vehicle cost is for.",
+        "oneOf": [
+          {
+            "const": "company",
+            "description": "A vehicle of the business.",
+            "type": "string"
+          },
+          {
+            "const": "owner",
+            "description": "The private vehicle of the Unternehmer (a natural person).",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "Someone else's vehicle (a managing director's or an employee's own car).",
+            "type": "string"
+          }
+        ]
+      },
       "VeranlagungErgebnis": {
         "properties": {
           "anlage_totals": {
@@ -39703,6 +39936,16 @@
               "null"
             ]
           },
+          "foreign_vat": {
+            "default": null,
+            "description": "A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):\nnever Vorsteuer; the base of the line is asked.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "leistungsdatum": {
             "default": null,
             "description": "A line performed on a day of its own (a Teilleistung of a Rechnung); default the\nLeistungsdatum of the Beleg.",
@@ -39733,6 +39976,11 @@
               "null"
             ]
           },
+          "partly_deductible": {
+            "default": false,
+            "description": "The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without\ndeduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.",
+            "type": "boolean"
+          },
           "steuer": {
             "default": null,
             "description": "As the invoice states it; computed per line to the cent when absent.",
@@ -39760,6 +40008,23 @@
               "string",
               "null"
             ]
+          },
+          "trip_documented": {
+            "default": false,
+            "description": "With `vehicle`: the business trip is documented (date, destination, occasion, km).",
+            "type": "boolean"
+          },
+          "vehicle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vehicle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fuel or another running cost of a vehicle: whose vehicle it is (kb\numsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, \"Tankstelle ohne Firmenwagen\")."
           },
           "wirtschaftsgut": {
             "anyOf": [
@@ -45196,6 +45461,86 @@
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_transaction.mark_payout": {
+      "post": {
+        "operationId": "bank_transaction.mark_payout",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/MarkPayoutPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutMarked"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
+        "tags": [
+          "bank_transaction"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -58674,6 +59019,166 @@
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/payment_provider.create": {
+      "post": {
+        "operationId": "payment_provider.create",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/ProviderNew"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentProvider"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider.",
+        "tags": [
+          "payment_provider"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/payment_provider.set_receipt_method": {
+      "post": {
+        "operationId": "payment_provider.set_receipt_method",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/MethodPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentProvider"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused.",
+        "tags": [
+          "payment_provider"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -72561,7 +73066,7 @@
             "cookie": []
           }
         ],
-        "summary": "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.",
+        "summary": "Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.",
         "tags": [
           "invoice"
         ],
@@ -75260,6 +75765,86 @@
         "summary": "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.",
         "tags": [
           "open_item"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/payment_provider.list": {
+      "post": {
+        "operationId": "payment_provider.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderList"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The payment providers of the Mandant with seat and receipt method, by name.",
+        "tags": [
+          "payment_provider"
         ],
         "x-decuma": {
           "approvalClass": null,

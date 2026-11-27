@@ -163,6 +163,8 @@ Commands:
           The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.
   bank_transaction.list
           The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.
+  bank_transaction.mark_payout
+          Mark a bank credit not linked yet as the payout of a payment provider.
   bank_transaction.propose_category
           Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is.
   bank_transaction.set_posting_date
@@ -514,7 +516,7 @@ Commands:
   invoice.issue
           Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction.
   invoice.list
-          Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
+          Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
   invoice.mark_as_sent
           Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
   invoice.preview
@@ -705,6 +707,12 @@ Commands:
           The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
   payment.record
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders.
+  payment_provider.create
+          Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider.
+  payment_provider.list
+          The payment providers of the Mandant with seat and receipt method, by name.
+  payment_provider.set_receipt_method
+          Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit.
   payroll.confirm_kirchensteuer_rate
           Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
   payroll.payment_file

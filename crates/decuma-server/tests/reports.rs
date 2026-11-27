@@ -547,7 +547,7 @@ fn every_erfolgskonto_falls_into_exactly_one_bwa_row() {
 /// rows, and the CLI writes the same file; Kostenstellen; Liquidität.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seeded_year_reports_exports_and_liquiditaet() {
-    let i = start("2026-07-20T09:00:00Z").await;
+    let i = start("2026-09-25T09:00:00Z").await;
     decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
@@ -729,15 +729,15 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         .await;
     let p = offen["rows"][0].clone();
     let konto_bank = bk["bank_accounts"][0]["bank_account_id"].clone();
-    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": p["posten_id"] }], "date": "2026-07-20", "weg": "bank", "bank_account_id": konto_bank })).await;
+    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": p["posten_id"] }], "date": "2026-09-25", "weg": "bank", "bank_account_id": konto_bank })).await;
     let l2 = i.q(&t, &m, "report.liquidity", json!({})).await;
     assert_eq!(
         dec(&l2["bestand"]["amount"]),
         dec(&l1["bestand"]["amount"]) - dec(&p["remainder"])
     );
     assert_eq!(
-        l2["letzte_bankdaten"], "2026-07-20",
-        "after the last bank statement of the seed (2026-07-18), on the day of the instance clock"
+        l2["letzte_bankdaten"], "2026-09-25",
+        "after the last bank payment of the seed (2026-09-15), on the day of the instance clock"
     );
 }
 

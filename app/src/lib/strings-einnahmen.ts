@@ -121,6 +121,7 @@ export const EINNAHMEN = {
   're.zustand.teilweise_bezahlt': { de: 'teilweise bezahlt', en: 'partly paid' },
   're.zustand.bezahlt': { de: 'bezahlt', en: 'paid' },
   're.zustand.storniert': { de: 'storniert', en: 'cancelled' },
+  're.zustand.written_off': { de: 'ausgebucht', en: 'written off' },
   're.art.rechnung': { de: 'Rechnung', en: 'Rechnung' },
   're.art.storno': { de: 'Stornorechnung', en: 'Stornorechnung' },
   're.art.korrektur': { de: 'Korrekturrechnung', en: 'Korrekturrechnung' },

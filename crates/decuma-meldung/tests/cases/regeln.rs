@@ -12,6 +12,9 @@ use serde_json::Value;
 
 pub struct Regeln {
     pub def: Definition,
+    /// The last day of the Formulardefinition of the Voranmeldung (its `gueltig_bis`): a later
+    /// period has no form, the Meldung refuses (decuma_meldung::definition).
+    pub def_bis: NaiveDate,
     pub schluessel: Vec<SchluesselRegel>,
     pub schluessel_ab: NaiveDate,
     pub frist: Regel,
@@ -42,18 +45,22 @@ impl Regeln {
         let (_, _, k_ab, k) = eine(Art::Frist, "feiertage");
         let (_, _, _, g) = eine(Art::Grenze, "kleinunternehmer");
         let (_, _, _, fl) = eine(Art::Frist, "lohnsteuer_anmeldung");
-        // The holiday file states its end itself (gueltig_bis); the loader keeps it out of `inhalte`.
-        let bis = decuma_regelwerk::eingebaut()
-            .iter()
-            .find(|d| d.name.starts_with("frist-feiertage"))
-            .and_then(|d| {
-                d.text
-                    .lines()
-                    .find_map(|l| l.strip_prefix("gueltig_bis = ")?.parse().ok())
-            })
-            .expect("gueltig_bis of the holiday data");
+        // A file states its end itself (gueltig_bis); the loader keeps it out of `inhalte`.
+        let bis_von = |prefix: &str| -> NaiveDate {
+            decuma_regelwerk::eingebaut()
+                .iter()
+                .find(|d| d.name.starts_with(prefix))
+                .and_then(|d| {
+                    d.text
+                        .lines()
+                        .find_map(|l| l.strip_prefix("gueltig_bis = ")?.parse().ok())
+                })
+                .unwrap_or_else(|| panic!("gueltig_bis of {prefix}"))
+        };
+        let bis = bis_von("frist-feiertage");
         Regeln {
             def,
+            def_bis: bis_von("formulardefinition-ustva-"),
             schluessel: serde_json::from_value(s).unwrap(),
             schluessel_ab,
             frist: Regel {

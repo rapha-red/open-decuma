@@ -88,6 +88,9 @@ struct KGegeben {
     /// The Buchung the product makes of the events (a split by private share, a partner's Konto).
     #[serde(default)]
     buchung_erwartet: Option<toml::Value>,
+    /// "keine": the forms of 2027 are no rule data yet (ustva-zr-005); the build's rule data say it.
+    #[serde(default)]
+    regeldaten_vordruck_2027: Option<String>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -223,6 +226,11 @@ struct Vorgang {
     rueckzahlung_am: Option<NaiveDate>,
     #[serde(default)]
     fuer_zeitraum: Option<String>,
+    /// Fuel and vehicle costs: whose vehicle (ustva-vst-011) and whether the trip is documented.
+    #[serde(default)]
+    fahrzeug: Option<String>,
+    #[serde(default)]
+    fahrt_nachgewiesen: Option<bool>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -235,6 +243,12 @@ struct KZahlung {
     #[serde(default)]
     #[allow(dead_code)]
     art: Option<String>,
+    /// How it was paid ("Betriebskarte": a card to the Bankkonto of the business, ustva-vst-027).
+    #[serde(default)]
+    weg: Option<String>,
+    /// The booking day of the later bank movement of a card payment: it moves nothing.
+    #[serde(default)]
+    kontoumsatz_buchungstag: Option<NaiveDate>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -608,6 +622,29 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             });
             continue;
         }
+        // A refund or credit note on an earlier line (capture with erstattung and refunded_on): the
+        // minus line of the original key on the day the money went back (erfassung::erstattung_tag).
+        if let (Some(zu), Some(am), Some("Änderung der Bemessungsgrundlage (§ 17 UStG)"), Some(n)) =
+            (v.zu_vorgang, v.wirksam_am, v.behandlung.as_deref(), v.netto)
+            && n < Betrag::ZERO
+            && let Some(key) = nr_index
+                .get(&zu)
+                .and_then(|i| g.buchung.get(*i))
+                .map(|b| b.schluessel.clone())
+            && let Some(regel) = r.regel(&key)
+        {
+            let tag = decuma_buchhaltung::erfassung::erstattung_tag(v.nr as usize, regel, Some(am))
+                .map_err(|e| format!("refused: {}", e.message))?;
+            g.buchung.push(Buchung {
+                schluessel: key,
+                netto: Some(n.abs()),
+                steuer: v.steuer.map(|x| x.abs()),
+                tag,
+                minderung: true,
+                ..Default::default()
+            });
+            continue;
+        }
         // Private use of an object (verdict 5c, ausgaben::wertabgabe): for an Einzelunternehmer an
         // unentgeltliche Wertabgabe with the key of its rate; for a company refused. The ported facts
         // of ustva-vst-015 omit the description: its second event is that private use.
@@ -633,30 +670,58 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                 "a change of the base (§ 17 UStG) is no event of the product",
             ));
         }
-        if v.anzahlung {
-            return Err(nicht_abbildbar("a prepayment invoice is no event of the product"));
-        }
-        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some() {
-            return Err(nicht_abbildbar(
-                "a customer's payment to a payment provider apart from the bank credit is no input of the product",
-            ));
-        }
-        if v.auslaendische_steuer.is_some() {
-            return Err(nicht_abbildbar(
-                "a foreign VAT on the invoice is no input of the product",
-            ));
-        }
-        if v.zuordnung.is_some() {
-            return Err(nicht_abbildbar(
-                "the assignment of a mixed-use asset is no input of the product",
-            ));
-        }
-        if v.vorsteuerabzug.as_deref() == Some("anteilig") {
-            return Err(nicht_abbildbar(
-                "a partly deductible Vorsteuer is no input of the product",
-            ));
+        // A supplier's Anzahlungsrechnung (ustva-vst-007): booked as captured, its payment decides
+        // the Vorsteuer (zahlung::zaehlt); the Endrechnung carries the rest.
+        // A payment through a provider: the bank credit is marked as the provider's payout
+        // (bank_transaction.mark_payout); the provider of the case has no receipt method yet.
+        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some()
+            && let Some(a) = &v.gutschrift_der_auszahlung_auf_bankkonto
+        {
+            decuma_buchhaltung::zahlungsdienstleister::receipt_day(
+                "the payment provider",
+                None,
+                g.besteuerungsart.as_deref() == Some("ist"),
+                a.datum,
+            )
+            .map_err(|e| format!("refused: {}", e.message))?;
         }
         let Some(mut key) = schluessel(v)? else { continue };
+        let anteilig = v.vorsteuerabzug.as_deref() == Some("anteilig");
+        // A share of business use of a running cost (ustva-vst-009): decided by the mixed use of the
+        // capture, which refuses a company (verdict 5c).
+        if let (true, Some(anteil)) = (anteilig, v.unternehmerischer_anteil_prozent) {
+            use decuma_buchhaltung::ausgaben::{Nutzungsart, Wer, mitbenutzung};
+            let wer = if natuerlich {
+                Wer::Einzelunternehmer
+            } else {
+                Wer::Gesellschaft
+            };
+            mitbenutzung(wer, Nutzungsart::Laufend, anteil, None).map_err(|x| format!("refused: {x}"))?;
+            return Err(nicht_abbildbar(
+                "a running cost of a sole proprietor used partly privately outside wertabgabe_fall",
+            ));
+        }
+        // The facts the capture refuses to decide on its own (erfassung::zeile_pruefen).
+        let zeile = decuma_buchhaltung::erfassung::ZeileErfassung {
+            partly_deductible: anteilig,
+            foreign_vat: v.auslaendische_steuer,
+            vehicle: v.fahrzeug.as_deref().map(|f| {
+                use decuma_buchhaltung::erfassung::Vehicle;
+                if f.contains("Firmenwagen") || f.contains("des Unternehmens") {
+                    Vehicle::Company
+                } else if f.starts_with("privat") && !f.contains("Geschäftsführer") {
+                    Vehicle::Owner
+                } else {
+                    Vehicle::Other
+                }
+            }),
+            trip_documented: v.fahrt_nachgewiesen.unwrap_or(false),
+            ..Default::default()
+        };
+        if let Some(regel) = r.regel(&key) {
+            decuma_buchhaltung::erfassung::zeile_pruefen(v.nr as usize, &zeile, regel, natuerlich)
+                .map_err(|e| format!("refused: {}", e.message))?;
+        }
         // An object used partly privately (verdict 5c): the deduction by the share of business use.
         if let Some(anteil) = v.unternehmerischer_anteil_prozent
             && v.vorsteuerabzug.as_deref() != Some("anteilig")
@@ -925,6 +990,12 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
     g.zeitraum = periode.into();
     g.sondervorauszahlung = abzug_in(k).filter(|(z, _)| z == periode).map(|(_, b)| b);
     let z = ustva::zeitraum(periode)?;
+    if z.von > r.def_bis {
+        return Err(format!(
+            "refused: no Formulardefinition of the Voranmeldung is loaded for {}",
+            z.von
+        ));
+    }
     let b = ustva::buchen(r, &g).map_err(|e| format!("refused: {}", e.message))?;
     let st = ustva::Stammdaten(&g);
     let mut zeilen = ustva::lesen(r, &g, &z, &b);
@@ -969,6 +1040,7 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         return Ok(None);
     }
     let mut ergebnis = ustva::rechnen(r, &g, &z, &zeilen);
+    gebuehren_pruefen(k, &z, &mut ergebnis);
     let mut werte = formular::werte(&r.def, &ergebnis, None);
     // A transmitted period: a new version (Kennzahl 10) when the values differ (meldung::stand).
     if let Some(u) = k
@@ -987,6 +1059,29 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         }
     }
     Ok(Some(Lauf { werte, ergebnis }))
+}
+
+/// An expense without treatment and without tax from an Unternehmer in another EU member state is
+/// the fee a payment provider kept (ustva-rc-zahlungsgebuehr-001): the product books it as a cost
+/// and asks how it is taxed, blocking Kennzahl 46, 47 and 67 of its period (formular::gebuehr_offen).
+fn gebuehren_pruefen(k: &KFall, z: &decuma_mandant::fristen::Zeitraum, e: &mut formular::Ergebnis) {
+    for v in &k.gegeben.vorgaenge {
+        let eu = v
+            .gegenpartei
+            .as_deref()
+            .is_some_and(|g| g.starts_with("Unternehmer, ") && !g.ends_with("Inland") && !g.ends_with("Drittland"));
+        if let (true, None, None, Some(n), Some(d)) = (
+            v.richtung == "Eingang" && eu,
+            &v.behandlung,
+            v.steuer,
+            v.netto,
+            v.leistung(),
+        ) && (z.von..=z.bis).contains(&d)
+        {
+            e.pruefungen
+                .extend(formular::gebuehr_offen(decuma_commands::Sprache::De, d, n));
+        }
+    }
 }
 
 fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
@@ -1420,6 +1515,18 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         }
         return Ok(Gedeckt::new());
     }
+    // A period without a loaded form (ustva-zr-005): the Meldung refuses, the Buchungen stand.
+    if k.erwartet_ablehnung.is_some()
+        && k.gegeben
+            .vorgaenge
+            .iter()
+            .filter_map(|v| v.leistung().or(v.rechnungsdatum))
+            .any(|d| {
+                melden(r, k, &g, &kennung(d, quartal)).is_err_and(|e| e.starts_with("refused: no Formulardefinition"))
+            })
+    {
+        return Ok(Gedeckt::new());
+    }
     if k.erwartet_ablehnung.is_some() {
         return match ustva::buchen(r, &g) {
             // A Beleg caught up in a later month without the day of receipt: the Rückfrage offers the
@@ -1509,6 +1616,22 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                     })
                 {
                     d.push("expected the warning about the missing Rechnung".into());
+                }
+                // A declared Sondervorauszahlung not paid: deducted all the same, with the warning.
+                if let Some(w) = p.warnung.as_deref().filter(|w| w.contains("Sondervorauszahlung")) {
+                    let s = k.gegeben.sondervorauszahlung.as_ref();
+                    let warnt = s.zip(ustva::zeitraum(&p.zeitraum).ok()).and_then(|(s, z)| {
+                        formular::sondervorauszahlung_unbezahlt(
+                            s.angemeldet_kennzahl_38,
+                            s.gezahlt.unwrap_or(true),
+                            z.von,
+                        )
+                    });
+                    if warnt.as_ref().is_none_or(|(_, de)| {
+                        !w.starts_with(de.split(" von ").next().unwrap_or_default()) || !de.contains("nicht gezahlt")
+                    }) {
+                        d.push(format!("expected the warning {w:?}, the engine warns {warnt:?}"));
+                    }
                 }
                 if d.is_empty() {
                     gedeckt.extend(ustva::gemeldet(r, &l.ergebnis, &l.werte));

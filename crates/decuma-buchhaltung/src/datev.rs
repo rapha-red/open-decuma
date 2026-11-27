@@ -74,6 +74,20 @@ pub fn betrag(raw: &str) -> Option<Betrag> {
     (!b.is_zero()).then_some(b)
 }
 
+/// Field 13 (Skonto) by its own check pattern, not that of field 1: one to eight digits before
+/// the comma, the first not 0, exactly two decimals (`^[1-9]\d{0,7},\d{2}$`, so at least 1,00;
+/// kb accounting/datev-format-export-und-import.md, field table). Empty: no Skonto.
+pub fn skonto(raw: &str) -> Option<Option<Betrag>> {
+    if raw.is_empty() {
+        return Some(None);
+    }
+    let (e, c) = raw.split_once(',')?;
+    if e.len() > 8 || c.len() != 2 || !ziffern(e) || !ziffern(c) || e.starts_with('0') {
+        return None;
+    }
+    format!("{e}.{c}").parse().ok().map(Some)
+}
+
 /// Field 2: `S` or `H` in quotes, referring to field 7. Empty is refused, never read as `S`.
 pub fn seite(raw: &str) -> Option<Seite> {
     match raw {
@@ -467,6 +481,25 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
                 "Belegfeld 1 steht nicht in Anführungszeichen.",
             )
         })?;
+        // Field 13: a Skonto is checked by its own pattern; a line that carries one is not taken
+        // over (the import books the Umsatz only, it would drop the Skonto).
+        match skonto(f[12]) {
+            None => {
+                return Err(err(
+                    13,
+                    "Skonto not as 1,00 to 99999999,99 (the first digit not 0)",
+                    "Skonto steht nicht als 1,00 bis 99999999,99 (erste Ziffer nicht 0).",
+                ));
+            }
+            Some(Some(_)) => {
+                return Err(err(
+                    13,
+                    "a line with a Skonto is not taken over; export the payment and the Skonto as separate lines",
+                    "Eine Zeile mit Skonto wird nicht übernommen; exportiere Zahlung und Skonto als getrennte Zeilen.",
+                ));
+            }
+            Some(None) => {}
+        }
         let txt = text(f[13]).ok_or_else(|| {
             err(
                 14,
@@ -1339,6 +1372,22 @@ fn kodieren_datei(s: &str) -> Vec<u8> {
                 .map_or(b'?', |i| 0x80 + i as u8),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod skonto_feld {
+    // Field 13 by its own pattern (kb datev-format-export-und-import.md): below 1,00, a leading 0,
+    // nine digits or a dot are refused.
+    #[test]
+    fn eigenes_pruefmuster() {
+        use super::skonto;
+        assert_eq!(skonto(""), Some(None));
+        assert_eq!(skonto("1,00"), Some(Some("1.00".parse().unwrap())));
+        assert_eq!(skonto("99999999,99"), Some(Some("99999999.99".parse().unwrap())));
+        for x in ["0,99", "0,50", "01,00", "123456789,00", "1,0", "1.00", "-1,00"] {
+            assert_eq!(skonto(x), None, "{x}");
+        }
+    }
 }
 
 #[cfg(test)]

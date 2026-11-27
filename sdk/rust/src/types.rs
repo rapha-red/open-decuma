@@ -427,8 +427,10 @@ pub struct Abstimmung {
     pub differenzen: Vec<UstDifferenz>,
     /// The periods neither transmitted nor recorded as filed elsewhere.
     pub offen: Vec<String>,
-    /// Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of
-    /// the transmitted Voranmeldungen).
+    /// Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,
+    /// cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the
+    /// cents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, "Harte
+    /// Abstimmung"); a Voranmeldung that went out differently is in `differenzen`.
     pub paare: Vec<(String, rust_decimal::Decimal, rust_decimal::Decimal)>,
 }
 
@@ -1275,6 +1277,9 @@ pub struct AnwendenPayload {
 /// the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnzahlungAbzug {
+    /// The date of the Anzahlungsrechnung: in CII only the first one fits BG-3, so BT-22 names
+    /// each with number and date (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md 4.5, Regel 2).
+    pub issued_on: chrono::NaiveDate,
     pub net: rust_decimal::Decimal,
     pub number: String,
     pub received_until: chrono::NaiveDate,
@@ -2803,6 +2808,10 @@ pub enum Bezahlt {
     Bar,
     #[serde(rename = "noch_offen")]
     NochOffen,
+    #[serde(rename = "card")]
+    Card,
+    #[serde(rename = "credit_card")]
+    CreditCard,
     #[serde(rename = "privat_ausgelegt")]
     PrivatAusgelegt,
 }
@@ -4292,7 +4301,8 @@ pub struct Erfassung {
     pub eigenbeleg: Option<EigenbelegEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erstattet: Option<bool>,
-    /// Money back from the issuer: the Buchung has the opposite sign.
+    /// Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
+    /// the opposite sign.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erstattung: Option<bool>,
     /// Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to "Wird
@@ -4316,6 +4326,10 @@ pub struct Erfassung {
     /// asked (Rückfrage `anzahlung_zugehoerig`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayments: Option<Vec<uuid::Uuid>>,
+    /// With `erstattung`: the day the money went back, which decides the period of the change of
+    /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refunded_on: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
@@ -8722,6 +8736,12 @@ pub struct ManuelleBuchung {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarkPayoutPayload {
+    pub payment_provider_id: uuid::Uuid,
+    pub umsatz_id: uuid::Uuid,
+}
+
 /// The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
 /// `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -8969,6 +8989,12 @@ pub struct Meldungszeile {
     pub version: i32,
     pub von: chrono::NaiveDate,
     pub year: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MethodPayload {
+    pub payment_provider_id: uuid::Uuid,
+    pub receipt_method: ReceiptMethod,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -9286,6 +9312,11 @@ pub struct Offener {
     pub aussteller: Option<String>,
     pub beleg_id: uuid::Uuid,
     pub belegdatum: chrono::NaiveDate,
+    /// Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as the
+    /// day of payment, confirmed with this list; a payment before the supply moves the Vorsteuer to
+    /// it (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7). Nothing else is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_payment_day: Option<chrono::NaiveDate>,
     /// The day the Beleg came into Decuma.
     pub eingang: chrono::NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9547,6 +9578,28 @@ pub struct PasswortAendernPayload {
 pub struct Pausiert {
     pub posten: Vec<Posten>,
     pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PaymentProvider {
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub name: String,
+    pub payment_provider_id: uuid::Uuid,
+    /// Null until chosen (payment_provider.set_receipt_method or the Rückfrage).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_method: Option<ReceiptMethod>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_method_since: Option<chrono::NaiveDate>,
+    pub seat: Seat,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayoutMarked {
+    pub payment_provider_id: uuid::Uuid,
+    /// The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_id: Option<uuid::Uuid>,
+    pub umsatz_id: uuid::Uuid,
 }
 
 /// The month's sums over every Abrechnung.
@@ -9912,6 +9965,19 @@ pub struct ProfilNeu {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderList {
+    pub rows: Vec<PaymentProvider>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderNew {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_method: Option<ReceiptMethod>,
+    pub seat: Seat,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PruefungDateien {
     pub files: Vec<ExportDatei>,
 }
@@ -10036,6 +10102,16 @@ pub struct ReadAgain {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReadAgainPayload {
     pub beleg_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReceiptMethod {
+    #[serde(rename = "customer_payment")]
+    CustomerPayment,
+    #[serde(rename = "available_balance")]
+    AvailableBalance,
+    #[serde(rename = "bank_credit")]
+    BankCredit,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10901,6 +10977,17 @@ pub struct SchluesselAnlegenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SchluesselIdPayload {
     pub id: uuid::Uuid,
+}
+
+/// Where the provider is seated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Seat {
+    #[serde(rename = "inland")]
+    Inland,
+    #[serde(rename = "drittland")]
+    Drittland,
+    #[serde(rename = "eu")]
+    Eu,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -12376,6 +12463,17 @@ pub struct VazVorschlag {
     pub year: i32,
 }
 
+/// Whose vehicle a fuel or vehicle cost is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Vehicle {
+    #[serde(rename = "company")]
+    Company,
+    #[serde(rename = "owner")]
+    Owner,
+    #[serde(rename = "other")]
+    Other,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VeranlagungErgebnis {
     /// The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
@@ -13336,6 +13434,10 @@ pub struct ZeileErfassung {
     /// The Kostenstelle of the line (Reports 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_center_id: Option<uuid::Uuid>,
+    /// A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):
+    /// never Vorsteuer; the base of the line is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreign_vat: Option<rust_decimal::Decimal>,
     /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
     /// Leistungsdatum of the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13346,6 +13448,10 @@ pub struct ZeileErfassung {
     pub mitbenutzung: Option<MitbenutzungEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netto: Option<rust_decimal::Decimal>,
+    /// The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
+    /// deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partly_deductible: Option<bool>,
     /// As the invoice states it; computed per line to the cent when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
@@ -13355,6 +13461,13 @@ pub struct ZeileErfassung {
     /// Profi-Ansicht: overrides the Kategorie's key (same direction).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuerschluessel: Option<String>,
+    /// With `vehicle`: the business trip is documented (date, destination, occasion, km).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip_documented: Option<bool>,
+    /// Fuel or another running cost of a vehicle: whose vehicle it is (kb
+    /// umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vehicle: Option<Vehicle>,
     /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
     /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
     /// for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
@@ -14018,6 +14131,8 @@ pub type BankTransactionDecideHeldBackPayload = VorgelegtEntscheidung;
 pub type BankTransactionDecideHeldBackOutput = VorgelegtEntschieden;
 pub type BankTransactionDeliverPayload = Lieferung;
 pub type BankTransactionDeliverOutput = Import;
+pub type BankTransactionMarkPayoutPayload = MarkPayoutPayload;
+pub type BankTransactionMarkPayoutOutput = PayoutMarked;
 pub type BankTransactionProposeCategoryPayload = UmsatzPayload;
 pub type BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden;
 pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
@@ -14351,6 +14466,10 @@ pub type PayableWriteOffPayload = VerbindlichkeitPayload;
 pub type PayableWriteOffOutput = Ausgebucht;
 pub type PaymentRecordPayload = ZahlungEingabe;
 pub type PaymentRecordOutput = ZahlungErfasst;
+pub type PaymentProviderCreatePayload = ProviderNew;
+pub type PaymentProviderCreateOutput = PaymentProvider;
+pub type PaymentProviderSetReceiptMethodPayload = MethodPayload;
+pub type PaymentProviderSetReceiptMethodOutput = PaymentProvider;
 pub type PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload;
 pub type PayrollConfirmKirchensteuerRateOutput = LohnOk;
 pub type PayrollRecordPaymentPayload = LohnZahlungVermerkenPayload;
@@ -14764,6 +14883,8 @@ pub type OpenItemGetPayload = PostenId;
 pub type OpenItemGetOutput = OffenerPosten;
 pub type OpenItemListPayload = Listenabfrage;
 pub type OpenItemListOutput = PostenListe;
+pub type PaymentProviderListPayload = Leer;
+pub type PaymentProviderListOutput = ProviderList;
 pub type PayrollPaymentFilePayload = LohnZahlungsdateiPayload;
 pub type PayrollPaymentFileOutput = LohnZahlungsdatei;
 pub type PayrollPaymentsPayload = MonatPayload;
@@ -15267,6 +15388,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.deliver", payload, opts).await
+    }
+    /// Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.
+    pub async fn bank_transaction_mark_payout(
+        &self,
+        payload: &MarkPayoutPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PayoutMarked>, crate::Error> {
+        self.command("bank_transaction.mark_payout", payload, opts).await
     }
     /// Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln).
     pub async fn bank_transaction_propose_category(
@@ -16620,6 +16749,22 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ZahlungErfasst>, crate::Error> {
         self.command("payment.record", payload, opts).await
     }
+    /// Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider.
+    pub async fn payment_provider_create(
+        &self,
+        payload: &ProviderNew,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
+        self.command("payment_provider.create", payload, opts).await
+    }
+    /// Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused.
+    pub async fn payment_provider_set_receipt_method(
+        &self,
+        payload: &MethodPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
+        self.command("payment_provider.set_receipt_method", payload, opts).await
+    }
     /// Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
     pub async fn payroll_confirm_kirchensteuer_rate(
         &self,
@@ -17667,7 +17812,7 @@ impl crate::Client {
     pub async fn invoice_get(&self, payload: &RechnungId) -> Result<Rechnung, crate::Error> {
         self.query("invoice.get", payload).await
     }
-    /// Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
+    /// Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
     pub async fn invoice_list(&self, payload: &Listenabfrage) -> Result<RechnungListe, crate::Error> {
         self.query("invoice.list", payload).await
     }
@@ -17827,6 +17972,10 @@ impl crate::Client {
     /// The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
     pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<PostenListe, crate::Error> {
         self.query("open_item.list", payload).await
+    }
+    /// The payment providers of the Mandant with seat and receipt method, by name.
+    pub async fn payment_provider_list(&self, payload: &Leer) -> Result<ProviderList, crate::Error> {
+        self.query("payment_provider.list", payload).await
     }
     /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.
     pub async fn payroll_payment_file(

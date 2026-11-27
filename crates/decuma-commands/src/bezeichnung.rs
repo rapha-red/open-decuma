@@ -158,6 +158,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bank_transaction.clarify", "Bankumsatz clarified", "Bankumsatz geklärt"),
     (
+        "bank_transaction.mark_payout",
+        "Bankumsatz marked as a payout",
+        "Bankumsatz als Auszahlung markiert",
+    ),
+    (
+        "payment_provider.create",
+        "Payment provider created",
+        "Zahlungsdienstleister angelegt",
+    ),
+    (
+        "payment_provider.set_receipt_method",
+        "Receipt method chosen",
+        "Methode der Vereinnahmung festgelegt",
+    ),
+    (
         "bank_transaction.unassign",
         "Link of a Bankumsatz ended",
         "Zuordnung gelöst",

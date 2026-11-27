@@ -196,7 +196,12 @@ async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
             "Decuma aktualisieren oder die Erklärung von Hand abgeben und als extern abgegeben vermerken",
         )
     })?;
-    let def = Definition::aus_eintraegen(&version.kennung, version.gueltig_ab, &version.inhalt).map_err(internal)?;
+    let mut def =
+        Definition::aus_eintraegen(&version.kennung, version.gueltig_ab, &version.inhalt).map_err(internal)?;
+    // The rounding of the Voranmeldung, one setting (Definition::rundung_von).
+    if let Ok(va) = regeln::version(ctx, "formulardefinition", "ustva", bis).await {
+        def.rundung_von(&Definition::aus_eintraegen(&va.kennung, va.gueltig_ab, &va.inhalt).map_err(internal)?);
+    }
     let zeilen = decuma_meldung::zeilen(ctx, &z, None).await?;
     let v = Verlauf::laden(ctx).await?;
     let mut monate = vec![];
@@ -206,6 +211,7 @@ async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
                 zeitraum: p.kennung(),
                 buecher: betraege(&st.b.werte),
                 gemeldet: st.gesendet.last().map(|g| betraege(&g.werte)),
+                exakt: ust::exakt(&st.b.ergebnis),
             }),
             // A period a Kleinunternehmer files nothing for.
             Err(e) if e.code == Code::Validation => {}

@@ -1,0 +1,31 @@
+# Limit of a Kleinbetragsrechnung (§ 33 Satz 1 UStDV) for supplies from 1 January 2017 to the start
+# of the version of 2025 (grenze-kleinbetragsrechnung-2025-01-01, same amount). Article 5 of the
+# Zweites Bürokratieentlastungsgesetz of 30.06.2017 (BGBl. I S. 2143) raised the limit from 150 to
+# 250 euro; BMF vom 15.11.2017 (III C 2 - S 7285/07/10002, BStBl I 2017 S. 1518) applies it to every
+# supply made from 1 January 2017: the day of the supply decides, not the date of the invoice. kb
+# umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Rechtsgrundlagen" (Seit wann 250 Euro), catalog
+# re-eingang-026. The 150 euro before 2017 are not rule data (the kb names no start of that
+# version): a supply before 2017 gets no relief, every datum of § 14 Abs. 4 UStG is checked.
+art = "grenze"
+kennung = "kleinbetragsrechnung"
+gueltig_ab = 2017-01-01
+gueltig_bis = 2024-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true # amount and start read through the kb (§ 33 UStDV, BMF vom 15.11.2017)
+zweite_ableitung = true # the kb's invoice catalog, re-eingang-026
+golden_tests = true
+
+[[eintrag]]
+schluessel = "gesamtbetrag"
+betrag = "250"
+norm = "§ 33 Satz 1 UStDV"
+hinweis = "Bis zu diesem Gesamtbetrag (einschließlich) genügen die Angaben des § 33 UStDV."
+[eintrag.quelle]
+# BMF vom 15.11.2017 (start of application), read in the reproduction the kb cites
+url = "https://www.haufe.de/id/verwaltungsanweisung/rechnungen-ueber-kleinbetraege-HI11356887.html"
+abgerufen_am = 2026-11-26

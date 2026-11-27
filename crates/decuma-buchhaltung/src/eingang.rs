@@ -1045,6 +1045,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistungsdatum: None,
                 mitbenutzung: None,
                 wirtschaftsgut: None,
+                ..Default::default()
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1087,6 +1088,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 zeilen,
             },
             erstattung: false,
+            refunded_on: None,
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,
@@ -1717,6 +1719,13 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         "eu" => s.pick("In another EU member state", "In einem anderen EU-Staat"),
         "drittland" => s.pick("Outside the EU", "Außerhalb der EU"),
         "sofortabzug" => s.pick("Immediate write-off", "Sofortabzug"),
+        "customer_payment" => s.pick("The day the customer paid the provider", "Der Tag, an dem der Kunde an den Zahlungsdienstleister zahlte"),
+        "available_balance" => s.pick("The day the amount was available at the provider", "Der Tag, an dem der Betrag beim Zahlungsdienstleister verfügbar war"),
+        "bank_credit" => s.pick("The day of the credit to the Bankkonto", "Der Tag der Gutschrift auf dem Bankkonto"),
+        "tax_free" => s.pick("Tax-free payment service", "Steuerfrei als Zahlungsverkehr"),
+        "reverse_charge" => s.pick("Taxable, I owe the tax (§ 13b UStG)", "Steuerpflichtig, ich schulde die Steuer (§ 13b UStG)"),
+        "payment_stands" => s.pick("The card payment stands as recorded", "Die Kartenzahlung stimmt so"),
+        "capture_corrected" => s.pick("I correct the capture", "Ich korrigiere die Erfassung"),
         "sammelposten" => s.pick("Sammelposten (pool)", "Sammelposten"),
         other => other,
     }
@@ -2628,7 +2637,14 @@ impl Command for RueckfrageBeantworten {
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == crate::zahlungsdienstleister::METHODE_RUECKFRAGE {
+            crate::zahlungsdienstleister::methode_beantworten(ctx, p.rueckfrage_id, &p.antwort).await?;
+            erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == crate::zahlungsdienstleister::GEBUEHR_RUECKFRAGE {
+            buchung_id = crate::zahlungsdienstleister::gebuehr_beantworten(ctx, p.rueckfrage_id, &p.antwort).await?;
+            erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "ueberzahlung"
+            || art.starts_with("card_payment_")
             || art == "voranmeldungszeitraum"
             || art == "serie_unvollstaendig"
             || art == "zahlung_vor_mahnung"

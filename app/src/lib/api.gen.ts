@@ -837,6 +837,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.mark_payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
+        post: operations["bank_transaction.mark_payout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.propose_category": {
         parameters: {
             query?: never;
@@ -3670,6 +3687,40 @@ export interface paths {
         put?: never;
         /** Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed. */
         post: operations["payment.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payment_provider.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider. */
+        post: operations["payment_provider.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payment_provider.set_receipt_method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused. */
+        post: operations["payment_provider.set_receipt_method"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6643,7 +6694,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows. */
+        /** Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows. */
         post: operations["invoice.list"];
         delete?: never;
         options?: never;
@@ -7223,6 +7274,23 @@ export interface paths {
         put?: never;
         /** The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows. */
         post: operations["open_item.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/payment_provider.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payment providers of the Mandant with seat and receipt method, by name. */
+        post: operations["payment_provider.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8584,8 +8652,10 @@ export interface components {
             /** @description The periods neither transmitted nor recorded as filed elsewhere. */
             offen: string[];
             /**
-             * @description Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of
-             *     the transmitted Voranmeldungen).
+             * @description Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,
+             *     cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the
+             *     cents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, "Harte
+             *     Abstimmung"); a Voranmeldung that went out differently is in `differenzen`.
              */
             paare: [
                 string,
@@ -9464,6 +9534,12 @@ export interface components {
          *     the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
          */
         AnzahlungAbzug: {
+            /**
+             * Format: date
+             * @description The date of the Anzahlungsrechnung: in CII only the first one fits BG-3, so BT-22 names
+             *     each with number and date (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md 4.5, Regel 2).
+             */
+            issued_on: string;
             net: string | number;
             number: string;
             /** Format: date */
@@ -10958,7 +11034,7 @@ export interface components {
             teilnehmer: string[];
         };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
-        Bezahlt: ("bank" | "bar") | "noch_offen" | "privat_ausgelegt";
+        Bezahlt: ("bank" | "bar") | "noch_offen" | "card" | "credit_card" | "privat_ausgelegt";
         /**
          * @description How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
          *     (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
@@ -12459,7 +12535,8 @@ export interface components {
             /** @default null */
             erstattet?: boolean | null;
             /**
-             * @description Money back from the issuer: the Buchung has the opposite sign.
+             * @description Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
+             *     the opposite sign.
              * @default false
              */
             erstattung?: boolean;
@@ -12495,6 +12572,13 @@ export interface components {
              * @default null
              */
             prepayments?: string[] | null;
+            /**
+             * Format: date
+             * @description With `erstattung`: the day the money went back, which decides the period of the change of
+             *     the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+             * @default null
+             */
+            refunded_on?: string | null;
             /** @default null */
             text?: string | null;
         };
@@ -16772,6 +16856,12 @@ export interface components {
             rows: components["schemas"]["ZeileEingabe"][];
             text: string;
         };
+        MarkPayoutPayload: {
+            /** Format: uuid */
+            payment_provider_id: string;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         /**
          * @description The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
          *     `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
@@ -17003,6 +17093,11 @@ export interface components {
             /** Format: date */
             von: string;
             year: string;
+        };
+        MethodPayload: {
+            /** Format: uuid */
+            payment_provider_id: string;
+            receipt_method: components["schemas"]["ReceiptMethod"];
         };
         MinijobErgebnis: {
             an_die_minijob_zentrale: string | number;
@@ -17292,6 +17387,13 @@ export interface components {
             belegdatum: string;
             /**
              * Format: date
+             * @description Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as the
+             *     day of payment, confirmed with this list; a payment before the supply moves the Vorsteuer to
+             *     it (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7). Nothing else is asked.
+             */
+            card_payment_day?: string | null;
+            /**
+             * Format: date
              * @description The day the Beleg came into Decuma.
              */
             eingang: string;
@@ -17540,6 +17642,29 @@ export interface components {
         Pausiert: {
             posten: components["schemas"]["Posten"][];
             reason: string;
+        };
+        PaymentProvider: {
+            /** Format: date-time */
+            created_at: string;
+            name: string;
+            /** Format: uuid */
+            payment_provider_id: string;
+            /** @description Null until chosen (payment_provider.set_receipt_method or the Rückfrage). */
+            receipt_method?: components["schemas"]["ReceiptMethod"] | null;
+            /** Format: date */
+            receipt_method_since?: string | null;
+            seat: components["schemas"]["Seat"];
+        };
+        PayoutMarked: {
+            /** Format: uuid */
+            payment_provider_id: string;
+            /**
+             * Format: uuid
+             * @description The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).
+             */
+            question_id?: string | null;
+            /** Format: uuid */
+            umsatz_id: string;
         };
         /** @description The month's sums over every Abrechnung. */
         PayrollTotals: {
@@ -17882,6 +18007,15 @@ export interface components {
             name: string;
             profile: components["schemas"]["Profil"];
         };
+        ProviderList: {
+            rows: components["schemas"]["PaymentProvider"][];
+        };
+        ProviderNew: {
+            name: string;
+            /** @default null */
+            receipt_method?: components["schemas"]["ReceiptMethod"] | null;
+            seat: components["schemas"]["Seat"];
+        };
         PruefungDateien: {
             files: components["schemas"]["ExportDatei"][];
         };
@@ -18005,6 +18139,7 @@ export interface components {
             /** Format: uuid */
             beleg_id: string;
         };
+        ReceiptMethod: "customer_payment" | "available_balance" | "bank_credit";
         Rechnung: {
             /** @description The gross less the Anzahlungen deducted. */
             amount_due: string | number;
@@ -18763,6 +18898,8 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /** @description Where the provider is seated. */
+        Seat: ("inland" | "drittland") | "eu";
         /** @enum {string} */
         Seite: "soll" | "haben";
         SeiteInfo: {
@@ -20277,6 +20414,8 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /** @description Whose vehicle a fuel or vehicle cost is for. */
+        Vehicle: "company" | "owner" | "other";
         VeranlagungErgebnis: {
             /**
              * @description The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
@@ -21263,6 +21402,12 @@ export interface components {
              */
             cost_center_id?: string | null;
             /**
+             * @description A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):
+             *     never Vorsteuer; the base of the line is asked.
+             * @default null
+             */
+            foreign_vat?: string | number | null;
+            /**
              * Format: date
              * @description A line performed on a day of its own (a Teilleistung of a Rechnung); default the
              *     Leistungsdatum of the Beleg.
@@ -21278,6 +21423,12 @@ export interface components {
             /** @default null */
             netto?: string | number | null;
             /**
+             * @description The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
+             *     deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+             * @default false
+             */
+            partly_deductible?: boolean;
+            /**
              * @description As the invoice states it; computed per line to the cent when absent.
              * @default null
              */
@@ -21292,6 +21443,17 @@ export interface components {
              * @default null
              */
             steuerschluessel?: string | null;
+            /**
+             * @description With `vehicle`: the business trip is documented (date, destination, occasion, km).
+             * @default false
+             */
+            trip_documented?: boolean;
+            /**
+             * @description Fuel or another running cost of a vehicle: whose vehicle it is (kb
+             *     umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen").
+             * @default null
+             */
+            vehicle?: components["schemas"]["Vehicle"] | null;
             /**
              * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
              *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
@@ -23712,6 +23874,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Import"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.mark_payout": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["MarkPayoutPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutMarked"];
                 };
             };
             /** @description Problem */
@@ -30416,6 +30618,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZahlungErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["ProviderNew"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvider"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.set_receipt_method": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["MethodPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvider"];
                 };
             };
             /** @description Problem */
@@ -38718,6 +39000,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostenListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderList"];
                 };
             };
             /** @description Problem */
