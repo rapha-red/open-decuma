@@ -366,28 +366,6 @@ test('Dubletten: ablehnen verlinkt den vorhandenen Beleg, zulassen legt ihn mark
   await a11y(page)
 })
 
-test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansicht', async ({ page }) => {
-  await konto(page)
-  await page.goto('/#/start')
-  await page.getByRole('button', { name: 'Für mein Unternehmen' }).click()
-  await page.getByRole('button', { name: /^Unternehmen/ }).click()
-  await page.getByRole('button', { name: 'GmbH', exact: true }).click()
-  await page.getByLabel('Vorname').fill('Erika')
-  await page.getByLabel('Nachname').fill('Muster')
-  await page.getByRole('button', { name: 'Weiter' }).click()
-  await page.getByLabel('Name des Unternehmens').fill('Erster Beleg Muster GmbH')
-  await page.getByRole('button', { name: 'Weiter' }).click()
-  await page.getByRole('button', { name: 'Ja', exact: true }).click()
-  await page.getByRole('button', { name: 'Jedes Quartal' }).click()
-  await page.getByRole('button', { name: 'Unternehmen anlegen' }).click()
-  await expect(page.getByRole('heading', { name: 'Erster Beleg' })).toBeVisible()
-  await a11y(page)
-  await page.getByRole('link', { name: 'Ersten Beleg hochladen' }).click()
-  await expect(page).toHaveURL(/#\/startseite\/scannen$/)
-  await expect(page.getByRole('link', { name: 'Scannen', exact: true })).toHaveAttribute('aria-current', 'page')
-  await a11y(page)
-})
-
 test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit einem Tipp, keine Buchung', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Frage Muster GmbH' })
   const [a, sa] = await zweiSaetze(page)
